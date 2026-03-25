@@ -1,0 +1,32 @@
+# Framework
+fastapi
+uvicorn[standard]
+python-multipart
+httpx
+
+# Database
+supabase
+neo4j
+redis
+
+# Utilities
+pydantic
+pydantic-settings
+python-dotenv
+
+# AI & Media Processing
+yt-dlp
+openai
+youtube-transcript-api
+
+# Background Tasks
+celery
+
+# Logging & Monitoring
+loguru
+tenacity
+
+# Testing
+pytest
+pytest-asyncio
+httpx
