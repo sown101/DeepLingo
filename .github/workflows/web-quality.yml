@@ -23,6 +23,7 @@ on:
     paths:
       - "deeplingo_web/**"
       - ".github/workflows/web-quality.yml"
+  workflow_dispatch:
 
 concurrency:
   group: web-quality-${{ github.ref }}
