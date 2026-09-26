@@ -222,10 +222,14 @@ never fabricate content.
 ## 14. Verification
 
 - `npm run typecheck` — clean (strict TS)
-- `npm test` — 97 tests / 9 files passing (DTO parsing, unicode/overlap,
-  resolver, API client, reducers, attempt ambiguity, assessment retry,
+- `npm test` — 129 tests / 14 files passing (DTO parsing, unicode/overlap,
+  resolver, API client, config modes, redirect safety, error boundary,
+  lazy-route loading/failure, reducers, attempt ambiguity, assessment retry,
   review orchestration, library/progress components)
 - `npm run build` — production build passes
+- `npm run audit:build` — dist exposure audit passes
+- `npm run check:bundle` — initial JS gzip within the 115 KiB budget
+- `npm run test:e2e:deterministic` — 9 deterministic browser specs passing
 - Runtime E2E (`scripts/e2e_product_v1.mjs`, Playwright, disposable auth
   learner created/removed by guarded `scripts/e2e_learner.py`):
   sign-in → onboarding (en/vi via real APIs) → Home → Library import
