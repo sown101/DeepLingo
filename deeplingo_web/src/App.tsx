@@ -1,0 +1,119 @@
+﻿import { lazy, useMemo } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./app/AuthProvider";
+import { RequireAuth } from "./app/RequireAuth";
+import { RequireOnboarding } from "./app/RequireOnboarding";
+import { AppShell } from "./app/AppShell";
+import { RouteSuspense } from "./app/RouteSuspense";
+import { ContainerProvider, buildContainer } from "./app/container";
+import { loadConfig, isConfigured } from "./lib/config";
+import { createSupabaseGateway } from "./lib/auth/authGateway";
+import { AuthScreen } from "./features/auth/AuthScreen";
+
+// Feature screens load on demand per route (see RouteSuspense). Auth stays
+// eager: it is the first surface every visitor reaches.
+const OnboardingScreen = lazy(() =>
+  import("./features/onboarding/OnboardingScreen").then((m) => ({ default: m.OnboardingScreen })),
+);
+const HomeScreen = lazy(() =>
+  import("./features/home/HomeScreen").then((m) => ({ default: m.HomeScreen })),
+);
+const LibraryScreen = lazy(() =>
+  import("./features/library/LibraryScreen").then((m) => ({ default: m.LibraryScreen })),
+);
+const VideoDetailScreen = lazy(() =>
+  import("./features/video/VideoDetailScreen").then((m) => ({ default: m.VideoDetailScreen })),
+);
+const WatchScreen = lazy(() =>
+  import("./features/video/WatchScreen").then((m) => ({ default: m.WatchScreen })),
+);
+const LearningSessionScreen = lazy(() =>
+  import("./features/learningSession/LearningSessionScreen").then((m) => ({
+    default: m.LearningSessionScreen,
+  })),
+);
+const ReviewScreen = lazy(() =>
+  import("./features/review/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
+);
+const ProgressScreen = lazy(() =>
+  import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })),
+);
+
+function ConfigGate({ children }: { children: React.ReactNode }) {
+  const config = loadConfig();
+  // Production builds enforce the safe API-origin policy (HTTPS, no
+  // localhost/dev infrastructure); development stays permissive.
+  if (!isConfigured(config, import.meta.env.PROD)) {
+    return (
+      <div className="page-center">
+        <h1>Configuration required</h1>
+        <p>
+          This build is missing valid browser configuration. Required variables:{" "}
+          <code>VITE_API_BASE_URL</code>, <code>VITE_SUPABASE_URL</code>,{" "}
+          <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>. In production builds the API
+          origin must use HTTPS (same-origin <code>/api/v1/v3</code> is also
+          supported) and must not point at development infrastructure.
+        </p>
+      </div>
+    );
+  }
+  return children;
+}
+
+export function App() {
+  const gateway = useMemo(() => createSupabaseGateway(loadConfig()), []);
+  return (
+    <ConfigGate>
+      <AuthProvider gateway={gateway}>
+        <AppRoutesWithContainer />
+      </AuthProvider>
+    </ConfigGate>
+  );
+}
+
+function AppRoutesWithContainer() {
+  const { gateway, signOut } = useAuth();
+  const container = useMemo(() => buildContainer(loadConfig(), gateway, signOut), [gateway, signOut]);
+  return (
+    <ContainerProvider container={container}>
+      <RouteSuspense>
+        <Routes>
+          <Route path="/signin" element={<AuthGate />} />
+          <Route element={<RequireAuth />}>
+            <Route path="/onboarding" element={<OnboardingGate />} />
+            <Route element={<RequireOnboarding />}>
+              <Route element={<AppShell />}>
+                <Route path="/home" element={<HomeScreen />} />
+                <Route path="/library" element={<LibraryScreen />} />
+                <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
+                <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
+                <Route path="/library/videos/:libraryItemId/practice" element={<LearningSessionScreen />} />
+                <Route path="/review" element={<ReviewScreen />} />
+                <Route path="/progress" element={<ProgressScreen />} />
+              </Route>
+            </Route>
+          </Route>
+          <Route path="*" element={<Navigate to="/signin" replace />} />
+        </Routes>
+      </RouteSuspense>
+    </ContainerProvider>
+  );
+}
+
+function AuthGate() {
+  return (
+    <AuthAware>
+      {(status) => (status === "authenticated" ? <Navigate to="/onboarding" replace /> : <AuthScreen />)}
+    </AuthAware>
+  );
+}
+
+function AuthAware({ children }: { children: (status: "loading" | "authenticated" | "unauthenticated") => React.ReactNode }) {
+  const { status } = useAuth();
+  return <>{children(status)}</>;
+}
+
+function OnboardingGate() {
+  const { status } = useAuth();
+  return status === "authenticated" ? <OnboardingScreen /> : <Navigate to="/signin" replace />;
+}

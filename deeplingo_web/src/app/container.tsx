@@ -1,0 +1,64 @@
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { ApiClient } from "../lib/api/apiClient";
+import { loadConfig, type AppConfig } from "../lib/config";
+import type { AuthGateway } from "../lib/auth/authGateway";
+import { useAuth } from "./AuthProvider";
+import { LibraryApi } from "../features/library/libraryApi";
+import { PlaybackApi } from "../features/video/playbackApi";
+import { LearningSessionApi } from "../features/learningSession/learningSessionApi";
+import { ReviewApi } from "../features/review/reviewApi";
+import { ProgressApi } from "../features/progress/progressApi";
+import { OnboardingApi } from "../features/onboarding/onboardingApi";
+
+export interface AppContainer {
+  config: AppConfig;
+  gateway: AuthGateway;
+  client: ApiClient;
+  library: LibraryApi;
+  playback: PlaybackApi;
+  learningSession: LearningSessionApi;
+  review: ReviewApi;
+  progress: ProgressApi;
+  onboarding: OnboardingApi;
+}
+
+export function buildContainer(
+  config: AppConfig,
+  gateway: AuthGateway,
+  onUnauthorized?: () => void,
+): AppContainer {
+  const client = new ApiClient({ baseUrl: config.apiBaseUrl, authGateway: gateway, onUnauthorized });
+  return {
+    config,
+    gateway,
+    client,
+    library: new LibraryApi(client),
+    playback: new PlaybackApi(client),
+    learningSession: new LearningSessionApi(client),
+    review: new ReviewApi(client),
+    progress: new ProgressApi(client),
+    onboarding: new OnboardingApi(client),
+  };
+}
+
+const ContainerContext = createContext<AppContainer | null>(null);
+
+export function ContainerProvider({
+  container,
+  children,
+}: {
+  container: AppContainer;
+  children: ReactNode;
+}) {
+  return <ContainerContext.Provider value={container}>{children}</ContainerContext.Provider>;
+}
+
+export function useContainer(): AppContainer {
+  const provided = useContext(ContainerContext);
+  if (provided) return provided;
+  const { gateway, signOut } = useAuth();
+  return useMemo(() => {
+    const config = loadConfig();
+    return buildContainer(config, gateway, signOut);
+  }, [gateway, signOut]);
+}

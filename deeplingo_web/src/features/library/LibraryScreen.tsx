@@ -1,0 +1,331 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
+import type { LibraryVideoSummary } from "../../lib/api/dto";
+
+const POLL_INTERVAL_MS = 4_000;
+
+export function LibraryScreen() {
+  const { library } = useContainer();
+  const queryClient = useQueryClient();
+  const [importOpen, setImportOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const libraryQuery = useQuery({
+    queryKey: ["library"],
+    queryFn: () => library.listVideos(),
+  });
+
+  const videos = libraryQuery.data ?? [];
+  const activeIds = useMemo(
+    () =>
+      videos
+        .filter((v) => v.processing_status === "pending" || v.processing_status === "processing")
+        .map((v) => v.library_item_id),
+    [videos],
+  );
+
+  // One-shot polling timer: refresh only while an item is pending/processing.
+  const pollTimer = useRef<number | null>(null);
+  useEffect(() => {
+    if (activeIds.length === 0) {
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+      }
+      return;
+    }
+    if (pollTimer.current !== null) return;
+    pollTimer.current = window.setTimeout(() => {
+      pollTimer.current = null;
+      libraryQuery.refetch().finally(() => {
+        // next timer is scheduled by the effect rerun after data changes
+      });
+    }, POLL_INTERVAL_MS);
+    return () => {
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+      }
+    };
+  }, [activeIds.length, libraryQuery]);
+
+  const importMutation = useMutation({
+    mutationFn: (url: string) => library.importVideo(url),
+    onSuccess: () => {
+      setImportOpen(false);
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (error) => {
+      setActionError(importErrorMessage(error));
+    },
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (libraryItemId: string) => library.retryVideo(libraryItemId),
+    onSuccess: () => {
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (error) => {
+      setActionError(importErrorMessage(error));
+    },
+  });
+
+  const retryLearningMutation = useMutation({
+    mutationFn: (libraryItemId: string) => library.retryLearning(libraryItemId),
+    onSuccess: () => {
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (error) => {
+      setActionError(importErrorMessage(error));
+    },
+  });
+
+  function refresh() {
+    libraryQuery.refetch();
+  }
+
+  return (
+    <section className="stack">
+      <div className="page-head">
+        <h1>Library</h1>
+        <div className="row">
+          <button type="button" className="btn ghost" onClick={refresh}>
+            Refresh
+          </button>
+          <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
+            Add video
+          </button>
+        </div>
+      </div>
+
+      {actionError ? (
+        <div className="banner error" role="alert">
+          {actionError}
+        </div>
+      ) : null}
+
+      {libraryQuery.isLoading ? <p role="status">Loading your Library…</p> : null}
+
+      {libraryQuery.isError ? (
+        <div className="card error-card" role="alert">
+          <p>Your Library could not be loaded.</p>
+          <button type="button" className="btn secondary" onClick={refresh}>
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {!libraryQuery.isLoading && !libraryQuery.isError && videos.length === 0 ? (
+        <div className="card empty-state">
+          <h2>Your Library is empty</h2>
+          <p className="muted">Import a YouTube video to start learning from real content.</p>
+          <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
+            Add your first video
+          </button>
+        </div>
+      ) : null}
+
+      <ul className="library-list">
+        {videos.map((video) => (
+          <LibraryCard
+            key={video.library_item_id}
+            video={video}
+            onRetry={() => retryMutation.mutate(video.library_item_id)}
+            onRetryLearning={() => retryLearningMutation.mutate(video.library_item_id)}
+            busy={
+              retryMutation.isPending && retryMutation.variables === video.library_item_id
+            }
+          />
+        ))}
+      </ul>
+
+      {importOpen ? (
+        <ImportDialog
+          busy={importMutation.isPending}
+          onCancel={() => {
+            setImportOpen(false);
+            setActionError(null);
+          }}
+          onSubmit={(url) => importMutation.mutate(url)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function LibraryCard({
+  video,
+  onRetry,
+  onRetryLearning,
+  busy,
+}: {
+  video: LibraryVideoSummary;
+  onRetry: () => void;
+  onRetryLearning: () => void;
+  busy: boolean;
+}) {
+  const ready = video.processing_status === "ready";
+  const learningFailed = video.learning_status === "failed";
+  const retryable = video.failure?.retryable === true;
+  return (
+    <li className="card library-card">
+      <div className="library-thumb">
+        {video.thumbnail_url ? (
+          <img src={video.thumbnail_url} alt="" loading="lazy" />
+        ) : (
+          <div className="thumb-fallback" aria-hidden="true" />
+        )}
+      </div>
+      <div className="library-body">
+        <h3>{video.title}</h3>
+        <p className="muted">
+          {formatDuration(video.duration_ms)} · {video.language_code}
+          {ready && video.learning_status === "ready"
+            ? ` · ${video.learning_object_count} learning item${video.learning_object_count === 1 ? "" : "s"}`
+            : ""}
+        </p>
+        <StatusLine video={video} />
+      </div>
+      <div className="library-actions">
+        {ready ? (
+          <Link className="btn primary" to={`/library/videos/${video.library_item_id}`}>
+            Open
+          </Link>
+        ) : null}
+        {video.processing_status === "failed" && retryable ? (
+          <button type="button" className="btn secondary" onClick={onRetry} disabled={busy}>
+            {busy ? "Retrying…" : "Retry"}
+          </button>
+        ) : null}
+        {ready && learningFailed ? (
+          <button type="button" className="btn secondary" onClick={onRetryLearning} disabled={busy}>
+            {busy ? "Retrying…" : "Retry preparation"}
+          </button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function StatusLine({ video }: { video: LibraryVideoSummary }) {
+  switch (video.processing_status) {
+    case "pending":
+      return <p className="status pending">Pending — waiting to be processed</p>;
+    case "processing":
+      return <p className="status processing">Processing…</p>;
+    case "ready":
+      switch (video.learning_status) {
+        case "ready":
+          return <p className="status ready">Ready for practice</p>;
+        case "processing":
+          return <p className="status processing">Preparing learning material…</p>;
+        case "not_started":
+          return <p className="status">Ready to watch</p>;
+        case "no_content":
+          return <p className="status muted">No practice material available</p>;
+        case "failed":
+          return <p className="status failed">Practice preparation failed</p>;
+        default:
+          return null;
+      }
+    case "failed":
+      return (
+        <p className="status failed">
+          {failureCopy(video.failure?.code) ?? "Processing failed"}
+          {video.failure?.retryable ? " — you can retry." : " — this video cannot be retried."}
+        </p>
+      );
+    default:
+      return null;
+  }
+}
+
+function failureCopy(code: string | undefined): string | null {
+  switch (code) {
+    case "invalid_video_url":
+      return "The video link was not valid";
+    case "video_unavailable":
+      return "The video is unavailable";
+    case "transcript_unavailable":
+      return "No transcript was available for this video";
+    case "unsupported_content":
+      return "This content is not supported yet";
+    case "processing_failed":
+      return "Processing failed unexpectedly";
+    default:
+      return null;
+  }
+}
+
+function formatDuration(durationMs: number | null): string {
+  if (durationMs === null || durationMs <= 0) return "Unknown length";
+  const totalSeconds = Math.floor(durationMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function ImportDialog({
+  busy,
+  onSubmit,
+  onCancel,
+}: {
+  busy: boolean;
+  onSubmit: (url: string) => void;
+  onCancel: () => void;
+}) {
+  const [url, setUrl] = useState("");
+  const valid = /^https?:\/\/[^\s]+$/i.test(url.trim());
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (valid) onSubmit(url.trim());
+  }
+  return (
+    <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Import YouTube video">
+      <form className="card dialog" onSubmit={submit}>
+        <h2>Import YouTube video</h2>
+        <p className="muted">Paste a YouTube link. Processing may take a few minutes.</p>
+        <label htmlFor="video-url">Video URL</label>
+        <input
+          id="video-url"
+          type="url"
+          required
+          placeholder="https://www.youtube.com/watch?v=…"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          autoFocus
+        />
+        <div className="row end">
+          <button type="button" className="btn ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={busy || !valid}>
+            {busy ? "Importing…" : "Import"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function importErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.detail.code === "invalid_video_url") {
+      return "That link is not a valid YouTube URL.";
+    }
+    if (error.kind === "network" || error.kind === "timeout") {
+      return "We could not reach the server. Please try again.";
+    }
+    if (error.kind === "server") {
+      return "The service is temporarily unavailable. Please try again.";
+    }
+    return "The video could not be imported. Please check the link and try again.";
+  }
+  return "The video could not be imported. Please try again.";
+}

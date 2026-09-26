@@ -1,0 +1,301 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+// Deterministic browser gate.
+//
+// Every backend request is answered from local fixtures mirroring the
+// learner-safe DTO contracts; every external host (Supabase, YouTube, …)
+// is ABORTED, proving these specs need no external system. The Supabase
+// session is seeded into localStorage, so no auth network call occurs.
+
+const API = "/api/v1/v3";
+const JWT = "e2e-dummy-jwt.header.token";
+
+const LIB_ID = "11111111-1111-1111-1111-111111111111";
+const LIB_ID_FAILED = "99999999-9999-9999-9999-999999999999";
+const VID_ID = "22222222-2222-2222-2222-222222222222";
+const SEG_ID = "33333333-4444-5555-6666-777777777777";
+const LO_ID = "55555555-6666-7777-8888-999999999999";
+const CONCEPT_ID = "53a24597-033f-461e-95f7-4c8e8ad02ed5";
+
+const readyVideo = {
+  library_item_id: LIB_ID,
+  video_id: VID_ID,
+  title: "Me at the zoo",
+  thumbnail_url: null,
+  duration_ms: 19000,
+  source: "youtube",
+  processing_status: "ready",
+  learning_status: "ready",
+  learning_object_count: 4,
+  learning_prepared_language_code: "vi",
+  language_code: "en",
+  added_at: "2026-09-24T10:00:00Z",
+  failure: null,
+};
+
+const failedVideo = {
+  ...readyVideo,
+  library_item_id: LIB_ID_FAILED,
+  title: "Broken upload",
+  processing_status: "failed",
+  learning_status: "not_started",
+  failure: { code: "video_unavailable", retryable: false, message: "" },
+};
+
+const transcript = {
+  library_item_id: LIB_ID,
+  language_code: "en",
+  translation_language_code: "vi",
+  segments: [
+    {
+      segment_id: SEG_ID,
+      sequence: 1,
+      text: "Elephants can live to seventy years old, or even longer.",
+      start_ms: 1200,
+      end_ms: 7974,
+      translation: { language_code: "vi", text: "Voi có thể sống tới bảy mươi tuổi." },
+      romanizations: [],
+      learning_objects: [
+        { learning_object_id: LO_ID, start_codepoint: 0, end_codepoint: 9 },
+      ],
+    },
+    {
+      segment_id: "44444444-5555-6666-7777-888888888888",
+      sequence: 2,
+      text: "All right, so here we are in front of the elephants.",
+      start_ms: 7974,
+      end_ms: 18881,
+      translation: null,
+      romanizations: [],
+      learning_objects: [],
+    },
+  ],
+};
+
+function json(route: Route, body: unknown, status = 200): void {
+  void route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+}
+
+async function mockBackend(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith(`${API}/`)) {
+      seen.push(`${route.request().method()} ${url.pathname}${url.search}`);
+      const auth = route.request().headers()["authorization"];
+      expect.soft(auth, "learner APIs must receive the seeded bearer JWT").toBe(`Bearer ${JWT}`);
+      if (url.pathname === `${API}/learner/me/language-profile`) {
+        return json(route, { learning_language: "en", support_language: "vi", is_complete: true });
+      }
+      if (url.pathname === `${API}/learner/me/review-queue`) {
+        return json(route, {
+          available_count: 2,
+          due_count: 1,
+          overdue_count: 1,
+          new_count: 0,
+          preview: [{ concept_id: CONCEPT_ID, review_mode: "meaning_to_concept", status: "overdue", language_code: "en" }],
+          metadata: {},
+        });
+      }
+      if (url.pathname === `${API}/learner/me/library/videos` && route.request().method() === "GET") {
+        return json(route, [readyVideo, failedVideo]);
+      }
+      if (url.pathname === `${API}/learner/me/skills`) {
+        return json(route, [
+          { user_id: "u1", language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
+          { user_id: "u1", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
+        ]);
+      }
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}`) {
+        return json(route, { ...readyVideo, description: null, transcript_available: true });
+      }
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/playback`) {
+        return json(route, {
+          library_item_id: LIB_ID,
+          video_id: VID_ID,
+          provider: "youtube",
+          external_video_id: "jNQXAC9IVRw",
+          title: "Me at the zoo",
+          language_code: "en",
+          duration_ms: 19000,
+        });
+      }
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/transcript`) {
+        return json(route, transcript);
+      }
+      if (url.pathname.endsWith("/concept")) {
+        return json(route, {
+          library_item_id: LIB_ID,
+          learning_object_id: LO_ID,
+          expression: "Elephants",
+          occurrence_text: "Elephants",
+          source_segment_text: transcript.segments[0].text,
+          start_codepoint: 0,
+          end_codepoint: 9,
+          learning_language_code: "en",
+          support_language_code: "vi",
+          contextual_meaning: "con voi",
+          explanation: null,
+        });
+      }
+      return json(route, { detail: { code: "not_mocked", message: `unmocked ${url.pathname}` } }, 404);
+    }
+    if (url.origin === "http://localhost:5173") {
+      return route.continue();
+    }
+    // Prove determinism: nothing outside the dev server is ever contacted.
+    return route.abort();
+  });
+  return seen;
+}
+
+// Seeds a Supabase v2 session into localStorage before app scripts run.
+async function seedSession(page: Page): Promise<void> {
+  const session = {
+    access_token: JWT,
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    refresh_token: "dummy-refresh-token",
+    user: {
+      id: "e2e-user-0001",
+      aud: "authenticated",
+      role: "authenticated",
+      email: "e2e@ci.invalid",
+      app_metadata: {},
+      user_metadata: {},
+      created_at: "2026-01-01T00:00:00Z",
+    },
+  };
+  await page.addInitScript(
+    ([key, value]) => {
+      window.localStorage.setItem(key, value as string);
+    },
+    ["sb-ci-dummy-auth-token", JSON.stringify(session)],
+  );
+}
+
+test.describe("deterministic browser gate — unauthenticated", () => {
+  test("protected routes redirect to sign-in without any backend", async ({ page }) => {
+    await mockBackend(page);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/signin$/);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  });
+
+  test("sign in with valid credentials routes through onboarding into Home", async ({ page }) => {
+    await mockBackend(page);
+    // Deterministic Supabase Auth response for the real GoTrueClient wiring.
+    await page.route("**/ci-dummy.supabase.co/auth/v1/**", (route) => {
+      void route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          access_token: JWT,
+          token_type: "bearer",
+          expires_in: 3600,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          refresh_token: "dummy-refresh-token",
+          user: {
+            id: "e2e-user-0001",
+            aud: "authenticated",
+            role: "authenticated",
+            email: "e2e@ci.invalid",
+            app_metadata: {},
+            user_metadata: {},
+            created_at: "2026-01-01T00:00:00Z",
+          },
+        }),
+      });
+    });
+    await page.goto("/signin");
+    await page.fill("#email", "e2e@ci.invalid");
+    await page.fill("#password", "password-123456");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    // Profile is complete in the fixture, so the app lands on Home.
+    await expect(page).toHaveURL(/\/home$/, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  });
+});
+
+test.describe("deterministic browser gate — signed in", () => {
+  test.beforeEach(async ({ page }) => {
+    await seedSession(page);
+    await mockBackend(page);
+  });
+
+  test("Home renders server projections without owning planning", async ({ page }) => {
+    await page.goto("/home");
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review" })).toBeVisible();
+    await expect(page.getByText("Review is available now.")).toBeVisible();
+    await expect(page.getByText("Practice evidence is available for 1 skill.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Review" })).toBeVisible();
+  });
+
+  test("Library shows ready navigation and retry only for retryable failures", async ({ page }) => {
+    await page.goto("/library");
+    await expect(page.getByText("Me at the zoo")).toBeVisible();
+    await expect(page.getByText("Ready for practice")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open" })).toHaveAttribute("href", `/library/videos/${LIB_ID}`);
+    await expect(page.getByText("The video is unavailable")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
+  });
+
+  test("Video Detail shows server learning states and Practice CTA", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}`);
+    await expect(page.getByRole("heading", { name: "Me at the zoo" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ready for practice" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Practice" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Watch" })).toBeVisible();
+  });
+
+  test("Watch renders the player and trusted transcript synchronization surface", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    const frame = page.locator(".player-frame iframe");
+    await expect(frame).toBeVisible();
+    // The iframe source must be constrained to the trusted YouTube embed for
+    // the validated backend-provided video id — never an arbitrary URL.
+    const src = await frame.getAttribute("src");
+    expect(src).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/jNQXAC9IVRw\?/);
+    expect(src).toContain("enablejsapi=1");
+    const rows = page.locator(".transcript-row");
+    await expect(rows).toHaveCount(2);
+    const occurrence = page.locator(".occurrence");
+    await expect(occurrence).toHaveCount(1);
+    await expect(occurrence).toHaveText("Elephants");
+    await expect(page.getByText("Voi có thể sống tới bảy mươi tuổi.")).toBeVisible();
+    // Seek on row click issues a player seek command via postMessage; the
+    // row is a button-like element wired to the persisted start_ms.
+    await rows.nth(1).click();
+  });
+
+  test("Concept sheet renders learner-safe fields from a trusted occurrence", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await page.locator(".occurrence").click();
+    const sheet = page.getByRole("dialog", { name: "Concept" });
+    await expect(sheet.getByText("con voi")).toBeVisible();
+    await expect(sheet.getByText("Meaning in context")).toBeVisible();
+    // No authority fields ever appear.
+    await expect(sheet.getByText(/concept_id/i)).toHaveCount(0);
+    await expect(sheet.getByText(/sense_key/i)).toHaveCount(0);
+    await expect(sheet.getByText(/mastery/i)).toHaveCount(0);
+  });
+
+  test("Review surfaces server availability and defers start to the server", async ({ page }) => {
+    await page.goto("/review");
+    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start review" })).toBeVisible();
+    await expect(page.getByText("Review is available")).toBeVisible();
+  });
+
+  test("Progress shows only skills with server evidence", async ({ page }) => {
+    await page.goto("/progress");
+    await expect(page.getByText("Listening")).toBeVisible();
+    await expect(page.getByText("4 samples")).toBeVisible();
+    await expect(page.getByText("Speaking")).toHaveCount(0);
+    await expect(page.getByText("Pronunciation")).toHaveCount(0);
+    await expect(page.getByText(/not certifications/i)).toBeVisible();
+  });
+});

@@ -1,0 +1,304 @@
+import { useEffect, useReducer, useRef } from "react";
+import { Link } from "react-router-dom";
+import { useContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
+import { initialReviewState, reviewReducer } from "./reviewReducer";
+import {
+  McqRenderer,
+  ClozeRenderer,
+  DictationRenderer,
+  TranslationRenderer,
+  SentenceBuildRenderer,
+  UnknownActivityRenderer,
+} from "../shared/activities/ActivityRenderers";
+import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
+
+export function ReviewScreen() {
+  const { review } = useContainer();
+  const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (state.phase !== "checking") return;
+    if (inFlight.current) return;
+    inFlight.current = true;
+    review
+      .previewQueue(1)
+      .then((preview) => {
+        if (preview.available_count > 0) dispatch({ type: "QUEUE_SUCCEEDED", preview });
+        else dispatch({ type: "QUEUE_EMPTY" });
+      })
+      .catch(() => {
+        dispatch({
+          type: "QUEUE_FAILED",
+          error: { scope: "start", message: "Review availability could not be checked.", retryable: true },
+        });
+      })
+      .finally(() => {
+        inFlight.current = false;
+      });
+  }, [state.phase, review]);
+
+  async function startSession() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    dispatch({ type: "START_SESSION" });
+    try {
+      const snapshot = await review.startOrResume(10);
+      dispatch({ type: "START_SUCCEEDED", state: snapshot });
+      if (snapshot.status === "active") {
+        const next = await review.nextActivity(snapshot.session!.id);
+        dispatch({ type: "NEXT_SUCCEEDED", state: next, activity: undefined });
+      }
+    } catch {
+      dispatch({
+        type: "START_FAILED",
+        error: { scope: "start", message: "Review could not start. Please retry.", retryable: true },
+      });
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  async function continueNext() {
+    if (!state.sessionId || inFlight.current) return;
+    inFlight.current = true;
+    dispatch({ type: "CONTINUE" });
+    try {
+      const snapshot = await review.nextActivity(state.sessionId);
+      dispatch({ type: "NEXT_SUCCEEDED", state: snapshot, activity: undefined });
+    } catch {
+      dispatch({
+        type: "NEXT_FAILED",
+        error: { scope: "next", message: "Loading the next review item failed. You can safely retry.", retryable: true },
+      });
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  async function runActivityLifecycle(activity: ParsedActivity, answer: ActivityAnswer) {
+    if (inFlight.current) return;
+    if (state.ambiguousAttemptActivityId === activity.sessionActivityId) return;
+    inFlight.current = true;
+    dispatch({ type: "SUBMIT_ATTEMPT" });
+    try {
+      let receipt = state.attempt;
+      if (!receipt) {
+        try {
+          receipt = await review.attempts.submitAttempt(activity.sessionActivityId, answer);
+        } catch (error) {
+          if (error instanceof ApiError && (error.kind === "network" || error.kind === "timeout")) {
+            dispatch({ type: "ATTEMPT_AMBIGUOUS" });
+          } else {
+            dispatch({
+              type: "ATTEMPT_FAILED",
+              error: { scope: "attempt", message: "Your answer could not be submitted. Please retry.", retryable: true },
+            });
+          }
+          return;
+        }
+        dispatch({ type: "ATTEMPT_SUCCEEDED", receipt });
+      }
+      dispatch({ type: "ASSESS" });
+      try {
+        const feedback = await review.attempts.assessAttempt(receipt.attemptId);
+        dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
+      } catch {
+        dispatch({
+          type: "ASSESSMENT_FAILED",
+          error: {
+            scope: "assessment",
+            message: "Your answer was saved but assessment failed. You can retry assessment.",
+            retryable: true,
+          },
+        });
+      }
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  async function retryAssessment() {
+    if (!state.attempt || inFlight.current) return;
+    inFlight.current = true;
+    dispatch({ type: "ASSESS" });
+    try {
+      const feedback = await review.attempts.assessAttempt(state.attempt.attemptId);
+      dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
+    } catch {
+      dispatch({
+        type: "ASSESSMENT_FAILED",
+        error: {
+          scope: "assessment",
+          message: "Your answer was saved but assessment failed. You can retry assessment.",
+          retryable: true,
+        },
+      });
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  const isBusy =
+    state.phase === "submittingAttempt" || state.phase === "assessing" || state.phase === "loadingNext";
+  const progressLabel = state.progress
+    ? `${state.progress.completed} of ${state.progress.total} completed`
+    : null;
+
+  return (
+    <section className="stack session-screen">
+      <div className="page-head">
+        <h1>Review</h1>
+      </div>
+      {progressLabel ? <p className="muted">{progressLabel}</p> : null}
+
+      {state.phase === "checking" ? <p role="status">Checking review availability…</p> : null}
+      {state.phase === "nothingDue" ? (
+        <div className="card empty-state">
+          <h2>No review is due</h2>
+          <p className="muted">Come back later — review items appear when the server schedules them.</p>
+          <Link className="btn primary" to="/home">
+            Back to Home
+          </Link>
+        </div>
+      ) : null}
+      {state.phase === "starting" || state.phase === "loadingActivity" || state.phase === "loadingNext" ? (
+        <p role="status">Loading…</p>
+      ) : null}
+      {state.phase === "starting" && !state.error ? null : null}
+
+      {state.phase === "starting" && state.queuePreview ? (
+        <div className="card">
+          <h2>Review is available</h2>
+          <p className="muted">Start a review session when you are ready.</p>
+          <button type="button" className="btn primary" onClick={() => void startSession()}>
+            Start review
+          </button>
+        </div>
+      ) : null}
+
+      {state.phase === "ready" && state.activity ? (
+        <div className="card">
+          <ReviewSwitch
+            activity={state.activity}
+            busy={isBusy}
+            onSubmit={(answer) => {
+              void runActivityLifecycle(state.activity!, answer);
+            }}
+          />
+        </div>
+      ) : null}
+
+      {state.phase === "ready" && state.activity?.payload.kind === "unknown" ? (
+        <div className="card">
+          <UnknownActivityRenderer activity={state.activity} />
+          <button type="button" className="btn primary" onClick={() => void continueNext()}>
+            Continue
+          </button>
+        </div>
+      ) : null}
+
+      {state.phase === "submittingAttempt" ? <p role="status">Submitting your answer…</p> : null}
+      {state.phase === "assessing" ? <p role="status">Checking your answer…</p> : null}
+
+      {state.phase === "feedback" && state.feedback ? (
+        <div className="card feedback-card">
+          <h2>{feedbackHeadline(state.feedback.outcome)}</h2>
+          {state.feedback.feedbackText ? <p className="muted">{state.feedback.feedbackText}</p> : null}
+          <button type="button" className="btn primary" onClick={() => void continueNext()}>
+            Continue
+          </button>
+        </div>
+      ) : null}
+
+      {state.phase === "completed" ? (
+        <div className="card complete-card">
+          <h2>Review complete</h2>
+          <p>Your progress has been saved.</p>
+          <div className="row">
+            <Link className="btn primary" to="/home">
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {state.phase === "materializationFailed" ? (
+        <div className="card error-card" role="alert">
+          <h2>Review item unavailable</h2>
+          <p>This review item could not be prepared. You can safely retry.</p>
+          <button type="button" className="btn primary" onClick={() => void continueNext()}>
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {state.phase === "failure" && state.error ? (
+        <div className="card error-card" role="alert">
+          <h2>Review</h2>
+          <p>{state.error.message}</p>
+          <div className="row">
+            {state.error.scope === "start" ? (
+              <button type="button" className="btn primary" onClick={() => dispatch({ type: "CHECK_QUEUE" })}>
+                Retry
+              </button>
+            ) : null}
+            {state.error.scope === "next" ? (
+              <button type="button" className="btn primary" onClick={() => void continueNext()}>
+                Retry
+              </button>
+            ) : null}
+            {state.error.scope === "assessment" && state.attempt ? (
+              <button type="button" className="btn primary" onClick={() => void retryAssessment()}>
+                Retry assessment
+              </button>
+            ) : null}
+            {state.error.scope === "attempt" && state.ambiguousAttemptActivityId ? (
+              <button type="button" className="btn secondary" onClick={() => window.location.reload()}>
+                Reload page
+              </button>
+            ) : null}
+            <Link className="btn ghost" to="/home">
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ReviewSwitch(props: {
+  activity: ParsedActivity;
+  busy: boolean;
+  onSubmit: (answer: ActivityAnswer) => void;
+}) {
+  switch (props.activity.payload.kind) {
+    case "mcq":
+      return <McqRenderer {...props} />;
+    case "cloze":
+      return <ClozeRenderer {...props} />;
+    case "dictation":
+      return <DictationRenderer {...props} />;
+    case "translation":
+      return <TranslationRenderer {...props} />;
+    case "sentence_build":
+      return <SentenceBuildRenderer {...props} />;
+    default:
+      return <UnknownActivityRenderer activity={props.activity} />;
+  }
+}
+
+function feedbackHeadline(outcome: string): string {
+  switch (outcome) {
+    case "correct":
+      return "Correct.";
+    case "incorrect":
+      return "Not quite.";
+    case "partial":
+      return "Partly correct.";
+    default:
+      return "Unable to assess confidently — try again.";
+  }
+}

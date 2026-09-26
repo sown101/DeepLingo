@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiClient } from "./apiClient";
+import { ApiError } from "./errors";
+import type { AuthGateway } from "../auth/authGateway";
+
+const TOKEN = "test.jwt.token";
+
+function fakeGateway(session: { userId: string; accessToken: string } | null): AuthGateway {
+  return {
+    getClient: () => {
+      throw new Error("not used");
+    },
+    currentSession: vi.fn().mockResolvedValue(session),
+    onAuthStateChange: () => () => {},
+    signUp: async () => ({ needsConfirmation: false }),
+    signIn: async () => {},
+    signOut: async () => {},
+  };
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("ApiClient", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("attaches Supabase JWT bearer to FastAPI requests", async () => {
+    let captured: Headers | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        captured = new Headers(init.headers);
+        return jsonResponse(200, { ok: true });
+      }),
+    );
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    await client.get("/learner/me/skills");
+    expect(captured!.get("Authorization")).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("builds URLs with query parameters", () => {
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway(null) });
+    expect(client.buildUrl("/learner/me/review-queue", { max_items: "1" })).toBe(
+      "/api/v1/v3/learner/me/review-queue?max_items=1",
+    );
+  });
+
+  it("throws unauthorized without a session before any network call", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway(null) });
+    await expect(client.get("/learner/me/skills")).rejects.toMatchObject({ kind: "unauthorized" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("maps 401 to unauthorized and invokes onUnauthorized once", async () => {
+    const onUnauthorized = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(401, { detail: "Authentication required" })));
+    const client = new ApiClient({
+      baseUrl: "/api/v1/v3",
+      authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }),
+      onUnauthorized,
+    });
+    const error = await client.get("/learner/me/skills").catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).kind).toBe("unauthorized");
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps 404/409/422/5xx to typed errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string) => jsonResponse(404, { detail: { code: "library_not_found", message: "missing" } })),
+    );
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    const error = (await client.get("/learner/me/library/videos/x").catch((e) => e)) as ApiError;
+    expect(error.kind).toBe("not_found");
+    expect(error.detail.code).toBe("library_not_found");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string) => jsonResponse(409, { detail: { code: "learning_not_ready" } })),
+    );
+    const conflict = (await client.get("/x").catch((e) => e)) as ApiError;
+    expect(conflict.kind).toBe("conflict");
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 503 })));
+    const server = (await client.get("/x").catch((e) => e)) as ApiError;
+    expect(server.kind).toBe("server");
+  });
+
+  it("maps network failures without classifying them as ambiguous server answers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    const error = (await client.get("/x").catch((e) => e)) as ApiError;
+    expect(error.kind).toBe("network");
+  });
+
+  it("never sends caller-controlled user_id authority fields", async () => {
+    let capturedBody: string | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        capturedBody = init.body as string;
+        return jsonResponse(202, { command_status: "accepted", item: {} });
+      }),
+    );
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    await client.post("/learner/me/library/videos", { url: "https://youtu.be/jNQXAC9IVRw" });
+    expect(capturedBody).toBe(JSON.stringify({ url: "https://youtu.be/jNQXAC9IVRw" }));
+    expect(capturedBody).not.toContain("user_id");
+  });
+
+  it("rejects non-relative paths", async () => {
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    await expect(client.get("https://evil.example.com/x")).rejects.toMatchObject({ kind: "validation" });
+    await expect(client.get("//evil.example.com/x")).rejects.toMatchObject({ kind: "validation" });
+  });
+});
