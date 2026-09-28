@@ -293,7 +293,11 @@ function TranscriptRow({
         onOccurrenceTap={onOccurrenceTap}
       />
       {romanization ? <p className="romanization">{romanization}</p> : null}
-      {translation ? <p className="translation">{translation}</p> : null}
+      {translation && segment.translation ? (
+        <p className="translation" lang={segment.translation.language_code}>
+          {translation}
+        </p>
+      ) : null}
     </div>
   );
 }

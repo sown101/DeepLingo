@@ -186,7 +186,7 @@ function LibraryCard({
         )}
       </div>
       <div className="library-body">
-        <h3>{video.title}</h3>
+        <h2>{video.title}</h2>
         <p className="muted">
           {formatDuration(video.duration_ms)} · {video.language_code}
           {ready && video.learning_status === "ready"

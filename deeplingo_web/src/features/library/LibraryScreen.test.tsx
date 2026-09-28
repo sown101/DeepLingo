@@ -58,6 +58,8 @@ describe("Library", () => {
     renderWithProviders(<LibraryScreen />, { library: fakeLibraryApi() });
     expect(await screen.findByText("Me at the zoo")).toBeInTheDocument();
     expect(screen.getByText("Ready for practice")).toBeInTheDocument();
+    // Card titles are h2: valid h1 (page) -> h2 (card) heading order.
+    expect(screen.getByRole("heading", { name: "Me at the zoo", level: 2 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
       "href",
       "/library/videos/11111111-1111-1111-1111-111111111111",

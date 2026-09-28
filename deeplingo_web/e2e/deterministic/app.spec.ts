@@ -266,9 +266,23 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(occurrence).toHaveCount(1);
     await expect(occurrence).toHaveText("Elephants");
     await expect(page.getByText("Voi có thể sống tới bảy mươi tuổi.")).toBeVisible();
+    // Server-provided translation carries its support language code.
+    await expect(page.locator(".translation").first()).toHaveAttribute("lang", "vi");
     // Seek on row click issues a player seek command via postMessage; the
     // row is a button-like element wired to the persisted start_ms.
     await rows.nth(1).click();
+  });
+
+  test("desktop Watch columns align bottom edges (density)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await page.locator(".transcript-row").first().waitFor();
+    const alignment = await page.evaluate(() => {
+      const left = document.querySelector(".watch-left")?.getBoundingClientRect().bottom ?? 0;
+      const right = document.querySelector(".watch-right")?.getBoundingClientRect().bottom ?? 0;
+      return Math.abs(left - right);
+    });
+    expect(alignment).toBeLessThanOrEqual(2);
   });
 
   test("Concept sheet renders learner-safe fields from a trusted occurrence", async ({ page }) => {
@@ -374,6 +388,15 @@ test.describe("narrow viewport (mobile web)", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+    // Topbar wraps into two clean rows: brand and Sign out share the first.
+    const rows = await page.evaluate(() => {
+      const brand = document.querySelector(".brand")?.getBoundingClientRect().top ?? 0;
+      const signout = [...document.querySelectorAll(".topbar button")].find((b) => b.textContent.trim() === "Sign out")?.getBoundingClientRect().top ?? 0;
+      const nav = document.querySelector(".topnav")?.getBoundingClientRect().top ?? 0;
+      return { brandSignoutSameRow: Math.abs(brand - signout) < 24, navBelow: nav > brand + 24 };
+    });
+    expect(rows.brandSignoutSameRow).toBe(true);
+    expect(rows.navBelow).toBe(true);
   });
 
   test("Practice and Progress render without horizontal overflow", async ({ page }) => {

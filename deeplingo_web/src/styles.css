@@ -20,15 +20,17 @@
 }
 
 /* Keyboard focus visibility: a consistent, high-contrast outline for every
-   interactive element; pointer interactions keep the default (no outline). */
+   interactive element; pointer interactions keep the default (no outline).
+   Blue = interaction emphasis (purple is reserved for learning-object
+   markers). */
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
 
 .btn:focus-visible,
 a:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
   border-radius: 8px;
 }
@@ -94,7 +96,7 @@ body {
 .content {
   flex: 1;
   width: 100%;
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 16px 64px;
 }
@@ -289,7 +291,7 @@ label {
   min-width: 0;
 }
 
-.library-body h3,
+.library-body h2,
 .library-body p,
 .library-card .status {
   overflow-wrap: anywhere;
@@ -305,7 +307,7 @@ label {
   display: block;
 }
 
-.library-body h3 {
+.library-body h2 {
   margin: 0 0 4px;
 }
 
@@ -370,7 +372,9 @@ label {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
   gap: 24px;
-  align-items: start;
+  /* Stretch: the transcript column fills the row height set by the player
+     column, aligning bottom edges on desktop. */
+  align-items: stretch;
 }
 
 .watch-left {
@@ -382,6 +386,7 @@ label {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
 }
 
 .player-frame {
@@ -401,6 +406,8 @@ label {
 }
 
 .transcript-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 65vh;
   overflow-y: auto;
   border: 1px solid var(--border);
@@ -560,6 +567,29 @@ label {
   height: 100%;
   background: var(--primary);
   border-radius: 4px;
+}
+
+@media (max-width: 480px) {
+  /* Two clean rows instead of a ragged wrap: brand + Sign out, then the
+     full-width nav. Touch-target sizes are unchanged. */
+  .topbar {
+    padding: 12px 16px;
+    row-gap: 4px;
+  }
+
+  .brand {
+    order: 1;
+  }
+
+  .topbar .btn.ghost {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .topnav {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 900px) {
