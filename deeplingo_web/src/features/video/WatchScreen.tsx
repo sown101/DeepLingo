@@ -6,6 +6,8 @@ import { SegmentResolver } from "./segmentResolver";
 import { partitionText } from "../../lib/unicode/codePoints";
 import { TranscriptText } from "./TranscriptText";
 import { ConceptSheet } from "../concept/ConceptSheet";
+import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
+import { isTrustedPlayerMessage, postPlayerCommand, youTubeEmbedSrc } from "../../lib/media";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 
 export function WatchScreen() {
@@ -46,9 +48,12 @@ export function WatchScreen() {
   const suspendResumeTimer = useRef<number | null>(null);
 
   // Player -> React position sync via YouTube IFrame Player API postMessage.
+  // Messages are applied only from the trusted embed origin and only from the
+  // trusted iframe; commands are addressed only to the embed origin.
   useEffect(() => {
     let interval: number | null = null;
     function handleMessage(event: MessageEvent) {
+      if (!isTrustedPlayerMessage(event, iframeRef.current?.contentWindow ?? null)) return;
       const data = event.data as { event?: string; info?: number | Record<string, unknown> } | string;
       if (typeof data !== "object" || data === null) return;
       if (data.event === "infoDelivery" && typeof data.info === "object" && data.info !== null) {
@@ -85,40 +90,26 @@ export function WatchScreen() {
   const activeSegment = resolver?.resolve(positionMs) ?? null;
 
   // Auto-follow scroll when active segment changes and follow is enabled.
+  // Reduced-motion preference receives instant, non-animated scrolling.
   useEffect(() => {
     if (!activeSegment || !following || manualScroll) return;
     const node = segmentRefs.current.get(activeSegment.segment_id);
     const container = transcriptScrollRef.current;
     if (node && container) {
       const nodeTop = node.offsetTop;
-      container.scrollTo({ top: Math.max(nodeTop - container.clientHeight / 3, 0), behavior: "smooth" });
+      container.scrollTo({
+        top: Math.max(nodeTop - container.clientHeight / 3, 0),
+        behavior: resolveScrollBehavior(prefersReducedMotion()),
+      });
     }
   }, [activeSegment, following, manualScroll]);
 
   const pause = useCallback(() => {
-    const frame = iframeRef.current;
-    try {
-      (frame?.contentWindow as unknown as { postMessage: (msg: string, target: string) => void })
-        ?.postMessage(
-          JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
-          "*",
-        );
-    } catch {
-      // ignore
-    }
+    postPlayerCommand(iframeRef.current, { func: "pauseVideo" });
   }, []);
 
   const seekTo = useCallback((ms: number) => {
-    const frame = iframeRef.current;
-    try {
-      (frame?.contentWindow as unknown as { postMessage: (msg: string, target: string) => void })
-        ?.postMessage(
-          JSON.stringify({ event: "command", func: "seekTo", args: [ms / 1000, true] }),
-          "*",
-        );
-    } catch {
-      // ignore
-    }
+    postPlayerCommand(iframeRef.current, { func: "seekTo", args: [ms / 1000, true] });
   }, []);
 
   function handleSegmentTap(segment: TranscriptSegmentView) {
@@ -172,7 +163,7 @@ export function WatchScreen() {
             <iframe
               ref={iframeRef}
               title={video.title}
-              src={`https://www.youtube-nocookie.com/embed/${video.external_video_id}?enablejsapi=1&origin=${window.location.origin}&playsinline=1`}
+              src={youTubeEmbedSrc(video.external_video_id, window.location.origin)}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
             />

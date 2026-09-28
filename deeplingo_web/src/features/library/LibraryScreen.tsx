@@ -18,7 +18,9 @@ export function LibraryScreen() {
     queryFn: () => library.listVideos(),
   });
 
-  const videos = libraryQuery.data ?? [];
+  // Memoize the list identity so downstream memos/effects keyed on it do not
+  // recompute on every render of the polling loop.
+  const videos = useMemo(() => libraryQuery.data ?? [], [libraryQuery.data]);
   const activeIds = useMemo(
     () =>
       videos

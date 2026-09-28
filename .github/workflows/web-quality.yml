@@ -52,6 +52,9 @@ jobs:
       - name: Typecheck (strict TypeScript)
         run: npm run typecheck
 
+      - name: Static quality / hooks lint
+        run: npm run lint
+
       - name: Unit and component tests
         run: npm test
 

@@ -13,7 +13,6 @@ export function safeInternalLocation(value: unknown): string | null {
   if (value.includes("://")) return null;
   if (value.includes("\\")) return null;
   // Reject control characters that could split or confuse parsers.
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(value)) return null;
   return value;
 }

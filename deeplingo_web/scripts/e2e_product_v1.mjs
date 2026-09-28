@@ -1,4 +1,4 @@
-// Web Product V1 runtime E2E Ã¢â‚¬â€ drives the real UI against the real
+// Web Product V1 runtime E2E — drives the real UI against the real
 // development backend (FastAPI + hosted Supabase dev project) with a
 // disposable auth learner. No learner authority state is seeded; product
 // state comes only from real learner APIs.
@@ -38,7 +38,7 @@ function cleanupLearner() {
     cwd: backendCwd,
   });
   if (result.status !== 0) {
-    console.error("[cleanup] FAILED Ã¢â‚¬â€ disposable learner may remain; inspect the state file");
+    console.error("[cleanup] FAILED — disposable learner may remain; inspect the state file");
     return "failed";
   }
   return "clean";
@@ -47,7 +47,7 @@ function cleanupLearner() {
 const results = [];
 function record(step, status, detail = "") {
   results.push({ step, status, detail });
-  console.log(`[${status}] ${step}${detail ? " Ã¢â‚¬â€ " + detail : ""}`);
+  console.log(`[${status}] ${step}${detail ? " — " + detail : ""}`);
 }
 
 async function withTimeout(promise, ms) {
@@ -333,7 +333,7 @@ try {
   const cleanupStatus = cleanupLearner();
   console.log("\n=== WEB PRODUCT V1 E2E RESULTS ===");
   for (const r of results) {
-    console.log(`${r.status.padEnd(7)} ${r.step}${r.detail ? " Ã¢â‚¬â€ " + r.detail : ""}`);
+    console.log(`${r.status.padEnd(7)} ${r.step}${r.detail ? " — " + r.detail : ""}`);
   }
   // The happy-path release proof requires every step PASS or legitimate SKIP.
   // PARTIAL means the flow was not fully proven; FAIL means a step failed.
@@ -345,7 +345,7 @@ try {
     process.exit(1);
   }
   if (cleanupStatus === "failed") {
-    console.log("gate: cleanup failed Ã¢â‚¬â€ disposable learner may remain");
+    console.log("gate: cleanup failed — disposable learner may remain");
     process.exit(1);
   }
   console.log("gate: PROVEN");

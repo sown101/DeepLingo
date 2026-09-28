@@ -95,6 +95,26 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
   const [playing, setPlaying] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const replayRef = useRef(0);
+  const isDictation = activity.payload.kind === "dictation";
+
+  // Pause on unmount. Declared before the early return so hook order stays
+  // stable regardless of the rendered activity payload kind. The frame is
+  // captured at effect time so the cleanup pauses the mounted iframe.
+  useEffect(() => {
+    if (!isDictation) return;
+    const frame = iframeRef.current;
+    return () => {
+      try {
+        frame?.contentWindow?.postMessage(
+          JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+          "*",
+        );
+      } catch {
+        // ignore
+      }
+    };
+  }, [isDictation]);
+
   if (activity.payload.kind !== "dictation") return null;
   const { audio, prompt } = activity.payload.execution;
 
@@ -125,13 +145,6 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
     command("playVideo");
     setPlaying(true);
   }
-
-  useEffect(() => {
-    return () => {
-      command("pauseVideo");
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <div className="stack">

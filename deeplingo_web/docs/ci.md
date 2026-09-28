@@ -10,6 +10,7 @@ test configuration live only in the repository, never in CI YAML):
 
 ```text
 npm run typecheck            # strict TypeScript (tsc -b)
+npm run lint                 # W07 hooks/static-quality gate (rules-of-hooks blocking)
 npm test                     # unit + component tests (Vitest, jsdom)
 npm run build                # typecheck + production Vite build
 npm run audit:build          # dist exposure audit (secrets/maps/env)
@@ -25,7 +26,7 @@ Node 24 with the existing `package-lock.json` (`npm ci`).
 
 | Workflow | Jobs | Trigger | Classification | Secrets |
 | --- | --- | --- | --- | --- |
-| `.github/workflows/web-quality.yml` | `quality` (install → typecheck → test → build → exposure audit → bundle budget) | push/PR touching `deeplingo_web/**` | **PR-required** (mandatory, no `continue-on-error`) | none |
+| `.github/workflows/web-quality.yml` | `quality` (install → typecheck → lint → test → build → exposure audit → bundle budget) | push/PR touching `deeplingo_web/**` | **PR-required** (mandatory, no `continue-on-error`) | none |
 | `.github/workflows/web-quality.yml` | `browser-e2e` (deterministic, mocked) | same as above | **PR-required** | none |
 | `.github/workflows/web-product-e2e.yml` | `product-e2e` (real backend, real auth) | **manual** (`workflow_dispatch`) or **release-gated** (`workflow_call`) | external-integration proof — **not** PR-required | server-side only (see below) |
 

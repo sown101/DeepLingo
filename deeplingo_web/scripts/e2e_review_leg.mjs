@@ -1,4 +1,4 @@
-// WEB-7R â€” Review runtime proof through the REAL React app.
+// WEB-7R ” Review runtime proof through the REAL React app.
 // Real Supabase Auth/JWT, real FastAPI dev backend, hosted dev Supabase.
 // The learner's review items were created by REAL practice via real APIs
 // (prep_review_ui_learner.py); no learner authority is seeded manually.
@@ -34,7 +34,7 @@ function cleanupLearner() {
     cwd: backendCwd,
   });
   if (result.status !== 0) {
-    console.error("[cleanup] FAILED â€” disposable learner may remain; inspect the state file");
+    console.error("[cleanup] FAILED ” disposable learner may remain; inspect the state file");
     return "failed";
   }
   return "clean";
@@ -43,7 +43,7 @@ function cleanupLearner() {
 const results = [];
 function record(step, status, detail = "") {
   results.push({ step, status, detail });
-  console.log(`[${status}] ${step}${detail ? " â€” " + detail : ""}`);
+  console.log(`[${status}] ${step}${detail ? " ” " + detail : ""}`);
 }
 
 const browser = await chromium.launch({ headless: true });
@@ -153,7 +153,7 @@ try {
   const cleanupStatus = cleanupLearner();
   console.log("\n=== WEB-7R REVIEW RUNTIME PROOF ===");
   for (const r of results) {
-    console.log(`${r.status.padEnd(7)} ${r.step}${r.detail ? " â€” " + r.detail : ""}`);
+    console.log(`${r.status.padEnd(7)} ${r.step}${r.detail ? " ” " + r.detail : ""}`);
   }
   const failed = results.find((r) => r.status === "FAIL" || r.status === "PARTIAL");
   if (failed) {
@@ -161,7 +161,7 @@ try {
     process.exit(1);
   }
   if (cleanupStatus === "failed") {
-    console.log("gate: cleanup failed â€” disposable learner may remain");
+    console.log("gate: cleanup failed ” disposable learner may remain");
     process.exit(1);
   }
   console.log("gate: PROVEN");

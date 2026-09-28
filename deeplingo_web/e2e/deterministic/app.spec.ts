@@ -283,6 +283,17 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(sheet.getByText(/mastery/i)).toHaveCount(0);
   });
 
+  test("Concept sheet closes on Escape and restores focus to the opener", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await page.locator(".occurrence").click();
+    const sheet = page.getByRole("dialog", { name: "Concept" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    // Focus returns to the trusted occurrence that opened the sheet.
+    await expect(page.locator(".occurrence")).toBeFocused();
+  });
+
   test("Review surfaces server availability and defers start to the server", async ({ page }) => {
     await page.goto("/review");
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
@@ -297,5 +308,66 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("Speaking")).toHaveCount(0);
     await expect(page.getByText("Pronunciation")).toHaveCount(0);
     await expect(page.getByText(/not certifications/i)).toBeVisible();
+  });
+});
+
+test.describe("narrow viewport (mobile web)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    // Seed the authenticated session exactly like the desktop specs.
+    const session = {
+      access_token: JWT,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      refresh_token: "dummy-refresh-token",
+      user: {
+        id: "e2e-user-0001",
+        aud: "authenticated",
+        role: "authenticated",
+        email: "e2e@ci.invalid",
+        app_metadata: {},
+        user_metadata: {},
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    };
+    await page.addInitScript(
+      ([key, value]) => {
+        window.localStorage.setItem(key, value as string);
+      },
+      ["sb-ci-dummy-auth-token", JSON.stringify(session)],
+    );
+    await mockBackend(page);
+  });
+
+  test("Watch collapses to a single column without horizontal overflow", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.locator(".player-frame iframe")).toBeVisible();
+    await expect(page.locator(".transcript-row").first()).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("Library cards stack without horizontal overflow", async ({ page }) => {
+    await page.goto("/library");
+    await expect(page.getByText("Me at the zoo")).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("Practice and Progress render without horizontal overflow", async ({ page }) => {
+    await page.goto("/progress");
+    await expect(page.getByText("Listening")).toBeVisible();
+    await page.goto("/review");
+    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
   });
 });

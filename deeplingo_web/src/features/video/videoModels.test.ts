@@ -299,7 +299,7 @@ describe("attempt/assessment parsing", () => {
     expect(() =>
       parseAssessmentFeedback({ status: "assessed", outcome: "uncertain", correct: null, score: null, feedback_text: null }),
     ).toThrow();
-    const uncertain = parseAssessmentFeedback({ status: "unassessed", outcome: "uncertain", correct: null, score: null, feedback_text: "Unable to assess confidently â€” try again." });
+    const uncertain = parseAssessmentFeedback({ status: "unassessed", outcome: "uncertain", correct: null, score: null, feedback_text: "Unable to assess confidently ” try again." });
     expect(uncertain.outcome).toBe("uncertain");
   });
 });
