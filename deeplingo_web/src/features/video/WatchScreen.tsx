@@ -219,6 +219,8 @@ export function WatchScreen() {
           <div
             className="transcript-scroll"
             ref={transcriptScrollRef}
+            role="region"
+            aria-label="Transcript"
             onWheel={handleSuspension}
             onTouchMove={handleSuspension}
           >

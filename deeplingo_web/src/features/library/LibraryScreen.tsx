@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
+import { useModalDialog } from "../../lib/modalA11y";
 import type { LibraryVideoSummary } from "../../lib/api/dto";
 
 const POLL_INTERVAL_MS = 4_000;
@@ -218,15 +219,27 @@ function LibraryCard({
 function StatusLine({ video }: { video: LibraryVideoSummary }) {
   switch (video.processing_status) {
     case "pending":
-      return <p className="status pending">Pending — waiting to be processed</p>;
+      return (
+        <p className="status pending" role="status">
+          Pending — waiting to be processed
+        </p>
+      );
     case "processing":
-      return <p className="status processing">Processing…</p>;
+      return (
+        <p className="status processing" role="status">
+          Processing…
+        </p>
+      );
     case "ready":
       switch (video.learning_status) {
         case "ready":
           return <p className="status ready">Ready for practice</p>;
         case "processing":
-          return <p className="status processing">Preparing learning material…</p>;
+          return (
+            <p className="status processing" role="status">
+              Preparing learning material…
+            </p>
+          );
         case "not_started":
           return <p className="status">Ready to watch</p>;
         case "no_content":
@@ -238,7 +251,7 @@ function StatusLine({ video }: { video: LibraryVideoSummary }) {
       }
     case "failed":
       return (
-        <p className="status failed">
+        <p className="status failed" role="alert">
           {failureCopy(video.failure?.code) ?? "Processing failed"}
           {video.failure?.retryable ? " — you can retry." : " — this video cannot be retried."}
         </p>
@@ -283,15 +296,24 @@ function ImportDialog({
   onCancel: () => void;
 }) {
   const [url, setUrl] = useState("");
+  const dialogRef = useModalDialog<HTMLFormElement>(onCancel);
   const valid = /^https?:\/\/[^\s]+$/i.test(url.trim());
   function submit(event: FormEvent) {
     event.preventDefault();
     if (valid) onSubmit(url.trim());
   }
   return (
-    <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Import YouTube video">
-      <form className="card dialog" onSubmit={submit}>
-        <h2>Import YouTube video</h2>
+    <div className="dialog-backdrop">
+      <form
+        ref={dialogRef}
+        className="card dialog"
+        onSubmit={submit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-dialog-title"
+        tabIndex={-1}
+      >
+        <h2 id="import-dialog-title">Import YouTube video</h2>
         <p className="muted">Paste a YouTube link. Processing may take a few minutes.</p>
         <label htmlFor="video-url">Video URL</label>
         <input

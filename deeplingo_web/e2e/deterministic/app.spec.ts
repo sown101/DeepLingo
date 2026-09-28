@@ -301,6 +301,22 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("Review is available")).toBeVisible();
   });
 
+  test("Import dialog is a modal: autofocus, Escape cancels, focus restores", async ({ page }) => {
+    await page.goto("/library");
+    await page.getByRole("button", { name: "Add video" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import YouTube video" });
+    await expect(dialog).toBeVisible();
+    // Focus is inside the dialog when it opens (container or the URL field).
+    const focusInside = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      return dialog !== null && dialog.contains(document.activeElement);
+    });
+    expect(focusInside).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add video" })).toBeFocused();
+  });
+
   test("Progress shows only skills with server evidence", async ({ page }) => {
     await page.goto("/progress");
     await expect(page.getByText("Listening")).toBeVisible();
@@ -365,6 +381,73 @@ test.describe("narrow viewport (mobile web)", () => {
     await expect(page.getByText("Listening")).toBeVisible();
     await page.goto("/review");
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("extra-narrow viewport (320px, long localized text)", () => {
+  test.use({ viewport: { width: 320, height: 700 } });
+
+  test.beforeEach(async ({ page }) => {
+    const session = {
+      access_token: JWT,
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      refresh_token: "dummy-refresh-token",
+      user: {
+        id: "e2e-user-0001",
+        aud: "authenticated",
+        role: "authenticated",
+        email: "e2e@ci.invalid",
+        app_metadata: {},
+        user_metadata: {},
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    };
+    await page.addInitScript(
+      ([key, value]) => {
+        window.localStorage.setItem(key, value as string);
+      },
+      ["sb-ci-dummy-auth-token", JSON.stringify(session)],
+    );
+    await mockBackend(page);
+    // Long localized title including an unbroken token to stress wrapping.
+    await page.route("**/api/v1/v3/learner/me/library/videos", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/learner/me/library/videos") && route.request().method() === "GET") {
+        void route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([
+            {
+              ...readyVideo,
+              title:
+                "Eine sehr lange lokalisierte videoaufzeichnungssitzungsdokumentationsüberschrift",
+            },
+          ]),
+        });
+        return;
+      }
+      void route.continue();
+    });
+  });
+
+  test("Library long title wraps without horizontal overflow", async ({ page }) => {
+    await page.goto("/library");
+    await expect(page.getByText(/Eine sehr lange lokalisierte/)).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("Watch long title wraps without horizontal overflow", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.locator(".transcript-row").first()).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
