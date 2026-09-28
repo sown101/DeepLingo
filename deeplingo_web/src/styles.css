@@ -280,9 +280,19 @@ label {
 
 .library-card {
   display: grid;
-  grid-template-columns: 120px 1fr auto;
+  grid-template-columns: 120px 1fr;
   gap: 16px;
   align-items: center;
+}
+
+.library-body {
+  min-width: 0;
+}
+
+.library-body h3,
+.library-body p,
+.library-card .status {
+  overflow-wrap: anywhere;
 }
 
 .library-thumb img,
