@@ -23,9 +23,9 @@ describe("W01 Supabase snapshot boundary", () => {
     const callback = vi.fn();
     const unsubscribe = gateway.onAuthStateChange(callback);
     sdk.listener!("SIGNED_IN",{user:{id:"A"},access_token:"dummy-A"});
-    expect(callback).toHaveBeenLastCalledWith({userId:"A",accessToken:"dummy-A"});
+    expect(callback).toHaveBeenLastCalledWith({userId:"A",accessToken:"dummy-A"},"SIGNED_IN");
     sdk.listener!("SIGNED_OUT",null);
-    expect(callback).toHaveBeenLastCalledWith(null);
+    expect(callback).toHaveBeenLastCalledWith(null,"SIGNED_OUT");
     expect(sdk.getSession).not.toHaveBeenCalled();
     unsubscribe();
     expect(sdk.unsubscribe).toHaveBeenCalledOnce();

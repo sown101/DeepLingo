@@ -12,10 +12,10 @@ const keys = [["home", "skills"], ["library"], ["progress", "skills"], ["review"
 
 function fakeAuth(initial: AuthSessionSnapshot | null) {
   let current = initial;
-  const listeners = new Set<(value: AuthSessionSnapshot | null) => void>();
-  const emit = (value: AuthSessionSnapshot | null) => {
+  const listeners = new Set<(value: AuthSessionSnapshot | null, event: string) => void>();
+  const emit = (value: AuthSessionSnapshot | null, event = "SIGNED_IN") => {
     current = value;
-    listeners.forEach((listener) => listener(value));
+    listeners.forEach((listener) => listener(value, event));
   };
   const gateway: AuthGateway = {
     getClient: () => { throw new Error("unused"); },
@@ -24,8 +24,8 @@ function fakeAuth(initial: AuthSessionSnapshot | null) {
     signIn: vi.fn(async () => { throw new Error("failed login"); }),
     signUp: vi.fn(async () => ({ needsConfirmation: true })),
     signOut: vi.fn(async () => { emit(null); }),
-      resetPassword: async () => {},
-      updatePassword: async () => {},
+    resetPassword: async () => {},
+    updatePassword: async () => {},
   };
   return { gateway, emit };
 }
@@ -137,7 +137,7 @@ describe("W01 auth transition races and failures", () => {
     const restore = deferred<AuthSessionSnapshot | null>();
     vi.mocked(auth.gateway.currentSession).mockReturnValue(restore.promise);
     auth.gateway.onAuthStateChange = (listener) => {
-      listener(session("B"));
+      listener(session("B"), "SIGNED_IN");
       return () => {};
     };
     const h = harness(auth);

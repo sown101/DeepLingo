@@ -1,40 +1,34 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 
-type Phase = "checking" | "ready" | "submitting" | "success" | "invalid";
+type Phase = "ready" | "submitting" | "invalid";
 
-// Handles the Supabase recovery session established when the user clicks
-// the reset link in their email. The recovery session makes the user
-// authenticated; the new password is set via updateUser on the same session.
-// After the password update, the user is signed out to require re-auth.
+// The reset-password form is available ONLY when a Supabase PASSWORD_RECOVERY
+// event has been observed during the current auth lifecycle. This signal is
+// ephemeral UI state derived from the auth event — it is not authority and
+// never persists. A normally signed-in user navigating to /reset-password
+// without a recovery event sees "invalid link" instead of the form.
 export function ResetPasswordScreen() {
-  const { status, gateway, signOut } = useAuth();
+  const { status, recoveryObserved, gateway, signOut } = useAuth();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-  // Give auth-js a window to process URL recovery tokens before showing
-  // "invalid link" — the status may transition from loading through
-  // unauthenticated to authenticated as detectSessionInUrl completes.
-  const [settled, setSettled] = useState(false);
 
-  useEffect(() => {
-    if (status === "loading") return;
-    const timer = setTimeout(() => setSettled(true), 2000);
-    return () => clearTimeout(timer);
-  }, [status]);
+  // The recovery context is valid when:
+  // 1. The PASSWORD_RECOVERY auth event was observed (recoveryObserved)
+  // 2. The auth status is authenticated (a recovery session exists)
+  // A normally signed-in user without a recovery event sees "invalid link".
+  const recoveryValid = recoveryObserved && status === "authenticated";
 
-  const effectivePhase: Phase = success
-    ? "success"
-    : status === "authenticated"
+  const phase: Phase = status === "loading"
+    ? "submitting"
+    : recoveryValid
       ? "ready"
-      : settled && status === "unauthenticated"
-        ? "invalid"
-        : "checking";
+      : "invalid";
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -52,7 +46,6 @@ export function ResetPasswordScreen() {
       .updatePassword(password)
       .then(() => signOut())
       .then(() => {
-        setSuccess(true);
         navigate("/signin", {
           replace: true,
           state: { notice: "Password updated. Sign in with your new password." },
@@ -68,15 +61,7 @@ export function ResetPasswordScreen() {
       .finally(() => setBusy(false));
   }
 
-  if (effectivePhase === "checking") {
-    return (
-      <div className="page-center" role="status">
-        <p>Verifying recovery link…</p>
-      </div>
-    );
-  }
-
-  if (effectivePhase === "invalid") {
+  if (phase === "invalid") {
     return (
       <div className="page-center">
         <form className="card auth-card" onSubmit={(e) => e.preventDefault()}>
@@ -95,23 +80,7 @@ export function ResetPasswordScreen() {
     );
   }
 
-  if (effectivePhase === "success") {
-    return (
-      <div className="page-center">
-        <form className="card auth-card" onSubmit={(e) => e.preventDefault()}>
-          <h1>Password updated</h1>
-          <p className="notice" role="status">
-            Password updated. Sign in with your new password.
-          </p>
-          <Link to="/signin" className="btn primary">
-            Sign in
-          </Link>
-        </form>
-      </div>
-    );
-  }
-
-  // effectivePhase === "ready" or "submitting": show the new-password form
+  // phase === "submitting" (auth settling) or "ready": show the form
   return (
     <div className="page-center">
       <form className="card auth-card" onSubmit={submit}>

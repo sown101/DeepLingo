@@ -16,7 +16,7 @@ export interface AuthSessionSnapshot {
 export interface AuthGateway {
   getClient(): GoTrueClient;
   currentSession(): Promise<AuthSessionSnapshot | null>;
-  onAuthStateChange(callback: (session: AuthSessionSnapshot | null) => void): () => void;
+  onAuthStateChange(callback: (session: AuthSessionSnapshot | null, event: string) => void): () => void;
   signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
@@ -58,8 +58,9 @@ export function createSupabaseGateway(config: AppConfig): AuthGateway {
       return { userId: session.user.id, accessToken: session.access_token };
     },
     onAuthStateChange: (callback) => {
-      const { data } = client.onAuthStateChange((_event, session) => callback(
+      const { data } = client.onAuthStateChange((event, session) => callback(
         session?.access_token ? { userId: session.user.id, accessToken: session.access_token } : null,
+        event,
       ));
       return () => data.subscription.unsubscribe();
     },

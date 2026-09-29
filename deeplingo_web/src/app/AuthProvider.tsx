@@ -16,6 +16,7 @@ interface AuthState {
   scope: LearnerScope | null;
   revision: number;
   error: string | null;
+  recoveryObserved: boolean;
 }
 interface AuthContextValue {
   status: AuthStatus;
@@ -24,6 +25,7 @@ interface AuthContextValue {
   requestScope: RequestScope | undefined;
   publicQueryClient: QueryClient;
   signOut: () => Promise<void>;
+  recoveryObserved: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -36,7 +38,7 @@ function dispose(scope: LearnerScope | null) {
 
 export function AuthProvider({ gateway, children }: { gateway: AuthGateway; children: ReactNode }) {
   const publicQueryClient = useQueryClient();
-  const current = useRef<AuthState>({ status: "loading", scope: null, revision: 0, error: null });
+  const current = useRef<AuthState>({ status: "loading", scope: null, revision: 0, error: null, recoveryObserved: false });
   const [state, setState] = useState(current.current);
   const logoutPending = useRef(false);
   const logoutPromise = useRef<Promise<void> | null>(null);
@@ -62,7 +64,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
       }
       revision += 1;
     }
-    const next: AuthState = { status: principalId ? "authenticated" : "unauthenticated", scope, revision, error };
+    const next: AuthState = { status: principalId ? "authenticated" : "unauthenticated", scope, revision, error, recoveryObserved: previous.recoveryObserved };
     current.current = next;
     setState(next);
   }, []);
@@ -72,8 +74,17 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
     let events = 0;
     // Capture bootstrap guards before subscribing: an immediate SDK snapshot wins.
     const initialRevision = current.current.revision;
-    const unsubscribe = gateway.onAuthStateChange((session) => {
+    const unsubscribe = gateway.onAuthStateChange((session, event) => {
       events += 1;
+      if (event === "PASSWORD_RECOVERY") {
+        // Ephemeral recovery-context signal: the current navigation entered a
+        // Supabase password-recovery flow. This is UI state, not authority.
+        current.current.recoveryObserved = true;
+        setState(s => ({ ...s, recoveryObserved: true }));
+      }
+      if (event === "SIGNED_OUT") {
+        current.current.recoveryObserved = false;
+      }
       // Consume the SDK snapshot synchronously. No nested getSession under its lock.
       if (active && !logoutPending.current && !current.current.error) publish(session);
     });
@@ -98,7 +109,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
         // The former principal cannot reach learner UI; a B read is fenced.
       });
     }
-    const blocked: AuthState = { status: "loading", scope: null, revision: previous.revision + 1, error: null };
+    const blocked: AuthState = { status: "loading", scope: null, revision: previous.revision + 1, error: null, recoveryObserved: false };
     current.current = blocked;
     setState(blocked); // Hide old learner UI before waiting on the Auth API.
     const operation = (async () => {
@@ -125,6 +136,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
     requestScope: state.scope ?? undefined,
     publicQueryClient,
     signOut,
+    recoveryObserved: state.recoveryObserved,
   }), [state, gateway, publicQueryClient, signOut]);
 
   return <AuthContext.Provider value={value}>
