@@ -24,6 +24,8 @@ function fakeAuth(initial: AuthSessionSnapshot | null) {
     signIn: vi.fn(async () => { throw new Error("failed login"); }),
     signUp: vi.fn(async () => ({ needsConfirmation: true })),
     signOut: vi.fn(async () => { emit(null); }),
+      resetPassword: async () => {},
+      updatePassword: async () => {},
   };
   return { gateway, emit };
 }

@@ -20,6 +20,8 @@ export interface AuthGateway {
   signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  resetPassword(email: string, redirectTo: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
 }
 
 function projectRef(supabaseUrl: string): string {
@@ -73,6 +75,14 @@ export function createSupabaseGateway(config: AppConfig): AuthGateway {
     signOut: async () => {
       const { error } = await client.signOut();
       if (error) throw new AuthActionFailure("Sign out could not be confirmed.");
+    },
+    resetPassword: async (email, redirectTo) => {
+      const { error } = await client.resetPasswordForEmail(email, { redirectTo });
+      if (error) throw new AuthActionFailure(error.message);
+    },
+    updatePassword: async (password) => {
+      const { error } = await client.updateUser({ password });
+      if (error) throw new AuthActionFailure(error.message);
     },
   };
 }

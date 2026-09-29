@@ -15,6 +15,8 @@ function fakeGateway(session: { userId: string; accessToken: string } | null): A
     signUp: async () => ({ needsConfirmation: false }),
     signIn: async () => {},
     signOut: async () => {},
+    resetPassword: async () => {},
+    updatePassword: async () => {},
   };
 }
 

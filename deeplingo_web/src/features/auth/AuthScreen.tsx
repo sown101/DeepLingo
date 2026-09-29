@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { safeInternalLocation } from "../../lib/navigation";
@@ -13,7 +13,9 @@ export function AuthScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { notice?: string } | null)?.notice ?? null,
+  );
 
   // Return locations must remain internal application routes.
   const from = safeInternalLocation((location.state as { from?: unknown } | null)?.from) ?? "/onboarding";
@@ -88,6 +90,11 @@ export function AuthScreen() {
         <button className="btn primary" type="submit" disabled={busy}>
           {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Sign up"}
         </button>
+        {mode === "signin" ? (
+          <Link className="btn link" to="/forgot-password">
+            Forgot password?
+          </Link>
+        ) : null}
         <button
           type="button"
           className="btn link"

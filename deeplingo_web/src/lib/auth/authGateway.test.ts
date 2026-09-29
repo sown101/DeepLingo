@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabaseGateway } from "./authGateway";
 const sdk = vi.hoisted(() => ({
-  getSession: vi.fn(), signOut: vi.fn(), unsubscribe: vi.fn(),
+  getSession: vi.fn(), signOut: vi.fn(),
+    resetPassword: vi.fn(),
+    updatePassword: vi.fn(), unsubscribe: vi.fn(),
   listener: null as ((event:string, session:{user:{id:string};access_token:string}|null) => void) | null,
 }));
 vi.mock("@supabase/auth-js", () => ({

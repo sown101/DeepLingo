@@ -20,6 +20,7 @@ let persistence: MemoryPendingStorage;
 const gateway: AuthGateway = {
  getClient:()=>{throw new Error("unused");}, currentSession:async()=>principal?{userId:principal,accessToken:"synthetic.jwt"}:null,
  onAuthStateChange:()=>()=>{}, signIn:async()=>{},signOut:async()=>{},signUp:async()=>({needsConfirmation:false}),
+ resetPassword:async()=>{},updatePassword:async()=>{},
 };
 const client = () => new ApiClient({baseUrl:"/api/v1/v3",authGateway:gateway});
 const api = () => {const a=new ActivityAttemptApi(client(),new PendingSubmissionStore(persistence));a.setContext("practice:item","session");return a;};
