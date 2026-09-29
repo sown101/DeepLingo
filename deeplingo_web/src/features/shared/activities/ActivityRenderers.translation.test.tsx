@@ -6,6 +6,7 @@ import {
   TranslationRenderer,
   UnknownActivityRenderer,
 } from "./ActivityRenderers";
+import type { ActivityExecutionResult, ActivityType } from "../../../lib/api/dto";
 import type { ParsedActivity } from "./activityModels";
 import { parseActivityResult } from "./activityModels";
 
@@ -92,17 +93,24 @@ describe("SentenceBuildRenderer (review-capable activity)", () => {
 });
 
 describe("malformed/unknown execution payloads fail safely", () => {
-  function parseOf(kind: string, execution: unknown): ParsedActivity {
+  function parseOf(kind: string, execution: object): ParsedActivity {
     return (
       parseActivityResult({
         status: "ready",
         activity: {
           session_activity_id: "act-x",
-          activity_type: kind,
+          activity_type: kind as ActivityType,
+          learning_object_id: null,
           language_code: "en",
-          execution: execution as never,
+          execution,
         },
-      }) ?? { sessionActivityId: "act-x", activityType: "unknown", languageCode: "en", learningObjectId: null, payload: { kind: "unknown" } }
+      } as ActivityExecutionResult) ?? {
+        sessionActivityId: "act-x",
+        activityType: "unknown",
+        languageCode: "en",
+        learningObjectId: null,
+        payload: { kind: "unknown" as const },
+      }
     );
   }
 
@@ -111,11 +119,12 @@ describe("malformed/unknown execution payloads fail safely", () => {
       status: "ready",
       activity: {
         session_activity_id: "act-x",
-        activity_type: "translation",
+        activity_type: "translation" as ActivityType,
+        learning_object_id: null,
         language_code: "en",
-        execution: { instruction: "", source_text: "" },
+        execution: { instruction: "", source_text: "", target_text: "", response_language: "" },
       },
-    });
+    } as ActivityExecutionResult);
     expect(parsed?.payload.kind).toBe("unknown");
     render(<UnknownActivityRenderer activity={parsed!} />);
     expect(screen.getByText(/not supported/i)).toBeInTheDocument();
