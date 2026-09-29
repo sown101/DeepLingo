@@ -29,9 +29,13 @@ const UUID_RE =
 export function parseLibraryVideoSummary(raw: unknown): LibraryVideoSummary {
   const r = expectObject(raw, "Invalid library video summary");
   const processing = oneOf(r.processing_status, PROCESSING) as ProcessingStatus | null;
-  const learning = oneOfWithDefault(r.learning_status, LEARNING, "not_started");
+  const learning = oneOf(r.learning_status, LEARNING);
   if (!processing || !learning) {
     throw new ApiError("parse", null, { message: "Invalid library video summary" });
+  }
+  const failure = parseFailure(r.failure);
+  if ((processing === "failed") !== (failure !== null)) {
+    throw new ApiError("parse", null, { message: "Inconsistent library processing failure" });
   }
   return {
     library_item_id: requireUuid(r.library_item_id),
@@ -42,11 +46,11 @@ export function parseLibraryVideoSummary(raw: unknown): LibraryVideoSummary {
     source: expectString(r.source),
     processing_status: processing,
     learning_status: learning as LearningPreparationStatus,
-    learning_object_count: expectIntOrZero(r.learning_object_count),
+    learning_object_count: expectInt(r.learning_object_count, 0),
     learning_prepared_language_code: expectStringOrNull(r.learning_prepared_language_code),
     language_code: expectString(r.language_code),
     added_at: expectString(r.added_at),
-    failure: parseFailure(r.failure),
+    failure,
   };
 }
 
@@ -64,15 +68,19 @@ export function parseLibraryVideoDetail(raw: unknown): LibraryVideoDetail {
 }
 
 function parseFailure(value: unknown): LibraryVideoSummary["failure"] {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== "object") return null;
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new ApiError("parse", null, { message: "Invalid library failure" });
+  }
   const f = value as Record<string, unknown>;
   const code = oneOf(f.code, FAILURES) as FailureCode | null;
-  if (!code) return null;
+  if (!code || typeof f.retryable !== "boolean" || typeof f.message !== "string") {
+    throw new ApiError("parse", null, { message: "Invalid library failure" });
+  }
   return {
     code,
-    retryable: f.retryable === true,
-    message: typeof f.message === "string" ? f.message : "",
+    retryable: f.retryable,
+    message: f.message,
   };
 }
 
@@ -91,26 +99,24 @@ function expectString(value: unknown, key = "field"): string {
 }
 
 function expectStringOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
+  if (value === null) return null;
+  if (typeof value === "string") return value;
+  throw new ApiError("parse", null, { message: "Invalid nullable string" });
 }
 
-function expectIntOrZero(value: unknown): number {
-  if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
-  return 0;
+function expectInt(value: unknown, min: number): number {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= min) return value;
+  throw new ApiError("parse", null, { message: "Invalid non-negative integer" });
 }
 
 function expectIntOrNull(value: unknown, min: number): number | null {
-  if (typeof value === "number" && Number.isInteger(value) && value >= min) return value;
-  return null;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= min) return value;
+  if (value === null) return null;
+  throw new ApiError("parse", null, { message: "Invalid nullable integer" });
 }
 
 function oneOf(value: unknown, allowed: readonly string[]): string | null {
   return typeof value === "string" && allowed.includes(value) ? value : null;
-}
-
-function oneOfWithDefault(value: unknown, allowed: readonly string[], fallback: string): string {
-  const picked = oneOf(value, allowed);
-  return picked ?? fallback;
 }
 
 function requireUuid(value: unknown): string {

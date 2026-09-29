@@ -21,11 +21,28 @@ export class ApiError extends Error {
   readonly detail: ApiErrorDetail;
 
   constructor(kind: ApiErrorKind, status: number | null, detail: ApiErrorDetail) {
-    super(detail.message ?? detail.code ?? kind);
+    // HTTP `detail` may contain operational diagnostics. Keep Error.message
+    // learner-safe so accidental rendering cannot expose server internals;
+    // feature workflows use status/kind/code to choose contextual copy.
+    super(safeMessage(kind));
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
     this.detail = detail;
+  }
+}
+
+function safeMessage(kind: ApiErrorKind): string {
+  switch (kind) {
+    case "unauthorized": return "Authentication is required.";
+    case "validation": return "The request could not be processed.";
+    case "not_found": return "The requested item was not found.";
+    case "conflict": return "The request conflicts with current server state.";
+    case "server": return "The service is temporarily unavailable.";
+    case "network": return "The server could not be reached.";
+    case "timeout": return "The request timed out.";
+    case "parse": return "The server response could not be read.";
+    case "ambiguous": return "The request outcome could not be confirmed.";
   }
 }
 

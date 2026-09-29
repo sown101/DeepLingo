@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -17,6 +17,9 @@ export function ReviewScreen() {
   const { review } = useContainer();
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const inFlight = useRef(false);
+  // Presentation-only distinction between the available/start card and the
+  // pending start request. The reducer/API phases and queue snapshot stay intact.
+  const [startPending, setStartPending] = useState(false);
 
   useEffect(() => {
     if (state.phase !== "checking") return;
@@ -46,6 +49,7 @@ export function ReviewScreen() {
   async function startSession() {
     if (inFlight.current) return;
     inFlight.current = true;
+    setStartPending(true);
     dispatch({ type: "START_SESSION" });
     try {
       const snapshot = await review.startOrResume(10);
@@ -62,6 +66,7 @@ export function ReviewScreen() {
         error: { scope: "start", message: conflict ? "Pending submission conflicts; it has not been replaced." : "Review could not start. Please retry.", retryable: !conflict },
       });
     } finally {
+      setStartPending(false);
       inFlight.current = false;
     }
   }
@@ -194,17 +199,20 @@ export function ReviewScreen() {
           </Link>
         </div>
       ) : null}
-      {state.phase === "starting" || state.phase === "loadingActivity" || state.phase === "loadingNext" ? (
+      {state.phase === "loadingActivity" || state.phase === "loadingNext" ? (
         <p role="status">Loading…</p>
       ) : null}
-      {state.phase === "starting" && !state.error ? null : null}
 
       {state.phase === "starting" && state.queuePreview ? (
         <div className="card">
-          <h2>Review is available</h2>
-          <p className="muted">Start a review session when you are ready.</p>
-          <button type="button" className="btn primary" onClick={() => void startSession()}>
-            Start review
+          <h2>{startPending ? "Starting review" : "Review is available"}</h2>
+          {startPending ? (
+            <p role="status">Starting review…</p>
+          ) : (
+            <p className="muted">Start a review session when you are ready.</p>
+          )}
+          <button type="button" className="btn primary" disabled={startPending} onClick={() => void startSession()}>
+            {startPending ? "Starting…" : "Start review"}
           </button>
         </div>
       ) : null}

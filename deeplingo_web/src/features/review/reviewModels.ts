@@ -1,17 +1,21 @@
 import { ApiError } from "../../lib/api/errors";
 import type { ReviewQueuePreview, ReviewSessionState } from "../../lib/api/dto";
+import { parseActivityResult } from "../shared/activities/activityModels";
 
 const STATUSES = ["nothing_due", "active", "completed", "materialization_failed"] as const;
 type Status = (typeof STATUSES)[number];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseReviewQueuePreview(raw: unknown): ReviewQueuePreview {
   const r = object(raw, "Invalid review queue response");
-  return {
-    available_count: nonNegative(r.available_count),
-    due_count: nonNegative(r.due_count),
-    overdue_count: nonNegative(r.overdue_count),
-    new_count: nonNegative(r.new_count),
-  };
+  const available = nonNegative(r.available_count);
+  const due = nonNegative(r.due_count);
+  const overdue = nonNegative(r.overdue_count);
+  const fresh = nonNegative(r.new_count);
+  if (available !== due + overdue + fresh) {
+    throw new ApiError("parse", null, { message: "Inconsistent review queue counts" });
+  }
+  return { available_count: available, due_count: due, overdue_count: overdue, new_count: fresh };
 }
 
 export function parseReviewSessionState(raw: unknown): ReviewSessionState {
@@ -21,21 +25,37 @@ export function parseReviewSessionState(raw: unknown): ReviewSessionState {
     throw new ApiError("parse", null, { message: "Invalid review session status" });
   }
   const progressRaw = r.progress;
-  if (!progressRaw || typeof progressRaw !== "object") {
+  if (!progressRaw || typeof progressRaw !== "object" || Array.isArray(progressRaw)) {
     throw new ApiError("parse", null, { message: "Invalid review progress" });
   }
   const p = progressRaw as Record<string, unknown>;
   const current = p.current_position;
-  if (current !== null && current !== undefined && (typeof current !== "number" || current < 1)) {
+  if (current !== null && (typeof current !== "number" || !Number.isSafeInteger(current) || current < 1 || current > nonNegative(p.total))) {
     throw new ApiError("parse", null, { message: "Invalid review progress position" });
   }
+  const progress = {
+    total: nonNegative(p.total),
+    completed: nonNegative(p.completed),
+    pending: nonNegative(p.pending),
+    ready: nonNegative(p.ready),
+    failed: nonNegative(p.failed),
+    remaining: nonNegative(p.remaining),
+    current_position: current as number | null,
+  };
+  if (
+    progress.total !== progress.completed + progress.pending + progress.ready + progress.failed ||
+    progress.remaining !== progress.pending + progress.ready ||
+    (progress.remaining === 0) !== (current === null)
+  ) {
+    throw new ApiError("parse", null, { message: "Inconsistent review progress counts" });
+  }
   let sessionId: string | null = null;
-  if (r.session !== null && r.session !== undefined) {
-    if (typeof r.session !== "object") {
+  if (r.session !== null) {
+    if (!r.session || typeof r.session !== "object" || Array.isArray(r.session)) {
       throw new ApiError("parse", null, { message: "Invalid review session" });
     }
     const s = r.session as Record<string, unknown>;
-    if (typeof s.id !== "string") {
+    if (typeof s.id !== "string" || !UUID_RE.test(s.id)) {
       throw new ApiError("parse", null, { message: "Invalid review session" });
     }
     sessionId = s.id;
@@ -43,25 +63,33 @@ export function parseReviewSessionState(raw: unknown): ReviewSessionState {
   if (status === "active" && sessionId === null) {
     throw new ApiError("parse", null, { message: "Active review session has no identity" });
   }
+  if (status !== "nothing_due" && sessionId === null) {
+    throw new ApiError("parse", null, { message: "Review session state has no identity" });
+  }
+  if (
+    (status === "nothing_due" && (progress.total !== 0 || sessionId !== null)) ||
+    (status === "completed" && (progress.total < 1 || progress.remaining !== 0)) ||
+    (status === "active" && progress.total > 0 && progress.remaining === 0) ||
+    (status === "materialization_failed" && progress.remaining === 0)
+  ) {
+    throw new ApiError("parse", null, { message: "Inconsistent review session status" });
+  }
   const currentActivity = r.current_activity;
-  if (currentActivity !== null && currentActivity !== undefined && typeof currentActivity !== "object") {
+  if (!Object.prototype.hasOwnProperty.call(r, "current_activity") ||
+    (currentActivity !== null && (!currentActivity || typeof currentActivity !== "object" || Array.isArray(currentActivity)))) {
     throw new ApiError("parse", null, { message: "Invalid current activity" });
+  }
+  if (currentActivity !== null && !parseActivityResult(currentActivity)) {
+    throw new ApiError("parse", null, { message: "Invalid current activity" });
+  }
+  if (status !== "active" && currentActivity !== null) {
+    throw new ApiError("parse", null, { message: "Inconsistent review activity state" });
   }
   return {
     status: status as ReviewSessionState["status"],
     session: sessionId ? { id: sessionId } : null,
-    progress: {
-      total: nonNegative(p.total),
-      completed: nonNegative(p.completed),
-      pending: nonNegative(p.pending),
-      ready: nonNegative(p.ready),
-      failed: nonNegative(p.failed),
-      remaining: nonNegative(p.remaining),
-      current_position: typeof current === "number" ? current : null,
-    },
+    progress,
     current_activity: (currentActivity ?? null) as ReviewSessionState["current_activity"],
-    created: typeof r.created === "boolean" ? r.created : undefined,
-    messages: Array.isArray(r.messages) ? r.messages.filter((m): m is string => typeof m === "string") : undefined,
   };
 }
 
@@ -73,7 +101,7 @@ function object(value: unknown, message: string): Record<string, unknown> {
 }
 
 function nonNegative(value: unknown): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new ApiError("parse", null, { message: "Invalid non-negative integer" });
   }
   return value;

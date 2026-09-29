@@ -8,16 +8,17 @@ import { parseVideoSessionNext } from "./learningSessionModels";
 import type { AssessmentFeedback } from "../shared/activities/activityModels";
 import { parseActivityResult } from "../shared/activities/activityModels";
 import { ApiError } from "../../lib/api/errors";
+import { ids } from "../../contracts/backendV1Fixtures";
 
-const raw = {session_id:"session-1",activity_count:2,completed_count:0,current_activity:null};
-const active = { ...raw, status:"active", current_activity:{ status:"ready", reason:null,metadata:{},activity:{session_activity_id:"server-activity",activity_type:"cloze" as const, learning_object_id:null,language_code:"en",execution:{cloze_text:"I ______ yesterday."}}}};
+const raw = {session_id:ids.session,activity_count:2,completed_count:0,current_activity:null};
+const active = { ...raw, status:"active", current_activity:{ status:"ready", reason:null,metadata:{},activity:{session_activity_id:ids.sessionActivity,activity_type:"cloze" as const, learning_object_id:null,language_code:"en",execution:{cloze_text:"I ______ yesterday."}}}};
 const decoded = (snapshot: unknown) => {
   const state = parseVideoSessionNext(snapshot);
   return { state, activity: parseActivityResult(state.current_activity) };
 };
 function setup() {
   const api = {
-    startOrResume:vi.fn(async () => ({session_id:"session-1",session_type:"practice",status:"planned",activity_count:2,created:false,next_session_activity_id:null})),
+    startOrResume:vi.fn(async () => ({session_id:ids.session,session_type:"practice",status:"planned",activity_count:2,created:false,next_session_activity_id:ids.sessionActivity})),
     next:vi.fn(),
     attempts:{submitAttempt:vi.fn(async () => ({attemptId:"server-receipt"})),assessAttempt:vi.fn(async (): Promise<AssessmentFeedback> => ({status:"unassessed",outcome:"uncertain",score:null,correct:null,feedbackText:null}))},
   };
@@ -27,16 +28,20 @@ function setup() {
 }
 
 describe("W02 mounted Practice progression", () => {
-  it("planned empty -> Retry /next -> executable activity; does not restart or invent progress", async () => {
+  it("materialization failure -> Retry /next -> executable activity; does not restart or invent progress", async () => {
     const {api,mount} = setup();
-    api.next.mockResolvedValueOnce(decoded({...raw,status:"planned"})).mockResolvedValueOnce(decoded(active));
+    api.next.mockResolvedValueOnce(decoded({...raw,status:"materialization_failed"})).mockResolvedValueOnce(decoded(active));
     mount();
-    expect(await screen.findByRole("alert")).toHaveTextContent("No executable activity");
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be prepared");
+    expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
+    expect(screen.queryByText(/Activity \d+ of \d+/)).not.toBeInTheDocument();
     expect(screen.queryByText("Practice complete")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button",{name:"Retry"}));
     await screen.findByLabelText("Your answer for the blank");
+    expect(screen.getByText("Practice progress")).toBeVisible();
+    expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
     expect(api.startOrResume).toHaveBeenCalledTimes(1);
-    expect(api.next.mock.calls).toEqual([["session-1"],["session-1"]]);
+    expect(api.next.mock.calls).toEqual([[ids.session],[ids.session]]);
     expect(screen.getByText("0 of 2")).toBeInTheDocument();
     expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
   });
@@ -53,9 +58,12 @@ describe("W02 mounted Practice progression", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("timed out");
     await userEvent.click(screen.getByRole("button",{name:"Retry"}));
     expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(screen.getByText("Practice progress")).toBeVisible();
+    expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
     expect(screen.queryByText("Practice complete")).not.toBeInTheDocument();
     resolve(decoded({...raw,status:"completed",completed_count:2}));
     await screen.findByText("Practice complete");
+    expect(screen.getByText("2 of 2")).toHaveClass("session-progress-count");
     expect(api.startOrResume).toHaveBeenCalledTimes(1);
     expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
   });
@@ -68,8 +76,9 @@ describe("W02 mounted Practice progression", () => {
     await userEvent.type(await screen.findByLabelText("Your answer for the blank"),"walked");
     await userEvent.click(screen.getByRole("button",{name:"Check"}));
     await screen.findByRole("button",{name:"Continue"});
+    expect(screen.getByText("Practice progress")).toBeVisible();
     expect(screen.getByText("0 of 2")).toBeInTheDocument();
-    expect(api.attempts.submitAttempt).toHaveBeenCalledWith("server-activity",{text:"walked"});
+    expect(api.attempts.submitAttempt).toHaveBeenCalledWith(ids.sessionActivity,{text:"walked"});
     expect(api.attempts.assessAttempt).toHaveBeenCalledWith("server-receipt");
     await userEvent.click(screen.getByRole("button",{name:"Continue"}));
     await screen.findByText("Practice complete");

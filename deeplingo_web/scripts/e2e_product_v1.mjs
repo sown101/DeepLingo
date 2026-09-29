@@ -7,10 +7,13 @@
 import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const statePath = process.argv[2];
+// Resolved once against this process's CWD so later cleanup spawns (which
+// use their own cwd) always see the same absolute state file.
+const statePath = process.argv[2] ? resolve(process.argv[2]) : undefined;
 if (!statePath) {
   console.error("usage: node scripts/e2e_product_v1.mjs <state-json-path>");
   process.exit(1);
@@ -22,20 +25,19 @@ const IMPORT_URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
 // Disposes the disposable learner via the guarded helper. Runs on success
 // AND failure unless DEEPLINGO_E2E_KEEP_LEARNER=1 (debugging only). Cleanup
 // never touches shared/global content (videos, concepts, learning objects).
+// The helper resolves repository paths itself, so cleanup is independent of
+// this process's working directory.
 function cleanupLearner() {
   if (process.env.DEEPLINGO_E2E_KEEP_LEARNER === "1") {
     console.log(`[cleanup] skipped (DEEPLINGO_E2E_KEEP_LEARNER=1); learner state kept at ${statePath}`);
     return "skipped";
   }
   const python = process.env.DEEPLINGO_E2E_PYTHON ?? "python";
-  // Run from <repo>/backend so backend/.env settings resolve, mirroring the
-  // guarded smoke-script convention. Credentials stay in the server-side
-  // script process and are never printed.
-  const backendCwd = fileURLToPath(new URL("../../backend", import.meta.url));
-  const result = spawnSync(python, ["../deeplingo_web/scripts/e2e_learner.py", "cleanup", statePath], {
+  const helper = fileURLToPath(new URL("./e2e_learner.py", import.meta.url));
+  const result = spawnSync(python, [helper, "cleanup", statePath], {
     stdio: "inherit",
     env: { ...process.env, ALLOW_TEST_SEEDING: "true" },
-    cwd: backendCwd,
+    cwd: fileURLToPath(new URL("../", import.meta.url)),
   });
   if (result.status !== 0) {
     console.error("[cleanup] FAILED — disposable learner may remain; inspect the state file");

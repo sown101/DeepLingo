@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { initialReviewState, reviewReducer } from "./reviewReducer";
 import type { ParsedActivity } from "../shared/activities/activityModels";
 import type { ReviewSessionState } from "../../lib/api/dto";
+import { ids } from "../../contracts/backendV1Fixtures";
 
 function mcqActivity(): ParsedActivity {
   return {
-    sessionActivityId: "rev-activity-1",
+    sessionActivityId: ids.sessionActivity,
     activityType: "mcq",
     languageCode: "en",
     learningObjectId: null,
@@ -16,7 +17,7 @@ function mcqActivity(): ParsedActivity {
 function activeSnapshot(activity: ParsedActivity | null, completed = 0): ReviewSessionState {
   return {
     status: "active",
-    session: { id: "review-session-1" },
+    session: { id: ids.session },
     progress: { total: 3, completed, pending: 1, ready: 1, failed: 0, remaining: 3 - completed, current_position: completed + 1 },
     current_activity: activity
       ? {
@@ -51,7 +52,7 @@ describe("Review orchestration", () => {
     state = reviewReducer(state, { type: "START_SUCCEEDED", state: activeSnapshot(mcqActivity()) });
     expect(state.phase).toBe("ready");
     expect(state.activity?.payload.kind).toBe("mcq");
-    expect(state.sessionId).toBe("review-session-1");
+    expect(state.sessionId).toBe(ids.session);
   });
 
   it("reducer parses current_activity itself when screen passes none (shared model)", () => {
@@ -72,7 +73,7 @@ describe("Review orchestration", () => {
       type: "NEXT_SUCCEEDED",
       state: {
         status: "completed",
-        session: { id: "review-session-1" },
+        session: { id: ids.session },
         progress: { total: 3, completed: 3, pending: 0, ready: 0, failed: 0, remaining: 0, current_position: null },
         current_activity: null,
       },
@@ -85,7 +86,7 @@ describe("Review orchestration", () => {
       type: "START_SUCCEEDED",
       state: {
         status: "materialization_failed",
-        session: { id: "review-session-1" },
+        session: { id: ids.session },
         progress: { total: 3, completed: 0, pending: 0, ready: 0, failed: 1, remaining: 3, current_position: null },
         current_activity: null,
       },
@@ -100,7 +101,7 @@ describe("Review orchestration", () => {
     });
     state = reviewReducer(state, { type: "ATTEMPT_AMBIGUOUS" });
     expect(state.phase).toBe("failure");
-    expect(state.ambiguousAttemptActivityId).toBe("rev-activity-1");
+    expect(state.ambiguousAttemptActivityId).toBe(ids.sessionActivity);
     expect(state.error?.retryable).toBe(true);
   });
 

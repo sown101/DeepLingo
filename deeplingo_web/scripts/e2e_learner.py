@@ -8,7 +8,11 @@ created; the learner's product state comes only from real APIs.
 
 State (credentials) lives in the OS temp directory; only a path is printed.
 
-Usage (run with the backend venv python from the repository root):
+The helper is working-directory independent: repository paths derive from
+this file, and backend/.env is loaded explicitly (never overriding real
+environment variables, so CI secrets win) before backend settings import.
+
+Usage (any working directory; Python needs the backend requirements):
   python deeplingo_web/scripts/e2e_learner.py setup
   python deeplingo_web/scripts/e2e_learner.py cleanup <state_path>
 """
@@ -25,9 +29,14 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
+# Explicit, non-overriding load so cleanup/setup behave identically from any
+# caller working directory while CI/exported environment variables keep
+# priority.
+load_dotenv(BACKEND / ".env", override=False)
 for candidate in (ROOT, BACKEND):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))

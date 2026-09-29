@@ -5,6 +5,7 @@ import { parseVideoSessionStart, parseVideoSessionNext } from "../learningSessio
 import { parseReviewQueuePreview, parseReviewSessionState } from "../review/reviewModels";
 import { parseSkillStates } from "../progress/progressApi";
 import { youtubeIdFromUrl } from "./playbackApi";
+import { activityExecutions } from "../../contracts/backendV1Fixtures";
 
 const LO_ID = "22222222-3333-4444-5555-666666666666";
 const SEG_ID = "33333333-4444-5555-6666-777777777777";
@@ -60,30 +61,31 @@ describe("transcript DTO parsing", () => {
     expect(parsed.segments[0].learning_objects).toHaveLength(1);
   });
 
-  it("drops occurrences extending beyond the text (code-point bound)", () => {
-    const parsed = parseVideoTranscriptView({
+  it("rejects occurrences extending beyond the text (code-point bound)", () => {
+    expect(() => parseVideoTranscriptView({
       library_item_id: LIB_ID,
       language_code: "en",
+      translation_language_code: null,
       segments: [{ ...segment, learning_objects: [{ learning_object_id: LO_ID, start_codepoint: 0, end_codepoint: 999 }] }],
-    });
-    expect(parsed.segments[0].learning_objects).toHaveLength(0);
+    })).toThrow();
   });
 
-  it("drops occurrences with invalid offsets but keeps the segment", () => {
-    const parsed = parseVideoTranscriptView({
+  it("rejects malformed occurrence offsets at the transcript boundary", () => {
+    expect(() => parseVideoTranscriptView({
       library_item_id: LIB_ID,
       language_code: "en",
+      translation_language_code: null,
       segments: [
         { ...segment, learning_objects: [{ learning_object_id: LO_ID, start_codepoint: -1, end_codepoint: 5 }, { learning_object_id: LO_ID, start_codepoint: 5, end_codepoint: 3 }] },
       ],
-    });
-    expect(parsed.segments[0].learning_objects).toHaveLength(0);
+    })).toThrow();
   });
 
   it("counts astral emoji as single code points for the bound", () => {
     const parsed = parseVideoTranscriptView({
       library_item_id: LIB_ID,
       language_code: "en",
+      translation_language_code: null,
       segments: [
         {
           ...segment,
@@ -100,12 +102,13 @@ describe("transcript DTO parsing", () => {
 
   it("rejects empty segment lists and invalid timing", () => {
     expect(() =>
-      parseVideoTranscriptView({ library_item_id: LIB_ID, language_code: "en", segments: [] }),
+      parseVideoTranscriptView({ library_item_id: LIB_ID, language_code: "en", translation_language_code: null, segments: [] }),
     ).toThrow();
     expect(() =>
       parseVideoTranscriptView({
         library_item_id: LIB_ID,
         language_code: "en",
+        translation_language_code: null,
         segments: [{ ...segment, end_ms: 0 }],
       }),
     ).toThrow();
@@ -116,6 +119,7 @@ describe("transcript DTO parsing", () => {
       parseVideoTranscriptView({
         library_item_id: LIB_ID,
         language_code: "en",
+        translation_language_code: null,
         segments: [segment, segment],
       }),
     ).toThrow();
@@ -125,6 +129,7 @@ describe("transcript DTO parsing", () => {
     const parsed = parseVideoTranscriptView({
       library_item_id: LIB_ID,
       language_code: "en",
+      translation_language_code: null,
       segments: [
         { ...segment, segment_id: "aaaaaaaa-1111-2222-3333-444444444444", sequence: 2, start_ms: 1000 },
         { ...segment, sequence: 1, start_ms: 1000 },
@@ -172,7 +177,7 @@ describe("concept DTO parsing", () => {
     ).toThrow();
   });
 
-  it("keeps absent explanation as null", () => {
+  it("keeps explicit null explanation as null", () => {
     const parsed = parseConceptInteractionView({
       library_item_id: LIB_ID,
       learning_object_id: LO_ID,
@@ -184,7 +189,7 @@ describe("concept DTO parsing", () => {
       learning_language_code: "en",
       support_language_code: "vi",
       contextual_meaning: "meaning",
-      explanation: "  ",
+      explanation: null,
     });
     expect(parsed.explanation).toBeNull();
   });
@@ -230,7 +235,7 @@ describe("activity execution parsing", () => {
   });
 
   it("rejects dictation with invalid window", () => {
-    const parsed = parseActivityResult({
+    expect(() => parseActivityResult({
       status: "ready",
       activity: {
         session_activity_id: SEG_ID,
@@ -243,12 +248,11 @@ describe("activity execution parsing", () => {
       },
       reason: null,
       metadata: {},
-    });
-    expect(parsed?.payload.kind).toBe("unknown");
+    })).toThrow();
   });
 
   it("non-ready status has no activity", () => {
-    expect(parseActivityResult({ status: "failed", activity: null, reason: "x", metadata: {} })).toBeNull();
+    expect(() => parseActivityResult({ status: "failed", activity: null, reason: "x", metadata: {} })).toThrow();
   });
 
   it("unknown activity type falls back defensively and cannot submit", () => {
@@ -312,7 +316,7 @@ describe("learning session DTO parsing", () => {
       status: "planned",
       created: true,
       activity_count: 2,
-      next_session_activity_id: null,
+      next_session_activity_id: SEG_ID,
     });
     expect(parsed.activity_count).toBe(2);
   });
@@ -330,11 +334,11 @@ describe("learning session DTO parsing", () => {
         status: "active",
         activity_count: 2,
         completed_count: 1,
-        current_activity: { status: "ready", activity: null, reason: null, metadata: {} },
+        current_activity: activityExecutions.cloze,
       }).status,
     ).toBe("active");
     expect(() =>
-      parseVideoSessionNext({ session_id: LIB_ID, status: "completed", activity_count: 2, completed_count: 2, current_activity: { status: "ready", activity: null, reason: null, metadata: {} } }),
+      parseVideoSessionNext({ session_id: LIB_ID, status: "completed", activity_count: 2, completed_count: 2, current_activity: activityExecutions.cloze }),
     ).toThrow();
     expect(() =>
       parseVideoSessionNext({ session_id: LIB_ID, status: "active", activity_count: 2, completed_count: 1, current_activity: null }),

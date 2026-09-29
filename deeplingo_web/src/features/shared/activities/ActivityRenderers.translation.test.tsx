@@ -6,7 +6,7 @@ import {
   TranslationRenderer,
   UnknownActivityRenderer,
 } from "./ActivityRenderers";
-import type { ActivityExecutionResult, ActivityType } from "../../../lib/api/dto";
+import type { ActivityType } from "../../../lib/api/dto";
 import type { ParsedActivity } from "./activityModels";
 import { parseActivityResult } from "./activityModels";
 
@@ -94,46 +94,37 @@ describe("SentenceBuildRenderer (review-capable activity)", () => {
 
 describe("malformed/unknown execution payloads fail safely", () => {
   function parseOf(kind: string, execution: object): ParsedActivity {
-    return (
-      parseActivityResult({
-        status: "ready",
-        activity: {
-          session_activity_id: "act-x",
-          activity_type: kind as ActivityType,
-          learning_object_id: null,
-          language_code: "en",
-          execution,
-        },
-      } as ActivityExecutionResult) ?? {
-        sessionActivityId: "act-x",
-        activityType: "unknown",
-        languageCode: "en",
-        learningObjectId: null,
-        payload: { kind: "unknown" as const },
-      }
-    );
+    return parseActivityResult({
+      status: "ready",
+      reason: null,
+      metadata: {},
+      activity: {
+        session_activity_id: LO_ID,
+        activity_type: kind as ActivityType,
+        learning_object_id: null,
+        language_code: "en",
+        execution,
+      },
+    })!;
   }
 
-  it("malformed translation payload maps to the safe unknown renderer", () => {
-    const parsed = parseActivityResult({
+  it("malformed supported translation success fails at the decoder boundary", () => {
+    expect(() => parseActivityResult({
       status: "ready",
+      reason: null,
+      metadata: {},
       activity: {
-        session_activity_id: "act-x",
+        session_activity_id: LO_ID,
         activity_type: "translation" as ActivityType,
         learning_object_id: null,
         language_code: "en",
         execution: { instruction: "", source_text: "", target_text: "", response_language: "" },
       },
-    } as ActivityExecutionResult);
-    expect(parsed?.payload.kind).toBe("unknown");
-    render(<UnknownActivityRenderer activity={parsed!} />);
-    expect(screen.getByText(/not supported/i)).toBeInTheDocument();
-    // No learner input can be submitted against an unknown activity.
-    expect(screen.queryByLabelText("Your translation")).toBeNull();
+    })).toThrow();
   });
 
   it("unknown renderer offers no submit path", () => {
-    const parsed = parseOf("sentence_build", { instruction: "x" });
+    const parsed = parseOf("watch", { transcript_text: "trusted source" });
     render(<UnknownActivityRenderer activity={parsed} />);
     expect(screen.queryByRole("button", { name: /Check/i })).toBeNull();
   });

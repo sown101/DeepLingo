@@ -102,8 +102,8 @@ async function mockBackend(page: Page): Promise<string[]> {
       }
       if (url.pathname === `${API}/learner/me/skills`) {
         return json(route, [
-          { user_id: "u1", language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
-          { user_id: "u1", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
+          { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
+          { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
         ]);
       }
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}`) {

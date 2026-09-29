@@ -7,7 +7,7 @@ const SESSION = "33333333-3333-3333-3333-333333333333";
 const ACTIVITY = "44444444-4444-4444-4444-444444444444";
 const RECEIPT = "55555555-5555-5555-5555-555555555555";
 const API = "/api/v1/v3";
-type NextMode = "planned" | "materialization_failed" | "active" | "completed" | "failure";
+type NextMode = "materialization_failed" | "active" | "completed" | "failure";
 
 function json(route: Route, value: unknown, status = 200) {
   return route.fulfill({status,contentType:"application/json",body:JSON.stringify(value)});
@@ -49,7 +49,7 @@ async function fixture(page: Page, incompleteB = false) {
       if (path === "/learner/me/review-queue") return json(route,{available_count:owner==="A"?1:0,due_count:owner==="A"?1:0,overdue_count:0,new_count:0});
       if (path === "/learner/me/review-sessions") return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
       if (path.startsWith("/learner/me/review-sessions/")) return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
-      if (path.endsWith("/learning-sessions")) return json(route,{session_id:SESSION,session_type:"practice",status:"planned",created:false,activity_count:2,next_session_activity_id:null});
+      if (path.endsWith("/learning-sessions")) return json(route,{session_id:SESSION,session_type:"practice",status:"planned",created:false,activity_count:2,next_session_activity_id:ACTIVITY});
       if (path === "/learner/me/video-learning-sessions/"+SESSION+"/next") {
         if (delay) await delay;
         if (nextMode === "failure") return json(route,{detail:{message:"synthetic transient failure"}},503);
@@ -65,7 +65,7 @@ async function fixture(page: Page, incompleteB = false) {
         if (loseReceipt) { loseReceipt=false; return route.abort("failed"); }
         return json(route,{status:"submitted",attempt:{attempt_id:RECEIPT}});
       }
-      if (path === "/learner/me/attempts/"+RECEIPT+"/assess") return json(route,{status:"unassessed",outcome:"uncertain",correct:null,score:null,feedback_text:null});
+      if (path === "/learner/me/attempts/"+RECEIPT+"/assess") return json(route,{status:"unassessed",outcome:"uncertain",feedback_text:"Unable to assess confidently — try again."});
       return json(route,{detail:{message:"unmocked route"}},404);
     }
     if (url.origin === "http://localhost:5173") return route.continue();
@@ -140,15 +140,15 @@ test("W01 B onboarding is rechecked rather than inheriting A's complete profile"
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toHaveCount(0);
 });
 
-test("W02 planned/materialization/error/loading never complete; only explicit /next completes", async ({page}) => {
+test("W02 materialization/error/loading never complete; only explicit /next completes", async ({page}) => {
   const f = await fixture(page);
-  f.setNext("planned");
+  f.setNext("materialization_failed");
   await page.goto("/signin");
   await login(page,"A");
   await nav(page,"Library").click();
   await page.getByRole("link",{name:"Open",exact:true}).click();
   await page.getByRole("link",{name:"Practice",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("No executable activity");
+  await expect(page.getByRole("alert")).toContainText("could not be prepared");
   const startCount = f.calls.filter((c) => c.path.endsWith("/learning-sessions")).length;
   await expect(page.getByText("Practice complete")).toHaveCount(0);
   f.setNext("materialization_failed");
@@ -166,7 +166,7 @@ test("W02 planned/materialization/error/loading never complete; only explicit /n
   f.releaseNext();
   await page.getByLabel("Your answer for the blank").fill("learner answer");
   await page.getByRole("button",{name:"Check",exact:true}).click();
-  await expect(page.getByText("Unable to assess confidently — try again.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Unable to assess confidently/})).toBeVisible();
   await expect(page.getByText("0 of 2")).toBeVisible();
   await expect(page.getByText("Practice complete")).toHaveCount(0);
   f.setNext("completed");
@@ -195,7 +195,7 @@ for (const flow of ["Practice", "Review"] as const) {
   const first=f.calls.filter(c=>c.path.endsWith("/attempts")&&c.method==="POST");
   expect(first).toHaveLength(1);
   await page.reload();
-  await expect(page.getByText("Unable to assess confidently — try again.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Unable to assess confidently/})).toBeVisible();
   const attempts=f.calls.filter(c=>c.path.endsWith("/attempts")&&c.method==="POST");
   expect(attempts).toHaveLength(2);expect(attempts[1].body).toEqual(attempts[0].body);
   expect(f.fakeAttemptCount()).toBe(1);

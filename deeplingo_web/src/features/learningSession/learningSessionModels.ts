@@ -1,8 +1,10 @@
 import { ApiError } from "../../lib/api/errors";
 import type { VideoLearningSessionNext, VideoLearningSessionStart } from "../../lib/api/dto";
+import { parseActivityResult } from "../shared/activities/activityModels";
 
-const SESSION_STATUSES = ["planned", "active", "completed", "materialization_failed"] as const;
-export type SessionStatus = (typeof SESSION_STATUSES)[number];
+const START_STATUSES = ["planned", "active", "completed"] as const;
+const NEXT_STATUSES = ["active", "completed", "materialization_failed"] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseVideoSessionStart(raw: unknown): VideoLearningSessionStart {
   const r = object(raw, "Invalid learning session start response");
@@ -12,16 +14,19 @@ export function parseVideoSessionStart(raw: unknown): VideoLearningSessionStart 
   const count = r.activity_count;
   const nextId = r.next_session_activity_id;
   if (
-    !sessionId ||
+    !UUID_RE.test(sessionId) ||
     r.session_type !== "practice" ||
     typeof created !== "boolean" ||
-    typeof count !== "number" || !Number.isInteger(count) || count < 1 ||
-    (nextId !== null && nextId !== undefined && typeof nextId !== "string")
+    typeof count !== "number" || !Number.isSafeInteger(count) || count < 1 || count > 3 ||
+    (nextId !== null && (typeof nextId !== "string" || !UUID_RE.test(nextId)))
   ) {
     throw new ApiError("parse", null, { message: "Invalid learning session start response" });
   }
-  if (!SESSION_STATUSES.includes(status as SessionStatus)) {
+  if (!(START_STATUSES as readonly string[]).includes(status)) {
     throw new ApiError("parse", null, { message: "Invalid learning session start response" });
+  }
+  if ((status === "completed") !== (nextId === null)) {
+    throw new ApiError("parse", null, { message: "Inconsistent learning session start state" });
   }
   return {
     session_id: sessionId,
@@ -29,7 +34,7 @@ export function parseVideoSessionStart(raw: unknown): VideoLearningSessionStart 
     status,
     created,
     activity_count: count,
-    next_session_activity_id: typeof nextId === "string" ? nextId : null,
+    next_session_activity_id: nextId as string | null,
   };
 }
 
@@ -41,15 +46,16 @@ export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
   const completedCount = r.completed_count;
   const currentActivity = r.current_activity;
   if (
-    !sessionId ||
-    typeof activityCount !== "number" || !Number.isInteger(activityCount) || activityCount < 1 ||
-    typeof completedCount !== "number" || !Number.isInteger(completedCount) ||
+    !UUID_RE.test(sessionId) ||
+    typeof activityCount !== "number" || !Number.isSafeInteger(activityCount) || activityCount < 1 || activityCount > 3 ||
+    typeof completedCount !== "number" || !Number.isSafeInteger(completedCount) ||
     completedCount < 0 || completedCount > activityCount ||
-    (currentActivity !== null && currentActivity !== undefined && typeof currentActivity !== "object")
+    (currentActivity !== null && currentActivity !== undefined &&
+      (!currentActivity || typeof currentActivity !== "object" || Array.isArray(currentActivity)))
   ) {
     throw new ApiError("parse", null, { message: "Invalid learning session progression response" });
   }
-  if (!SESSION_STATUSES.includes(status as SessionStatus)) {
+  if (!(NEXT_STATUSES as readonly string[]).includes(status)) {
     throw new ApiError("parse", null, { message: "Invalid learning session progression response" });
   }
   if ((status === "active") !== (currentActivity != null)) {
@@ -57,6 +63,12 @@ export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
   }
   if (status === "completed" && completedCount !== activityCount) {
     throw new ApiError("parse", null, { message: "Inconsistent learning session completion" });
+  }
+  if (status !== "completed" && completedCount >= activityCount) {
+    throw new ApiError("parse", null, { message: "Inconsistent learning session counts" });
+  }
+  if (currentActivity !== null && currentActivity !== undefined && !parseActivityResult(currentActivity)) {
+    throw new ApiError("parse", null, { message: "Invalid learning session activity" });
   }
   return {
     session_id: sessionId,

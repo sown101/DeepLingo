@@ -173,7 +173,12 @@ export function LearningSessionScreen() {
           Leave practice
         </Link>
       </div>
-      {progressLabel ? <p className="muted">{progressLabel}</p> : null}
+      {progressLabel ? (
+        <div className="session-progress">
+          <span className="session-progress-label">Practice progress</span>
+          <strong className="session-progress-count">{progressLabel}</strong>
+        </div>
+      ) : null}
 
       {state.phase === "starting" || state.phase === "loadingActivity" || state.phase === "loadingNext" ? (
         <p role="status">Loading…</p>

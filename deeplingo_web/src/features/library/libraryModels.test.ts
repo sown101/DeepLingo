@@ -35,9 +35,10 @@ describe("library DTO parsing", () => {
     ).toThrow(ApiError);
   });
 
-  it("defaults learning_status to not_started when absent", () => {
+  it("rejects an omitted service-emitted learning_status", () => {
     const { learning_status, ...without } = validSummary;
-    expect(parseLibraryVideoSummary(without).learning_status).toBe("not_started");
+    expect(learning_status).toBe("ready");
+    expect(() => parseLibraryVideoSummary(without)).toThrow(ApiError);
   });
 
   it("parses retryable failure", () => {
@@ -51,11 +52,10 @@ describe("library DTO parsing", () => {
   });
 
   it("rejects malformed failure codes", () => {
-    const parsed = parseLibraryVideoSummary({
+    expect(() => parseLibraryVideoSummary({
       ...validSummary,
       failure: { code: "mystery_code", retryable: true, message: "?" },
-    });
-    expect(parsed.failure).toBeNull();
+    })).toThrow(ApiError);
   });
 
   it("requires transcript_available on detail", () => {

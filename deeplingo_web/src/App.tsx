@@ -9,6 +9,8 @@ import { ContainerProvider, buildContainer } from "./app/container";
 import { loadConfig, isConfigured } from "./lib/config";
 import { createSupabaseGateway } from "./lib/auth/authGateway";
 import { AuthScreen } from "./features/auth/AuthScreen";
+import { ForgotPasswordScreen } from "./features/auth/ForgotPasswordScreen";
+import { ResetPasswordScreen } from "./features/auth/ResetPasswordScreen";
 
 // Feature screens load on demand per route (see RouteSuspense). Auth stays
 // eager: it is the first surface every visitor reaches.
@@ -80,6 +82,8 @@ function AppRoutesWithContainer() {
       <RouteSuspense>
         <Routes>
           <Route path="/signin" element={<AuthGate />} />
+          <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
+          <Route path="/reset-password" element={<ResetPasswordScreen />} />
           <Route element={<RequireAuth />}>
             <Route path="/onboarding" element={<OnboardingGate />} />
             <Route element={<RequireOnboarding />}>

@@ -177,6 +177,12 @@ state; conditions come from the server, never from the client:
 | Retry | explicit Retry buttons scoped to the failed step; authoritative retries only (same session / same receipt) |
 | Completed | only on explicit server `status = completed` ("Practice complete / Your progress has been saved.") |
 
+Practice keeps the exact server `completed_count` / `activity_count` wording in
+a compact bordered count surface labeled "Practice progress". It does not
+derive a current activity number or use a progress bar. Review's available
+card changes in place to an announced starting state while its start request
+is pending; availability and generic loading are not shown together.
+
 **Critical rule:** absence of activity, a loading phase, or a failure must
 never be styled as completion. Completion rendering requires the server's
 explicit terminal status (W02). Local media position/errors are not

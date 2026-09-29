@@ -3,9 +3,11 @@ import { ActivityAttemptApi } from "./activityAttemptApi";
 import { PendingSubmissionStore, PENDING_SUBMISSIONS_KEY, type PendingEnvelope, type PendingStorage } from "./pendingSubmissionStore";
 import { ApiClient } from "../../../lib/api/apiClient";
 import type { AuthGateway } from "../../../lib/auth/authGateway";
+import { activityExecutions, attemptReceipts, ids } from "../../../contracts/backendV1Fixtures";
 
-const execution = {status:"ready",activity:{session_activity_id:"activity",activity_type:"cloze",language_code:"en",execution:{cloze_text:"I ____ it."}}};
-const receipt = {status:"submitted",attempt:{attempt_id:"attempt"}};
+const execution = activityExecutions.cloze;
+const receipt = attemptReceipts.created;
+const attemptId = ids.attempt;
 const feedback = {status:"assessed",outcome:"correct",correct:true,score:1,feedback_text:"Correct."};
 let principal: string | null = "A";
 class MemoryPendingStorage implements PendingStorage {
@@ -23,7 +25,7 @@ const gateway: AuthGateway = {
  resetPassword:async()=>{},updatePassword:async()=>{},
 };
 const client = () => new ApiClient({baseUrl:"/api/v1/v3",authGateway:gateway});
-const api = () => {const a=new ActivityAttemptApi(client(),new PendingSubmissionStore(persistence));a.setContext("practice:item","session");return a;};
+ const api = () => {const a=new ActivityAttemptApi(client(),new PendingSubmissionStore(persistence));a.setContext("practice:item",ids.session);return a;};
 const json = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json"}});
 describe("6B-1C durable submission transport",()=>{
  beforeEach(()=>{localStorage.clear();persistence=new MemoryPendingStorage();principal="A";});
@@ -40,13 +42,13 @@ describe("6B-1C durable submission transport",()=>{
    if(bodies.length===1)throw new TypeError("simulated receipt loss; fake commit only");
    return json(receipt);
   }));
-  await expect(api().submitAttempt("activity",{text:"  Exact Á!  "})).rejects.toMatchObject({kind:"network"});
+   await expect(api().submitAttempt(ids.sessionActivity,{text:"  Exact Á!  "})).rejects.toMatchObject({kind:"network"});
   const restarted=api();
   const restored=await restarted.recoverPending();
-  expect(restored?.receipt.attemptId).toBe("attempt");
-  expect(restored?.sessionId).toBe("session");
+   expect(restored?.receipt.attemptId).toBe(attemptId);
+   expect(restored?.sessionId).toBe(ids.session);
   expect(bodies[1]).toEqual(bodies[0]);
-  await restarted.assessAttempt("attempt");
+   await restarted.assessAttempt(attemptId);
   expect(persistence.value).toBeNull();
  });
  it("known receipt survives client recreation and retries assessment without another Attempt POST",async()=>{
@@ -56,20 +58,20 @@ describe("6B-1C durable submission transport",()=>{
    if(url.endsWith("/assess")){if(++assessments===1)throw new TypeError("receipt loss");return json(feedback);}
    posts++;return json(receipt);
   }));
-  const first=api();await first.submitAttempt("activity",{text:"answer"});
-  await expect(first.assessAttempt("attempt")).rejects.toMatchObject({kind:"network"});
-  const restarted=api();expect((await restarted.recoverPending())?.receipt.attemptId).toBe("attempt");
-  await restarted.assessAttempt("attempt");expect(posts).toBe(1);expect(assessments).toBe(2);
+   const first=api();await first.submitAttempt(ids.sessionActivity,{text:"answer"});
+   await expect(first.assessAttempt(attemptId)).rejects.toMatchObject({kind:"network"});
+   const restarted=api();expect((await restarted.recoverPending())?.receipt.attemptId).toBe(attemptId);
+   await restarted.assessAttempt(attemptId);expect(posts).toBe(1);expect(assessments).toBe(2);
  });
  it("a changed answer cannot replace pending response or issue a POST",async()=>{
   const fetch=vi.fn(async()=>{throw new TypeError("offline");});vi.stubGlobal("fetch",fetch);
-  const first=api();await expect(first.submitAttempt("activity",{text:"first"})).rejects.toThrow();
-  await expect(first.submitAttempt("activity",{text:"changed"})).rejects.toMatchObject({kind:"conflict",status:409});
+   const first=api();await expect(first.submitAttempt(ids.sessionActivity,{text:"first"})).rejects.toThrow();
+   await expect(first.submitAttempt(ids.sessionActivity,{text:"changed"})).rejects.toMatchObject({kind:"conflict",status:409});
   expect(fetch).toHaveBeenCalledTimes(1);
  });
  it("409 retains original key and is never success",async()=>{
   vi.stubGlobal("fetch",vi.fn(async()=>json({detail:"submission_conflict"},409)));
-  await expect(api().submitAttempt("activity",{text:"answer"})).rejects.toMatchObject({kind:"conflict"});
+   await expect(api().submitAttempt(ids.sessionActivity,{text:"answer"})).rejects.toMatchObject({kind:"conflict"});
   expect((await new PendingSubmissionStore(persistence).read("A","practice:item"))?.rawResponse).toEqual({text:"answer"});
  });
  it("storage denial prevents the first POST",async()=>{
@@ -88,7 +90,7 @@ describe("6B-1C durable submission transport",()=>{
  it("a late A receipt cannot populate B pending state",async()=>{
   let release!:(response:Response)=>void;
   vi.stubGlobal("fetch",vi.fn(()=>new Promise<Response>(yes=>{release=yes;})));
-  const pending=api().submitAttempt("activity",{text:"A private"});
+   const pending=api().submitAttempt(ids.sessionActivity,{text:"A private"});
   await vi.waitFor(()=>expect(release).toBeDefined());
   principal="B";await persistence.deleteIfPrincipal("A");release(json(receipt));
   await expect(pending).rejects.toMatchObject({kind:"unauthorized"});
@@ -113,7 +115,7 @@ describe("6B-1C durable submission transport",()=>{
   const pendingWrite=new Promise<void>(resolve=>{release=resolve;});
   persistence.put=async value=>{await pendingWrite;persistence.value=structuredClone(value);};
   const fetch=vi.fn(async()=>json(receipt));vi.stubGlobal("fetch",fetch);
-  const submission=api().submitAttempt("activity",{text:"answer"});
+   const submission=api().submitAttempt(ids.sessionActivity,{text:"answer"});
   await vi.waitFor(()=>expect(release).toBeDefined());
   expect(fetch).not.toHaveBeenCalled();
   release();await submission;
@@ -124,7 +126,7 @@ describe("6B-1C durable submission transport",()=>{
   const pendingWrite=new Promise<void>(resolve=>{release=resolve;});
   persistence.put=async value=>{await pendingWrite;persistence.value=structuredClone(value);};
   const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
-  const submission=api().submitAttempt("activity",{text:"A private"});
+   const submission=api().submitAttempt(ids.sessionActivity,{text:"A private"});
   await vi.waitFor(()=>expect(release).toBeDefined());
   principal="B";
   release();
@@ -134,19 +136,19 @@ describe("6B-1C durable submission transport",()=>{
  });
  it("transient recovery failure retains the original Review command",async()=>{
   const review=new ActivityAttemptApi(client(),new PendingSubmissionStore(persistence));
-  review.setContext("review","review-session");
+   review.setContext("review",ids.session);
   let online=false;
   vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
    if(!online)throw new TypeError("offline");
    if(url.endsWith("/execute"))return json(execution);
    return json(receipt);
   }));
-  await expect(review.submitAttempt("activity",{text:"review answer"})).rejects.toMatchObject({kind:"network"});
+   await expect(review.submitAttempt(ids.sessionActivity,{text:"review answer"})).rejects.toMatchObject({kind:"network"});
   const original=(await new PendingSubmissionStore(persistence).read("A","review"))!;
   await expect(review.recoverPending()).rejects.toMatchObject({kind:"network"});
   expect((await new PendingSubmissionStore(persistence).read("A","review"))?.submissionId).toBe(original.submissionId);
   online=true;
-  expect((await review.recoverPending())?.receipt.attemptId).toBe("attempt");
+   expect((await review.recoverPending())?.receipt.attemptId).toBe(attemptId);
   expect((await new PendingSubmissionStore(persistence).read("A","review"))?.submissionId).toBe(original.submissionId);
  });
  it("migrates same-principal legacy pending only after durable write",async()=>{
