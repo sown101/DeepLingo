@@ -128,3 +128,58 @@ describe("ApiClient", () => {
     await expect(client.get("//evil.example.com/x")).rejects.toMatchObject({ kind: "validation" });
   });
 });
+
+describe("W01 request lifecycle fencing", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("never serializes the local principal namespace into existing commands", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, {ok:true}));
+    vi.stubGlobal("fetch", fetchMock);
+    const scope = new AbortController();
+    const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"A",accessToken:TOKEN}),requestScope:{principalId:"A",signal:scope.signal}});
+    await client.post("/learner/me/session-activities/server-id/attempts",{raw_response:{text:"learner input"}});
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/v3/learner/me/session-activities/server-id/attempts");
+    expect(JSON.parse(init.body as string)).toEqual({raw_response:{text:"learner input"}});
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer " + TOKEN);
+  });
+
+  it("a retired A adapter cannot send a follow-up under B's token", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch",fetchMock);
+    const controller = new AbortController();
+    const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"B",accessToken:"B-token"}),requestScope:{principalId:"A",signal:controller.signal}});
+    await expect(client.post("/learner/me/attempts/A-receipt/assess")).rejects.toMatchObject({kind:"unauthorized"});
+    controller.abort();
+    await expect(client.get("/learner/me/skills")).rejects.toMatchObject({kind:"unauthorized"});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("aborts in-flight transport and ignores a late A 401 rather than logging B out", async () => {
+    let resolve!: (value: Response) => void;
+    let signal: AbortSignal | null = null;
+    const pending = new Promise<Response>((yes) => { resolve = yes; });
+    const fetchMock = vi.fn((_url: string, init: RequestInit) => { signal = init.signal as AbortSignal; return pending; });
+    vi.stubGlobal("fetch",fetchMock);
+    const onUnauthorized = vi.fn();
+    const controller = new AbortController();
+    const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"A",accessToken:TOKEN}),onUnauthorized,requestScope:{principalId:"A",signal:controller.signal}});
+    const request = client.get("/learner/me/skills").catch((error) => error);
+    await Promise.resolve();
+    controller.abort();
+    expect(signal!.aborted).toBe(true);
+    resolve(jsonResponse(401,{detail:"late-A"}));
+    expect(await request).toMatchObject({kind:"unauthorized"});
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it("rejects a pre-aborted request even when no transport was started", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch",fetchMock);
+    const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"A",accessToken:TOKEN}),requestScope:{principalId:"A",signal:controller.signal}});
+    await expect(client.get("/learner/me/library/videos")).rejects.toMatchObject({kind:"unauthorized"});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

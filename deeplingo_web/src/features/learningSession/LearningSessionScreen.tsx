@@ -26,7 +26,7 @@ export function LearningSessionScreen() {
   });
 
   // Refs guard against duplicate in-flight submissions and StrictMode double
-  // effects; the ambiguous-attempt guard lives in reducer state.
+  // effects; durable original-command recovery is owned by the shared adapter.
   const inFlight = useRef(false);
   const startGenerationRef = useRef(0);
 
@@ -36,13 +36,15 @@ export function LearningSessionScreen() {
     inFlight.current = true;
     learningSession
       .startOrResume(libraryItemId)
-      .then((start) => {
+      .then(async (start) => {
         if (generation !== startGenerationRef.current) return;
         dispatch({
           type: "START_SUCCEEDED",
           sessionId: start.session_id,
           activityCount: start.activity_count,
         });
+        if (await recoverAndAssess()) return;
+        if (generation !== startGenerationRef.current) return;
         dispatch({ type: "LOAD_NEXT" });
         return learningSession
           .next(start.session_id)
@@ -64,9 +66,34 @@ export function LearningSessionScreen() {
       });
   }, [state.phase, libraryItemId, learningSession]);
 
+
+  async function recoverAndAssess() {
+    const recovered = await learningSession.attempts.recoverPending?.();
+    if (!recovered) return false;
+    dispatch({ type: "RESTORE_PENDING", ...recovered });
+    try {
+      const feedback = await learningSession.attempts.assessAttempt(recovered.receipt.attemptId);
+      dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
+    } catch {
+      dispatch({ type: "ASSESSMENT_FAILED", error: { scope: "assessment", message: "Your answer was saved. Retry assessment.", retryable: true } });
+    }
+    return true;
+  }
+  async function retrySubmission() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      if (!await recoverAndAssess()) {
+        dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "No durable pending submission is available. Reload to read server state; do not replace an unknown submission.", retryable: false } });
+      }
+    }
+    catch (error) {
+      dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "Pending answer could not be reconciled. It has not been replaced.", retryable: !(error instanceof ApiError && error.kind === "conflict") } });
+    } finally { inFlight.current = false; }
+  }
+
   async function runActivityLifecycle(activity: ParsedActivity, answer: ActivityAnswer) {
     if (inFlight.current) return;
-    if (state.ambiguousAttemptActivityId === activity.sessionActivityId) return;
     inFlight.current = true;
     dispatch({ type: "SUBMIT_ATTEMPT" });
     try {
@@ -79,7 +106,7 @@ export function LearningSessionScreen() {
             dispatch({ type: "ATTEMPT_AMBIGUOUS" });
             return;
           }
-          dispatch({ type: "ATTEMPT_FAILED", error: attemptError(error) });
+          dispatch({ type: "ATTEMPT_FAILED", error: { ...attemptError(error), retryable: !(error instanceof ApiError && error.kind === "conflict") } });
           return;
         }
         dispatch({ type: "ATTEMPT_SUCCEEDED", receipt });
@@ -135,7 +162,7 @@ export function LearningSessionScreen() {
     state.phase === "submittingAttempt" || state.phase === "assessing" || state.phase === "loadingNext";
   const progressLabel =
     state.activityCount > 0
-      ? `${Math.min(state.completedCount + (state.phase === "feedback" ? 1 : 0), state.activityCount)} of ${state.activityCount}`
+      ? `${state.completedCount} of ${state.activityCount}`
       : null;
 
   return (
@@ -223,9 +250,9 @@ export function LearningSessionScreen() {
                 Retry assessment
               </button>
             ) : null}
-            {state.error.scope === "attempt" && state.ambiguousAttemptActivityId ? (
-              <button type="button" className="btn secondary" onClick={() => window.location.reload()}>
-                Reload page
+            {state.error.scope === "attempt" ? (
+              <button type="button" className="btn secondary" disabled={!state.error.retryable} onClick={() => void retrySubmission()}>
+                Retry submission
               </button>
             ) : null}
             <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
@@ -329,6 +356,9 @@ function startError(error: unknown) {
   const api = error instanceof ApiError ? error : null;
   if (api?.detail.code === "practice_temporarily_unavailable") {
     return { scope: "start" as const, message: "Practice is temporarily unavailable. Please retry.", retryable: true };
+  }
+  if (api?.kind === "conflict" && api.detail.message === "submission_conflict") {
+    return { scope: "start" as const, message: "The original submission conflicts with the stored response. It has not been replaced.", retryable: false };
   }
   if (api?.kind === "conflict") {
     return {

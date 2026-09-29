@@ -17,12 +17,15 @@ export class LearningSessionApi {
   }
 
   async startOrResume(libraryItemId: string): Promise<VideoLearningSessionStart> {
+    this.attempts.setContext("practice:" + libraryItemId);
     try {
       const raw = await this.client.post<unknown>(
         `/learner/me/library/videos/${libraryItemId}/learning-sessions`,
         {},
       );
-      return parseVideoSessionStart(raw);
+      const result = parseVideoSessionStart(raw);
+      this.attempts.setContext("practice:" + libraryItemId, result.session_id);
+      return result;
     } catch (error) {
       if (error instanceof ApiError && error.detail.code === "practice_temporarily_unavailable") {
         throw error;

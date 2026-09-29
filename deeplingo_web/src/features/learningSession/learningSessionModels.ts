@@ -55,6 +55,9 @@ export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
   if ((status === "active") !== (currentActivity != null)) {
     throw new ApiError("parse", null, { message: "Inconsistent learning session activity state" });
   }
+  if (status === "completed" && completedCount !== activityCount) {
+    throw new ApiError("parse", null, { message: "Inconsistent learning session completion" });
+  }
   return {
     session_id: sessionId,
     status,

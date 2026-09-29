@@ -117,13 +117,13 @@ describe("Learning Session state machine", () => {
     expect(state.phase).toBe("feedback");
   });
 
-  it("AMBIGUOUS attempt locks the activity and never offers blind resubmission", () => {
+  it("AMBIGUOUS attempt offers original durable reconciliation", () => {
     let state = startedState();
     state = learningSessionReducer(state, { type: "ATTEMPT_AMBIGUOUS" });
     expect(state.phase).toBe("failure");
     expect(state.ambiguousAttemptActivityId).toBe("activity-1");
-    expect(state.error?.retryable).toBe(false);
-    expect(state.error?.message).toMatch(/locked/i);
+    expect(state.error?.retryable).toBe(true);
+    expect(state.error?.message).toMatch(/saved|reconcile|original/i);
   });
 
   it("assessment failure keeps the SAME attempt for retry (no second Attempt)", () => {

@@ -20,6 +20,8 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from uuid import uuid4
+
 import httpx
 
 text = io.open("backend/.env", encoding="utf-8", errors="replace").read()
@@ -70,7 +72,7 @@ with httpx.Client(timeout=120) as c:
             print(f"[{utc()}] unexpected practice next status: {nxt['status']}")
             break
         attempt = c.post(f"{API}/learner/me/session-activities/{sa_id}/attempts",
-                         json={"raw_response": {"text": "elephants"}}, headers=h).json()
+                         json={"submission_id": str(uuid4()), "raw_response": {"text": "elephants"}}, headers=h).json()
         fb = c.post(f"{API}/learner/me/attempts/{attempt['attempt']['attempt_id']}/assess", json={}, headers=h).json()
         print(f"[{utc()}] practiced {activity.get('activity_type')} -> {fb.get('outcome')}")
 

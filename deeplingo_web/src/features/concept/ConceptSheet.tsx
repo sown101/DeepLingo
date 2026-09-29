@@ -1,12 +1,9 @@
-import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useModalDialog } from "../../lib/modalA11y";
 import { useContainer } from "../../app/container";
 
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-// Modal Concept sheet. Semantics: focus moves into the dialog on open, Tab
-// cycles inside it while open, Escape closes, and focus returns to the
+// Modal Concept sheet. Semantics (shared useModalDialog): focus moves into
+// the dialog on open, Tab cycles inside, Escape closes, focus returns to the
 // element that opened it. The sheet never mutates learner state.
 export function ConceptSheet({
   libraryItemId,
@@ -18,58 +15,13 @@ export function ConceptSheet({
   onClose: () => void;
 }) {
   const { playback } = useContainer();
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useModalDialog(onClose);
 
   const conceptQuery = useQuery({
     queryKey: ["concept", libraryItemId, learningObjectId],
     queryFn: () => playback.getConcept(libraryItemId, learningObjectId),
     retry: false,
   });
-
-  // Focus lifecycle: remember the opener, focus the dialog, restore on close.
-  useEffect(() => {
-    restoreFocusRef.current = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    dialog?.focus();
-    return () => {
-      restoreFocusRef.current?.focus();
-    };
-  }, []);
-
-  // Keyboard semantics: Escape closes; Tab cycles inside the dialog.
-  useEffect(() => {
-    function handleKeydown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement,
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (event.shiftKey && (active === first || !dialog.contains(active))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener("keydown", handleKeydown, true);
-    return () => document.removeEventListener("keydown", handleKeydown, true);
-  }, [onClose]);
 
   return (
     <div className="dialog-backdrop">

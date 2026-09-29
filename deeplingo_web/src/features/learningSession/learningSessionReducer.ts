@@ -34,8 +34,8 @@ export interface LearningSessionState {
   completedCount: number;
   attempt: AttemptReceipt | null;
   feedback: AssessmentFeedback | null;
-  // Attempt-ambiguity guard: once a submit outcome is unknown, the activity is
-  // locked for this process; blind resubmission is forbidden.
+  // Presentation marker only. The adapter persists/reconciles the original key;
+  // blind resubmission with a new key remains forbidden.
   ambiguousAttemptActivityId: string | null;
   error: LearningSessionError | null;
   startGeneration: number;
@@ -50,6 +50,7 @@ export type LearningSessionEvent =
   | { type: "NEXT_FAILED"; error: LearningSessionError }
   | { type: "SUBMIT_ATTEMPT" }
   | { type: "ATTEMPT_SUCCEEDED"; receipt: AttemptReceipt }
+  | { type: "RESTORE_PENDING"; activity: ParsedActivity; receipt: AttemptReceipt; sessionId: string }
   | { type: "ATTEMPT_AMBIGUOUS" }
   | { type: "ATTEMPT_FAILED"; error: LearningSessionError }
   | { type: "ASSESS" }
@@ -97,10 +98,18 @@ export function learningSessionReducer(
     case "LOAD_NEXT":
       return { ...state, phase: "loadingActivity", feedback: null, attempt: null, error: null };
     case "NEXT_SUCCEEDED": {
+      if (
+        (state.sessionId !== null && event.next.session_id !== state.sessionId) ||
+        (event.next.status === "completed" &&
+          (event.next.current_activity !== null || event.next.completed_count !== event.next.activity_count))
+      ) {
+        return { ...state, phase: "failure", activity: null, error: { scope: "next", message: "The server returned an inconsistent practice state. Retry loading.", retryable: true } };
+      }
       if (event.next.status === "materialization_failed") {
         return {
           ...state,
           phase: "failure",
+          activity: null,
           activityCount: event.next.activity_count,
           completedCount: event.next.completed_count,
           error: {
@@ -110,7 +119,7 @@ export function learningSessionReducer(
           },
         };
       }
-      if (event.next.status === "completed" || event.next.current_activity === null) {
+      if (event.next.status === "completed") {
         return {
           ...state,
           phase: "completed",
@@ -118,6 +127,13 @@ export function learningSessionReducer(
           activityCount: event.next.activity_count,
           completedCount: event.next.completed_count,
           error: null,
+        };
+      }
+      if (event.next.status !== "active" || event.next.current_activity === null || event.activity === null) {
+        return {
+          ...state, phase: "failure", activity: null,
+          activityCount: event.next.activity_count, completedCount: event.next.completed_count,
+          error: { scope: "next", message: "No executable activity is available yet. Retry loading from the server.", retryable: true },
         };
       }
       if (event.activity === null || event.activity.payload.kind === "unknown") {
@@ -148,11 +164,12 @@ export function learningSessionReducer(
       return { ...state, phase: "failure", error: event.error };
     case "SUBMIT_ATTEMPT":
       return { ...state, phase: "submittingAttempt", error: null };
+    case "RESTORE_PENDING":
+      return { ...state, phase: "assessing", activity: event.activity, attempt: event.receipt, sessionId: event.sessionId, error: null, ambiguousAttemptActivityId: null };
     case "ATTEMPT_SUCCEEDED":
       return { ...state, phase: "assessing", attempt: event.receipt };
     case "ATTEMPT_AMBIGUOUS":
-      // Known backend debt: no learner-facing reconciliation endpoint exists.
-      // The activity is locked for this process; never blindly resubmit.
+      // Durable transport state owns recovery; retry uses the ORIGINAL UUID/payload.
       return {
         ...state,
         phase: "failure",
@@ -160,10 +177,9 @@ export function learningSessionReducer(
         error: {
           scope: "attempt",
           message:
-            "We could not confirm your answer was received. To keep your progress safe, " +
-            "this item is locked. Please reload the page to continue; if it reappears, " +
-            "it was not recorded.",
-          retryable: false,
+            "We could not confirm your answer was received. Your original submission is saved locally. " +
+            "Retry submission to reconcile it safely; do not enter a replacement answer.",
+          retryable: true,
         },
       };
     case "ATTEMPT_FAILED":

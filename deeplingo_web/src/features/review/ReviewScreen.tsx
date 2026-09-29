@@ -22,16 +22,20 @@ export function ReviewScreen() {
     if (state.phase !== "checking") return;
     if (inFlight.current) return;
     inFlight.current = true;
-    review
-      .previewQueue(1)
+    Promise.resolve().then(async () => {
+      if (await recoverAndAssess()) return null;
+      return review.previewQueue(1);
+    })
       .then((preview) => {
+        if (!preview) return;
         if (preview.available_count > 0) dispatch({ type: "QUEUE_SUCCEEDED", preview });
         else dispatch({ type: "QUEUE_EMPTY" });
       })
-      .catch(() => {
+      .catch((error) => {
+        const conflict = error instanceof ApiError && error.kind === "conflict";
         dispatch({
           type: "QUEUE_FAILED",
-          error: { scope: "start", message: "Review availability could not be checked.", retryable: true },
+          error: { scope: "start", message: conflict ? "Pending submission conflicts; it has not been replaced." : "Review availability could not be checked.", retryable: !conflict },
         });
       })
       .finally(() => {
@@ -46,14 +50,16 @@ export function ReviewScreen() {
     try {
       const snapshot = await review.startOrResume(10);
       dispatch({ type: "START_SUCCEEDED", state: snapshot });
+      if (await recoverAndAssess()) return;
       if (snapshot.status === "active") {
         const next = await review.nextActivity(snapshot.session!.id);
         dispatch({ type: "NEXT_SUCCEEDED", state: next, activity: undefined });
       }
-    } catch {
+    } catch (error) {
+      const conflict = error instanceof ApiError && error.kind === "conflict";
       dispatch({
         type: "START_FAILED",
-        error: { scope: "start", message: "Review could not start. Please retry.", retryable: true },
+        error: { scope: "start", message: conflict ? "Pending submission conflicts; it has not been replaced." : "Review could not start. Please retry.", retryable: !conflict },
       });
     } finally {
       inFlight.current = false;
@@ -77,9 +83,34 @@ export function ReviewScreen() {
     }
   }
 
+
+  async function recoverAndAssess() {
+    const recovered = await review.attempts.recoverPending?.();
+    if (!recovered) return false;
+    dispatch({ type: "RESTORE_PENDING", ...recovered });
+    try {
+      const feedback = await review.attempts.assessAttempt(recovered.receipt.attemptId);
+      dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
+    } catch {
+      dispatch({ type: "ASSESSMENT_FAILED", error: { scope: "assessment", message: "Your answer was saved. Retry assessment.", retryable: true } });
+    }
+    return true;
+  }
+  async function retrySubmission() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      if (!await recoverAndAssess()) {
+        dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "No durable pending submission is available. Reload to read server state; do not replace an unknown submission.", retryable: false } });
+      }
+    }
+    catch (error) {
+      dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "Pending answer could not be reconciled. It has not been replaced.", retryable: !(error instanceof ApiError && error.kind === "conflict") } });
+    } finally { inFlight.current = false; }
+  }
+
   async function runActivityLifecycle(activity: ParsedActivity, answer: ActivityAnswer) {
     if (inFlight.current) return;
-    if (state.ambiguousAttemptActivityId === activity.sessionActivityId) return;
     inFlight.current = true;
     dispatch({ type: "SUBMIT_ATTEMPT" });
     try {
@@ -93,7 +124,7 @@ export function ReviewScreen() {
           } else {
             dispatch({
               type: "ATTEMPT_FAILED",
-              error: { scope: "attempt", message: "Your answer could not be submitted. Please retry.", retryable: true },
+              error: { scope: "attempt", message: "Your pending answer was not replaced. Retry reconciliation.", retryable: !(error instanceof ApiError && error.kind === "conflict") },
             });
           }
           return;
@@ -254,9 +285,9 @@ export function ReviewScreen() {
                 Retry assessment
               </button>
             ) : null}
-            {state.error.scope === "attempt" && state.ambiguousAttemptActivityId ? (
-              <button type="button" className="btn secondary" onClick={() => window.location.reload()}>
-                Reload page
+            {state.error.scope === "attempt" ? (
+              <button type="button" className="btn secondary" disabled={!state.error.retryable} onClick={() => void retrySubmission()}>
+                Retry submission
               </button>
             ) : null}
             <Link className="btn ghost" to="/home">

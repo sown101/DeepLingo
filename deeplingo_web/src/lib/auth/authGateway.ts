@@ -16,7 +16,7 @@ export interface AuthSessionSnapshot {
 export interface AuthGateway {
   getClient(): GoTrueClient;
   currentSession(): Promise<AuthSessionSnapshot | null>;
-  onAuthStateChange(callback: () => void): () => void;
+  onAuthStateChange(callback: (session: AuthSessionSnapshot | null) => void): () => void;
   signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
@@ -49,13 +49,16 @@ export function createSupabaseGateway(config: AppConfig): AuthGateway {
   return {
     getClient: () => client,
     currentSession: async () => {
-      const { data } = await client.getSession();
+      const { data, error } = await client.getSession();
+      if (error) throw new AuthActionFailure("Session could not be restored.");
       const session = data.session;
       if (!session || !session.access_token) return null;
       return { userId: session.user.id, accessToken: session.access_token };
     },
     onAuthStateChange: (callback) => {
-      const { data } = client.onAuthStateChange(() => callback());
+      const { data } = client.onAuthStateChange((_event, session) => callback(
+        session?.access_token ? { userId: session.user.id, accessToken: session.access_token } : null,
+      ));
       return () => data.subscription.unsubscribe();
     },
     signUp: async (email, password) => {
@@ -68,7 +71,8 @@ export function createSupabaseGateway(config: AppConfig): AuthGateway {
       if (error) throw new AuthActionFailure(error.message);
     },
     signOut: async () => {
-      await client.signOut();
+      const { error } = await client.signOut();
+      if (error) throw new AuthActionFailure("Sign out could not be confirmed.");
     },
   };
 }

@@ -8,6 +8,8 @@ import re
 import sys
 import time
 
+from uuid import uuid4
+
 import httpx
 
 text = io.open("backend/.env", encoding="utf-8", errors="replace").read()
@@ -61,7 +63,7 @@ with httpx.Client(timeout=120) as c:
         a_type = current.get("activity_type")
         if not sa_id:
             sys.exit(0)
-        answer = {"raw_response": {"selected_option": 0}} if a_type == "mcq" else {"raw_response": {"text": "me at the zoo"}}
+        answer = {"submission_id": str(uuid4()), "raw_response": {"selected_option": 0} if a_type == "mcq" else {"text": "me at the zoo"}}
         attempt = c.post(f"{API}/learner/me/session-activities/{sa_id}/attempts", json=answer, headers=h).json()
         attempt_id = attempt["attempt"]["attempt_id"]
         fb = c.post(f"{API}/learner/me/attempts/{attempt_id}/assess", json={}, headers=h)

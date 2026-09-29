@@ -9,6 +9,7 @@ export class ReviewApi {
 
   constructor(private readonly client: ApiClient) {
     this.attempts = new ActivityAttemptApi(client);
+    this.attempts.setContext("review");
   }
 
   async previewQueue(maxItems = 1): Promise<ReviewQueuePreview> {
@@ -27,7 +28,9 @@ export class ReviewApi {
       { max_items: maxItems },
       { timeoutMs: 45_000 },
     );
-    return parseReviewSessionState(raw);
+    const result = parseReviewSessionState(raw);
+    this.attempts.setContext("review", result.session?.id ?? "");
+    return result;
   }
 
   async getSessionState(sessionId: string): Promise<ReviewSessionState> {

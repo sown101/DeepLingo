@@ -1,4 +1,4 @@
-﻿import { lazy, useMemo } from "react";
+﻿import { lazy, useCallback, useMemo } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./app/AuthProvider";
 import { RequireAuth } from "./app/RequireAuth";
@@ -72,8 +72,9 @@ export function App() {
 }
 
 function AppRoutesWithContainer() {
-  const { gateway, signOut } = useAuth();
-  const container = useMemo(() => buildContainer(loadConfig(), gateway, signOut), [gateway, signOut]);
+  const { gateway, signOut, requestScope } = useAuth();
+  const onUnauthorized = useCallback(() => { void signOut().catch(() => {}); }, [signOut]);
+  const container = useMemo(() => buildContainer(loadConfig(), gateway, onUnauthorized, requestScope), [gateway, onUnauthorized, requestScope]);
   return (
     <ContainerProvider container={container}>
       <RouteSuspense>

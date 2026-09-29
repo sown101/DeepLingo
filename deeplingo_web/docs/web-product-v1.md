@@ -306,3 +306,18 @@ demonstrated when a previously failed reservation succeeded on authoritative
 - No learner-facing aggregate ConceptMastery projection (not invented)
 - Player position relies on YouTube postMessage/polling; paused-seek
   position reporting remains a provider quirk (same as Flutter 6A-3 note)
+
+## 16. 6B-1A — narrow architecture-hardening closure (2026-09-27)
+
+Earlier runtime results above remain historical. W01 learner cache isolation and
+W02 Practice terminal-status interpretation were subsequently reproduced and fixed.
+Learner caches/workflows now retire on auth principal change; only public languages
+shares an outer cache. Practice completes only from explicit consistent server
+status and displays server counts without a feedback increment. No backend, Flutter,
+API/schema or dependency change was required.
+
+Current verification: 157 Vitest tests / 17 files, 12 deterministic browser cases,
+typecheck/build/exposure audit and 97.8 KiB initial gzip / 115 KiB budget all pass.
+New browser proof uses real client wiring with intercepted Auth/API fixtures, not
+live accounts or DB/provider proof. No query cache persistence or lint stack added.
+See [classification, transitions, semantics and remaining debt](web-authority-hardening-v6b1a.md).

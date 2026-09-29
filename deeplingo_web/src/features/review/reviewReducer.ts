@@ -47,6 +47,7 @@ export type ReviewEvent =
   | { type: "NEXT_FAILED"; error: ReviewError }
   | { type: "SUBMIT_ATTEMPT" }
   | { type: "ATTEMPT_SUCCEEDED"; receipt: AttemptReceipt }
+  | { type: "RESTORE_PENDING"; activity: ParsedActivity; receipt: AttemptReceipt; sessionId: string }
   | { type: "ATTEMPT_AMBIGUOUS" }
   | { type: "ATTEMPT_FAILED"; error: ReviewError }
   | { type: "ASSESS" }
@@ -91,6 +92,8 @@ export function reviewReducer(state: ReviewState, event: ReviewEvent): ReviewSta
       return { ...state, phase: "failure", error: event.error };
     case "SUBMIT_ATTEMPT":
       return { ...state, phase: "submittingAttempt", error: null };
+    case "RESTORE_PENDING":
+      return { ...state, phase: "assessing", activity: event.activity, attempt: event.receipt, sessionId: event.sessionId, error: null, ambiguousAttemptActivityId: null };
     case "ATTEMPT_SUCCEEDED":
       return { ...state, phase: "assessing", attempt: event.receipt };
     case "ATTEMPT_AMBIGUOUS":
@@ -101,10 +104,9 @@ export function reviewReducer(state: ReviewState, event: ReviewEvent): ReviewSta
         error: {
           scope: "attempt",
           message:
-            "We could not confirm your answer was received. To keep your progress safe, " +
-            "this item is locked. Please reload the page to continue; if it reappears, " +
-            "it was not recorded.",
-          retryable: false,
+            "We could not confirm your answer was received. Your original submission is saved locally. " +
+            "Retry submission to reconcile it safely; do not enter a replacement answer.",
+          retryable: true,
         },
       };
     case "ATTEMPT_FAILED":

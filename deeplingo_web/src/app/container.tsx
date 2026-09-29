@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { ApiClient } from "../lib/api/apiClient";
+import { ApiClient, type RequestScope } from "../lib/api/apiClient";
 import { loadConfig, type AppConfig } from "../lib/config";
 import type { AuthGateway } from "../lib/auth/authGateway";
 import { useAuth } from "./AuthProvider";
@@ -26,8 +26,9 @@ export function buildContainer(
   config: AppConfig,
   gateway: AuthGateway,
   onUnauthorized?: () => void,
+  requestScope?: RequestScope,
 ): AppContainer {
-  const client = new ApiClient({ baseUrl: config.apiBaseUrl, authGateway: gateway, onUnauthorized });
+  const client = new ApiClient({ baseUrl: config.apiBaseUrl, authGateway: gateway, onUnauthorized, requestScope });
   return {
     config,
     gateway,
@@ -56,9 +57,9 @@ export function ContainerProvider({
 export function useContainer(): AppContainer {
   const provided = useContext(ContainerContext);
   if (provided) return provided;
-  const { gateway, signOut } = useAuth();
+  const { gateway, signOut, requestScope } = useAuth();
   return useMemo(() => {
     const config = loadConfig();
-    return buildContainer(config, gateway, signOut);
-  }, [gateway, signOut]);
+    return buildContainer(config, gateway, () => { void signOut().catch(() => {}); }, requestScope);
+  }, [gateway, signOut, requestScope]);
 }

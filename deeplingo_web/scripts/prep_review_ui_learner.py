@@ -12,6 +12,8 @@ import re
 import sys
 import time
 
+from uuid import uuid4
+
 import httpx
 
 text = io.open("backend/.env", encoding="utf-8", errors="replace").read()
@@ -60,7 +62,7 @@ with httpx.Client(timeout=120) as c:
         if not sa_id:
             raise SystemExit(f"unexpected next status {nxt['status']}")
         attempt = c.post(f"{API}/learner/me/session-activities/{sa_id}/attempts",
-                         json={"raw_response": {"text": "elephants"}}, headers=h).json()
+                         json={"submission_id": str(uuid4()), "raw_response": {"text": "elephants"}}, headers=h).json()
         attempt_id = attempt["attempt"]["attempt_id"]
         fb = c.post(f"{API}/learner/me/attempts/{attempt_id}/assess", json={}, headers=h).json()
         print(json.dumps({"activity": activity.get("activity_type"), "outcome": fb.get("outcome")}))

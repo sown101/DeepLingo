@@ -2,12 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
+import { useAuth } from "../../app/AuthProvider";
 import type { Language } from "../../lib/api/dto";
 
 export function OnboardingScreen() {
   const { onboarding } = useContainer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { publicQueryClient } = useAuth();
   const profileQuery = useQuery({
     queryKey: ["language-profile"],
     queryFn: () => onboarding.loadProfile(),
@@ -17,7 +19,7 @@ export function OnboardingScreen() {
     queryKey: ["languages"],
     queryFn: () => onboarding.loadLanguages(),
     retry: false,
-  });
+  }, publicQueryClient);
 
   const [learning, setLearning] = useState<string>("");
   const [support, setSupport] = useState<string>("");

@@ -93,7 +93,7 @@ describe("Review orchestration", () => {
     expect(state.phase).toBe("materializationFailed");
   });
 
-  it("AMBIGUOUS attempt locks review activity for the process", () => {
+  it("AMBIGUOUS attempt offers durable reconciliation", () => {
     let state = reviewReducer(initialReviewState, {
       type: "START_SUCCEEDED",
       state: activeSnapshot(mcqActivity()),
@@ -101,7 +101,7 @@ describe("Review orchestration", () => {
     state = reviewReducer(state, { type: "ATTEMPT_AMBIGUOUS" });
     expect(state.phase).toBe("failure");
     expect(state.ambiguousAttemptActivityId).toBe("rev-activity-1");
-    expect(state.error?.retryable).toBe(false);
+    expect(state.error?.retryable).toBe(true);
   });
 
   it("assessment retry reuses the same attempt receipt", () => {

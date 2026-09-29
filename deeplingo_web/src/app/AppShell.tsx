@@ -33,7 +33,8 @@ export function AppShell() {
           type="button"
           className="btn ghost"
           onClick={() => {
-            signOut().then(() => navigate("/signin", { replace: true }));
+            // AuthProvider handles failure visibly while the learner scope stays closed.
+            signOut().then(() => navigate("/signin", { replace: true })).catch(() => {});
           }}
         >
           Sign out

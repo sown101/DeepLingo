@@ -15,6 +15,13 @@ export interface ApiClientOptions {
   baseUrl: string;
   authGateway: AuthGateway;
   onUnauthorized?: () => void;
+  requestScope?: RequestScope;
+}
+
+// Local lifecycle fencing only. The principal is never serialized to the server.
+export interface RequestScope {
+  principalId: string;
+  signal: AbortSignal;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -25,11 +32,13 @@ export class ApiClient {
   private readonly baseUrl: string;
   private readonly auth: AuthGateway;
   private readonly onUnauthorized?: () => void;
+  private readonly requestScope?: RequestScope;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.auth = options.authGateway;
     this.onUnauthorized = options.onUnauthorized;
+    this.requestScope = options.requestScope;
   }
 
   get<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -46,7 +55,9 @@ export class ApiClient {
     if (!path.startsWith("/") || path.startsWith("//")) {
       throw new ApiError("validation", null, { message: `Invalid API path: ${path}` });
     }
+    this.assertScope();
     const session = await this.auth.currentSession();
+    this.assertScope(session?.userId);
     if (!session) {
       throw new ApiError("unauthorized", 401, { message: "Not signed in" });
     }
@@ -55,8 +66,12 @@ export class ApiClient {
     const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const external = options.signal;
     const onExternalAbort = () => controller.abort();
+    const scopeSignal = this.requestScope?.signal;
     external?.addEventListener("abort", onExternalAbort);
+    scopeSignal?.addEventListener("abort", onExternalAbort);
+    if (external?.aborted || scopeSignal?.aborted) controller.abort();
     try {
+      if (controller.signal.aborted) throw new DOMException("Request aborted", "AbortError");
       const response = await fetch(url, {
         method,
         headers: {
@@ -68,6 +83,8 @@ export class ApiClient {
         signal: controller.signal,
       });
       const parsed = await this.parseBody(response);
+      // A late old-user response (including 401) cannot affect the new session.
+      this.assertScope(session.userId);
       if (response.status === 401) {
         this.onUnauthorized?.();
         throw new ApiError("unauthorized", 401, detailFromResponse(parsed));
@@ -94,6 +111,22 @@ export class ApiClient {
     } finally {
       clearTimeout(timeout);
       external?.removeEventListener("abort", onExternalAbort);
+      scopeSignal?.removeEventListener("abort", onExternalAbort);
+    }
+  }
+
+  async currentPrincipal(): Promise<string> {
+    this.assertScope();
+    const session = await this.auth.currentSession();
+    this.assertScope(session?.userId);
+    if (!session) throw new ApiError("unauthorized", 401, { message: "Not signed in" });
+    return session.userId;
+  }
+
+  private assertScope(principalId?: string) {
+    const scope = this.requestScope;
+    if (scope && (scope.signal.aborted || (principalId !== undefined && scope.principalId !== principalId))) {
+      throw new ApiError("unauthorized", 401, { message: "Authentication changed" });
     }
   }
 
