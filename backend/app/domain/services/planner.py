@@ -10,7 +10,6 @@ from app.domain.models.planner import (
     PlannerContext,
     PlannerDecision,
     PlannerRequest,
-    SessionAssemblyResult,
 )
 from app.domain.services.activity_evidence_policy import resolve_activity_policy
 from app.domain.services.candidate_generation import CandidateGenerationError, CandidateGenerator
@@ -18,7 +17,6 @@ from app.domain.services.candidate_eligibility import EligibilityEvaluator
 from app.domain.services.candidate_selection import DiversitySelector, Sequencer
 from app.domain.services.candidate_scoring import CandidateScorer
 from app.domain.services.learner_relevance import LearnerRelevanceScorer, infer_target_skills
-from app.domain.services.session_assembly import SessionAssembler
 from app.repositories.v3.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.languages import LanguageRepository
@@ -163,24 +161,6 @@ class PlannerService:
         scoring = self.score_candidates_for_learning_object(current_user, request, learning_object_id)
         selection = DiversitySelector().select(scoring=scoring, request=request)
         return Sequencer().sequence(selection=selection)
-
-    def assemble_session_for_learning_object(
-        self,
-        current_user: CurrentUser,
-        request: PlannerRequest,
-        learning_object_id,
-    ) -> SessionAssemblyResult:
-        if self.sessions is None or self.activities is None:
-            raise PlannerError("Planner session repositories are not configured")
-        ordering = self.order_candidates_for_learning_object(current_user, request, learning_object_id)
-        try:
-            return SessionAssembler(sessions=self.sessions, activities=self.activities).assemble(
-                current_user=current_user,
-                request=request,
-                ordering=ordering,
-            )
-        except Exception as exc:
-            raise PlannerError(str(exc)) from exc
 
     def order_candidates_for_learning_objects(
         self,

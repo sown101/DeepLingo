@@ -344,32 +344,3 @@ class FakeEndpointCandidateService:
         self.received_user_id = current_user_arg.id
         return self.service.list_candidates(current_user_arg, limit=limit)
 
-
-def test_review_candidates_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get("/api/v1/v3/learner/me/review-candidates")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_review_candidates_endpoint_uses_jwt_identity_and_ignores_client_overrides():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointCandidateService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_review_candidate_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/review-candidates?user_id={USER_B}&language_code=fr&mastery_score=1&fsrs_rating=easy",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["items"][0]["candidate_id"] == f"{USER_A}:{CONCEPT_A}:concept_to_meaning"
-    assert body["items"][0]["language_code"] == "en"
-    assert fake.received_user_id == USER_A
-    app.dependency_overrides.clear()

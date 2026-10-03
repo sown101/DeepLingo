@@ -3,11 +3,6 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.api.routers.v3_learner import (
-    _safe_generation_proof,
-    _safe_persistence_proof,
-    _safe_validation_proof,
-)
 from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.activity_execution import TranslationExecution
 from app.domain.models.activity_generation import GeneratedActivity, TranslationSemanticTarget
@@ -236,7 +231,7 @@ def test_translation_validation_rejects_mismatched_occurrence_and_rubric_leakage
 
 def test_translation_persistence_and_execution_expose_only_typed_learner_fields():
     service, parts = translation_service()
-    generated_result, validation, persisted = materialize_translation(service, parts)
+    materialize_translation(service, parts)
 
     execution_result = ExecutionDeliveryService(generation_service=service).get_execution(
         current_user(USER_A), ACTIVITY_ID
@@ -259,16 +254,6 @@ def test_translation_persistence_and_execution_expose_only_typed_learner_fields(
         "rubric",
     ]:
         assert hidden not in serialized
-
-    proofs = [
-        _safe_generation_proof(generated_result),
-        _safe_validation_proof(ACTIVITY_ID, validation),
-        _safe_persistence_proof(persisted),
-    ]
-    proof_text = str([proof.model_dump(mode="json") for proof in proofs])
-    assert "trì hoãn việc gì đó" not in proof_text
-    assert "Tôi cứ trì hoãn việc đó." not in proof_text
-    assert "semantic_target" not in proof_text
 
 
 def test_translation_attempt_accepts_bounded_text_only_and_rejects_client_authority():

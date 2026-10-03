@@ -25,10 +25,6 @@ class ActivityValidationChecks(BaseModel):
     evidence_policy: ActivityValidationCheckStatus = ActivityValidationCheckStatus.NOT_RUN
 
 
-class ActivityValidationRequest(BaseModel):
-    generated_activity: GeneratedActivity
-
-
 class ValidatedActivity(BaseModel):
     generated_activity: GeneratedActivity
     validation_version: str

@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.models.activity_policy import ActivityEvidencePolicy
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import ActivityType, ConceptMastery, LearnerSkillState, LearningSession, SessionActivity
+from app.domain.models.learner import ActivityType, ConceptMastery, LearnerSkillState
 from app.domain.models.relevance import LearnerRelevanceResult
 from app.domain.models.v3 import UserLanguagePreference
 
@@ -166,13 +166,6 @@ class CandidateSequencingEvaluation(BaseModel):
     ordered_candidates: list[OrderedCandidate] = Field(default_factory=list)
     unselected_candidates: list[ScoredCandidate] = Field(default_factory=list)
     rejected_candidates: list[EligibilityResult] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class SessionAssemblyResult(BaseModel):
-    user_id: UUID
-    session: LearningSession
-    activities: list[SessionActivity] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 

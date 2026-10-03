@@ -390,35 +390,3 @@ class FakeEndpointMapper:
             review_scheduling_compatible=False,
         )
 
-
-def test_activity_plan_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/concept_to_meaning/activity-plan")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_client_cannot_override_activity_plan_authority_fields():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointMapper()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_review_activity_mapper] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/concept_to_meaning/activity-plan"
-        f"?user_id={USER_B}&activity_type=dictation&review_mode=audio_to_text&concept_id={uuid4()}"
-        f"&learning_object_id={uuid4()}&transcript_segment_id={uuid4()}&source_text=hacked"
-        "&translation=hacked&romanization=hacked&language_code=fr&expected_response=hacked"
-        f"&max_candidates={REVIEW_SELECTION_MAX_CANDIDATES}",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.received_user_id == USER_A
-    assert fake.received_concept_id == CONCEPT_ID
-    assert fake.received_review_mode == ReviewMode.CONCEPT_TO_MEANING
-    app.dependency_overrides.clear()

@@ -536,33 +536,3 @@ class FakeEndpointResolver:
             metadata={"resolution_version": REVIEW_CONTEXT_RESOLUTION_VERSION},
         )
 
-
-def test_context_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/text_to_meaning/context")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_context_endpoint_uses_jwt_identity_and_ignores_context_overrides():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointResolver()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_review_context_resolver] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/text_to_meaning/context"
-        f"?user_id={USER_B}&learning_object_id={uuid4()}&transcript_segment_id={uuid4()}"
-        "&source_text=hacked&translation=hacked&romanization=hacked&language_code=fr&review_mode=audio_to_text",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.received_user_id == USER_A
-    assert fake.received_concept_id == CONCEPT_ID
-    assert fake.received_review_mode == ReviewMode.TEXT_TO_MEANING
-    app.dependency_overrides.clear()

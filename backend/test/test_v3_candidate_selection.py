@@ -237,48 +237,6 @@ class FakeEndpointService(CandidateEndpointService):
         )
 
 
-def test_ordering_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/planner/ordering/{LO_ID}")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_ordering_endpoint_uses_current_user_and_ignores_client_state_overrides():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_planner_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/planner/ordering/{LO_ID}?user_id={USER_B}&score=1&mastery=0&skill=1&relevance=1&target_language_code=en",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    assert response.json()["user_id"] == str(USER_A)
-    app.dependency_overrides.clear()
-
-
-def test_ordering_endpoint_rejects_invalid_token():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(fail=True)
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/planner/ordering/{LO_ID}",
-        headers={"Authorization": "Bearer expired"},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
 def test_no_legacy_public_schema_or_ai_access_in_selection_source():
     source = Path("app/domain/services/candidate_selection.py").read_text()
     planner_source = Path("app/domain/services/planner.py").read_text()

@@ -16,7 +16,6 @@ from app.core.security import AuthenticationError
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.activity_generation import GeneratedActivity, LLMClozeActivity, LLMMCQActivity
 from app.domain.models.activity_persistence import PersistActivityRequest
-from app.domain.models.activity_validation import ActivityValidationRequest
 from app.domain.models.auth import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
@@ -1579,189 +1578,6 @@ class FakeExecutionEndpointService:
         return self.service.get_execution(current_user_arg, session_activity_id)
 
 
-def test_generation_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/generation")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_generation_endpoint_uses_current_user_and_ignores_client_overrides():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_activity_generation_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/generation?user_id={USER_B}&session_activity_id={uuid4()}&learning_object_id={uuid4()}&concept_id={uuid4()}&source_text=hacked&expected_answer=hacked&language=ja&mastery=0&score=1&relevance=1",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    body = response.json()
-    assert body["session_activity_id"] == str(ACTIVITY_ID)
-    assert body["activity_type"] == "mcq"
-    assert body["generated"] is False
-    assert body["metadata"]["client_safe"] is True
-    assert body["metadata"]["trusted_context_exposed"] is False
-    assert "hacked" not in str(body)
-    assert_no_dictation_answer_in_response(body)
-    app.dependency_overrides.clear()
-
-
-def test_generation_endpoint_rejects_invalid_token():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(fail=True)
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/generation",
-        headers={"Authorization": "Bearer expired"},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_generate_endpoint_uses_current_user_and_ignores_client_overrides():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    fake.service.activities.row = make_activity(activity_type=ActivityType.DICTATION)
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_activity_generation_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/generate?user_id={USER_B}&session_activity_id={uuid4()}&learning_object_id={uuid4()}&concept_id={uuid4()}&source_text=hacked&expected_response=hacked&timestamps=0&difficulty=0&mastery=0&score=1&relevance=1",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    body = response.json()
-    assert body["session_activity_id"] == str(ACTIVITY_ID)
-    assert body["activity_type"] == "dictation"
-    assert body["generated"] is True
-    assert body["metadata"]["answer_exposed"] is False
-    assert "hacked" not in str(body)
-    assert_no_dictation_answer_in_response(body)
-    app.dependency_overrides.clear()
-
-
-def test_validation_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    _, generated = generated_for_validation(ActivityType.DICTATION)
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/validate",
-        json={"generated_activity": generated.model_dump(mode="json")},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_validation_endpoint_uses_current_user_and_ignores_query_overrides():
-    app.dependency_overrides.clear()
-    service, generated = generated_for_validation(ActivityType.DICTATION)
-    fake = FakeEndpointService()
-    fake.service = service
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_activity_validation_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/validate?user_id={USER_B}&source_text=hacked&expected_answer=hacked&language=ja&evidence_policy=hacked",
-        json={"generated_activity": generated.model_dump(mode="json")},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    body = response.json()
-    assert body["status"] == "valid"
-    assert body["session_activity_id"] == str(ACTIVITY_ID)
-    assert body["activity_type"] == "dictation"
-    assert body["validated"] is True
-    assert body["metadata"]["client_safe"] is True
-    assert "hacked" not in str(body)
-    assert_no_dictation_answer_in_response(body)
-    app.dependency_overrides.clear()
-
-
-def test_persist_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    _, _, generated = generated_supported_activity(ActivityType.DICTATION)
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/persist",
-        json={"generated_activity": generated.model_dump(mode="json")},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_persist_endpoint_validates_then_persists_and_ignores_client_overrides():
-    app.dependency_overrides.clear()
-    service, parts, generated = generated_supported_activity(ActivityType.DICTATION)
-    validation_service = FakeEndpointService()
-    validation_service.service = service
-    persistence_service = FakePersistenceEndpointService(service, parts)
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_activity_validation_service] = lambda: validation_service
-    app.dependency_overrides[get_activity_persistence_service] = lambda: persistence_service
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/persist?user_id={USER_B}&learning_object_id={uuid4()}&concept_id={uuid4()}&expected_answer=hacked&evidence_policy=mastery",
-        json={"generated_activity": generated.model_dump(mode="json")},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert validation_service.last_user.id == USER_A
-    assert persistence_service.last_user.id == USER_A
-    assert isinstance(persistence_service.last_request, PersistActivityRequest)
-    body = response.json()
-    assert body["status"] == "persisted"
-    assert body["session_activity_id"] == str(ACTIVITY_ID)
-    assert body["activity_type"] == "dictation"
-    assert body["persisted"] is True
-    assert body["metadata"]["answer_exposed"] is False
-    assert "hacked" not in str(body)
-    assert_no_dictation_answer_in_response(body)
-    app.dependency_overrides.clear()
-
-
-def test_persist_endpoint_rejects_invalid_generated_activity():
-    app.dependency_overrides.clear()
-    service, parts, generated = generated_supported_activity(ActivityType.DICTATION)
-    invalid = generated.model_copy(deep=True, update={"expected_response_payload": {"text": "wrong"}})
-    validation_service = FakeEndpointService()
-    validation_service.service = service
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_activity_validation_service] = lambda: validation_service
-    app.dependency_overrides[get_activity_persistence_service] = lambda: FakePersistenceEndpointService(service, parts)
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/persist",
-        json={"generated_activity": invalid.model_dump(mode="json")},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 422
-    app.dependency_overrides.clear()
-
-
 def test_execute_endpoint_requires_authentication():
     app.dependency_overrides.clear()
     client = TestClient(app)
@@ -1881,7 +1697,6 @@ def test_activity_validation_source_has_no_write_or_legacy_paths():
 def test_activity_persistence_write_path_and_legacy_audit():
     persistence_source = Path("app/domain/services/activity_persistence.py").read_text()
     repository_source = Path("app/repositories/v3/session_activities.py").read_text()
-    router_source = Path("app/api/routers/v3_learner.py").read_text()
     generation_source = Path("app/domain/services/activity_generation.py").read_text()
     validation_source = Path("app/domain/services/activity_validation.py").read_text()
 
@@ -1890,8 +1705,6 @@ def test_activity_persistence_write_path_and_legacy_audit():
     assert "update_materialized_payload" not in repository_source
     assert 'self.client.schema(self.schema).rpc("materialize_session_activity_if_absent"' in repository_source
     assert ".update(" in repository_source
-    assert "service.persist" in router_source
-    assert "supabase_service" not in router_source.split("def persist_validated_activity")[1].split("@router.get")[0]
     assert ".insert(" not in persistence_source
     assert ".upsert" not in persistence_source
     assert ".delete(" not in persistence_source
@@ -1927,18 +1740,6 @@ def test_activity_execution_source_is_read_only_and_legacy_isolated():
         assert forbidden not in execution_source
         assert forbidden not in model_source
     assert "service.get_execution" in route_block
-
-
-def test_validation_route_is_registered():
-    paths = {route.path for route in app.routes}
-
-    assert "/api/v1/v3/learner/me/session-activities/{session_activity_id}/validate" in paths
-
-
-def test_persistence_route_is_registered():
-    paths = {route.path for route in app.routes}
-
-    assert "/api/v1/v3/learner/me/session-activities/{session_activity_id}/persist" in paths
 
 
 def test_execution_route_is_registered():

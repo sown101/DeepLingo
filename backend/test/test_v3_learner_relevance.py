@@ -4,7 +4,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.dependencies.auth import get_jwt_verifier
-from app.api.routers.v3_learner import get_learner_relevance_service
 from app.core.security import AuthenticationError
 from app.domain.models.auth import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
@@ -398,65 +397,6 @@ class FakeEndpointService:
         if self.fail:
             raise LearnerRelevanceError("LearningObject not found")
         return self.result
-
-
-def test_relevance_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/relevance/learning-objects/{LO_ID}")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_relevance_endpoint_uses_current_user_identity():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_learner_relevance_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/relevance/learning-objects/{LO_ID}?user_id={USER_B}&score=1&language_code=ja&skill=speaking",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    body = response.json()
-    assert "score" not in body
-    assert body["language_code"] == "en"
-    app.dependency_overrides.clear()
-
-
-def test_relevance_endpoint_rejects_invalid_token():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(fail=True)
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/relevance/learning-objects/{LO_ID}",
-        headers={"Authorization": "Bearer expired"},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_relevance_endpoint_maps_missing_learning_object_to_404():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_learner_relevance_service] = lambda: FakeEndpointService(fail=True)
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/relevance/learning-objects/{LO_ID}",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 404
-    app.dependency_overrides.clear()
 
 
 def test_result_model_rejects_out_of_bounds_score():

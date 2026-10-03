@@ -194,51 +194,6 @@ class FakeEndpointService(CandidateEndpointService):
         return self.service.score_candidates_for_learning_object(current_user_arg, request, learning_object_id)
 
 
-def test_scoring_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/planner/scoring/{LO_ID}")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_scoring_endpoint_uses_current_user_and_rejects_client_score_injection():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_planner_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/planner/scoring/{LO_ID}?user_id={USER_B}&score=1&factor=1&mastery=0&skill=1&target_language_code=en",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    body = response.json()
-    assert body["user_id"] == str(USER_A)
-    assert "ranking" not in body["metadata"]
-    assert all("position" not in item for item in body["scored_candidates"])
-    app.dependency_overrides.clear()
-
-
-def test_scoring_endpoint_rejects_invalid_token():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(fail=True)
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/planner/scoring/{LO_ID}",
-        headers={"Authorization": "Bearer expired"},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
 def test_planner_service_scores_from_trusted_generation_and_4d4_relevance():
     lo = make_learning_object(supported_activity_types=["mcq"]).model_copy(
         update={"learning_value_score": 0.8, "difficulty_score": 0.45}

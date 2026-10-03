@@ -1070,72 +1070,18 @@ class FakeEndpointService:
         )
 
 
-def test_materialization_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.post(f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/concept_to_meaning/materialize")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
 def test_materialization_endpoint_uses_current_user_and_ignores_client_overrides():
     app.dependency_overrides.clear()
 
 
-def test_materialization_route_factory_wires_reservation_repository():
-    source = Path("app/api/routers/v3_learner.py").read_text()
+def test_materialization_factory_wires_reservation_repository():
+    # The learner materialize route is retired (Beta-0/A13); Review session
+    # orchestration still composes this service in the composition root.
+    source = Path("app/bootstrap/api_dependencies.py").read_text()
 
     assert "ReviewMaterializationRepository(supabase_service)" in source
     assert "review_states=ReviewStateRepository(supabase_service)" in source
     assert "materializations=ReviewMaterializationRepository(supabase_service)" in source
-    fake = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_review_activity_materialization_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/concept_to_meaning/materialize"
-        f"?user_id={USER_B}&activity_type=dictation&learning_object_id={uuid4()}"
-        "&expected_answer=hacked&correct_option=2&score=1&review_rating=easy&language=ja",
-        json={
-            "user_id": str(USER_B),
-            "activity_type": "dictation",
-            "learning_object_id": str(uuid4()),
-            "expected_response_payload": {"answer": "hacked"},
-            "score": 1,
-            "review_rating": "easy",
-        },
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake.last_user.id == USER_A
-    assert fake.last_concept_id == CONCEPT_ID
-    assert fake.last_review_mode == ReviewMode.CONCEPT_TO_MEANING
-    assert "hacked" not in str(response.json())
-    app.dependency_overrides.clear()
-
-
-def test_materialization_endpoint_rejects_invalid_token():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(fail=True)
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learner/me/review-candidates/{CONCEPT_ID}/concept_to_meaning/materialize",
-        headers={"Authorization": "Bearer expired"},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_materialization_route_is_registered():
-    paths = {route.path for route in app.routes}
-
-    assert "/api/v1/v3/learner/me/review-candidates/{concept_id}/{review_mode}/materialize" in paths
 
 
 def test_review_materialization_write_path_is_limited_to_session_activity_materialization():
