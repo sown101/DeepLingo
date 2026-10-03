@@ -7,9 +7,8 @@ from app.features.vocabulary.repository import (
 from app.features.vocabulary.schemas import (
     SaveWordRequest, SaveWordResponse,
     WordGroupCreate, WordGroupUpdate, WordGroupResponse,
-    FSRSRatingRequest, FSRSRatingResponse, DueCardsResponse,
+    DueCardsResponse,
 )
-from datetime import datetime, timezone
 import logging
 
 logger = logging.getLogger(__name__)
@@ -128,97 +127,3 @@ class VocabularyService:
 
     async def get_smart_groups(self, user_id: str) -> list[dict]:
         return self.groups.get_smart(user_id)
-
-    async def rate_card(
-        self, user_id: str, req: FSRSRatingRequest
-    ) -> FSRSRatingResponse:
-        from fsrs import Scheduler, Card, Rating, State
-        from datetime import timezone
-
-        fc = self.cards.get_by_id(req.flashcard_id)
-        if not fc:
-            raise ValueError(f"Flashcard {req.flashcard_id} not found")
-
-        fsrs = Scheduler()
-        card = Card()
-        card.stability      = max(0.1, float(fc.get("fsrs_stability") or 1.0))
-        card.difficulty     = max(0.1, float(fc.get("fsrs_difficulty") or 5.0))
-        card.elapsed_days   = int(fc.get("fsrs_elapsed_days")   or 0)
-        card.scheduled_days = int(fc.get("fsrs_scheduled_days") or 0)
-        card.reps           = int(fc.get("fsrs_reps")   or 0)
-        card.lapses         = int(fc.get("fsrs_lapses") or 0)
-        card.state          = _state_from_str(fc.get("fsrs_state", "new"))
-
-        due_str = fc.get("fsrs_due")
-        if due_str:
-            try:
-                card.due = datetime.fromisoformat(due_str.replace("Z", "+00:00"))
-            except Exception:
-                card.due = datetime.now(timezone.utc)
-        else:
-            card.due = datetime.now(timezone.utc)
-
-        rating_map = {1: Rating.Again, 2: Rating.Hard, 3: Rating.Good, 4: Rating.Easy}
-        rating = rating_map.get(req.rating, Rating.Good)
-
-        scheduled_card, review_log = fsrs.review_card(card, rating)
-        now = datetime.now(timezone.utc)
-
-        # interval_days: scheduled_days nếu >= 1, ngược lại tính từ due - now
-        interval_days = scheduled_card.scheduled_days
-        if interval_days == 0:
-            diff_min = int((scheduled_card.due - now).total_seconds() / 60)
-            interval_days = 0  # intraday, dùng label riêng
-
-        # Human-readable label: "10p" / "4h" / "3 ngày"
-        diff = scheduled_card.due - now
-        total_min = max(0, int(diff.total_seconds() / 60))
-        if total_min < 60:
-            next_label = f"{total_min}p" if total_min > 0 else "< 1p"
-        elif total_min < 1440:
-            next_label = f"{total_min // 60}h"
-        else:
-            next_label = f"{total_min // 1440} ngày"
-
-        self.cards.update_fsrs(req.flashcard_id, {
-            "fsrs_stability":      round(scheduled_card.stability, 4),
-            "fsrs_difficulty":     round(scheduled_card.difficulty, 4),
-            "fsrs_elapsed_days":   scheduled_card.elapsed_days,
-            "fsrs_scheduled_days": scheduled_card.scheduled_days,
-            "fsrs_reps":           scheduled_card.reps,
-            "fsrs_lapses":         scheduled_card.lapses,
-            "fsrs_state":          scheduled_card.state.name.lower(),
-            "fsrs_due":            scheduled_card.due.isoformat(),
-            "last_reviewed_at":    now.isoformat(),
-        })
-        self.cards.save_review({
-            "flashcard_id":    req.flashcard_id,
-            "user_id":         user_id,
-            "rating":          req.rating,
-            "review_mode":     req.review_mode,
-            "user_input":      req.user_input,
-            "is_correct":      req.is_correct,
-            "stability_after":  round(scheduled_card.stability, 4),
-            "difficulty_after": round(scheduled_card.difficulty, 4),
-            "due_after":        scheduled_card.due.isoformat(),
-        })
-
-        return FSRSRatingResponse(
-            flashcard_id=req.flashcard_id,
-            next_due=scheduled_card.due,
-            new_state=scheduled_card.state.name.lower(),
-            stability=round(scheduled_card.stability, 4),
-            difficulty=round(scheduled_card.difficulty, 4),
-            interval_days=interval_days,
-            next_review_label=next_label,
-        )
-
-
-def _state_from_str(s: str):
-    from fsrs import State
-    return {
-        "new":        State.Learning,
-        "learning":   State.Learning,
-        "review":     State.Review,
-        "relearning": State.Relearning,
-    }.get((s or "new").lower(), State.Learning)

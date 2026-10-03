@@ -1,0 +1,162 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "fixture": {
+    "nonce": "e82a3ccb68626268",
+    "video_id": "61d8d370-836c-4980-9bc0-9dec6f76ed6c",
+    "external_id": "rf74ef56f48",
+    "round": "6B-2E-R",
+    "user_id": "18bd131f-2424-4efa-b807-7b956b38a2ac"
+  },
+  "runtime_directory": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\deeplingo-v6b2er-ih1y10sa",
+  "owned_api_pid": 20820,
+  "client_error_type": "ReadTimeout",
+  "client_seconds": 40.471,
+  "persisted_intents": [
+    {
+      "id": "3feb14c0-5d19-4c81-82c4-306457e6e9fa",
+      "video_id": "61d8d370-836c-4980-9bc0-9dec6f76ed6c",
+      "stage": "transcript",
+      "generation": 1,
+      "state": "pending",
+      "next_dispatch_at": "2026-10-01T07:33:26.782363+00:00",
+      "last_dispatched_at": null,
+      "completed_at": null,
+      "created_at": "2026-10-01T07:33:26.782363+00:00",
+      "updated_at": "2026-10-01T07:33:26.782363+00:00",
+      "claim_token": null,
+      "claim_epoch": 0,
+      "claimed_at": null,
+      "lease_expires_at": null,
+      "recovery_count": 0,
+      "failure_class": null,
+      "failure_code": null,
+      "last_error_at": null,
+      "next_retry_at": null
+    }
+  ],
+  "persisted_memberships": [
+    {
+      "id": "a62123d9-f521-47f4-9c76-33d15692e303",
+      "user_id": "18bd131f-2424-4efa-b807-7b956b38a2ac",
+      "video_id": "61d8d370-836c-4980-9bc0-9dec6f76ed6c"
+    }
+  ],
+  "events": [
+    {
+      "kind": "configuration",
+      "at": "2026-10-01T07:32:58.503412+00:00",
+      "monotonic": 64602.3063424,
+      "pid": 23068,
+      "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "environment": "development"
+    },
+    {
+      "kind": "auth_starts",
+      "at": "2026-10-01T07:33:00.997612+00:00",
+      "monotonic": 64604.800533,
+      "pid": 23068
+    },
+    {
+      "kind": "auth_returns",
+      "at": "2026-10-01T07:33:04.929075+00:00",
+      "monotonic": 64608.7320056,
+      "pid": 23068
+    },
+    {
+      "kind": "client_post_starts",
+      "at": "2026-10-01T07:33:12.250370+00:00",
+      "monotonic": 64616.053293,
+      "pid": 12892
+    },
+    {
+      "kind": "http_received",
+      "at": "2026-10-01T07:33:12.704806+00:00",
+      "monotonic": 64616.5077236,
+      "pid": 23068
+    },
+    {
+      "kind": "auth_starts",
+      "at": "2026-10-01T07:33:12.721251+00:00",
+      "monotonic": 64616.5241736,
+      "pid": 23068
+    },
+    {
+      "kind": "auth_returns",
+      "at": "2026-10-01T07:33:19.081676+00:00",
+      "monotonic": 64622.8846068,
+      "pid": 23068
+    },
+    {
+      "kind": "authorized_admission_starts",
+      "at": "2026-10-01T07:33:26.769989+00:00",
+      "monotonic": 64630.5729143,
+      "pid": 23068
+    },
+    {
+      "kind": "postgres_admission_rpc_starts",
+      "at": "2026-10-01T07:33:26.770892+00:00",
+      "monotonic": 64630.5738104,
+      "pid": 23068
+    },
+    {
+      "kind": "postgres_admission_rpc_returns",
+      "at": "2026-10-01T07:33:29.330979+00:00",
+      "monotonic": 64633.1339042,
+      "pid": 23068
+    },
+    {
+      "kind": "authorized_admission_returns",
+      "at": "2026-10-01T07:33:29.331705+00:00",
+      "monotonic": 64633.1346204,
+      "pid": 23068
+    },
+    {
+      "kind": "celery_publish_starts",
+      "at": "2026-10-01T07:33:30.366601+00:00",
+      "monotonic": 64634.169531,
+      "pid": 23068
+    },
+    {
+      "kind": "celery_publish_returns",
+      "at": "2026-10-01T07:33:43.859789+00:00",
+      "monotonic": 64647.6627103,
+      "pid": 23068
+    },
+    {
+      "kind": "postgres_dispatch_metadata_starts",
+      "at": "2026-10-01T07:33:43.860380+00:00",
+      "monotonic": 64647.6632939,
+      "pid": 23068
+    },
+    {
+      "kind": "postgres_dispatch_metadata_errors",
+      "at": "2026-10-01T07:33:52.407694+00:00",
+      "monotonic": 64656.2106194,
+      "pid": 23068,
+      "error_type": "ConnectError"
+    },
+    {
+      "kind": "client_errors",
+      "at": "2026-10-01T07:33:52.719880+00:00",
+      "monotonic": 64656.5228037,
+      "pid": 12892,
+      "error_type": "ReadTimeout"
+    },
+    {
+      "kind": "http_response_starts",
+      "at": "2026-10-01T07:33:53.065016+00:00",
+      "monotonic": 64656.8679463,
+      "pid": 23068,
+      "status": 500
+    },
+    {
+      "kind": "independent_durable_observation",
+      "at": "2026-10-01T07:33:54.924829+00:00",
+      "monotonic": 64658.727752,
+      "pid": 12892,
+      "count": 1
+    }
+  ],
+  "logout_status": 204,
+  "cleanup_db_residue": 0
+}

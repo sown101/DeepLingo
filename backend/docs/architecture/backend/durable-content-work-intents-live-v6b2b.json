@@ -1,0 +1,1187 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "run": "ba01c92ff0",
+  "external_adapters": "fixture-scoped deterministic source/AI; real production services/repos",
+  "gates": {
+    "concurrent_admission": {
+      "requests": 2,
+      "intent_id": "7953f2a4-4de4-4363-a52f-8021ce743782",
+      "canonical_intents": 1
+    },
+    "atomic_rollback": {
+      "sqlstate": "22003",
+      "membership_after_rollback": 0
+    },
+    "initial_producer_exit": true,
+    "new_transcript_generation": {
+      "generations": [
+        1,
+        2
+      ]
+    },
+    "due_filter_and_bound": true,
+    "lost_initial_dispatch_automatic_recovery": true,
+    "lost_handoff_automatic_recovery": true,
+    "publish_success_ack_loss_duplicate": {
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+      "publications": [
+        {
+          "at": "2026-09-30T03:04:59.844959+00:00",
+          "role": "api",
+          "kind": "published",
+          "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "transcript",
+          "task_id": "cefae432-8e11-4b79-ab4a-2be6fa44f43a"
+        },
+        {
+          "at": "2026-09-30T03:05:28.935114+00:00",
+          "role": "worker",
+          "kind": "published",
+          "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "transcript",
+          "task_id": "ee5ead2a-ef79-4b2a-81e3-c860dd52b828"
+        }
+      ],
+      "successful_claims": 1
+    },
+    "preparation_retry_generation": {
+      "generations": [
+        1,
+        2
+      ],
+      "objects_reused": true
+    },
+    "principal_and_direct_permissions": {
+      "direct_denials": [
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        401,
+        403,
+        403,
+        403,
+        403,
+        403,
+        403,
+        403
+      ],
+      "foreign_read_retry": [
+        404,
+        404
+      ]
+    },
+    "live_constraint_rejections": [
+      "23514",
+      "23514",
+      "23505",
+      "23505"
+    ],
+    "terminal_not_redispatched": true
+  },
+  "snapshots": {
+    "initial_before_recovery": {
+      "at": "2026-09-30T03:01:07.215256+00:00",
+      "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "learning_object_count": 0,
+      "intents": [
+        {
+          "id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+          "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-09-30T03:02:06.257936+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-09-30T03:01:05.471576+00:00",
+          "updated_at": "2026-09-30T03:01:06.257936+00:00"
+        }
+      ],
+      "transcripts": 0,
+      "segments": 0,
+      "learning_objects": 0,
+      "object_ids": [],
+      "concept_ids": []
+    },
+    "initial_after_recovery": {
+      "at": "2026-09-30T03:02:47.332975+00:00",
+      "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+          "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:32.999722+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:32.999722+00:00",
+          "completed_at": "2026-09-30T03:02:36.66546+00:00",
+          "created_at": "2026-09-30T03:01:05.471576+00:00",
+          "updated_at": "2026-09-30T03:02:36.66546+00:00"
+        },
+        {
+          "id": "2e02ac82-c7be-4908-935b-0aeabcae1385",
+          "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:37.636751+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:37.636751+00:00",
+          "completed_at": "2026-09-30T03:02:46.119761+00:00",
+          "created_at": "2026-09-30T03:02:36.66546+00:00",
+          "updated_at": "2026-09-30T03:02:46.119761+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "c9c97471-a680-4d57-b39b-d20bda0cdf2b"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "atomic_after_recovery": {
+      "at": "2026-09-30T03:02:51.411704+00:00",
+      "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "3721a8e1-397d-4520-a0f1-8818cef77fc5",
+          "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+          "stage": "transcript",
+          "generation": 2,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:34.090342+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:34.090342+00:00",
+          "completed_at": "2026-09-30T03:02:38.638633+00:00",
+          "created_at": "2026-09-30T03:01:18.627498+00:00",
+          "updated_at": "2026-09-30T03:02:38.638633+00:00"
+        },
+        {
+          "id": "8e2229f8-9bce-40b0-b2a5-34abd59425a9",
+          "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:40.166876+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:40.166876+00:00",
+          "completed_at": "2026-09-30T03:02:50.785102+00:00",
+          "created_at": "2026-09-30T03:02:38.638633+00:00",
+          "updated_at": "2026-09-30T03:02:50.785102+00:00"
+        },
+        {
+          "id": "7953f2a4-4de4-4363-a52f-8021ce743782",
+          "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "failed",
+          "next_dispatch_at": "2026-09-30T03:01:02.453704+00:00",
+          "last_dispatched_at": null,
+          "completed_at": "2026-09-30T03:01:18.627498+00:00",
+          "created_at": "2026-09-30T03:01:02.453704+00:00",
+          "updated_at": "2026-09-30T03:01:18.627498+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "16708a17-d157-4997-9180-a9ebfa1cd09d"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "handoff_before_recovery": {
+      "at": "2026-09-30T03:02:59.891963+00:00",
+      "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "processing_status": "transcript_ready",
+      "learning_status": "not_started",
+      "learning_object_count": 0,
+      "intents": [
+        {
+          "id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:55.819838+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:55.819838+00:00",
+          "completed_at": "2026-09-30T03:02:57.937398+00:00",
+          "created_at": "2026-09-30T03:02:53.40863+00:00",
+          "updated_at": "2026-09-30T03:02:57.937398+00:00"
+        },
+        {
+          "id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-09-30T03:03:59.254491+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-09-30T03:02:57.937398+00:00",
+          "updated_at": "2026-09-30T03:02:59.254491+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 0,
+      "object_ids": [],
+      "concept_ids": []
+    },
+    "handoff_after_recovery": {
+      "at": "2026-09-30T03:04:53.267606+00:00",
+      "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:55.819838+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:55.819838+00:00",
+          "completed_at": "2026-09-30T03:02:57.937398+00:00",
+          "created_at": "2026-09-30T03:02:53.40863+00:00",
+          "updated_at": "2026-09-30T03:02:57.937398+00:00"
+        },
+        {
+          "id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:09:28.348939+00:00",
+          "last_dispatched_at": "2026-09-30T03:04:28.348939+00:00",
+          "completed_at": "2026-09-30T03:04:49.869592+00:00",
+          "created_at": "2026-09-30T03:02:57.937398+00:00",
+          "updated_at": "2026-09-30T03:04:49.869592+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "340e57e5-e910-4d38-b5e2-cf961ef8aace"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "ack_before_republication": {
+      "at": "2026-09-30T03:05:03.241207+00:00",
+      "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "learning_object_count": 0,
+      "intents": [
+        {
+          "id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-09-30T03:04:58.106708+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-09-30T03:04:58.106708+00:00",
+          "updated_at": "2026-09-30T03:04:58.106708+00:00"
+        }
+      ],
+      "transcripts": 0,
+      "segments": 0,
+      "learning_objects": 0,
+      "object_ids": [],
+      "concept_ids": []
+    },
+    "ack_after_recovery": {
+      "at": "2026-09-30T03:05:40.085179+00:00",
+      "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:10:29.129405+00:00",
+          "last_dispatched_at": "2026-09-30T03:05:29.129405+00:00",
+          "completed_at": "2026-09-30T03:05:31.762572+00:00",
+          "created_at": "2026-09-30T03:04:58.106708+00:00",
+          "updated_at": "2026-09-30T03:05:31.762572+00:00"
+        },
+        {
+          "id": "fc0c6e09-aab4-436f-974e-f5f35a119f5f",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:10:32.917707+00:00",
+          "last_dispatched_at": "2026-09-30T03:05:32.917707+00:00",
+          "completed_at": "2026-09-30T03:05:39.78101+00:00",
+          "created_at": "2026-09-30T03:05:31.762572+00:00",
+          "updated_at": "2026-09-30T03:05:39.78101+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "d2fce0d0-0a80-45f2-a915-1bf59490f986"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    }
+  },
+  "processes": [
+    {
+      "role": "api",
+      "pid": 10884
+    },
+    {
+      "role": "api",
+      "pid": 11016
+    },
+    {
+      "role": "worker",
+      "pid": 24700
+    },
+    {
+      "role": "beat",
+      "pid": 19820
+    },
+    {
+      "role": "api",
+      "pid": 17360
+    }
+  ],
+  "audit_before_cleanup": {
+    "initial": {
+      "at": "2026-09-30T03:06:20.712674+00:00",
+      "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+          "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:32.999722+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:32.999722+00:00",
+          "completed_at": "2026-09-30T03:02:36.66546+00:00",
+          "created_at": "2026-09-30T03:01:05.471576+00:00",
+          "updated_at": "2026-09-30T03:02:36.66546+00:00"
+        },
+        {
+          "id": "2e02ac82-c7be-4908-935b-0aeabcae1385",
+          "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:37.636751+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:37.636751+00:00",
+          "completed_at": "2026-09-30T03:02:46.119761+00:00",
+          "created_at": "2026-09-30T03:02:36.66546+00:00",
+          "updated_at": "2026-09-30T03:02:46.119761+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "c9c97471-a680-4d57-b39b-d20bda0cdf2b"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "atomic": {
+      "at": "2026-09-30T03:06:21.571227+00:00",
+      "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "3721a8e1-397d-4520-a0f1-8818cef77fc5",
+          "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+          "stage": "transcript",
+          "generation": 2,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:34.090342+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:34.090342+00:00",
+          "completed_at": "2026-09-30T03:02:38.638633+00:00",
+          "created_at": "2026-09-30T03:01:18.627498+00:00",
+          "updated_at": "2026-09-30T03:02:38.638633+00:00"
+        },
+        {
+          "id": "8e2229f8-9bce-40b0-b2a5-34abd59425a9",
+          "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:40.166876+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:40.166876+00:00",
+          "completed_at": "2026-09-30T03:02:50.785102+00:00",
+          "created_at": "2026-09-30T03:02:38.638633+00:00",
+          "updated_at": "2026-09-30T03:02:50.785102+00:00"
+        },
+        {
+          "id": "7953f2a4-4de4-4363-a52f-8021ce743782",
+          "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "failed",
+          "next_dispatch_at": "2026-09-30T03:01:02.453704+00:00",
+          "last_dispatched_at": null,
+          "completed_at": "2026-09-30T03:01:18.627498+00:00",
+          "created_at": "2026-09-30T03:01:02.453704+00:00",
+          "updated_at": "2026-09-30T03:01:18.627498+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "16708a17-d157-4997-9180-a9ebfa1cd09d"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "handoff": {
+      "at": "2026-09-30T03:06:22.323186+00:00",
+      "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:07:55.819838+00:00",
+          "last_dispatched_at": "2026-09-30T03:02:55.819838+00:00",
+          "completed_at": "2026-09-30T03:02:57.937398+00:00",
+          "created_at": "2026-09-30T03:02:53.40863+00:00",
+          "updated_at": "2026-09-30T03:02:57.937398+00:00"
+        },
+        {
+          "id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "failed",
+          "next_dispatch_at": "2026-09-30T03:09:28.348939+00:00",
+          "last_dispatched_at": "2026-09-30T03:04:28.348939+00:00",
+          "completed_at": "2026-09-30T03:04:49.869592+00:00",
+          "created_at": "2026-09-30T03:02:57.937398+00:00",
+          "updated_at": "2026-09-30T03:04:49.869592+00:00"
+        },
+        {
+          "id": "5150b0a4-6647-4c80-90dd-d8e0830b5b9d",
+          "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+          "stage": "learning_preparation",
+          "generation": 2,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:10:55.348109+00:00",
+          "last_dispatched_at": "2026-09-30T03:05:55.348109+00:00",
+          "completed_at": "2026-09-30T03:05:59.221584+00:00",
+          "created_at": "2026-09-30T03:05:52.096863+00:00",
+          "updated_at": "2026-09-30T03:05:59.221584+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "340e57e5-e910-4d38-b5e2-cf961ef8aace"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "ack": {
+      "at": "2026-09-30T03:06:23.848293+00:00",
+      "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "learning_object_count": 1,
+      "intents": [
+        {
+          "id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:10:29.129405+00:00",
+          "last_dispatched_at": "2026-09-30T03:05:29.129405+00:00",
+          "completed_at": "2026-09-30T03:05:31.762572+00:00",
+          "created_at": "2026-09-30T03:04:58.106708+00:00",
+          "updated_at": "2026-09-30T03:05:31.762572+00:00"
+        },
+        {
+          "id": "fc0c6e09-aab4-436f-974e-f5f35a119f5f",
+          "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-09-30T03:10:32.917707+00:00",
+          "last_dispatched_at": "2026-09-30T03:05:32.917707+00:00",
+          "completed_at": "2026-09-30T03:05:39.78101+00:00",
+          "created_at": "2026-09-30T03:05:31.762572+00:00",
+          "updated_at": "2026-09-30T03:05:39.78101+00:00"
+        }
+      ],
+      "transcripts": 1,
+      "segments": 1,
+      "learning_objects": 1,
+      "object_ids": [
+        "d2fce0d0-0a80-45f2-a915-1bf59490f986"
+      ],
+      "concept_ids": [
+        "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+      ]
+    },
+    "rollback": {
+      "at": "2026-09-30T03:06:24.556551+00:00",
+      "video_id": "3f16ceec-e09b-42db-b593-f73b867af39e",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "learning_object_count": 0,
+      "intents": [
+        {
+          "id": "54d2cc35-16cf-4eb3-9028-dba184fc36c0",
+          "video_id": "3f16ceec-e09b-42db-b593-f73b867af39e",
+          "stage": "transcript",
+          "generation": 2147483647,
+          "state": "failed",
+          "next_dispatch_at": "2026-09-30T03:01:03.115419+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-09-30T03:01:03.115419+00:00",
+          "updated_at": "2026-09-30T03:01:03.115419+00:00"
+        }
+      ],
+      "transcripts": 0,
+      "segments": 0,
+      "learning_objects": 0,
+      "object_ids": [],
+      "concept_ids": []
+    },
+    "future": {
+      "at": "2026-09-30T03:06:25.453715+00:00",
+      "video_id": "75a1ad39-e825-43a4-9e86-f9624ef16129",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "learning_object_count": 0,
+      "intents": [
+        {
+          "id": "d0d132df-437f-479b-903e-aa2f6f9e04d5",
+          "video_id": "75a1ad39-e825-43a4-9e86-f9624ef16129",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-09-30T05:01:20.998343+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-09-30T03:01:20.823544+00:00",
+          "updated_at": "2026-09-30T03:01:20.823544+00:00"
+        }
+      ],
+      "transcripts": 0,
+      "segments": 0,
+      "learning_objects": 0,
+      "object_ids": [],
+      "concept_ids": []
+    }
+  },
+  "events": [
+    {
+      "at": "2026-09-30T03:01:06.102954+00:00",
+      "role": "api",
+      "kind": "publish_suppressed_after_commit",
+      "intent_id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+      "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59"
+    },
+    {
+      "at": "2026-09-30T03:01:19.490442+00:00",
+      "role": "api",
+      "kind": "publish_suppressed_after_commit",
+      "intent_id": "3721a8e1-397d-4520-a0f1-8818cef77fc5",
+      "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f"
+    },
+    {
+      "at": "2026-09-30T03:02:30.553643+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "458dc1a5-9ddc-467a-8e61-77eca972425a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "intent_id": null
+    },
+    {
+      "at": "2026-09-30T03:02:32.732677+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+      "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+      "stage": "transcript",
+      "task_id": "099a667a-f923-4c29-8121-3c5acc912a94"
+    },
+    {
+      "at": "2026-09-30T03:02:32.998502+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "099a667a-f923-4c29-8121-3c5acc912a94",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "1ca3f25d-6617-4894-93b2-5fc6042e461b"
+    },
+    {
+      "at": "2026-09-30T03:02:33.779796+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "3721a8e1-397d-4520-a0f1-8818cef77fc5",
+      "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+      "stage": "transcript",
+      "task_id": "8be5b4ff-1031-45f2-839c-fe2966886ff3"
+    },
+    {
+      "at": "2026-09-30T03:02:34.232246+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "458dc1a5-9ddc-467a-8e61-77eca972425a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "scanned": 2,
+        "dispatched": 2
+      }
+    },
+    {
+      "at": "2026-09-30T03:02:34.233653+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "8be5b4ff-1031-45f2-839c-fe2966886ff3",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "3721a8e1-397d-4520-a0f1-8818cef77fc5"
+    },
+    {
+      "at": "2026-09-30T03:02:35.646668+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:02:37.451072+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "2e02ac82-c7be-4908-935b-0aeabcae1385",
+      "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+      "stage": "learning_preparation",
+      "task_id": "027d13f3-63e2-4224-93bb-a1a1f5dfa636"
+    },
+    {
+      "at": "2026-09-30T03:02:37.779388+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "099a667a-f923-4c29-8121-3c5acc912a94",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+        "work_intent_id": "1ca3f25d-6617-4894-93b2-5fc6042e461b",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-09-30T03:02:37.781616+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "027d13f3-63e2-4224-93bb-a1a1f5dfa636",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "2e02ac82-c7be-4908-935b-0aeabcae1385"
+    },
+    {
+      "at": "2026-09-30T03:02:38.189523+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "3721a8e1-397d-4520-a0f1-8818cef77fc5",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:02:39.959314+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "8e2229f8-9bce-40b0-b2a5-34abd59425a9",
+      "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+      "stage": "learning_preparation",
+      "task_id": "6ce71157-f912-412e-86eb-c02438d3d528"
+    },
+    {
+      "at": "2026-09-30T03:02:40.374133+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "8be5b4ff-1031-45f2-839c-fe2966886ff3",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+        "work_intent_id": "3721a8e1-397d-4520-a0f1-8818cef77fc5",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-09-30T03:02:40.376610+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "6ce71157-f912-412e-86eb-c02438d3d528",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "8e2229f8-9bce-40b0-b2a5-34abd59425a9"
+    },
+    {
+      "at": "2026-09-30T03:02:40.831318+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "2e02ac82-c7be-4908-935b-0aeabcae1385",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:02:46.259008+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "027d13f3-63e2-4224-93bb-a1a1f5dfa636",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+        "work_intent_id": "2e02ac82-c7be-4908-935b-0aeabcae1385",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-09-30T03:02:46.552677+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "8e2229f8-9bce-40b0-b2a5-34abd59425a9",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:02:50.961722+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "6ce71157-f912-412e-86eb-c02438d3d528",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+        "work_intent_id": "8e2229f8-9bce-40b0-b2a5-34abd59425a9",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-09-30T03:02:55.635279+00:00",
+      "role": "api",
+      "kind": "published",
+      "intent_id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+      "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "stage": "transcript",
+      "task_id": "cbc4e483-0d04-444f-a279-13f068bac032"
+    },
+    {
+      "at": "2026-09-30T03:02:55.789696+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "cbc4e483-0d04-444f-a279-13f068bac032",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "17a8937b-b82c-4e63-a908-e5b5f160d191"
+    },
+    {
+      "at": "2026-09-30T03:02:57.545948+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:02:59.126827+00:00",
+      "role": "worker",
+      "kind": "handoff_publish_suppressed",
+      "intent_id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+      "snapshot": {
+        "at": "2026-09-30T03:02:59.003183+00:00",
+        "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+        "processing_status": "transcript_ready",
+        "learning_status": "not_started",
+        "learning_object_count": 0,
+        "intents": [
+          {
+            "id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+            "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-09-30T03:07:55.819838+00:00",
+            "last_dispatched_at": "2026-09-30T03:02:55.819838+00:00",
+            "completed_at": "2026-09-30T03:02:57.937398+00:00",
+            "created_at": "2026-09-30T03:02:53.40863+00:00",
+            "updated_at": "2026-09-30T03:02:57.937398+00:00"
+          },
+          {
+            "id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+            "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+            "stage": "learning_preparation",
+            "generation": 1,
+            "state": "pending",
+            "next_dispatch_at": "2026-09-30T03:02:57.937398+00:00",
+            "last_dispatched_at": null,
+            "completed_at": null,
+            "created_at": "2026-09-30T03:02:57.937398+00:00",
+            "updated_at": "2026-09-30T03:02:57.937398+00:00"
+          }
+        ],
+        "transcripts": 1,
+        "segments": 1,
+        "learning_objects": 0,
+        "object_ids": [],
+        "concept_ids": []
+      }
+    },
+    {
+      "at": "2026-09-30T03:02:59.398688+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "cbc4e483-0d04-444f-a279-13f068bac032",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+        "work_intent_id": "17a8937b-b82c-4e63-a908-e5b5f160d191",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-09-30T03:03:27.221091+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "499294bb-7b3e-47ae-ab0d-0bb33fc67ea2",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "intent_id": null
+    },
+    {
+      "at": "2026-09-30T03:03:27.896198+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "499294bb-7b3e-47ae-ab0d-0bb33fc67ea2",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-09-30T03:04:27.196909+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "c01941cf-de5b-4fdb-bf9e-d666fc15d9d6",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "intent_id": null
+    },
+    {
+      "at": "2026-09-30T03:04:28.224483+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+      "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "stage": "learning_preparation",
+      "task_id": "f205a776-ff0e-4f26-8e0a-c10cbbc51c32"
+    },
+    {
+      "at": "2026-09-30T03:04:28.338008+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "f205a776-ff0e-4f26-8e0a-c10cbbc51c32",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "3d665bd1-cda0-4e09-afd2-b65d31317aba"
+    },
+    {
+      "at": "2026-09-30T03:04:28.461966+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "c01941cf-de5b-4fdb-bf9e-d666fc15d9d6",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "scanned": 1,
+        "dispatched": 1
+      }
+    },
+    {
+      "at": "2026-09-30T03:04:28.772605+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:04:51.038040+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "f205a776-ff0e-4f26-8e0a-c10cbbc51c32",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+        "work_intent_id": "3d665bd1-cda0-4e09-afd2-b65d31317aba",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-09-30T03:04:59.844959+00:00",
+      "role": "api",
+      "kind": "published",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+      "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "stage": "transcript",
+      "task_id": "cefae432-8e11-4b79-ab4a-2be6fa44f43a"
+    },
+    {
+      "at": "2026-09-30T03:05:00.457275+00:00",
+      "role": "api",
+      "kind": "process_exit_before_dispatch_ack",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a"
+    },
+    {
+      "at": "2026-09-30T03:05:00.966451+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "cefae432-8e11-4b79-ab4a-2be6fa44f43a",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a"
+    },
+    {
+      "at": "2026-09-30T03:05:02.072117+00:00",
+      "role": "worker",
+      "kind": "first_ack_delivery_held_before_claim",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+      "task_id": "cefae432-8e11-4b79-ab4a-2be6fa44f43a"
+    },
+    {
+      "at": "2026-09-30T03:05:27.761732+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "b7ad5cb5-fe35-47a1-9c8f-48f3c66a455f",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "intent_id": null
+    },
+    {
+      "at": "2026-09-30T03:05:28.935114+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+      "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "stage": "transcript",
+      "task_id": "ee5ead2a-ef79-4b2a-81e3-c860dd52b828"
+    },
+    {
+      "at": "2026-09-30T03:05:29.335988+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "b7ad5cb5-fe35-47a1-9c8f-48f3c66a455f",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "scanned": 1,
+        "dispatched": 1
+      }
+    },
+    {
+      "at": "2026-09-30T03:05:29.337581+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "ee5ead2a-ef79-4b2a-81e3-c860dd52b828",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a"
+    },
+    {
+      "at": "2026-09-30T03:05:31.081224+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:05:32.711933+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "fc0c6e09-aab4-436f-974e-f5f35a119f5f",
+      "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "stage": "learning_preparation",
+      "task_id": "3c8c521b-b32d-4ffc-93ab-b2d295482b71"
+    },
+    {
+      "at": "2026-09-30T03:05:33.121226+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "ee5ead2a-ef79-4b2a-81e3-c860dd52b828",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+        "work_intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-09-30T03:05:33.122438+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "3c8c521b-b32d-4ffc-93ab-b2d295482b71",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "fc0c6e09-aab4-436f-974e-f5f35a119f5f"
+    },
+    {
+      "at": "2026-09-30T03:05:33.544951+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "fc0c6e09-aab4-436f-974e-f5f35a119f5f",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:05:39.981570+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "3c8c521b-b32d-4ffc-93ab-b2d295482b71",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+        "work_intent_id": "fc0c6e09-aab4-436f-974e-f5f35a119f5f",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-09-30T03:05:41.443030+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a",
+      "claimed": false
+    },
+    {
+      "at": "2026-09-30T03:05:41.444153+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "cefae432-8e11-4b79-ab4a-2be6fa44f43a",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "not_claimed",
+        "work_intent_id": "6c88b8d7-e242-416c-a8ba-17d6063bf42a"
+      }
+    },
+    {
+      "at": "2026-09-30T03:05:55.136919+00:00",
+      "role": "api",
+      "kind": "published",
+      "intent_id": "5150b0a4-6647-4c80-90dd-d8e0830b5b9d",
+      "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "stage": "learning_preparation",
+      "task_id": "f71e2f28-4d42-45e0-a63a-0241bba1816b"
+    },
+    {
+      "at": "2026-09-30T03:05:55.345219+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "f71e2f28-4d42-45e0-a63a-0241bba1816b",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "5150b0a4-6647-4c80-90dd-d8e0830b5b9d"
+    },
+    {
+      "at": "2026-09-30T03:05:56.133119+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "5150b0a4-6647-4c80-90dd-d8e0830b5b9d",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T03:05:59.417960+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "f71e2f28-4d42-45e0-a63a-0241bba1816b",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+        "work_intent_id": "5150b0a4-6647-4c80-90dd-d8e0830b5b9d",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-09-30T03:06:27.195109+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "62ce51ed-027e-4f69-83bd-cbc0e3921298",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "intent_id": null
+    },
+    {
+      "at": "2026-09-30T03:06:27.663292+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "62ce51ed-027e-4f69-83bd-cbc0e3921298",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "scanned": 0,
+        "dispatched": 0
+      }
+    }
+  ],
+  "verdict": "PASS",
+  "cleanup": {
+    "verified": true,
+    "video_ids": [
+      "59e38184-1ef2-43da-9a90-4c1a6c306a59",
+      "8373a008-cf36-41ba-b04b-4e0dd4a07b1f",
+      "1f124015-23a1-4c42-8b51-d39f4c99fd79",
+      "d60eaabb-4ae2-4ba1-be47-c194dee3c86c",
+      "3f16ceec-e09b-42db-b593-f73b867af39e",
+      "75a1ad39-e825-43a4-9e86-f9624ef16129"
+    ],
+    "user_ids": [
+      "d77d00f9-d78f-4343-9073-e8e9dd69ea4f",
+      "a45a5372-cc4b-46d5-9804-5c602e72e266"
+    ],
+    "concept_ids": [
+      "c80ecb73-07b1-47a9-984f-b44d5dc52e25"
+    ],
+    "only_proof_processes_stopped": true
+  }
+}

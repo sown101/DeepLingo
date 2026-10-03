@@ -1,0 +1,22 @@
+{
+  "snapshot": "after all live proofs, before cleanup",
+  "videos": "4f1374c272080b36821f746eca852996",
+  "concepts": "b02ebd2769fd571f63e2889e8937bac1",
+  "fixture_counts": {
+    "attempts": 0,
+    "sessions": 8,
+    "activities": 9,
+    "review_states": 2,
+    "assessment_applications": 0,
+    "review_materializations": 2
+  },
+  "learning_objects": "40342487805d931016aa160505f350b5",
+  "video_transcripts": "2e5e1233cf5705dd2f1708788304a84c",
+  "transcript_segments": "2d361099efe5a9e68d8c1c0739457bcc",
+  "all_pedagogical_counts": {
+    "attempts": 4,
+    "assessments": 4,
+    "applications": 4,
+    "review_events": 4
+  }
+}

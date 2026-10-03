@@ -1,0 +1,71 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATION = ROOT / "supabase" / "migrations" / "20260920155040_v5l1_supabase_security_hardening.sql"
+SMOKE = ROOT / "scripts" / "smoke_supabase_security.py"
+
+
+def _migration_sql() -> str:
+    return MIGRATION.read_text(encoding="utf-8").casefold()
+
+
+def test_authority_tables_revoke_authenticated_mutation() -> None:
+    sql = _migration_sql()
+    for table in (
+        "v3.learner_skill_states",
+        "v3.concept_mastery",
+        "v3.learning_sessions",
+        "v3.session_activities",
+        "v3.attempts",
+        "v3.assessments",
+        "v3.review_states",
+        "v3.review_events",
+        "v3.assessment_applications",
+        "v3.review_materializations",
+    ):
+        assert table in sql
+    assert "revoke insert, update, delete on" in sql
+    assert "from authenticated" in sql
+
+
+def test_legacy_tables_enable_rls_and_views_use_invoker_security() -> None:
+    sql = _migration_sql()
+    for table in (
+        "language_config",
+        "channels",
+        "videos",
+        "subtitles",
+        "vocabulary_master",
+        "user_library",
+        "user_language_preferences",
+        "user_vocabulary_progress",
+        "learning_activities",
+        "saved_words",
+        "word_group_members",
+        "word_groups",
+        "flashcards",
+        "flashcard_reviews",
+    ):
+        assert f"alter table public.{table} enable row level security" in sql
+    for view in ("v_videos_with_language", "v_user_library_details", "v_smart_groups"):
+        assert f"alter view public.{view} set (security_invoker = true)" in sql
+
+
+def test_critical_rpcs_are_service_only() -> None:
+    sql = _migration_sql()
+    for function in (
+        "apply_assessment_application(jsonb)",
+        "reserve_review_materialization(jsonb)",
+        "start_or_resume_review_session(uuid, text, jsonb, integer)",
+    ):
+        assert f"revoke execute on function v3.{function}" in sql
+        assert f"grant execute on function v3.{function}" in sql
+
+
+def test_security_smoke_has_production_and_project_guards() -> None:
+    source = SMOKE.read_text(encoding="utf-8")
+    assert 'environment == "production"' in source
+    assert "ALLOW_TEST_SEEDING" in source
+    assert "SMOKE_EXPECTED_SUPABASE_PROJECT_REF" in source
+    assert "secrets.compare_digest" in source

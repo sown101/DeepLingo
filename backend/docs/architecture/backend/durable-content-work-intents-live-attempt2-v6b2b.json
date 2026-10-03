@@ -1,0 +1,424 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "run": "e959f36e63",
+  "external_adapters": "fixture-scoped deterministic source/AI; real production services/repos",
+  "gates": {
+    "concurrent_admission": {
+      "requests": 2,
+      "intent_id": "779a63bc-d0f6-465b-824e-d7e54fe0eed9",
+      "canonical_intents": 1
+    },
+    "atomic_rollback": {
+      "sqlstate": "22003",
+      "membership_after_rollback": 0
+    },
+    "initial_producer_exit": true,
+    "new_transcript_generation": {
+      "generations": [
+        1,
+        2
+      ]
+    },
+    "due_filter_and_bound": true
+  },
+  "snapshots": {
+    "initial_before_recovery": {
+      "at": "2026-09-30T02:56:17.595596+00:00",
+      "video_id": "b935a719-8f48-4878-815d-1f12f367cafb",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "learning_object_count": 0,
+      "intents": [
+        {
+          "id": "37ca96c6-4c3f-49bc-8967-3d7a46e4a78f",
+          "video_id": "b935a719-8f48-4878-815d-1f12f367cafb",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-09-30T02:57:16.722162+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-09-30T02:56:15.905238+00:00",
+          "updated_at": "2026-09-30T02:56:16.722162+00:00"
+        }
+      ],
+      "transcripts": 0,
+      "segments": 0,
+      "learning_objects": 0,
+      "object_ids": [],
+      "concept_ids": []
+    }
+  },
+  "processes": [
+    {
+      "role": "api",
+      "pid": 23924
+    },
+    {
+      "role": "api",
+      "pid": 16244
+    },
+    {
+      "role": "worker",
+      "pid": 13828
+    },
+    {
+      "role": "beat",
+      "pid": 26328
+    }
+  ],
+  "verdict": "FAIL",
+  "failure": {
+    "type": "RuntimeError",
+    "message": "Fixture preparation exception: {\"at\": \"2026-09-30T02:57:44.846866+00:00\", \"role\": \"worker\", \"kind\": \"fixture_prepare_exception\", \"exception_type\": \"ReadError\", \"code\": null, \"frames\": [{\"function\": \"scoped\", \"line\": 182, \"file\": \"smoke_content_work_intents_v6b2b.py\"}, {\"function\": \"prepare_claimed\","
+  },
+  "events": [
+    {
+      "at": "2026-09-30T02:56:16.468745+00:00",
+      "role": "api",
+      "kind": "publish_suppressed_after_commit",
+      "intent_id": "37ca96c6-4c3f-49bc-8967-3d7a46e4a78f",
+      "video_id": "b935a719-8f48-4878-815d-1f12f367cafb"
+    },
+    {
+      "at": "2026-09-30T02:56:27.631391+00:00",
+      "role": "api",
+      "kind": "publish_suppressed_after_commit",
+      "intent_id": "ac0052a4-cb79-4c64-bec3-35f028104bdf",
+      "video_id": "49b19c4a-f716-46c4-bfc3-06135b883ae1"
+    },
+    {
+      "at": "2026-09-30T02:57:36.032299+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "9e4c0496-49a5-4114-a1ce-5935911b5b24",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "intent_id": null
+    },
+    {
+      "at": "2026-09-30T02:57:37.505084+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "37ca96c6-4c3f-49bc-8967-3d7a46e4a78f",
+      "video_id": "b935a719-8f48-4878-815d-1f12f367cafb",
+      "stage": "transcript",
+      "task_id": "f8398b52-5574-424b-ac57-35a766e56b8f"
+    },
+    {
+      "at": "2026-09-30T02:57:37.593826+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "f8398b52-5574-424b-ac57-35a766e56b8f",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "37ca96c6-4c3f-49bc-8967-3d7a46e4a78f"
+    },
+    {
+      "at": "2026-09-30T02:57:38.200973+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "ac0052a4-cb79-4c64-bec3-35f028104bdf",
+      "video_id": "49b19c4a-f716-46c4-bfc3-06135b883ae1",
+      "stage": "transcript",
+      "task_id": "a500b8d0-17cd-4dd5-aa47-4786fecb96f3"
+    },
+    {
+      "at": "2026-09-30T02:57:38.339304+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "37ca96c6-4c3f-49bc-8967-3d7a46e4a78f",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T02:57:38.514621+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "9e4c0496-49a5-4114-a1ce-5935911b5b24",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "scanned": 2,
+        "dispatched": 2
+      }
+    },
+    {
+      "at": "2026-09-30T02:57:38.518004+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "a500b8d0-17cd-4dd5-aa47-4786fecb96f3",
+      "task": "deeplingo.process_prepared_video_v3",
+      "intent_id": "ac0052a4-cb79-4c64-bec3-35f028104bdf"
+    },
+    {
+      "at": "2026-09-30T02:57:39.100737+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "ac0052a4-cb79-4c64-bec3-35f028104bdf",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T02:57:39.429581+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "997880d8-f9d7-4b54-b7bb-05379eb0ee32",
+      "video_id": "b935a719-8f48-4878-815d-1f12f367cafb",
+      "stage": "learning_preparation",
+      "task_id": "b3b05e3b-9c40-4f05-b82d-59dc23137740"
+    },
+    {
+      "at": "2026-09-30T02:57:39.797936+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "f8398b52-5574-424b-ac57-35a766e56b8f",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "b935a719-8f48-4878-815d-1f12f367cafb",
+        "work_intent_id": "37ca96c6-4c3f-49bc-8967-3d7a46e4a78f",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-09-30T02:57:39.798994+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "b3b05e3b-9c40-4f05-b82d-59dc23137740",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "997880d8-f9d7-4b54-b7bb-05379eb0ee32"
+    },
+    {
+      "at": "2026-09-30T02:57:40.045275+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "997880d8-f9d7-4b54-b7bb-05379eb0ee32",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T02:57:40.241858+00:00",
+      "role": "worker",
+      "kind": "published",
+      "intent_id": "d9e4ceb3-2e9a-42d6-83af-71226adf705b",
+      "video_id": "49b19c4a-f716-46c4-bfc3-06135b883ae1",
+      "stage": "learning_preparation",
+      "task_id": "6bcb71c2-4c74-4eb0-9164-0a8af1555644"
+    },
+    {
+      "at": "2026-09-30T02:57:40.493630+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "a500b8d0-17cd-4dd5-aa47-4786fecb96f3",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "49b19c4a-f716-46c4-bfc3-06135b883ae1",
+        "work_intent_id": "ac0052a4-cb79-4c64-bec3-35f028104bdf",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-09-30T02:57:40.494557+00:00",
+      "role": "worker",
+      "kind": "task_started",
+      "task_id": "6bcb71c2-4c74-4eb0-9164-0a8af1555644",
+      "task": "deeplingo.prepare_video_learning_content",
+      "intent_id": "d9e4ceb3-2e9a-42d6-83af-71226adf705b"
+    },
+    {
+      "at": "2026-09-30T02:57:40.854453+00:00",
+      "role": "worker",
+      "kind": "claim",
+      "intent_id": "d9e4ceb3-2e9a-42d6-83af-71226adf705b",
+      "claimed": true
+    },
+    {
+      "at": "2026-09-30T02:57:44.846620+00:00",
+      "role": "worker",
+      "kind": "fixture_prepare_exception",
+      "exception_type": "ReadError",
+      "code": null,
+      "frames": [
+        {
+          "function": "scoped",
+          "line": 182,
+          "file": "smoke_content_work_intents_v6b2b.py"
+        },
+        {
+          "function": "prepare_claimed",
+          "line": 105,
+          "file": "learning_content_preparation.py"
+        },
+        {
+          "function": "enrich",
+          "line": 82,
+          "file": "learning_object_enrichment.py"
+        },
+        {
+          "function": "get_by_id",
+          "line": 15,
+          "file": "concepts.py"
+        },
+        {
+          "function": "execute",
+          "line": 58,
+          "file": "request_builder.py"
+        },
+        {
+          "function": "request",
+          "line": 837,
+          "file": "_client.py"
+        },
+        {
+          "function": "send",
+          "line": 926,
+          "file": "_client.py"
+        },
+        {
+          "function": "_send_handling_auth",
+          "line": 954,
+          "file": "_client.py"
+        },
+        {
+          "function": "_send_handling_redirects",
+          "line": 991,
+          "file": "_client.py"
+        },
+        {
+          "function": "_send_single_request",
+          "line": 1027,
+          "file": "_client.py"
+        },
+        {
+          "function": "handle_request",
+          "line": 235,
+          "file": "default.py"
+        },
+        {
+          "function": "__exit__",
+          "line": 162,
+          "file": "contextlib.py"
+        },
+        {
+          "function": "map_httpcore_exceptions",
+          "line": 89,
+          "file": "default.py"
+        }
+      ]
+    },
+    {
+      "at": "2026-09-30T02:57:44.846866+00:00",
+      "role": "worker",
+      "kind": "fixture_prepare_exception",
+      "exception_type": "ReadError",
+      "code": null,
+      "frames": [
+        {
+          "function": "scoped",
+          "line": 182,
+          "file": "smoke_content_work_intents_v6b2b.py"
+        },
+        {
+          "function": "prepare_claimed",
+          "line": 105,
+          "file": "learning_content_preparation.py"
+        },
+        {
+          "function": "enrich",
+          "line": 111,
+          "file": "learning_object_enrichment.py"
+        },
+        {
+          "function": "_dictionary_entries_for_concept",
+          "line": 182,
+          "file": "learning_object_enrichment.py"
+        },
+        {
+          "function": "list_for_concept",
+          "line": 11,
+          "file": "concept_dictionary_links.py"
+        },
+        {
+          "function": "execute",
+          "line": 58,
+          "file": "request_builder.py"
+        },
+        {
+          "function": "request",
+          "line": 837,
+          "file": "_client.py"
+        },
+        {
+          "function": "send",
+          "line": 926,
+          "file": "_client.py"
+        },
+        {
+          "function": "_send_handling_auth",
+          "line": 954,
+          "file": "_client.py"
+        },
+        {
+          "function": "_send_handling_redirects",
+          "line": 991,
+          "file": "_client.py"
+        },
+        {
+          "function": "_send_single_request",
+          "line": 1027,
+          "file": "_client.py"
+        },
+        {
+          "function": "handle_request",
+          "line": 235,
+          "file": "default.py"
+        },
+        {
+          "function": "__exit__",
+          "line": 162,
+          "file": "contextlib.py"
+        },
+        {
+          "function": "map_httpcore_exceptions",
+          "line": 89,
+          "file": "default.py"
+        }
+      ]
+    },
+    {
+      "at": "2026-09-30T02:57:45.719015+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "6bcb71c2-4c74-4eb0-9164-0a8af1555644",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "type": "Retry"
+      }
+    },
+    {
+      "at": "2026-09-30T02:57:46.867470+00:00",
+      "role": "worker",
+      "kind": "task_finished",
+      "task_id": "b3b05e3b-9c40-4f05-b82d-59dc23137740",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "type": "Retry"
+      }
+    }
+  ],
+  "cleanup": {
+    "verified": true,
+    "video_ids": [
+      "b935a719-8f48-4878-815d-1f12f367cafb",
+      "49b19c4a-f716-46c4-bfc3-06135b883ae1",
+      "65062f7a-542e-4162-a37e-fe0792b54dc0",
+      "e5f449f5-d949-45aa-a2c9-0ed46c1adf26",
+      "bc9df37a-c326-417a-b2f9-084ba4042759",
+      "5db9f0b5-85a5-4508-b04e-cf3bfc116148"
+    ],
+    "user_ids": [
+      "2bffef7f-5191-44a8-a8ea-0955e1c40521",
+      "2d3628b9-2ecf-41d3-bd3a-df3840308a43"
+    ],
+    "concept_ids": [
+      "a23915bd-85e6-44ac-a736-21d9429c5c96"
+    ],
+    "only_proof_processes_stopped": true
+  }
+}

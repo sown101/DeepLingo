@@ -1,0 +1,107 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "round": "6B-2D",
+  "gates": {
+    "different": {
+      "pass": true,
+      "candidate_x_hash": "6de612beb9e131b6c853a31da0916db44d5df558a7b623d86cea1d8f83f95443",
+      "candidate_y_hash": "f811d119de2254f4bd1a1cf7518e8ee52b610fdf06e5e5d15a1abbbda2877973",
+      "request_statuses": [
+        "reused",
+        "persisted"
+      ]
+    },
+    "same": {
+      "pass": true,
+      "candidate_x_hash": "d5d14b3caf51fc38da6445d18d52b4fedba192011c7baf5d9c79f027d5009a6b",
+      "candidate_y_hash": "d5d14b3caf51fc38da6445d18d52b4fedba192011c7baf5d9c79f027d5009a6b",
+      "request_statuses": [
+        "reused",
+        "persisted"
+      ]
+    },
+    "before": {
+      "pass": true,
+      "candidate_x_hash": "eddfe6b3be8665f4bd51aef8aa51b34b9709135420fcc1c1b4f790e65dfff6aa",
+      "candidate_y_hash": "6b5940f67daefb403b11fd1666d236eec871cbd1aa0363f1524631620b1984d2",
+      "request_statuses": [
+        "receipt_lost",
+        "persisted"
+      ]
+    },
+    "after": {
+      "pass": true,
+      "candidate_x_hash": "7a6335d4beb0bdaa524384fe904c154a4f71f9f8442f766bb845e18c71a9cea5",
+      "candidate_y_hash": "88d3fee3183f6927a2c5b6a7ca1ac8817fd6e4e2d155ef0709f5b8aad6403e91",
+      "request_statuses": [
+        "receipt_lost",
+        "reused"
+      ]
+    }
+  },
+  "audit": {
+    "different": {
+      "activity_id": "50af2dda-5a82-4d0d-abbe-cfc63a069633",
+      "session_id": "d998634b-b90e-464a-9a89-0027385cda5c",
+      "row_count": 1,
+      "attempt_count": 0,
+      "review_materialization_count": 0,
+      "payload_hash": "f46d078d2f8aa508cbf3c7384dda1459d7cfbe9e406c4a4dc7cc7fefd61e6c1c",
+      "expected_response_hash": "19b60e3ac6e90ebdba30b4b0daae925b83b9ea62ef27b06319b6285153458a99",
+      "materialization_versions": {
+        "generation_version": "5g3-llm",
+        "validation_version": "5g4-activity-validation",
+        "generation_strategy": "ai",
+        "persistence_version": "5g5-validated-activity-persistence"
+      }
+    },
+    "same": {
+      "activity_id": "aaf1fc6e-0803-4dcf-8e2f-5845ed80f8a0",
+      "session_id": "b207ba5b-06e7-4585-af5a-d21c26ef847d",
+      "row_count": 1,
+      "attempt_count": 0,
+      "review_materialization_count": 0,
+      "payload_hash": "e33657f5d0aa82345a97a25c6d55cc69cefbbc0a468812a6fc3a4c099b4d9698",
+      "expected_response_hash": "41dad5bf992e9bfec9ded90e36cb6a02621437d0bab438151f1c652ecdf3bd2d",
+      "materialization_versions": {
+        "generation_version": "5g3-llm",
+        "validation_version": "5g4-activity-validation",
+        "generation_strategy": "ai",
+        "persistence_version": "5g5-validated-activity-persistence"
+      }
+    },
+    "before": {
+      "activity_id": "3b93edb2-a907-4f72-903b-8224b40122d3",
+      "session_id": "ce8a236a-0b05-4318-a7f8-9e2d5b606db1",
+      "row_count": 1,
+      "attempt_count": 0,
+      "review_materialization_count": 0,
+      "payload_hash": "f46d078d2f8aa508cbf3c7384dda1459d7cfbe9e406c4a4dc7cc7fefd61e6c1c",
+      "expected_response_hash": "19b60e3ac6e90ebdba30b4b0daae925b83b9ea62ef27b06319b6285153458a99",
+      "materialization_versions": {
+        "generation_version": "5g3-llm",
+        "validation_version": "5g4-activity-validation",
+        "generation_strategy": "ai",
+        "persistence_version": "5g5-validated-activity-persistence"
+      }
+    },
+    "after": {
+      "activity_id": "550273f1-d30b-4042-9b5b-ebe2c4a21a6d",
+      "session_id": "952c3f90-2f5c-4df0-8482-1fabaebacbde",
+      "row_count": 1,
+      "attempt_count": 0,
+      "review_materialization_count": 0,
+      "payload_hash": "e33657f5d0aa82345a97a25c6d55cc69cefbbc0a468812a6fc3a4c099b4d9698",
+      "expected_response_hash": "41dad5bf992e9bfec9ded90e36cb6a02621437d0bab438151f1c652ecdf3bd2d",
+      "materialization_versions": {
+        "generation_version": "5g3-llm",
+        "validation_version": "5g4-activity-validation",
+        "generation_strategy": "ai",
+        "persistence_version": "5g5-validated-activity-persistence"
+      }
+    }
+  },
+  "live_provider_calls": 0,
+  "runtime_directory": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\deeplingo-v6b2d-sfvc7a8_",
+  "verdict": "CORE HTTP/PROCESS GATES PASS; supplementary security/Practice/Review gates still required"
+}

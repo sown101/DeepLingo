@@ -1,0 +1,38 @@
+from app.domain.models.knowledge import DictionaryEntry
+from app.repositories.v3.base import V3Repository
+
+
+class DictionaryEntryRepository(V3Repository):
+    table_name = "dictionary_entries"
+
+    def get_by_id(self, dictionary_entry_id) -> DictionaryEntry | None:
+        result = self.table().select("*").eq("id", str(dictionary_entry_id)).limit(1).execute()
+        rows = result.data or []
+        return DictionaryEntry(**rows[0]) if rows else None
+
+    def get_by_normalized(
+        self,
+        *,
+        language_code: str,
+        normalized_headword: str,
+        part_of_speech: str = "",
+    ) -> DictionaryEntry | None:
+        result = (
+            self.table()
+            .select("*")
+            .eq("language_code", language_code)
+            .eq("normalized_headword", normalized_headword)
+            .eq("part_of_speech", part_of_speech)
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        return DictionaryEntry(**rows[0]) if rows else None
+
+    def upsert_by_lookup(self, data: dict) -> DictionaryEntry:
+        result = (
+            self.table()
+            .upsert(data, on_conflict="language_code,normalized_headword,part_of_speech")
+            .execute()
+        )
+        return DictionaryEntry(**result.data[0])

@@ -1,0 +1,73 @@
+{
+  "round": "6B-2F",
+  "date": "2026-10-01",
+  "mode": "read-only preparation; no hosted faults or fixtures",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "project_name": "learning-app",
+  "project_status": "ACTIVE_HEALTHY",
+  "database_engine": "17",
+  "environment": "development",
+  "environment_basis": "owner-designated project plus current Settings.ENVIRONMENT; project name alone is not environment proof",
+  "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+  "broker_probe": {
+    "sandbox_attempt": {"status": "BLOCKED", "error_type": "ConnectionError", "seconds": 0.129},
+    "escalated_attempt": {"ping": true, "queued": 0, "unacked": 0, "unacked_index": 0, "seconds": 0.596},
+    "worker_inspect": "NOT RUN; control publication deferred until 6B-2F live authorization",
+    "tls": "unchanged redis://; no TLS capability qualification"
+  },
+  "history": {
+    "durable_content_work_intents_v6b2b": "20260930023920",
+    "content_worker_lease_fencing_v6b2c": "20260930045104",
+    "activity_materialization_cas_v6b2d": "20261001033203",
+    "content_retry_policy_v6b2e_corrective": "20261001053159"
+  },
+  "old_failed_retry_migration_history_present": false,
+  "work_intent_count": 0,
+  "rpc_definition_md5": {
+    "admit_video_content_work": "5bffa2122d5e38ca1ffa93676af0c18e",
+    "claim_leased_content_work": "99ebe2d596f07de943d903d93690c743",
+    "recover_expired_content_work": "c90e1fbd68b7c6394e9f4a0452bf4fc0",
+    "record_content_work_failure": "67e269e6a357c8dd1b84239ba0969007",
+    "fail_claimed_content_work": "e737e82e7198eef85f0e62567d2927a4",
+    "materialize_session_activity_if_absent": "92c5df25612cbe85f0796e29b1246c27"
+  },
+  "catalog_security": {
+    "all_six_rpcs_invoker_empty_search_path": true,
+    "all_six_rpcs_anon_authenticated_execute": false,
+    "service_execute_current_five": true,
+    "service_execute_old_failure_trap": false,
+    "intent_and_activity_rls_enabled": true,
+    "intent_and_activity_anon_authenticated_write": false,
+    "actual_hosted_role_attack_execution_this_round": false
+  },
+  "counts": {"videos": 4, "transcripts": 4, "segments": 504, "concepts": 28,
+    "objects": 28, "activities": 8, "attempts": 4, "assessments": 4,
+    "applications": 4, "review_states": 4, "review_events": 4},
+  "shared_fingerprints_match_2er": true,
+  "fingerprints": {
+    "videos": "4f1374c272080b36821f746eca852996",
+    "transcripts": "2e5e1233cf5705dd2f1708788304a84c",
+    "segments": "2d361099efe5a9e68d8c1c0739457bcc",
+    "concepts": "b02ebd2769fd571f63e2889e8937bac1",
+    "objects": "40342487805d931016aa160505f350b5",
+    "activities": "3fb730beb4d28c1720784e0265ca6f04"
+  },
+  "current_local_configuration": {
+    "lease_seconds": 2100, "short_lease_proof": false,
+    "producer_connect_seconds": 2.0, "producer_socket_seconds": 2.0,
+    "postgrest_default_io_timeout_seconds": 120,
+    "concurrency": 2, "prefetch_multiplier": 1,
+    "soft_limit_seconds": 1500, "hard_limit_seconds": 1800, "acks_late": false,
+    "threads_has_timeout_handler": false,
+    "live_effective_worker_topology_this_round": "NOT RUN"
+  },
+  "versions": {"celery": "5.4.0", "kombu": "5.6.2", "redis": "5.2.0", "httpx": "0.27.2", "supabase": "2.10.0"},
+  "focused": {"passed": 265, "warnings": 16, "seconds": 7.64},
+  "full_backend": {"passed": 1331, "skipped": 6, "warnings": 16, "seconds": 12.73},
+  "skip_reason": "six existing opt-in external semantic provider cases at test_live_semantic_provider.py:26 and :58",
+  "production_changes": false,
+  "hosted_mutations": false,
+  "fault_scenarios_executed": 0,
+  "startup_scenarios_executed": 0,
+  "certification_verdict": "NOT RUN; awaiting explicit 6B-2F authorization"
+}

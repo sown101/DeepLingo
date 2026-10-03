@@ -1,0 +1,115 @@
+{
+  "role": "harness",
+  "environment": "development",
+  "hostname": "redis-12876.c1.ap-southeast-1-1.ec2.cloud.redislabs.com",
+  "port": 12876,
+  "scheme": "redis",
+  "tls_required": false,
+  "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+  "celery_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+  "shell_sha256": null,
+  "dotenv_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+  "started_at": "2026-10-01T07:20:54.780906+00:00",
+  "dns": {
+    "ok": true,
+    "result": [
+      "54.179.161.166"
+    ],
+    "seconds": 0.944
+  },
+  "tcp": {
+    "ok": true,
+    "result": true,
+    "seconds": 1.189
+  },
+  "tls": {
+    "required": false,
+    "tested": false
+  },
+  "redis_ping": {
+    "ok": false,
+    "error_type": "TimeoutError",
+    "errno": null,
+    "cause_type": null,
+    "seconds": 5.01
+  },
+  "versions": {
+    "celery": "5.4.0",
+    "kombu": "5.6.2",
+    "redis": "5.2.0",
+    "httpx": "0.27.2",
+    "supabase": "2.10.0"
+  },
+  "producer_policy": {
+    "broker_connection_timeout": 4,
+    "broker_connection_retry": true,
+    "broker_connection_retry_on_startup": null,
+    "broker_connection_max_retries": 100,
+    "task_publish_retry": true,
+    "task_publish_retry_policy": {
+      "max_retries": 3,
+      "interval_start": 0,
+      "interval_max": 1,
+      "interval_step": 0.2
+    },
+    "broker_transport_options": {},
+    "broker_pool_limit": 10
+  },
+  "transport_defaults": {
+    "socket_timeout": null,
+    "socket_connect_timeout": null,
+    "retry_on_timeout": null
+  },
+  "configuration_probes": [
+    {
+      "role": "fastapi",
+      "environment": "development",
+      "hostname": "redis-12876.c1.ap-southeast-1-1.ec2.cloud.redislabs.com",
+      "port": 12876,
+      "scheme": "redis",
+      "tls_required": false,
+      "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "celery_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "shell_sha256": null,
+      "dotenv_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe"
+    },
+    {
+      "role": "worker",
+      "environment": "development",
+      "hostname": "redis-12876.c1.ap-southeast-1-1.ec2.cloud.redislabs.com",
+      "port": 12876,
+      "scheme": "redis",
+      "tls_required": false,
+      "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "celery_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "shell_sha256": null,
+      "dotenv_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe"
+    },
+    {
+      "role": "beat",
+      "environment": "development",
+      "hostname": "redis-12876.c1.ap-southeast-1-1.ec2.cloud.redislabs.com",
+      "port": 12876,
+      "scheme": "redis",
+      "tls_required": false,
+      "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "celery_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "shell_sha256": null,
+      "dotenv_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe"
+    },
+    {
+      "role": "harness",
+      "environment": "development",
+      "hostname": "redis-12876.c1.ap-southeast-1-1.ec2.cloud.redislabs.com",
+      "port": 12876,
+      "scheme": "redis",
+      "tls_required": false,
+      "broker_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "celery_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+      "shell_sha256": null,
+      "dotenv_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe"
+    }
+  ],
+  "configuration_equal": true,
+  "finished_at": "2026-10-01T07:21:08.117150+00:00"
+}

@@ -1,0 +1,118 @@
+from uuid import UUID
+
+from app.domain.models.learner import LearningSession
+from app.repositories.v3.base import V3Repository
+
+
+class LearningSessionRepository(V3Repository):
+    table_name = "learning_sessions"
+
+    def get_for_user(self, *, session_id: UUID, user_id: UUID) -> LearningSession | None:
+        result = (
+            self.table()
+            .select("*")
+            .eq("id", str(session_id))
+            .eq("user_id", str(user_id))
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        return LearningSession(**rows[0]) if rows else None
+
+    def create_for_user(self, data: dict) -> LearningSession:
+        result = self.table().insert(data).execute()
+        return LearningSession(**result.data[0])
+
+    def start_or_resume_review_session(
+        self,
+        *,
+        user_id: UUID,
+        language_code: str,
+        goal: dict,
+        max_items: int,
+    ) -> tuple[LearningSession, bool]:
+        result = (
+            self.client.rpc(
+                "start_or_resume_review_session",
+                {
+                    "p_user_id": str(user_id),
+                    "p_language_code": language_code,
+                    "p_goal": goal,
+                    "p_max_items": max_items,
+                },
+            )
+            .execute()
+        )
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        session = LearningSession(**row["session"])
+        return session, bool(row.get("created"))
+
+    def start_or_resume_video_learning_session(
+        self, *, user_id: UUID, library_item_id: UUID, video_id: UUID,
+        language_code: str, support_language_code: str, policy_version: str,
+        selected: list[dict],
+    ) -> tuple[LearningSession, bool]:
+        result = self.client.rpc(
+            "start_or_resume_video_learning_session",
+            {
+                "p_user_id": str(user_id),
+                "p_library_item_id": str(library_item_id),
+                "p_video_id": str(video_id),
+                "p_language_code": language_code,
+                "p_support_language_code": support_language_code,
+                "p_policy_version": policy_version,
+                "p_selected": selected,
+            },
+        ).execute()
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        return LearningSession(**row["session"]), bool(row["created"])
+
+    def list_active_review_for_user_language(self, *, user_id: UUID, language_code: str) -> list[LearningSession]:
+        result = (
+            self.table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .eq("language_code", language_code)
+            .eq("type", "review")
+            .in_("status", ["planned", "active"])
+            .order("created_at")
+            .execute()
+        )
+        return [LearningSession(**row) for row in (result.data or [])]
+
+    def list_active_5h_review_for_user_language(
+        self,
+        *,
+        user_id: UUID,
+        language_code: str,
+        policy_version: str,
+    ) -> list[LearningSession]:
+        return [
+            session
+            for session in self.list_active_review_for_user_language(user_id=user_id, language_code=language_code)
+            if isinstance(session.goal, dict) and session.goal.get("session_policy_version") == policy_version
+        ]
+
+    def update_status_for_user(self, *, session_id: UUID, user_id: UUID, status: str) -> LearningSession | None:
+        result = (
+            self.table()
+            .update({"status": status})
+            .eq("id", str(session_id))
+            .eq("user_id", str(user_id))
+            .execute()
+        )
+        rows = result.data or []
+        return LearningSession(**rows[0]) if rows else None
+
+    def delete_for_user(self, *, session_id: UUID, user_id: UUID) -> None:
+        (
+            self.table()
+            .delete()
+            .eq("id", str(session_id))
+            .eq("user_id", str(user_id))
+            .execute()
+        )

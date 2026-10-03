@@ -1,0 +1,17 @@
+{
+  "hostname": "sqlcckgdfxyrepqawahn.supabase.co",
+  "proxies": [],
+  "probes": [
+    {
+      "trust_env": true,
+      "status": 200,
+      "seconds": 1.373
+    },
+    {
+      "trust_env": false,
+      "status": 200,
+      "seconds": 1.181
+    }
+  ],
+  "no_proxy_present": false
+}

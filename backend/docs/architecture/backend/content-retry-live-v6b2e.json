@@ -1,0 +1,1844 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "run": "fd2c19bd3018fd57",
+  "gates": {
+    "hosted_security": [
+      {
+        "role": "anon",
+        "rpc": 401,
+        "table": 401,
+        "sqlstate": "42501"
+      },
+      {
+        "role": "authenticated",
+        "rpc": 403,
+        "table": 403,
+        "sqlstate": "42501"
+      }
+    ],
+    "worker_beat_real_restart": true
+  },
+  "audits": {
+    "interrupted_retry": {
+      "at": "2026-10-01T06:57:57.317717+00:00",
+      "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+          "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T05:50:57.513345+00:00",
+          "last_dispatched_at": "2026-10-01T05:49:55.879066+00:00",
+          "completed_at": null,
+          "created_at": "2026-10-01T05:49:53.653612+00:00",
+          "updated_at": "2026-10-01T05:49:57.513345+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T05:49:56.642457+00:00",
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": "transient",
+          "failure_code": "transient_timeout",
+          "last_error_at": "2026-10-01T05:49:57.513345+00:00",
+          "next_retry_at": "2026-10-01T05:50:57.513345+00:00",
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "resumed_retry": {
+      "at": "2026-10-01T06:59:23.717672+00:00",
+      "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+          "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T07:04:08.17129+00:00",
+          "last_dispatched_at": "2026-10-01T06:59:08.17129+00:00",
+          "completed_at": "2026-10-01T06:59:12.053183+00:00",
+          "created_at": "2026-10-01T05:49:53.653612+00:00",
+          "updated_at": "2026-10-01T06:59:12.053183+00:00",
+          "claim_epoch": 2,
+          "claimed_at": "2026-10-01T06:59:10.284774+00:00",
+          "lease_expires_at": "2026-10-01T07:34:10.284774+00:00",
+          "recovery_count": 0,
+          "failure_class": "transient",
+          "failure_code": "transient_timeout",
+          "last_error_at": "2026-10-01T05:49:57.513345+00:00",
+          "next_retry_at": null,
+          "token_fingerprint": "995a04b92574c0e3"
+        },
+        {
+          "id": "4e6d49fc-724a-445e-96dc-05da5f8fc30d",
+          "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T07:04:13.176528+00:00",
+          "last_dispatched_at": "2026-10-01T06:59:13.176528+00:00",
+          "completed_at": "2026-10-01T06:59:21.917157+00:00",
+          "created_at": "2026-10-01T06:59:12.046351+00:00",
+          "updated_at": "2026-10-01T06:59:21.917157+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T06:59:13.377742+00:00",
+          "lease_expires_at": "2026-10-01T07:34:13.377742+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "788d5499cd63d9ec"
+        }
+      ],
+      "object_ids": [
+        "62848c30-2147-42be-b55a-01e02ab41043"
+      ]
+    }
+  },
+  "processes": [
+    {
+      "mode": "apiA",
+      "pid": 4892,
+      "short_lease": false
+    },
+    {
+      "mode": "apiB",
+      "pid": 14212,
+      "short_lease": false
+    },
+    {
+      "mode": "worker",
+      "pid": 27448,
+      "short_lease": false
+    },
+    {
+      "mode": "beat",
+      "pid": 26932,
+      "short_lease": false
+    }
+  ],
+  "topology_scope": "single threads worker concurrency2/prefetch1; NOT hard-time-limit qualification",
+  "events": [
+    {
+      "at": "2026-10-01T05:43:36.099273+00:00",
+      "kind": "actor_started",
+      "pid": 11512,
+      "role": "apiB"
+    },
+    {
+      "at": "2026-10-01T05:43:36.100856+00:00",
+      "kind": "actor_started",
+      "pid": 27784,
+      "role": "apiA"
+    },
+    {
+      "at": "2026-10-01T05:44:57.026945+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap0"
+    },
+    {
+      "at": "2026-10-01T05:44:59.415969+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap1"
+    },
+    {
+      "at": "2026-10-01T05:45:06.726991+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap2"
+    },
+    {
+      "at": "2026-10-01T05:45:11.342433+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap3"
+    },
+    {
+      "at": "2026-10-01T05:45:14.043625+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap4"
+    },
+    {
+      "at": "2026-10-01T05:45:16.099305+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap5"
+    },
+    {
+      "at": "2026-10-01T05:45:17.957185+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap6"
+    },
+    {
+      "at": "2026-10-01T05:45:20.856504+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap7"
+    },
+    {
+      "at": "2026-10-01T05:45:23.838305+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap8"
+    },
+    {
+      "at": "2026-10-01T05:45:25.528454+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap9"
+    },
+    {
+      "at": "2026-10-01T05:45:27.558410+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap10"
+    },
+    {
+      "at": "2026-10-01T05:45:29.183064+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap11"
+    },
+    {
+      "at": "2026-10-01T05:45:31.200830+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap12"
+    },
+    {
+      "at": "2026-10-01T05:45:33.877573+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap13"
+    },
+    {
+      "at": "2026-10-01T05:45:35.369689+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap14"
+    },
+    {
+      "at": "2026-10-01T05:45:37.173278+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap15"
+    },
+    {
+      "at": "2026-10-01T05:45:38.995249+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap16"
+    },
+    {
+      "at": "2026-10-01T05:45:41.613481+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap17"
+    },
+    {
+      "at": "2026-10-01T05:45:43.096836+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap18"
+    },
+    {
+      "at": "2026-10-01T05:45:45.371392+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap19"
+    },
+    {
+      "at": "2026-10-01T05:45:48.056473+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap20"
+    },
+    {
+      "at": "2026-10-01T05:45:49.444123+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap21"
+    },
+    {
+      "at": "2026-10-01T05:45:50.870176+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap22"
+    },
+    {
+      "at": "2026-10-01T05:45:52.438320+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap23"
+    },
+    {
+      "at": "2026-10-01T05:45:54.794637+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap24"
+    },
+    {
+      "at": "2026-10-01T05:45:57.287271+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap25"
+    },
+    {
+      "at": "2026-10-01T05:46:00.062062+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap26"
+    },
+    {
+      "at": "2026-10-01T05:46:01.459094+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap27"
+    },
+    {
+      "at": "2026-10-01T05:46:03.309066+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap28"
+    },
+    {
+      "at": "2026-10-01T05:46:06.461525+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap29"
+    },
+    {
+      "at": "2026-10-01T05:46:08.242244+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap30"
+    },
+    {
+      "at": "2026-10-01T05:46:10.232778+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap31"
+    },
+    {
+      "at": "2026-10-01T05:46:11.813001+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap32"
+    },
+    {
+      "at": "2026-10-01T05:46:14.385682+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap33"
+    },
+    {
+      "at": "2026-10-01T05:46:22.491349+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap34"
+    },
+    {
+      "at": "2026-10-01T05:46:25.291787+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap35"
+    },
+    {
+      "at": "2026-10-01T05:46:26.668500+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap36"
+    },
+    {
+      "at": "2026-10-01T05:46:28.469075+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap37"
+    },
+    {
+      "at": "2026-10-01T05:46:30.005439+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap38"
+    },
+    {
+      "at": "2026-10-01T05:46:31.589911+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap39"
+    },
+    {
+      "at": "2026-10-01T05:46:33.014072+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap40"
+    },
+    {
+      "at": "2026-10-01T05:46:35.387744+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap41"
+    },
+    {
+      "at": "2026-10-01T05:46:38.692124+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap42"
+    },
+    {
+      "at": "2026-10-01T05:46:40.663769+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap43"
+    },
+    {
+      "at": "2026-10-01T05:46:43.494082+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap44"
+    },
+    {
+      "at": "2026-10-01T05:46:45.440497+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap45"
+    },
+    {
+      "at": "2026-10-01T05:46:47.733479+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap46"
+    },
+    {
+      "at": "2026-10-01T05:46:49.538542+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap47"
+    },
+    {
+      "at": "2026-10-01T05:46:54.694708+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap48"
+    },
+    {
+      "at": "2026-10-01T05:47:05.493748+00:00",
+      "kind": "admission_race_entered",
+      "pid": 11512,
+      "role": "apiB",
+      "case": "cap50"
+    },
+    {
+      "at": "2026-10-01T05:47:05.507796+00:00",
+      "kind": "admission_race_entered",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap49"
+    },
+    {
+      "at": "2026-10-01T05:47:07.041189+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 11512,
+      "role": "apiB",
+      "case": "cap50"
+    },
+    {
+      "at": "2026-10-01T05:47:38.538443+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "cap49"
+    },
+    {
+      "at": "2026-10-01T05:49:35.969683+00:00",
+      "kind": "actor_started",
+      "pid": 27220,
+      "role": "worker"
+    },
+    {
+      "at": "2026-10-01T05:49:35.970246+00:00",
+      "kind": "actor_started",
+      "pid": 29156,
+      "role": "beat"
+    },
+    {
+      "at": "2026-10-01T05:49:55.878782+00:00",
+      "kind": "published",
+      "pid": 27784,
+      "role": "apiA",
+      "case": "transient",
+      "stage": "transcript",
+      "intent_id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+      "task_id": "37c4060f-6e66-4557-b3ef-25eb76f01107"
+    },
+    {
+      "at": "2026-10-01T05:49:55.974792+00:00",
+      "kind": "task_started",
+      "pid": 27220,
+      "role": "worker",
+      "task_id": "37c4060f-6e66-4557-b3ef-25eb76f01107",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-01T05:49:56.880005+00:00",
+      "kind": "claim",
+      "pid": 27220,
+      "role": "worker",
+      "case": "transient",
+      "intent_id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "8fcd59156456623d"
+    },
+    {
+      "at": "2026-10-01T05:49:57.214856+00:00",
+      "kind": "external_started",
+      "pid": 27220,
+      "role": "worker",
+      "case": "transient",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T05:49:57.758148+00:00",
+      "kind": "task_finished",
+      "pid": 27220,
+      "role": "worker",
+      "task_id": "37c4060f-6e66-4557-b3ef-25eb76f01107",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "retry_scheduled",
+        "work_intent_id": "baaf3924-df0e-473d-b689-a439a4a6370e"
+      }
+    },
+    {
+      "at": "2026-10-01T05:50:02.165451+00:00",
+      "kind": "actor_started",
+      "pid": 26152,
+      "role": "worker"
+    },
+    {
+      "at": "2026-10-01T05:50:02.166157+00:00",
+      "kind": "actor_started",
+      "pid": 27936,
+      "role": "beat"
+    },
+    {
+      "at": "2026-10-01T05:50:37.971860+00:00",
+      "kind": "task_started",
+      "pid": 26152,
+      "role": "worker",
+      "task_id": "d8777c2b-7b8a-4358-81b0-df131fd5610a",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-01T05:50:39.541997+00:00",
+      "kind": "task_finished",
+      "pid": 26152,
+      "role": "worker",
+      "task_id": "d8777c2b-7b8a-4358-81b0-df131fd5610a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-01T06:58:08.689074+00:00",
+      "kind": "actor_started",
+      "pid": 14680,
+      "role": "apiA"
+    },
+    {
+      "at": "2026-10-01T06:58:08.695906+00:00",
+      "kind": "actor_started",
+      "pid": 22376,
+      "role": "apiB"
+    },
+    {
+      "at": "2026-10-01T06:58:32.614746+00:00",
+      "kind": "actor_started",
+      "pid": 1700,
+      "role": "worker"
+    },
+    {
+      "at": "2026-10-01T06:58:32.615425+00:00",
+      "kind": "actor_started",
+      "pid": 5140,
+      "role": "beat"
+    },
+    {
+      "at": "2026-10-01T06:59:04.709703+00:00",
+      "kind": "task_started",
+      "pid": 1700,
+      "role": "worker",
+      "task_id": "bf392c77-2b81-4197-80c4-32219a661b51",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-01T06:59:08.171011+00:00",
+      "kind": "published",
+      "pid": 1700,
+      "role": "worker",
+      "case": "transient",
+      "stage": "transcript",
+      "intent_id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+      "task_id": "ba08360e-dcde-4ef6-a0bc-ab76e88f9e1c"
+    },
+    {
+      "at": "2026-10-01T06:59:08.295031+00:00",
+      "kind": "task_started",
+      "pid": 1700,
+      "role": "worker",
+      "task_id": "ba08360e-dcde-4ef6-a0bc-ab76e88f9e1c",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-01T06:59:08.496256+00:00",
+      "kind": "task_finished",
+      "pid": 1700,
+      "role": "worker",
+      "task_id": "bf392c77-2b81-4197-80c4-32219a661b51",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 1,
+        "dispatched": 1
+      }
+    },
+    {
+      "at": "2026-10-01T06:59:10.808213+00:00",
+      "kind": "claim",
+      "pid": 1700,
+      "role": "worker",
+      "case": "transient",
+      "intent_id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+      "stage": "transcript",
+      "epoch": 2,
+      "generation": 1,
+      "token_fingerprint": "8beb2e4432949252"
+    },
+    {
+      "at": "2026-10-01T06:59:11.396256+00:00",
+      "kind": "external_started",
+      "pid": 1700,
+      "role": "worker",
+      "case": "transient",
+      "stage": "transcript",
+      "epoch": 2,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T06:59:13.176147+00:00",
+      "kind": "published",
+      "pid": 1700,
+      "role": "worker",
+      "case": "transient",
+      "stage": "learning_preparation",
+      "intent_id": "4e6d49fc-724a-445e-96dc-05da5f8fc30d",
+      "task_id": "20bae0e9-6008-4392-af32-34501efc4cbf"
+    },
+    {
+      "at": "2026-10-01T06:59:13.304728+00:00",
+      "kind": "task_started",
+      "pid": 1700,
+      "role": "worker",
+      "task_id": "20bae0e9-6008-4392-af32-34501efc4cbf",
+      "task": "deeplingo.prepare_video_learning_content"
+    },
+    {
+      "at": "2026-10-01T06:59:13.342612+00:00",
+      "kind": "task_finished",
+      "pid": 1700,
+      "role": "worker",
+      "task_id": "ba08360e-dcde-4ef6-a0bc-ab76e88f9e1c",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+        "work_intent_id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-01T06:59:13.658235+00:00",
+      "kind": "claim",
+      "pid": 1700,
+      "role": "worker",
+      "case": "transient",
+      "intent_id": "4e6d49fc-724a-445e-96dc-05da5f8fc30d",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "2ac62f03e4f70df4"
+    },
+    {
+      "at": "2026-10-01T06:59:16.486660+00:00",
+      "kind": "external_started",
+      "pid": 1700,
+      "role": "worker",
+      "case": "transient",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T06:59:22.220410+00:00",
+      "kind": "task_finished",
+      "pid": 1700,
+      "role": "worker",
+      "task_id": "20bae0e9-6008-4392-af32-34501efc4cbf",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+        "work_intent_id": "4e6d49fc-724a-445e-96dc-05da5f8fc30d",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-10-01T07:00:22.642664+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap0"
+    },
+    {
+      "at": "2026-10-01T07:00:25.676818+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap1"
+    },
+    {
+      "at": "2026-10-01T07:00:27.596348+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap2"
+    },
+    {
+      "at": "2026-10-01T07:00:29.399313+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap3"
+    },
+    {
+      "at": "2026-10-01T07:00:31.768328+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap4"
+    },
+    {
+      "at": "2026-10-01T07:00:38.217580+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap5"
+    },
+    {
+      "at": "2026-10-01T07:00:41.646266+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap6"
+    },
+    {
+      "at": "2026-10-01T07:00:44.955762+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap7"
+    },
+    {
+      "at": "2026-10-01T07:00:47.058807+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap8"
+    },
+    {
+      "at": "2026-10-01T07:01:21.079890+00:00",
+      "kind": "cap_publication_suppressed",
+      "pid": 14680,
+      "role": "apiA",
+      "case": "cap9"
+    }
+  ],
+  "verdict": "BLOCKED",
+  "failure": {
+    "type": "ReadTimeout",
+    "frames": [
+      {
+        "function": "proof",
+        "line": 376
+      },
+      {
+        "function": "api",
+        "line": 296
+      },
+      {
+        "function": "post",
+        "line": 331
+      },
+      {
+        "function": "request",
+        "line": 118
+      },
+      {
+        "function": "request",
+        "line": 837
+      },
+      {
+        "function": "send",
+        "line": 926
+      },
+      {
+        "function": "_send_handling_auth",
+        "line": 954
+      },
+      {
+        "function": "_send_handling_redirects",
+        "line": 991
+      },
+      {
+        "function": "_send_single_request",
+        "line": 1027
+      },
+      {
+        "function": "handle_request",
+        "line": 235
+      },
+      {
+        "function": "__exit__",
+        "line": 162
+      },
+      {
+        "function": "map_httpcore_exceptions",
+        "line": 89
+      }
+    ]
+  },
+  "audit_before_cleanup": {
+    "cap0": {
+      "at": "2026-10-01T07:01:29.734840+00:00",
+      "video_id": "e2955b73-5ca2-4e09-9d33-2cddbd66b46e",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "e1d3385f-8e8a-4dbf-8973-fc4ae91588a7",
+          "video_id": "e2955b73-5ca2-4e09-9d33-2cddbd66b46e",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:22.643319+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:22.027076+00:00",
+          "updated_at": "2026-10-01T07:00:22.643319+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap1": {
+      "at": "2026-10-01T07:01:30.661934+00:00",
+      "video_id": "fee7bc83-2173-4c1c-9ae8-05851cd3aba2",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "31a5c0f7-4da0-4df1-a7fb-0ce2477ea377",
+          "video_id": "fee7bc83-2173-4c1c-9ae8-05851cd3aba2",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:25.677555+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:25.323123+00:00",
+          "updated_at": "2026-10-01T07:00:25.677555+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap2": {
+      "at": "2026-10-01T07:01:31.593731+00:00",
+      "video_id": "1c663897-000a-4f3c-9359-15be89078304",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "6eed631f-db0b-4463-bce1-2eae10d1d59c",
+          "video_id": "1c663897-000a-4f3c-9359-15be89078304",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:27.597136+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:27.221241+00:00",
+          "updated_at": "2026-10-01T07:00:27.597136+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap3": {
+      "at": "2026-10-01T07:01:32.578285+00:00",
+      "video_id": "ce3bdac5-7c2c-474e-bd12-40b75c460646",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "6d34f7f9-213b-4779-b858-cf9bf945ff89",
+          "video_id": "ce3bdac5-7c2c-474e-bd12-40b75c460646",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:29.400088+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:29.050163+00:00",
+          "updated_at": "2026-10-01T07:00:29.400088+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap4": {
+      "at": "2026-10-01T07:01:33.324335+00:00",
+      "video_id": "9a5d4593-cd94-4e5e-9fed-8387254cd6f3",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "9d62acab-0ab2-47f3-9647-f410613fd903",
+          "video_id": "9a5d4593-cd94-4e5e-9fed-8387254cd6f3",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:31.76888+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:31.296032+00:00",
+          "updated_at": "2026-10-01T07:00:31.76888+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap5": {
+      "at": "2026-10-01T07:01:33.811422+00:00",
+      "video_id": "942de5f3-14ce-4c4d-bfa3-8bab532cf323",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "c597e87d-15b9-42fe-9a1d-62cda03fac8d",
+          "video_id": "942de5f3-14ce-4c4d-bfa3-8bab532cf323",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:38.218109+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:37.687446+00:00",
+          "updated_at": "2026-10-01T07:00:38.218109+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap6": {
+      "at": "2026-10-01T07:01:34.704547+00:00",
+      "video_id": "57a5e476-f9f1-412b-8380-bedfc4517cd8",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "d12a6c20-9e0c-4876-8e9e-ffd3991bf40f",
+          "video_id": "57a5e476-f9f1-412b-8380-bedfc4517cd8",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:41.646861+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:41.078472+00:00",
+          "updated_at": "2026-10-01T07:00:41.646861+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap7": {
+      "at": "2026-10-01T07:01:35.327188+00:00",
+      "video_id": "57d23ef2-ecc7-45c0-9592-33f05d97e682",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "7db168dc-aa71-4362-b5fc-1272d92084fe",
+          "video_id": "57d23ef2-ecc7-45c0-9592-33f05d97e682",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:44.956213+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:44.33617+00:00",
+          "updated_at": "2026-10-01T07:00:44.956213+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap8": {
+      "at": "2026-10-01T07:01:35.852116+00:00",
+      "video_id": "445f6f35-7417-417a-a3f8-7e6c60a16e97",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "340e0fe3-9042-4fdd-a965-8aa06a12cb21",
+          "video_id": "445f6f35-7417-417a-a3f8-7e6c60a16e97",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:01:47.059269+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:00:46.735181+00:00",
+          "updated_at": "2026-10-01T07:00:47.059269+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap9": {
+      "at": "2026-10-01T07:01:36.852887+00:00",
+      "video_id": "8256d288-f481-4a33-b4c3-b09b040ba7da",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "e2b6bbba-f4a6-4054-a675-953bc2bc0896",
+          "video_id": "8256d288-f481-4a33-b4c3-b09b040ba7da",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T07:02:21.08034+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T07:01:08.020963+00:00",
+          "updated_at": "2026-10-01T07:01:21.08034+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "cap10": {
+      "at": "2026-10-01T07:01:37.751301+00:00",
+      "video_id": "940d8a22-7097-4188-bab1-e2c7aaa56373",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap11": {
+      "at": "2026-10-01T07:01:38.561926+00:00",
+      "video_id": "b3502224-a5e5-4c12-97f7-06205d8bdcef",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap12": {
+      "at": "2026-10-01T07:01:39.557164+00:00",
+      "video_id": "4973cf19-688b-495a-9d62-bf11d47119e6",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap13": {
+      "at": "2026-10-01T07:01:40.007650+00:00",
+      "video_id": "775a9779-e482-41b7-adb5-bea4e5b4b9d0",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap14": {
+      "at": "2026-10-01T07:01:41.110704+00:00",
+      "video_id": "413f8c3a-d679-4d22-b3f1-0ecab42afcf3",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap15": {
+      "at": "2026-10-01T07:01:42.007296+00:00",
+      "video_id": "d9eee422-dcbf-47d3-86a3-0f5e510651ea",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap16": {
+      "at": "2026-10-01T07:01:42.710879+00:00",
+      "video_id": "f2ae01d9-158e-4a43-b735-ab01ca78633e",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap17": {
+      "at": "2026-10-01T07:01:43.265558+00:00",
+      "video_id": "e75f3a77-fa85-421e-ade3-f34963aff56c",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap18": {
+      "at": "2026-10-01T07:01:43.783651+00:00",
+      "video_id": "1489a004-6fb8-48c1-8c41-2f81fee1a09d",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap19": {
+      "at": "2026-10-01T07:01:44.680387+00:00",
+      "video_id": "18d43745-4b3e-4913-9943-9a5e97a2df37",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap20": {
+      "at": "2026-10-01T07:01:45.256818+00:00",
+      "video_id": "9a774dcc-0c33-49ce-8481-48363500bc8d",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap21": {
+      "at": "2026-10-01T07:01:45.816136+00:00",
+      "video_id": "29aedbf6-716a-49df-b93a-a34ab0c6a951",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap22": {
+      "at": "2026-10-01T07:01:46.576035+00:00",
+      "video_id": "1f1d5205-817c-4624-8118-01ee6066888a",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap23": {
+      "at": "2026-10-01T07:01:46.997424+00:00",
+      "video_id": "f8b153b7-4f8d-4827-b48d-c600e7e0d43c",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap24": {
+      "at": "2026-10-01T07:01:47.751884+00:00",
+      "video_id": "c0f1d916-265d-468b-9451-5afc7772501e",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap25": {
+      "at": "2026-10-01T07:01:48.381948+00:00",
+      "video_id": "df36528b-0ff8-46f8-9096-29b051b9f74f",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap26": {
+      "at": "2026-10-01T07:01:49.045057+00:00",
+      "video_id": "e57cc84a-24bc-4a5f-92e5-d5658870e96d",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap27": {
+      "at": "2026-10-01T07:01:49.900240+00:00",
+      "video_id": "04fa9b44-44c3-4c89-8761-6b5e6bf43453",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap28": {
+      "at": "2026-10-01T07:01:50.751408+00:00",
+      "video_id": "9838c151-b9cc-4105-b0d5-050e2d4c2546",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap29": {
+      "at": "2026-10-01T07:01:51.756919+00:00",
+      "video_id": "e113719e-4b44-4c2b-9a82-3623f1858596",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap30": {
+      "at": "2026-10-01T07:01:52.634414+00:00",
+      "video_id": "a288c9a7-1648-405c-985b-c71d97ff3fb7",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap31": {
+      "at": "2026-10-01T07:01:53.559752+00:00",
+      "video_id": "c26ff6fc-b7a3-4af0-9c8d-086c72de0a0c",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap32": {
+      "at": "2026-10-01T07:01:54.201435+00:00",
+      "video_id": "2fe71bcb-3e8d-4cb3-bf60-f786904a88b7",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap33": {
+      "at": "2026-10-01T07:01:54.777558+00:00",
+      "video_id": "05577da9-2e66-4c0d-93bf-d798c146e2d0",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap34": {
+      "at": "2026-10-01T07:01:55.244486+00:00",
+      "video_id": "b21a2081-f2e6-4873-9809-0acd6e80ae2d",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap35": {
+      "at": "2026-10-01T07:01:56.147146+00:00",
+      "video_id": "96091b95-3592-48c1-bb6b-db783f333426",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap36": {
+      "at": "2026-10-01T07:01:57.512175+00:00",
+      "video_id": "1b28bd53-4eca-4406-bc39-c8f7c7f20359",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap37": {
+      "at": "2026-10-01T07:01:58.375615+00:00",
+      "video_id": "703ee200-4a24-4cee-9e3f-b5367b462cf3",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap38": {
+      "at": "2026-10-01T07:01:59.431587+00:00",
+      "video_id": "a46f8257-6719-45f1-8c02-33aa108ac825",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap39": {
+      "at": "2026-10-01T07:02:00.229447+00:00",
+      "video_id": "d00d7aa1-9128-4a8f-8821-68de81e3b84c",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap40": {
+      "at": "2026-10-01T07:02:00.894232+00:00",
+      "video_id": "1454912b-28ac-49ea-b2cb-d80ec56d2db0",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap41": {
+      "at": "2026-10-01T07:02:01.766756+00:00",
+      "video_id": "b671e131-b995-44be-a283-48723886f382",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap42": {
+      "at": "2026-10-01T07:02:02.874179+00:00",
+      "video_id": "29b05e92-1ed8-4c33-a0eb-d6dc61b65ffd",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap43": {
+      "at": "2026-10-01T07:02:04.152217+00:00",
+      "video_id": "78e04fe9-1e53-43e1-b6fe-9ebb2c5e3136",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap44": {
+      "at": "2026-10-01T07:02:05.841927+00:00",
+      "video_id": "582b4573-3999-4a72-8cfc-505e2edcc2c0",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap45": {
+      "at": "2026-10-01T07:02:06.864751+00:00",
+      "video_id": "eedc16a1-6172-4475-9787-a6196408ac0f",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap46": {
+      "at": "2026-10-01T07:02:07.683797+00:00",
+      "video_id": "5ceb64dc-2356-4288-8bbb-1ca73967bdfd",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap47": {
+      "at": "2026-10-01T07:02:09.160951+00:00",
+      "video_id": "44f3ff70-e2d3-47fc-8870-8da19b643195",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap48": {
+      "at": "2026-10-01T07:02:10.305569+00:00",
+      "video_id": "8fd37595-d4e6-4f48-9f83-643d2b75cd7e",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap49": {
+      "at": "2026-10-01T07:02:11.114314+00:00",
+      "video_id": "fccf907e-7067-444e-9fb9-9e7e6513465c",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "cap50": {
+      "at": "2026-10-01T07:02:12.281427+00:00",
+      "video_id": "00ae2ccd-0167-4deb-89a9-583fe443bb15",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "transient": {
+      "at": "2026-10-01T07:02:13.057615+00:00",
+      "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+      "processing_status": "transcript_ready",
+      "learning_status": "ready",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "baaf3924-df0e-473d-b689-a439a4a6370e",
+          "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T07:04:08.17129+00:00",
+          "last_dispatched_at": "2026-10-01T06:59:08.17129+00:00",
+          "completed_at": "2026-10-01T06:59:12.053183+00:00",
+          "created_at": "2026-10-01T05:49:53.653612+00:00",
+          "updated_at": "2026-10-01T06:59:12.053183+00:00",
+          "claim_epoch": 2,
+          "claimed_at": "2026-10-01T06:59:10.284774+00:00",
+          "lease_expires_at": "2026-10-01T07:34:10.284774+00:00",
+          "recovery_count": 0,
+          "failure_class": "transient",
+          "failure_code": "transient_timeout",
+          "last_error_at": "2026-10-01T05:49:57.513345+00:00",
+          "next_retry_at": null,
+          "token_fingerprint": "995a04b92574c0e3"
+        },
+        {
+          "id": "4e6d49fc-724a-445e-96dc-05da5f8fc30d",
+          "video_id": "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T07:04:13.176528+00:00",
+          "last_dispatched_at": "2026-10-01T06:59:13.176528+00:00",
+          "completed_at": "2026-10-01T06:59:21.917157+00:00",
+          "created_at": "2026-10-01T06:59:12.046351+00:00",
+          "updated_at": "2026-10-01T06:59:21.917157+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T06:59:13.377742+00:00",
+          "lease_expires_at": "2026-10-01T07:34:13.377742+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "788d5499cd63d9ec"
+        }
+      ],
+      "object_ids": [
+        "62848c30-2147-42be-b55a-01e02ab41043"
+      ]
+    },
+    "prep_transient": {
+      "at": "2026-10-01T07:02:13.816124+00:00",
+      "video_id": "a79bdec4-c662-4ef8-afa1-f56fb2f19878",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "transcript_exhaust": {
+      "at": "2026-10-01T07:02:14.971035+00:00",
+      "video_id": "07d5a7a4-c555-4543-96af-f81467c7e4b0",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "preparation_exhaust": {
+      "at": "2026-10-01T07:02:16.137595+00:00",
+      "video_id": "ada412a3-c8ab-4fbb-8196-c45ff7806668",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "permanent": {
+      "at": "2026-10-01T07:02:16.912507+00:00",
+      "video_id": "aec541a7-0bdc-4e37-b426-9756f6bd6762",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "unknown": {
+      "at": "2026-10-01T07:02:17.644978+00:00",
+      "video_id": "4b91335c-f07e-4997-a4d7-f7448c6bf048",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "malformed": {
+      "at": "2026-10-01T07:02:18.474823+00:00",
+      "video_id": "32ec8dc0-9b85-4ec6-9131-af84d17f4ac8",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "healthy": {
+      "at": "2026-10-01T07:02:19.137893+00:00",
+      "video_id": "cd4171d8-ccc0-4a5c-ac2b-dfe92b65f544",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "broker": {
+      "at": "2026-10-01T07:02:20.630117+00:00",
+      "video_id": "fdbf5a2b-95a4-40e2-b924-bac1ce6c1d34",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    },
+    "death": {
+      "at": "2026-10-01T07:02:21.598221+00:00",
+      "video_id": "3edd9fdd-b8c9-4dc1-a02a-0d16b1fcf806",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [],
+      "object_ids": []
+    }
+  },
+  "cleanup": {
+    "db_residue": 0,
+    "users": [
+      "bf39af4e-6168-4a58-8096-2107aff2addc",
+      "4acdf7b2-1ece-43dc-9c50-dd9b2b8ee895"
+    ],
+    "videos": [
+      "d1a4e826-982d-4c8b-bafc-d80a0c8b0703",
+      "a79bdec4-c662-4ef8-afa1-f56fb2f19878",
+      "07d5a7a4-c555-4543-96af-f81467c7e4b0",
+      "ada412a3-c8ab-4fbb-8196-c45ff7806668",
+      "aec541a7-0bdc-4e37-b426-9756f6bd6762",
+      "4b91335c-f07e-4997-a4d7-f7448c6bf048",
+      "32ec8dc0-9b85-4ec6-9131-af84d17f4ac8",
+      "cd4171d8-ccc0-4a5c-ac2b-dfe92b65f544",
+      "fdbf5a2b-95a4-40e2-b924-bac1ce6c1d34",
+      "3edd9fdd-b8c9-4dc1-a02a-0d16b1fcf806",
+      "e2955b73-5ca2-4e09-9d33-2cddbd66b46e",
+      "fee7bc83-2173-4c1c-9ae8-05851cd3aba2",
+      "1c663897-000a-4f3c-9359-15be89078304",
+      "ce3bdac5-7c2c-474e-bd12-40b75c460646",
+      "9a5d4593-cd94-4e5e-9fed-8387254cd6f3",
+      "942de5f3-14ce-4c4d-bfa3-8bab532cf323",
+      "57a5e476-f9f1-412b-8380-bedfc4517cd8",
+      "57d23ef2-ecc7-45c0-9592-33f05d97e682",
+      "445f6f35-7417-417a-a3f8-7e6c60a16e97",
+      "8256d288-f481-4a33-b4c3-b09b040ba7da",
+      "940d8a22-7097-4188-bab1-e2c7aaa56373",
+      "b3502224-a5e5-4c12-97f7-06205d8bdcef",
+      "4973cf19-688b-495a-9d62-bf11d47119e6",
+      "775a9779-e482-41b7-adb5-bea4e5b4b9d0",
+      "413f8c3a-d679-4d22-b3f1-0ecab42afcf3",
+      "d9eee422-dcbf-47d3-86a3-0f5e510651ea",
+      "f2ae01d9-158e-4a43-b735-ab01ca78633e",
+      "e75f3a77-fa85-421e-ade3-f34963aff56c",
+      "1489a004-6fb8-48c1-8c41-2f81fee1a09d",
+      "18d43745-4b3e-4913-9943-9a5e97a2df37",
+      "9a774dcc-0c33-49ce-8481-48363500bc8d",
+      "29aedbf6-716a-49df-b93a-a34ab0c6a951",
+      "1f1d5205-817c-4624-8118-01ee6066888a",
+      "f8b153b7-4f8d-4827-b48d-c600e7e0d43c",
+      "c0f1d916-265d-468b-9451-5afc7772501e",
+      "df36528b-0ff8-46f8-9096-29b051b9f74f",
+      "e57cc84a-24bc-4a5f-92e5-d5658870e96d",
+      "04fa9b44-44c3-4c89-8761-6b5e6bf43453",
+      "9838c151-b9cc-4105-b0d5-050e2d4c2546",
+      "e113719e-4b44-4c2b-9a82-3623f1858596",
+      "a288c9a7-1648-405c-985b-c71d97ff3fb7",
+      "c26ff6fc-b7a3-4af0-9c8d-086c72de0a0c",
+      "2fe71bcb-3e8d-4cb3-bf60-f786904a88b7",
+      "05577da9-2e66-4c0d-93bf-d798c146e2d0",
+      "b21a2081-f2e6-4873-9809-0acd6e80ae2d",
+      "96091b95-3592-48c1-bb6b-db783f333426",
+      "1b28bd53-4eca-4406-bc39-c8f7c7f20359",
+      "703ee200-4a24-4cee-9e3f-b5367b462cf3",
+      "a46f8257-6719-45f1-8c02-33aa108ac825",
+      "d00d7aa1-9128-4a8f-8821-68de81e3b84c",
+      "1454912b-28ac-49ea-b2cb-d80ec56d2db0",
+      "b671e131-b995-44be-a283-48723886f382",
+      "29b05e92-1ed8-4c33-a0eb-d6dc61b65ffd",
+      "78e04fe9-1e53-43e1-b6fe-9ebb2c5e3136",
+      "582b4573-3999-4a72-8cfc-505e2edcc2c0",
+      "eedc16a1-6172-4475-9787-a6196408ac0f",
+      "5ceb64dc-2356-4288-8bbb-1ca73967bdfd",
+      "44f3ff70-e2d3-47fc-8870-8da19b643195",
+      "8fd37595-d4e6-4f48-9f83-643d2b75cd7e",
+      "fccf907e-7067-444e-9fb9-9e7e6513465c",
+      "00ae2ccd-0167-4deb-89a9-583fe443bb15"
+    ],
+    "concepts": [
+      "2cb6f237-10ef-49e9-b36b-26a92a3cb157"
+    ],
+    "only_owned_processes_stopped": true
+  }
+}

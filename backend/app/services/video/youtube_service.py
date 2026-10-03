@@ -257,7 +257,7 @@ class YouTubeService:
                 detail="Video không khả dụng hoặc đã bị xóa."
             )
         except Exception as e:
-            logger.error(f"❌ Error getting transcript: {e}")
+            logger.error("Transcript acquisition failed error_type=%s", type(e).__name__)
             raise HTTPException(
                 status_code=400, 
                 detail=f"Lỗi khi lấy transcript: {str(e)}"

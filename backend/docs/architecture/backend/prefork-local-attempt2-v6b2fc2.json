@@ -1,0 +1,441 @@
+{
+  "round": "6B-2F-C2",
+  "environment": "isolated Ubuntu WSL",
+  "python": "3.12.3",
+  "source_sha256": "ab5a9599af5dbbb603814685b1c511001834ba4f273092599263972506705251",
+  "scope": "real local PG/Celery/Supabase SDK; fixture REST and deterministic work, NOT hosted",
+  "runtime": "/tmp/deeplingo-prefork-proof-em_wneas",
+  "gates": {
+    "P0": {
+      "status": "PASS",
+      "parent": 872,
+      "initial_children": [
+        879,
+        880
+      ],
+      "intent": {
+        "id": "f44ac50c-632e-41dc-8fce-d9d4d5adfe03",
+        "stage": "transcript",
+        "state": "completed",
+        "video_id": "1ce0d15b-d2a2-4437-af6a-1acea4beb02c",
+        "claimed_at": "2026-10-01T17:15:10.751101+07:00",
+        "created_at": "2026-10-01T17:15:10.587489+07:00",
+        "generation": 1,
+        "updated_at": "2026-10-01T17:15:10.771106+07:00",
+        "claim_epoch": 1,
+        "completed_at": "2026-10-01T17:15:10.771106+07:00",
+        "failure_code": null,
+        "failure_class": null,
+        "last_error_at": null,
+        "next_retry_at": null,
+        "recovery_count": 0,
+        "lease_expires_at": "2026-10-01T17:15:25.751101+07:00",
+        "next_dispatch_at": "2026-10-01T17:20:10.670918+07:00",
+        "last_dispatched_at": "2026-10-01T17:15:10.670918+07:00",
+        "token_sha256": "69671cb6d258735391525a9e5a555f1af778b82168add75a10f29ce5acc041f8"
+      }
+    }
+  },
+  "hosted_mutations": 0,
+  "production_defaults": {
+    "soft": 1500,
+    "hard": 1800,
+    "lease": 2100
+  },
+  "test_overrides": {
+    "soft": 5,
+    "hard": 10,
+    "lease": 15,
+    "beat_seconds": 2
+  },
+  "worker_stats": {
+    "v6b2fc2@LAPTOP-54RR747S": {
+      "total": {},
+      "pid": 872,
+      "clock": "4",
+      "uptime": 3,
+      "pool": {
+        "implementation": "celery.concurrency.prefork:TaskPool",
+        "max-concurrency": 2,
+        "processes": [
+          879,
+          880
+        ],
+        "max-tasks-per-child": "N/A",
+        "put-guarded-by-semaphore": false,
+        "timeouts": [
+          1500,
+          1800
+        ],
+        "writes": {
+          "total": 0,
+          "avg": "0.00",
+          "all": "",
+          "raw": "",
+          "strategy": "fair",
+          "inqueues": {
+            "total": 2,
+            "active": 0
+          }
+        }
+      },
+      "broker": {
+        "hostname": "127.0.0.1",
+        "userid": null,
+        "virtual_host": "0",
+        "port": 44371,
+        "insist": false,
+        "ssl": false,
+        "transport": "redis",
+        "connect_timeout": 4,
+        "transport_options": {},
+        "login_method": null,
+        "uri_prefix": null,
+        "heartbeat": 120.0,
+        "failover_strategy": "round-robin",
+        "alternates": [],
+        "credential_provider": null
+      },
+      "prefetch_count": 2,
+      "rusage": {
+        "utime": 1.185509,
+        "stime": 0.441413,
+        "maxrss": 103468,
+        "ixrss": 0,
+        "idrss": 0,
+        "isrss": 0,
+        "minflt": 37109,
+        "majflt": 0,
+        "nswap": 0,
+        "inblock": 5522,
+        "oublock": 32,
+        "msgsnd": 0,
+        "msgrcv": 0,
+        "nsignals": 0,
+        "nvcsw": 14102,
+        "nivcsw": 16
+      }
+    }
+  },
+  "verdict": "BLOCKED",
+  "failure": "RuntimeError: isolated proof observation deadline exceeded",
+  "events": [
+    {
+      "at": "2026-10-01T10:15:03.663338+00:00",
+      "pid": 872,
+      "event": "actor_started",
+      "mode": "worker",
+      "source_sha256": "ab5a9599af5dbbb603814685b1c511001834ba4f273092599263972506705251"
+    },
+    {
+      "at": "2026-10-01T10:15:04.107591+00:00",
+      "pid": 872,
+      "event": "client_created",
+      "owner_pid": 872
+    },
+    {
+      "at": "2026-10-01T10:15:04.138701+00:00",
+      "pid": 872,
+      "event": "parent_client_warmed"
+    },
+    {
+      "at": "2026-10-01T10:15:05.468550+00:00",
+      "pid": 879,
+      "event": "child_started",
+      "parent": 872
+    },
+    {
+      "at": "2026-10-01T10:15:05.586833+00:00",
+      "pid": 880,
+      "event": "child_started",
+      "parent": 872
+    },
+    {
+      "at": "2026-10-01T10:15:10.675887+00:00",
+      "pid": 880,
+      "event": "task_started",
+      "task_id": "d24bba04-d62e-4863-bcc0-c0b9b4172c30",
+      "task": "deeplingo.process_prepared_video_v3",
+      "fd_count": 18
+    },
+    {
+      "at": "2026-10-01T10:15:10.699482+00:00",
+      "pid": 880,
+      "event": "client_created",
+      "owner_pid": 880
+    },
+    {
+      "at": "2026-10-01T10:15:10.757169+00:00",
+      "pid": 880,
+      "event": "claimed_execution",
+      "intent": "f44ac50c-632e-41dc-8fce-d9d4d5adfe03",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_sha256": "69671cb6d258735391525a9e5a555f1af778b82168add75a10f29ce5acc041f8",
+      "case": "smoke"
+    },
+    {
+      "at": "2026-10-01T10:15:10.816052+00:00",
+      "pid": 880,
+      "event": "published",
+      "task": "deeplingo.prepare_video_learning_content",
+      "task_id": "8606bf96-4a62-44f7-8724-4fb79d7087f4"
+    },
+    {
+      "at": "2026-10-01T10:15:10.818120+00:00",
+      "pid": 879,
+      "event": "task_started",
+      "task_id": "8606bf96-4a62-44f7-8724-4fb79d7087f4",
+      "task": "deeplingo.prepare_video_learning_content",
+      "fd_count": 17
+    },
+    {
+      "at": "2026-10-01T10:15:10.833836+00:00",
+      "pid": 880,
+      "event": "task_finished",
+      "task_id": "d24bba04-d62e-4863-bcc0-c0b9b4172c30",
+      "result": {
+        "status": "ready",
+        "video_id": "1ce0d15b-d2a2-4437-af6a-1acea4beb02c",
+        "work_intent_id": "f44ac50c-632e-41dc-8fce-d9d4d5adfe03",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-01T10:15:10.835777+00:00",
+      "pid": 879,
+      "event": "client_created",
+      "owner_pid": 879
+    },
+    {
+      "at": "2026-10-01T10:15:10.883251+00:00",
+      "pid": 879,
+      "event": "claimed_execution",
+      "intent": "cec89457-1de1-4e0e-a528-bd3ac10e317c",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_sha256": "16a08ab1583a5846f6507f294f6830c38dd04dab5c3ddc9829bcb70b28725df4",
+      "case": "smoke"
+    },
+    {
+      "at": "2026-10-01T10:15:10.898127+00:00",
+      "pid": 879,
+      "event": "task_finished",
+      "task_id": "8606bf96-4a62-44f7-8724-4fb79d7087f4",
+      "result": {
+        "status": "ready",
+        "video_id": "1ce0d15b-d2a2-4437-af6a-1acea4beb02c",
+        "work_intent_id": "cec89457-1de1-4e0e-a528-bd3ac10e317c",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-10-01T10:15:11.275568+00:00",
+      "pid": 880,
+      "event": "task_started",
+      "task_id": "0fdeeddd-2056-486e-b67b-95e785c3053c",
+      "task": "deeplingo.process_prepared_video_v3",
+      "fd_count": 19
+    },
+    {
+      "at": "2026-10-01T10:15:11.307775+00:00",
+      "pid": 880,
+      "event": "claimed_execution",
+      "intent": "236827c5-7e19-4b50-9394-988c6ad46019",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_sha256": "e8b17f62ed6720dec02e6331b2bdee03f406e1b64a08a6431bb8ff83e2b92d21",
+      "case": "hang_one"
+    },
+    {
+      "at": "2026-10-01T10:15:11.307925+00:00",
+      "pid": 880,
+      "event": "hang",
+      "intent": "236827c5-7e19-4b50-9394-988c6ad46019",
+      "stage": "transcript",
+      "epoch": 1
+    },
+    {
+      "at": "2026-10-01T10:15:11.815813+00:00",
+      "pid": 879,
+      "event": "task_started",
+      "task_id": "aa935b4a-6a06-4283-8f0d-e3ba15912fa6",
+      "task": "deeplingo.process_prepared_video_v3",
+      "fd_count": 17
+    },
+    {
+      "at": "2026-10-01T10:15:11.844816+00:00",
+      "pid": 879,
+      "event": "claimed_execution",
+      "intent": "a9f35908-8835-45e7-bf1f-718175e8a8f4",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_sha256": "f822de73700b4b7551ec302943763fcd5a3920f11a9b0c2c1fd703fce8de0a79",
+      "case": "healthy_one"
+    },
+    {
+      "at": "2026-10-01T10:15:11.896002+00:00",
+      "pid": 879,
+      "event": "published",
+      "task": "deeplingo.prepare_video_learning_content",
+      "task_id": "ff699401-f103-4f5c-b4b0-fbf6e7f38bb4"
+    },
+    {
+      "at": "2026-10-01T10:15:11.911326+00:00",
+      "pid": 879,
+      "event": "task_finished",
+      "task_id": "aa935b4a-6a06-4283-8f0d-e3ba15912fa6",
+      "result": {
+        "status": "ready",
+        "video_id": "2f1d2726-19c2-4235-93be-ad8ceb63acb3",
+        "work_intent_id": "a9f35908-8835-45e7-bf1f-718175e8a8f4",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-01T10:15:11.912164+00:00",
+      "pid": 879,
+      "event": "task_started",
+      "task_id": "ff699401-f103-4f5c-b4b0-fbf6e7f38bb4",
+      "task": "deeplingo.prepare_video_learning_content",
+      "fd_count": 18
+    },
+    {
+      "at": "2026-10-01T10:15:11.944569+00:00",
+      "pid": 879,
+      "event": "claimed_execution",
+      "intent": "be850eef-bb7a-47e7-998f-fa807dd7b366",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_sha256": "04b6b23e6b2790352bdcdf67f314382c0c18599e49f47aed53701e2351d5f56b",
+      "case": "healthy_one"
+    },
+    {
+      "at": "2026-10-01T10:15:11.960324+00:00",
+      "pid": 879,
+      "event": "task_finished",
+      "task_id": "ff699401-f103-4f5c-b4b0-fbf6e7f38bb4",
+      "result": {
+        "status": "ready",
+        "video_id": "2f1d2726-19c2-4235-93be-ad8ceb63acb3",
+        "work_intent_id": "be850eef-bb7a-47e7-998f-fa807dd7b366",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    }
+  ],
+  "cleanup": {
+    "own_processes_exited": true,
+    "no_hosted_access": true,
+    "isolated_redis_process_stopped": true,
+    "children_remaining": []
+  },
+  "final_intents": [
+    {
+      "id": "f44ac50c-632e-41dc-8fce-d9d4d5adfe03",
+      "stage": "transcript",
+      "state": "completed",
+      "video_id": "1ce0d15b-d2a2-4437-af6a-1acea4beb02c",
+      "claimed_at": "2026-10-01T17:15:10.751101+07:00",
+      "created_at": "2026-10-01T17:15:10.587489+07:00",
+      "generation": 1,
+      "updated_at": "2026-10-01T17:15:10.771106+07:00",
+      "claim_epoch": 1,
+      "completed_at": "2026-10-01T17:15:10.771106+07:00",
+      "failure_code": null,
+      "failure_class": null,
+      "last_error_at": null,
+      "next_retry_at": null,
+      "recovery_count": 0,
+      "lease_expires_at": "2026-10-01T17:15:25.751101+07:00",
+      "next_dispatch_at": "2026-10-01T17:20:10.670918+07:00",
+      "last_dispatched_at": "2026-10-01T17:15:10.670918+07:00"
+    },
+    {
+      "id": "cec89457-1de1-4e0e-a528-bd3ac10e317c",
+      "stage": "learning_preparation",
+      "state": "completed",
+      "video_id": "1ce0d15b-d2a2-4437-af6a-1acea4beb02c",
+      "claimed_at": "2026-10-01T17:15:10.877593+07:00",
+      "created_at": "2026-10-01T17:15:10.767914+07:00",
+      "generation": 1,
+      "updated_at": "2026-10-01T17:15:10.894444+07:00",
+      "claim_epoch": 1,
+      "completed_at": "2026-10-01T17:15:10.894444+07:00",
+      "failure_code": null,
+      "failure_class": null,
+      "last_error_at": null,
+      "next_retry_at": null,
+      "recovery_count": 0,
+      "lease_expires_at": "2026-10-01T17:15:25.877593+07:00",
+      "next_dispatch_at": "2026-10-01T17:20:10.816574+07:00",
+      "last_dispatched_at": "2026-10-01T17:15:10.816574+07:00"
+    },
+    {
+      "id": "236827c5-7e19-4b50-9394-988c6ad46019",
+      "stage": "transcript",
+      "state": "running",
+      "video_id": "595111c4-f438-4573-a92b-515d2e4e8d06",
+      "claimed_at": "2026-10-01T17:15:11.302544+07:00",
+      "created_at": "2026-10-01T17:15:11.237449+07:00",
+      "generation": 1,
+      "updated_at": "2026-10-01T17:15:11.302544+07:00",
+      "claim_epoch": 1,
+      "completed_at": null,
+      "failure_code": null,
+      "failure_class": null,
+      "last_error_at": null,
+      "next_retry_at": null,
+      "recovery_count": 0,
+      "lease_expires_at": "2026-10-01T17:15:26.302544+07:00",
+      "next_dispatch_at": "2026-10-01T17:20:11.274401+07:00",
+      "last_dispatched_at": "2026-10-01T17:15:11.274401+07:00"
+    },
+    {
+      "id": "a9f35908-8835-45e7-bf1f-718175e8a8f4",
+      "stage": "transcript",
+      "state": "completed",
+      "video_id": "2f1d2726-19c2-4235-93be-ad8ceb63acb3",
+      "claimed_at": "2026-10-01T17:15:11.840727+07:00",
+      "created_at": "2026-10-01T17:15:11.250989+07:00",
+      "generation": 1,
+      "updated_at": "2026-10-01T17:15:11.855652+07:00",
+      "claim_epoch": 1,
+      "completed_at": "2026-10-01T17:15:11.855652+07:00",
+      "failure_code": null,
+      "failure_class": null,
+      "last_error_at": null,
+      "next_retry_at": null,
+      "recovery_count": 0,
+      "lease_expires_at": "2026-10-01T17:15:26.840727+07:00",
+      "next_dispatch_at": "2026-10-01T17:20:11.814666+07:00",
+      "last_dispatched_at": "2026-10-01T17:15:11.814666+07:00"
+    },
+    {
+      "id": "be850eef-bb7a-47e7-998f-fa807dd7b366",
+      "stage": "learning_preparation",
+      "state": "completed",
+      "video_id": "2f1d2726-19c2-4235-93be-ad8ceb63acb3",
+      "claimed_at": "2026-10-01T17:15:11.938975+07:00",
+      "created_at": "2026-10-01T17:15:11.853329+07:00",
+      "generation": 1,
+      "updated_at": "2026-10-01T17:15:11.956487+07:00",
+      "claim_epoch": 1,
+      "completed_at": "2026-10-01T17:15:11.956487+07:00",
+      "failure_code": null,
+      "failure_class": null,
+      "last_error_at": null,
+      "next_retry_at": null,
+      "recovery_count": 0,
+      "lease_expires_at": "2026-10-01T17:15:26.938975+07:00",
+      "next_dispatch_at": "2026-10-01T17:20:11.896393+07:00",
+      "last_dispatched_at": "2026-10-01T17:15:11.896393+07:00"
+    }
+  ]
+}

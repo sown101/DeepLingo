@@ -1,0 +1,15 @@
+{
+  "date": "2026-10-02",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "run_id": "eaf0fa55-46de-4cea-8226-66a1a9647e89",
+  "focused": {"passed": 149, "skipped": 0, "warnings": 3, "seconds": 10.92, "exit_code": 0},
+  "full_linux": {"passed": 1377, "skipped": 6, "warnings": 18, "seconds": 26.77, "exit_code": 0},
+  "skip_reason": "6 existing opt-in live semantic provider tests",
+  "independent_hosted_audit": "PASS",
+  "actual_sigkill_count": 7,
+  "audit_tool_corrections": ["Optional closing parenthesis in actual Celery PID log", "Durable boot/start-tick identity instead of numeric PID across WSL boots"],
+  "production_changes": false,
+  "schema_changes": false,
+  "B2-01": "CLOSED", "B2-02": "CLOSED", "A09": "CLOSED", "B2-04": "CLOSED", "B2-05": "CLOSED — development evidence",
+  "ADR-013": "ACCEPTED", "phase1": "PASS", "phase2": "NOT STARTED", "async_reliability": "NOT COMPLETE"
+}

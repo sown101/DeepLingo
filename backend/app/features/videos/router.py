@@ -85,54 +85,6 @@ async def get_featured_videos(
 # Import Video
 # ============================================
 
-@router.post("/import", response_model=VideoDetailResponse)
-async def import_video(
-    payload: VideoCreateRequest,
-    service: VideoService = Depends(get_service)
-):
-    """
-    Import video từ YouTube URL với multi-language support
-    
-    **Request Body:**
-    ```json
-    {
-      "url": "https://www.youtube.com/watch?v=...",
-      "target_languages": ["vi", "zh"]  // Optional, default: ["vi", "zh"]
-    }
-    ```
-    
-    **Supported Languages:**
-    - `vi`: Vietnamese (default)
-    - `zh`: Chinese Simplified (default)
-    - `en`: English
-    - `ja`: Japanese
-    - `ko`: Korean
-    - `th`: Thai
-    
-    **Processing:**
-    - Video queued for background processing
-    - Returns immediately with status "pending"
-    - Check status via GET /videos/{video_id}
-    
-    **Examples:**
-    ```
-    POST /videos/import
-    {
-      "url": "https://www.youtube.com/watch?v=abc123",
-      "target_languages": ["vi", "zh", "ja"]  // Vietnamese, Chinese, Japanese
-    }
-    ```
-    """
-    try:
-        return await service.import_video(
-            payload.url,
-            # get_primary_language() xử lý cả user_language (str) lẫn target_languages (list)
-            target_languages=[payload.get_primary_language()]
-        )
-    except VideoDownloadError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============================================
@@ -269,86 +221,8 @@ async def get_processing_status(
 # ⭐ NEW: Retry Failed Processing
 # ============================================
 
-@router.post("/{video_id}/retry")
-async def retry_processing(
-    video_id: str,
-    target_languages: List[str] = Query(["vi", "zh"], description="Target languages"),
-    service: VideoService = Depends(get_service)
-):
-    """
-    Retry processing for failed videos
-    
-    **Use Case:**
-    - Video processing failed
-    - Network error during first attempt
-    - Want to add more translation languages
-    
-    **Example:**
-    ```
-    POST /videos/abc123/retry?target_languages=vi&target_languages=zh&target_languages=ja
-    ```
-    """
-    try:
-        video = await service.video_repo.get_by_video_id(video_id)
-        if not video:
-            raise HTTPException(status_code=404, detail="Video not found")
-        
-        # Reset status to pending
-        await service.video_repo.update_status(video_id, "pending")
-        await service.video_repo.update(video_id, {"processing_error": None})
-        
-        # Queue for processing
-        try:
-            from app.workers.video_processor import process_video_async
-            process_video_async.delay(video_id, target_languages)
-            
-            return {
-                "message": "Processing queued",
-                "video_id": video_id,
-                "target_languages": target_languages
-            }
-        except Exception as e:
-            raise HTTPException(
-                status_code=503, 
-                detail=f"Could not queue processing: {str(e)}"
-            )
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============================================
 # Admin Endpoints (Optional)
 # ============================================
-
-@router.delete("/{video_id}")
-async def delete_video(
-    video_id: str,
-    service: VideoService = Depends(get_service)
-):
-    """
-    Delete video and all related data (Admin only)
-    
-    ⚠️ WARNING: This will also delete all subtitles
-    Cascade delete is handled by database
-    """
-    try:
-        video = await service.video_repo.get_by_video_id(video_id)
-        if not video:
-            raise HTTPException(status_code=404, detail="Video not found")
-        
-        # Database will cascade delete subtitles
-        # DELETE FROM videos WHERE video_id = ? 
-        # -> ON DELETE CASCADE -> subtitles deleted automatically
-        
-        # For now, just mark as deleted or implement actual deletion
-        await service.video_repo.update_status(video_id, "deleted")
-        
-        return {"message": "Video marked as deleted", "video_id": video_id}
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))

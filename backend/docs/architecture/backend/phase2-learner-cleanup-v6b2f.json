@@ -1,0 +1,11 @@
+{
+  "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "date": "2026-10-02",
+  "proof": "Independent hosted Supabase SELECT-only counts scoped to exact manifest user UUID, after cleanup and regression",
+  "auth_residue": 0,
+  "profile_residue": 0,
+  "preferences_residue": 0,
+  "library_residue": 0,
+  "mutation": "NONE"
+}

@@ -1,0 +1,23 @@
+# Architecture decision records
+
+6B-0 records established direction, not completed module migration.
+New speculative tooling/services/modalities are not approved by these ADRs.
+
+- [ADR-001 — Modular Monolith](001-modular-monolith.md)
+- [ADR-002 — Clean Architecture Inside Bounded Modules](002-clean-architecture-bounded-modules.md)
+- [ADR-003 — Server-Owned Learner Authority](003-server-owned-learner-authority.md)
+- [ADR-004 — Concept Semantic Sense Identity](004-concept-semantic-sense-identity.md)
+- [ADR-005 — LearningObject Occurrence Identity](005-learning-object-occurrence-identity.md)
+- [ADR-006 — Assessment / Learner / Review Separation](006-assessment-learner-review-separation.md)
+- [ADR-007 — FSRS Adapter Ownership](007-fsrs-adapter-ownership.md)
+- [ADR-008 — Async Processing via Celery with PostgreSQL Source of Truth](008-celery-postgresql-source-of-truth.md)
+
+- [ADR-009 — Immutable Attempt Submission and Reconciliation](009-immutable-attempt-submission.md)
+- [ADR-010 — Durable Content Work Delivery](010-durable-content-work-delivery.md)
+- [ADR-011 — Content Worker Lease and Fencing (accepted; development-qualified)](011-content-worker-lease-fencing.md)
+- [ADR-012 — Bounded Content Retry and Admission Policy (accepted; scoped development)](012-bounded-content-retry-policy.md)
+- [ADR-013 — Linux Prefork Worker Execution Topology (accepted; 6B-2F PASS, development-qualified async reliability complete)](013-linux-prefork-worker-execution-topology.md)
+
+Use Status, Context, Decision and Consequences.
+A superseding decision needs explicit project-owner approval and linked history.
+See [root governance](../../../AGENTS.md) and [architecture](../ARCHITECTURE.md).

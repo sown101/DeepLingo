@@ -1,0 +1,136 @@
+import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../core/auth/session_manager.dart';
+import '../features/auth/presentation/screens/auth_screen.dart';
+import '../features/auth/presentation/screens/splash_screen.dart';
+import '../features/auth/application/auth_bloc.dart';
+import '../features/home/presentation/screens/home_screen.dart';
+import '../features/library/presentation/screens/library_screen.dart';
+import '../features/library/presentation/screens/video_detail_screen.dart';
+import '../features/learning_session/presentation/learning_session_screen.dart';
+import '../features/onboarding/presentation/screens/onboarding_screen.dart';
+import '../features/onboarding/application/onboarding_bloc.dart';
+import '../features/progress/presentation/progress_screen.dart';
+import '../features/review/presentation/screens/review_screen.dart';
+import '../features/video/presentation/video_player_screen.dart';
+import 'app_shell.dart';
+
+abstract final class AppRoutes {
+  static const splash = '/splash';
+  static const auth = '/auth';
+  static const onboarding = '/onboarding';
+  static const home = '/home';
+  static const progress = '/progress';
+  static const review = '/review';
+  static const reviewSession = '/review/session/:sessionId';
+  static const video = '/video/:videoId';
+  static const library = '/library';
+  static const libraryVideoDetail = '/library/videos/:libraryItemId';
+  static const libraryVideoWatch = '/library/videos/:libraryItemId/watch';
+  static const libraryVideoPractice = '/library/videos/:libraryItemId/practice';
+  static const profile = '/profile';
+
+  static String libraryVideoPath(String libraryItemId) =>
+      '/library/videos/${Uri.encodeComponent(libraryItemId)}';
+  static String libraryWatchPath(String libraryItemId) =>
+      '${libraryVideoPath(libraryItemId)}/watch';
+  static String libraryPracticePath(String libraryItemId) =>
+      '${libraryVideoPath(libraryItemId)}/practice';
+}
+
+GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
+    GoRouter(
+      initialLocation: AppRoutes.splash,
+      refreshListenable: Listenable.merge([session, onboarding]),
+      redirect: (context, state) {
+        final path = state.uri.path;
+        if (session.status == SessionStatus.restoring) {
+          return path == AppRoutes.splash ? null : AppRoutes.splash;
+        }
+        if (session.status == SessionStatus.unauthenticated) {
+          return path == AppRoutes.auth ? null : AppRoutes.auth;
+        }
+        if (!onboarding.state.isComplete) {
+          return path == AppRoutes.onboarding ? null : AppRoutes.onboarding;
+        }
+        if (path == AppRoutes.splash ||
+            path == AppRoutes.auth ||
+            path == AppRoutes.onboarding) {
+          return AppRoutes.home;
+        }
+        return null;
+      },
+      routes: [
+        GoRoute(
+          path: AppRoutes.splash,
+          builder: (context, state) => SplashScreen(sessionManager: session),
+        ),
+        GoRoute(
+          path: AppRoutes.auth,
+          builder: (context, state) => const AuthScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.onboarding,
+          builder: (context, state) => const OnboardingScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.libraryVideoWatch,
+          builder: (context, state) => VideoPlayerScreen(
+            libraryItemId: state.pathParameters['libraryItemId']!,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.libraryVideoPractice,
+          builder: (context, state) => LearningSessionScreen(
+            libraryItemId: state.pathParameters['libraryItemId']!,
+          ),
+        ),
+        ShellRoute(
+          builder: (context, state, child) => AppShell(child: child),
+          routes: [
+            GoRoute(
+              path: AppRoutes.home,
+              builder: (context, state) => const HomeScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.progress,
+              builder: (context, state) => const ProgressScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.review,
+              builder: (context, state) => const ReviewScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.reviewSession,
+              builder: (context, state) => const ReviewScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.video,
+              builder: (context, state) =>
+                  const StructuralPage('Video · later'),
+            ),
+            GoRoute(
+              path: AppRoutes.library,
+              builder: (context, state) => const LibraryScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.libraryVideoDetail,
+              builder: (context, state) => VideoDetailScreen(
+                libraryItemId: state.pathParameters['libraryItemId']!,
+              ),
+            ),
+            GoRoute(
+              path: AppRoutes.profile,
+              builder: (context, state) => StructuralPage(
+                'Profile · later',
+                actionLabel: 'Sign out',
+                onAction: () =>
+                    context.read<AuthBloc>().add(const AuthSignOutRequested()),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );

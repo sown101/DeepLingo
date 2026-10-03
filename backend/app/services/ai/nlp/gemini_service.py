@@ -20,12 +20,14 @@ class GeminiService:
     """
     
     def __init__(self):
-        if not settings.GEMINI_API_KEY:
+        if not settings.ai_runtime_api_key:
             logger.warning("⚠️ Cảnh báo: Chưa có API Key")
-        
+
         self.client = OpenAI(
-            api_key=settings.GEMINI_API_KEY,
-            base_url=settings.AI_BASE_URL
+            api_key=settings.ai_runtime_api_key,
+            base_url=settings.AI_BASE_URL,
+            timeout=settings.AI_PROVIDER_TIMEOUT_SECONDS,
+            max_retries=0,
         )
         self.model_name = settings.AI_MODEL_NAME
 

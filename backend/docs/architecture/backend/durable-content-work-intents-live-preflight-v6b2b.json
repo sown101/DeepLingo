@@ -1,0 +1,412 @@
+{
+  "round": "6B-2B hosted development live gate",
+  "date": "2026-09-30",
+  "verdict": "BLOCKED AT CUTOVER PREFLIGHT",
+  "authorization": {
+    "project_ref": "sqlcckgdfxyrepqawahn",
+    "environment": "development",
+    "granted": true
+  },
+  "project": {
+    "ref": "sqlcckgdfxyrepqawahn",
+    "name": "learning-app",
+    "status": "ACTIVE_HEALTHY",
+    "postgres_version": "17.6.1.063"
+  },
+  "migration": {
+    "file": "20260929110100_durable_content_work_intents_v6b2b.sql",
+    "sha256": "0eb4e285038d7fad8ad60fd980fdfe54a7a8ab3cbd1c4cc1c2a6b984808aa663",
+    "applied": false,
+    "source_unchanged": true,
+    "absent_from_live_history": true
+  },
+  "schema": {
+    "columns": [
+      {
+        "table": "learner_videos",
+        "column": "id",
+        "type": "uuid",
+        "nullable": "NO"
+      },
+      {
+        "table": "learner_videos",
+        "column": "user_id",
+        "type": "uuid",
+        "nullable": "NO"
+      },
+      {
+        "table": "learner_videos",
+        "column": "video_id",
+        "type": "uuid",
+        "nullable": "NO"
+      },
+      {
+        "table": "learner_videos",
+        "column": "created_at",
+        "type": "timestamptz",
+        "nullable": "NO"
+      },
+      {
+        "table": "learner_videos",
+        "column": "updated_at",
+        "type": "timestamptz",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "id",
+        "type": "uuid",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "source",
+        "type": "content_source",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "external_video_id",
+        "type": "text",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "channel_id",
+        "type": "uuid",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "original_language_code",
+        "type": "text",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "title",
+        "type": "text",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "description",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "thumbnail_url",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "duration_ms",
+        "type": "int4",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "published_at",
+        "type": "timestamptz",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "processing_status",
+        "type": "processing_status",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "processing_error",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "metadata",
+        "type": "jsonb",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "created_at",
+        "type": "timestamptz",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "updated_at",
+        "type": "timestamptz",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "processing_error_code",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "processing_retryable",
+        "type": "bool",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "processing_started_at",
+        "type": "timestamptz",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "processing_completed_at",
+        "type": "timestamptz",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "learning_status",
+        "type": "text",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "learning_object_count",
+        "type": "int4",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "learning_prepared_language_code",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "learning_preparation_version",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "learning_failure_code",
+        "type": "text",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "learning_retryable",
+        "type": "bool",
+        "nullable": "NO"
+      },
+      {
+        "table": "videos",
+        "column": "learning_started_at",
+        "type": "timestamptz",
+        "nullable": "YES"
+      },
+      {
+        "table": "videos",
+        "column": "learning_completed_at",
+        "type": "timestamptz",
+        "nullable": "YES"
+      }
+    ],
+    "processing_enum": [
+      "pending",
+      "processing",
+      "transcript_ready",
+      "learning_objects_ready",
+      "failed"
+    ],
+    "indexes": [
+      {
+        "name": "learner_videos_pkey",
+        "definition": "CREATE UNIQUE INDEX learner_videos_pkey ON v3.learner_videos USING btree (id)"
+      },
+      {
+        "name": "learner_videos_unique_membership",
+        "definition": "CREATE UNIQUE INDEX learner_videos_unique_membership ON v3.learner_videos USING btree (user_id, video_id)"
+      },
+      {
+        "name": "learner_videos_user_recent_idx",
+        "definition": "CREATE INDEX learner_videos_user_recent_idx ON v3.learner_videos USING btree (user_id, created_at DESC)"
+      },
+      {
+        "name": "learner_videos_video_id_idx",
+        "definition": "CREATE INDEX learner_videos_video_id_idx ON v3.learner_videos USING btree (video_id)"
+      },
+      {
+        "name": "videos_pkey",
+        "definition": "CREATE UNIQUE INDEX videos_pkey ON v3.videos USING btree (id)"
+      },
+      {
+        "name": "videos_source_external_unique",
+        "definition": "CREATE UNIQUE INDEX videos_source_external_unique ON v3.videos USING btree (source, external_video_id)"
+      },
+      {
+        "name": "videos_language_status_idx",
+        "definition": "CREATE INDEX videos_language_status_idx ON v3.videos USING btree (original_language_code, processing_status)"
+      },
+      {
+        "name": "videos_channel_id_idx",
+        "definition": "CREATE INDEX videos_channel_id_idx ON v3.videos USING btree (channel_id)"
+      },
+      {
+        "name": "videos_processing_status_updated_idx",
+        "definition": "CREATE INDEX videos_processing_status_updated_idx ON v3.videos USING btree (processing_status, updated_at)"
+      }
+    ],
+    "history": [
+      {
+        "name": "031_assessment_application_transaction",
+        "version": "20260920022706"
+      },
+      {
+        "name": "032_review_materialization_reservation",
+        "version": "20260920022713"
+      },
+      {
+        "name": "033_review_session_orchestration",
+        "version": "20260920022719"
+      },
+      {
+        "name": "034_review_session_lifecycle_fix",
+        "version": "20260920022726"
+      },
+      {
+        "name": "035_learner_language_profile",
+        "version": "20260920022731"
+      },
+      {
+        "name": "030_review_transition_hardening",
+        "version": "20260920024011"
+      },
+      {
+        "name": "repair_review_events_provenance",
+        "version": "20260920024213"
+      },
+      {
+        "name": "v5l1_supabase_security_hardening",
+        "version": "20260920155040"
+      },
+      {
+        "name": "v6a1_content_library_contracts",
+        "version": "20260922155847"
+      },
+      {
+        "name": "v5l4_concept_sense_identity",
+        "version": "20260924023458"
+      },
+      {
+        "name": "trusted_transcript_occurrence_spans_v6a4",
+        "version": "20260924030255"
+      },
+      {
+        "name": "video_learning_session_v6a7",
+        "version": "20260924140010"
+      },
+      {
+        "name": "immutable_attempt_submission_v6b1c",
+        "version": "20260927172542"
+      }
+    ]
+  },
+  "snapshot": {
+    "videos": {
+      "count": 4,
+      "rows_md5": "9a0e8d96a709089efafc0e15dbedf8e3"
+    },
+    "concepts": {
+      "count": 28,
+      "rows_md5": "8a2d2a8179508f636ad1acd88a42b777"
+    },
+    "checked_at": "2026-09-30T02:10:39.108631+00:00",
+    "video_states": [
+      {
+        "video_id": "c97e640c-658c-4ffa-8c37-125cda2e26f8",
+        "learning_status": "failed",
+        "processing_status": "transcript_ready",
+        "learning_object_count": 0
+      },
+      {
+        "video_id": "e50428fc-1299-4e53-bf98-3683f7dcd30f",
+        "learning_status": "ready",
+        "processing_status": "transcript_ready",
+        "learning_object_count": 4
+      },
+      {
+        "video_id": "e7edaa24-5669-48c8-895d-a45b11b39db7",
+        "learning_status": "ready",
+        "processing_status": "transcript_ready",
+        "learning_object_count": 3
+      },
+      {
+        "video_id": "f9c4c2ee-6a4d-4354-86a3-f24b908c0d27",
+        "learning_status": "ready",
+        "processing_status": "transcript_ready",
+        "learning_object_count": 10
+      }
+    ],
+    "learner_videos": {
+      "count": 3,
+      "rows_md5": "ab59a51a5e5d0c3c7ef88597323a2812"
+    },
+    "learning_objects": {
+      "count": 28,
+      "rows_md5": "a78a6e5f145adfa1314739c034aa4b02"
+    },
+    "migration_absent": true,
+    "video_transcripts": {
+      "count": 4,
+      "rows_md5": "bc6c814561418e585434193e270a1646"
+    },
+    "transcript_segments": {
+      "count": 504,
+      "rows_md5": "16aaff3488f830c00f3f932953c8f4e3"
+    },
+    "work_intents_absent": true
+  },
+  "redis": {
+    "host": "redis-12876.c1.ap-southeast-1-1.ec2.cloud.redislabs.com",
+    "port": 12876,
+    "database": 0,
+    "endpoint_fingerprint_sha256": "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe",
+    "system_dns": "getaddrinfo failed; outside-sandbox retry also failed",
+    "public_dns": {
+      "status": 0,
+      "ipv4": "54.179.161.166"
+    },
+    "verified_ipv4_tcp": "timeout after 5 seconds",
+    "cutover": {
+      "active": "NOT INSPECTED",
+      "reserved": "NOT INSPECTED",
+      "scheduled": "NOT INSPECTED",
+      "queued_old_v3": "NOT INSPECTED",
+      "safe": false
+    }
+  },
+  "live_gates": {
+    "atomic_admission": "NOT RUN",
+    "lost_initial_dispatch": "NOT RUN",
+    "lost_handoff": "NOT RUN",
+    "acknowledgement_loss": "NOT RUN",
+    "beat_recovery": "NOT RUN",
+    "live_permissions": "NOT RUN"
+  },
+  "side_effects": {
+    "hosted_mutations": 0,
+    "fixtures_created": 0,
+    "services_started": 0,
+    "services_killed": 0,
+    "queues_purged": 0,
+    "configuration_changes": 0
+  },
+  "debt": {
+    "B2_01": "OPEN",
+    "B2_02": "OPEN"
+  }
+}

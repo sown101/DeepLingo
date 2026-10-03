@@ -128,26 +128,6 @@ async def get_learning_highlights(
     return await service.get_learning_highlights(video_id)
 
 
-@router.post("/{subtitle_id}/explain")
-async def explain_subtitle(
-    subtitle_id: str,
-    body: ExplainRequest,
-    service: SubtitleService = Depends(get_service)
-):
-    """
-    AI Explain Mode - Giải thích chi tiết câu này.
-
-    Flutter gửi JSON body:
-    ```json
-    {"user_language": "vi", "source_language": "en", "user_question": "..."}
-    ```
-    """
-    return await service.explain_segment(
-        subtitle_id,
-        body.user_question,
-        user_language=body.user_language,
-        source_language=body.source_language,
-    )
 
 
 # ============================================
@@ -246,32 +226,3 @@ async def get_subtitles_by_difficulty(
 # ============================================
 # Admin/Debug Endpoints (Optional)
 # ============================================
-
-@router.post("/{subtitle_id}/update-analysis")
-async def update_subtitle_analysis(
-    subtitle_id: str,
-    analysis_data: dict,
-    service: SubtitleService = Depends(get_service)
-):
-    """
-    Cập nhật AI analysis cho subtitle (Admin only)
-    
-    ⚠️ IMPORTANT: analysis_data must use wrapper objects:
-    ```json
-    {
-      "vocabulary": {"words": [...]},
-      "grammar_notes": {"notes": [...]},
-      "translations": {"vi": "...", "zh": "..."},
-      "romanizations": {"pinyin": "..."}
-    }
-    ```
-    """
-    from app.features.subtitles.repository import SubtitleRepository
-    repo = SubtitleRepository()
-    
-    success = await repo.update_analysis(subtitle_id, analysis_data)
-    
-    if not success:
-        raise HTTPException(status_code=404, detail="Subtitle not found or update failed")
-    
-    return {"message": "Analysis updated successfully", "subtitle_id": subtitle_id}

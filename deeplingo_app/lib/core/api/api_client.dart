@@ -1,0 +1,124 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../auth/session_manager.dart';
+import '../errors/app_failure.dart';
+
+typedef ApiLogHook = void Function(String method, String path, int? statusCode);
+
+/// Paths are relative to /api/v1/v3; feature repositories never attach JWTs.
+class ApiClient {
+  ApiClient({
+    required String baseUrl,
+    required this.session,
+    required http.Client httpClient,
+    this.timeout = const Duration(seconds: 15),
+    this.onRequest,
+  }) : _baseUrl = Uri.parse(baseUrl.replaceFirst(RegExp(r'/$'), '')),
+       _http = httpClient;
+  final Uri _baseUrl;
+  final SessionManager session;
+  final http.Client _http;
+  final Duration timeout;
+  final ApiLogHook? onRequest;
+
+  Future<Object?> get(String path, {Map<String, String>? query}) =>
+      request('GET', path, query: query);
+  Future<Object?> post(String path, {Object? body}) =>
+      request('POST', path, body: body);
+  Future<Object?> put(String path, {Object? body}) =>
+      request('PUT', path, body: body);
+
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    if (!path.startsWith('/') || path.startsWith('//')) {
+      throw ArgumentError.value(path, 'path', 'Expected a relative API path');
+    }
+    final token = session.accessToken;
+    final principal = session.principalId;
+    if (session.status != SessionStatus.authenticated || token == null) {
+      throw const UnauthorizedFailure();
+    }
+    final uri = _baseUrl.replace(
+      path: '${_baseUrl.path.replaceFirst(RegExp(r'/$'), '')}$path',
+      queryParameters: query,
+    );
+    try {
+      if (kDebugMode) debugPrint('API $method $uri');
+      final request = http.Request(method, uri);
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      });
+      if (body != null) request.body = jsonEncode(body);
+      final streamed = await _http.send(request).timeout(timeout);
+      final response = await http.Response.fromStream(streamed)
+          .timeout(timeout);
+      if (session.principalId != principal ||
+          session.status != SessionStatus.authenticated) {
+        throw const UnauthorizedFailure();
+      }
+      if (kDebugMode) debugPrint('API $method $path -> ${response.statusCode}');
+      onRequest?.call(method, path, response.statusCode); // No JWTs or bodies.
+      Object? decoded;
+      if (response.body.isNotEmpty) {
+        try {
+          decoded = jsonDecode(response.body);
+        } on FormatException {
+          decoded = response.body;
+        }
+      }
+      if (response.statusCode == 401) {
+        await session.invalidate();
+        throw UnauthorizedFailure(detail: decoded);
+      }
+      if (response.statusCode == 400 || response.statusCode == 422) {
+        throw ValidationFailure(
+          statusCode: response.statusCode,
+          detail: decoded,
+        );
+      }
+      if (response.statusCode == 409) {
+        if (path.startsWith('/learner/me/session-activities/') &&
+            path.endsWith('/attempts')) {
+          throw const SubmissionConflictFailure();
+        }
+        throw ServerFailure(statusCode: 409, detail: decoded);
+      }
+      if (response.statusCode >= 500) {
+        throw ServerFailure(statusCode: response.statusCode, detail: decoded);
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw UnknownFailure(detail: decoded);
+      }
+      if (response.body.isNotEmpty &&
+          decoded is String &&
+          !response.body.trimLeft().startsWith('"')) {
+        throw UnknownFailure(detail: 'Non-JSON learner API response');
+      }
+      return decoded;
+    } on AppFailure {
+      rethrow;
+    } on SocketException catch (error) {
+      if (kDebugMode) debugPrint('API $method $path socket error: $error');
+      throw const NetworkFailure();
+    } on TimeoutException catch (error) {
+      if (kDebugMode) debugPrint('API $method $path timeout: $error');
+      throw const NetworkFailure();
+    } on http.ClientException catch (error) {
+      if (kDebugMode) debugPrint('API $method $path client error: $error');
+      throw const NetworkFailure();
+    }
+  }
+
+  void close() => _http.close();
+}

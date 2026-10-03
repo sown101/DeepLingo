@@ -1,0 +1,440 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+
+import '../../../design_system/components/app_buttons.dart';
+import '../../../design_system/components/app_chip.dart';
+import '../../../design_system/components/app_error_state.dart';
+import '../../../design_system/components/app_loading.dart';
+import '../../../design_system/theme/app_theme_extension.dart';
+import '../../../design_system/tokens/app_radius.dart';
+import '../../../design_system/tokens/app_spacing.dart';
+import '../../../design_system/tokens/app_typography.dart';
+import '../../concept/presentation/concept_sheet.dart';
+import '../application/video_cubit.dart';
+import '../application/video_media_controller.dart';
+import '../data/youtube_video_controller.dart';
+import '../domain/video_models.dart';
+import '../domain/video_repository.dart';
+import 'occurrence_text.dart';
+
+class VideoPlayerScreen extends StatelessWidget {
+  const VideoPlayerScreen({required this.libraryItemId, super.key});
+  final String libraryItemId;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (context) => VideoCubit(
+      repository: context.read<VideoRepository>(),
+      libraryItemId: libraryItemId,
+      mediaFactory: YouTubeVideoController.new,
+    )..load(),
+    child: const VideoPlayerView(),
+  );
+}
+
+class VideoPlayerView extends StatefulWidget {
+  const VideoPlayerView({super.key});
+  @override
+  State<VideoPlayerView> createState() => _VideoPlayerViewState();
+}
+
+class _VideoPlayerViewState extends State<VideoPlayerView>
+    with WidgetsBindingObserver {
+  final _items = ItemScrollController();
+  VideoCubit? _video;
+  bool _openingConcept = false;
+
+  Future<void> _inspectOccurrence(
+    TranscriptSegmentView segment,
+    List<TranscriptOccurrence> covering,
+  ) async {
+    if (_openingConcept || covering.isEmpty) return;
+    final video = _video;
+    if (video == null) return;
+    _openingConcept = true;
+    try {
+      final wasPlaying = video.state.media.status == VideoMediaStatus.playing;
+      await video.pause();
+      if (!mounted) return;
+      TranscriptOccurrence? selected;
+      if (covering.length == 1) {
+        selected = covering.single;
+      } else {
+        selected = await showModalBottomSheet<TranscriptOccurrence>(
+          context: context,
+          showDragHandle: true,
+          builder: (context) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.base),
+                    child: Text(
+                      'Which expression?',
+                      style: AppTypography.titleMedium.copyWith(
+                        color: context.appTheme.textPrimary,
+                      ),
+                    ),
+                  ),
+                  for (final item in covering)
+                    ListTile(
+                      key: ValueKey('overlap-${item.learningObjectId}'),
+                      title: Text(
+                        String.fromCharCodes(
+                          segment.text.runes
+                              .skip(item.startCodepoint)
+                              .take(item.endCodepoint - item.startCodepoint),
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Starts at character ${item.startCodepoint + 1}',
+                      ),
+                      onTap: () => Navigator.of(context).pop(item),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      if (!mounted || selected == null) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: context.appTheme.surface,
+        showDragHandle: false,
+        builder: (_) => ConceptSheet(
+          libraryItemId: video.libraryItemId,
+          learningObjectId: selected!.learningObjectId,
+          wasPlayingOnOpen: wasPlaying,
+        ),
+      );
+      // Explicit policy: closing a Concept never resumes audio automatically.
+    } finally {
+      _openingConcept = false;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _video = context.read<VideoCubit>();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _video!.setForeground(
+      lifecycle == null || lifecycle == AppLifecycleState.resumed,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _video?.setForeground(state == AppLifecycleState.resumed);
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // Pause immediately; the route's BlocProvider closes the media owner.
+    _video?.setForeground(false);
+    super.dispose();
+  }
+
+  void _follow(VideoState state) {
+    if (!state.follow || state.activeIndex == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_items.isAttached) return;
+      final latest = _video!.state;
+      if (!latest.follow || latest.activeIndex != state.activeIndex) return;
+      unawaited(
+        _items.scrollTo(
+          index: state.activeIndex!,
+          alignment: .15,
+          duration: const Duration(milliseconds: 240),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocConsumer<VideoCubit, VideoState>(
+    listenWhen: (previous, current) =>
+        previous.activeIndex != current.activeIndex ||
+        (!previous.follow && current.follow),
+    listener: (_, state) => _follow(state),
+    builder: (context, state) {
+      final theme = context.appTheme;
+      final cubit = context.read<VideoCubit>();
+      return Scaffold(
+        backgroundColor: theme.bg,
+        appBar: AppBar(
+          title: Text(
+            state.video?.title ?? 'Watch',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                SizedBox(
+                  height: math.min(
+                    constraints.maxWidth * 9 / 16,
+                    constraints.maxHeight * .43,
+                  ),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: _MediaPane(state: state),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Transcript',
+                                style: AppTypography.titleMedium.copyWith(
+                                  color: theme.textPrimary,
+                                ),
+                              ),
+                            ),
+                            AppTextButton(
+                              label: state.follow ? 'Following' : 'Follow',
+                              icon: Icons.my_location_rounded,
+                              onPressed: () => cubit.setFollow(!state.follow),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (state.transcript?.hasTranslation == true ||
+                          state.transcript?.hasRomanization == true)
+                        SizedBox(
+                          height: 48,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.lg,
+                            ),
+                            child: Row(
+                              children: [
+                                if (state.transcript!.hasTranslation)
+                                  AppChip(
+                                    label: 'Translation',
+                                    isSelected: state.showTranslation,
+                                    onTap: cubit.toggleTranslation,
+                                  ),
+                                if (state.transcript!.hasRomanization) ...[
+                                  const SizedBox(width: AppSpacing.sm),
+                                  AppChip(
+                                    label: 'Romanization',
+                                    isSelected: state.showRomanization,
+                                    onTap: cubit.toggleRomanization,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      Expanded(child: _transcript(context, state)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _transcript(BuildContext context, VideoState state) {
+    final cubit = context.read<VideoCubit>();
+    final theme = context.appTheme;
+    if (state.loadingTranscript) {
+      return const AppLoading(message: 'Loading transcript…');
+    }
+    if (state.transcriptFailure != null) {
+      return SingleChildScrollView(
+        padding: AppSpacing.screenPadding,
+        child: Column(
+          children: [
+            Text(
+              'Transcript unavailable',
+              style: AppTypography.titleMedium.copyWith(
+                color: theme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppErrorState(
+              failure: state.transcriptFailure!,
+              onRetry: cubit.retryTranscript,
+            ),
+          ],
+        ),
+      );
+    }
+    final segments = state.transcript!.segments;
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (notification) {
+        if (notification.dragDetails != null) cubit.setFollow(false);
+        return false;
+      },
+      child: ScrollablePositionedList.builder(
+        itemScrollController: _items,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
+        itemCount: segments.length,
+        itemBuilder: (context, index) {
+          final segment = segments[index];
+          final active = state.activeIndex == index;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Semantics(
+              selected: active,
+              button: true,
+              child: Material(
+                key: ValueKey('segment-$index'),
+                color: active ? theme.primary.withAlpha(24) : theme.surface,
+                borderRadius: AppRadius.borderMd,
+                child: InkWell(
+                  borderRadius: AppRadius.borderMd,
+                  onTap: () => cubit.seekSegment(index),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _timestamp(segment.startMs),
+                          style: AppTypography.caption.copyWith(
+                            color: active ? theme.primary : theme.textTertiary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        OccurrenceText(
+                          text: segment.text,
+                          occurrences: segment.learningObjects,
+                          onOccurrenceTap: (covering) =>
+                              _inspectOccurrence(segment, covering),
+                          accent: theme.primary,
+                          style: AppTypography.bodyLarge.copyWith(
+                            color: theme.textPrimary,
+                            fontWeight: active
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        if (state.showRomanization &&
+                            segment.romanization != null) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            segment.romanization!,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ],
+                        if (state.showTranslation &&
+                            segment.translation != null) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            segment.translation!,
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MediaPane extends StatelessWidget {
+  const _MediaPane({required this.state});
+  final VideoState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<VideoCubit>();
+    if (state.loadingVideo) return const AppLoading(message: 'Loading video…');
+    if (state.videoFailure != null ||
+        state.media.status == VideoMediaStatus.error) {
+      return ColoredBox(
+        color: context.appTheme.surfaceSubtle,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: AppSpacing.screenPadding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.ondemand_video_outlined,
+                  size: 36,
+                  color: context.appTheme.textSecondary,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Video is temporarily unavailable.',
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: context.appTheme.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextButton(
+                  label: 'Retry video',
+                  icon: Icons.refresh_rounded,
+                  onPressed: cubit.load,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        cubit.player!.buildHost(),
+        if (state.media.status == VideoMediaStatus.loading)
+          const IgnorePointer(child: AppLoading(message: 'Preparing player…')),
+      ],
+    );
+  }
+}
+
+String _timestamp(int milliseconds) {
+  final duration = Duration(milliseconds: milliseconds);
+  return '${duration.inMinutes}:${duration.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+}

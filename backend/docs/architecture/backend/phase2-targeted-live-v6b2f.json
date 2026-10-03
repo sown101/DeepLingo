@@ -1,0 +1,3438 @@
+{
+  "round": "6B-2F-PHASE2",
+  "run_id": "0d2bcf93-2413-4cfa-889f-e34d77421d03",
+  "nonce": "55aeb5dc08b18ba8",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "source_sha256": "a1d44d73b500eef8a51a307352c4a0dc4bc329fd01a9f02fef4b584ad7916496",
+  "runtime_directory": "/mnt/d/DeepLingo/backend/.qualification_runs/0d2bcf93-2413-4cfa-889f-e34d77421d03",
+  "gates": {
+    "F11": {
+      "status": "PASS",
+      "details": {
+        "failed_send_consumed_no_claim": true,
+        "same_generation": 1,
+        "same_uuid": "6fb0417c-797d-476f-80c2-6580852fc633",
+        "completed_epoch": 2,
+        "publisher_component": "worker",
+        "no_manual_enqueue": true
+      }
+    }
+  },
+  "snapshots": {
+    "broker_admitted": {
+      "at": "2026-10-02T06:50:54.680871+00:00",
+      "video_id": "18249c77-43ed-4ef1-b91f-bb7818864cb4",
+      "processing_status": "processing",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "6fb0417c-797d-476f-80c2-6580852fc633",
+          "video_id": "18249c77-43ed-4ef1-b91f-bb7818864cb4",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "running",
+          "next_dispatch_at": "2026-10-02T06:55:53.996155+00:00",
+          "last_dispatched_at": "2026-10-02T06:50:53.996155+00:00",
+          "completed_at": null,
+          "created_at": "2026-10-02T06:50:51.993522+00:00",
+          "updated_at": "2026-10-02T06:50:53.846259+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-02T06:50:53.846259+00:00",
+          "lease_expires_at": "2026-10-02T06:51:38.846259+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "bf6f5b72f7d8c359"
+        }
+      ],
+      "object_ids": []
+    },
+    "due_broker_loss": {
+      "at": "2026-10-02T06:51:55.887596+00:00",
+      "video_id": "18249c77-43ed-4ef1-b91f-bb7818864cb4",
+      "processing_status": "pending",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "6fb0417c-797d-476f-80c2-6580852fc633",
+          "video_id": "18249c77-43ed-4ef1-b91f-bb7818864cb4",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-02T06:52:55.873897+00:00",
+          "last_dispatched_at": "2026-10-02T06:50:53.996155+00:00",
+          "completed_at": null,
+          "created_at": "2026-10-02T06:50:51.993522+00:00",
+          "updated_at": "2026-10-02T06:51:55.873897+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-02T06:50:53.846259+00:00",
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": "transient",
+          "failure_code": "transient_timeout",
+          "last_error_at": "2026-10-02T06:50:54.16589+00:00",
+          "next_retry_at": "2026-10-02T06:51:54.16589+00:00",
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "permanent_admitted": {
+      "at": "2026-10-02T06:53:07.126971+00:00",
+      "video_id": "417acd76-0fc8-4c96-ab0f-f7620dc23b54",
+      "processing_status": "failed",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "afba6e19-5a0e-45f0-91cf-6fc059256f25",
+          "video_id": "417acd76-0fc8-4c96-ab0f-f7620dc23b54",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "failed",
+          "next_dispatch_at": "2026-10-02T06:53:06.255817+00:00",
+          "last_dispatched_at": "2026-10-02T06:53:06.415071+00:00",
+          "completed_at": "2026-10-02T06:53:06.255817+00:00",
+          "created_at": "2026-10-02T06:53:04.46965+00:00",
+          "updated_at": "2026-10-02T06:53:06.255817+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-02T06:53:05.94766+00:00",
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": "permanent",
+          "failure_code": "validation_failed",
+          "last_error_at": "2026-10-02T06:53:06.255817+00:00",
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "unknown_admitted": {
+      "at": "2026-10-02T06:53:09.321528+00:00",
+      "video_id": "e1ba4455-0f2c-42ed-8d7a-ad525dd0ced1",
+      "processing_status": "failed",
+      "learning_status": "not_started",
+      "processing_retryable": true,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "3702f6c9-80fb-4593-83e2-067bf2f2644e",
+          "video_id": "e1ba4455-0f2c-42ed-8d7a-ad525dd0ced1",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "failed",
+          "next_dispatch_at": "2026-10-02T06:53:08.533112+00:00",
+          "last_dispatched_at": "2026-10-02T06:53:08.674351+00:00",
+          "completed_at": "2026-10-02T06:53:08.533112+00:00",
+          "created_at": "2026-10-02T06:53:07.150038+00:00",
+          "updated_at": "2026-10-02T06:53:08.533112+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-02T06:53:08.251888+00:00",
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": "unknown",
+          "failure_code": "unknown_failure",
+          "last_error_at": "2026-10-02T06:53:08.533112+00:00",
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "prep_transient_admitted": {
+      "at": "2026-10-02T06:53:11.716623+00:00",
+      "video_id": "a4175ce0-3dc0-434a-b856-d8b6eb5438d9",
+      "processing_status": "transcript_ready",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "4430cb0d-0bb2-4abf-a2b0-c7b855590cc9",
+          "video_id": "a4175ce0-3dc0-434a-b856-d8b6eb5438d9",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-02T06:58:11.068049+00:00",
+          "last_dispatched_at": "2026-10-02T06:53:11.068049+00:00",
+          "completed_at": "2026-10-02T06:53:11.031176+00:00",
+          "created_at": "2026-10-02T06:53:09.278126+00:00",
+          "updated_at": "2026-10-02T06:53:11.031176+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-02T06:53:10.585206+00:00",
+          "lease_expires_at": "2026-10-02T06:53:55.585206+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "9c58f56879b8d1ce"
+        },
+        {
+          "id": "46666de9-e4a7-4a5b-aeba-cad315b4c65a",
+          "video_id": "a4175ce0-3dc0-434a-b856-d8b6eb5438d9",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-02T06:53:11.030133+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-02T06:53:11.030133+00:00",
+          "updated_at": "2026-10-02T06:53:11.030133+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "healthy_admitted": {
+      "at": "2026-10-02T06:53:15.561202+00:00",
+      "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+      "processing_status": "processing",
+      "learning_status": "not_started",
+      "processing_retryable": false,
+      "learning_retryable": false,
+      "intents": [
+        {
+          "id": "df8c87fd-9d3e-405e-af6a-8ef21a5de1e5",
+          "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-02T06:58:14.930286+00:00",
+          "last_dispatched_at": "2026-10-02T06:53:14.930286+00:00",
+          "completed_at": "2026-10-02T06:53:15.509171+00:00",
+          "created_at": "2026-10-02T06:53:13.871721+00:00",
+          "updated_at": "2026-10-02T06:53:15.509171+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-02T06:53:15.052342+00:00",
+          "lease_expires_at": "2026-10-02T06:54:00.052342+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "17e7844faf90c8f4"
+        },
+        {
+          "id": "5b4ba957-c3f9-468b-87f5-bf8492131624",
+          "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-02T06:53:15.507949+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-02T06:53:15.507949+00:00",
+          "updated_at": "2026-10-02T06:53:15.507949+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "object_ids": []
+    },
+    "F15_healthy_while_poison_pending": {
+      "poison": {
+        "id": "46666de9-e4a7-4a5b-aeba-cad315b4c65a",
+        "video_id": "a4175ce0-3dc0-434a-b856-d8b6eb5438d9",
+        "stage": "learning_preparation",
+        "generation": 1,
+        "state": "pending",
+        "next_dispatch_at": "2026-10-02T06:54:12.963315+00:00",
+        "last_dispatched_at": "2026-10-02T06:53:12.72662+00:00",
+        "completed_at": null,
+        "created_at": "2026-10-02T06:53:11.030133+00:00",
+        "updated_at": "2026-10-02T06:53:12.963315+00:00",
+        "claim_epoch": 1,
+        "claimed_at": "2026-10-02T06:53:12.142063+00:00",
+        "lease_expires_at": null,
+        "recovery_count": 0,
+        "failure_class": "transient",
+        "failure_code": "transient_timeout",
+        "last_error_at": "2026-10-02T06:53:12.963315+00:00",
+        "next_retry_at": "2026-10-02T06:54:12.963315+00:00",
+        "token_fingerprint": null
+      },
+      "healthy": {
+        "at": "2026-10-02T06:53:19.839185+00:00",
+        "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+        "processing_status": "transcript_ready",
+        "learning_status": "ready",
+        "processing_retryable": false,
+        "learning_retryable": false,
+        "intents": [
+          {
+            "id": "df8c87fd-9d3e-405e-af6a-8ef21a5de1e5",
+            "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-02T06:58:14.930286+00:00",
+            "last_dispatched_at": "2026-10-02T06:53:14.930286+00:00",
+            "completed_at": "2026-10-02T06:53:15.509171+00:00",
+            "created_at": "2026-10-02T06:53:13.871721+00:00",
+            "updated_at": "2026-10-02T06:53:15.509171+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-02T06:53:15.052342+00:00",
+            "lease_expires_at": "2026-10-02T06:54:00.052342+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "17e7844faf90c8f4"
+          },
+          {
+            "id": "5b4ba957-c3f9-468b-87f5-bf8492131624",
+            "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+            "stage": "learning_preparation",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-02T06:53:15.507949+00:00",
+            "last_dispatched_at": null,
+            "completed_at": "2026-10-02T06:53:18.625536+00:00",
+            "created_at": "2026-10-02T06:53:15.507949+00:00",
+            "updated_at": "2026-10-02T06:53:18.625536+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-02T06:53:16.622349+00:00",
+            "lease_expires_at": "2026-10-02T06:54:01.622349+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "475ad9315c40b010"
+          }
+        ],
+        "object_ids": [
+          "18604ee6-1267-49e6-8316-97bd8bc57e63"
+        ]
+      }
+    }
+  },
+  "processes": [
+    {
+      "mode": "api",
+      "pid": 398
+    },
+    {
+      "mode": "worker",
+      "pid": 408
+    },
+    {
+      "mode": "beat",
+      "pid": 420
+    }
+  ],
+  "verdict": "BLOCKED",
+  "targeted": true,
+  "fingerprints_before": {
+    "videos": "8f9313089b3400ad32526d17fc2507639a6bafcfc78a52133bd3b2d3ba9c6578",
+    "video_transcripts": "d432a8c64106b97b0ff312df7f285a9f7e711e6da1db2dea76a609564c6da8c9",
+    "transcript_segments": "d22717535afffc9a38667465ac7761162c812b17c232432f545a21a002cc763e",
+    "concepts": "b82ff8492521daa78c7f3c665c1028574fd4829a6bb9d4a73e64c40f47699222",
+    "learning_objects": "61c4c8044080844a0af46bfd8593be15216012fa155701261499a51fe5c59255",
+    "session_activities": "7f9bd36c46a258729fefe73d2015133b49e834020dc3904ecd471248425b74f3"
+  },
+  "events": [
+    {
+      "at": "2026-10-02T06:50:26.805476+00:00",
+      "kind": "actor_started",
+      "pid": 398,
+      "role": "api",
+      "mode": "api",
+      "source_sha256": "51e4404aedfbcbb79a9519ca533c5997604ed0722c73122fe7baf6213e93a37d",
+      "production_limits": [
+        1500,
+        1800
+      ]
+    },
+    {
+      "at": "2026-10-02T06:50:33.854149+00:00",
+      "kind": "actor_started",
+      "pid": 408,
+      "role": "worker",
+      "mode": "worker",
+      "source_sha256": "51e4404aedfbcbb79a9519ca533c5997604ed0722c73122fe7baf6213e93a37d",
+      "production_limits": [
+        1500,
+        1800
+      ]
+    },
+    {
+      "at": "2026-10-02T06:50:35.290862+00:00",
+      "kind": "child_started",
+      "pid": 410,
+      "role": "worker",
+      "parent": 408
+    },
+    {
+      "at": "2026-10-02T06:50:35.411927+00:00",
+      "kind": "child_started",
+      "pid": 411,
+      "role": "worker",
+      "parent": 408
+    },
+    {
+      "at": "2026-10-02T06:50:52.341555+00:00",
+      "kind": "actor_started",
+      "pid": 420,
+      "role": "beat",
+      "mode": "beat",
+      "source_sha256": "51e4404aedfbcbb79a9519ca533c5997604ed0722c73122fe7baf6213e93a37d",
+      "production_limits": [
+        1500,
+        1800
+      ]
+    },
+    {
+      "at": "2026-10-02T06:50:53.897298+00:00",
+      "kind": "published",
+      "pid": 398,
+      "role": "api",
+      "case": "broker",
+      "stage": "transcript",
+      "intent_id": "6fb0417c-797d-476f-80c2-6580852fc633",
+      "task_id": "9c119eb8-2da2-4385-bb47-63b7f8758809"
+    },
+    {
+      "at": "2026-10-02T06:50:53.971939+00:00",
+      "kind": "client_created",
+      "pid": 411,
+      "role": "worker",
+      "owner_pid": 411
+    },
+    {
+      "at": "2026-10-02T06:50:54.252688+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9c119eb8-2da2-4385-bb47-63b7f8758809",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:50:54.553360+00:00",
+      "kind": "claim",
+      "pid": 411,
+      "role": "worker",
+      "case": "broker",
+      "intent_id": "6fb0417c-797d-476f-80c2-6580852fc633",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "fedde1e0ea250e9b"
+    },
+    {
+      "at": "2026-10-02T06:50:54.758079+00:00",
+      "kind": "external_started",
+      "pid": 411,
+      "role": "worker",
+      "case": "broker",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:50:54.876338+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9c119eb8-2da2-4385-bb47-63b7f8758809",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "retry_scheduled",
+        "work_intent_id": "6fb0417c-797d-476f-80c2-6580852fc633"
+      }
+    },
+    {
+      "at": "2026-10-02T06:50:55.913921+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "d92e8fa1-38a1-47ed-a962-b056897e41da"
+    },
+    {
+      "at": "2026-10-02T06:50:55.960894+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "d92e8fa1-38a1-47ed-a962-b056897e41da",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:50:56.156189+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "d92e8fa1-38a1-47ed-a962-b056897e41da",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:50:57.256362+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "b0c27f5d-e4e4-422e-9375-2ad051f0fbf5"
+    },
+    {
+      "at": "2026-10-02T06:50:57.304717+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "b0c27f5d-e4e4-422e-9375-2ad051f0fbf5",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:50:57.488889+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "b0c27f5d-e4e4-422e-9375-2ad051f0fbf5",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:50:59.256468+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "2d8fcd86-83f1-468b-b616-5c2f09a0ccad"
+    },
+    {
+      "at": "2026-10-02T06:50:59.303008+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2d8fcd86-83f1-468b-b616-5c2f09a0ccad",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:50:59.486617+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2d8fcd86-83f1-468b-b616-5c2f09a0ccad",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:01.257659+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "dae707b4-94dc-4368-806b-81728c38b5c3"
+    },
+    {
+      "at": "2026-10-02T06:51:01.312409+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "dae707b4-94dc-4368-806b-81728c38b5c3",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:01.499325+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "dae707b4-94dc-4368-806b-81728c38b5c3",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:03.256951+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "2a750104-ffaa-482d-8bfb-d1836c479bcb"
+    },
+    {
+      "at": "2026-10-02T06:51:03.303938+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2a750104-ffaa-482d-8bfb-d1836c479bcb",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:03.507660+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2a750104-ffaa-482d-8bfb-d1836c479bcb",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:05.259479+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "c2751dd6-a9d3-47db-86ba-cbb28b15e794"
+    },
+    {
+      "at": "2026-10-02T06:51:05.309046+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c2751dd6-a9d3-47db-86ba-cbb28b15e794",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:05.528845+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c2751dd6-a9d3-47db-86ba-cbb28b15e794",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:07.256864+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "4393d718-7a21-474e-9a4e-dc714b85544a"
+    },
+    {
+      "at": "2026-10-02T06:51:07.302995+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "4393d718-7a21-474e-9a4e-dc714b85544a",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:07.502884+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "4393d718-7a21-474e-9a4e-dc714b85544a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:09.257235+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "869d245f-8286-4fee-832b-264a3765a368"
+    },
+    {
+      "at": "2026-10-02T06:51:09.357711+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "869d245f-8286-4fee-832b-264a3765a368",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:09.537103+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "869d245f-8286-4fee-832b-264a3765a368",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:11.259127+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "006f32ad-f5a2-4909-ae0b-284a1a7fbaff"
+    },
+    {
+      "at": "2026-10-02T06:51:11.308826+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "006f32ad-f5a2-4909-ae0b-284a1a7fbaff",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:11.498755+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "006f32ad-f5a2-4909-ae0b-284a1a7fbaff",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:13.258366+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "b0d0c070-28fa-4d58-b67c-e39213b6f265"
+    },
+    {
+      "at": "2026-10-02T06:51:13.305629+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "b0d0c070-28fa-4d58-b67c-e39213b6f265",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:13.503914+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "b0d0c070-28fa-4d58-b67c-e39213b6f265",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:15.258338+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8d6efd91-2697-492f-8bfc-9a9232cb4b6a"
+    },
+    {
+      "at": "2026-10-02T06:51:15.305612+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8d6efd91-2697-492f-8bfc-9a9232cb4b6a",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:15.484313+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8d6efd91-2697-492f-8bfc-9a9232cb4b6a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:17.259098+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "2b9b7aa2-3ab0-41f9-ab01-e1f179f7dd8a"
+    },
+    {
+      "at": "2026-10-02T06:51:17.306892+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2b9b7aa2-3ab0-41f9-ab01-e1f179f7dd8a",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:17.492373+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2b9b7aa2-3ab0-41f9-ab01-e1f179f7dd8a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:19.262860+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "f345095b-7e43-43b6-8c08-22953f2f9683"
+    },
+    {
+      "at": "2026-10-02T06:51:19.308767+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "f345095b-7e43-43b6-8c08-22953f2f9683",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:19.494425+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "f345095b-7e43-43b6-8c08-22953f2f9683",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:21.259350+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "70d2b3a2-c24b-47c9-ae38-28c9640e6b46"
+    },
+    {
+      "at": "2026-10-02T06:51:21.309956+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "70d2b3a2-c24b-47c9-ae38-28c9640e6b46",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:21.503849+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "70d2b3a2-c24b-47c9-ae38-28c9640e6b46",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:23.259985+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "23f9916a-7d5b-4a80-b378-75bacd0e2151"
+    },
+    {
+      "at": "2026-10-02T06:51:23.310464+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "23f9916a-7d5b-4a80-b378-75bacd0e2151",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:23.524980+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "23f9916a-7d5b-4a80-b378-75bacd0e2151",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:25.274042+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "6b719bd4-6982-4869-92be-44e133615307"
+    },
+    {
+      "at": "2026-10-02T06:51:25.334094+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "6b719bd4-6982-4869-92be-44e133615307",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:25.511795+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "6b719bd4-6982-4869-92be-44e133615307",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:27.256755+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "57e998dc-0b74-48f2-b183-a137f4d24346"
+    },
+    {
+      "at": "2026-10-02T06:51:27.305228+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "57e998dc-0b74-48f2-b183-a137f4d24346",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:27.501100+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "57e998dc-0b74-48f2-b183-a137f4d24346",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:29.257886+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8fd45c4b-d83b-4de0-b66e-fbf337182699"
+    },
+    {
+      "at": "2026-10-02T06:51:29.306184+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8fd45c4b-d83b-4de0-b66e-fbf337182699",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:29.493635+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8fd45c4b-d83b-4de0-b66e-fbf337182699",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:31.259382+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "a020a1f0-ad04-40e0-8a18-a25666246a85"
+    },
+    {
+      "at": "2026-10-02T06:51:31.307220+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a020a1f0-ad04-40e0-8a18-a25666246a85",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:31.513011+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a020a1f0-ad04-40e0-8a18-a25666246a85",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:33.260820+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "2aac84e8-3c73-47cf-8ffc-c442c6b02153"
+    },
+    {
+      "at": "2026-10-02T06:51:33.312211+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2aac84e8-3c73-47cf-8ffc-c442c6b02153",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:33.501454+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2aac84e8-3c73-47cf-8ffc-c442c6b02153",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:35.258258+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "7943c8f0-487a-4a2a-a010-0d340cc47611"
+    },
+    {
+      "at": "2026-10-02T06:51:35.307441+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "7943c8f0-487a-4a2a-a010-0d340cc47611",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:35.490281+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "7943c8f0-487a-4a2a-a010-0d340cc47611",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:37.257103+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "3f2a4b18-78d6-40ef-b1ea-b4b4487190ea"
+    },
+    {
+      "at": "2026-10-02T06:51:37.306079+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "3f2a4b18-78d6-40ef-b1ea-b4b4487190ea",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:37.490526+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "3f2a4b18-78d6-40ef-b1ea-b4b4487190ea",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:38.862600+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2d12418b-04ed-41d3-92c6-e02f2db102e2",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:39.257093+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "2d12418b-04ed-41d3-92c6-e02f2db102e2"
+    },
+    {
+      "at": "2026-10-02T06:51:39.307187+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "2d12418b-04ed-41d3-92c6-e02f2db102e2",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:41.260491+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "67d12c41-1e6e-41e8-9942-6c0ed5a0084b"
+    },
+    {
+      "at": "2026-10-02T06:51:41.309931+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "67d12c41-1e6e-41e8-9942-6c0ed5a0084b",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:41.495781+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "67d12c41-1e6e-41e8-9942-6c0ed5a0084b",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:43.258669+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "9faa3576-959e-4fde-a5dc-24036f4bff57"
+    },
+    {
+      "at": "2026-10-02T06:51:43.310515+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9faa3576-959e-4fde-a5dc-24036f4bff57",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:43.493101+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9faa3576-959e-4fde-a5dc-24036f4bff57",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:45.258138+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "e5c24765-9dfb-472d-a091-08d71ccfa524"
+    },
+    {
+      "at": "2026-10-02T06:51:45.305636+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "e5c24765-9dfb-472d-a091-08d71ccfa524",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:45.488534+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "e5c24765-9dfb-472d-a091-08d71ccfa524",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:47.258215+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "888396fa-e31d-4be5-91d4-99b89d30a557"
+    },
+    {
+      "at": "2026-10-02T06:51:47.306574+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "888396fa-e31d-4be5-91d4-99b89d30a557",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:47.485353+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "888396fa-e31d-4be5-91d4-99b89d30a557",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:49.258535+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "a436f250-4df4-4fe0-ac9a-f70e7f4d8e74"
+    },
+    {
+      "at": "2026-10-02T06:51:49.310051+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a436f250-4df4-4fe0-ac9a-f70e7f4d8e74",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:49.488959+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a436f250-4df4-4fe0-ac9a-f70e7f4d8e74",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:51.261231+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "58201165-b66e-464d-a585-d3094271182d"
+    },
+    {
+      "at": "2026-10-02T06:51:51.314016+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "58201165-b66e-464d-a585-d3094271182d",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:51.506141+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "58201165-b66e-464d-a585-d3094271182d",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:53.259549+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "f6c1f991-ee11-4870-9724-8fa995b9335d"
+    },
+    {
+      "at": "2026-10-02T06:51:53.311045+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "f6c1f991-ee11-4870-9724-8fa995b9335d",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:53.491261+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "f6c1f991-ee11-4870-9724-8fa995b9335d",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:55.262061+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8233016d-f48f-49e5-bb21-1b9562497462"
+    },
+    {
+      "at": "2026-10-02T06:51:55.315152+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8233016d-f48f-49e5-bb21-1b9562497462",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:55.960527+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8233016d-f48f-49e5-bb21-1b9562497462",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 1,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:57.259696+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "16c785e9-8496-44d9-a191-873ad52dd3c3"
+    },
+    {
+      "at": "2026-10-02T06:51:57.307241+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "16c785e9-8496-44d9-a191-873ad52dd3c3",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:57.481776+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "16c785e9-8496-44d9-a191-873ad52dd3c3",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:51:59.255800+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "517f7649-4543-4f18-8c75-3fccebc06b31"
+    },
+    {
+      "at": "2026-10-02T06:51:59.303551+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "517f7649-4543-4f18-8c75-3fccebc06b31",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:51:59.478460+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "517f7649-4543-4f18-8c75-3fccebc06b31",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:01.259478+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "50373908-62df-46f8-b4d6-83375f92b849"
+    },
+    {
+      "at": "2026-10-02T06:52:01.309465+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "50373908-62df-46f8-b4d6-83375f92b849",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:01.489659+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "50373908-62df-46f8-b4d6-83375f92b849",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:03.259791+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "dfd93adc-854c-4215-a529-92766651e00b"
+    },
+    {
+      "at": "2026-10-02T06:52:03.310114+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "dfd93adc-854c-4215-a529-92766651e00b",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:03.486689+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "dfd93adc-854c-4215-a529-92766651e00b",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:05.259443+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8771bf31-32b0-4a5c-a819-ae0f7991225d"
+    },
+    {
+      "at": "2026-10-02T06:52:05.309452+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8771bf31-32b0-4a5c-a819-ae0f7991225d",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:05.485397+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8771bf31-32b0-4a5c-a819-ae0f7991225d",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:07.257969+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "022b498a-74ad-4a02-be5e-0faf2c8b57eb"
+    },
+    {
+      "at": "2026-10-02T06:52:07.305481+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "022b498a-74ad-4a02-be5e-0faf2c8b57eb",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:07.482282+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "022b498a-74ad-4a02-be5e-0faf2c8b57eb",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:09.257423+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "c8ecc245-40cd-4ea8-a0a6-d848be0b57f2"
+    },
+    {
+      "at": "2026-10-02T06:52:09.305488+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c8ecc245-40cd-4ea8-a0a6-d848be0b57f2",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:09.488079+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c8ecc245-40cd-4ea8-a0a6-d848be0b57f2",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:10.609271+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9e4ece3c-2f15-4943-af69-52a87fba045d",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:10.800652+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9e4ece3c-2f15-4943-af69-52a87fba045d",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:11.258652+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "9e4ece3c-2f15-4943-af69-52a87fba045d"
+    },
+    {
+      "at": "2026-10-02T06:52:13.259903+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "62c3ac70-99cf-43c0-bd0a-af2e89fc8ffb"
+    },
+    {
+      "at": "2026-10-02T06:52:13.310585+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "62c3ac70-99cf-43c0-bd0a-af2e89fc8ffb",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:13.495372+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "62c3ac70-99cf-43c0-bd0a-af2e89fc8ffb",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:15.258218+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "3ad38f5f-b027-4536-8530-3ea264a10ad6"
+    },
+    {
+      "at": "2026-10-02T06:52:15.306780+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "3ad38f5f-b027-4536-8530-3ea264a10ad6",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:15.484918+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "3ad38f5f-b027-4536-8530-3ea264a10ad6",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:17.260380+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "120255ae-895f-4b55-bcbd-db4f8a27b246"
+    },
+    {
+      "at": "2026-10-02T06:52:17.313807+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "120255ae-895f-4b55-bcbd-db4f8a27b246",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:17.498335+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "120255ae-895f-4b55-bcbd-db4f8a27b246",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:19.263313+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "d94de5e1-3c13-43ac-a35b-174868fe2e3f"
+    },
+    {
+      "at": "2026-10-02T06:52:19.312886+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "d94de5e1-3c13-43ac-a35b-174868fe2e3f",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:19.496791+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "d94de5e1-3c13-43ac-a35b-174868fe2e3f",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:21.268086+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "51378e55-0a91-4307-9f93-d54e0f274e94"
+    },
+    {
+      "at": "2026-10-02T06:52:21.318010+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "51378e55-0a91-4307-9f93-d54e0f274e94",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:21.506086+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "51378e55-0a91-4307-9f93-d54e0f274e94",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:23.270812+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "4e42c50b-5f71-4ba4-80ae-dfc2460ad1e4"
+    },
+    {
+      "at": "2026-10-02T06:52:23.322046+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "4e42c50b-5f71-4ba4-80ae-dfc2460ad1e4",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:23.508129+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "4e42c50b-5f71-4ba4-80ae-dfc2460ad1e4",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:25.269970+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "72da2f3f-625e-4e86-afd0-84574c33cc3f"
+    },
+    {
+      "at": "2026-10-02T06:52:25.325145+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "72da2f3f-625e-4e86-afd0-84574c33cc3f",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:25.512435+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "72da2f3f-625e-4e86-afd0-84574c33cc3f",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:27.270592+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "56840808-1722-4170-9832-25f721ed6ac3"
+    },
+    {
+      "at": "2026-10-02T06:52:27.318903+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "56840808-1722-4170-9832-25f721ed6ac3",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:27.496717+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "56840808-1722-4170-9832-25f721ed6ac3",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:29.271677+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8168c54b-5aa6-487f-a559-de3e46bda364"
+    },
+    {
+      "at": "2026-10-02T06:52:29.321639+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8168c54b-5aa6-487f-a559-de3e46bda364",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:29.520873+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8168c54b-5aa6-487f-a559-de3e46bda364",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:31.283166+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "af5b386a-2d09-41ca-9b6e-0ae9c52cd59e"
+    },
+    {
+      "at": "2026-10-02T06:52:31.333137+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "af5b386a-2d09-41ca-9b6e-0ae9c52cd59e",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:31.532295+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "af5b386a-2d09-41ca-9b6e-0ae9c52cd59e",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:33.276000+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "86739df1-9448-422a-8ba4-e5184c117017"
+    },
+    {
+      "at": "2026-10-02T06:52:33.326496+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "86739df1-9448-422a-8ba4-e5184c117017",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:33.509379+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "86739df1-9448-422a-8ba4-e5184c117017",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:35.273587+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "306ec51e-e3e2-40c9-a65c-21c85f92fb7b"
+    },
+    {
+      "at": "2026-10-02T06:52:35.324220+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "306ec51e-e3e2-40c9-a65c-21c85f92fb7b",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:35.504541+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "306ec51e-e3e2-40c9-a65c-21c85f92fb7b",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:37.280798+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "c17be7d4-848a-4c1f-b616-c52bd5b40e6a"
+    },
+    {
+      "at": "2026-10-02T06:52:37.380296+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c17be7d4-848a-4c1f-b616-c52bd5b40e6a",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:37.560060+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c17be7d4-848a-4c1f-b616-c52bd5b40e6a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:39.273197+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "e624be1b-84ba-4b28-887d-05e57ce203a8"
+    },
+    {
+      "at": "2026-10-02T06:52:39.339766+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "e624be1b-84ba-4b28-887d-05e57ce203a8",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:39.528650+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "e624be1b-84ba-4b28-887d-05e57ce203a8",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:41.276248+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "0b7e0921-6ed3-4417-b842-c355973110c5"
+    },
+    {
+      "at": "2026-10-02T06:52:41.325694+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "0b7e0921-6ed3-4417-b842-c355973110c5",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:41.514954+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "0b7e0921-6ed3-4417-b842-c355973110c5",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:43.275772+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "d0278d98-7853-4966-911f-b87fed99ac6f"
+    },
+    {
+      "at": "2026-10-02T06:52:43.325582+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "d0278d98-7853-4966-911f-b87fed99ac6f",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:43.514290+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "d0278d98-7853-4966-911f-b87fed99ac6f",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:45.279777+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "367de2dd-efeb-4c12-8a54-a11607174e89"
+    },
+    {
+      "at": "2026-10-02T06:52:45.328602+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "367de2dd-efeb-4c12-8a54-a11607174e89",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:45.519277+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "367de2dd-efeb-4c12-8a54-a11607174e89",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:47.277623+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "248ea138-04bb-489c-bd0a-fae992684946"
+    },
+    {
+      "at": "2026-10-02T06:52:47.328396+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "248ea138-04bb-489c-bd0a-fae992684946",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:47.520824+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "248ea138-04bb-489c-bd0a-fae992684946",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:49.277276+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "6142399f-a3d9-44a2-9120-f6e432650685"
+    },
+    {
+      "at": "2026-10-02T06:52:49.327244+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "6142399f-a3d9-44a2-9120-f6e432650685",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:49.548444+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "6142399f-a3d9-44a2-9120-f6e432650685",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:51.278234+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8cb9a91b-13cc-4e8c-a6b1-974ac8029cbf"
+    },
+    {
+      "at": "2026-10-02T06:52:51.329123+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8cb9a91b-13cc-4e8c-a6b1-974ac8029cbf",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:51.518092+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8cb9a91b-13cc-4e8c-a6b1-974ac8029cbf",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:53.278587+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "04101cc7-6406-498a-9a54-e4dbc912a542"
+    },
+    {
+      "at": "2026-10-02T06:52:53.325799+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "04101cc7-6406-498a-9a54-e4dbc912a542",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:53.507296+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "04101cc7-6406-498a-9a54-e4dbc912a542",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:55.275424+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "9dbfe79f-512a-4a45-b6e5-2873ba6de6c8"
+    },
+    {
+      "at": "2026-10-02T06:52:55.322341+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9dbfe79f-512a-4a45-b6e5-2873ba6de6c8",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:55.506879+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "9dbfe79f-512a-4a45-b6e5-2873ba6de6c8",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:57.277427+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "ab554809-716d-4bb6-894d-e9fae7069872"
+    },
+    {
+      "at": "2026-10-02T06:52:57.325567+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "ab554809-716d-4bb6-894d-e9fae7069872",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:58.811624+00:00",
+      "kind": "published",
+      "pid": 411,
+      "role": "worker",
+      "case": "broker",
+      "stage": "transcript",
+      "intent_id": "6fb0417c-797d-476f-80c2-6580852fc633",
+      "task_id": "44e6757b-c4f8-492b-a1ca-fcf30072fca2"
+    },
+    {
+      "at": "2026-10-02T06:52:58.882740+00:00",
+      "kind": "client_created",
+      "pid": 410,
+      "role": "worker",
+      "owner_pid": 410
+    },
+    {
+      "at": "2026-10-02T06:52:59.026227+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "ab554809-716d-4bb6-894d-e9fae7069872",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 1,
+        "dispatched": 1
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:59.114594+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "44e6757b-c4f8-492b-a1ca-fcf30072fca2",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:52:59.278582+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "097b0dfb-a540-41a9-accd-c5ceac94d882"
+    },
+    {
+      "at": "2026-10-02T06:52:59.322429+00:00",
+      "kind": "claim",
+      "pid": 410,
+      "role": "worker",
+      "case": "broker",
+      "intent_id": "6fb0417c-797d-476f-80c2-6580852fc633",
+      "stage": "transcript",
+      "epoch": 2,
+      "generation": 1,
+      "token_fingerprint": "f68750c1f6f42ace"
+    },
+    {
+      "at": "2026-10-02T06:52:59.326110+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "097b0dfb-a540-41a9-accd-c5ceac94d882",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:52:59.524484+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "097b0dfb-a540-41a9-accd-c5ceac94d882",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:52:59.537167+00:00",
+      "kind": "external_started",
+      "pid": 410,
+      "role": "worker",
+      "case": "broker",
+      "stage": "transcript",
+      "epoch": 2,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:00.813077+00:00",
+      "kind": "published",
+      "pid": 410,
+      "role": "worker",
+      "case": "broker",
+      "stage": "learning_preparation",
+      "intent_id": "e079493f-35fb-47ec-b722-a0147c9076be",
+      "task_id": "aa27ee14-f4e3-49d8-9fd4-ac454d33b276"
+    },
+    {
+      "at": "2026-10-02T06:53:00.912955+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "aa27ee14-f4e3-49d8-9fd4-ac454d33b276",
+      "task": "deeplingo.prepare_video_learning_content"
+    },
+    {
+      "at": "2026-10-02T06:53:00.990874+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "44e6757b-c4f8-492b-a1ca-fcf30072fca2",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "18249c77-43ed-4ef1-b91f-bb7818864cb4",
+        "work_intent_id": "6fb0417c-797d-476f-80c2-6580852fc633",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:01.109169+00:00",
+      "kind": "claim",
+      "pid": 411,
+      "role": "worker",
+      "case": "broker",
+      "intent_id": "e079493f-35fb-47ec-b722-a0147c9076be",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "db9b5269c8e2285d"
+    },
+    {
+      "at": "2026-10-02T06:53:01.277111+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "4ce408a3-b71f-4b19-8d9e-0acb10cf2e06"
+    },
+    {
+      "at": "2026-10-02T06:53:01.324769+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "4ce408a3-b71f-4b19-8d9e-0acb10cf2e06",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:01.498344+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "4ce408a3-b71f-4b19-8d9e-0acb10cf2e06",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:01.870604+00:00",
+      "kind": "external_started",
+      "pid": 411,
+      "role": "worker",
+      "case": "broker",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:03.279957+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "f0adf0a2-e4d9-4f5b-a187-01cf81f0453f"
+    },
+    {
+      "at": "2026-10-02T06:53:03.327286+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "f0adf0a2-e4d9-4f5b-a187-01cf81f0453f",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:03.376957+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "aa27ee14-f4e3-49d8-9fd4-ac454d33b276",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "18249c77-43ed-4ef1-b91f-bb7818864cb4",
+        "work_intent_id": "e079493f-35fb-47ec-b722-a0147c9076be",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:03.512256+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "f0adf0a2-e4d9-4f5b-a187-01cf81f0453f",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:05.278297+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "8a8fae61-ce00-411f-9b64-f07e295e387d"
+    },
+    {
+      "at": "2026-10-02T06:53:05.327254+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8a8fae61-ce00-411f-9b64-f07e295e387d",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:06.189137+00:00",
+      "kind": "published",
+      "pid": 398,
+      "role": "api",
+      "case": "permanent",
+      "stage": "transcript",
+      "intent_id": "afba6e19-5a0e-45f0-91cf-6fc059256f25",
+      "task_id": "48681943-528d-4b50-9d23-a9857abe1373"
+    },
+    {
+      "at": "2026-10-02T06:53:06.315116+00:00",
+      "kind": "published",
+      "pid": 411,
+      "role": "worker",
+      "case": "permanent",
+      "stage": "transcript",
+      "intent_id": "afba6e19-5a0e-45f0-91cf-6fc059256f25",
+      "task_id": "44cfcc30-581d-499e-b796-e49ea0e06329"
+    },
+    {
+      "at": "2026-10-02T06:53:06.325951+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "48681943-528d-4b50-9d23-a9857abe1373",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:53:06.502314+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "8a8fae61-ce00-411f-9b64-f07e295e387d",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 1,
+        "dispatched": 1
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:06.523240+00:00",
+      "kind": "claim",
+      "pid": 410,
+      "role": "worker",
+      "case": "permanent",
+      "intent_id": "afba6e19-5a0e-45f0-91cf-6fc059256f25",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "448a64388801a845"
+    },
+    {
+      "at": "2026-10-02T06:53:06.598083+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "44cfcc30-581d-499e-b796-e49ea0e06329",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:53:06.727803+00:00",
+      "kind": "external_started",
+      "pid": 410,
+      "role": "worker",
+      "case": "permanent",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:06.772105+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "44cfcc30-581d-499e-b796-e49ea0e06329",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "not_claimed",
+        "work_intent_id": "afba6e19-5a0e-45f0-91cf-6fc059256f25"
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:06.837575+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "48681943-528d-4b50-9d23-a9857abe1373",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "failed",
+        "video_id": "417acd76-0fc8-4c96-ab0f-f7620dc23b54",
+        "work_intent_id": "afba6e19-5a0e-45f0-91cf-6fc059256f25",
+        "failure_code": "validation_failed",
+        "retryable": false
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:07.280232+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "5210e67f-b3a2-42f0-b707-af8f10fef534"
+    },
+    {
+      "at": "2026-10-02T06:53:07.327844+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "5210e67f-b3a2-42f0-b707-af8f10fef534",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:07.513491+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "5210e67f-b3a2-42f0-b707-af8f10fef534",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:08.573372+00:00",
+      "kind": "published",
+      "pid": 398,
+      "role": "api",
+      "case": "unknown",
+      "stage": "transcript",
+      "intent_id": "3702f6c9-80fb-4593-83e2-067bf2f2644e",
+      "task_id": "0f923269-e766-4f27-93c2-f26261f0ba47"
+    },
+    {
+      "at": "2026-10-02T06:53:08.706387+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "0f923269-e766-4f27-93c2-f26261f0ba47",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:53:08.888749+00:00",
+      "kind": "claim",
+      "pid": 411,
+      "role": "worker",
+      "case": "unknown",
+      "intent_id": "3702f6c9-80fb-4593-83e2-067bf2f2644e",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "e5e47b0715802aeb"
+    },
+    {
+      "at": "2026-10-02T06:53:09.080914+00:00",
+      "kind": "external_started",
+      "pid": 411,
+      "role": "worker",
+      "case": "unknown",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:09.179395+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "0f923269-e766-4f27-93c2-f26261f0ba47",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "failed",
+        "video_id": "e1ba4455-0f2c-42ed-8d7a-ad525dd0ced1",
+        "work_intent_id": "3702f6c9-80fb-4593-83e2-067bf2f2644e",
+        "failure_code": "unknown_failure",
+        "retryable": true
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:09.278119+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "03bdd3da-d298-414d-9a2b-b017b780b8e8"
+    },
+    {
+      "at": "2026-10-02T06:53:09.326359+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "03bdd3da-d298-414d-9a2b-b017b780b8e8",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:09.501853+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "03bdd3da-d298-414d-9a2b-b017b780b8e8",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:10.952867+00:00",
+      "kind": "published",
+      "pid": 398,
+      "role": "api",
+      "case": "prep_transient",
+      "stage": "transcript",
+      "intent_id": "4430cb0d-0bb2-4abf-a2b0-c7b855590cc9",
+      "task_id": "723a13dc-7599-40f5-bd1f-bd680759bca0"
+    },
+    {
+      "at": "2026-10-02T06:53:11.082850+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "723a13dc-7599-40f5-bd1f-bd680759bca0",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:53:11.256807+00:00",
+      "kind": "claim",
+      "pid": 411,
+      "role": "worker",
+      "case": "prep_transient",
+      "intent_id": "4430cb0d-0bb2-4abf-a2b0-c7b855590cc9",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "61214c01ab601889"
+    },
+    {
+      "at": "2026-10-02T06:53:11.275704+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "a4c8fa96-fc02-4a01-acb3-b092f2ea93a4"
+    },
+    {
+      "at": "2026-10-02T06:53:11.322360+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "a4c8fa96-fc02-4a01-acb3-b092f2ea93a4",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:11.445595+00:00",
+      "kind": "external_started",
+      "pid": 411,
+      "role": "worker",
+      "case": "prep_transient",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:11.507188+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "a4c8fa96-fc02-4a01-acb3-b092f2ea93a4",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:12.594218+00:00",
+      "kind": "published",
+      "pid": 411,
+      "role": "worker",
+      "case": "prep_transient",
+      "stage": "learning_preparation",
+      "intent_id": "46666de9-e4a7-4a5b-aeba-cad315b4c65a",
+      "task_id": "fac16307-b885-4888-bcf7-cd8aeeab56e2"
+    },
+    {
+      "at": "2026-10-02T06:53:12.643376+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "fac16307-b885-4888-bcf7-cd8aeeab56e2",
+      "task": "deeplingo.prepare_video_learning_content"
+    },
+    {
+      "at": "2026-10-02T06:53:12.813326+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "723a13dc-7599-40f5-bd1f-bd680759bca0",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "a4175ce0-3dc0-434a-b856-d8b6eb5438d9",
+        "work_intent_id": "4430cb0d-0bb2-4abf-a2b0-c7b855590cc9",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:12.838027+00:00",
+      "kind": "claim",
+      "pid": 410,
+      "role": "worker",
+      "case": "prep_transient",
+      "intent_id": "46666de9-e4a7-4a5b-aeba-cad315b4c65a",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "f7784659d1686b05"
+    },
+    {
+      "at": "2026-10-02T06:53:13.276416+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "ff54fa01-8a45-4c79-b3ab-38bc663af9f3"
+    },
+    {
+      "at": "2026-10-02T06:53:13.324390+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "ff54fa01-8a45-4c79-b3ab-38bc663af9f3",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:13.500789+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "ff54fa01-8a45-4c79-b3ab-38bc663af9f3",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:13.571047+00:00",
+      "kind": "external_started",
+      "pid": 410,
+      "role": "worker",
+      "case": "prep_transient",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:13.669676+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "fac16307-b885-4888-bcf7-cd8aeeab56e2",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "retry_scheduled",
+        "work_intent_id": "46666de9-e4a7-4a5b-aeba-cad315b4c65a"
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:14.809072+00:00",
+      "kind": "published",
+      "pid": 398,
+      "role": "api",
+      "case": "healthy",
+      "stage": "transcript",
+      "intent_id": "df8c87fd-9d3e-405e-af6a-8ef21a5de1e5",
+      "task_id": "b89eefaa-e1e4-48cf-b8f1-bb0e5d794413"
+    },
+    {
+      "at": "2026-10-02T06:53:14.939102+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "b89eefaa-e1e4-48cf-b8f1-bb0e5d794413",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-02T06:53:15.114862+00:00",
+      "kind": "claim",
+      "pid": 411,
+      "role": "worker",
+      "case": "healthy",
+      "intent_id": "df8c87fd-9d3e-405e-af6a-8ef21a5de1e5",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "fe92da434d3def2c"
+    },
+    {
+      "at": "2026-10-02T06:53:15.282487+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "9de98856-3255-4954-9e75-241032166763"
+    },
+    {
+      "at": "2026-10-02T06:53:15.310670+00:00",
+      "kind": "external_started",
+      "pid": 411,
+      "role": "worker",
+      "case": "healthy",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:15.329871+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "9de98856-3255-4954-9e75-241032166763",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:15.495449+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "9de98856-3255-4954-9e75-241032166763",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:16.472490+00:00",
+      "kind": "published",
+      "pid": 411,
+      "role": "worker",
+      "case": "healthy",
+      "stage": "learning_preparation",
+      "intent_id": "5b4ba957-c3f9-468b-87f5-bf8492131624",
+      "task_id": "b3c4777b-94fd-4200-804e-d2ccbf03bd44"
+    },
+    {
+      "at": "2026-10-02T06:53:16.522217+00:00",
+      "kind": "task_started",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "b3c4777b-94fd-4200-804e-d2ccbf03bd44",
+      "task": "deeplingo.prepare_video_learning_content"
+    },
+    {
+      "at": "2026-10-02T06:53:16.716100+00:00",
+      "kind": "claim",
+      "pid": 410,
+      "role": "worker",
+      "case": "healthy",
+      "intent_id": "5b4ba957-c3f9-468b-87f5-bf8492131624",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "66a11d746cc4e92c"
+    },
+    {
+      "at": "2026-10-02T06:53:16.723976+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "b89eefaa-e1e4-48cf-b8f1-bb0e5d794413",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+        "work_intent_id": "df8c87fd-9d3e-405e-af6a-8ef21a5de1e5",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:17.285453+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "a1deac78-a33b-4e29-8782-ccf2cc261237"
+    },
+    {
+      "at": "2026-10-02T06:53:17.333007+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a1deac78-a33b-4e29-8782-ccf2cc261237",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:17.477479+00:00",
+      "kind": "external_started",
+      "pid": 410,
+      "role": "worker",
+      "case": "healthy",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-02T06:53:17.511734+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a1deac78-a33b-4e29-8782-ccf2cc261237",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:18.765192+00:00",
+      "kind": "task_finished",
+      "pid": 410,
+      "role": "worker",
+      "task_id": "b3c4777b-94fd-4200-804e-d2ccbf03bd44",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "3544a60f-b79b-44f1-8c6b-f2fac7739bbc",
+        "work_intent_id": "5b4ba957-c3f9-468b-87f5-bf8492131624",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:19.299017+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "10e7e0a0-13c6-4baa-82b1-d99eb1e21290"
+    },
+    {
+      "at": "2026-10-02T06:53:19.349935+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "10e7e0a0-13c6-4baa-82b1-d99eb1e21290",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:19.539263+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "10e7e0a0-13c6-4baa-82b1-d99eb1e21290",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:21.299529+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "4c75e5e3-710a-4a76-b62e-99983edc0d2b"
+    },
+    {
+      "at": "2026-10-02T06:53:21.348068+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "4c75e5e3-710a-4a76-b62e-99983edc0d2b",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:21.539405+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "4c75e5e3-710a-4a76-b62e-99983edc0d2b",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:23.312237+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "88b343c0-45d0-4e6b-8667-f18f5e5fb085"
+    },
+    {
+      "at": "2026-10-02T06:53:23.360956+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "88b343c0-45d0-4e6b-8667-f18f5e5fb085",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:23.563477+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "88b343c0-45d0-4e6b-8667-f18f5e5fb085",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:25.322313+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "08b6cb50-2371-48eb-9377-96eda942693c"
+    },
+    {
+      "at": "2026-10-02T06:53:25.370628+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "08b6cb50-2371-48eb-9377-96eda942693c",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:25.543470+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "08b6cb50-2371-48eb-9377-96eda942693c",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:27.319403+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "5ffb7f3d-356b-49e1-b2e4-be3311b5d1dc"
+    },
+    {
+      "at": "2026-10-02T06:53:27.366566+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "5ffb7f3d-356b-49e1-b2e4-be3311b5d1dc",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:27.545452+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "5ffb7f3d-356b-49e1-b2e4-be3311b5d1dc",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:29.331231+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "67b669e0-5a70-448d-8322-737efbbc7bfe"
+    },
+    {
+      "at": "2026-10-02T06:53:29.378738+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "67b669e0-5a70-448d-8322-737efbbc7bfe",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:29.555143+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "67b669e0-5a70-448d-8322-737efbbc7bfe",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:31.336273+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "44f99af9-872f-48ee-afef-21565cdb5677"
+    },
+    {
+      "at": "2026-10-02T06:53:31.384380+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "44f99af9-872f-48ee-afef-21565cdb5677",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:31.567093+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "44f99af9-872f-48ee-afef-21565cdb5677",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:33.343678+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "eb4e1d11-43f3-4203-b677-4b764d509d9d"
+    },
+    {
+      "at": "2026-10-02T06:53:33.391186+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "eb4e1d11-43f3-4203-b677-4b764d509d9d",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:33.572088+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "eb4e1d11-43f3-4203-b677-4b764d509d9d",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:35.344645+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "332215fb-a083-4167-96d3-be1467f0b8bd"
+    },
+    {
+      "at": "2026-10-02T06:53:35.391815+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "332215fb-a083-4167-96d3-be1467f0b8bd",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:35.562234+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "332215fb-a083-4167-96d3-be1467f0b8bd",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:37.344792+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "32b9d52e-ffd5-4752-9461-7c144f6550ca"
+    },
+    {
+      "at": "2026-10-02T06:53:37.393246+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "32b9d52e-ffd5-4752-9461-7c144f6550ca",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:37.567606+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "32b9d52e-ffd5-4752-9461-7c144f6550ca",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:39.354937+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "28ccf1cc-68c2-45cc-bcb1-34172b27242a"
+    },
+    {
+      "at": "2026-10-02T06:53:39.402581+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "28ccf1cc-68c2-45cc-bcb1-34172b27242a",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:39.583204+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "28ccf1cc-68c2-45cc-bcb1-34172b27242a",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:41.360220+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "a6b6a05d-9b41-4607-8853-0fc266838407"
+    },
+    {
+      "at": "2026-10-02T06:53:41.427161+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a6b6a05d-9b41-4607-8853-0fc266838407",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:41.608106+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "a6b6a05d-9b41-4607-8853-0fc266838407",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-02T06:53:43.372771+00:00",
+      "kind": "beat_published",
+      "pid": 420,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "c7b27bee-c5c7-4c85-85fb-69e77ad2bbc0"
+    },
+    {
+      "at": "2026-10-02T06:53:43.472546+00:00",
+      "kind": "task_started",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c7b27bee-c5c7-4c85-85fb-69e77ad2bbc0",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-02T06:53:43.646771+00:00",
+      "kind": "task_finished",
+      "pid": 411,
+      "role": "worker",
+      "task_id": "c7b27bee-c5c7-4c85-85fb-69e77ad2bbc0",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    }
+  ],
+  "topology": {
+    "linux": true,
+    "parent": 408,
+    "children": [
+      410,
+      411
+    ],
+    "pool": "celery.concurrency.prefork:TaskPool",
+    "concurrency": 2,
+    "prefetch": 1,
+    "queue": "celery",
+    "beat_separate": true
+  },
+  "failure_type": "RuntimeError",
+  "failure_frames": [
+    {
+      "function": "proof",
+      "line": 339
+    },
+    {
+      "function": "wait",
+      "line": 202
+    },
+    {
+      "function": "wait_for",
+      "line": 121
+    },
+    {
+      "function": "event",
+      "line": 91
+    }
+  ]
+}

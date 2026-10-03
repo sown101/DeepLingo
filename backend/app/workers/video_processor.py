@@ -24,7 +24,7 @@ Ghi chú quan trọng về DB schema:
       NULL  : ok (chưa phân tích)
 """
 
-from celery import Celery
+from app.core.celery import celery_app
 from app.services.video.youtube_service import YouTubeService
 from app.services.ai.grammar_analyzer import GrammarAnalyzer
 
@@ -46,25 +46,8 @@ except (ImportError, RuntimeError, Exception):
 from app.db.supabase import supabase
 import logging
 import asyncio
-import os
-from dotenv import load_dotenv
 
 logger = logging.getLogger(__name__)
-load_dotenv()
-
-REDIS_URL = os.getenv("REDIS_URL")
-
-celery_app = Celery("deeplingo", broker=REDIS_URL)
-celery_app.conf.update(
-    task_serializer="json",
-    accept_content=["json"],
-    result_serializer="json",
-    timezone="UTC",
-    enable_utc=True,
-    task_track_started=True,
-    task_time_limit=1800,
-    task_soft_time_limit=1500,
-)
 
 
 def run_async(coro):
@@ -238,6 +221,54 @@ def process_video_async(self, video_id: str, user_language: str = "vi"):
             _update_status(video_id, "pending", msg)
             raise self.retry(exc=exc, countdown=delay)
         _update_status(video_id, "failed", msg)
+        raise
+
+
+@celery_app.task(bind=True, max_retries=3)
+def process_video_v3_async(self, url: str, target_language: str = None):
+    """
+    Round 4B v3 content ingestion task.
+
+    This task only persists clean content/transcript data to v3. It does not run
+    concept extraction, vocabulary extraction, grammar analysis, or learning-object creation.
+    """
+    try:
+        from app.db.supabase import supabase_service
+        from app.domain.services.content_ingestion import ContentIngestionError
+        from app.services.content.factory import build_content_ingestion_service
+
+        if supabase_service is None:
+            raise RuntimeError("Supabase service client is not configured")
+
+        result = build_content_ingestion_service(supabase_service).ingest_video(
+            url,
+            target_language=target_language,
+        )
+        return {
+            "status": result.video.processing_status,
+            "video_id": str(result.video.id),
+            "external_video_id": result.video.external_video_id,
+            "segments": len(result.segments),
+            "translations": result.translation_count,
+            "romanizations": result.romanization_count,
+        }
+    except ContentIngestionError as exc:
+        logger.warning(
+            "v3 content ingestion task failed code=%s retryable=%s",
+            exc.code.value,
+            exc.retryable,
+        )
+        if exc.retryable and self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=60 * (2 ** self.request.retries))
+        return {
+            "status": "failed",
+            "failure_code": exc.code.value,
+            "retryable": exc.retryable,
+        }
+    except Exception as exc:
+        logger.error("v3 content ingestion task failed: %s", exc, exc_info=True)
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=60 * (2 ** self.request.retries))
         raise
 
 

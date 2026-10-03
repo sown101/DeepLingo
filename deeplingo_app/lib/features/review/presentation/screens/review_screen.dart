@@ -1,0 +1,418 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../app/router.dart';
+import '../../../../design_system/components/app_buttons.dart';
+import '../../../../design_system/components/app_card.dart';
+import '../../../../design_system/components/app_loading.dart';
+import '../../../../design_system/theme/app_theme_extension.dart';
+import '../../../../design_system/tokens/app_radius.dart';
+import '../../../../design_system/tokens/app_spacing.dart';
+import '../../../../design_system/tokens/app_typography.dart';
+import '../../application/dictation_playback_controller.dart';
+import '../../application/review_bloc.dart';
+import '../../application/review_ui_state.dart';
+import '../../data/youtube_dictation_playback_controller.dart';
+import '../../domain/activity_execution.dart';
+import '../../domain/review_models.dart';
+import '../renderers/cloze_activity_renderer.dart';
+import '../renderers/composite_activity_renderer.dart';
+import '../renderers/dictation_activity_renderer.dart';
+import '../renderers/mcq_activity_renderer.dart';
+import '../renderers/sentence_build_activity_renderer.dart';
+import '../renderers/translation_activity_renderer.dart';
+import '../review_activity_shell.dart';
+
+class ReviewScreen extends StatefulWidget {
+  const ReviewScreen({
+    this.playbackFactory = const ProductionDictationPlaybackControllerFactory(),
+    super.key,
+  });
+
+  final DictationPlaybackControllerFactory playbackFactory;
+
+  @override
+  State<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends State<ReviewScreen>
+    with WidgetsBindingObserver {
+  final _textController = TextEditingController();
+  final _focusNode = FocusNode();
+  int? _selectedOption;
+  String? _preparedActivityId;
+  DictationPlaybackController? _playback;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed &&
+        _playback?.snapshot.status == DictationPlaybackStatus.playing) {
+      _playback?.pause();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _playback?.dispose();
+    _textController.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _prepareActivity(ActivityExecution? activity) {
+    if (activity == null || activity.sessionActivityId == _preparedActivityId) {
+      return;
+    }
+    _playback?.removeListener(_playbackChanged);
+    _playback?.dispose();
+    _playback = null;
+    _preparedActivityId = activity.sessionActivityId;
+    _selectedOption = null;
+    _textController.clear();
+    if (activity is DictationActivity) {
+      _playback = widget.playbackFactory.create(activity.audio)
+        ..addListener(_playbackChanged);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _playbackChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocConsumer<ReviewBloc, ReviewUiState>(
+    listenWhen: (previous, current) =>
+        previous.activity?.sessionActivityId !=
+        current.activity?.sessionActivityId,
+    listener: (context, state) => _prepareActivity(state.activity),
+    builder: (context, state) {
+      final activity = state.activity;
+      if (activity != null &&
+          activity.sessionActivityId != _preparedActivityId) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _prepareActivity(activity),
+        );
+      }
+      return switch (state.stage) {
+        ReviewUiStage.idle => _buildLanding(context),
+        ReviewUiStage.loadingSession ||
+        ReviewUiStage.loadingNext => _buildLoading(context),
+        ReviewUiStage.completed => _buildCompletion(context, state),
+        ReviewUiStage.error => _buildError(context, state),
+        _ => _buildActivity(context, state),
+      };
+    },
+  );
+
+  Widget _buildLanding(BuildContext context) {
+    final theme = context.appTheme;
+    return Scaffold(
+      backgroundColor: theme.bg,
+      appBar: AppBar(title: const Text('Review')),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: AppSpacing.screenPadding,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.xxl),
+                backgroundColor: theme.surfaceSubtle,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: theme.primaryContainer,
+                        borderRadius: AppRadius.borderFull,
+                      ),
+                      child: Icon(
+                        Icons.psychology_outlined,
+                        size: 32,
+                        color: theme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'Ready to Review',
+                      style: AppTypography.displayMedium.copyWith(
+                        color: theme.textPrimary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Practice the items selected for you by DeepLingo.',
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xxl),
+                    AppPrimaryButton(
+                      label: 'Start Review Session',
+                      icon: Icons.play_arrow_rounded,
+                      onPressed: () =>
+                          context.read<ReviewBloc>().add(const ReviewStarted()),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoading(BuildContext context) => Scaffold(
+    backgroundColor: context.appTheme.bg,
+    appBar: AppBar(title: const Text('Review')),
+    body: const AppLoading(message: 'Loading review…'),
+  );
+
+  Widget _buildActivity(BuildContext context, ReviewUiState state) {
+    final activity = state.activity;
+    if (activity == null) return _buildLoading(context);
+    final feedback = state.feedback;
+    final submitting =
+        state.stage == ReviewUiStage.submittingAttempt ||
+        state.stage == ReviewUiStage.assessing;
+    final playback = _playback?.snapshot;
+    final renderer = CompositeActivityRenderer(
+      mcqRenderer: McqActivityRenderer(
+        selectedIndex: _selectedOption,
+        isSubmitted: state.stage == ReviewUiStage.showingFeedback,
+        onSelect: (value) => setState(() => _selectedOption = value),
+      ),
+      clozeRenderer: ClozeActivityRenderer(
+        controller: _textController,
+        focusNode: _focusNode,
+        isSubmitted: state.stage == ReviewUiStage.showingFeedback,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _submit(state),
+      ),
+      dictationRenderer: DictationActivityRenderer(
+        playbackState: playback?.status ?? DictationPlaybackStatus.initializing,
+        playbackProgress: playback?.progress ?? 0,
+        playbackError: playback?.errorMessage,
+        textController: _textController,
+        focusNode: _focusNode,
+        isSubmitted: state.stage == ReviewUiStage.showingFeedback,
+        onTextChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _submit(state),
+        onPlayPause: () {
+          final controller = _playback;
+          if (controller == null) return;
+          if (controller.snapshot.status == DictationPlaybackStatus.playing) {
+            controller.pause();
+          } else {
+            controller.play();
+          }
+        },
+        onReplay: () => _playback?.replay(),
+      ),
+      translationRenderer: TranslationActivityRenderer(
+        controller: _textController,
+        focusNode: _focusNode,
+        isSubmitted: submitting || state.stage == ReviewUiStage.showingFeedback,
+        onChanged: (_) => setState(() {}),
+      ),
+      sentenceBuildRenderer: SentenceBuildActivityRenderer(
+        controller: _textController,
+        focusNode: _focusNode,
+        isSubmitted: submitting || state.stage == ReviewUiStage.showingFeedback,
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+    final shell = ReviewActivityShell(
+      activity: activity,
+      renderer: renderer,
+      progress: state.progress.fraction,
+      currentStep: state.progress.currentPosition,
+      totalSteps: state.progress.total,
+      onClose: () {
+        _playback?.pause();
+        context.go(AppRoutes.home);
+      },
+      onSubmit: () => _submit(state),
+      isSubmitting: submitting,
+      isActionEnabled: state.canSubmit && _hasAnswer(activity),
+      actionLabel: state.stage == ReviewUiStage.assessing
+          ? 'Checking your answer'
+          : 'Check',
+      showFeedback: state.stage == ReviewUiStage.showingFeedback,
+      isCorrect: feedback?.correct ?? false,
+      feedbackOutcome: feedback?.outcome,
+      feedbackExplanation: feedback?.feedbackText,
+      onNext: () =>
+          context.read<ReviewBloc>().add(const ReviewContinueRequested()),
+    );
+    if (_playback == null) return shell;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        shell,
+        Positioned(
+          left: -160,
+          bottom: 0,
+          width: 160,
+          height: 90,
+          child: IgnorePointer(
+            child: Opacity(opacity: 0.01, child: _playback!.buildHost()),
+          ),
+        ),
+      ],
+    );
+  }
+
+  bool _hasAnswer(ActivityExecution activity) => switch (activity) {
+    McqActivity() => _selectedOption != null,
+    ClozeActivity() ||
+    DictationActivity() ||
+    TranslationActivity() ||
+    SentenceBuildActivity() => _textController.text.trim().isNotEmpty,
+    UnknownActivity() => false,
+  };
+
+  void _submit(ReviewUiState state) {
+    final activity = state.activity;
+    if (activity == null || !state.canSubmit || !_hasAnswer(activity)) return;
+    final answer = switch (activity) {
+      McqActivity() => McqAnswer(_selectedOption!),
+      ClozeActivity() ||
+      DictationActivity() ||
+      TranslationActivity() ||
+      SentenceBuildActivity() => TextAnswer(_textController.text.trim()),
+      UnknownActivity() => null,
+    };
+    if (answer != null) {
+      FocusScope.of(context).unfocus();
+      context.read<ReviewBloc>().add(ReviewSubmissionRequested(answer));
+    }
+  }
+
+  Widget _buildCompletion(BuildContext context, ReviewUiState state) {
+    final theme = context.appTheme;
+    final nothingDue = state.completion == ReviewCompletion.nothingDue;
+    return Scaffold(
+      backgroundColor: theme.bg,
+      appBar: AppBar(title: const Text('Review')),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: AppSpacing.screenPadding,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.xxl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      nothingDue
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.celebration_rounded,
+                      size: 52,
+                      color: theme.success,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      nothingDue ? "You're all caught up" : 'Review complete',
+                      style: AppTypography.displayMedium.copyWith(
+                        color: theme.textPrimary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      nothingDue
+                          ? 'There are no review items due right now.'
+                          : 'Your progress has been saved.',
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    AppPrimaryButton(
+                      label: 'Back to Home',
+                      onPressed: () {
+                        context.read<ReviewBloc>().add(
+                          const ReviewResetRequested(),
+                        );
+                        context.go(AppRoutes.home);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError(BuildContext context, ReviewUiState state) {
+    final theme = context.appTheme;
+    final reconciliation = state.retryAction == ReviewRetryAction.reloadSession;
+    return Scaffold(
+      backgroundColor: theme.bg,
+      appBar: AppBar(title: const Text('Review')),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: AppSpacing.screenPadding,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.cloud_off_rounded, size: 44, color: theme.error),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Review paused',
+                      style: AppTypography.titleLarge.copyWith(
+                        color: theme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      reconciliation
+                          ? 'We need to reload the server session before continuing. Your answer will not be submitted again automatically.'
+                          : (state.failure?.message ?? 'Unable to continue.'),
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AppPrimaryButton(
+                      label: reconciliation ? 'Reload Session' : 'Retry',
+                      onPressed: () => context.read<ReviewBloc>().add(
+                        const ReviewRetryRequested(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

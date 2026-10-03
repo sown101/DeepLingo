@@ -1,0 +1,221 @@
+{
+  "at": "2026-10-01T05:10:49.238911+00:00",
+  "scope": "isolated UNIX socket PostgreSQL only",
+  "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "original_sha256": "81f927d956394bc5939db02bc18b36e853f8fb6175d53bff3b3cf98dece1570e",
+  "corrective_file": "20261001115831_content_retry_policy_v6b2e_corrective.sql",
+  "corrective_sha256": "2bd8da6abc2ea2cb8fb2801a56e3b232dbbed343d487faf3177dabd86ec962a7",
+  "hosted_mutations": 0,
+  "gates": {
+    "original_reproduced": {
+      "sqlstate": "42601",
+      "error": "ERROR:  42601: syntax error at end of input\nLINE 18: ... i.claim_epoch >= case when i.stage = 'transcript' then 4 el...\n                                                              ^\nLOCATION:  scanner_yyerror, scan.l:1236\n",
+      "rollback": true
+    },
+    "minimal_case_repro": {
+      "unparenthesized": "42601",
+      "parenthesized": "compiled"
+    },
+    "compile": true,
+    "preconditions": {
+      "missing_prerequisite": "55000",
+      "already_applied": "55000"
+    },
+    "function_catalog": [
+      {
+        "anon": false,
+        "name": "admit_video_content_work",
+        "return": "jsonb",
+        "invoker": true,
+        "service": true,
+        "arguments": "p_user_id uuid, p_video_id uuid, p_action text, p_library_item_id uuid DEFAULT NULL::uuid",
+        "search_path": [
+          "search_path=\"\""
+        ],
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "name": "claim_leased_content_work",
+        "return": "jsonb",
+        "invoker": true,
+        "service": true,
+        "arguments": "p_intent_id uuid, p_preparation_version text DEFAULT NULL::text, p_lease_seconds integer DEFAULT 2100",
+        "search_path": [
+          "search_path=\"\""
+        ],
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "name": "fail_claimed_content_work",
+        "return": "text",
+        "invoker": true,
+        "service": false,
+        "arguments": "p_intent_id uuid, p_claim_token uuid, p_claim_epoch bigint, p_failure_code text, p_retryable boolean, p_retry_delay integer DEFAULT NULL::integer",
+        "search_path": [
+          "search_path=\"\""
+        ],
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "name": "record_content_work_failure",
+        "return": "text",
+        "invoker": true,
+        "service": true,
+        "arguments": "p_intent_id uuid, p_claim_token uuid, p_claim_epoch bigint, p_failure_class text, p_failure_code text, p_explicit_retry boolean",
+        "search_path": [
+          "search_path=\"\""
+        ],
+        "authenticated": false
+      },
+      {
+        "anon": false,
+        "name": "recover_expired_content_work",
+        "return": "integer",
+        "invoker": true,
+        "service": true,
+        "arguments": "p_limit integer DEFAULT 50",
+        "search_path": [
+          "search_path=\"\""
+        ],
+        "authenticated": false
+      }
+    ],
+    "constraints_indexes": {
+      "rls": true,
+      "indexes": [
+        {
+          "name": "video_work_intents_pkey",
+          "definition": "CREATE UNIQUE INDEX video_work_intents_pkey ON v3.video_work_intents USING btree (id)"
+        },
+        {
+          "name": "video_work_intents_generation_unique",
+          "definition": "CREATE UNIQUE INDEX video_work_intents_generation_unique ON v3.video_work_intents USING btree (video_id, stage, generation)"
+        },
+        {
+          "name": "video_work_intents_one_active_stage_idx",
+          "definition": "CREATE UNIQUE INDEX video_work_intents_one_active_stage_idx ON v3.video_work_intents USING btree (video_id, stage) WHERE (state = ANY (ARRAY['pending'::text, 'dispatched'::text, 'running'::text]))"
+        },
+        {
+          "name": "video_work_intents_due_idx",
+          "definition": "CREATE INDEX video_work_intents_due_idx ON v3.video_work_intents USING btree (next_dispatch_at, created_at) WHERE (state = ANY (ARRAY['pending'::text, 'dispatched'::text]))"
+        },
+        {
+          "name": "video_work_expired_lease_idx",
+          "definition": "CREATE INDEX video_work_expired_lease_idx ON v3.video_work_intents USING btree (lease_expires_at, id) WHERE (state = 'running'::text)"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "video_work_intents_stage_check",
+          "definition": "CHECK ((stage = ANY (ARRAY['transcript'::text, 'learning_preparation'::text])))"
+        },
+        {
+          "name": "video_work_intents_generation_check",
+          "definition": "CHECK ((generation > 0))"
+        },
+        {
+          "name": "video_work_intents_state_check",
+          "definition": "CHECK ((state = ANY (ARRAY['pending'::text, 'dispatched'::text, 'running'::text, 'completed'::text, 'failed'::text])))"
+        },
+        {
+          "name": "video_work_intents_pkey",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "video_work_intents_generation_unique",
+          "definition": "UNIQUE (video_id, stage, generation)"
+        },
+        {
+          "name": "video_work_intents_video_id_fkey",
+          "definition": "FOREIGN KEY (video_id) REFERENCES v3.videos(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "video_work_claim_epoch_chk",
+          "definition": "CHECK ((claim_epoch >= 0))"
+        },
+        {
+          "name": "video_work_recovery_count_chk",
+          "definition": "CHECK ((recovery_count >= 0))"
+        },
+        {
+          "name": "video_work_running_claim_chk",
+          "definition": "CHECK (((state <> 'running'::text) OR ((claim_token IS NOT NULL) AND (claim_epoch > 0) AND (claimed_at IS NOT NULL) AND (lease_expires_at IS NOT NULL) AND (lease_expires_at > claimed_at))))"
+        },
+        {
+          "name": "video_work_failure_metadata_chk",
+          "definition": "CHECK ((((failure_class IS NULL) AND (failure_code IS NULL) AND (last_error_at IS NULL)) OR ((failure_class IS NOT NULL) AND (failure_class = ANY (ARRAY['transient'::text, 'permanent'::text, 'unknown'::text])) AND (failure_code IS NOT NULL) AND (failure_code = ANY (ARRAY['transient_timeout'::text, 'transient_network'::text, 'provider_rate_limit'::text, 'provider_temporary'::text, 'database_temporary'::text, 'content_unavailable'::text, 'validation_failed'::text, 'invariant_violation'::text, 'configuration_error'::text, 'unknown_failure'::text, 'lease_lost'::text, 'retry_exhausted'::text])) AND (last_error_at IS NOT NULL))))"
+        }
+      ]
+    },
+    "claims": [
+      {
+        "stage": "transcript",
+        "epoch_before": 0,
+        "epoch_after": 1,
+        "state": "running"
+      },
+      {
+        "stage": "transcript",
+        "epoch_before": 3,
+        "epoch_after": 4,
+        "state": "running"
+      },
+      {
+        "stage": "transcript",
+        "epoch_before": 4,
+        "epoch_after": 4,
+        "state": "failed"
+      },
+      {
+        "stage": "learning_preparation",
+        "epoch_before": 0,
+        "epoch_after": 1,
+        "state": "running"
+      },
+      {
+        "stage": "learning_preparation",
+        "epoch_before": 2,
+        "epoch_after": 3,
+        "state": "running"
+      },
+      {
+        "stage": "learning_preparation",
+        "epoch_before": 3,
+        "epoch_after": 3,
+        "state": "failed"
+      }
+    ],
+    "retry_due_both_states_and_terminal": true,
+    "claim_race": {
+      "connections": 2,
+      "winners": 1,
+      "epoch": 1,
+      "intent_id": "c5652ef0-c1c0-469a-8b57-2734e4f92d06",
+      "transaction_lock_hold_seconds": 0.5
+    },
+    "failure_schedule_fencing": {
+      "same_generation": true,
+      "delay_seconds": 60,
+      "stale": "DL001"
+    },
+    "failure_body_both_stages": true,
+    "recovery_body_both_stages": true,
+    "admission_cap": {
+      "below_cap": 49,
+      "race_winners": 1,
+      "race_rejections": 1,
+      "sqlstate": "DL002",
+      "maximum_active": 50,
+      "rejected_membership_and_intent": 0,
+      "reuse_at_cap": true,
+      "terminal_releases_capacity": true,
+      "rejected_video_id": "e06a25c5-22fa-4d6c-b226-44356e97b534",
+      "transaction_lock_hold_seconds": 0.5
+    },
+    "actual_local_role_denials": true
+  },
+  "verdict": "READY FOR HOSTED RE-APPLY"
+}

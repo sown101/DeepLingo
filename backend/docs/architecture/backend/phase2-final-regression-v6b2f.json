@@ -1,0 +1,38 @@
+{
+  "run_id": "d00c5d3e-ea8f-484d-87ec-a3202305a8cc",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "after_cleanup": true,
+  "environment": "Linux / existing qualified Python 3.12 runtime",
+  "focused": {
+    "command": "wsl -d Ubuntu -- /var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python -m pytest test/test_v6b2fc2_process_lifecycle.py test/test_v6b2fc2_prefork_harness.py test/test_v6b2fc3_qualification_runtime.py test/test_v6b2b_content_work_intents.py test/test_v6b2c_content_claims.py test/test_v6b2d_activity_materialization_cas.py test/test_v6b2e_content_retry_policy.py test/test_v6b2e_corrective_migration.py test/test_v6b2er_bounded_publish.py test/test_v6b2f_pool_harness.py test/test_v6b2f_hosted_prefork_harness.py test/test_v6b2f_certification_plan.py test/test_phase2_certification_harness.py test/test_v6b2fh_semantic_resume.py test/test_v6b2fh2_bounded_diagnostics.py test/test_v3_auth.py test/test_v6b1b_legacy_authority.py test/test_v5l1_supabase_security.py test/test_v3_review_activity_materialization.py -q -rs -p no:cacheprovider --tb=short",
+    "passed": 359,
+    "skipped": 0,
+    "warnings": 18,
+    "seconds": 82.66,
+    "exit_code": 0
+  },
+  "full": {
+    "command": "wsl -d Ubuntu -- /var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python -m pytest test -q -rs -p no:cacheprovider --tb=short",
+    "passed": 1417,
+    "skipped": 6,
+    "warnings": 18,
+    "seconds": 83.44,
+    "exit_code": 0,
+    "skip_reasons": [
+      {
+        "file": "test/test_live_semantic_provider.py",
+        "line": 26,
+        "count": 3,
+        "reason": "live semantic provider contract test is opt-in"
+      },
+      {
+        "file": "test/test_live_semantic_provider.py",
+        "line": 58,
+        "count": 3,
+        "reason": "live semantic provider contract test is opt-in"
+      }
+    ]
+  },
+  "unexplained_new_skips": 0,
+  "certification": "BLOCKED — F24 fixture invalid; green regression does not replace hosted role proof"
+}

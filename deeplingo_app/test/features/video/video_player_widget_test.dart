@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:deeplingo_app/core/errors/app_failure.dart';
+import 'package:deeplingo_app/design_system/theme/app_theme.dart';
+import 'package:deeplingo_app/features/video/application/video_cubit.dart';
+import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
+import 'package:deeplingo_app/features/video/domain/video_models.dart';
+import 'package:deeplingo_app/features/video/presentation/occurrence_text.dart';
+import 'package:deeplingo_app/features/video/presentation/video_player_screen.dart';
+
+import 'video_fakes.dart';
+
+void main() {
+  late FakeVideoRepository repository;
+  late FakeVideoMedia media;
+  late VideoCubit cubit;
+  setUp(() {
+    repository = FakeVideoRepository();
+    media = FakeVideoMedia();
+    cubit = VideoCubit(
+      repository: repository,
+      libraryItemId: 'item',
+      mediaFactory: (_) => media,
+    );
+  });
+  tearDown(() async {
+    if (!cubit.isClosed) await cubit.close();
+  });
+  Future<void> mount(WidgetTester tester, {bool load = true}) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    if (load) await cubit.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: BlocProvider.value(value: cubit, child: const VideoPlayerView()),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets(
+    'renders, highlights actual time, seeks and toggles support text',
+    (tester) async {
+      await mount(tester);
+      expect(find.text('Everyday Japanese'), findsOneWidget);
+      expect(find.text('Translation 0'), findsOneWidget);
+      expect(find.text('Reading 0'), findsNothing);
+      final initial = tester
+          .widget<Material>(find.byKey(const ValueKey('segment-0')))
+          .color;
+      media.update(2300);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Material>(find.byKey(const ValueKey('segment-0'))).color,
+        isNot(initial),
+      );
+      await tester.tap(find.text('Original sentence 1'));
+      expect(media.sought, const Duration(seconds: 2));
+      await tester.tap(find.text('Translation'));
+      await tester.pump();
+      expect(find.text('Translation 0'), findsNothing);
+      await tester.tap(find.text('Romanization'));
+      await tester.pump();
+      expect(find.text('Reading 0'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('active segment and trusted occurrence emphasis coexist', (
+    tester,
+  ) async {
+    repository.transcript = VideoTranscript(
+      libraryItemId: 'item',
+      segments: [
+        const TranscriptSegmentView(
+          id: 'annotated',
+          sequence: 1,
+          text: 'I put it off, then put it off again.',
+          startMs: 0,
+          endMs: 2000,
+          translation: 'Translation 0',
+          romanization: 'Reading 0',
+          learningObjects: [
+            TranscriptOccurrence(
+              learningObjectId: 'lo-1',
+              startCodepoint: 2,
+              endCodepoint: 12,
+            ),
+            TranscriptOccurrence(
+              learningObjectId: 'lo-2',
+              startCodepoint: 19,
+              endCodepoint: 29,
+            ),
+          ],
+        ),
+      ],
+    );
+    await mount(tester);
+    media.update(500);
+    await tester.pumpAndSettle();
+    expect(cubit.state.activeIndex, 0);
+    expect(find.byType(OccurrenceText), findsOneWidget);
+    expect(find.text('Translation 0'), findsOneWidget);
+    await tester.tap(find.text('Romanization'));
+    await tester.pump();
+    expect(find.text('Reading 0'), findsOneWidget);
+    await tester.tap(find.byType(OccurrenceText));
+    expect(media.sought, Duration.zero);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('manual scrolling suspends follow; explicit follow catches up', (
+    tester,
+  ) async {
+    await mount(tester);
+    media.update(500);
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Original sentence 1'), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(cubit.state.follow, isFalse);
+    media.update(40000);
+    await tester.pumpAndSettle();
+    expect(find.text('Original sentence 20'), findsNothing);
+    await tester.tap(find.text('Follow'));
+    await tester.pumpAndSettle();
+    expect(find.text('Original sentence 20'), findsOneWidget);
+    expect(cubit.state.follow, isTrue);
+  });
+  testWidgets('loading video and transcript independently', (tester) async {
+    await mount(tester, load: false);
+    expect(find.text('Loading video…'), findsOneWidget);
+    expect(find.text('Loading transcript…'), findsOneWidget);
+  });
+  testWidgets('safe errors and transcript retry leave usable video', (
+    tester,
+  ) async {
+    repository.transcriptError = const NetworkFailure();
+    await mount(tester);
+    expect(find.text('Transcript unavailable'), findsOneWidget);
+    expect(find.byIcon(Icons.play_circle_outline), findsOneWidget);
+    media.update(0, VideoMediaStatus.error);
+    await tester.pumpAndSettle();
+    expect(find.text('Video is temporarily unavailable.'), findsOneWidget);
+    expect(find.text('Retry video'), findsOneWidget);
+  });
+  testWidgets('landscape and large text remain bounded', (tester) async {
+    await mount(tester);
+    tester.view.physicalSize = const Size(844, 390);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('app lifecycle pauses and does not autoplay on resume', (
+    tester,
+  ) async {
+    await mount(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(media.pauses, greaterThan(0));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(media.plays, 0);
+  });
+}

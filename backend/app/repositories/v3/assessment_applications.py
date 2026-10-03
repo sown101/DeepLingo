@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from app.domain.models.assessment_application import (
+    AssessmentApplicationCommit,
+    AssessmentApplicationResult,
+    AssessmentApplicationStatus,
+)
+
+
+class AssessmentApplicationConflict(ValueError):
+    pass
+
+
+class AssessmentApplicationRepository:
+    def __init__(self, client: Any):
+        self.client = client
+
+    def apply(self, commit: AssessmentApplicationCommit) -> AssessmentApplicationResult:
+        payload = commit.model_dump(mode="json")
+        rpc_name = (
+            "apply_first_video_learning_assessment"
+            if commit.review_transition and commit.review_transition.get("initial_review_state")
+            else "apply_assessment_application"
+        )
+        try:
+            result = self.client.rpc(rpc_name, {"p_payload": payload}).execute()
+        except Exception as exc:
+            if "assessment_application_conflict" in str(exc):
+                raise AssessmentApplicationConflict(str(exc)) from exc
+            raise
+        rows = result.data or {}
+        if isinstance(rows, list):
+            rows = rows[0] if rows else {}
+        status = rows.get("status")
+        if status == AssessmentApplicationStatus.CONFLICT.value:
+            raise AssessmentApplicationConflict(rows.get("reason") or "assessment_application_conflict")
+        return AssessmentApplicationResult(
+            status=AssessmentApplicationStatus(status),
+            assessment_id=UUID(str(rows["assessment_id"])),
+            application_id=UUID(str(rows["application_id"])) if rows.get("application_id") else None,
+            metadata=rows.get("metadata") or {},
+        )
+
+    def get_for_assessment(self, *, assessment_id: UUID, user_id: UUID) -> AssessmentApplicationResult | None:
+        table = self.client.schema("v3").table("assessment_applications") if hasattr(self.client, "schema") else self.client.table("v3.assessment_applications")
+        result = (
+            table.select("*")
+            .eq("assessment_id", str(assessment_id))
+            .eq("user_id", str(user_id))
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        if not rows:
+            return None
+        row = rows[0]
+        return AssessmentApplicationResult(
+            status=AssessmentApplicationStatus.REUSED,
+            assessment_id=UUID(str(row["assessment_id"])),
+            application_id=UUID(str(row["id"])),
+            metadata=row.get("metadata") or {},
+        )

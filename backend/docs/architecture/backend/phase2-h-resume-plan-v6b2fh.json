@@ -1,0 +1,359 @@
+{
+  "verdict": "READY TO RESUME 6B-2F PHASE 2 HOSTED CERTIFICATION \u2014 AUTHORIZATION REQUIRED",
+  "hosted_execution_this_task": "NONE",
+  "production_changes": "NONE",
+  "previous_run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+  "previous_source_aggregate": "eee96dee0995227572c1c2ecb3ab870a43abcf79d8b41468ecf79a53fc283c16",
+  "current_harness_aggregate": "ad4d0094ed8b9de396f2a6dd5230186303326730fd9f7359abb3708470c7e522",
+  "original_production_bundle_matches": true,
+  "journal_records": 1219,
+  "input_sha256": {
+    "phase2-live-v6b2f.json": "968c95c1ccceddfbf9cf11551c8ece5ded76673c87ae126016ef9c83323b4e1a",
+    "phase2-report-v6b2f.md": "888e0e5d8a51bd163c64350239726aeea33851cd07ab2134aba68049cb5c7080",
+    "phase2-cleanup-audit-v6b2f.json": "102096fe97366a7bc1b6c3fb8a9278dfdff8d17db841e1f05b65607878b710b4",
+    "journal.jsonl": "9cb85445d18b7824e0236088ad9222637f4244a129d41d96e65ec6e4461ed282"
+  },
+  "scenarios": {
+    "F01": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.F01",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "F02": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.F02",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "F07": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.F07",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "F08": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.F08",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "F09": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.F09",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "F10": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.F10",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "S01": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.S01",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "S02": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.S02",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "S03": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.S03",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "S05": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "phase2-live-v6b2f.json:gates.S05",
+      "run_id": "ae8b0b87-7ed0-483a-bb1d-44defce7b9c0",
+      "reason": "Completed RECOVERY_VERIFIED checkpoint plus persistence; global F11 failure/cleanup does not invalidate it."
+    },
+    "F12": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "remaining-b205-independent-audit.json",
+      "evidence_round": "6B-2F Phase1",
+      "reason": "Same PostgreSQL claim budget/recovery/failure policy; actual prefork4/3 plus typed2E exhaustion; two completed exclusion cycles."
+    },
+    "F17": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "content-retry-remaining-live-v6b2er.json",
+      "evidence_round": "6B-2E-R",
+      "reason": "Consumer-quiesced actual49/race202/503/max50/loser0; admission SQL hash unchanged; no pool dependency."
+    },
+    "F18": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "content-retry-remaining-live-v6b2er.json",
+      "evidence_round": "6B-2E-R",
+      "reason": "Actual current-owner terminal release plus new accepted admission; same cap SQL, no pool dependency."
+    },
+    "F19": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "activity-materialization-live-core-v6b2d.json",
+      "evidence_round": "6B-2D",
+      "reason": "Actual X/Y PostgreSQL race converged; CAS fingerprint/API path unchanged; Celery not involved."
+    },
+    "F20": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "activity-materialization-live-core-v6b2d.json",
+      "evidence_round": "6B-2D",
+      "reason": "Actual committed CAS/API exit72 loses receipt; fresh authenticated HTTP retry reuses winner; no pool dependency."
+    },
+    "F21": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "activity-materialization-live-core-v6b2d.json",
+      "evidence_round": "6B-2D",
+      "reason": "Actual API exit71 before CAS, absence and new process persist; no pool dependency."
+    },
+    "F22": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "activity-materialization-live-core-v6b2d.json",
+      "evidence_round": "6B-2D",
+      "reason": "Actual API exit72 after CAS; canonical persisted and new process reuses; no pool dependency."
+    },
+    "F23": {
+      "classification": "PASS \u2014 evidence retained",
+      "evidence": "content-retry-remaining-live-v6b2er.json",
+      "evidence_round": "6B-2E-R",
+      "reason": "Owner/nonowner authenticated retry new UUID/gen, failed history identical; unchanged admission authority; completion requalified separately."
+    },
+    "F03": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F04": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F05": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F06": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F13": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F14": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F16": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "S04": {
+      "classification": "NOT RUN",
+      "reason": "Planned fresh combined group was not reached; prior baseline closure is not reopened."
+    },
+    "F11": {
+      "classification": "INVALIDATED BY HARNESS BUG",
+      "needs_targeted_rerun": true,
+      "reason": "Only the Beat-specific expected marker/checkpoint is invalid. Actual old Worker loss/epoch2 completion observations remain partial evidence, not a completed corrected gate."
+    },
+    "F15": {
+      "classification": "PARTIAL",
+      "evidence": "remaining-b205-independent-audit.json",
+      "reason": "Hanging/healthy prefork component retained; fresh terminal-class plus healthy group not run."
+    },
+    "F24": {
+      "classification": "PARTIAL",
+      "evidence": "activity-materialization-supplement-v6b2d.json",
+      "reason": "Hosted CAS role denial/current saved catalog retained; new work-field live probes not run."
+    },
+    "C1": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F01",
+        "F02"
+      ],
+      "reason": "Exact interaction retained"
+    },
+    "C2": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F09",
+        "F10",
+        "S03"
+      ],
+      "reason": "Exact interaction retained"
+    },
+    "C3": {
+      "classification": "NOT RUN",
+      "dependencies": [
+        "F16",
+        "S04"
+      ],
+      "reason": "Needs actual retry recovery / duplicate-after-recovery plus fencing, not ordinary duplicate delivery."
+    },
+    "C4": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "F07",
+        "F05",
+        "F06",
+        "F16"
+      ],
+      "reason": "Needs actual retry recovery / duplicate-after-recovery plus fencing, not ordinary duplicate delivery."
+    },
+    "C5": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F12"
+      ],
+      "reason": "Exact interaction retained"
+    },
+    "C6": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F20"
+      ],
+      "reason": "Exact interaction retained"
+    },
+    "I1": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F01",
+        "F02",
+        "S05"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I2": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "F03",
+        "F04",
+        "F16",
+        "S04"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I3": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "F05",
+        "F06"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I4": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "F12",
+        "F16"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I5": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "F12",
+        "F13",
+        "F14"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I6": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F23"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I7": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F07",
+        "F08"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I8": {
+      "classification": "PASS \u2014 evidence retained",
+      "dependencies": [
+        "F19",
+        "F20",
+        "F21",
+        "F22"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I9": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "F24"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    },
+    "I10": {
+      "classification": "PARTIAL",
+      "dependencies": [
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05"
+      ],
+      "reason": "Final cross-run audit required; partial dependencies cannot be promoted to PASS."
+    }
+  },
+  "remaining_F": [
+    "F11",
+    "F13",
+    "F14",
+    "F15",
+    "F03",
+    "F04",
+    "F16",
+    "F05",
+    "F06",
+    "F24"
+  ],
+  "remaining_S": [
+    "S04"
+  ],
+  "remaining_C": [
+    "C3",
+    "C4"
+  ],
+  "final_audit": [
+    "I1",
+    "I2",
+    "I3",
+    "I4",
+    "I5",
+    "I6",
+    "I7",
+    "I8",
+    "I9",
+    "I10"
+  ],
+  "resume_order": [
+    "Fresh guarded preflight/source/topology/ownership, no DDL",
+    "F11 corrected due retry loss; future retry, ARM/TRIGGER/DB snapshot/RELEASE, automatic completion",
+    "F13/F14/F15 plus preparation-transient fixture needed by later preparation stale replay",
+    "F03 separate immediate-after-claim window; do NOT relabel F04 as F03",
+    "F04/F16/S04 retry execution child death, processing snapshot, natural lease recovery; C3",
+    "F05/F06 both-stage stale success/failure business-hash denial; duplicate after recovery receipt; C4",
+    "F24 hosted work-field/RPC role attacks; retain unchanged CAS component",
+    "Cross-run matrix/C1\u2013C6/I1\u2013I10 persistence audit before deletion",
+    "Manifest-only cleanup, independent residue/fingerprint/owned-process audit",
+    "Focused and full backend regression; conditional final closure only if all PASS"
+  ],
+  "guardrails": [
+    "Separate explicit hosted authorization required; do not run original all-gates outer command",
+    "New run-owned fixtures because old ones were cleaned; never reconstruct them under old UUIDs",
+    "Keep old evidence immutable; new run/source hash and references, no old claims of fresh verification",
+    "Stop on correctness violation; no production hot-fix, SQL migration, shared purge or unrelated kill",
+    "On interruption inspect journal AND authoritative DB; resume only owned checkpoint or cleanup affected fixture"
+  ]
+}

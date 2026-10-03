@@ -1,0 +1,21 @@
+{
+  "run_id": "d00c5d3e-ea8f-484d-87ec-a3202305a8cc",
+  "report_sections": 39,
+  "matrix_entries": 35,
+  "report_links_valid": 8,
+  "retained_integrity": "PASS — F11 NOT REEXECUTED",
+  "business_bundle_matches": true,
+  "classifications": {
+    "RETAINED HOSTED PASS": 22,
+    "NEW HOSTED PASS": 12,
+    "FAIL": 1
+  },
+  "C3": "NEW HOSTED PASS — same-intent scheduled retry, actual kill, automatic recovery, epochs 1/2/3, distinct ownership",
+  "C4": "NEW HOSTED PASS — actual post-recovery duplicate not_claimed, one occurrence, stale success/failure denial",
+  "post_recovery_duplicate_task_id": "b5f0b64e-6448-43bf-8036-589092e50dab",
+  "F24": "FAIL — invalid fixture rejected before role probes; not a demonstrated bypass",
+  "all_ten_invariants": "BLOCKED — I9 qualification incomplete",
+  "production_changes_this_round": "NONE",
+  "schema_changes_this_round": "NONE",
+  "next_phase_started": false
+}

@@ -1,0 +1,1343 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "round": "6B-2F",
+  "run": "65bab480148d2df7",
+  "source_sha256": "31722b2eeb3ef85d8fbc48193e2d30f9c83ab419d6d800416a38c67b25312c77",
+  "runtime_directory": "C:\\Users\\Lenovo\\AppData\\Local\\Temp\\deeplingo-v6b2f-pool-06rwry7g",
+  "processes": [
+    {
+      "mode": "worker",
+      "pid": 7428
+    },
+    {
+      "mode": "api",
+      "pid": 16176
+    },
+    {
+      "mode": "beat",
+      "pid": 20656
+    }
+  ],
+  "gates": {
+    "P1": "PASS: healthy + automatic lease recovery execute on remaining slot",
+    "P2": "FAIL: all slots hang beyond message hard limit; Beat queued, no recovery execution"
+  },
+  "audits": {
+    "hang_a_admitted": {
+      "at": "2026-10-01T09:26:50.099756+00:00",
+      "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+      "intents": [
+        {
+          "id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+          "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T09:26:49.168192+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T09:26:49.168192+00:00",
+          "updated_at": "2026-10-01T09:26:49.168192+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "product": {
+        "processing_status": "pending",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    },
+    "p1_block": {
+      "at": "2026-10-01T09:26:56.865285+00:00",
+      "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+      "intents": [
+        {
+          "id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+          "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "running",
+          "next_dispatch_at": "2026-10-01T09:31:53.843287+00:00",
+          "last_dispatched_at": "2026-10-01T09:26:53.843287+00:00",
+          "completed_at": null,
+          "created_at": "2026-10-01T09:26:49.168192+00:00",
+          "updated_at": "2026-10-01T09:26:55.013221+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T09:26:55.013221+00:00",
+          "lease_expires_at": "2026-10-01T09:27:10.013221+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "77b4d0d0b407b64c"
+        }
+      ],
+      "product": {
+        "processing_status": "processing",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    },
+    "healthy_admitted": {
+      "at": "2026-10-01T09:26:57.818183+00:00",
+      "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+      "intents": [
+        {
+          "id": "df75ed41-e068-477b-a384-3c350b73f2b8",
+          "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T09:26:57.034127+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T09:26:57.034127+00:00",
+          "updated_at": "2026-10-01T09:26:57.034127+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "product": {
+        "processing_status": "pending",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    },
+    "p1_recovered": {
+      "at": "2026-10-01T09:30:16.965792+00:00",
+      "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+      "intents": [
+        {
+          "id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+          "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T09:35:03.968059+00:00",
+          "last_dispatched_at": "2026-10-01T09:30:03.968059+00:00",
+          "completed_at": "2026-10-01T09:30:04.686958+00:00",
+          "created_at": "2026-10-01T09:26:49.168192+00:00",
+          "updated_at": "2026-10-01T09:30:04.686958+00:00",
+          "claim_epoch": 2,
+          "claimed_at": "2026-10-01T09:30:04.027755+00:00",
+          "lease_expires_at": "2026-10-01T09:30:19.027755+00:00",
+          "recovery_count": 1,
+          "failure_class": "transient",
+          "failure_code": "lease_lost",
+          "last_error_at": "2026-10-01T09:28:03.182478+00:00",
+          "next_retry_at": null,
+          "token_fingerprint": "4bc82ccf24ec6cee"
+        },
+        {
+          "id": "36d64afc-1607-4832-b923-071db9988c83",
+          "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T09:35:07.850199+00:00",
+          "last_dispatched_at": "2026-10-01T09:30:07.850199+00:00",
+          "completed_at": "2026-10-01T09:30:13.124148+00:00",
+          "created_at": "2026-10-01T09:30:04.682558+00:00",
+          "updated_at": "2026-10-01T09:30:13.124148+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T09:30:08.002991+00:00",
+          "lease_expires_at": "2026-10-01T09:30:23.002991+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "f51d9b36b5162e7c"
+        }
+      ],
+      "product": {
+        "processing_status": "transcript_ready",
+        "learning_status": "ready"
+      },
+      "transcripts": 1,
+      "objects": 1
+    },
+    "hang_b_admitted": {
+      "at": "2026-10-01T09:30:17.948762+00:00",
+      "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+      "intents": [
+        {
+          "id": "f79d0ea6-c9ed-4764-8614-e9333d121d38",
+          "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T09:30:17.115794+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T09:30:17.115794+00:00",
+          "updated_at": "2026-10-01T09:30:17.115794+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "product": {
+        "processing_status": "pending",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    },
+    "due_admitted": {
+      "at": "2026-10-01T09:30:22.750000+00:00",
+      "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+      "intents": [
+        {
+          "id": "8b55e871-8033-4ac3-9f51-566aaa10d32d",
+          "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T09:30:21.855961+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T09:30:21.855961+00:00",
+          "updated_at": "2026-10-01T09:30:21.855961+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "product": {
+        "processing_status": "pending",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    },
+    "p2_before": {
+      "hang_a": {
+        "at": "2026-10-01T09:30:23.527109+00:00",
+        "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+        "intents": [
+          {
+            "id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+            "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:35:03.968059+00:00",
+            "last_dispatched_at": "2026-10-01T09:30:03.968059+00:00",
+            "completed_at": "2026-10-01T09:30:04.686958+00:00",
+            "created_at": "2026-10-01T09:26:49.168192+00:00",
+            "updated_at": "2026-10-01T09:30:04.686958+00:00",
+            "claim_epoch": 2,
+            "claimed_at": "2026-10-01T09:30:04.027755+00:00",
+            "lease_expires_at": "2026-10-01T09:30:19.027755+00:00",
+            "recovery_count": 1,
+            "failure_class": "transient",
+            "failure_code": "lease_lost",
+            "last_error_at": "2026-10-01T09:28:03.182478+00:00",
+            "next_retry_at": null,
+            "token_fingerprint": "4bc82ccf24ec6cee"
+          },
+          {
+            "id": "36d64afc-1607-4832-b923-071db9988c83",
+            "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+            "stage": "learning_preparation",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:35:07.850199+00:00",
+            "last_dispatched_at": "2026-10-01T09:30:07.850199+00:00",
+            "completed_at": "2026-10-01T09:30:13.124148+00:00",
+            "created_at": "2026-10-01T09:30:04.682558+00:00",
+            "updated_at": "2026-10-01T09:30:13.124148+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:30:08.002991+00:00",
+            "lease_expires_at": "2026-10-01T09:30:23.002991+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "f51d9b36b5162e7c"
+          }
+        ],
+        "product": {
+          "processing_status": "transcript_ready",
+          "learning_status": "ready"
+        },
+        "transcripts": 1,
+        "objects": 1
+      },
+      "healthy": {
+        "at": "2026-10-01T09:30:24.111465+00:00",
+        "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+        "intents": [
+          {
+            "id": "df75ed41-e068-477b-a384-3c350b73f2b8",
+            "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:32:00.208033+00:00",
+            "last_dispatched_at": "2026-10-01T09:27:00.208033+00:00",
+            "completed_at": "2026-10-01T09:27:02.16343+00:00",
+            "created_at": "2026-10-01T09:26:57.034127+00:00",
+            "updated_at": "2026-10-01T09:27:02.16343+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:27:01.375078+00:00",
+            "lease_expires_at": "2026-10-01T09:27:16.375078+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "3cd71c6aea7d7d2c"
+          },
+          {
+            "id": "3c896b24-959e-4a67-9c64-2dda6d86743d",
+            "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+            "stage": "learning_preparation",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:32:03.828964+00:00",
+            "last_dispatched_at": "2026-10-01T09:27:03.828964+00:00",
+            "completed_at": "2026-10-01T09:27:09.569733+00:00",
+            "created_at": "2026-10-01T09:27:02.160872+00:00",
+            "updated_at": "2026-10-01T09:27:09.569733+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:27:04.08476+00:00",
+            "lease_expires_at": "2026-10-01T09:27:19.08476+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "5a8031c3da8bd066"
+          }
+        ],
+        "product": {
+          "processing_status": "transcript_ready",
+          "learning_status": "ready"
+        },
+        "transcripts": 1,
+        "objects": 1
+      },
+      "hang_b": {
+        "at": "2026-10-01T09:30:24.757023+00:00",
+        "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+        "intents": [
+          {
+            "id": "f79d0ea6-c9ed-4764-8614-e9333d121d38",
+            "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "running",
+            "next_dispatch_at": "2026-10-01T09:35:19.914026+00:00",
+            "last_dispatched_at": "2026-10-01T09:30:19.914026+00:00",
+            "completed_at": null,
+            "created_at": "2026-10-01T09:30:17.115794+00:00",
+            "updated_at": "2026-10-01T09:30:20.11785+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:30:20.11785+00:00",
+            "lease_expires_at": "2026-10-01T09:30:35.11785+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "6b74eb14ceb9d56f"
+          }
+        ],
+        "product": {
+          "processing_status": "processing",
+          "learning_status": "not_started"
+        },
+        "transcripts": 0,
+        "objects": 0
+      },
+      "due": {
+        "at": "2026-10-01T09:30:25.449463+00:00",
+        "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+        "intents": [
+          {
+            "id": "8b55e871-8033-4ac3-9f51-566aaa10d32d",
+            "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "pending",
+            "next_dispatch_at": "2026-10-01T09:30:21.855961+00:00",
+            "last_dispatched_at": null,
+            "completed_at": null,
+            "created_at": "2026-10-01T09:30:21.855961+00:00",
+            "updated_at": "2026-10-01T09:30:21.855961+00:00",
+            "claim_epoch": 0,
+            "claimed_at": null,
+            "lease_expires_at": null,
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": null
+          }
+        ],
+        "product": {
+          "processing_status": "pending",
+          "learning_status": "not_started"
+        },
+        "transcripts": 0,
+        "objects": 0
+      }
+    },
+    "p2_after": {
+      "hang_a": {
+        "at": "2026-10-01T09:32:20.681510+00:00",
+        "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+        "intents": [
+          {
+            "id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+            "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:35:03.968059+00:00",
+            "last_dispatched_at": "2026-10-01T09:30:03.968059+00:00",
+            "completed_at": "2026-10-01T09:30:04.686958+00:00",
+            "created_at": "2026-10-01T09:26:49.168192+00:00",
+            "updated_at": "2026-10-01T09:30:04.686958+00:00",
+            "claim_epoch": 2,
+            "claimed_at": "2026-10-01T09:30:04.027755+00:00",
+            "lease_expires_at": "2026-10-01T09:30:19.027755+00:00",
+            "recovery_count": 1,
+            "failure_class": "transient",
+            "failure_code": "lease_lost",
+            "last_error_at": "2026-10-01T09:28:03.182478+00:00",
+            "next_retry_at": null,
+            "token_fingerprint": "4bc82ccf24ec6cee"
+          },
+          {
+            "id": "36d64afc-1607-4832-b923-071db9988c83",
+            "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+            "stage": "learning_preparation",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:35:07.850199+00:00",
+            "last_dispatched_at": "2026-10-01T09:30:07.850199+00:00",
+            "completed_at": "2026-10-01T09:30:13.124148+00:00",
+            "created_at": "2026-10-01T09:30:04.682558+00:00",
+            "updated_at": "2026-10-01T09:30:13.124148+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:30:08.002991+00:00",
+            "lease_expires_at": "2026-10-01T09:30:23.002991+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "f51d9b36b5162e7c"
+          }
+        ],
+        "product": {
+          "processing_status": "transcript_ready",
+          "learning_status": "ready"
+        },
+        "transcripts": 1,
+        "objects": 1
+      },
+      "healthy": {
+        "at": "2026-10-01T09:32:21.678472+00:00",
+        "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+        "intents": [
+          {
+            "id": "df75ed41-e068-477b-a384-3c350b73f2b8",
+            "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:32:00.208033+00:00",
+            "last_dispatched_at": "2026-10-01T09:27:00.208033+00:00",
+            "completed_at": "2026-10-01T09:27:02.16343+00:00",
+            "created_at": "2026-10-01T09:26:57.034127+00:00",
+            "updated_at": "2026-10-01T09:27:02.16343+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:27:01.375078+00:00",
+            "lease_expires_at": "2026-10-01T09:27:16.375078+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "3cd71c6aea7d7d2c"
+          },
+          {
+            "id": "3c896b24-959e-4a67-9c64-2dda6d86743d",
+            "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+            "stage": "learning_preparation",
+            "generation": 1,
+            "state": "completed",
+            "next_dispatch_at": "2026-10-01T09:32:03.828964+00:00",
+            "last_dispatched_at": "2026-10-01T09:27:03.828964+00:00",
+            "completed_at": "2026-10-01T09:27:09.569733+00:00",
+            "created_at": "2026-10-01T09:27:02.160872+00:00",
+            "updated_at": "2026-10-01T09:27:09.569733+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:27:04.08476+00:00",
+            "lease_expires_at": "2026-10-01T09:27:19.08476+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "5a8031c3da8bd066"
+          }
+        ],
+        "product": {
+          "processing_status": "transcript_ready",
+          "learning_status": "ready"
+        },
+        "transcripts": 1,
+        "objects": 1
+      },
+      "hang_b": {
+        "at": "2026-10-01T09:32:22.289151+00:00",
+        "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+        "intents": [
+          {
+            "id": "f79d0ea6-c9ed-4764-8614-e9333d121d38",
+            "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "running",
+            "next_dispatch_at": "2026-10-01T09:35:19.914026+00:00",
+            "last_dispatched_at": "2026-10-01T09:30:19.914026+00:00",
+            "completed_at": null,
+            "created_at": "2026-10-01T09:30:17.115794+00:00",
+            "updated_at": "2026-10-01T09:30:20.11785+00:00",
+            "claim_epoch": 1,
+            "claimed_at": "2026-10-01T09:30:20.11785+00:00",
+            "lease_expires_at": "2026-10-01T09:30:35.11785+00:00",
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": "6b74eb14ceb9d56f"
+          }
+        ],
+        "product": {
+          "processing_status": "processing",
+          "learning_status": "not_started"
+        },
+        "transcripts": 0,
+        "objects": 0
+      },
+      "due": {
+        "at": "2026-10-01T09:32:22.908435+00:00",
+        "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+        "intents": [
+          {
+            "id": "8b55e871-8033-4ac3-9f51-566aaa10d32d",
+            "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+            "stage": "transcript",
+            "generation": 1,
+            "state": "pending",
+            "next_dispatch_at": "2026-10-01T09:30:21.855961+00:00",
+            "last_dispatched_at": null,
+            "completed_at": null,
+            "created_at": "2026-10-01T09:30:21.855961+00:00",
+            "updated_at": "2026-10-01T09:30:21.855961+00:00",
+            "claim_epoch": 0,
+            "claimed_at": null,
+            "lease_expires_at": null,
+            "recovery_count": 0,
+            "failure_class": null,
+            "failure_code": null,
+            "last_error_at": null,
+            "next_retry_at": null,
+            "token_fingerprint": null
+          }
+        ],
+        "product": {
+          "processing_status": "pending",
+          "learning_status": "not_started"
+        },
+        "transcripts": 0,
+        "objects": 0
+      }
+    }
+  },
+  "verdict": "BLOCKED",
+  "preflight_broker": {
+    "ping": null,
+    "active": null,
+    "reserved": null,
+    "scheduled": null
+  },
+  "events": [
+    {
+      "at": "2026-10-01T09:25:57.302142+00:00",
+      "kind": "actor_started",
+      "pid": 25332,
+      "role": "worker",
+      "source_sha256": "31722b2eeb3ef85d8fbc48193e2d30f9c83ab419d6d800416a38c67b25312c77",
+      "mode": "worker",
+      "soft_default": 1500,
+      "hard_default": 1800
+    },
+    {
+      "at": "2026-10-01T09:25:57.303283+00:00",
+      "kind": "actor_started",
+      "pid": 7520,
+      "role": "api",
+      "source_sha256": "31722b2eeb3ef85d8fbc48193e2d30f9c83ab419d6d800416a38c67b25312c77",
+      "mode": "api",
+      "soft_default": 1500,
+      "hard_default": 1800
+    },
+    {
+      "at": "2026-10-01T09:26:53.984630+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "5af24dd7-6db4-4da7-92f3-315c4a6dddc8",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-01T09:26:55.379267+00:00",
+      "kind": "claim",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "intent_id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "291573b23ac3947e"
+    },
+    {
+      "at": "2026-10-01T09:26:55.619283+00:00",
+      "kind": "slot_blocked",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "intent_id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+      "epoch": 1
+    },
+    {
+      "at": "2026-10-01T09:26:59.832229+00:00",
+      "kind": "actor_started",
+      "pid": 11268,
+      "role": "beat",
+      "source_sha256": "31722b2eeb3ef85d8fbc48193e2d30f9c83ab419d6d800416a38c67b25312c77",
+      "mode": "beat",
+      "soft_default": 1500,
+      "hard_default": 1800
+    },
+    {
+      "at": "2026-10-01T09:27:00.275026+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "a09b5584-faa0-411a-9a10-b87342d56ac9",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-01T09:27:01.787498+00:00",
+      "kind": "claim",
+      "pid": 25332,
+      "role": "worker",
+      "case": "healthy",
+      "intent_id": "df75ed41-e068-477b-a384-3c350b73f2b8",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "bfedd54fefdcfea2"
+    },
+    {
+      "at": "2026-10-01T09:27:02.041927+00:00",
+      "kind": "external_started",
+      "pid": 25332,
+      "role": "worker",
+      "case": "healthy",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T09:27:03.828580+00:00",
+      "kind": "published",
+      "pid": 25332,
+      "role": "worker",
+      "case": "healthy",
+      "stage": "learning_preparation",
+      "intent_id": "3c896b24-959e-4a67-9c64-2dda6d86743d",
+      "task_id": "dc300e40-b152-48e4-bf2a-179810c409cd"
+    },
+    {
+      "at": "2026-10-01T09:27:04.028520+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "a09b5584-faa0-411a-9a10-b87342d56ac9",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+        "work_intent_id": "df75ed41-e068-477b-a384-3c350b73f2b8",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-01T09:27:04.029594+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "dc300e40-b152-48e4-bf2a-179810c409cd",
+      "task": "deeplingo.prepare_video_learning_content"
+    },
+    {
+      "at": "2026-10-01T09:27:04.501534+00:00",
+      "kind": "claim",
+      "pid": 25332,
+      "role": "worker",
+      "case": "healthy",
+      "intent_id": "3c896b24-959e-4a67-9c64-2dda6d86743d",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "ce6283664b2a29f5"
+    },
+    {
+      "at": "2026-10-01T09:27:06.996544+00:00",
+      "kind": "external_started",
+      "pid": 25332,
+      "role": "worker",
+      "case": "healthy",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T09:27:09.967843+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "dc300e40-b152-48e4-bf2a-179810c409cd",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+        "work_intent_id": "3c896b24-959e-4a67-9c64-2dda6d86743d",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-10-01T09:28:02.907487+00:00",
+      "kind": "beat_published",
+      "pid": 11268,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "dc8deeb1-2781-4ed9-b9da-57646cd8aba5"
+    },
+    {
+      "at": "2026-10-01T09:28:03.130831+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "dc8deeb1-2781-4ed9-b9da-57646cd8aba5",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-01T09:28:03.742591+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "dc8deeb1-2781-4ed9-b9da-57646cd8aba5",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 1,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-01T09:29:01.585658+00:00",
+      "kind": "beat_published",
+      "pid": 11268,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "7440329e-739a-4218-8e68-25270f2f6a78"
+    },
+    {
+      "at": "2026-10-01T09:29:01.790993+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "7440329e-739a-4218-8e68-25270f2f6a78",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-01T09:29:02.459158+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "7440329e-739a-4218-8e68-25270f2f6a78",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 0,
+        "dispatched": 0
+      }
+    },
+    {
+      "at": "2026-10-01T09:30:01.589727+00:00",
+      "kind": "beat_published",
+      "pid": 11268,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "2e7ef413-7ea4-46fb-bdb6-51efe28d0a98"
+    },
+    {
+      "at": "2026-10-01T09:30:01.795173+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "2e7ef413-7ea4-46fb-bdb6-51efe28d0a98",
+      "task": "deeplingo.reconcile_content_work_intents"
+    },
+    {
+      "at": "2026-10-01T09:30:03.967593+00:00",
+      "kind": "published",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "stage": "transcript",
+      "intent_id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+      "task_id": "2d33db75-2beb-4c85-91d6-b550a9efecf8"
+    },
+    {
+      "at": "2026-10-01T09:30:04.093160+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "2e7ef413-7ea4-46fb-bdb6-51efe28d0a98",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "result": {
+        "recovered": 0,
+        "scanned": 1,
+        "dispatched": 1
+      }
+    },
+    {
+      "at": "2026-10-01T09:30:04.094205+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "2d33db75-2beb-4c85-91d6-b550a9efecf8",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-01T09:30:04.400807+00:00",
+      "kind": "claim",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "intent_id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+      "stage": "transcript",
+      "epoch": 2,
+      "generation": 1,
+      "token_fingerprint": "ef07eb6bf66d4f45"
+    },
+    {
+      "at": "2026-10-01T09:30:04.661216+00:00",
+      "kind": "external_started",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "stage": "transcript",
+      "epoch": 2,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T09:30:07.849806+00:00",
+      "kind": "published",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "stage": "learning_preparation",
+      "intent_id": "36d64afc-1607-4832-b923-071db9988c83",
+      "task_id": "d3c37cc5-d52d-4267-a2a7-075cf4074e59"
+    },
+    {
+      "at": "2026-10-01T09:30:08.043737+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "2d33db75-2beb-4c85-91d6-b550a9efecf8",
+      "task": "deeplingo.process_prepared_video_v3",
+      "result": {
+        "status": "ready",
+        "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+        "work_intent_id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+        "segments": 1
+      }
+    },
+    {
+      "at": "2026-10-01T09:30:08.045373+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "d3c37cc5-d52d-4267-a2a7-075cf4074e59",
+      "task": "deeplingo.prepare_video_learning_content"
+    },
+    {
+      "at": "2026-10-01T09:30:08.370166+00:00",
+      "kind": "claim",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "intent_id": "36d64afc-1607-4832-b923-071db9988c83",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "583eec49c8ce8f88"
+    },
+    {
+      "at": "2026-10-01T09:30:11.057860+00:00",
+      "kind": "external_started",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_a",
+      "stage": "learning_preparation",
+      "epoch": 1,
+      "generation": 1
+    },
+    {
+      "at": "2026-10-01T09:30:13.493289+00:00",
+      "kind": "task_finished",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "d3c37cc5-d52d-4267-a2a7-075cf4074e59",
+      "task": "deeplingo.prepare_video_learning_content",
+      "result": {
+        "status": "ready",
+        "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+        "work_intent_id": "36d64afc-1607-4832-b923-071db9988c83",
+        "usable_count": 1,
+        "failure_code": null
+      }
+    },
+    {
+      "at": "2026-10-01T09:30:20.002550+00:00",
+      "kind": "task_started",
+      "pid": 25332,
+      "role": "worker",
+      "task_id": "c56fdca3-88dd-4f93-a418-e40cda9d968a",
+      "task": "deeplingo.process_prepared_video_v3"
+    },
+    {
+      "at": "2026-10-01T09:30:20.531510+00:00",
+      "kind": "claim",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_b",
+      "intent_id": "f79d0ea6-c9ed-4764-8614-e9333d121d38",
+      "stage": "transcript",
+      "epoch": 1,
+      "generation": 1,
+      "token_fingerprint": "962a963f5cb08242"
+    },
+    {
+      "at": "2026-10-01T09:30:20.810501+00:00",
+      "kind": "slot_blocked",
+      "pid": 25332,
+      "role": "worker",
+      "case": "hang_b",
+      "intent_id": "f79d0ea6-c9ed-4764-8614-e9333d121d38",
+      "epoch": 1
+    },
+    {
+      "at": "2026-10-01T09:31:01.597112+00:00",
+      "kind": "beat_published",
+      "pid": 11268,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "019c04c1-4d5a-48a4-8ded-d4e470ddac53"
+    },
+    {
+      "at": "2026-10-01T09:32:01.502065+00:00",
+      "kind": "beat_published",
+      "pid": 11268,
+      "role": "beat",
+      "task": "deeplingo.reconcile_content_work_intents",
+      "task_id": "71229a8f-4644-4905-b952-daa9ff642721"
+    }
+  ],
+  "actual_runtime": {
+    "node": "v6b2f-pool@LAPTOP-54RR747S",
+    "pool": {
+      "implementation": "celery.concurrency.thread:TaskPool",
+      "max-concurrency": 2,
+      "threads": 0
+    },
+    "prefetch_count": 2,
+    "queues": {
+      "v6b2f-pool@LAPTOP-54RR747S": [
+        {
+          "name": "celery",
+          "exchange": {
+            "name": "celery",
+            "type": "direct",
+            "arguments": null,
+            "durable": true,
+            "passive": false,
+            "auto_delete": false,
+            "delivery_mode": null,
+            "no_declare": false
+          },
+          "routing_key": "celery",
+          "queue_arguments": null,
+          "binding_arguments": null,
+          "consumer_arguments": null,
+          "durable": true,
+          "exclusive": false,
+          "auto_delete": false,
+          "no_ack": false,
+          "alias": null,
+          "bindings": [],
+          "no_declare": null,
+          "expires": null,
+          "message_ttl": null,
+          "max_length": null,
+          "max_length_bytes": null,
+          "max_priority": null
+        }
+      ]
+    },
+    "limits_default": [
+      1800,
+      1500
+    ],
+    "proof_message_limits": [
+      10,
+      5
+    ]
+  },
+  "p2_runtime": {
+    "active": {
+      "v6b2f-pool@LAPTOP-54RR747S": [
+        {
+          "id": "5af24dd7-6db4-4da7-92f3-315c4a6dddc8",
+          "name": "deeplingo.process_prepared_video_v3",
+          "args": [
+            "aacf35a2-f51a-45dc-b1e1-eb8906ff8505"
+          ],
+          "kwargs": {},
+          "type": "deeplingo.process_prepared_video_v3",
+          "hostname": "v6b2f-pool@LAPTOP-54RR747S",
+          "time_start": 1790846813.983484,
+          "acknowledged": true,
+          "delivery_info": {
+            "exchange": "",
+            "routing_key": "celery",
+            "priority": 0,
+            "redelivered": false
+          },
+          "worker_pid": 25332
+        },
+        {
+          "id": "c56fdca3-88dd-4f93-a418-e40cda9d968a",
+          "name": "deeplingo.process_prepared_video_v3",
+          "args": [
+            "f79d0ea6-c9ed-4764-8614-e9333d121d38"
+          ],
+          "kwargs": {},
+          "type": "deeplingo.process_prepared_video_v3",
+          "hostname": "v6b2f-pool@LAPTOP-54RR747S",
+          "time_start": 1790847020.001501,
+          "acknowledged": true,
+          "delivery_info": {
+            "exchange": "",
+            "routing_key": "celery",
+            "priority": 0,
+            "redelivered": false
+          },
+          "worker_pid": 25332
+        }
+      ]
+    },
+    "reserved": {
+      "v6b2f-pool@LAPTOP-54RR747S": [
+        {
+          "id": "71229a8f-4644-4905-b952-daa9ff642721",
+          "name": "deeplingo.reconcile_content_work_intents",
+          "args": [],
+          "kwargs": {},
+          "type": "deeplingo.reconcile_content_work_intents",
+          "hostname": "v6b2f-pool@LAPTOP-54RR747S",
+          "time_start": null,
+          "acknowledged": false,
+          "delivery_info": {
+            "exchange": "",
+            "routing_key": "celery",
+            "priority": 0,
+            "redelivered": false
+          },
+          "worker_pid": null
+        },
+        {
+          "id": "019c04c1-4d5a-48a4-8ded-d4e470ddac53",
+          "name": "deeplingo.reconcile_content_work_intents",
+          "args": [],
+          "kwargs": {},
+          "type": "deeplingo.reconcile_content_work_intents",
+          "hostname": "v6b2f-pool@LAPTOP-54RR747S",
+          "time_start": null,
+          "acknowledged": false,
+          "delivery_info": {
+            "exchange": "",
+            "routing_key": "celery",
+            "priority": 0,
+            "redelivered": false
+          },
+          "worker_pid": null
+        }
+      ]
+    },
+    "scheduled": {
+      "v6b2f-pool@LAPTOP-54RR747S": []
+    },
+    "queued": 0
+  },
+  "release_blocker": "CONFIRMED: supported threads pool has no automatic all-slot recovery",
+  "actual_actor_pids_stopped": [
+    11268,
+    7520,
+    25332
+  ],
+  "audit_before_cleanup": {
+    "hang_a": {
+      "at": "2026-10-01T09:32:25.787458+00:00",
+      "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+      "intents": [
+        {
+          "id": "aacf35a2-f51a-45dc-b1e1-eb8906ff8505",
+          "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T09:35:03.968059+00:00",
+          "last_dispatched_at": "2026-10-01T09:30:03.968059+00:00",
+          "completed_at": "2026-10-01T09:30:04.686958+00:00",
+          "created_at": "2026-10-01T09:26:49.168192+00:00",
+          "updated_at": "2026-10-01T09:30:04.686958+00:00",
+          "claim_epoch": 2,
+          "claimed_at": "2026-10-01T09:30:04.027755+00:00",
+          "lease_expires_at": "2026-10-01T09:30:19.027755+00:00",
+          "recovery_count": 1,
+          "failure_class": "transient",
+          "failure_code": "lease_lost",
+          "last_error_at": "2026-10-01T09:28:03.182478+00:00",
+          "next_retry_at": null,
+          "token_fingerprint": "4bc82ccf24ec6cee"
+        },
+        {
+          "id": "36d64afc-1607-4832-b923-071db9988c83",
+          "video_id": "ddde8fad-2eb4-4faf-8649-ac66014a7bba",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T09:35:07.850199+00:00",
+          "last_dispatched_at": "2026-10-01T09:30:07.850199+00:00",
+          "completed_at": "2026-10-01T09:30:13.124148+00:00",
+          "created_at": "2026-10-01T09:30:04.682558+00:00",
+          "updated_at": "2026-10-01T09:30:13.124148+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T09:30:08.002991+00:00",
+          "lease_expires_at": "2026-10-01T09:30:23.002991+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "f51d9b36b5162e7c"
+        }
+      ],
+      "product": {
+        "processing_status": "transcript_ready",
+        "learning_status": "ready"
+      },
+      "transcripts": 1,
+      "objects": 1
+    },
+    "healthy": {
+      "at": "2026-10-01T09:32:26.414916+00:00",
+      "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+      "intents": [
+        {
+          "id": "df75ed41-e068-477b-a384-3c350b73f2b8",
+          "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T09:32:00.208033+00:00",
+          "last_dispatched_at": "2026-10-01T09:27:00.208033+00:00",
+          "completed_at": "2026-10-01T09:27:02.16343+00:00",
+          "created_at": "2026-10-01T09:26:57.034127+00:00",
+          "updated_at": "2026-10-01T09:27:02.16343+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T09:27:01.375078+00:00",
+          "lease_expires_at": "2026-10-01T09:27:16.375078+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "3cd71c6aea7d7d2c"
+        },
+        {
+          "id": "3c896b24-959e-4a67-9c64-2dda6d86743d",
+          "video_id": "b116225f-35cc-48c0-9832-a8fc15bd0f94",
+          "stage": "learning_preparation",
+          "generation": 1,
+          "state": "completed",
+          "next_dispatch_at": "2026-10-01T09:32:03.828964+00:00",
+          "last_dispatched_at": "2026-10-01T09:27:03.828964+00:00",
+          "completed_at": "2026-10-01T09:27:09.569733+00:00",
+          "created_at": "2026-10-01T09:27:02.160872+00:00",
+          "updated_at": "2026-10-01T09:27:09.569733+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T09:27:04.08476+00:00",
+          "lease_expires_at": "2026-10-01T09:27:19.08476+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "5a8031c3da8bd066"
+        }
+      ],
+      "product": {
+        "processing_status": "transcript_ready",
+        "learning_status": "ready"
+      },
+      "transcripts": 1,
+      "objects": 1
+    },
+    "hang_b": {
+      "at": "2026-10-01T09:32:27.019807+00:00",
+      "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+      "intents": [
+        {
+          "id": "f79d0ea6-c9ed-4764-8614-e9333d121d38",
+          "video_id": "ef9c8e0a-ffc2-4057-b2a9-cf28df80f00c",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "running",
+          "next_dispatch_at": "2026-10-01T09:35:19.914026+00:00",
+          "last_dispatched_at": "2026-10-01T09:30:19.914026+00:00",
+          "completed_at": null,
+          "created_at": "2026-10-01T09:30:17.115794+00:00",
+          "updated_at": "2026-10-01T09:30:20.11785+00:00",
+          "claim_epoch": 1,
+          "claimed_at": "2026-10-01T09:30:20.11785+00:00",
+          "lease_expires_at": "2026-10-01T09:30:35.11785+00:00",
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": "6b74eb14ceb9d56f"
+        }
+      ],
+      "product": {
+        "processing_status": "processing",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    },
+    "due": {
+      "at": "2026-10-01T09:32:27.746011+00:00",
+      "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+      "intents": [
+        {
+          "id": "8b55e871-8033-4ac3-9f51-566aaa10d32d",
+          "video_id": "40bbc80b-d65f-4862-be38-903c7e6a53e2",
+          "stage": "transcript",
+          "generation": 1,
+          "state": "pending",
+          "next_dispatch_at": "2026-10-01T09:30:21.855961+00:00",
+          "last_dispatched_at": null,
+          "completed_at": null,
+          "created_at": "2026-10-01T09:30:21.855961+00:00",
+          "updated_at": "2026-10-01T09:30:21.855961+00:00",
+          "claim_epoch": 0,
+          "claimed_at": null,
+          "lease_expires_at": null,
+          "recovery_count": 0,
+          "failure_class": null,
+          "failure_code": null,
+          "last_error_at": null,
+          "next_retry_at": null,
+          "token_fingerprint": null
+        }
+      ],
+      "product": {
+        "processing_status": "pending",
+        "learning_status": "not_started"
+      },
+      "transcripts": 0,
+      "objects": 0
+    }
+  },
+  "cleanup": {
+    "db_residue": 0,
+    "user_id": "6b16ddc0-498b-4171-8d50-14aac0f1b26b",
+    "removed_receipts": [
+      {
+        "task_id": "019c04c1-4d5a-48a4-8ded-d4e470ddac53",
+        "unacked_removed": true
+      },
+      {
+        "task_id": "71229a8f-4644-4905-b952-daa9ff642721",
+        "unacked_removed": true
+      }
+    ],
+    "queued": 0,
+    "unacked": 0,
+    "unacked_index": 0,
+    "only_owned_processes_stopped": true,
+    "no_queue_purge": true
+  }
+}

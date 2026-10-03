@@ -1,0 +1,26 @@
+{
+  "final_verify": {
+    "history": [
+      {
+        "name": "content_retry_policy_v6b2e_corrective",
+        "version": "20261001053159"
+      }
+    ],
+    "fixture_profiles": 0,
+    "fixture_memberships": 0,
+    "fixture_auth_sessions": 0
+  },
+  "owned_python_processes_remaining": 0,
+  "focused": {
+    "passed": 216,
+    "warnings": 16,
+    "seconds": 6.21
+  },
+  "full": {
+    "passed": 1298,
+    "skipped": 6,
+    "warnings": 16,
+    "seconds": 12.66
+  },
+  "broker_inventory_verified": false
+}

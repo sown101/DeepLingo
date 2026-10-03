@@ -1,0 +1,158 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "environment": "development",
+  "gates": {
+    "browser_process_restart": {
+      "passed": true,
+      "old_pid": 25388,
+      "new_pid": 15008,
+      "same_profile": true,
+      "auth_restored_principal": "b971dc9c-5bd6-485b-b544-74934b2a1413",
+      "pending_restored_original_key": true,
+      "submission_id": "6dcbfa87-90f9-46ef-8923-ade974707e32",
+      "attempt_before_restart": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+      "attempt_after_reconciliation": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+      "durable_attempt_count": 1,
+      "raw_sha256": "5a31640266553ec1938ffd15b3aa022970c987cc1ea78a4cddc5e9aad4ec535c",
+      "committed_receipt_lost": true,
+      "assessment_count": 1,
+      "application_count": 1,
+      "review_event_count": 1,
+      "review_states": [
+        {
+          "id": "599b4d97-6349-4d51-b08a-137fd6ffc592",
+          "version": 1,
+          "reps": 1,
+          "lapses": 1
+        }
+      ],
+      "graded_snapshot_unchanged_after_replays": true,
+      "pending_cleared_after_feedback": true
+    },
+    "principal_isolation_after_restart": {
+      "passed": true,
+      "old_pid": 15008,
+      "new_pid": 33164,
+      "pending_a_submission_id": "b73cc6bc-9680-44e4-8f86-6fe2530cb01a",
+      "b_user_id": "7476139e-8b90-412c-95ce-0bd641f003c0",
+      "a_request_count_after_b_login": 1,
+      "a_pending_absent_for_b": true
+    }
+  },
+  "round": "6B-1C-R",
+  "verdict": "PASS",
+  "a10_status": "CLOSED on authorized development proof",
+  "expected_project": "sqlcckgdfxyrepqawahn",
+  "persistence_audit_before_cleanup": [
+    {
+      "learner_label": "browser_a",
+      "user_id": "b971dc9c-5bd6-485b-b544-74934b2a1413",
+      "rows": {
+        "attempts": [
+          {
+            "id": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+            "activity_id": "40d0cae6-ee15-4776-9be4-caadebdc67e5",
+            "submission_id": "6dcbfa87-90f9-46ef-8923-ade974707e32",
+            "attempt_number": 1
+          },
+          {
+            "id": "a31046cd-078e-4876-9655-2b371ee4969e",
+            "activity_id": "7c0b2ca7-e3e3-4562-ae18-1b194cbe513b",
+            "submission_id": "b73cc6bc-9680-44e4-8f86-6fe2530cb01a",
+            "attempt_number": 1
+          }
+        ],
+        "assessments": [
+          {
+            "id": "5cdd8fbf-d4b5-40d6-ba2e-aa52ff448254",
+            "attempt_id": "292f8030-7690-4bc2-aa7e-c7eae1d958bd"
+          }
+        ],
+        "applications": [
+          {
+            "id": "f0dd7996-f10d-4759-964b-ad15474b25d5",
+            "assessment_id": "5cdd8fbf-d4b5-40d6-ba2e-aa52ff448254",
+            "attempt_id": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+            "status": "applied"
+          }
+        ],
+        "review_states": [
+          {
+            "id": "599b4d97-6349-4d51-b08a-137fd6ffc592",
+            "concept_id": "afff8409-ff08-4bbe-8cce-b7cf0027dca9",
+            "version": 1,
+            "fsrs_state": "learning",
+            "reps": 1,
+            "lapses": 1,
+            "due_at": "2026-09-28T14:55:38.513819+00:00",
+            "last_reviewed_at": "2026-09-28T14:54:38.513819+00:00"
+          }
+        ],
+        "review_events": [
+          {
+            "id": "437befbd-e0fa-4340-aeb4-9e5613943427",
+            "assessment_id": "5cdd8fbf-d4b5-40d6-ba2e-aa52ff448254",
+            "attempt_id": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+            "review_state_id": "599b4d97-6349-4d51-b08a-137fd6ffc592"
+          }
+        ]
+      },
+      "no_duplicates": true,
+      "snapshot_sha256": "62a7a2395d39ca808269faff75b200dc4d93d2e2441c751a9921c3d66d4ca946"
+    },
+    {
+      "learner_label": "browser_b",
+      "user_id": "7476139e-8b90-412c-95ce-0bd641f003c0",
+      "rows": {
+        "attempts": [],
+        "assessments": [],
+        "applications": [],
+        "review_states": [],
+        "review_events": []
+      },
+      "no_duplicates": true,
+      "snapshot_sha256": "ed2e2944273560a24c74a632483b15aebb0c1341a911f40321ceaff621691ff6"
+    }
+  ],
+  "committed_receipt_gateway_records": [
+    {
+      "submission_id": "6dcbfa87-90f9-46ef-8923-ade974707e32",
+      "attempt_id": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+      "activity_id": "40d0cae6-ee15-4776-9be4-caadebdc67e5",
+      "created": true,
+      "raw_sha256": "5a31640266553ec1938ffd15b3aa022970c987cc1ea78a4cddc5e9aad4ec535c",
+      "receipt_deliberately_lost_after_commit": true
+    },
+    {
+      "submission_id": "6dcbfa87-90f9-46ef-8923-ade974707e32",
+      "attempt_id": "292f8030-7690-4bc2-aa7e-c7eae1d958bd",
+      "activity_id": "40d0cae6-ee15-4776-9be4-caadebdc67e5",
+      "created": false,
+      "raw_sha256": "5a31640266553ec1938ffd15b3aa022970c987cc1ea78a4cddc5e9aad4ec535c",
+      "receipt_deliberately_lost_after_commit": false
+    },
+    {
+      "submission_id": "b73cc6bc-9680-44e4-8f86-6fe2530cb01a",
+      "attempt_id": "a31046cd-078e-4876-9655-2b371ee4969e",
+      "activity_id": "7c0b2ca7-e3e3-4562-ae18-1b194cbe513b",
+      "created": true,
+      "raw_sha256": "dd6193d8f0ac19f810ef0b183839bf532998b2903bd6605776ee6b170950d0f6",
+      "receipt_deliberately_lost_after_commit": true
+    }
+  ],
+  "cleanup": [
+    {
+      "user_id": "b971dc9c-5bd6-485b-b544-74934b2a1413",
+      "session_revoked": true,
+      "auth_deleted": true,
+      "learner_rows_remaining": 0
+    },
+    {
+      "user_id": "7476139e-8b90-412c-95ce-0bd641f003c0",
+      "session_revoked": true,
+      "auth_deleted": true,
+      "learner_rows_remaining": 0
+    }
+  ],
+  "shared_content_unchanged": true
+}

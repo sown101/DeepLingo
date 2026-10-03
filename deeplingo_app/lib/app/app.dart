@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../core/api/api_client.dart';
+import '../core/auth/session_manager.dart';
+import '../design_system/theme/app_theme.dart';
+import '../features/auth/application/auth_bloc.dart';
+import '../features/auth/domain/auth_repository.dart';
+import '../features/concept/data/api_concept_repository.dart';
+import '../features/concept/domain/concept_repository.dart';
+import '../features/onboarding/application/onboarding_bloc.dart';
+import '../features/onboarding/domain/onboarding_repository.dart';
+import '../features/progress/domain/learner_skill.dart';
+import '../features/library/domain/library_repository.dart';
+import '../features/learning_session/application/learning_session_bloc.dart';
+import '../features/learning_session/domain/learning_session_repository.dart';
+import '../features/review/application/review_bloc.dart';
+import '../features/review/domain/review_repository.dart';
+import '../features/video/data/api_video_repository.dart';
+import '../features/video/domain/video_repository.dart';
+
+class DeepLingoV2App extends StatelessWidget {
+  const DeepLingoV2App({
+    required this.router,
+    required this.session,
+    required this.api,
+    required this.authRepository,
+    required this.onboardingRepository,
+    required this.onboardingBloc,
+    required this.libraryRepository,
+    required this.reviewRepository,
+    required this.learningSessionRepository,
+    required this.progressRepository,
+    super.key,
+  });
+
+  final GoRouter router;
+  final SessionManager session;
+  final ApiClient api;
+  final AuthRepository authRepository;
+  final OnboardingRepository onboardingRepository;
+  final OnboardingBloc onboardingBloc;
+  final LibraryRepository libraryRepository;
+  final ReviewRepository reviewRepository;
+  final LearningSessionRepository learningSessionRepository;
+  final ProgressRepository progressRepository;
+
+  @override
+  Widget build(BuildContext context) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider<SessionManager>.value(value: session),
+      RepositoryProvider<ApiClient>.value(value: api),
+      RepositoryProvider<AuthRepository>.value(value: authRepository),
+      RepositoryProvider<OnboardingRepository>.value(
+        value: onboardingRepository,
+      ),
+      RepositoryProvider<LibraryRepository>.value(value: libraryRepository),
+      RepositoryProvider<ReviewRepository>.value(value: reviewRepository),
+      RepositoryProvider<LearningSessionRepository>.value(
+        value: learningSessionRepository,
+      ),
+      RepositoryProvider<ProgressRepository>.value(value: progressRepository),
+      RepositoryProvider<ConceptRepository>(
+        create: (_) => ApiConceptRepository(api),
+      ),
+      RepositoryProvider<VideoRepository>(
+        create: (_) => ApiVideoRepository(api),
+      ),
+    ],
+    child: MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (context) => AuthBloc(repository: authRepository)),
+        BlocProvider<OnboardingBloc>.value(value: onboardingBloc),
+        BlocProvider(
+          create: (_) =>
+              ReviewBloc(repository: reviewRepository, session: session),
+        ),
+        BlocProvider(
+          create: (_) => LearningSessionBloc(
+            repository: learningSessionRepository,
+            session: session,
+          ),
+        ),
+      ],
+      child: MaterialApp.router(
+        title: 'DeepLingo V2',
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.system,
+        routerConfig: router,
+      ),
+    ),
+  );
+}

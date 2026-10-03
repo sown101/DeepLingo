@@ -1,3 +1,5 @@
+import time
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,11 +11,17 @@ from app.core.logging import setup_logging
 # Routers
 from app.features.videos.router import router as videos_router
 from app.features.subtitles.router import router as subtitles_router
-from app.features.library.router import router as library_router
-from app.features.vocabulary.router import router as vocabulary_router
 from app.features.channels.router import router as channels_router
-from app.features.shadowing.router import router as shadowing_router
-from app.features.dictionary.router import router as dictionary_router
+from app.api.routers.v3_foundation import router as v3_foundation_router
+from app.api.routers.v3_content import router as v3_content_router
+from app.api.routers.v3_extraction import router as v3_extraction_router
+from app.api.routers.v3_resolution import router as v3_resolution_router
+from app.api.routers.v3_learning_objects import router as v3_learning_objects_router
+from app.api.routers.v3_learner import router as v3_learner_router
+from app.api.routers.v3_mastery import router as v3_mastery_router
+from app.api.routers.v3_library import router as v3_library_router
+from app.api.routers.v3_video_playback import router as v3_video_playback_router
+from app.api.routers.v3_video_learning import router as v3_video_learning_router
 
 # Exceptions
 from app.features.videos.exceptions import (
@@ -36,14 +44,54 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# CORS Middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # TODO: Restrict in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS Middleware — browser (Web) boundary.
+#
+# The Web client authenticates with "Authorization: Bearer" only; no cookies
+# are involved, so credentialed CORS is neither needed nor enabled. Origins
+# are explicit and configuration-driven (BACKEND_CORS_ORIGINS, comma
+# separated). When unset, a narrow local-development default keeps the
+# Vite dev server workflow working; wildcard origins are never a default.
+def cors_middleware_kwargs(origin_setting: str) -> dict:
+    configured = [
+        origin.strip()
+        for origin in origin_setting.split(",")
+        if origin.strip()
+    ]
+    return {
+        "allow_origins": configured or ["http://localhost:5173", "http://127.0.0.1:5173"],
+        "allow_credentials": False,
+        "allow_methods": ["GET", "POST", "PUT", "OPTIONS"],
+        "allow_headers": ["Accept", "Content-Type", "Authorization"],
+    }
+
+
+app.add_middleware(CORSMiddleware, **cors_middleware_kwargs(settings.BACKEND_CORS_ORIGINS))
+
+
+@app.middleware("http")
+async def log_request_lifecycle(request: Request, call_next):
+    started = time.perf_counter()
+    logger.info("HTTP start %s %s", request.method, request.url.path)
+    try:
+        response = await call_next(request)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        logger.exception(
+            "HTTP error %s %s after %.1fms",
+            request.method,
+            request.url.path,
+            elapsed_ms,
+        )
+        raise
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    logger.info(
+        "HTTP end %s %s -> %s in %.1fms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        elapsed_ms,
+    )
+    return response
 
 # Health checks
 @app.get("/")
@@ -84,33 +132,67 @@ app.include_router(
 )
 
 app.include_router(
-    library_router,
-    prefix=f"{settings.API_V1_STR}/library",
-    tags=["Library"]
-)
-
-app.include_router(
-    vocabulary_router,
-    prefix=f"{settings.API_V1_STR}/vocabulary",
-    tags=["Vocabulary"]
-)
-
-app.include_router(
     channels_router,
     prefix=f"{settings.API_V1_STR}/channels",
     tags=["Channels"]
 )
 
 app.include_router(
-    shadowing_router,
-    prefix=f"{settings.API_V1_STR}/shadowing",
-    tags=["Shadowing"]
+    v3_foundation_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Foundation"]
 )
 
 app.include_router(
-    dictionary_router,
-    prefix=f"{settings.API_V1_STR}/dictionary",
-    tags=["Dictionary"]
+    v3_content_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Content"]
+)
+
+app.include_router(
+    v3_extraction_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Extraction"]
+)
+
+app.include_router(
+    v3_resolution_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Knowledge Resolution"]
+)
+
+app.include_router(
+    v3_learning_objects_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Learning Objects"]
+)
+
+app.include_router(
+    v3_learner_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Learner Model"]
+)
+
+app.include_router(
+    v3_mastery_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Mastery"]
+)
+
+app.include_router(
+    v3_library_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Learner Library"]
+)
+app.include_router(
+    v3_video_playback_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Video Playback"],
+)
+app.include_router(
+    v3_video_learning_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Video Learning"],
 )
 
 # Exception Handlers

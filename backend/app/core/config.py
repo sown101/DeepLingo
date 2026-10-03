@@ -1,16 +1,57 @@
+from typing import Literal
+from urllib.parse import urlparse
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
-from typing import Optional
+
+
+EnvironmentName = Literal["development", "test", "staging", "production"]
+AIProviderName = Literal["gemini", "openrouter", "custom", "fake"]
+ProviderDeploymentClass = Literal["development_only", "production_eligible"]
+
+
+_RELEASE_ENVIRONMENTS = {"staging", "production"}
+
+
+def _valid_http_url(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def _is_free_router_model(model: str) -> bool:
+    slug = model.strip().casefold()
+    return slug.endswith(":free") or slug == "openrouter/free"
+
 
 class Settings(BaseSettings):
     # Server
     PROJECT_NAME: str = "DeepLingo API"
     API_V1_STR: str = "/api/v1"
-    ENVIRONMENT: str = "development"
+    ENVIRONMENT: EnvironmentName = "development"
     PORT: int = 8000
+    REDIS_URL: str = ""
+    # Per-IO producer bounds, isolated from Worker/Beat connection policy.
+    CONTENT_PUBLISH_CONNECT_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
+    CONTENT_PUBLISH_SOCKET_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0, le=10)
+    # Static ownership window: strictly longer than the explicit V3 hard limit.
+    CONTENT_WORK_LEASE_SECONDS: int = Field(default=2100, ge=1, le=86400)
+    CONTENT_WORK_SHORT_LEASE_PROOF: bool = False
+
+    # Browser (Web) CORS policy. Comma-separated explicit production origins,
+    # e.g. "https://app.example.com". When unset, a narrow local-development
+    # default (Vite dev server origins) is used; wildcard is never a default.
+    BACKEND_CORS_ORIGINS: str = ""
+
     
     # Supabase
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_JWT_ISSUER: str = ""
+    SUPABASE_JWT_AUDIENCE: str = "authenticated"
+    SUPABASE_JWT_JWKS_URL: str = ""
+    SUPABASE_JWT_VERIFICATION_MODE: str = "jwks"
+    SUPABASE_JWT_SECRET: str = ""
     
     # Neo4j
     NEO4J_URI: str = ""
@@ -18,9 +59,117 @@ class Settings(BaseSettings):
     NEO4J_PASSWORD: str = ""
 
     # AI
+    AI_PROVIDER: AIProviderName = "gemini"
+    AI_PROVIDER_DEPLOYMENT_CLASS: ProviderDeploymentClass | None = None
+    AI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     AI_BASE_URL: str = "https://multiappai-api.itmovnteam.com/v1"
     AI_MODEL_NAME: str = "gemini-2.5-flash"
+    AI_EXTRACTION_MODEL: str = ""
+    AI_EXTRACTION_MAX_CANDIDATES_PER_SEGMENT: int = 8
+    AI_EXTRACTION_MAX_RETRIES: int = 2
+    AI_PREPARATION_SUPPORT_LANGUAGE: str = "vi"
+    AI_PREPARATION_MAX_SEGMENTS: int = Field(default=20, ge=1, le=100)
+    AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT: int = Field(default=2, ge=1, le=8)
+    AI_ACTIVITY_GENERATION_MODEL: str = ""
+    AI_ACTIVITY_GENERATION_MAX_RETRIES: int = 2
+    AI_SEMANTIC_ASSESSMENT_MODEL: str = ""
+    AI_SEMANTIC_ASSESSMENT_MAX_RETRIES: int = 2
+    AI_PROVIDER_MODE: Literal["openai_compatible"] = "openai_compatible"
+    AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
+    AI_PROVIDER_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=120)
+
+    @property
+    def ai_runtime_api_key(self) -> str:
+        return self.AI_API_KEY or (self.GEMINI_API_KEY if self.AI_PROVIDER == "gemini" else "")
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.BACKEND_CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
+
+    @property
+    def ai_provider_deployment_class(self) -> ProviderDeploymentClass | None:
+        if self.AI_PROVIDER == "fake":
+            return "development_only"
+        if self.AI_PROVIDER == "openrouter" and any(
+            _is_free_router_model(model) for model in self._configured_models()
+        ):
+            return "development_only"
+        return self.AI_PROVIDER_DEPLOYMENT_CLASS
+
+    def _configured_models(self) -> tuple[str, ...]:
+        return tuple(
+            model for model in (
+                self.AI_MODEL_NAME,
+                self.AI_EXTRACTION_MODEL,
+                self.AI_ACTIVITY_GENERATION_MODEL,
+                self.AI_SEMANTIC_ASSESSMENT_MODEL,
+            ) if model.strip()
+        )
+
+    @model_validator(mode="after")
+    def validate_semantic_provider_policy(self) -> "Settings":
+        environment = self.ENVIRONMENT
+        provider = self.AI_PROVIDER
+
+        if self.CONTENT_WORK_SHORT_LEASE_PROOF and environment not in {"development", "test"}:
+            raise ValueError("Short Content lease proof is development/test-only")
+        if self.CONTENT_WORK_LEASE_SECONDS < 2100 and not self.CONTENT_WORK_SHORT_LEASE_PROOF:
+            raise ValueError("Content lease must cover the 1800-second hard limit plus 300-second margin")
+
+        if provider == "fake" and self.AI_PROVIDER_DEPLOYMENT_CLASS == "production_eligible":
+            raise ValueError("The fake AI provider cannot be marked production-eligible")
+        if provider == "fake" and environment != "test":
+            raise ValueError("The fake AI provider is allowed only when ENVIRONMENT=test")
+        if provider == "openrouter":
+            parsed = urlparse(self.AI_BASE_URL)
+            if not self.AI_API_KEY:
+                raise ValueError("OpenRouter requires AI_API_KEY")
+            if ("AI_BASE_URL" not in self.model_fields_set or parsed.scheme != "https"
+                    or parsed.hostname != "openrouter.ai" or parsed.path.rstrip("/") != "/api/v1"):
+                raise ValueError("OpenRouter requires the official HTTPS AI_BASE_URL")
+            if "AI_MODEL_NAME" not in self.model_fields_set or not self.AI_MODEL_NAME.strip():
+                raise ValueError("OpenRouter requires an explicit AI_MODEL_NAME")
+            if self.AI_MODEL_NAME.strip().casefold() == "openrouter/auto":
+                raise ValueError("OpenRouter requires an explicit model, not the auto router")
+        if provider == "openrouter" and self.ai_provider_deployment_class == "development_only" and (
+            environment in _RELEASE_ENVIRONMENTS
+            or self.AI_PROVIDER_DEPLOYMENT_CLASS == "production_eligible"
+        ):
+            raise ValueError(
+                "OpenRouter free models are development-only and cannot be marked production-eligible"
+            )
+
+        if environment not in _RELEASE_ENVIRONMENTS:
+            return self
+
+        if "AI_PROVIDER" not in self.model_fields_set:
+            raise ValueError(f"AI_PROVIDER must be explicitly configured when ENVIRONMENT={environment}")
+        if self.ai_provider_deployment_class != "production_eligible":
+            raise ValueError(
+                f"A production-eligible semantic provider is required when ENVIRONMENT={environment}"
+            )
+        resolved_api_key = self.ai_runtime_api_key
+        if not resolved_api_key:
+            raise ValueError(f"A semantic provider API key is required when ENVIRONMENT={environment}")
+        if "AI_BASE_URL" not in self.model_fields_set or not _valid_http_url(self.AI_BASE_URL):
+            raise ValueError(
+                f"An explicit valid AI_BASE_URL is required when ENVIRONMENT={environment}"
+            )
+        explicit_model = (
+            self.AI_SEMANTIC_ASSESSMENT_MODEL
+            if "AI_SEMANTIC_ASSESSMENT_MODEL" in self.model_fields_set
+            else self.AI_MODEL_NAME if "AI_MODEL_NAME" in self.model_fields_set else ""
+        )
+        if not explicit_model.strip():
+            raise ValueError(
+                f"An explicit semantic provider model is required when ENVIRONMENT={environment}"
+            )
+        return self
 
     class Config:
         env_file = ".env"

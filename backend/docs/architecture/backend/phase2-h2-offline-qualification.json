@@ -1,0 +1,27 @@
+{
+  "round": "6B-2F-H2",
+  "date": "2026-10-02",
+  "hosted_qualification": "NONE",
+  "hosted_mutation": "NONE",
+  "production_changes": "NONE",
+  "database_migration": "NONE",
+  "runtime": "Existing Linux Ubuntu / Python3.12 / deeplingo-prefork-v6b2fc2-env",
+  "policy": {"journal_hard_bytes":10485760,"journal_warning_bytes":6291456,"record_max_bytes":4096,"inline_observation_max_bytes":1024,"artifact_max_bytes":32768,"artifact_total_max_bytes":8388608,"artifact_count_max":4096,"rotation":"NONE"},
+  "stress": {"status":"PASS","iterations":4000,"journal_events":15765,"journal_bytes":7063459,"largest_record_bytes":766,"artifact_count":171,"artifact_bytes":1774980,"largest_artifact_bytes":10380,"elapsed_seconds":52.34,"final_cleanup_checkpoint":"CLEANED"},
+  "worst_case": {"status":"PASS","captures":30,"reduced_test_budget_bytes":65536,"artifact_bytes":41428,"omitted_explicitly":26,"critical_cleanup_checkpoint":"CLEANED"},
+  "controller_crash": {"status":"PASS","actual_process_signal":"SIGKILL","child_returncode":-9,"previous_journal_prefix_preserved":true,"partial_artifact_detected":"INCOMPLETE_IGNORED","resume_decision":"CLEANUP_AND_RESTART_SCENARIO","final_checkpoint":"CLEANED","hosted_services_involved":false},
+  "concurrent_append": {"status":"PASS","real_process_writers":2,"events_per_writer":200,"total_distinct_event_ids":400,"torn_records":0},
+  "focused": {
+    "passed":100,"skipped":0,"warnings":3,"seconds":68.72,"exit_code":0,
+    "command":"python -m pytest test/test_v6b2fh2_bounded_diagnostics.py test/test_v6b2fc3_qualification_runtime.py test/test_v6b2fh_semantic_resume.py test/test_phase2_certification_harness.py test/test_v6b2fc2_process_lifecycle.py test/test_v6b2fc2_prefork_harness.py test/test_v6b2f_hosted_prefork_harness.py test/test_v6b2f_pool_harness.py test/test_v6b2f_certification_plan.py -q -s -p no:cacheprovider --tb=short"
+  },
+  "full": {
+    "passed":1417,"skipped":6,"warnings":18,"seconds":74.26,"exit_code":0,
+    "command":"python -m pytest test -q -rs -p no:cacheprovider --tb=short",
+    "skips":"Existing opt-in live semantic tests:3 at test/test_live_semantic_provider.py:26,3 at :58",
+    "warnings":"Existing Pydantic Config, multipart, gotrue, anyio BlockingPortal, FastAPI on_event deprecations"
+  },
+  "f11":"NEW HOSTED PASS — existing evidence retained; not rerun",
+  "6B-2F":"BLOCKED pending targeted hosted resume",
+  "async_reliability":"NOT COMPLETE"
+}

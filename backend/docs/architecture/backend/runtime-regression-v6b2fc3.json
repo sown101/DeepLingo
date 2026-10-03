@@ -1,0 +1,30 @@
+{
+  "round": "6B-2F-C3",
+  "date": "2026-10-02",
+  "focused_linux": {"passed": 56, "skipped": 0, "warnings": 3, "seconds": 6.64, "exit_code": 0},
+  "new_windows_units": {"passed": 16, "seconds": 0.43, "exit_code": 0, "initial_sandbox_attempt": "3 passed, 13 temp-directory PermissionError errors; rerun escalated"},
+  "full_linux": {
+    "command": "python -m pytest test -q -rs -p no:cacheprovider",
+    "runtime": "/var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python",
+    "passed": 1371, "skipped": 6, "warnings": 18, "seconds": 23.44, "exit_code": 0,
+    "skip_reason": "6 opt-in live semantic provider tests",
+    "warning_categories": ["Pydantic class Config", "python_multipart", "anyio BlockingPortal", "gotrue package", "FastAPI on_event"]
+  },
+  "cleanup": {
+    "run_id": "066016d8-2375-49fe-9cea-9a3ac208fe3f",
+    "independent_journal_records": 88,
+    "owned_live_actors": 0,
+    "local_fixture_rows": 0,
+    "queued": 0, "unacked": 0,
+    "pg_helper_pid": 439,
+    "pg_helper_cluster": "/tmp/deeplingo-2ec-pg.8RurWy/cluster",
+    "pg_helper_stopped": true,
+    "pg_pid_and_postmaster_file_absent": true,
+    "private_diagnostics_retained": true,
+    "queue_purge": false,
+    "hosted_connections": 0,
+    "hosted_mutations": 0
+  },
+  "production_code_changes": false,
+  "B2-05": "OPEN", "ADR-013": "PROPOSED", "async_reliability": "NOT COMPLETE", "phase2": "NOT STARTED"
+}

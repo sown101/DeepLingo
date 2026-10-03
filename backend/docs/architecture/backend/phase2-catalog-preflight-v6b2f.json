@@ -1,0 +1,15 @@
+{
+  "project_ref": "sqlcckgdfxyrepqawahn", "date": "2026-10-02", "status": "ACTIVE_HEALTHY", "postgres_engine": "17", "read_only": true,
+  "history_unchanged": ["20260930023920", "20260930045104", "20261001033203", "20261001053159"],
+  "function_md5": {
+    "admit_video_content_work": "5bffa2122d5e38ca1ffa93676af0c18e",
+    "claim_leased_content_work": "99ebe2d596f07de943d903d93690c743",
+    "recover_expired_content_work": "c90e1fbd68b7c6394e9f4a0452bf4fc0",
+    "record_content_work_failure": "67e269e6a357c8dd1b84239ba0969007",
+    "materialize_session_activity_if_absent": "92c5df25612cbe85f0796e29b1246c27",
+    "guard_materialized_activity_payload": "57e21a0ab54a5c24973ec3cd62ab78b0"
+  },
+  "current_five_rpc_hashes_match_prior_async_preflight": true,
+  "six_selected_functions": {"security_definer": false, "search_path": "empty", "anon_execute": false, "authenticated_execute": false, "service_execute": true},
+  "migration": "NONE", "qualification_verdict": "NOT ESTABLISHED — preflight only"
+}

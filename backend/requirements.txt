@@ -1,11 +1,11 @@
 # Framework
-fastapi
+fastapi==0.115.0
 uvicorn[standard]
 python-multipart
 httpx
 
 # Database
-supabase
+supabase==2.10.0
 neo4j
 redis
 
@@ -13,14 +13,17 @@ redis
 pydantic
 pydantic-settings
 python-dotenv
+PyJWT==2.10.1
+cryptography==46.0.3
+fsrs==6.3.1
 
 # AI & Media Processing
 yt-dlp
-openai
+openai>=1.57.4,<2.0.0
 youtube-transcript-api
 
 # Background Tasks
-celery
+celery==5.4.0
 
 # Logging & Monitoring
 loguru

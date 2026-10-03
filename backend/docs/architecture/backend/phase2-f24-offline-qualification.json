@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "production_changes": "NONE",
+  "migration": "NONE",
+  "schema_rpc_changes": "NONE",
+  "code_hash": "5fe795dcfb6af65bd508d9a11ccfea01f02a02f17c44d0852fe9a2ac5c6522da",
+  "canonical_fixture": "Real AIActivityGenerator with grounded injected fixture provider -> ActivityValidationService -> ActivityPersistenceService -> canonical receipt validation",
+  "missing_provenance_test": "Production canonical validator rejects; injected RPC transport returns reviewed P0001 invalid_payload gate. Offline, not hosted proof.",
+  "suite": {
+    "command": "wsl -d Ubuntu -- /var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python -m pytest test/test_f24_canonical_fixture_v6b2f.py test/test_v3_activity_generation.py test/test_v6b2d_activity_materialization_cas.py test/test_phase2_certification_harness.py test/test_v6b2fh_semantic_resume.py test/test_v6b2fh2_bounded_diagnostics.py test/test_v6b2fc3_qualification_runtime.py test/test_v3_auth.py test/test_v6b1b_legacy_authority.py test/test_v5l1_supabase_security.py -q -rs -p no:cacheprovider --tb=short",
+    "passed": 287,
+    "skipped": 0,
+    "warnings": 18,
+    "seconds": 67.88,
+    "exit_code": 0
+  },
+  "hosted_mutation_during_phase_a": false,
+  "prior_attempt": {
+    "initial_offline_passed": 286,
+    "initial_offline_seconds": 72.16,
+    "hosted_precondition_stop": "6b92063a-986b-4f4b-af75-28184fab7827: unsupported session resource kind; stopped before baseline/probes",
+    "preserved_evidence": "phase2-f24-precondition-stop-v6b2f.json",
+    "independently_verified_stopped_auth_profiles_residue": 0,
+    "offline_correction": "Record session ID in supported activity resource observations; H2 runtime unchanged; add resource-vocabulary regression"
+  },
+  "read_only_preflight": "PASS: exact ref/environment, Redis/workers clean, shared fingerprints unchanged, 34 retained gates, RPC hashes unchanged",
+  "supabase_changelog_fetch": "Markdown unsupported; existing API security documentation checked. No platform changes implemented."
+}

@@ -1,0 +1,48 @@
+{
+  "run_id": "d00c5d3e-ea8f-484d-87ec-a3202305a8cc",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "cleanup_audit": "PASS",
+  "certification": "BLOCKED \u2014 F24 fixture rejected; matrix incomplete",
+  "db": 0,
+  "auth": 0,
+  "reserved": 0,
+  "retry_due": 0,
+  "owned_processes": 0,
+  "queued": 0,
+  "unacked": 0,
+  "unacked_index": 0,
+  "learner_counts": {
+    "profiles": 0,
+    "preferences": 0,
+    "library": 0,
+    "sessions": 0,
+    "security_activity": 0
+  },
+  "shared_fingerprints_unchanged": true,
+  "fingerprints_after": {
+    "videos": "8f9313089b3400ad32526d17fc2507639a6bafcfc78a52133bd3b2d3ba9c6578",
+    "video_transcripts": "d432a8c64106b97b0ff312df7f285a9f7e711e6da1db2dea76a609564c6da8c9",
+    "transcript_segments": "d22717535afffc9a38667465ac7761162c812b17c232432f545a21a002cc763e",
+    "concepts": "b82ff8492521daa78c7f3c665c1028574fd4829a6bb9d4a73e64c40f47699222",
+    "learning_objects": "61c4c8044080844a0af46bfd8593be15216012fa155701261499a51fe5c59255",
+    "session_activities": "7f9bd36c46a258729fefe73d2015133b49e834020dc3904ecd471248425b74f3"
+  },
+  "journal_records": 1084,
+  "journal_bytes": 619965,
+  "journal_sha256": "730365c42d44599a233fc9802c316a5639fa1898f89a88b820528dd97f599727",
+  "diagnostics_count": 66,
+  "diagnostic_integrity": "PASS",
+  "completed_gates": [
+    "F03",
+    "F04",
+    "F05",
+    "F06",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "S04"
+  ],
+  "source_sha256": "0a12fb014472c79787250a75ae6bd115c137d44cb97140dec8861eb63fbc90cb",
+  "no_mutation_by_auditor": true
+}

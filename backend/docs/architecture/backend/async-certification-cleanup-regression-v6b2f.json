@@ -1,0 +1,41 @@
+{
+  "round": "6B-2F",
+  "project_ref": "sqlcckgdfxyrepqawahn",
+  "environment": "development",
+  "certification_verdict": "BLOCKED",
+  "gate_P1": "PASS",
+  "gate_P2": "FAIL: CONFIRMED ASYNC RELEASE BLOCKER",
+  "independent_post_cleanup": {
+    "fixture_videos": 0,
+    "fixture_auth": 0,
+    "fixture_profiles": 0,
+    "fixture_library": 0,
+    "work_intents": 0,
+    "sessions": 4,
+    "activities": 8,
+    "materialized": 5,
+    "review_materializations": 0,
+    "historical_counts": {"attempts": 4, "assessments": 4, "applications": 4, "review_events": 4, "review_states": 4},
+    "shared_fingerprints_match": true,
+    "redis_ping": true,
+    "redis_probe_seconds": 1.287,
+    "queued": 0,
+    "unacked": 0,
+    "unacked_index": 0,
+    "os_python_celery_uvicorn_inventory": [],
+    "verification_sources": ["hosted Supabase read-only SQL", "read-only Redis preflight", "Windows CIM process inventory"]
+  },
+  "post_cleanup_focused": {
+    "passed": 269, "skipped": 0, "warnings": 16, "seconds": 7.92, "exit_code": 0,
+    "command": "venv/Scripts/python.exe -m pytest test/test_v6b2f_pool_harness.py test/test_v6b2f_certification_plan.py test/test_v6b2er_bounded_publish.py test/test_v6a1_content_library.py test/test_v6b2e_content_retry_policy.py test/test_v6b2e_corrective_migration.py test/test_v6b2b_content_work_intents.py test/test_v6b2c_content_claims.py test/test_v6b2d_activity_materialization_cas.py test/test_v3_auth.py test/test_v6b1b_legacy_authority.py test/test_v5l1_supabase_security.py -q"
+  },
+  "post_cleanup_full": {
+    "command": "venv/Scripts/python.exe -m pytest test -q -rs",
+    "passed": 1335, "skipped": 6, "warnings": 16, "seconds": 13.53, "exit_code": 0,
+    "skip_reasons": ["3 preexisting opt-in semantic provider cases at test_live_semantic_provider.py:26", "3 preexisting opt-in semantic provider cases at test_live_semantic_provider.py:58"]
+  },
+  "production_code_changed_this_round": false,
+  "migration_applied_this_round": false,
+  "queue_purged": false,
+  "next_phase_started": false
+}
