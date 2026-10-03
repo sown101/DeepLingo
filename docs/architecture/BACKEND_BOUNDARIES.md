@@ -15,6 +15,47 @@ Status: target ownership accepted for 6B-0; 6B-1B legacy authority closure recor
 No package movement; current implementation exceptions remain explicit.
 Paths below are relative to `backend/app` unless otherwise noted.
 
+## Backend architecture contract (Beta-0, effective immediately)
+
+Direction: monorepo; modular-monolith deployment; DDD-style business contexts
+`content`, `learning`, `assessment`, `learner`, `review`; Clean/Hexagonal rules
+inside each; shared `repositories/v3` plus PostgreSQL RPC transaction boundaries;
+one explicit composition root; top-level FastAPI transport; thin workers;
+feature-first clients with server-owned pedagogy. Identity stays the security
+platform boundary (`core/security.py`, `api/dependencies/auth.py`), not a module
+package. This is a forward contract: existing violations are recorded debt and
+migrate only when the affected code is touched. Do not create empty target folders.
+
+1. **Placement.** No new use case or policy file goes into `domain/services`.
+   New pure business policy goes to `modules/<context>/domain/`; new
+   application orchestration/use cases go to `modules/<context>/application/`.
+2. **Domain.** Must not import FastAPI/`HTTPException`, Supabase clients, the
+   OpenAI SDK, Celery, Redis, `app.api`, `app.workers`, `app.bootstrap` or
+   environment settings. Values arrive as arguments.
+3. **Application.** May coordinate domain policies, repositories, ports/providers
+   and RPC transaction boundaries. No HTTP transport concerns, no settings reads.
+4. **API.** Routers translate HTTP, authenticate/authorize, validate transport,
+   invoke application services and map typed errors to HTTP. Routers must not
+   construct dependency graphs, import another router (for factories or
+   otherwise) or own pedagogy/business rules.
+5. **Composition.** Object construction belongs in `backend/app/bootstrap/`.
+   API and workers may import bootstrap; domain, application and repositories
+   must not.
+6. **Persistence.** `repositories/v3` stays shared; do not force per-context
+   repositories. SQL RPCs remain the authoritative boundary for atomicity,
+   uniqueness, CAS, idempotency, fencing and multi-table authority commits.
+   Grading, Evidence and FSRS math never move into SQL.
+7. **Legacy.** No new canonical code may depend on legacy code (`features/*`,
+   `services/video/youtube_service.py`, `workers/video_processor.py`,
+   `db/neo4j.py`, legacy `services/ai` analyzers). Existing canonical → legacy
+   dependencies are recorded debt and are removed incrementally.
+8. **Server authority.** Ordinary learner clients submit learner-owned input
+   only. They never control expected answers, canonical activity payloads,
+   grading truth, Evidence, mastery, skill updates, review scheduling, FSRS
+   state or server provenance. A learner-mounted route exists only for a real
+   Product V1 caller or explicit product need, must not accept server-authority
+   fields, and proof/diagnostic plumbing is never learner-mounted.
+
 ## Module validation
 
 The six modules fit existing policy/service boundaries without adding runtime systems.

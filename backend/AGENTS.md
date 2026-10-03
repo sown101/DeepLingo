@@ -18,6 +18,8 @@ This file defines target constraints without pretending current imports conform.
 
 The current horizontal `app/domain`, `app/repositories/v3`, `app/api/routers`
 structure is audited legacy organization. Do not mechanically move it all.
+Follow the [backend architecture contract](../docs/architecture/BACKEND_BOUNDARIES.md#backend-architecture-contract-beta-0-effective-immediately)
+for all new code: no new files in `domain/services`; construction in `app/bootstrap/`.
 Migrate approved vertical slices into business-owned modules with compatibility
 imports where necessary; do not build a parallel semantic subsystem.
 

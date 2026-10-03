@@ -16,5 +16,8 @@ Organize target code by bounded business module first. Inside each, API calls ap
 
 ## Consequences
 
-6B-0 does not move packages. Existing violations are recorded. Use vertical migrations and narrow compatibility bridges rather than a global horizontal rewrite or shared-kernel dumping ground.
+6B-0 does not move packages. Existing violations are recorded.
+Beta-0 records the enforceable forward rules (placement, composition root, API,
+persistence, legacy, server authority) in the
+[backend architecture contract](../BACKEND_BOUNDARIES.md#backend-architecture-contract-beta-0-effective-immediately). Use vertical migrations and narrow compatibility bridges rather than a global horizontal rewrite or shared-kernel dumping ground.
 
