@@ -1,0 +1,426 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
+import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
+import { pcmDurationMs } from "../../lib/audio/wav";
+import { prefersReducedMotion } from "../../lib/motion";
+import type { JamHint, JamReport, JamSession } from "./speakingModels";
+import { BAND_COPY, ScoreBars, ScoreRing, speakingErrorMessage } from "./SpeakingFeedback";
+
+type Phase = "pick" | "starting" | "ready" | "countdown" | "live" | "finishing" | "report";
+
+interface LiveState {
+  texts: Record<number, string>;
+  used: string[];
+  popups: string[];
+  shown: string[];
+  liveErrors: number;
+}
+
+const EMPTY_LIVE: LiveState = { texts: {}, used: [], popups: [], shown: [], liveErrors: 0 };
+const POPUP_MS = 7000;
+
+export function JamScreen() {
+  const { speaking } = useContainer();
+  const topicsQuery = useQuery({ queryKey: ["jam-topics"], queryFn: () => speaking.listJamTopics(), retry: false });
+
+  const [phase, setPhase] = useState<Phase>("pick");
+  const [session, setSession] = useState<JamSession | null>(null);
+  const [report, setReport] = useState<JamReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState(3);
+  const [secondsLeft, setSecondsLeft] = useState(60);
+  const [level, setLevel] = useState(0);
+  const [live, setLive] = useState<LiveState>(EMPTY_LIVE);
+
+  const recorderRef = useRef<PcmRecorder | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const generationRef = useRef(0);
+  const sequenceRef = useRef(0);
+
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearInterval(id));
+    timersRef.current = [];
+  };
+
+  useEffect(() => () => {
+    generationRef.current += 1;
+    clearTimers();
+    recorderRef.current?.dispose();
+  }, []);
+
+  async function start(topicId: string | null) {
+    setError(null);
+    setPhase("starting");
+    const generation = ++generationRef.current;
+    try {
+      const next = await speaking.startJam(topicId);
+      if (generation !== generationRef.current) return;
+      setSession(next);
+      setSecondsLeft(next.duration_seconds);
+      setPhase("ready");
+    } catch (cause) {
+      if (generation !== generationRef.current) return;
+      setError(speakingErrorMessage(cause instanceof ApiError ? cause : null));
+      setPhase("pick");
+    }
+  }
+
+  async function begin() {
+    if (!session) return;
+    setError(null);
+    try {
+      recorderRef.current = await startPcmRecorder(setLevel);
+    } catch (cause) {
+      setError(cause instanceof MicrophoneError && cause.kind === "denied"
+        ? "Microphone access was blocked. Allow the microphone and try again."
+        : "No microphone is available in this browser.");
+      return;
+    }
+    // The microphone warms up during the countdown; that audio is discarded.
+    setLive(EMPTY_LIVE);
+    sequenceRef.current = 0;
+    setCountdown(3);
+    setPhase("countdown");
+    let remaining = 3;
+    const countdownTimer = window.setInterval(() => {
+      remaining -= 1;
+      setCountdown(remaining);
+      if (remaining <= 0) {
+        window.clearInterval(countdownTimer);
+        recorderRef.current?.stop();
+        void goLive();
+      }
+    }, 1000);
+    timersRef.current.push(countdownTimer);
+  }
+
+  async function goLive() {
+    if (!session) return;
+    try {
+      recorderRef.current = await startPcmRecorder(setLevel);
+    } catch {
+      setError("The microphone stopped unexpectedly. Try again.");
+      setPhase("ready");
+      return;
+    }
+    const generation = ++generationRef.current;
+    const startedAt = performance.now();
+    setPhase("live");
+    const clock = window.setInterval(() => {
+      const left = Math.max(0, session.duration_seconds - Math.floor((performance.now() - startedAt) / 1000));
+      setSecondsLeft(left);
+      if (left <= 0) void finish();
+    }, 250);
+    const chunker = window.setInterval(() => void sendChunk(generation), session.chunk_seconds * 1000);
+    timersRef.current.push(clock, chunker);
+  }
+
+  async function sendChunk(generation: number) {
+    const recorder = recorderRef.current;
+    if (!recorder || !session) return;
+    const samples = recorder.takeChunk();
+    if (pcmDurationMs(samples) < 300) return;
+    const sequence = sequenceRef.current++;
+    try {
+      const result = await speaking.sendJamChunk(session, sequence, samples);
+      if (generation !== generationRef.current) return;
+      setLive((previous) => {
+        const used = [...new Set([...previous.used, ...result.used_hint_ids])];
+        const fresh = result.suggested_hint_ids.filter((id) => !used.includes(id) && !previous.shown.includes(id));
+        return {
+          texts: { ...previous.texts, [sequence]: result.text },
+          used,
+          popups: [...previous.popups.filter((id) => !used.includes(id)), ...fresh].slice(-2),
+          shown: [...previous.shown, ...fresh],
+          liveErrors: previous.liveErrors,
+        };
+      });
+      result.suggested_hint_ids.forEach((id) => {
+        const timer = window.setTimeout(() => {
+          setLive((previous) => ({ ...previous, popups: previous.popups.filter((popup) => popup !== id) }));
+        }, POPUP_MS);
+        timersRef.current.push(timer);
+      });
+    } catch {
+      if (generation === generationRef.current) {
+        setLive((previous) => ({ ...previous, liveErrors: previous.liveErrors + 1 }));
+      }
+    }
+  }
+
+  async function finish() {
+    const recorder = recorderRef.current;
+    if (!recorder || !session) return;
+    recorderRef.current = null;
+    clearTimers();
+    const generation = ++generationRef.current;
+    const samples = recorder.stop();
+    setPhase("finishing");
+    try {
+      const next = await speaking.finishJam(session, samples);
+      if (generation !== generationRef.current) return;
+      setReport(next);
+      setPhase("report");
+    } catch (cause) {
+      if (generation !== generationRef.current) return;
+      setError(speakingErrorMessage(cause instanceof ApiError ? cause : null));
+      setPhase("ready");
+    }
+  }
+
+  function reset(toPick: boolean) {
+    generationRef.current += 1;
+    clearTimers();
+    recorderRef.current?.dispose();
+    recorderRef.current = null;
+    setReport(null);
+    setError(null);
+    setLive(EMPTY_LIVE);
+    if (toPick) {
+      setSession(null);
+      setPhase("pick");
+    } else if (session) {
+      void start(session.topic.id);
+    }
+  }
+
+  const hintsById = new Map((session?.hints ?? []).map((hint) => [hint.id, hint]));
+  const transcript = Object.keys(live.texts).map(Number).sort((a, b) => a - b).map((key) => live.texts[key]).join(" ").trim();
+
+  return (
+    <section className="stack jam-screen">
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">Speaking · Just a minute</p>
+          <h1>{session && phase !== "pick" ? session.topic.title : "Speak for one minute"}</h1>
+        </div>
+        {phase !== "pick" && phase !== "live" && phase !== "countdown" && phase !== "finishing" ? (
+          <button type="button" className="btn ghost" onClick={() => reset(true)}>Choose another topic</button>
+        ) : null}
+      </div>
+      {error ? <p className="banner error" role="alert">{error}</p> : null}
+
+      {phase === "pick" || phase === "starting" ? (
+        <div className="stack">
+          <div className="card stack">
+            <h2>How it works</h2>
+            <ol className="jam-steps">
+              <li>Pick a topic — or let us surprise you.</li>
+              <li>Read the prompt and the words you've already learned.</li>
+              <li>Talk for 60 seconds. Hints pop up when a learned word fits what you're saying.</li>
+              <li>Get feedback on fluency, grammar, vocabulary and pronunciation.</li>
+            </ol>
+            <button type="button" className="btn primary" onClick={() => void start(null)} disabled={phase === "starting"}>
+              {phase === "starting" ? "Preparing your topic…" : "Surprise me"}
+            </button>
+          </div>
+          {topicsQuery.isError ? (
+            <div className="card error-card" role="alert">
+              <p>Topics could not be loaded.</p>
+              <button type="button" className="btn secondary" onClick={() => void topicsQuery.refetch()}>Retry</button>
+            </div>
+          ) : null}
+          <div className="topic-grid">
+            {(topicsQuery.data ?? []).map((topic) => (
+              <button key={topic.id} type="button" className="topic-card" disabled={phase === "starting"}
+                onClick={() => void start(topic.id)}>
+                <span className="small muted capitalize">{topic.category.replace("_", " ")}</span>
+                <strong>{topic.title}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {session && (phase === "ready" || phase === "countdown") ? (
+        <div className="jam-prep stack">
+          <div className="card stack">
+            <p className="jam-prompt" lang={session.language_code}>{session.topic.prompt}</p>
+            {session.topic.idea_starters.length > 0 ? (
+              <ul className="idea-list" lang={session.language_code}>
+                {session.topic.idea_starters.map((idea) => <li key={idea}>{idea}</li>)}
+              </ul>
+            ) : null}
+          </div>
+          <HintTray hints={session.hints} used={[]} languageCode={session.language_code} />
+          {session.extra_phrases.length > 0 ? (
+            <div className="card stack tight">
+              <h3>Useful new phrases</h3>
+              <ul className="phrase-list">
+                {session.extra_phrases.map((phrase) => (
+                  <li key={phrase.text}><span lang={session.language_code}>{phrase.text}</span> <span className="muted">— {phrase.meaning}</span></li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {phase === "countdown" ? (
+            <div className="countdown" aria-live="assertive">{countdown > 0 ? countdown : "Go!"}</div>
+          ) : (
+            <button type="button" className="btn primary jam-start" onClick={() => void begin()}>
+              Start speaking ({session.duration_seconds}s)
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {session && phase === "live" ? (
+        <div className="jam-live">
+          <div className="card stack jam-stage">
+            <div className="row between">
+              <div className={`jam-timer ${secondsLeft <= 10 ? "ending" : ""}`} role="timer" aria-live="off">
+                {secondsLeft}s
+              </div>
+              <div className="mic-meter wide" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={Math.round(level * 100)}>
+                <span style={{ width: `${Math.round(level * 100)}%` }} />
+              </div>
+              <button type="button" className="btn secondary" onClick={() => void finish()}>Finish</button>
+            </div>
+            <p className="jam-prompt small-prompt" lang={session.language_code}>{session.topic.prompt}</p>
+            <div className="jam-transcript" aria-live="polite" lang={session.language_code}>
+              {transcript || <span className="muted">Start talking — your words appear here every few seconds.</span>}
+            </div>
+            {live.liveErrors >= 2 ? <p className="small muted">Live hints are lagging. Keep talking — your report will still be complete.</p> : null}
+          </div>
+          <div className="jam-popups" aria-live="polite">
+            {live.popups.map((id) => {
+              const hint = hintsById.get(id);
+              return hint ? (
+                <div key={id} className={`hint-popup ${prefersReducedMotion() ? "" : "animate"}`}>
+                  <span className="small muted">Try using</span>
+                  <strong lang={session.language_code}>{hint.text}</strong>
+                  {hint.tip ? <span className="small">{hint.tip}</span> : null}
+                </div>
+              ) : null;
+            })}
+          </div>
+          <HintTray hints={session.hints} used={live.used} languageCode={session.language_code} />
+        </div>
+      ) : null}
+
+      {phase === "finishing" ? (
+        <div className="card stack" role="status"><h2>Analysing your talk…</h2><p className="muted">Transcribing, checking grammar and pronunciation.</p></div>
+      ) : null}
+
+      {phase === "report" && report && session ? (
+        <JamReportView report={report} session={session} onRetry={() => reset(false)} onNewTopic={() => reset(true)} />
+      ) : null}
+    </section>
+  );
+}
+
+function HintTray({ hints, used, languageCode }: { hints: JamHint[]; used: string[]; languageCode: string }) {
+  if (hints.length === 0) {
+    return <p className="small muted">Learn words from your videos and they'll show up here as hints.</p>;
+  }
+  return (
+    <div className="card stack tight">
+      <h3>Words you've learned · {used.length}/{hints.length} used</h3>
+      <ul className="hint-tray">
+        {hints.map((hint) => (
+          <li key={hint.id} className={used.includes(hint.id) ? "hint-chip used" : "hint-chip"}
+            title={[hint.meaning, hint.tip].filter(Boolean).join(" — ")}>
+            <span lang={languageCode}>{used.includes(hint.id) ? "✓ " : ""}{hint.text}</span>
+            {hint.meaning ? <span className="small muted">{hint.meaning}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function JamReportView({ report, session, onRetry, onNewTopic }: {
+  report: JamReport; session: JamSession; onRetry: () => void; onNewTopic: () => void;
+}) {
+  const used = new Set(report.used_hint_ids);
+  const metrics = report.metrics;
+  return (
+    <div className="stack jam-report">
+      <div className="metric-grid">
+        <Metric label="Speaking time" value={`${Math.round(metrics.speech_ms / 1000)}s`} />
+        <Metric label="Words per minute" value={metrics.words_per_minute === null ? "—" : String(metrics.words_per_minute)} />
+        <Metric label="Learned words used" value={`${used.size}/${report.hint_count}`} />
+        <Metric label="Fillers (um, uh)" value={String(metrics.filler_count)} />
+        <Metric label="Long pauses" value={String(metrics.long_pause_count)} />
+      </div>
+
+      {report.feedback_status === "ready" ? (
+        <div className="card stack">
+          <h2>Coach feedback</h2>
+          {report.summary ? <p>{report.summary}</p> : null}
+          {report.on_topic === false ? <p className="banner error">Try to stay closer to the topic next time.</p> : null}
+          {report.strengths.length > 0 ? (
+            <ul className="strength-list">{report.strengths.map((item) => <li key={item}>{item}</li>)}</ul>
+          ) : null}
+        </div>
+      ) : (
+        <p className="banner error">Detailed feedback is unavailable right now, but your talk and metrics are below.</p>
+      )}
+
+      {report.corrections.length > 0 ? (
+        <div className="card stack">
+          <h2>Polish these</h2>
+          <ul className="correction-list">
+            {report.corrections.map((item, index) => (
+              <li key={index}>
+                <p><span className="quote" lang={session.language_code}>“{item.quote}”</span> → <strong lang={session.language_code}>{item.better}</strong></p>
+                <p className="small muted">{item.explanation}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {report.missed_opportunities.length > 0 ? (
+        <div className="card stack">
+          <h2>Next time, try using</h2>
+          <ul className="correction-list">
+            {report.missed_opportunities.map((item) => (
+              <li key={item.hint_id}>
+                <strong lang={session.language_code}>{item.text}</strong>
+                <p className="small" lang={session.language_code}>{item.example}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {report.pronunciation ? (
+        <div className="card stack">
+          <h2>Pronunciation</h2>
+          <div className="row">
+            <ScoreRing value={report.pronunciation.scores.pronunciation} label="Pronunciation" />
+            <div className="stack tight">
+              <strong>{BAND_COPY[report.pronunciation.band].title}</strong>
+              {report.pronunciation.weak_words.length > 0 ? (
+                <span className="small">Practise: <span lang={session.language_code}>{report.pronunciation.weak_words.join(", ")}</span></span>
+              ) : <span className="small muted">No problem words detected.</span>}
+            </div>
+          </div>
+          <ScoreBars scores={report.pronunciation.scores} />
+        </div>
+      ) : null}
+
+      <details className="card">
+        <summary>What you said</summary>
+        <p lang={session.language_code}>{report.transcript}</p>
+      </details>
+      <p className="small muted">Speaking practice is feedback only — it doesn't change your mastery or review schedule.</p>
+      <div className="row">
+        <button type="button" className="btn primary" onClick={onRetry}>Try this topic again</button>
+        <button type="button" className="btn secondary" onClick={onNewTopic}>New topic</button>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="metric">
+      <span className="metric-value">{value}</span>
+      <span className="small muted">{label}</span>
+    </div>
+  );
+}

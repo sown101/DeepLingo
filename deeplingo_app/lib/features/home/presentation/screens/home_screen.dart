@@ -250,6 +250,45 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.record_voice_over_rounded,
+                                size: 20,
+                                color: theme.accent,
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  'Speak for one minute',
+                                  style: AppTypography.titleLarge.copyWith(
+                                    color: theme.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Talk about a topic for 60 seconds. Hints pop up with words you have already learned.',
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          AppSecondaryButton(
+                            label: 'Start speaking',
+                            icon: Icons.mic_rounded,
+                            onPressed: () => context.push(AppRoutes.speakingJam),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

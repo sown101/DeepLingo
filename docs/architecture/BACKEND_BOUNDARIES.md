@@ -90,7 +90,8 @@ videos/channels/subtitles/dictionary/library belong to content; vocabulary organ
 belongs to content. 6B-1B retires Library/Vocabulary/Dictionary/Shadowing HTTP
 routers and removes direct legacy flashcard scheduling; only 15 global content
 GETs remain mounted in videos/channels/subtitles. Historical unmounted services
-are not a second scheduling subsystem. Shadowing is not post-V1 enablement.
+are not a second scheduling subsystem. The legacy Shadowing router stays retired;
+ADR-014 speaking practice is new V3 code in `modules/learning`, not a legacy revival.
 Do not extend these paths; see the [47-route inventory](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md).
 `db/neo4j.py` is legacy technical debt, not a target module.
 
@@ -167,6 +168,7 @@ F = forbidden client authority (not a claim every older route currently rejects 
 | `/learner/me/attempts`; mastery | assessment | RETIRED by 6B-1C | no numbered create/upsert handler | none | none | 404; no internal mutable repository/application writer retained |
 | `/learner/me/attempts/{id}/assess`; mastery | assessment | JWT + Attempt/session chain | grade + idempotent effects | trusted grading/Evidence/targets/provider | Attempt selector only | scores, expected response, Evidence, state targets |
 | `/learner/me/review-queue/review-sessions/*`; learner | review | JWT | due preview/start/resume/state/next | due eligibility, mode/context/provenance/completion | max_items bound, session selector | review state/version/rating/FSRS/completion |
+| `/learner/me/library/videos/{id}/shadowing/assessments`, `/learner/me/speaking/jam/*`; learning (ADR-014) | learning | JWT + Library/segment chain or signed JAM ticket bound to the learner | non-evidential speaking feedback | server-chosen reference, provider result, grounded LLM output | selectors + raw WAV audio | scores, Evidence, mastery, review effects, topic or hint text from the client |
 | `/learner/me/review-states/*`; learner | review | JWT | own state read | checked Concept/state | selectors | caller scheduling/provenance/ratings; `/review-candidates/*` diagnostics and materialize RETIRED by Beta-0/A13 (404); materialization stays internal to review sessions |
 | `/videos/{id}`, transcripts, `/transcripts/{id}/segments`; content | content | public | global content read | stored global content | selector | no mutation authority |
 | `/videos/ingest`, `/extraction/candidates/resolve`, `/learning-objects/{id}/enrich`; content/extraction/resolution/LO | content | JWT + trusted app_metadata ingestor | privileged content processing | validated source/resolution/storage | authorized source/segment/context request | ordinary learner mutation, invented Concept identity |

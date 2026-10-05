@@ -9,6 +9,7 @@ import { LearningSessionApi } from "../features/learningSession/learningSessionA
 import { ReviewApi } from "../features/review/reviewApi";
 import { ProgressApi } from "../features/progress/progressApi";
 import { OnboardingApi } from "../features/onboarding/onboardingApi";
+import { SpeakingApi } from "../features/speaking/speakingApi";
 
 export interface AppContainer {
   config: AppConfig;
@@ -20,6 +21,7 @@ export interface AppContainer {
   review: ReviewApi;
   progress: ProgressApi;
   onboarding: OnboardingApi;
+  speaking: SpeakingApi;
 }
 
 export function buildContainer(
@@ -39,6 +41,7 @@ export function buildContainer(
     review: new ReviewApi(client),
     progress: new ProgressApi(client),
     onboarding: new OnboardingApi(client),
+    speaking: new SpeakingApi(client),
   };
 }
 

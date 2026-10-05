@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -6,11 +7,14 @@ from pydantic_settings import BaseSettings
 
 
 EnvironmentName = Literal["development", "test", "staging", "production"]
-AIProviderName = Literal["gemini", "openrouter", "custom", "fake"]
+AIProviderName = Literal["gemini", "openrouter", "custom", "vertex", "fake"]
 ProviderDeploymentClass = Literal["development_only", "production_eligible"]
 
 
 _RELEASE_ENVIRONMENTS = {"staging", "production"}
+_VERTEX_PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
+_VERTEX_LOCATION = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+_AZURE_SPEECH_REGION = re.compile(r"^[a-z0-9]{3,40}$")
 
 
 def _valid_http_url(value: str) -> bool:
@@ -78,10 +82,39 @@ class Settings(BaseSettings):
     AI_PROVIDER_MODE: Literal["openai_compatible"] = "openai_compatible"
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
     AI_PROVIDER_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=120)
+    # Vertex AI authenticates with Application Default Credentials, never an API key.
+    VERTEX_PROJECT_ID: str = ""
+    VERTEX_LOCATION: str = ""
+
+    # Speaking practice (ADR-014). Speech credentials stay server-side.
+    AZURE_SPEECH_KEY: str = ""
+    AZURE_SPEECH_REGION: str = ""
+    SPEAKING_TRANSCRIPTION_MODEL: str = ""
+    SPEAKING_COACH_MODEL: str = ""
+    SPEAKING_TICKET_SECRET: str = ""
 
     @property
     def ai_runtime_api_key(self) -> str:
+        if self.AI_PROVIDER == "vertex":
+            return ""
         return self.AI_API_KEY or (self.GEMINI_API_KEY if self.AI_PROVIDER == "gemini" else "")
+
+    @property
+    def ai_uses_application_default_credentials(self) -> bool:
+        return self.AI_PROVIDER == "vertex"
+
+    @property
+    def ai_runtime_base_url(self) -> str:
+        if self.AI_PROVIDER != "vertex":
+            return self.AI_BASE_URL
+        host = (
+            "aiplatform.googleapis.com" if self.VERTEX_LOCATION == "global"
+            else f"{self.VERTEX_LOCATION}-aiplatform.googleapis.com"
+        )
+        return (
+            f"https://{host}/v1/projects/{self.VERTEX_PROJECT_ID}"
+            f"/locations/{self.VERTEX_LOCATION}/endpoints/openapi"
+        )
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -136,6 +169,21 @@ class Settings(BaseSettings):
                 raise ValueError("OpenRouter requires an explicit AI_MODEL_NAME")
             if self.AI_MODEL_NAME.strip().casefold() == "openrouter/auto":
                 raise ValueError("OpenRouter requires an explicit model, not the auto router")
+        if self.AZURE_SPEECH_KEY and not _AZURE_SPEECH_REGION.fullmatch(self.AZURE_SPEECH_REGION):
+            raise ValueError("Azure speech requires a valid AZURE_SPEECH_REGION")
+        if self.SPEAKING_TICKET_SECRET and len(self.SPEAKING_TICKET_SECRET) < 32:
+            raise ValueError("SPEAKING_TICKET_SECRET must be at least 32 characters")
+        if provider == "vertex":
+            if not _VERTEX_PROJECT_ID.fullmatch(self.VERTEX_PROJECT_ID):
+                raise ValueError("Vertex requires a valid VERTEX_PROJECT_ID")
+            if not _VERTEX_LOCATION.fullmatch(self.VERTEX_LOCATION):
+                raise ValueError("Vertex requires a valid VERTEX_LOCATION")
+            if self.AI_API_KEY:
+                raise ValueError("Vertex uses Application Default Credentials; AI_API_KEY must be empty")
+            if "AI_BASE_URL" in self.model_fields_set:
+                raise ValueError("Vertex derives its endpoint; AI_BASE_URL must not be set")
+            if "AI_MODEL_NAME" not in self.model_fields_set or not self.AI_MODEL_NAME.strip():
+                raise ValueError("Vertex requires an explicit AI_MODEL_NAME")
         if provider == "openrouter" and self.ai_provider_deployment_class == "development_only" and (
             environment in _RELEASE_ENVIRONMENTS
             or self.AI_PROVIDER_DEPLOYMENT_CLASS == "production_eligible"
@@ -154,9 +202,11 @@ class Settings(BaseSettings):
                 f"A production-eligible semantic provider is required when ENVIRONMENT={environment}"
             )
         resolved_api_key = self.ai_runtime_api_key
-        if not resolved_api_key:
+        if not resolved_api_key and not self.ai_uses_application_default_credentials:
             raise ValueError(f"A semantic provider API key is required when ENVIRONMENT={environment}")
-        if "AI_BASE_URL" not in self.model_fields_set or not _valid_http_url(self.AI_BASE_URL):
+        if not self.ai_uses_application_default_credentials and (
+            "AI_BASE_URL" not in self.model_fields_set or not _valid_http_url(self.AI_BASE_URL)
+        ):
             raise ValueError(
                 f"An explicit valid AI_BASE_URL is required when ENVIRONMENT={environment}"
             )

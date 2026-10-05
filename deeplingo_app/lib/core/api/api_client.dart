@@ -10,6 +10,18 @@ import '../errors/app_failure.dart';
 
 typedef ApiLogHook = void Function(String method, String path, int? statusCode);
 
+/// One in-memory file part for multipart uploads (e.g. a speaking WAV clip).
+class MultipartBytes {
+  const MultipartBytes({
+    required this.field,
+    required this.filename,
+    required this.bytes,
+  });
+  final String field;
+  final String filename;
+  final List<int> bytes;
+}
+
 /// Paths are relative to /api/v1/v3; feature repositories never attach JWTs.
 class ApiClient {
   ApiClient({
@@ -38,7 +50,55 @@ class ApiClient {
     String path, {
     Map<String, String>? query,
     Object? body,
+  }) => _send(method, path, query: query, build: (uri, token) {
+    final request = http.Request(method, uri);
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    });
+    if (body != null) request.body = jsonEncode(body);
+    return request;
+  });
+
+  /// Multipart POST; the JSON response contract and failures match [request].
+  Future<Object?> postMultipart(
+    String path, {
+    Map<String, String> fields = const {},
+    required List<MultipartBytes> files,
+    Duration? timeout,
+  }) => _send(
+    'POST',
+    path,
+    timeoutOverride: timeout,
+    build: (uri, token) {
+      final request = http.MultipartRequest('POST', uri)
+        ..headers.addAll({
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        })
+        ..fields.addAll(fields);
+      for (final file in files) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            file.field,
+            file.bytes,
+            filename: file.filename,
+          ),
+        );
+      }
+      return request;
+    },
+  );
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Duration? timeoutOverride,
+    required http.BaseRequest Function(Uri uri, String token) build,
   }) async {
+    final limit = timeoutOverride ?? timeout;
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw ArgumentError.value(path, 'path', 'Expected a relative API path');
     }
@@ -53,16 +113,8 @@ class ApiClient {
     );
     try {
       if (kDebugMode) debugPrint('API $method $uri');
-      final request = http.Request(method, uri);
-      request.headers.addAll({
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      });
-      if (body != null) request.body = jsonEncode(body);
-      final streamed = await _http.send(request).timeout(timeout);
-      final response = await http.Response.fromStream(streamed)
-          .timeout(timeout);
+      final streamed = await _http.send(build(uri, token)).timeout(limit);
+      final response = await http.Response.fromStream(streamed).timeout(limit);
       if (session.principalId != principal ||
           session.status != SessionStatus.authenticated) {
         throw const UnauthorizedFailure();

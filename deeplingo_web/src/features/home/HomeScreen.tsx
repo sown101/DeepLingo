@@ -83,6 +83,16 @@ export function HomeScreen() {
         </div>
 
         <div className="card">
+          <h2>Speak for one minute</h2>
+          <p className="muted">
+            Talk about a topic for 60 seconds. Hints pop up with words you have already learned.
+          </p>
+          <Link className="btn secondary" to="/speaking">
+            Start speaking
+          </Link>
+        </div>
+
+        <div className="card">
           <h2>Your progress</h2>
           <p className="muted">
             {assessedSkillCount === 0

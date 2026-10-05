@@ -230,6 +230,18 @@ Free-tier/router availability and attributable model qualification are operation
 debt, not grounds to change schema or grading policy.
 No live provider gate was rerun in 6B-0.
 
+## Speaking practice boundary (ADR-014)
+
+Shadowing and JAM accept only selectors (Library item, transcript segment, signed JAM
+ticket, curated topic ID) and raw 16 kHz mono PCM WAV. The backend rechecks Library
+ownership, chooses the reference sentence, calls Azure pronunciation assessment and
+the configured LLM for verbatim transcription/coaching, and returns bounded practice
+feedback. It writes no Attempt, Assessment, Evidence, mastery, skill, ReviewState or
+FSRS state and persists no audio or transcript. JAM hints are learner-owned prepared
+occurrences; model output is accepted only for offered item IDs and exact transcript
+quotes. Provider outage or no-speech results are unavailable feedback, never learner
+failure. Clients may render scores but never compute, submit or store them as state.
+
 ## Flutter contract
 
 Flutter owns presentation, navigation, local orchestration, input and media.

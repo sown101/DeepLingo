@@ -178,6 +178,14 @@ Layouts, typography, navigation affordances, media integration, platform lifecyc
 localization and component organization may differ. Shared semantics do not require
 shared source code, runtime dependencies or a shared frontend domain package.
 
+Speaking practice ([ADR-014](adr/014-speaking-practice.md)) exists in both clients:
+Shadowing at `/library/videos/:id/shadowing` and JAM at `/speaking` (web) or
+`/speaking/jam` (Flutter). Each client captures microphone audio only after a learner
+action, converts it to 16 kHz mono PCM WAV in memory (web AudioWorklet + downsampler;
+Flutter `record` PCM stream), uploads it with selectors through its ApiClient multipart
+method, and renders server feedback. Neither client grades, persists audio or treats
+speaking feedback as learner state; live JAM hints come only from server chunk results.
+
 ## API contracts: CURRENT / TARGET / MIGRATION GAP
 
 CURRENT: React [dto.ts](../../deeplingo_web/src/lib/api/dto.ts) and feature decoders

@@ -76,6 +76,9 @@ export function VideoDetailScreen() {
           <Link className="btn primary" to={`/library/videos/${libraryItemId}/watch`}>
             Watch
           </Link>
+          <Link className="btn secondary" to={`/library/videos/${libraryItemId}/shadowing`}>
+            Shadowing
+          </Link>
           {video.learning_status === "ready" ? (
             <Link className="btn secondary" to={`/library/videos/${libraryItemId}/practice`}>
               Practice

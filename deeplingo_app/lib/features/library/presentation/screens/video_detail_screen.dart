@@ -150,6 +150,14 @@ class _DetailContent extends StatelessWidget {
                     AppRoutes.libraryWatchPath(detail.libraryItemId),
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                AppSecondaryButton(
+                  label: 'Shadowing',
+                  icon: Icons.record_voice_over_rounded,
+                  onPressed: () => context.push(
+                    AppRoutes.libraryShadowingPath(detail.libraryItemId),
+                  ),
+                ),
               ],
               const SizedBox(height: AppSpacing.lg),
               switch (detail.learningStatus) {

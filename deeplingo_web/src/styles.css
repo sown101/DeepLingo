@@ -594,6 +594,312 @@ label {
   border-radius: 4px;
 }
 
+/* Speaking practice (ADR-014): shadowing and JAM. */
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.shadowing-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.shadowing-sentence {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.55;
+  font-weight: 600;
+}
+
+.btn.record {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn.record.recording {
+  animation: record-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes record-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.45); }
+  50% { box-shadow: 0 0 0 8px rgba(185, 28, 28, 0); }
+}
+
+.mic-meter {
+  height: 8px;
+  max-width: 260px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.mic-meter.wide {
+  flex: 1;
+  max-width: none;
+  margin: 0 12px;
+}
+
+.mic-meter span {
+  display: block;
+  height: 100%;
+  background: var(--success);
+  transition: width 80ms linear;
+}
+
+.score-ring {
+  --score: 0;
+  width: 76px;
+  height: 76px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--ring-color) calc(var(--score) * 1%), var(--border) 0);
+}
+
+.score-ring span {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.score-ring.good { --ring-color: var(--success); }
+.score-ring.fair { --ring-color: #d97706; }
+.score-ring.low { --ring-color: var(--danger); }
+
+.score-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.score-bars li {
+  display: grid;
+  grid-template-columns: 110px 1fr 36px;
+  gap: 10px;
+  align-items: center;
+}
+
+.word-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.word-chip {
+  font: inherit;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.word-chip.good { background: #dcfce7; color: #14532d; }
+.word-chip.fair { background: #fef3c7; color: #78350f; }
+.word-chip.low { background: #fee2e2; color: #7f1d1d; }
+.word-chip.missed { background: var(--surface); color: var(--danger); border-color: var(--danger); text-decoration: line-through; }
+.word-chip.extra { background: var(--surface); color: var(--muted); border: 1px dashed var(--border); }
+.word-chip[aria-pressed="true"] { outline: 2px solid var(--primary); }
+
+.word-detail .phonemes span.weak {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.topic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.topic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font: inherit;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.topic-card:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.jam-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jam-prompt {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.jam-prompt.small-prompt {
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.idea-list,
+.phrase-list,
+.strength-list,
+.correction-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hint-tray {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hint-chip {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid #ddd6fe;
+  background: #f5f3ff;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hint-chip.used {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: var(--success);
+}
+
+.jam-start {
+  align-self: flex-start;
+  font-size: 1.05rem;
+  padding: 14px 28px;
+}
+
+.countdown {
+  font-size: 4rem;
+  font-weight: 800;
+  text-align: center;
+  color: var(--primary);
+}
+
+.jam-live {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.jam-timer {
+  font-size: 2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+}
+
+.jam-timer.ending {
+  color: var(--danger);
+}
+
+.jam-transcript {
+  min-height: 140px;
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+
+.jam-popups {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 40;
+  max-width: min(340px, calc(100vw - 32px));
+}
+
+.hint-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.15);
+}
+
+.hint-popup strong {
+  font-size: 1.2rem;
+  color: var(--accent);
+}
+
+.hint-popup.animate {
+  animation: hint-in 260ms ease-out;
+}
+
+@keyframes hint-in {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.metric-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.correction-list .quote {
+  color: var(--danger);
+}
+
 @media (max-width: 480px) {
   /* Two clean rows instead of a ragged wrap: brand + Sign out, then the
      full-width nav. Touch-target sizes are unchanged. */
@@ -618,7 +924,8 @@ label {
 }
 
 @media (max-width: 900px) {
-  .watch-layout {
+  .watch-layout,
+  .shadowing-layout {
     grid-template-columns: 1fr;
   }
 
@@ -649,5 +956,10 @@ label {
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
+  }
+
+  .btn.record.recording,
+  .hint-popup.animate {
+    animation: none;
   }
 }

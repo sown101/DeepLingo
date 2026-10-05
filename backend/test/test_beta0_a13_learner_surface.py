@@ -51,6 +51,12 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/review-sessions"),
     ("GET", "/learner/me/review-sessions/{session_id}"),
     ("GET", "/learner/me/review-sessions/{session_id}/next"),
+    # ADR-014: non-evidential speaking practice (raw audio + selectors only).
+    ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
+    ("GET", "/learner/me/speaking/jam/topics"),
+    ("POST", "/learner/me/speaking/jam/sessions"),
+    ("POST", "/learner/me/speaking/jam/live"),
+    ("POST", "/learner/me/speaking/jam/report"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -78,6 +84,12 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/review-sessions"),
     ("GET", "/learner/me/review-sessions/{session_id}"),
     ("GET", "/learner/me/review-sessions/{session_id}/next"),
+    # ADR-014: non-evidential speaking practice (raw audio + selectors only).
+    ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
+    ("GET", "/learner/me/speaking/jam/topics"),
+    ("POST", "/learner/me/speaking/jam/sessions"),
+    ("POST", "/learner/me/speaking/jam/live"),
+    ("POST", "/learner/me/speaking/jam/report"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"
@@ -258,6 +270,6 @@ def test_routers_do_not_import_other_routers():
 
 
 def test_inner_layers_do_not_import_composition_root():
-    for package in ("app/domain", "app/repositories", "app/services", "app/workers"):
+    for package in ("app/domain", "app/repositories", "app/services", "app/workers", "app/modules"):
         for path in Path(package).rglob("*.py"):
             assert not any(module.startswith("app.bootstrap") for module in _imports(path)), path

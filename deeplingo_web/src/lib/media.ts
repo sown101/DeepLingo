@@ -21,6 +21,18 @@ export function isTrustedPlayerMessage(
   return true;
 }
 
+// Ask the embed to stream state/position events back (YouTube widget protocol).
+export function postPlayerListening(frame: HTMLIFrameElement | null): void {
+  try {
+    frame?.contentWindow?.postMessage(
+      JSON.stringify({ event: "listening", id: 1, channel: "widget" }),
+      YOUTUBE_EMBED_ORIGIN,
+    );
+  } catch {
+    // a not-yet-ready frame is non-fatal
+  }
+}
+
 export function postPlayerCommand(
   frame: HTMLIFrameElement | null,
   command: { func: string; args?: unknown[] },

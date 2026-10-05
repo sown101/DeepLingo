@@ -18,6 +18,8 @@ import '../features/learning_session/application/learning_session_bloc.dart';
 import '../features/learning_session/domain/learning_session_repository.dart';
 import '../features/review/application/review_bloc.dart';
 import '../features/review/domain/review_repository.dart';
+import '../features/speaking/data/api_speaking_repository.dart';
+import '../features/speaking/domain/speaking_repository.dart';
 import '../features/video/data/api_video_repository.dart';
 import '../features/video/domain/video_repository.dart';
 
@@ -67,6 +69,9 @@ class DeepLingoV2App extends StatelessWidget {
       ),
       RepositoryProvider<VideoRepository>(
         create: (_) => ApiVideoRepository(api),
+      ),
+      RepositoryProvider<SpeakingRepository>(
+        create: (_) => ApiSpeakingRepository(api),
       ),
     ],
     child: MultiBlocProvider(

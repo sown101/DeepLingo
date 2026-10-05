@@ -89,6 +89,27 @@ OpenRouter and other production-eligible providers require `AI_API_KEY`; an
 unrelated Gemini secret cannot satisfy their configuration. A release
 configuration also rejects any `:free` model override or `openrouter/free`.
 
+### Vertex AI with Application Default Credentials (added 2026-10-04)
+
+`AI_PROVIDER=vertex` serves organizations whose policy disallows API keys. It
+authenticates only with Google Application Default Credentials (ADC); it
+replaces the API-key and `AI_BASE_URL` requirements above with:
+
+- a valid `VERTEX_PROJECT_ID` and `VERTEX_LOCATION` (`global` or a region);
+- an empty `AI_API_KEY` and no `AI_BASE_URL`, because the backend derives the
+  Vertex OpenAI-compatible endpoint from project and location;
+- an explicitly supplied `AI_MODEL_NAME` in Vertex form, such as `google/<model>`.
+
+The adapter loads ADC once per process, refreshes short-lived access tokens
+before requests and adds the quota-project header for user credentials. Missing
+or unrefreshable credentials fail closed as `provider_configuration` before a
+request is sent; they are never learner evidence. Local development uses
+`gcloud auth application-default login`; hosted deployment should attach a
+service account rather than distribute a key file. Release environments still
+require `AI_PROVIDER_DEPLOYMENT_CLASS=production_eligible`, and each Vertex
+model still needs its own workload qualification. This configuration path is
+unit-tested with injected credentials; it is not yet live-qualified.
+
 Missing or invalid release configuration raises a safe Pydantic configuration
 error while importing application settings. Errors name only the invalid field
 or policy and never include keys, tokens, prompts, or learner data.

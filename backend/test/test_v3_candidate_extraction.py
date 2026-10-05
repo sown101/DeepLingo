@@ -64,13 +64,13 @@ def valid_response(**overrides):
     return {"candidates": [candidate]}
 
 
-def extract(response, *, text: str = "I kept putting it off for weeks.", max_candidates=8):
+def extract(response, *, text: str = "I kept putting it off for weeks.", max_candidates=8, language="en"):
     service = CandidateExtractionService(
         provider=FakeProvider(responses=[response]),
         max_candidates_per_segment=max_candidates,
         max_retries=0,
     )
-    return service.extract_segment(segment=make_segment(text=text), source_language="en")
+    return service.extract_segment(segment=make_segment(text=text), source_language=language)
 
 
 def test_valid_structured_candidate_parses_and_is_grounded():
@@ -188,6 +188,108 @@ def test_invalid_occurrence_hint_fails_closed():
     result = extract(valid_response(surface_form="put it off", sense_evidence="put it off",
                                     surface_occurrence_index=3), text=source)
     assert result.candidates == []
+
+
+def test_repeated_surface_is_anchored_by_unique_exact_evidence():
+    source = "I love autumn - 'autumn' is my season."
+    result = extract(valid_response(surface_form="autumn", normalized_form="autumn",
+                                    sense_evidence="'autumn' is my season", candidate_type="WORD"),
+                     text=source)
+
+    assert not result.errors
+    [candidate] = result.candidates
+    assert (candidate.evidence_start, candidate.evidence_end) == (17, 23)
+    assert candidate.surface_occurrence_index == 2
+
+
+def test_explicit_wrong_occurrence_hint_is_not_rescued_by_evidence():
+    source = "I love autumn - 'autumn' is my season."
+    result = extract(valid_response(surface_form="autumn", normalized_form="autumn",
+                                    sense_evidence="'autumn' is my season", candidate_type="WORD",
+                                    surface_occurrence_index=3), text=source)
+
+    assert result.candidates == []
+    assert result.extraction_metadata["failed_closed"] is True
+
+
+def test_evidence_with_repeated_surface_does_not_anchor():
+    source = "Fall, fall, and then fall again."
+    result = extract(valid_response(surface_form="fall", normalized_form="fall",
+                                    sense_evidence="fall, and then fall", candidate_type="WORD"),
+                     text=source)
+
+    assert result.candidates == []
+
+
+def test_one_ungrounded_candidate_does_not_discard_grounded_siblings():
+    source = "And I love these autumnal colours - so, 'autumnal' being the adjective."
+    grounded = valid_response(surface_form="colours", normalized_form="colour",
+                              sense_evidence="autumnal colours", candidate_type="WORD")["candidates"][0]
+    ambiguous = valid_response(surface_form="autumnal", normalized_form="autumnal",
+                               sense_evidence="autumnal being the adjective",
+                               candidate_type="WORD")["candidates"][0]
+
+    result = extract({"candidates": [ambiguous, grounded]}, text=source)
+
+    assert [candidate.surface_form for candidate in result.candidates] == ["colours"]
+    assert result.extraction_metadata["rejected_candidate_count"] == 1
+    assert "failed_closed" not in result.extraction_metadata
+    assert any("grounded" in error for error in result.errors)
+
+
+def test_surface_inside_longer_word_is_rejected_for_word_delimited_language():
+    source = "These autumnal colours relate to autumn."
+    inside = extract(valid_response(surface_form="autumn", normalized_form="autumn", sense_evidence="autumn",
+                                    candidate_type="WORD", surface_occurrence_index=1), text=source)
+    whole = extract(valid_response(surface_form="autumn", normalized_form="autumn", sense_evidence="autumn",
+                                   candidate_type="WORD", surface_occurrence_index=2), text=source)
+
+    assert inside.candidates == []
+    assert any("longer source word" in error for error in inside.errors)
+    assert [(c.evidence_start, c.evidence_end) for c in whole.candidates] == [(33, 39)]
+
+
+def test_occurrence_hint_conflicting_with_exact_evidence_is_rejected():
+    source = "I love autumn - 'autumn' is my season."
+    result = extract(valid_response(surface_form="autumn", normalized_form="autumn",
+                                    sense_evidence="'autumn' is my season", candidate_type="WORD",
+                                    surface_occurrence_index=1), text=source)
+
+    assert result.candidates == []
+    assert any("conflicts" in error for error in result.errors)
+
+
+def test_agglutinative_language_keeps_stem_inside_word():
+    result = extract(valid_response(surface_form="학교", normalized_form="학교", sense_evidence="학교에 갔어요",
+                                    candidate_type="WORD"), text="학교에 갔어요.", language="ko")
+
+    assert [(c.evidence_start, c.evidence_end) for c in result.candidates] == [(0, 2)]
+
+
+def test_claimed_extraction_contains_output_validation_to_the_segment():
+    source = "I put it off, then put it off again."
+    service = CandidateExtractionService(
+        provider=FakeProvider(responses=[valid_response(surface_form="put it off", sense_evidence="put it off")]),
+        max_candidates_per_segment=8,
+        max_retries=0,
+        propagate_failures=True,
+    )
+
+    result = service.extract_segment(segment=make_segment(text=source), source_language="en")
+
+    assert result.candidates == []
+    assert result.extraction_metadata["failed_closed"] is True
+
+
+def test_claimed_extraction_still_propagates_provider_failures():
+    service = CandidateExtractionService(
+        provider=FakeProvider(failures=[LLMProviderError("provider down")]),
+        max_retries=0,
+        propagate_failures=True,
+    )
+
+    with pytest.raises(LLMProviderError):
+        service.extract_segment(segment=make_segment(), source_language="en")
 
 
 def test_same_form_different_senses_are_not_deduplicated():

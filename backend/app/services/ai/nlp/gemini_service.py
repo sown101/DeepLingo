@@ -1,4 +1,4 @@
-from openai import OpenAI
+from app.services.ai.providers import create_openai_compatible_client
 from app.core.config import settings
 import json
 import logging
@@ -20,15 +20,10 @@ class GeminiService:
     """
     
     def __init__(self):
-        if not settings.ai_runtime_api_key:
+        if not settings.ai_runtime_api_key and not settings.ai_uses_application_default_credentials:
             logger.warning("⚠️ Cảnh báo: Chưa có API Key")
 
-        self.client = OpenAI(
-            api_key=settings.ai_runtime_api_key,
-            base_url=settings.AI_BASE_URL,
-            timeout=settings.AI_PROVIDER_TIMEOUT_SECONDS,
-            max_retries=0,
-        )
+        self.client = create_openai_compatible_client()
         self.model_name = settings.AI_MODEL_NAME
 
     # ============================================

@@ -4,7 +4,7 @@ class ApiConstants {
   // - Nếu chạy trên Máy ảo iOS: dùng 127.0.0.1
   // - Nếu chạy trên Điện thoại thật: dùng IP LAN của máy tính (VD: 192.168.1.x)
 
-  static const String baseUrl = 'http://192.168.1.114:8000/api/v1';
+  static const String baseUrl = 'http://172.16.65.96:8000/api/v1';
 
   // Endpoints
   static const String featuredChannels = '/channels/featured';

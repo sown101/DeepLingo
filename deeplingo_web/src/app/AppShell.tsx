@@ -25,6 +25,9 @@ export function AppShell() {
           <NavLink to="/library" className={({ isActive }) => (isActive ? "active" : "")}>
             Library
           </NavLink>
+          <NavLink to="/speaking" className={({ isActive }) => (isActive ? "active" : "")}>
+            Speaking
+          </NavLink>
           <NavLink to="/progress" className={({ isActive }) => (isActive ? "active" : "")}>
             Progress
           </NavLink>

@@ -146,11 +146,14 @@ The LLM proposes/assesses structured information, never owns learner state.
 | Redis/Celery | `core/celery.py`, dispatchers, workers | content job port; process infrastructure |
 | YouTube/transcript | content providers/normalizer, legacy youtube_service | content source ports/adapters |
 | LLM gateway | LLMProvider/OpenAICompatibleLLMProvider | consumer-owned structured port; reusable transport adapter |
+| Speech (ADR-014) | `services/speech/azure_pronunciation.py`; LLM audio transcription | learning-owned PronunciationAssessor/structured audio ports; practice only |
 | FSRS package | `domain/services/fsrs_adapter.py` | review FSRSAdapter infrastructure |
 | Flutter | JWT API adapters, BLoCs, shared renderer | separate presentation client, no backend domain dependency |
 | React web | Bearer API adapters, TanStack read cache, local reducers, shared renderers | separate feature-first presentation client, same backend authority |
 
-No new Neo4j, microservice, speech, broker or external agent dependency is approved.
+No new Neo4j, microservice, broker or external agent dependency is approved.
+Server-side speech is approved only for non-evidential speaking practice as scoped by
+[ADR-014](adr/014-speaking-practice.md).
 The monolith scales first through query efficiency and process/workload isolation.
 See [scaling and extraction gates](SCALING_STRATEGY.md).
 

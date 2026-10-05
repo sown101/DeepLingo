@@ -76,6 +76,8 @@ direction/scheduling opportunity. Explicit server mapping chooses a compatible a
 Concept-to-meaning, meaning-to-concept, audio-to-text, text-to-meaning and production
 can share generic activity infrastructure without losing review provenance.
 Enum members for speaking/shadowing/roleplay do not mean those modalities are enabled.
+[ADR-014](adr/014-speaking-practice.md) enables shadowing and JAM only as non-evidential
+practice feedback outside Attempt/Assessment/Evidence; speaking review/assessment stays disabled.
 Audio context is trusted source-video timing, not learner-owned grading context.
 
 Video Practice currently selects bounded unique Concepts/types from usable prepared

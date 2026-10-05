@@ -22,6 +22,7 @@ from app.api.routers.v3_mastery import router as v3_mastery_router
 from app.api.routers.v3_library import router as v3_library_router
 from app.api.routers.v3_video_playback import router as v3_video_playback_router
 from app.api.routers.v3_video_learning import router as v3_video_learning_router
+from app.api.routers.v3_speaking import router as v3_speaking_router
 
 # Exceptions
 from app.features.videos.exceptions import (
@@ -193,6 +194,11 @@ app.include_router(
     v3_video_learning_router,
     prefix=f"{settings.API_V1_STR}/v3",
     tags=["v3 Video Learning"],
+)
+app.include_router(
+    v3_speaking_router,
+    prefix=f"{settings.API_V1_STR}/v3",
+    tags=["v3 Speaking Practice"],
 )
 
 # Exception Handlers

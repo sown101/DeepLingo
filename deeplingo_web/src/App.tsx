@@ -37,6 +37,12 @@ const LearningSessionScreen = lazy(() =>
 const ReviewScreen = lazy(() =>
   import("./features/review/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
 );
+const ShadowingScreen = lazy(() =>
+  import("./features/speaking/ShadowingScreen").then((m) => ({ default: m.ShadowingScreen })),
+);
+const JamScreen = lazy(() =>
+  import("./features/speaking/JamScreen").then((m) => ({ default: m.JamScreen })),
+);
 const ProgressScreen = lazy(() =>
   import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })),
 );
@@ -93,6 +99,8 @@ function AppRoutesWithContainer() {
                 <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
                 <Route path="/library/videos/:libraryItemId/practice" element={<LearningSessionScreen />} />
+                <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
+                <Route path="/speaking" element={<JamScreen />} />
                 <Route path="/review" element={<ReviewScreen />} />
                 <Route path="/progress" element={<ProgressScreen />} />
               </Route>

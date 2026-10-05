@@ -1,7 +1,7 @@
 from app.domain.models.extraction import CandidateType
 
 
-CANDIDATE_EXTRACTION_PROMPT_VERSION = "candidate_extraction_v3_exact_occurrence"
+CANDIDATE_EXTRACTION_PROMPT_VERSION = "candidate_extraction_v4_verbatim_evidence"
 LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION = "learning_object_enrichment_v1"
 ACTIVITY_GENERATION_MCQ_PROMPT_VERSION = "mcq-v1"
 ACTIVITY_GENERATION_CLOZE_PROMPT_VERSION = "cloze-v1"
@@ -49,6 +49,10 @@ Rules:
 - sense_gloss is semantic content, not an identifier; do not invent UUIDs, dictionary IDs, or opaque keys.
 - sense_evidence is required. Copy the shortest exact span from the target transcript that disambiguates the
   selected sense. It must contain surface_form. Never paraphrase this evidence.
+  - Copy sense_evidence character for character, keeping quotation marks, apostrophes, hyphens and other
+    punctuation inside the span exactly as written in the target transcript segment.
+  - Example: in "I love autumn - 'autumn' is my season", the second "autumn" has surface_occurrence_index 2
+    and its sense_evidence is "'autumn' is my season", not "autumn is my season".
 - Do not invent examples.
 - Do not paraphrase source evidence.
 - Do not create dictionary definitions.

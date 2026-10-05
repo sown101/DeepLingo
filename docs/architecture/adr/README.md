@@ -17,6 +17,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-011 — Content Worker Lease and Fencing (accepted; development-qualified)](011-content-worker-lease-fencing.md)
 - [ADR-012 — Bounded Content Retry and Admission Policy (accepted; scoped development)](012-bounded-content-retry-policy.md)
 - [ADR-013 — Linux Prefork Worker Execution Topology (accepted; 6B-2F PASS, development-qualified async reliability complete)](013-linux-prefork-worker-execution-topology.md)
+- [ADR-014 — Non-Evidential Speaking Practice: Shadowing and JAM (accepted for development)](014-speaking-practice.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.

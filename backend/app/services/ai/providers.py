@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import base64
 import json
 import logging
+import threading
 from enum import Enum
-from typing import Protocol, TypeVar
+from typing import Callable, Protocol, TypeVar
 
+import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
@@ -35,6 +38,100 @@ class LLMProviderError(Exception):
         super().__init__(message)
         self.category = category
         self.http_status = http_status
+
+
+_CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+# The OpenAI SDK requires a key; GoogleADCAuth replaces the header on every request.
+_ADC_PLACEHOLDER_API_KEY = "application-default-credentials"
+
+
+class ProviderCredentialsError(Exception):
+    """Application Default Credentials are missing or could not be refreshed."""
+
+
+def _load_google_default_credentials():
+    import google.auth
+
+    credentials, _ = google.auth.default(scopes=[_CLOUD_PLATFORM_SCOPE])
+    return credentials
+
+
+def _google_transport_request():
+    from google.auth.transport.requests import Request
+
+    return Request()
+
+
+class GoogleADCAuth(httpx.Auth):
+    """Attach a fresh Google OAuth access token from Application Default Credentials."""
+
+    def __init__(
+        self,
+        load_credentials: Callable[[], object] = _load_google_default_credentials,
+        transport_request: Callable[[], object] = _google_transport_request,
+    ):
+        self._load_credentials = load_credentials
+        self._transport_request = transport_request
+        self._credentials = None
+        self._lock = threading.Lock()
+
+    def auth_flow(self, request: httpx.Request):
+        request.headers.update(self._authorization_headers(request))
+        yield request
+
+    def _authorization_headers(self, request: httpx.Request) -> dict[str, str]:
+        import google.auth.exceptions
+
+        headers: dict[str, str] = {}
+        try:
+            with self._lock:
+                if self._credentials is None:
+                    self._credentials = self._load_credentials()
+                # Refreshes the token when it is missing or near expiry, and adds
+                # the quota-project header for user credentials.
+                self._credentials.before_request(
+                    self._transport_request(), request.method, str(request.url), headers,
+                )
+        except google.auth.exceptions.GoogleAuthError as exc:
+            raise ProviderCredentialsError("Application Default Credentials are unavailable") from exc
+        return headers
+
+
+_shared_adc_auth: GoogleADCAuth | None = None
+_shared_adc_auth_lock = threading.Lock()
+
+
+def _application_default_auth() -> GoogleADCAuth:
+    global _shared_adc_auth
+    with _shared_adc_auth_lock:
+        if _shared_adc_auth is None:
+            _shared_adc_auth = GoogleADCAuth()
+        return _shared_adc_auth
+
+
+def create_openai_compatible_client(
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    timeout_seconds: float | None = None,
+) -> OpenAI:
+    """Build the configured OpenAI-compatible client; Vertex authenticates via ADC."""
+    resolved_base_url = base_url or settings.ai_runtime_base_url
+    resolved_timeout = timeout_seconds or settings.AI_PROVIDER_TIMEOUT_SECONDS
+    if settings.ai_uses_application_default_credentials and api_key is None:
+        return OpenAI(
+            api_key=_ADC_PLACEHOLDER_API_KEY,
+            base_url=resolved_base_url,
+            timeout=resolved_timeout,
+            max_retries=0,
+            http_client=httpx.Client(auth=_application_default_auth(), timeout=resolved_timeout),
+        )
+    return OpenAI(
+        api_key=api_key or settings.ai_runtime_api_key,
+        base_url=resolved_base_url,
+        timeout=resolved_timeout,
+        max_retries=0,
+    )
 
 
 class LLMProvider(Protocol):
@@ -73,22 +170,25 @@ class OpenAICompatibleLLMProvider:
                 "Configured structured-output mode is incompatible",
                 category=LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE,
             )
+        uses_adc = settings.ai_uses_application_default_credentials and api_key is None
         resolved_api_key = api_key or settings.ai_runtime_api_key
-        resolved_base_url = base_url or settings.AI_BASE_URL
+        resolved_base_url = base_url or settings.ai_runtime_base_url
         resolved_model = model_name or settings.AI_EXTRACTION_MODEL or settings.AI_MODEL_NAME
         resolved_timeout = timeout_seconds or settings.AI_PROVIDER_TIMEOUT_SECONDS
-        if not resolved_api_key or not resolved_base_url or not resolved_model or resolved_timeout <= 0:
+        if (
+            not (uses_adc or resolved_api_key) or not resolved_base_url
+            or not resolved_model or resolved_timeout <= 0
+        ):
             raise LLMProviderError(
                 "AI provider configuration is incomplete",
                 category=LLMProviderFailureCategory.CONFIGURATION,
             )
         self.model_name = resolved_model
         self._require_supported_parameters = settings.AI_PROVIDER == "openrouter"
-        self.client = OpenAI(
-            api_key=resolved_api_key,
+        self.client = create_openai_compatible_client(
+            api_key=api_key,
             base_url=resolved_base_url,
-            timeout=resolved_timeout,
-            max_retries=0,
+            timeout_seconds=resolved_timeout,
         )
 
     def generate_structured(
@@ -100,6 +200,63 @@ class OpenAICompatibleLLMProvider:
         temperature: float = 0.2,
         max_tokens: int = 2000,
     ) -> TStructuredResponse:
+        return self._parse_structured(
+            [
+                {
+                    "role": "system",
+                    "content": system_prompt
+                    or "You extract source-grounded language-learning candidates and return JSON only.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            response_model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+
+    def generate_structured_with_audio(
+        self,
+        prompt: str,
+        wav_audio: bytes,
+        response_model: type[TStructuredResponse],
+        *,
+        system_prompt: str,
+        temperature: float = 0.0,
+        max_tokens: int = 1000,
+    ) -> TStructuredResponse:
+        """Structured generation over one WAV clip, with the same failure taxonomy."""
+        if not wav_audio:
+            raise LLMProviderError(
+                "Audio input is empty",
+                category=LLMProviderFailureCategory.INCOMPATIBLE_RESPONSE,
+            )
+        return self._parse_structured(
+            [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "input_audio",
+                            "input_audio": {"data": base64.b64encode(wav_audio).decode("ascii"), "format": "wav"},
+                        },
+                    ],
+                },
+            ],
+            response_model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+
+    def _parse_structured(
+        self,
+        messages: list[dict],
+        response_model: type[TStructuredResponse],
+        *,
+        temperature: float,
+        max_tokens: int,
+    ) -> TStructuredResponse:
         try:
             request_options = (
                 {"extra_body": {"provider": {"require_parameters": True}}}
@@ -107,14 +264,7 @@ class OpenAICompatibleLLMProvider:
             )
             response = self.client.beta.chat.completions.parse(
                 model=self.model_name,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": system_prompt
-                        or "You extract source-grounded language-learning candidates and return JSON only.",
-                    },
-                    {"role": "user", "content": prompt},
-                ],
+                messages=messages,
                 temperature=temperature,
                 max_tokens=max_tokens,
                 response_format=response_model,
@@ -162,9 +312,14 @@ class OpenAICompatibleLLMProvider:
             )
             raise error from exc
         except (APITimeoutError, APIConnectionError) as exc:
+            # Missing or unrefreshable credentials are a deployment fault, not a learner signal.
             error = LLMProviderError(
                 "Structured generation provider failed",
-                category=LLMProviderFailureCategory.TRANSPORT,
+                category=(
+                    LLMProviderFailureCategory.CONFIGURATION
+                    if isinstance(exc.__cause__, ProviderCredentialsError)
+                    else LLMProviderFailureCategory.TRANSPORT
+                ),
             )
             _log_provider_failure(error, provider=self, response_model=response_model)
             raise error from exc
