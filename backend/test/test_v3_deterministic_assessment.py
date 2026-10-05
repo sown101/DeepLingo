@@ -9,8 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_mastery import get_mastery_evidence_service
-from app.modules.identity.contracts import AuthenticationError
-from app.modules.identity.contracts import CurrentUser
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, Assessment, Attempt, LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment

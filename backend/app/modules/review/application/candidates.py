@@ -3,7 +3,7 @@ from math import ceil
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidate,
     ReviewCandidateList,
@@ -11,8 +11,7 @@ from app.domain.models.review import (
     ReviewMode,
     ReviewState,
 )
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.review_states import ReviewStateRepository
+from app.modules.review.application.ports import ConceptReader, ReviewStateStore
 
 
 class ReviewCandidateError(ValueError):
@@ -23,8 +22,8 @@ class ReviewCandidateService:
     def __init__(
         self,
         *,
-        review_states: ReviewStateRepository,
-        concepts: ConceptRepository,
+        review_states: ReviewStateStore,
+        concepts: ConceptReader,
         now: datetime | None = None,
     ):
         self.review_states = review_states

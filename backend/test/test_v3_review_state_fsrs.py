@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_state_service
+from app.bootstrap.wiring.review import get_review_state_service
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     ReviewEvent,
     ReviewMode,
@@ -20,10 +20,10 @@ from app.domain.models.review import (
     serialize_review_event_for_insert,
     serialize_review_state_for_insert,
 )
-from app.domain.services.review_state import ReviewStateError, ReviewStateService
+from app.modules.review.application.state import ReviewStateError, ReviewStateService
 from app.main import app
-from app.repositories.v3.review_events import ReviewEventRepository
-from app.repositories.v3.review_states import ReviewStateRepository
+from app.modules.review.infrastructure.review_events import ReviewEventRepository
+from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
@@ -487,10 +487,10 @@ def test_review_state_endpoint_uses_jwt_identity_and_ignores_query_user_id():
 
 def test_no_legacy_flashcard_dependency_in_review_state_foundation():
     sources = [
-        "app/domain/models/review.py",
-        "app/domain/services/review_state.py",
-        "app/repositories/v3/review_states.py",
-        "app/repositories/v3/review_events.py",
+        "app/modules/review/domain/models.py",
+        "app/modules/review/application/state.py",
+        "app/modules/review/infrastructure/review_states.py",
+        "app/modules/review/infrastructure/review_events.py",
     ]
     for path in sources:
         text = open(path, encoding="utf-8").read()
@@ -499,7 +499,7 @@ def test_no_legacy_flashcard_dependency_in_review_state_foundation():
 
 
 def test_review_state_service_does_not_mutate_mastery_or_planner():
-    source = open("app/domain/services/review_state.py", encoding="utf-8").read()
+    source = open("app/modules/review/application/state.py", encoding="utf-8").read()
 
     assert "ConceptMasteryRepository" not in source
     assert "MasteryUpdater" not in source

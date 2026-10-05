@@ -2,9 +2,14 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import ConceptMastery, LearnerSkillState, MasteryDimension, SkillType
-from app.domain.models.review import (
+from app.modules.content.contracts import Concept, ConceptType
+from app.modules.learner.contracts import (
+    ConceptMastery,
+    LearnerSkillState,
+    MasteryDimension,
+    SkillType,
+)
+from app.modules.review.domain.models import (
     ReviewCandidate,
     ReviewCandidateEligibility,
     ReviewCandidateScore,
@@ -17,10 +22,12 @@ from app.domain.models.review import (
     ReviewScoreFactors,
     ReviewState,
 )
-from app.domain.services.review_candidates import ReviewCandidateError
-from app.domain.services.review_eligibility import ReviewEligibilityError, ReviewEligibilityService
-from app.repositories.v3.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
+from app.modules.review.application.candidates import ReviewCandidateError
+from app.modules.review.application.eligibility import (
+    ReviewEligibilityError,
+    ReviewEligibilityService,
+)
+from app.modules.review.application.ports import ConceptMasteryReader, LearnerSkillStateReader
 
 
 REVIEW_SCORING_POLICY_VERSION = "review-scoring-v1"
@@ -52,8 +59,8 @@ class ReviewScoringService:
         self,
         *,
         eligibility: ReviewEligibilityService,
-        concept_mastery: ConceptMasteryRepository,
-        learner_skill_states: LearnerSkillStateRepository,
+        concept_mastery: ConceptMasteryReader,
+        learner_skill_states: LearnerSkillStateReader,
         now: datetime | None = None,
     ):
         self.eligibility = eligibility

@@ -77,7 +77,7 @@ def test_review_receipt_loss_and_reserved_cache_hit_do_not_regenerate():
     from test_v3_review_activity_materialization import (
         make_materialization_service, current_user as review_user, CONCEPT_ID,
     )
-    from app.domain.models.review import ReviewMode
+    from app.modules.review.domain.models import ReviewMode
     service, parts = make_materialization_service(review_mode=ReviewMode.CONCEPT_TO_MEANING)
     original = parts["persistence"].persist
 
@@ -99,7 +99,7 @@ def test_review_failed_generator_reconciles_concurrent_success():
     from test_v3_review_activity_materialization import (
         make_materialization_service, current_user as review_user, CONCEPT_ID,
     )
-    from app.domain.models.review import ReviewMode
+    from app.modules.review.domain.models import ReviewMode
     service, parts = make_materialization_service(review_mode=ReviewMode.CONCEPT_TO_MEANING)
     generate = parts["generation"].generate
 

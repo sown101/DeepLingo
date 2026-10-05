@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType
-from app.domain.models.review import (
+from app.modules.learning.contracts import ActivityType
+from app.modules.review.domain.models import (
     ReviewActivityPlan,
     ReviewActivityPlanReason,
     ReviewActivityPlanStatus,
@@ -15,9 +15,15 @@ from app.domain.models.review import (
     ReviewMode,
     SelectedReviewCandidate,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
-from app.domain.services.review_context import ReviewContextResolutionError, ReviewContextResolver
-from app.domain.services.review_update_policy import DETERMINISTIC_REVIEW_ACTIVITIES, SEMANTIC_REVIEW_ACTIVITIES
+from app.modules.assessment.contracts import resolve_activity_policy
+from app.modules.review.application.context import (
+    ReviewContextResolutionError,
+    ReviewContextResolver,
+)
+from app.modules.review.domain.update_policy import (
+    DETERMINISTIC_REVIEW_ACTIVITIES,
+    SEMANTIC_REVIEW_ACTIVITIES,
+)
 
 
 REVIEW_ACTIVITY_MAPPING_POLICY_VERSION = "review-activity-mapping-v1"

@@ -7,8 +7,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.domain.models.audio import AudioContext
-from app.domain.models.learner import ActivityType, Assessment, Attempt, Evidence, LearningSession, SessionActivity
+from app.modules.learning.contracts import (
+    AudioContext,
+    ActivityType,
+    LearningSession,
+    SessionActivity,
+)
+from app.modules.assessment.contracts import Assessment, Attempt, Evidence
 
 
 class ReviewMode(str, Enum):

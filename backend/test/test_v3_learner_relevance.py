@@ -4,8 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.modules.identity.contracts import AuthenticationError
-from app.modules.identity.contracts import CurrentUser
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ConceptMastery, LearnerSkillState, MasteryState, SkillType
 from app.domain.models.relevance import LearnerRelevanceResult

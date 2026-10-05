@@ -7,11 +7,11 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_scoring_service
+from app.bootstrap.wiring.review import get_review_scoring_service
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
 from app.domain.models.learner import ConceptMastery, LearnerSkillState, MasteryState, SkillType
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidate,
     ReviewCandidateStatus,
@@ -20,9 +20,9 @@ from app.domain.models.review import (
     ReviewScoreFactorName,
     initial_review_state,
 )
-from app.domain.services.review_candidates import ReviewCandidateService
-from app.domain.services.review_eligibility import ReviewEligibilityService
-from app.domain.services.review_scoring import (
+from app.modules.review.application.candidates import ReviewCandidateService
+from app.modules.review.application.eligibility import ReviewEligibilityService
+from app.modules.review.application.scoring import (
     REVIEW_OVERDUE_NORMALIZATION_SECONDS,
     REVIEW_SCORING_POLICY_VERSION,
     ReviewScoringError,
@@ -360,7 +360,7 @@ def test_factor_validation_rejects_out_of_range_and_unavailable_values():
 
 
 def test_no_db_writes_llm_sessions_fsrs_or_planner_dependencies():
-    source = Path("app/domain/services/review_scoring.py").read_text()
+    source = Path("app/modules/review/application/scoring.py").read_text()
 
     for forbidden in [
         ".insert(",

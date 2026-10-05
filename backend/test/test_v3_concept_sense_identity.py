@@ -5,10 +5,10 @@ from uuid import UUID
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
 from app.domain.models.learner import Evidence, MasteryDimension
-from app.domain.models.review import FSRSState, ReviewMode, ReviewState
+from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
 from app.domain.services.knowledge_resolution import normalize_sense_key
 from app.domain.services.mastery_update import MasteryUpdater
-from app.domain.services.review_candidates import ReviewCandidateService
+from app.modules.review.application.candidates import ReviewCandidateService
 from app.repositories.v3.concepts import ConceptRepository
 
 

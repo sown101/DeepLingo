@@ -1,13 +1,15 @@
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewEvent,
     ReviewSchedulingResult,
     ReviewUpdateDecision,
     ReviewUpdateStatus,
     scheduling_snapshot,
 )
-from app.domain.services.fsrs_adapter import FSRSAdapter
-from app.repositories.v3.review_events import ReviewEventRepository
-from app.repositories.v3.review_states import ReviewStateRepository
+from app.modules.review.application.ports import (
+    ReviewEventStore,
+    ReviewStateStore,
+    SchedulingAlgorithm,
+)
 
 
 class ReviewSchedulingError(ValueError):
@@ -18,13 +20,13 @@ class ReviewScheduler:
     def __init__(
         self,
         *,
-        review_states: ReviewStateRepository,
-        review_events: ReviewEventRepository,
-        adapter: FSRSAdapter | None = None,
+        review_states: ReviewStateStore,
+        review_events: ReviewEventStore,
+        adapter: SchedulingAlgorithm,
     ):
         self.review_states = review_states
         self.review_events = review_events
-        self.adapter = adapter or FSRSAdapter()
+        self.adapter = adapter
 
     def apply(self, decision: ReviewUpdateDecision) -> ReviewSchedulingResult | None:
         if decision.status == ReviewUpdateStatus.NO_UPDATE:

@@ -8,14 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_activity_materialization_service
-from app.modules.identity.contracts import AuthenticationError
+from app.bootstrap.wiring.review import get_review_activity_materialization_service
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
-from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewContext,
     ReviewContextResolutionResult,
@@ -24,7 +23,7 @@ from app.domain.models.review import (
     SelectedReviewCandidate,
     initial_review_state,
 )
-from app.domain.models.review_materialization import (
+from app.modules.review.domain.materialization import (
     ReviewMaterializationReservation,
     ReviewMaterializationStatus,
 )
@@ -40,14 +39,17 @@ from app.domain.services.activity_execution import ExecutionDeliveryService
 from app.domain.services.activity_generation import AIActivityGenerator, ActivityGenerationService, CompositeActivityGenerator, DeterministicActivityGenerator
 from app.domain.services.activity_persistence import ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
-from app.domain.services.review_activity_mapping import REVIEW_ACTIVITY_MAPPING_POLICY_VERSION, ReviewActivityMapper
-from app.domain.services.review_activity_materialization import (
+from app.modules.review.application.activity_mapping import (
+    REVIEW_ACTIVITY_MAPPING_POLICY_VERSION,
+    ReviewActivityMapper,
+)
+from app.modules.review.application.materialization import (
     REVIEW_ACTIVITY_MATERIALIZATION_VERSION,
     REVIEW_PROVENANCE_VERSION,
     ReviewActivityMaterializationError,
     ReviewActivityMaterializationService,
 )
-from app.domain.services.review_selection import REVIEW_SELECTION_POLICY_VERSION
+from app.modules.review.application.selection import REVIEW_SELECTION_POLICY_VERSION
 from app.main import app
 from test_v3_activity_generation import FakeLLMProvider, valid_cloze_output, valid_mcq_output
 
@@ -1077,7 +1079,7 @@ def test_materialization_endpoint_uses_current_user_and_ignores_client_overrides
 def test_materialization_factory_wires_reservation_repository():
     # The learner materialize route is retired (Beta-0/A13); Review session
     # orchestration still composes this service in the composition root.
-    source = Path("app/bootstrap/api_dependencies.py").read_text()
+    source = Path("app/bootstrap/wiring/review.py").read_text()
 
     assert "ReviewMaterializationRepository(supabase_service)" in source
     assert "review_states=ReviewStateRepository(supabase_service)" in source
@@ -1085,7 +1087,7 @@ def test_materialization_factory_wires_reservation_repository():
 
 
 def test_review_materialization_write_path_is_limited_to_session_activity_materialization():
-    source = Path("app/domain/services/review_activity_materialization.py").read_text()
+    source = Path("app/modules/review/application/materialization.py").read_text()
 
     assert "create_for_user" not in source
     assert "create_many" not in source
@@ -1101,8 +1103,11 @@ def test_review_materialization_write_path_is_limited_to_session_activity_materi
     assert "AssessmentRepository" not in source
     assert "ConceptMasteryRepository" not in source
     assert "LearnerSkillStateRepository" not in source
-    assert "ReviewStateRepository" in source
+    # ADR-015: application depends on review-owned ports, never concrete repositories.
+    assert "ReviewStateStore" in source
+    assert "ReviewStateRepository" not in source
     assert "ReviewEventRepository" not in source
+    assert "ReviewEventStore" not in source
     assert "ReviewScheduler" not in source
     assert "FSRSAdapter" not in source
     assert ".upsert" not in source
@@ -1113,7 +1118,7 @@ def test_review_materialization_write_path_is_limited_to_session_activity_materi
 
 
 def test_no_parallel_review_generator_was_introduced():
-    source = Path("app/domain/services/review_activity_materialization.py").read_text()
+    source = Path("app/modules/review/application/materialization.py").read_text()
 
     assert "ReviewActivityGenerator" not in source
     assert "AIActivityGenerator" not in source

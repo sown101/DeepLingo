@@ -1,13 +1,19 @@
 from uuid import uuid4
 
+from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.api.routers.v3_mastery import _learner_assessment_feedback
 from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.knowledge import Concept, ConceptType
 from app.domain.models.learner import MasteryDimension
-from app.domain.models.review import ReviewGrade, ReviewMode, ReviewUpdateStatus, initial_review_state
+from app.modules.review.domain.models import (
+    ReviewGrade,
+    ReviewMode,
+    ReviewUpdateStatus,
+    initial_review_state,
+)
 from app.domain.services.activity_attempt import ActivityAttemptService
 from app.domain.services.mastery_update import MasteryEvidenceService
-from app.domain.services.review_scheduler import ReviewScheduler
+from app.modules.review.application.scheduler import ReviewScheduler
 from test_v3_assessment_application_transaction import TransactionalAssessmentApplications
 from test_v3_mastery_update import FakeMastery, FakeSkillStates
 from test_v3_review_activity_materialization import (
@@ -90,6 +96,7 @@ def run_production_loop(
         review_scheduler=ReviewScheduler(
             review_states=review_states,
             review_events=review_events,
+            adapter=FSRSAdapter(),
         ),
         assessment_applications=applications,
     )

@@ -1,23 +1,5 @@
-from test_v3_mastery_update import seed_attempt
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from threading import Lock
-from uuid import UUID
-
-import pytest
-from fastapi.testclient import TestClient
-
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_mastery import get_mastery_evidence_service
-from app.domain.models.assessment_application import AssessmentApplicationResult, AssessmentApplicationStatus
-from app.domain.models.learner import ActivityType, Assessment, AttemptCreateRequest, ConceptMastery, LearnerSkillState, LearningSession, SessionActivity
-from app.domain.models.review import ReviewEvent, ReviewGrade, ReviewMode, ReviewState, initial_review_state
-from app.domain.services.deterministic_assessment import DeterministicAssessmentService
-from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError
-from app.domain.services.review_scheduler import ReviewScheduler
-from app.main import app
-from app.repositories.v3.assessment_applications import AssessmentApplicationConflict
 from test_v3_mastery_update import (
+    seed_attempt,
     ACTIVITY_ID,
     CONCEPT_ID,
     SESSION_A,
@@ -33,6 +15,31 @@ from test_v3_mastery_update import (
     AuthVerifier,
     current_user,
 )
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Lock
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
+from app.bootstrap.wiring.identity import get_jwt_verifier
+from app.api.routers.v3_mastery import get_mastery_evidence_service
+from app.domain.models.assessment_application import AssessmentApplicationResult, AssessmentApplicationStatus
+from app.domain.models.learner import ActivityType, Assessment, AttemptCreateRequest, ConceptMastery, LearnerSkillState, LearningSession, SessionActivity
+from app.modules.review.domain.models import (
+    ReviewEvent,
+    ReviewGrade,
+    ReviewMode,
+    ReviewState,
+    initial_review_state,
+)
+from app.domain.services.deterministic_assessment import DeterministicAssessmentService
+from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError
+from app.modules.review.application.scheduler import ReviewScheduler
+from app.main import app
+from app.repositories.v3.assessment_applications import AssessmentApplicationConflict
 from test_v3_review_update_policy import FakeReviewEvents, FakeReviewStates
 
 
@@ -145,7 +152,7 @@ def make_hardened_service(*, fail_before_commit=False, activity=None, review_mod
         learning_objects=FakeLearningObjects(),
         skill_states=skill_states,
         concepts=FakeConcepts(),
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events),
+        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
         assessment_applications=applications,
     )
     return service, {
@@ -389,11 +396,13 @@ def test_stale_review_materialization_provenance_applies_against_current_review_
 
 def test_http_mastery_route_factory_wires_review_scheduler_and_application_repository():
     source = Path("app/api/routers/v3_mastery.py").read_text()
+    wiring = Path("app/bootstrap/wiring/review.py").read_text()
 
-    assert "review_scheduler=ReviewScheduler" in source
-    assert "ReviewStateRepository(supabase_service)" in source
-    assert "ReviewEventRepository(supabase_service)" in source
+    assert "review_scheduler=build_review_scheduler(supabase_service)" in source
     assert "assessment_applications=AssessmentApplicationRepository(supabase_service)" in source
+    assert "review_states=ReviewStateRepository(client)" in wiring
+    assert "review_events=ReviewEventRepository(client)" in wiring
+    assert "adapter=FSRSAdapter()" in wiring
 
 
 def test_http_assessment_route_applies_review_schedule_but_returns_safe_feedback():

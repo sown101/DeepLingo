@@ -4,9 +4,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.learner import Assessment, Attempt, MasteryDimension
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     NoReviewUpdateReason,
     ReviewGrade,
@@ -17,7 +18,7 @@ from app.domain.models.review import (
 )
 from app.domain.services.activity_attempt import ActivityAttemptError, ActivityAttemptService
 from app.domain.services.mastery_update import MasteryEvidenceService
-from app.domain.services.review_scheduler import ReviewScheduler
+from app.modules.review.application.scheduler import ReviewScheduler
 from test_v3_mastery_update import FakeMastery, FakeSkillStates
 from test_v3_review_activity_materialization import (
     ACTIVITY_ID,
@@ -181,7 +182,7 @@ def run_review_loop(*, review_mode: ReviewMode, response: dict):
         concepts=parts["generation"].concepts,
         transcript_segments=parts["generation"].transcript_segments,
         transcripts=parts["generation"].transcripts,
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events),
+        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
     ).assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)
     return {
         "execution": execution,
@@ -281,7 +282,7 @@ def test_review_origin_missing_provenance_does_not_fallback_or_write_review_even
         concepts=parts["generation"].concepts,
         transcript_segments=parts["generation"].transcript_segments,
         transcripts=parts["generation"].transcripts,
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events),
+        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
     ).assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)
 
     assert result.review_update["status"] == ReviewUpdateStatus.NO_UPDATE.value
@@ -313,7 +314,7 @@ def test_reused_authoritative_assessment_does_not_reapply_review_transition():
         concepts=parts["generation"].concepts,
         transcript_segments=parts["generation"].transcript_segments,
         transcripts=parts["generation"].transcripts,
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events),
+        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
     )
 
     first = service.assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)

@@ -2,19 +2,13 @@ from datetime import UTC, datetime
 
 from fsrs import Card, Rating, Scheduler, State
 
-from app.domain.models.review import (
+from app.modules.review.domain.scheduling import FSRSTransition
+from app.modules.review.domain.models import (
     FSRSState,
     REVIEW_RATING_TO_FSRS_VALUE,
     ReviewGrade,
     ReviewState,
 )
-
-
-class FSRSTransition:
-    def __init__(self, *, previous_state: ReviewState, review_state: ReviewState, reviewed_at: datetime):
-        self.previous_state = previous_state
-        self.review_state = review_state
-        self.reviewed_at = reviewed_at
 
 
 class FSRSAdapter:

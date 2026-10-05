@@ -7,8 +7,7 @@ from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_planner_service
-from app.modules.identity.contracts import AuthenticationError
-from app.modules.identity.contracts import CurrentUser
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.learner import ActivityType
 from app.domain.models.planner import (
     CandidateScore,

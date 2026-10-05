@@ -47,6 +47,7 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
     from app.api.routers.v3_video_playback import router as v3_video_playback_router
     from app.api.routers.v3_video_learning import router as v3_video_learning_router
     from app.modules.learning.api.speaking import router as v3_speaking_router
+    from app.modules.review.api.routes import router as review_router
 
     return [
         (v3_foundation_router, "v3 Foundation"),
@@ -55,6 +56,7 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
         (v3_resolution_router, "v3 Knowledge Resolution"),
         (v3_learning_objects_router, "v3 Learning Objects"),
         (v3_learner_router, "v3 Learner Model"),
+        (review_router, "v3 Review"),
         (v3_mastery_router, "v3 Mastery"),
         (v3_library_router, "v3 Learner Library"),
         (v3_video_playback_router, "v3 Video Playback"),

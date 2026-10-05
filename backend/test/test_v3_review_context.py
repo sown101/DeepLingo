@@ -5,10 +5,10 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_context_resolver
+from app.bootstrap.wiring.review import get_review_context_resolver
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewContext,
     ReviewContextResolutionReason,
@@ -18,8 +18,12 @@ from app.domain.models.review import (
     SelectedReviewCandidate,
 )
 from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
-from app.domain.services.review_context import REVIEW_CONTEXT_RESOLUTION_VERSION, ReviewContextResolutionError, ReviewContextResolver
-from app.domain.services.review_selection import REVIEW_SELECTION_POLICY_VERSION
+from app.modules.review.application.context import (
+    REVIEW_CONTEXT_RESOLUTION_VERSION,
+    ReviewContextResolutionError,
+    ReviewContextResolver,
+)
+from app.modules.review.application.selection import REVIEW_SELECTION_POLICY_VERSION
 from app.main import app
 
 
@@ -477,7 +481,7 @@ def test_resolver_does_not_mutate_any_source_repository():
 
 
 def test_no_write_generation_assessment_session_planner_fsrs_or_legacy_dependencies():
-    source = Path("app/domain/services/review_context.py").read_text()
+    source = Path("app/modules/review/application/context.py").read_text()
 
     for forbidden in [
         ".insert(",

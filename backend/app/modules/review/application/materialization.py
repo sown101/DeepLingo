@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
-from app.domain.models.activity_persistence import (
+from app.modules.learning.contracts import (
     ActivityPersistenceStatus,
     PersistActivityRequest,
+    ActivityValidationStatus,
+    ActivityType,
+    ActivityExecutionError,
+    ActivityGenerationError,
+    ActivityPersistenceError,
+    validate_canonical_materialization,
+    ActivityValidationError,
 )
-from app.domain.models.activity_validation import ActivityValidationStatus
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewActivityPlan,
     ReviewActivityPlanReason,
     ReviewActivityPlanStatus,
@@ -18,25 +24,25 @@ from app.domain.models.review import (
     ReviewMode,
     SelectedReviewCandidate,
 )
-from app.domain.models.review_materialization import (
+from app.modules.review.domain.materialization import (
     ReviewMaterializationReservation,
     ReviewMaterializationStatus,
 )
-from app.domain.services.activity_execution import ActivityExecutionError, ExecutionDeliveryService
-from app.domain.services.activity_generation import ActivityGenerationError, ActivityGenerationService
-from app.domain.services.activity_persistence import (
-    ActivityPersistenceError, ActivityPersistenceService, validate_canonical_materialization,
+from app.modules.review.application.activity_mapping import (
+    ReviewActivityMapper,
+    ReviewActivityMappingError,
 )
-from app.domain.services.activity_validation import ActivityValidationError, ActivityValidationService
-from app.domain.services.review_activity_mapping import ReviewActivityMapper, ReviewActivityMappingError
-from app.domain.services.review_context import ReviewContextResolutionError
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.review_materializations import (
-    ReviewMaterializationRepository,
-    reserve_review_materialization_payload,
+from app.modules.review.application.context import ReviewContextResolutionError
+from app.modules.review.application.ports import (
+    ActivityExecutionPort,
+    ActivityGenerationPort,
+    ActivityPersistencePort,
+    ActivityValidationPort,
+    LearningSessionStore,
+    ReviewMaterializationStore,
+    ReviewStateStore,
+    SessionActivityReader,
 )
-from app.repositories.v3.review_states import ReviewStateRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
 
 
 REVIEW_ACTIVITY_MATERIALIZATION_VERSION = "review-activity-materialization-v2"
@@ -59,14 +65,14 @@ class ReviewActivityMaterializationService:
         self,
         *,
         mapper: ReviewActivityMapper,
-        sessions: LearningSessionRepository,
-        activities: SessionActivityRepository,
-        review_states: ReviewStateRepository,
-        materializations: ReviewMaterializationRepository,
-        generation_service: ActivityGenerationService,
-        validation_service: ActivityValidationService,
-        persistence_service: ActivityPersistenceService,
-        execution_service: ExecutionDeliveryService,
+        sessions: LearningSessionStore,
+        activities: SessionActivityReader,
+        review_states: ReviewStateStore,
+        materializations: ReviewMaterializationStore,
+        generation_service: ActivityGenerationPort,
+        validation_service: ActivityValidationPort,
+        persistence_service: ActivityPersistencePort,
+        execution_service: ActivityExecutionPort,
     ):
         self.mapper = mapper
         self.sessions = sessions
@@ -379,3 +385,37 @@ def _semantic_note(review_mode: ReviewMode) -> str:
     if review_mode == ReviewMode.PRODUCTION_PROMPT:
         return "production_prompt_v1_is_independent_concept_production"
     return "not_applicable"
+
+
+def reserve_review_materialization_payload(
+    *,
+    user_id: UUID,
+    language_code: str,
+    concept_id: UUID,
+    review_mode: ReviewMode,
+    review_state_id: UUID,
+    source_review_state_version: int,
+    activity_type: str,
+    learning_object_id: UUID,
+    transcript_segment_id: UUID,
+    goal: dict[str, Any],
+    learning_session_id: UUID | None = None,
+    position: int | None = None,
+) -> dict[str, Any]:
+    payload = {
+        "user_id": str(user_id),
+        "language_code": language_code,
+        "concept_id": str(concept_id),
+        "review_mode": review_mode.value,
+        "review_state_id": str(review_state_id),
+        "source_review_state_version": source_review_state_version,
+        "activity_type": activity_type,
+        "learning_object_id": str(learning_object_id),
+        "transcript_segment_id": str(transcript_segment_id),
+        "goal": goal,
+    }
+    if learning_session_id is not None:
+        payload["learning_session_id"] = str(learning_session_id)
+    if position is not None:
+        payload["position"] = position
+    return payload

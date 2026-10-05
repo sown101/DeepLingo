@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidate,
     ReviewCandidateEligibility,
@@ -12,7 +12,7 @@ from app.domain.models.review import (
     ReviewMode,
     ReviewState,
 )
-from app.domain.services.review_candidates import ReviewCandidateError, ReviewCandidateService
+from app.modules.review.application.candidates import ReviewCandidateError, ReviewCandidateService
 
 
 class ReviewEligibilityError(ValueError):

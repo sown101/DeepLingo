@@ -30,6 +30,7 @@ type = layers
 containers =
     app.modules.identity
     app.modules.learning
+    app.modules.review
 layers =
     (api) | (worker) | (infrastructure)
     (application)
@@ -151,3 +152,31 @@ protected_modules =
 allowed_importers =
     app.modules.learning
     app.bootstrap
+
+[importlinter:contract:review-private]
+name = review internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.review.domain
+    app.modules.review.application
+    app.modules.review.infrastructure
+    app.modules.review.api
+allowed_importers =
+    app.modules.review
+    app.bootstrap
+    ; pending assessment migration: MasteryEvidenceService still types/reaches into ReviewScheduler
+    app.domain.services.mastery_update
+
+[importlinter:contract:migrated-modules-are-legacy-free]
+name = Migrated modules never import legacy packages directly
+type = forbidden
+source_modules =
+    app.modules.identity
+    app.modules.review
+forbidden_modules =
+    app.api
+    app.domain
+    app.repositories
+    app.services
+    app.workers
+allow_indirect_imports = true

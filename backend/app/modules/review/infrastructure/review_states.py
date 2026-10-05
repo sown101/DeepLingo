@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewMode,
     ReviewState,
     initial_review_state,

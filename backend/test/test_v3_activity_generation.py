@@ -12,11 +12,10 @@ from app.api.routers.v3_learner import (
     get_activity_persistence_service,
     get_activity_validation_service,
 )
-from app.modules.identity.contracts import AuthenticationError
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.activity_generation import GeneratedActivity, LLMClozeActivity, LLMMCQActivity
 from app.domain.models.activity_persistence import PersistActivityRequest
-from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript

@@ -5,12 +5,12 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_activity_mapper
+from app.bootstrap.wiring.review import get_review_activity_mapper
 from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     REVIEW_SELECTION_MAX_CANDIDATES,
     ReviewActivityPlan,
     ReviewActivityPlanReason,
@@ -21,15 +21,15 @@ from app.domain.models.review import (
     ReviewContextResolutionStatus,
     ReviewMode,
     SelectedReviewCandidate,
+    ReviewCandidateStatus,
 )
-from app.domain.services.review_activity_mapping import (
+from app.modules.review.application.activity_mapping import (
     REVIEW_ACTIVITY_MAPPING_POLICY,
     REVIEW_ACTIVITY_MAPPING_POLICY_VERSION,
     ReviewActivityMapper,
     ReviewActivityMappingError,
 )
-from app.domain.services.review_selection import REVIEW_SELECTION_POLICY_VERSION
-from app.domain.models.review import ReviewCandidateStatus
+from app.modules.review.application.selection import REVIEW_SELECTION_POLICY_VERSION
 from app.main import app
 
 
@@ -319,7 +319,7 @@ def test_domain_models_remain_separate():
 
 
 def test_no_generation_llm_persistence_assessment_or_review_mutation_dependencies():
-    source = Path("app/domain/services/review_activity_mapping.py").read_text()
+    source = Path("app/modules/review/application/activity_mapping.py").read_text()
 
     for forbidden in [
         ".insert(",

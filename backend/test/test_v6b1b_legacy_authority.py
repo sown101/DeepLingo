@@ -15,7 +15,7 @@ from app.api.routers.v3_learner import get_learner_model_service
 from app.api.routers.v3_library import get_learner_library_service
 from app.api.routers.v3_mastery import get_mastery_evidence_service
 from app.domain.models.learner import Attempt
-from app.domain.models.review import ReviewGrade
+from app.modules.review.domain.models import ReviewGrade
 from app.main import app
 from test_v6a1_content_library import FakeVerifier, USER_A, USER_B, make_service, user
 from test_v3_assessment_application_transaction import make_hardened_service
@@ -109,7 +109,7 @@ def test_fsrs_math_has_one_production_sdk_boundary():
                 users.append(source.relative_to(ROOT).as_posix())
             elif isinstance(node, ast.Import) and any(alias.name.split(".")[0] == "fsrs" for alias in node.names):
                 users.append(source.relative_to(ROOT).as_posix())
-    assert set(users) == {"app/domain/services/fsrs_adapter.py"}
+    assert set(users) == {"app/modules/review/infrastructure/fsrs_adapter.py"}
 
 
 def test_active_v3_library_mutation_requires_auth_and_rejects_body_identity():

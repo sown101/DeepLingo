@@ -2,15 +2,15 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.domain.models.activity_execution import ActivityExecutionResult
+from app.modules.learning.contracts import ActivityExecutionResult, ActivityExecutionError
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewSelectionRequest,
     SelectedReviewCandidate,
 )
-from app.domain.models.review_materialization import ReviewMaterializationStatus
-from app.domain.models.review_session import (
+from app.modules.review.domain.materialization import ReviewMaterializationStatus
+from app.modules.review.application.views import (
     ReviewQueuePreview,
     ReviewQueuePreviewItem,
     ReviewSessionActivitySummary,
@@ -21,19 +21,21 @@ from app.domain.models.review_session import (
     ReviewSessionState,
     ReviewSessionStatus,
 )
-from app.domain.services.activity_execution import ActivityExecutionError, ExecutionDeliveryService
-from app.domain.services.review_activity_materialization import (
+from app.modules.review.application.materialization import (
     ReviewActivityMaterializationError,
     ReviewActivityMaterializationService,
 )
-from app.domain.services.review_selection import ReviewSelectionError, ReviewSelectionService
-from app.repositories.v3.assessment_applications import AssessmentApplicationRepository
-from app.repositories.v3.assessments import AssessmentRepository
-from app.repositories.v3.attempts import AttemptRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.review_materializations import ReviewMaterializationRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.review.application.selection import ReviewSelectionError, ReviewSelectionService
+from app.modules.review.application.ports import (
+    ActivityExecutionPort,
+    AssessmentApplicationReader,
+    AssessmentReader,
+    AttemptReader,
+    LanguagePreferenceReader,
+    LearningSessionStore,
+    ReviewMaterializationStore,
+    SessionActivityReader,
+)
 
 
 REVIEW_SESSION_ORCHESTRATION_VERSION = "5h1-review-session-orchestration"
@@ -50,14 +52,14 @@ class ReviewSessionOrchestrationService:
         *,
         selection: ReviewSelectionService,
         materialization: ReviewActivityMaterializationService,
-        execution: ExecutionDeliveryService,
-        sessions: LearningSessionRepository,
-        activities: SessionActivityRepository,
-        materializations: ReviewMaterializationRepository,
-        attempts: AttemptRepository,
-        assessments: AssessmentRepository,
-        assessment_applications: AssessmentApplicationRepository,
-        language_preferences: UserLanguagePreferenceRepository,
+        execution: ActivityExecutionPort,
+        sessions: LearningSessionStore,
+        activities: SessionActivityReader,
+        materializations: ReviewMaterializationStore,
+        attempts: AttemptReader,
+        assessments: AssessmentReader,
+        assessment_applications: AssessmentApplicationReader,
+        language_preferences: LanguagePreferenceReader,
     ):
         self.selection = selection
         self.materialization = materialization

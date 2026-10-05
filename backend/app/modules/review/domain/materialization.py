@@ -5,8 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.domain.models.learner import ActivityType
-from app.domain.models.review import ReviewMode
+from app.modules.learning.contracts import ActivityType
+from app.modules.review.domain.models import ReviewMode
 
 
 class ReviewMaterializationStatus(str, Enum):

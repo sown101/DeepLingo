@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.bootstrap.wiring.review import build_review_scheduler
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
@@ -13,7 +14,6 @@ from app.domain.models.assessment_feedback import (
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import AssessmentResult
 from app.domain.services.mastery_update import MasteryEvidenceService, MasteryUpdateError
-from app.domain.services.review_scheduler import ReviewScheduler
 from app.repositories.v3.assessment_applications import AssessmentApplicationRepository
 from app.repositories.v3.assessments import AssessmentRepository
 from app.repositories.v3.attempts import AttemptRepository
@@ -23,8 +23,6 @@ from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
 from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.session_activities import SessionActivityRepository
-from app.repositories.v3.review_events import ReviewEventRepository
-from app.repositories.v3.review_states import ReviewStateRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
@@ -49,10 +47,7 @@ def get_mastery_evidence_service() -> MasteryEvidenceService:
         semantic_provider=OpenAICompatibleLLMProvider(
             model_name=settings.AI_SEMANTIC_ASSESSMENT_MODEL or None,
         ),
-        review_scheduler=ReviewScheduler(
-            review_states=ReviewStateRepository(supabase_service),
-            review_events=ReviewEventRepository(supabase_service),
-        ),
+        review_scheduler=build_review_scheduler(supabase_service),
         assessment_applications=AssessmentApplicationRepository(supabase_service),
         sessions=LearningSessionRepository(supabase_service),
         activities=SessionActivityRepository(supabase_service),

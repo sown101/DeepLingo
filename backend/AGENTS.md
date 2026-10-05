@@ -16,12 +16,15 @@ This file defines target constraints without pretending current imports conform.
 - review: due selection, context/mapping/provenance, scheduling, events and FSRSAdapter.
 - bootstrap: configuration and concrete wiring, not business policy.
 
-The current horizontal `app/domain`, `app/repositories/v3`, `app/api/routers`
-structure is audited legacy organization. Do not mechanically move it all.
-Follow the [backend architecture contract](../docs/architecture/BACKEND_BOUNDARIES.md#backend-architecture-contract-beta-0-effective-immediately)
-for all new code: no new files in `domain/services`; construction in `app/bootstrap/`.
-Migrate approved vertical slices into business-owned modules with compatibility
-imports where necessary; do not build a parallel semantic subsystem.
+Package structure follows [ADR-015](../docs/architecture/adr/015-backend-module-structure.md):
+`app/modules/<module>/{contracts.py,domain,application,infrastructure,api,worker}`,
+technical capabilities in `app/platform/`, composition only in `app/bootstrap/`.
+Boundaries are enforced by `.importlinter` (run in `test/test_architecture_boundaries.py`);
+a broken contract is a failing test, not documentation debt.
+Remaining `app/domain`, `app/repositories`, `app/services`, `app/api/routers` and
+`app/workers` code is pending migration (see ADR-015 migration status); add no new
+code there. Moves are hard cuts with every importer, test and script rewritten;
+do not add compatibility shims.
 
 ## Dependencies
 
@@ -29,8 +32,8 @@ API translates HTTP/DTOs into application commands and safe responses.
 Application uses domain values/rules and abstract ports.
 Infrastructure implements persistence, JWT verification, source, job and AI ports.
 Domain does not import FastAPI, settings, repositories, vendor SDKs or transport DTOs.
-FSRSAdapter is vendor-facing review infrastructure even though currently under domain.
-Cross-module reads use narrow contracts, not borrowed repositories.
+FSRSAdapter is vendor-facing review infrastructure (`modules/review/infrastructure`), injected via a port.
+Cross-module reads use the consumer's own `application/ports.py` Protocols, wired in bootstrap; other modules are imported only via `contracts.py`.
 Assessment coordinates learner/review proposals through ports and one atomic commit.
 Keep Evidence acceptance in assessment; target-value computation in learner/review.
 No event bus is required for synchronous critical learner effects.

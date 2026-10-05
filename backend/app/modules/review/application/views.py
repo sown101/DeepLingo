@@ -6,9 +6,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.domain.models.activity_execution import ActivityExecutionResult
-from app.domain.models.learner import ActivityType, LearningSession
-from app.domain.models.review import REVIEW_SELECTION_MAX_CANDIDATES, ReviewCandidateStatus, ReviewMode
+from app.modules.learning.contracts import ActivityExecutionResult, ActivityType, LearningSession
+from app.modules.review.domain.models import (
+    REVIEW_SELECTION_MAX_CANDIDATES,
+    ReviewCandidateStatus,
+    ReviewMode,
+)
 
 
 class ReviewSessionStatus(str, Enum):

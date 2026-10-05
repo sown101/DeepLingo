@@ -10,7 +10,7 @@ from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, Attempt, Evidence, MasteryDimension, SessionActivity, SkillType
-from app.domain.models.review import ReviewMode
+from app.modules.review.domain.models import ReviewMode
 from app.domain.models.v3 import SegmentTranslation, UserLanguagePreference
 from app.domain.services.activity_attempt import (
     MAX_TRANSLATION_RESPONSE_LENGTH,
@@ -21,7 +21,7 @@ from app.domain.services.activity_execution import ExecutionDeliveryService
 from app.domain.services.activity_generation import ActivityGenerationError
 from app.domain.services.activity_persistence import ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
-from app.domain.services.review_activity_materialization import EXECUTABLE_REVIEW_MAPPINGS
+from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
 from app.domain.services.semantic_assessment import SemanticAssessmentError
 from app.domain.services.skill_aggregation import EvidenceSkillMapper
 from test_v3_activity_generation import (

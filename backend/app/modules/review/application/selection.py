@@ -1,14 +1,14 @@
 from datetime import UTC, datetime
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewCandidateScore,
     ReviewCandidateScoreList,
     ReviewSelectionRequest,
     ReviewSelectionResult,
     SelectedReviewCandidate,
 )
-from app.domain.services.review_scoring import ReviewScoringError, ReviewScoringService
+from app.modules.review.application.scoring import ReviewScoringError, ReviewScoringService
 
 
 REVIEW_SELECTION_POLICY_VERSION = "review-selection-v1"

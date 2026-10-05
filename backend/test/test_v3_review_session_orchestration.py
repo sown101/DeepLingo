@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_session_orchestration_service
-from app.modules.identity.contracts import AuthenticationError
+from app.bootstrap.wiring.review import get_review_session_orchestration_service
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.activity_execution import (
     ActivityExecution,
     ActivityExecutionResult,
@@ -18,9 +18,8 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
 )
 from app.domain.models.audio import AudioContextKind, AudioExecutionPayload
-from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, Assessment, Attempt, Evidence, LearningSession, MasteryDimension, SessionActivity
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewMode,
     ReviewSelectionResult,
@@ -28,15 +27,18 @@ from app.domain.models.review import (
     ReviewUpdateStatus,
     SelectedReviewCandidate,
 )
-from app.domain.models.review_materialization import ReviewMaterializationReservation, ReviewMaterializationStatus
-from app.domain.models.review_session import ReviewSessionStartRequest, ReviewSessionStatus
-from app.domain.services.review_activity_materialization import ReviewActivityMaterializationError
-from app.domain.services.review_session_orchestration import (
+from app.modules.review.domain.materialization import (
+    ReviewMaterializationReservation,
+    ReviewMaterializationStatus,
+)
+from app.modules.review.application.views import ReviewSessionStartRequest, ReviewSessionStatus
+from app.modules.review.application.materialization import ReviewActivityMaterializationError
+from app.modules.review.application.session_orchestration import (
     REVIEW_SESSION_ORCHESTRATION_VERSION,
     ReviewSessionOrchestrationError,
     ReviewSessionOrchestrationService,
 )
-from app.domain.services.review_update_policy import ReviewUpdatePolicy
+from app.modules.review.domain.update_policy import ReviewUpdatePolicy
 from app.main import app
 
 

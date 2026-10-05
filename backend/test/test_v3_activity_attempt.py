@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_activity_attempt_service
-from app.modules.identity.contracts import AuthenticationError
+from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.activity_execution import (
     ActivityExecution,
@@ -22,7 +22,6 @@ from app.domain.models.activity_execution import (
     NoticeExecution,
     WatchExecution,
 )
-from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, Attempt
 from app.domain.services.activity_attempt import ActivityAttemptError, ActivityAttemptService
 from app.domain.services.activity_execution import ActivityExecutionError

@@ -16,7 +16,12 @@ from app.domain.models.learner import (
     SessionActivity,
     SkillContribution,
 )
-from app.domain.models.review import ReviewUpdateContext, initial_review_state
+from app.modules.review.contracts import (
+    ReviewUpdateContext,
+    initial_review_state,
+    ReviewSchedulingError,
+    ReviewUpdatePolicy,
+)
 from app.domain.services.activity_evidence_policy import resolve_activity_policy
 from app.domain.services.deterministic_assessment import DeterministicAssessmentError, DeterministicAssessmentService
 from app.domain.services.semantic_assessment import (
@@ -24,8 +29,7 @@ from app.domain.services.semantic_assessment import (
     SemanticAssessmentError,
     SemanticAssessmentService,
 )
-from app.domain.services.review_scheduler import ReviewScheduler, ReviewSchedulingError
-from app.domain.services.review_update_policy import ReviewUpdatePolicy
+from app.modules.review.application.scheduler import ReviewScheduler
 from app.domain.services.skill_aggregation import EvidenceSkillMapper, SkillAggregationError, SkillAggregator
 from app.repositories.v3.assessment_applications import AssessmentApplicationConflict, AssessmentApplicationRepository
 from app.repositories.v3.assessments import AssessmentRepository
@@ -400,7 +404,7 @@ class MasteryEvidenceService:
         if state is None or state.id is None:
             raise MasteryPersistenceError("ReviewState not found for accepted review update")
         transition = self.review_scheduler.adapter.apply(review_state=state, grade=review_decision.grade)
-        from app.domain.models.review import (
+        from app.modules.review.contracts import (
             ReviewEvent,
             ReviewSchedulingResult,
             scheduling_snapshot,

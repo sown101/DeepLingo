@@ -185,8 +185,8 @@ def supplement(args, state, path):
     from app.platform.supabase import supabase_service as db
     from app.api.routers.v3_video_learning import get_video_learning_service
     from app.api.routers.v3_learner import get_planner_service
-    from app.domain.models.review import ReviewMode
-    from app.domain.models.review import initial_review_state
+    from app.modules.review.domain.models import ReviewMode
+    from app.modules.review.domain.models import initial_review_state
     from app.repositories.v3.learner_videos import LearnerVideoRepository
     import httpx
     user, generation, validation, persistence, execution, review, calls = services(state)

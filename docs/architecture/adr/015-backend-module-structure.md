@@ -63,7 +63,9 @@ A sub-package exists only when it has content; do not create empty folders.
 
 1. **Privacy.** Code in module A may import module B only through
    `app.modules.B.contracts`. Never another module's `domain`, `application`,
-   `infrastructure`, `api` or `worker`.
+   `infrastructure`, `api` or `worker`. One designed exception: API layers may
+   import `app.modules.identity.api.dependencies` (FastAPI authentication
+   dependencies are an HTTP concern and cannot live in a contracts file).
 2. **Contracts are thin.** `contracts.py` re-exports the module's published
    domain values, enums, errors and pure functions that other modules legitimately
    share. It never exports repositories, adapters or concrete services. It may
@@ -135,11 +137,23 @@ suite and import-linter.
 
 | Step | Status |
 |---|---|
-| Legacy removal | pending |
-| platform + identity + bootstrap app factory | pending |
-| review | pending |
+| Legacy removal | done (2026-10-05) |
+| platform + identity + bootstrap app factory + import-linter gate | done (2026-10-05) |
+| review | done (2026-10-05): domain/application/infrastructure/api, consumer-owned ports, FSRSAdapter injected |
 | learner | pending |
 | assessment | pending |
-| learning (incl. speaking) | pending |
+| learning (activities/sessions/planner; speaking already in module) | pending |
 | content | pending |
 | tests/scripts reorganisation, zero linter exceptions | pending |
+
+Transitional state while modules are pending (each item is removed by the step
+that migrates its owner):
+
+- `modules/{content,learning,assessment,learner}/contracts.py` re-export values,
+  errors and pure functions from their pre-migration locations, so consumers
+  already depend only on contracts.
+- `review-private` allows `app.domain.services.mastery_update` to import
+  `ReviewScheduler` until assessment depends on a review-scheduling port.
+- `identity-http-auth-surface` allows legacy `app.api.routers`.
+- `bootstrap/api_dependencies.py` still holds non-review providers; it is split
+  into `bootstrap/wiring/<module>.py` as modules migrate.

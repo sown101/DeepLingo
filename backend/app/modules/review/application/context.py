@@ -2,8 +2,15 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, LearningObject
-from app.domain.models.review import (
+from app.modules.content.contracts import (
+    Concept,
+    LearningObject,
+    SegmentRomanization,
+    SegmentTranslation,
+    TranscriptSegment,
+    VideoTranscript,
+)
+from app.modules.review.domain.models import (
     ReviewContext,
     ReviewContextResolutionReason,
     ReviewContextResolutionResult,
@@ -12,16 +19,21 @@ from app.domain.models.review import (
     ReviewSelectionRequest,
     SelectedReviewCandidate,
 )
-from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, VideoTranscript
-from app.domain.services.audio_context import resolve_source_audio_context
-from app.domain.services.review_selection import REVIEW_SELECTION_POLICY_VERSION, ReviewSelectionError, ReviewSelectionService
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.segment_romanizations import SegmentRomanizationRepository
-from app.repositories.v3.segment_translations import SegmentTranslationRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
-from app.repositories.v3.videos import VideoRepository
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
+from app.modules.learning.contracts import resolve_source_audio_context
+from app.modules.review.application.selection import (
+    REVIEW_SELECTION_POLICY_VERSION,
+    ReviewSelectionError,
+    ReviewSelectionService,
+)
+from app.modules.review.application.ports import (
+    ConceptReader,
+    LearningObjectReader,
+    SegmentRomanizationReader,
+    SegmentTranslationReader,
+    TranscriptSegmentReader,
+    VideoReader,
+    VideoTranscriptReader,
+)
 
 
 REVIEW_CONTEXT_RESOLUTION_VERSION = "review-context-resolution-v1"
@@ -48,13 +60,13 @@ class ReviewContextResolver:
         self,
         *,
         selection: ReviewSelectionService,
-        concepts: ConceptRepository,
-        learning_objects: LearningObjectRepository,
-        transcript_segments: TranscriptSegmentRepository,
-        transcripts: VideoTranscriptRepository,
-        videos: VideoRepository | None = None,
-        translations: SegmentTranslationRepository | None = None,
-        romanizations: SegmentRomanizationRepository | None = None,
+        concepts: ConceptReader,
+        learning_objects: LearningObjectReader,
+        transcript_segments: TranscriptSegmentReader,
+        transcripts: VideoTranscriptReader,
+        videos: VideoReader | None = None,
+        translations: SegmentTranslationReader | None = None,
+        romanizations: SegmentRomanizationReader | None = None,
         now: datetime | None = None,
     ):
         self.selection = selection

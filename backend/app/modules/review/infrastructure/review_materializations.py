@@ -3,8 +3,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from app.domain.models.review import ReviewMode
-from app.domain.models.review_materialization import ReviewMaterializationReservation
+from app.modules.review.domain.materialization import ReviewMaterializationReservation
 
 
 class ReviewMaterializationRepository:
@@ -93,40 +92,6 @@ class ReviewMaterializationRepository:
             .execute()
         )
         return [ReviewMaterializationReservation(**_result_row(row, created=False)) for row in (result.data or [])]
-
-
-def reserve_review_materialization_payload(
-    *,
-    user_id: UUID,
-    language_code: str,
-    concept_id: UUID,
-    review_mode: ReviewMode,
-    review_state_id: UUID,
-    source_review_state_version: int,
-    activity_type: str,
-    learning_object_id: UUID,
-    transcript_segment_id: UUID,
-    goal: dict[str, Any],
-    learning_session_id: UUID | None = None,
-    position: int | None = None,
-) -> dict[str, Any]:
-    payload = {
-        "user_id": str(user_id),
-        "language_code": language_code,
-        "concept_id": str(concept_id),
-        "review_mode": review_mode.value,
-        "review_state_id": str(review_state_id),
-        "source_review_state_version": source_review_state_version,
-        "activity_type": activity_type,
-        "learning_object_id": str(learning_object_id),
-        "transcript_segment_id": str(transcript_segment_id),
-        "goal": goal,
-    }
-    if learning_session_id is not None:
-        payload["learning_session_id"] = str(learning_session_id)
-    if position is not None:
-        payload["position"] = position
-    return payload
 
 
 def _single_row(data: Any) -> dict[str, Any]:

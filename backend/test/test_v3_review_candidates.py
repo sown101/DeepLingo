@@ -6,17 +6,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_candidate_service
+from app.bootstrap.wiring.review import get_review_candidate_service
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidateStatus,
     ReviewMode,
     ReviewState,
     initial_review_state,
 )
-from app.domain.services.review_candidates import ReviewCandidateError, ReviewCandidateService
+from app.modules.review.application.candidates import ReviewCandidateError, ReviewCandidateService
 from app.main import app
 
 
@@ -278,7 +278,7 @@ def test_malformed_new_state_rejected():
 
 
 def test_no_learning_object_selection_relevance_scoring_or_ranking():
-    source = Path("app/domain/services/review_candidates.py").read_text()
+    source = Path("app/modules/review/application/candidates.py").read_text()
 
     assert "LearningObject" not in source
     assert "LearnerRelevance" not in source
@@ -290,7 +290,7 @@ def test_no_learning_object_selection_relevance_scoring_or_ranking():
 
 
 def test_no_review_state_review_event_fsrs_mastery_skill_or_session_mutation():
-    source = Path("app/domain/services/review_candidates.py").read_text()
+    source = Path("app/modules/review/application/candidates.py").read_text()
 
     for forbidden in [
         "update_scheduling_state",
@@ -310,7 +310,7 @@ def test_no_review_state_review_event_fsrs_mastery_skill_or_session_mutation():
 
 
 def test_no_legacy_flashcard_planner_mobile_or_neo4j_dependency():
-    source = Path("app/domain/services/review_candidates.py").read_text()
+    source = Path("app/modules/review/application/candidates.py").read_text()
 
     for forbidden in [
         "flashcards",

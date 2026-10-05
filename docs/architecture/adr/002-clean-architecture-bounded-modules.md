@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted architectural direction in 6B-0 (2026-09-27).
+Accepted architectural direction in 6B-0 (2026-09-27). Its package-structure and
+migration-style parts are superseded by [ADR-015](015-backend-module-structure.md)
+(2026-10-05); the layering direction stands.
 Current behavior and migration gaps remain in [the audit](../AUDIT_6B0.md).
 No production migration is executed by accepting this decision.
 

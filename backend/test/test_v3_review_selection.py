@@ -7,9 +7,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_selection_service
+from app.bootstrap.wiring.review import get_review_selection_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     REVIEW_SELECTION_MAX_CANDIDATES,
     ReviewCandidateEligibility,
     ReviewCandidateScore,
@@ -23,7 +23,10 @@ from app.domain.models.review import (
     ReviewSelectionRequest,
     ReviewSelectionResult,
 )
-from app.domain.services.review_selection import REVIEW_SELECTION_POLICY_VERSION, ReviewSelectionService
+from app.modules.review.application.selection import (
+    REVIEW_SELECTION_POLICY_VERSION,
+    ReviewSelectionService,
+)
 from app.main import app
 
 
@@ -312,7 +315,7 @@ def test_select_for_user_uses_current_user_and_server_generated_scored_candidate
 
 
 def test_no_write_fsrs_session_activity_planner_or_legacy_dependencies():
-    source = Path("app/domain/services/review_selection.py").read_text()
+    source = Path("app/modules/review/application/selection.py").read_text()
 
     for forbidden in [
         ".insert(",

@@ -1,4 +1,21 @@
-from test_v3_mastery_update import seed_attempt
+from test_v3_mastery_update import (
+    seed_attempt,
+    ACTIVITY_ID,
+    ASSESSMENT_ID,
+    CONCEPT_ID,
+    LEARNING_OBJECT_ID,
+    SESSION_A,
+    USER_A,
+    FakeActivities,
+    FakeAssessments,
+    FakeAttempts,
+    FakeConcepts,
+    FakeLearningObjects,
+    FakeMastery,
+    FakeSessions,
+    FakeSkillStates,
+    current_user,
+)
 from datetime import UTC, datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
@@ -18,7 +35,7 @@ from app.domain.models.learner import (
     MasteryDimension,
     SessionActivity,
 )
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     NoReviewUpdateReason,
     ReviewGrade,
@@ -29,27 +46,10 @@ from app.domain.models.review import (
     initial_review_state,
     scheduling_snapshot,
 )
-from app.domain.services.fsrs_adapter import FSRSAdapter
+from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError
-from app.domain.services.review_scheduler import ReviewScheduler, ReviewSchedulingError
-from app.domain.services.review_update_policy import ReviewUpdatePolicy
-from test_v3_mastery_update import (
-    ACTIVITY_ID,
-    ASSESSMENT_ID,
-    CONCEPT_ID,
-    LEARNING_OBJECT_ID,
-    SESSION_A,
-    USER_A,
-    FakeActivities,
-    FakeAssessments,
-    FakeAttempts,
-    FakeConcepts,
-    FakeLearningObjects,
-    FakeMastery,
-    FakeSessions,
-    FakeSkillStates,
-    current_user,
-)
+from app.modules.review.application.scheduler import ReviewScheduler, ReviewSchedulingError
+from app.modules.review.domain.update_policy import ReviewUpdatePolicy
 
 
 ATTEMPT_ID = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
@@ -403,7 +403,7 @@ def test_review_scheduler_executes_fsrs_and_persists_state_plus_event():
     decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
     states = FakeReviewStates(review_state())
     events = FakeReviewEvents()
-    scheduler = ReviewScheduler(review_states=states, review_events=events)
+    scheduler = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter())
 
     result = scheduler.apply(decision)
 
@@ -426,7 +426,7 @@ def test_review_scheduler_again_records_lapse_and_append_only_event():
     states = FakeReviewStates(review_state())
     events = FakeReviewEvents()
 
-    result = ReviewScheduler(review_states=states, review_events=events).apply(decision)
+    result = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
 
     assert result.review_state.lapses == 1
     assert result.review_event.rating == ReviewGrade.AGAIN
@@ -439,7 +439,7 @@ def test_review_scheduler_reuses_existing_review_event_without_second_transition
     decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
     states = FakeReviewStates(review_state())
     events = FakeReviewEvents()
-    scheduler = ReviewScheduler(review_states=states, review_events=events)
+    scheduler = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter())
 
     first = scheduler.apply(decision)
     second = scheduler.apply(decision)
@@ -456,7 +456,7 @@ def test_review_event_after_snapshot_matches_persisted_review_state():
     states = FakeReviewStates(review_state())
     events = FakeReviewEvents()
 
-    result = ReviewScheduler(review_states=states, review_events=events).apply(decision)
+    result = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
 
     assert result.review_event.previous_scheduling_state == scheduling_snapshot(result.previous_state)
     assert result.review_event.resulting_scheduling_state == scheduling_snapshot(result.review_state)
@@ -472,8 +472,8 @@ def test_fsrs_adapter_is_the_only_direct_fsrs_boundary_for_review_scheduler():
     assert transition.previous_state.reps == 0
     assert transition.review_state.reps == 1
     assert transition.reviewed_at.tzinfo is not None
-    scheduler_source = open("app/domain/services/review_scheduler.py", encoding="utf-8").read()
-    adapter_source = open("app/domain/services/fsrs_adapter.py", encoding="utf-8").read()
+    scheduler_source = open("app/modules/review/application/scheduler.py", encoding="utf-8").read()
+    adapter_source = open("app/modules/review/infrastructure/fsrs_adapter.py", encoding="utf-8").read()
     assert "from fsrs import" not in scheduler_source
     assert "from fsrs import" in adapter_source
 
@@ -483,7 +483,7 @@ def test_no_update_decision_produces_zero_review_writes():
     states = FakeReviewStates(review_state())
     events = FakeReviewEvents()
 
-    result = ReviewScheduler(review_states=states, review_events=events).apply(decision)
+    result = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
 
     assert result is None
     assert states.updates == []
@@ -496,7 +496,7 @@ def test_missing_review_state_fails_closed_without_event():
     events = FakeReviewEvents()
 
     with pytest.raises(ReviewSchedulingError):
-        ReviewScheduler(review_states=states, review_events=events).apply(decision)
+        ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
 
     assert states.updates == []
     assert events.events == []
@@ -508,7 +508,7 @@ def test_review_event_append_failure_is_explicit_not_clean_success():
     events = FailingReviewEvents()
 
     with pytest.raises(ReviewSchedulingError, match="ReviewEvent append failed"):
-        ReviewScheduler(review_states=states, review_events=events).apply(decision)
+        ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
 
     assert len(states.updates) == 1
 
@@ -546,7 +546,7 @@ def make_mastery_service_with_review(*, response=None, state=_DEFAULT_REVIEW_STA
         learning_objects=FakeLearningObjects(learning_object),
         skill_states=FakeSkillStates(),
         concepts=FakeConcepts(),
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events),
+        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
     )
     created_attempt = seed_attempt(service,
         current_user(USER_A),
@@ -610,7 +610,7 @@ def test_review_scheduling_failure_is_not_reported_as_clean_success():
 
 
 def test_policy_has_zero_persistence_writes_and_no_mastery_mutation_path():
-    source = open("app/domain/services/review_update_policy.py", encoding="utf-8").read()
+    source = open("app/modules/review/domain/update_policy.py", encoding="utf-8").read()
 
     for forbidden in [
         ".insert(",
@@ -629,10 +629,10 @@ def test_policy_has_zero_persistence_writes_and_no_mastery_mutation_path():
 
 
 def test_review_scheduler_is_only_review_state_mutation_business_path():
-    scheduler_source = open("app/domain/services/review_scheduler.py", encoding="utf-8").read()
-    adapter_source = open("app/domain/services/fsrs_adapter.py", encoding="utf-8").read()
-    state_service_source = open("app/domain/services/review_state.py", encoding="utf-8").read()
-    policy_source = open("app/domain/services/review_update_policy.py", encoding="utf-8").read()
+    scheduler_source = open("app/modules/review/application/scheduler.py", encoding="utf-8").read()
+    adapter_source = open("app/modules/review/infrastructure/fsrs_adapter.py", encoding="utf-8").read()
+    state_service_source = open("app/modules/review/application/state.py", encoding="utf-8").read()
+    policy_source = open("app/modules/review/domain/update_policy.py", encoding="utf-8").read()
 
     assert scheduler_source.count("update_scheduling_state") == 1
     assert "update_scheduling_state" not in state_service_source
@@ -645,11 +645,11 @@ def test_review_scheduler_is_only_review_state_mutation_business_path():
 
 def test_no_legacy_flashcard_or_planner_dependency_in_review_update_path():
     for path in [
-        "app/domain/services/review_update_policy.py",
-        "app/domain/services/review_scheduler.py",
-        "app/domain/models/review.py",
-        "app/repositories/v3/review_states.py",
-        "app/repositories/v3/review_events.py",
+        "app/modules/review/domain/update_policy.py",
+        "app/modules/review/application/scheduler.py",
+        "app/modules/review/domain/models.py",
+        "app/modules/review/infrastructure/review_states.py",
+        "app/modules/review/infrastructure/review_events.py",
     ]:
         source = open(path, encoding="utf-8").read()
         for forbidden in [

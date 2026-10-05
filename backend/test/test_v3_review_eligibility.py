@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_review_eligibility_service
+from app.bootstrap.wiring.review import get_review_eligibility_service
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.review import (
+from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidate,
     ReviewCandidateStatus,
@@ -17,8 +17,11 @@ from app.domain.models.review import (
     ReviewMode,
     initial_review_state,
 )
-from app.domain.services.review_candidates import ReviewCandidateService
-from app.domain.services.review_eligibility import ReviewEligibilityError, ReviewEligibilityService
+from app.modules.review.application.candidates import ReviewCandidateService
+from app.modules.review.application.eligibility import (
+    ReviewEligibilityError,
+    ReviewEligibilityService,
+)
 from app.main import app
 
 
@@ -316,7 +319,7 @@ def test_client_candidate_cannot_override_user_or_language():
 
 
 def test_no_review_state_review_event_mastery_skill_fsrs_or_session_mutation():
-    source = Path("app/domain/services/review_eligibility.py").read_text()
+    source = Path("app/modules/review/application/eligibility.py").read_text()
 
     for forbidden in [
         "update_scheduling_state",
@@ -339,7 +342,7 @@ def test_no_review_state_review_event_mastery_skill_fsrs_or_session_mutation():
 
 
 def test_no_learning_object_selection_relevance_scoring_ranking_or_planner_dependency():
-    source = Path("app/domain/services/review_eligibility.py").read_text()
+    source = Path("app/modules/review/application/eligibility.py").read_text()
 
     for forbidden in [
         "LearningObject",
@@ -359,7 +362,7 @@ def test_no_learning_object_selection_relevance_scoring_ranking_or_planner_depen
 
 
 def test_no_legacy_flashcard_mobile_or_neo4j_dependency():
-    source = Path("app/domain/services/review_eligibility.py").read_text()
+    source = Path("app/modules/review/application/eligibility.py").read_text()
 
     for forbidden in [
         "flashcards",

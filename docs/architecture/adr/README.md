@@ -4,7 +4,7 @@
 New speculative tooling/services/modalities are not approved by these ADRs.
 
 - [ADR-001 — Modular Monolith](001-modular-monolith.md)
-- [ADR-002 — Clean Architecture Inside Bounded Modules](002-clean-architecture-bounded-modules.md)
+- [ADR-002 — Clean Architecture Inside Bounded Modules (structure superseded by ADR-015)](002-clean-architecture-bounded-modules.md)
 - [ADR-003 — Server-Owned Learner Authority](003-server-owned-learner-authority.md)
 - [ADR-004 — Concept Semantic Sense Identity](004-concept-semantic-sense-identity.md)
 - [ADR-005 — LearningObject Occurrence Identity](005-learning-object-occurrence-identity.md)
@@ -18,6 +18,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-012 — Bounded Content Retry and Admission Policy (accepted; scoped development)](012-bounded-content-retry-policy.md)
 - [ADR-013 — Linux Prefork Worker Execution Topology (accepted; 6B-2F PASS, development-qualified async reliability complete)](013-linux-prefork-worker-execution-topology.md)
 - [ADR-014 — Non-Evidential Speaking Practice: Shadowing and JAM (accepted for development)](014-speaking-practice.md)
+- [ADR-015 — Backend Module Structure and Enforced Boundaries (accepted; supersedes ADR-002 structure)](015-backend-module-structure.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.

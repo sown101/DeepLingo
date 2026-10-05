@@ -12,43 +12,39 @@ development-qualified CLOSED. Other environments are not certified.
 See [dated live report](../../backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md).
 
 Status: target ownership accepted for 6B-0; 6B-1B legacy authority closure recorded.
-No package movement; current implementation exceptions remain explicit.
-Paths below are relative to `backend/app` unless otherwise noted.
+Package structure is governed by [ADR-015](adr/015-backend-module-structure.md)
+(2026-10-05), which supersedes the Beta-0 structural rules. Its migration-status
+table records which modules have moved. Paths below are relative to `backend/app`
+unless otherwise noted; tables further down still name pre-migration paths for
+modules that have not moved yet.
 
-## Backend architecture contract (Beta-0, effective immediately)
+## Backend architecture contract (ADR-015, enforced by import-linter)
 
-Direction: monorepo; modular-monolith deployment; DDD-style business contexts
-`content`, `learning`, `assessment`, `learner`, `review`; Clean/Hexagonal rules
-inside each; shared `repositories/v3` plus PostgreSQL RPC transaction boundaries;
-one explicit composition root; top-level FastAPI transport; thin workers;
-feature-first clients with server-owned pedagogy. Identity stays the security
-platform boundary (`core/security.py`, `api/dependencies/auth.py`), not a module
-package. This is a forward contract: existing violations are recorded debt and
-migrate only when the affected code is touched. Do not create empty target folders.
+Direction: monorepo; modular-monolith deployment; business modules
+`identity`, `content`, `learning`, `assessment`, `learner`, `review` under
+`app/modules/<module>/` with `contracts.py`, `domain/`, `application/`,
+`infrastructure/`, `api/` (and `worker/` where needed); technical capabilities in
+`app/platform/`; one composition root in `app/bootstrap/`. The rules are machine
+checked by `backend/.importlinter` through `test/test_architecture_boundaries.py`.
 
-1. **Placement.** No new use case or policy file goes into `domain/services`.
-   New pure business policy goes to `modules/<context>/domain/`; new
-   application orchestration/use cases go to `modules/<context>/application/`.
-2. **Domain.** Must not import FastAPI/`HTTPException`, Supabase clients, the
-   OpenAI SDK, Celery, Redis, `app.api`, `app.workers`, `app.bootstrap` or
-   environment settings. Values arrive as arguments.
-3. **Application.** May coordinate domain policies, repositories, ports/providers
-   and RPC transaction boundaries. No HTTP transport concerns, no settings reads.
-4. **API.** Routers translate HTTP, authenticate/authorize, validate transport,
-   invoke application services and map typed errors to HTTP. Routers must not
-   construct dependency graphs, import another router (for factories or
-   otherwise) or own pedagogy/business rules.
-5. **Composition.** Object construction belongs in `backend/app/bootstrap/`.
-   API and workers may import bootstrap; domain, application and repositories
-   must not.
-6. **Persistence.** `repositories/v3` stays shared; do not force per-context
-   repositories. SQL RPCs remain the authoritative boundary for atomicity,
-   uniqueness, CAS, idempotency, fencing and multi-table authority commits.
-   Grading, Evidence and FSRS math never move into SQL.
-7. **Legacy.** No new canonical code may depend on legacy code (`features/*`,
-   `services/video/youtube_service.py`, `workers/video_processor.py`,
-   `db/neo4j.py`, legacy `services/ai` analyzers). Existing canonical → legacy
-   dependencies are recorded debt and are removed incrementally.
+1. **Privacy.** Another module is imported only through its `contracts.py`.
+   Exception by design: other modules' API layers may import
+   `modules/identity/api/dependencies.py` (FastAPI authentication dependencies).
+2. **Ports.** Cross-module behavior/data goes through consumer-owned
+   `application/ports.py` Protocols wired in `bootstrap/wiring/<module>.py`.
+3. **Layers.** `api | worker | infrastructure` → `application` → `domain`.
+   Entry points reach infrastructure only through `bootstrap.wiring`.
+4. **Domain.** Standard library, pydantic and module contracts only — no
+   FastAPI, Supabase, httpx, OpenAI, Celery, Redis, fsrs, JWT, Google SDKs,
+   `app.platform` or `app.bootstrap`.
+5. **Application.** No frameworks, vendor SDKs, settings, Supabase client or
+   composition; collaborators arrive through constructors.
+6. **Persistence.** Each repository lives in the module that owns its table.
+   SQL RPCs remain the authoritative boundary for atomicity, uniqueness, CAS,
+   idempotency, fencing and multi-table authority commits. Grading, Evidence and
+   FSRS math never move into SQL.
+7. **No shims.** Moves are hard cuts; legacy `features/*`, `video_processor`,
+   Neo4j and legacy AI analyzers are deleted (ADR-015 step 1).
 8. **Server authority.** Ordinary learner clients submit learner-owned input
    only. They never control expected answers, canonical activity payloads,
    grading truth, Evidence, mastery, skill updates, review scheduling, FSRS

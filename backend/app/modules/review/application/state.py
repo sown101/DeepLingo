@@ -2,10 +2,14 @@ from datetime import datetime
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.review import ReviewMode, ReviewRating, ReviewState, ReviewStateRead, ReviewTransitionPreview
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.review_events import ReviewEventRepository
-from app.repositories.v3.review_states import ReviewStateRepository
+from app.modules.review.domain.models import (
+    ReviewMode,
+    ReviewRating,
+    ReviewState,
+    ReviewStateRead,
+    ReviewTransitionPreview,
+)
+from app.modules.review.application.ports import ConceptReader, ReviewEventStore, ReviewStateStore
 
 
 class ReviewStateError(ValueError):
@@ -16,9 +20,9 @@ class ReviewStateService:
     def __init__(
         self,
         *,
-        review_states: ReviewStateRepository,
-        review_events: ReviewEventRepository | None = None,
-        concepts: ConceptRepository | None = None,
+        review_states: ReviewStateStore,
+        review_events: ReviewEventStore | None = None,
+        concepts: ConceptReader | None = None,
     ):
         self.review_states = review_states
         self.review_events = review_events

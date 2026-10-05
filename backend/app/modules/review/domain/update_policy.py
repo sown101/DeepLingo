@@ -1,7 +1,7 @@
 from typing import NamedTuple
 
-from app.domain.models.learner import ActivityType, LearningSession
-from app.domain.models.review import (
+from app.modules.learning.contracts import ActivityType, LearningSession
+from app.modules.review.domain.models import (
     NoReviewUpdateReason,
     ReviewGrade,
     ReviewMode,
@@ -9,7 +9,7 @@ from app.domain.models.review import (
     ReviewUpdateDecision,
     ReviewUpdateStatus,
 )
-from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
+from app.modules.assessment.contracts import SemanticAssessmentVerdict
 
 
 DETERMINISTIC_REVIEW_ACTIVITIES = {
