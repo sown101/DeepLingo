@@ -6,7 +6,7 @@ from app.core.config import settings
 
 celery_app = Celery("deeplingo", broker=settings.REDIS_URL or None)
 celery_app.conf.update(
-    imports=("app.workers.video_processor", "app.workers.v3_content_processor"),
+    imports=("app.workers.v3_content_processor",),
     task_serializer="json",
     accept_content=["json"],
     result_serializer="json",

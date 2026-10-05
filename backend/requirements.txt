@@ -6,7 +6,6 @@ httpx
 
 # Database
 supabase==2.10.0
-neo4j
 redis
 
 # Utilities
@@ -33,4 +32,5 @@ tenacity
 # Testing
 pytest
 pytest-asyncio
+import-linter==2.15
 httpx

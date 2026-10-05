@@ -57,11 +57,6 @@ class Settings(BaseSettings):
     SUPABASE_JWT_VERIFICATION_MODE: str = "jwks"
     SUPABASE_JWT_SECRET: str = ""
     
-    # Neo4j
-    NEO4J_URI: str = ""
-    NEO4J_USER: str = "neo4j"
-    NEO4J_PASSWORD: str = ""
-
     # AI
     AI_PROVIDER: AIProviderName = "gemini"
     AI_PROVIDER_DEPLOYMENT_CLASS: ProviderDeploymentClass | None = None

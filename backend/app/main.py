@@ -9,9 +9,6 @@ from app.core.config import settings
 from app.core.logging import setup_logging
 
 # Routers
-from app.features.videos.router import router as videos_router
-from app.features.subtitles.router import router as subtitles_router
-from app.features.channels.router import router as channels_router
 from app.api.routers.v3_foundation import router as v3_foundation_router
 from app.api.routers.v3_content import router as v3_content_router
 from app.api.routers.v3_extraction import router as v3_extraction_router
@@ -23,12 +20,6 @@ from app.api.routers.v3_library import router as v3_library_router
 from app.api.routers.v3_video_playback import router as v3_video_playback_router
 from app.api.routers.v3_video_learning import router as v3_video_learning_router
 from app.api.routers.v3_speaking import router as v3_speaking_router
-
-# Exceptions
-from app.features.videos.exceptions import (
-    VideoDownloadError, 
-    VideoNotFoundException
-)
 
 import logging
 
@@ -108,36 +99,16 @@ async def root():
 async def health_check():
     """Kiểm tra tình trạng các services"""
     from app.db.supabase import supabase_client
-    from app.db.neo4j import neo4j_client
-    
+
     return {
         "status": "healthy",
         "services": {
             "supabase": "connected" if supabase_client.is_connected() else "disconnected",
-            "neo4j": "connected" if neo4j_client.is_connected() else "disconnected",
         },
         "environment": settings.ENVIRONMENT
     }
 
 # Include routers
-app.include_router(
-    videos_router,
-    prefix=f"{settings.API_V1_STR}/videos",
-    tags=["Videos"]
-)
-
-app.include_router(
-    subtitles_router,
-    prefix=f"{settings.API_V1_STR}/subtitles",
-    tags=["Subtitles"]
-)
-
-app.include_router(
-    channels_router,
-    prefix=f"{settings.API_V1_STR}/channels",
-    tags=["Channels"]
-)
-
 app.include_router(
     v3_foundation_router,
     prefix=f"{settings.API_V1_STR}/v3",
@@ -202,28 +173,6 @@ app.include_router(
 )
 
 # Exception Handlers
-@app.exception_handler(VideoNotFoundException)
-async def video_not_found_handler(request: Request, exc: VideoNotFoundException):
-    logger.warning(f"Video not found: {exc}")
-    return JSONResponse(
-        status_code=404,
-        content={
-            "error": "VideoNotFound",
-            "message": str(exc) or "Video không tìm thấy"
-        }
-    )
-
-@app.exception_handler(VideoDownloadError)
-async def video_download_error_handler(request: Request, exc: VideoDownloadError):
-    logger.error(f"Video download error: {exc}")
-    return JSONResponse(
-        status_code=503,
-        content={
-            "error": "VideoDownloadError",
-            "message": "Không thể tải video. Vui lòng thử lại"
-        }
-    )
-
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled error: {exc}", exc_info=True)
@@ -249,8 +198,6 @@ async def startup_event():
 @app.on_event("shutdown")
 async def shutdown_event():
     logger.info("Shutting down...")
-    from app.db.neo4j import neo4j_client
-    neo4j_client.close()
 
 if __name__ == "__main__":
     import uvicorn

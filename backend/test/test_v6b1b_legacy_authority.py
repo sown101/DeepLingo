@@ -1,6 +1,7 @@
 """Real HTTP/composition gates, injected persistence only; never live DB/Auth/AI."""
 import ast
 import importlib
+import importlib.util
 from pathlib import Path
 from uuid import uuid4
 
@@ -83,23 +84,20 @@ def test_retired_routes_fail_closed_even_with_identity_rating_and_correctness(me
         json={"user_id": str(USER_B), "video_id": str(USER_B), "flashcard_id": str(USER_B),
               "rating": 4, "is_correct": True, "correct": True, "due_at": "2099-01-01"},
     )
-    read_only_match = path in {"/videos/import", "/videos/{video_id}", "/channels/add", "/channels/{channel_id}"}
-    assert response.status_code == (405 if read_only_match else 404)
-    assert response.json() == {"detail": "Method Not Allowed" if read_only_match else "Not Found"}
-    if read_only_match:
-        assert response.headers["allow"] == "GET"
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
 
 
-@pytest.mark.parametrize("family", ["library", "vocabulary", "dictionary", "shadowing"])
-def test_retired_router_cannot_restore_unsafe_endpoints_via_another_mount(family):
-    assert importlib.import_module(f"app.features.{family}.router").router.routes == []
+def test_legacy_feature_packages_are_deleted():
+    # ADR-015: legacy features/* and the non-V3 content GET compatibility routes are removed.
+    assert importlib.util.find_spec("app.features") is None
+    assert not (ROOT / "app" / "features").exists()
 
 
-def test_remaining_legacy_content_routers_are_read_only():
-    for family in ("videos", "channels", "subtitles"):
-        router = importlib.import_module(f"app.features.{family}.router").router
-        assert router.routes
-        assert all(route.methods == {"GET"} for route in router.routes)
+def test_only_v3_and_process_routes_are_mounted():
+    allowed_prefixes = (LEGACY + "/v3/", "/docs", "/redoc", "/openapi.json")
+    for method, path in mounted():
+        assert path in {"/", "/health"} or path.startswith(allowed_prefixes), (method, path)
 
 
 def test_fsrs_math_has_one_production_sdk_boundary():
