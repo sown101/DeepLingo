@@ -3,9 +3,9 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_learner_model_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import LearnerLanguageProfile, LearnerLanguageProfileUpdate
 from app.domain.models.v3 import Language, UserLanguagePreference
 from app.domain.services.learner_model import LearnerModelError, LearnerModelService

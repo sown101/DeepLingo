@@ -18,7 +18,7 @@ from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.services.ai.learning_object_enrichment import LearningObjectEnrichmentProvider
 from app.services.ai.prompts import LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION, build_learning_object_enrichment_prompt
-from app.services.ai.providers import LLMProviderError
+from app.platform.llm.port import LLMProviderError
 
 
 class LearningObjectEnrichmentError(ValueError):

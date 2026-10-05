@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies.auth import require_content_ingestor
-from app.db.supabase import supabase
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.api.dependencies import require_content_ingestor
+from app.platform.supabase import supabase
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.extraction import CandidateExtractionRequest, CandidateExtractionResult
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.services.ai.candidate_extraction import CandidateExtractionService, V3CandidateExtractionService
-from app.services.ai.providers import OpenAICompatibleLLMProvider
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 router = APIRouter()
 

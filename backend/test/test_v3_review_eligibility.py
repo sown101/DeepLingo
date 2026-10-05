@@ -5,9 +5,9 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_review_eligibility_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
 from app.domain.models.review import (
     FSRSState,

@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.domain.models.review import ReviewEvent, serialize_review_event_for_insert
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class ReviewEventRepository(V3Repository):

@@ -28,8 +28,8 @@ import httpx
 from redis import Redis
 from supabase import create_client
 
-from app.core.config import settings
-from app.db.supabase import supabase_service
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 
 PREFIX = "/api/v1/v3"
 BASE = "http://127.0.0.1:18221"
@@ -278,7 +278,7 @@ def serve(mode, config):
         from app.main import app
         uvicorn.run(app, host="127.0.0.1", port=18221, log_level="warning")
     else:
-        from app.core.celery import celery_app
+        from app.bootstrap.worker import celery_app
         if mode == "worker":
             celery_app.worker_main(["worker", "--pool=threads", "--concurrency=2",
                                    "--hostname=v6b2b-proof@%h", "--loglevel=WARNING"])

@@ -8,7 +8,7 @@ from app.domain.models.review import (
     serialize_review_state_for_insert,
     serialize_review_state_for_update,
 )
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class ReviewStateRepository(V3Repository):

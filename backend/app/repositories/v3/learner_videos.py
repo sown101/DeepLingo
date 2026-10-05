@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.domain.models.library import LearnerVideo
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class LearnerVideoRepository(V3Repository):

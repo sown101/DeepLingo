@@ -3,9 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.dependencies.auth import require_authenticated_user
-from app.db.supabase import supabase_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.api.dependencies import require_authenticated_user
+from app.platform.supabase import supabase_service
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.concept_interaction import ConceptInteractionView
 from app.domain.models.video_playback import PlayableVideo, VideoTranscriptView
 from app.domain.services.concept_interaction import ConceptInteractionError, ConceptInteractionService

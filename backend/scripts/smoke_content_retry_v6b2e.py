@@ -23,8 +23,8 @@ from uuid import UUID, uuid4
 import httpx
 from redis import Redis
 from supabase import create_client
-from app.core.config import settings
-from app.db.supabase import supabase_service
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = '/api/v1/v3'
@@ -242,7 +242,7 @@ def serve(mode,config):
         from app.main import app
         uvicorn.run(app,host='127.0.0.1',port=18225 if mode=='apiA' else 18226,log_level='warning')
     else:
-        from app.core.celery import celery_app
+        from app.bootstrap.worker import celery_app
         if mode=='worker':
             assert celery_app.conf.worker_concurrency==2 and celery_app.conf.worker_prefetch_multiplier==1
             celery_app.worker_main(['worker','--pool=threads','--concurrency=2','--prefetch-multiplier=1',
@@ -402,7 +402,7 @@ def proof(output,resume=None,remaining=False):
         checkpoint()
         delete_videos([RUN['videos'][f'cap{i}']['id'] for i in range(51)])
         start('worker'); start('beat')
-        from app.core.celery import celery_app
+        from app.bootstrap.worker import celery_app
         info=wait(lambda:celery_app.control.inspect(timeout=2).stats(),'worker stats',40)
         queues=celery_app.control.inspect(timeout=2).active_queues()
         stats=next(iter(info.values()))

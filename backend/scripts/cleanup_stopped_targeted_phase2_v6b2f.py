@@ -22,9 +22,9 @@ def main():
     journal=run.events()
     assert not any(e.get('event')=='torn_record' for e in journal)
     assert not any(same_process(e['identity']) for e in run.resources('process') if e.get('identity'))
-    from app.db.supabase import supabase_service as db
-    from app.core.config import settings
-    from app.core.celery import celery_app
+    from app.platform.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
     from redis import Redis
     from scripts.inspect_content_cutover_v6b2b import message
     import scripts.smoke_content_retry_v6b2e as base

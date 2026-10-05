@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, LearningObject
 from app.domain.models.review import (
     ReviewContext,

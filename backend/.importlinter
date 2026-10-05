@@ -1,0 +1,153 @@
+; Backend boundary contracts (ADR-015). Run: venv/Scripts/lint-imports
+; Also enforced by test/test_architecture_boundaries.py in the normal suite.
+;
+; Packages still pending migration (app.api.routers, app.domain, app.repositories,
+; app.services, app.workers) are listed explicitly where a contract must tolerate
+; them. Each such entry is migration debt and is removed when its module moves;
+; the end state lists none.
+
+[importlinter]
+root_package = app
+include_external_packages = True
+
+[importlinter:contract:platform-knows-no-business]
+name = Platform never imports business modules or composition
+type = forbidden
+source_modules =
+    app.platform
+forbidden_modules =
+    app.modules
+    app.bootstrap
+    app.api
+    app.domain
+    app.repositories
+    app.services
+    app.workers
+
+[importlinter:contract:module-layers]
+name = Module layers: api | worker | infrastructure -> application -> domain
+type = layers
+containers =
+    app.modules.identity
+    app.modules.learning
+layers =
+    (api) | (worker) | (infrastructure)
+    (application)
+    (domain)
+exhaustive = true
+exhaustive_ignores =
+    contracts
+; By design, entrypoints reach infrastructure only through the composition root.
+ignore_imports =
+    app.modules.*.api.** -> app.bootstrap.wiring.**
+    app.modules.*.worker.** -> app.bootstrap.wiring.**
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:domain-purity]
+name = Domain imports no frameworks, vendors, platform or composition
+type = forbidden
+source_modules =
+    app.modules.*.domain
+forbidden_modules =
+    fastapi
+    starlette
+    supabase
+    httpx
+    openai
+    celery
+    redis
+    fsrs
+    jwt
+    google
+    app.platform
+    app.bootstrap
+    app.api
+    app.repositories
+    app.services
+    app.workers
+allow_indirect_imports = true
+
+[importlinter:contract:application-purity]
+name = Application imports no frameworks, vendor SDKs, settings or composition
+type = forbidden
+source_modules =
+    app.modules.*.application
+forbidden_modules =
+    fastapi
+    starlette
+    supabase
+    httpx
+    openai
+    celery
+    redis
+    fsrs
+    jwt
+    google
+    app.platform.config
+    app.platform.supabase
+    app.platform.celery
+    app.platform.llm.openai_compatible
+    app.bootstrap
+    app.api
+allow_indirect_imports = true
+
+[importlinter:contract:contracts-are-thin]
+name = Module contracts expose only their own domain/application
+type = forbidden
+source_modules =
+    app.modules.*.contracts
+forbidden_modules =
+    app.modules.*.infrastructure
+    app.modules.*.api
+    app.modules.*.worker
+    app.platform
+    app.bootstrap
+allow_indirect_imports = true
+
+[importlinter:contract:only-entrypoints-import-bootstrap]
+name = Only module api/worker entrypoints import bootstrap
+type = forbidden
+source_modules =
+    app.platform
+    app.modules.*.domain
+    app.modules.*.application
+    app.modules.*.infrastructure
+    app.modules.*.contracts
+forbidden_modules =
+    app.bootstrap
+allow_indirect_imports = true
+
+[importlinter:contract:identity-private]
+name = identity internals are private (public: contracts; api.dependencies for API layers)
+type = protected
+protected_modules =
+    app.modules.identity.domain
+    app.modules.identity.application
+    app.modules.identity.infrastructure
+allowed_importers =
+    app.modules.identity
+    app.bootstrap
+
+[importlinter:contract:identity-http-auth-surface]
+name = identity HTTP auth dependencies are used only by API layers
+type = protected
+protected_modules =
+    app.modules.identity.api
+allowed_importers =
+    app.modules.identity
+    app.modules.*.api
+    app.bootstrap
+    ; pending migration
+    app.api.routers
+
+[importlinter:contract:learning-private]
+name = learning internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.learning.domain
+    app.modules.learning.application
+    app.modules.learning.infrastructure
+    app.modules.learning.api
+allowed_importers =
+    app.modules.learning
+    app.bootstrap

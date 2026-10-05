@@ -9,14 +9,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.dependencies.auth import require_authenticated_user
-from app.bootstrap.speaking import (
+from app.modules.identity.api.dependencies import require_authenticated_user
+from app.bootstrap.wiring.speaking import (
     get_jam_practice_service,
     get_shadowing_practice_service,
     get_speaking_rate_limiter,
 )
-from app.core.rate_limit import SlidingWindowLimiter
-from app.domain.models.auth import CurrentUser
+from app.platform.rate_limit import SlidingWindowLimiter
+from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError

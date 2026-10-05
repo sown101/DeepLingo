@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
+from app.platform.config import settings
 from app.domain.models.semantic_assessment import LLMSemanticAssessment  # noqa: E402
 from app.domain.models.v3 import TranscriptSegment  # noqa: E402
 from app.services.ai.candidate_extraction import CandidateExtractionService  # noqa: E402
@@ -27,7 +27,8 @@ from app.services.ai.learning_object_enrichment import (  # noqa: E402
     OpenAICompatibleLearningObjectEnrichmentProvider,
 )
 from app.services.ai.prompts import build_learning_object_enrichment_prompt  # noqa: E402
-from app.services.ai.providers import LLMProviderError, OpenAICompatibleLLMProvider  # noqa: E402
+from app.platform.llm.port import LLMProviderError
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 SEGMENT_ID = UUID("11111111-1111-1111-1111-111111111111")

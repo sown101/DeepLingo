@@ -3,7 +3,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from app.domain.models.learner import Assessment
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class AuthoritativeAssessmentWrite(BaseModel):

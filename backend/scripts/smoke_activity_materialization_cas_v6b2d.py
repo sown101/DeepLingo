@@ -34,7 +34,7 @@ def guard(manifest, authorized):
         raise RuntimeError("Proof assertions must not be disabled")
     if not authorized or manifest.get("authorized_round") != "6B-2D":
         raise RuntimeError("Separate owner authorization for 6B-2D is required")
-    from app.core.config import settings
+    from app.platform.config import settings
     if (settings.ENVIRONMENT != "development" or manifest.get("project_ref") != PROJECT
             or urlsplit(settings.SUPABASE_URL).hostname != PROJECT + ".supabase.co"):
         raise RuntimeError("Wrong environment or project")
@@ -48,7 +48,7 @@ def serve(args, manifest):
     from app.api.routers.v3_learner import get_activity_persistence_service, get_activity_generation_service
     from app.domain.services.activity_persistence import ActivityPersistenceService
     from app.repositories.v3.session_activities import SessionActivityRepository
-    from app.db.supabase import supabase_service
+    from app.platform.supabase import supabase_service
     from fastapi import Depends
     import uvicorn
 
@@ -87,8 +87,8 @@ def serve(args, manifest):
 def run(args, manifest):
     guard(manifest, args.authorized_development_6b2d)
     import httpx
-    from app.api.dependencies.auth import get_jwt_verifier
-    from app.db.supabase import supabase_service as db
+    from app.bootstrap.wiring.identity import get_jwt_verifier
+    from app.platform.supabase import supabase_service as db
     from app.api.routers.v3_learner import get_activity_generation_service
     from app.domain.models.activity_generation import GeneratedActivity
     from app.domain.services.activity_validation import ActivityValidationService

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from app.core.config import settings
+from app.platform.config import settings
 from app.domain.models.knowledge import LLMLearningObjectEnrichment
-from app.services.ai.providers import OpenAICompatibleLLMProvider
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 class LearningObjectEnrichmentProvider(Protocol):

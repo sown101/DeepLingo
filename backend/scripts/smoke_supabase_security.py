@@ -31,8 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.main import app  # noqa: E402
 
 

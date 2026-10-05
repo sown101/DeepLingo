@@ -5,9 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_review_state_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
 from app.domain.models.review import (
     FSRSState,

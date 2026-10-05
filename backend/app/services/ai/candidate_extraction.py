@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.core.config import settings
+from app.platform.config import settings
 from app.domain.models.extraction import (
     Candidate,
     CandidateExtractionResult,
@@ -16,7 +16,7 @@ from app.domain.services.occurrence_spans import OccurrenceSpanError, resolve_oc
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.services.ai.prompts import CANDIDATE_EXTRACTION_PROMPT_VERSION, build_candidate_extraction_prompt
-from app.services.ai.providers import LLMProvider, LLMProviderError
+from app.platform.llm.port import LLMProvider, LLMProviderError
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ class CandidateExtractionService:
 
         for attempt in range(1, attempts + 1):
             try:
-                response = self.provider.generate_structured(prompt)
+                response = self.provider.generate_structured(prompt, LLMCandidateResponse)
                 break
             except (LLMProviderError, ValidationError) as exc:
                 if self.propagate_failures:

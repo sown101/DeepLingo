@@ -209,7 +209,7 @@ def test_corrected_actor_installs_real_publisher_wrapper_after_legacy_adapter():
 def test_actor_composition_bypasses_only_legacy_f11_fault(fixture,monkeypatch):
     from scripts import certify_phase2_v6b2f as proof
     import scripts.smoke_content_retry_v6b2e as base
-    from app.db import supabase as database
+    from app.platform import supabase as database
     from celery.signals import task_prerun
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     run,store,before=scheduled(fixture);store.advance(60)

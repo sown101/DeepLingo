@@ -4,9 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learning_objects import get_learning_object_enrichment_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import (
     Concept,
     ConceptType,
@@ -21,7 +21,7 @@ from app.domain.models.knowledge import (
 from app.domain.models.v3 import SegmentTranslation, TranscriptSegment, VideoTranscript
 from app.domain.services.learning_object_enrichment import LearningObjectEnrichmentError, LearningObjectEnrichmentService
 from app.main import app
-from app.services.ai.providers import LLMProviderError
+from app.platform.llm.port import LLMProviderError
 
 
 LO_ID = UUID("11111111-1111-1111-1111-111111111111")

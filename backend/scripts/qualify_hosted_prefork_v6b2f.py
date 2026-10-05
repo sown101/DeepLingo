@@ -67,8 +67,8 @@ def actor(mode, manifest):
             from scripts.qualification_runtime_v6b2fc3 import identity
             durable.own('process',os.getpid(),component='worker-child',identity=identity(os.getpid()))
     base.event=journal_event
-    from app.core.celery import celery_app
-    from app.db import supabase as database
+    from app.bootstrap.worker import celery_app
+    from app.platform import supabase as database
     from celery.signals import after_task_publish, worker_process_init
     base.event('actor_started', mode=mode, source_sha256=source_hash(),
                production_limits=[celery_app.conf.task_soft_time_limit, celery_app.conf.task_time_limit])
@@ -161,9 +161,9 @@ def proof(output, *, remaining_only=False):
             assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==recorded['sha256'], 'Production drift after preflight'
     import httpx
     from redis import Redis
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.services.content.dispatcher import ContentWorkDispatcher
     from scripts.inspect_content_cutover_v6b2b import message
@@ -478,9 +478,9 @@ def main():
     args=parser.parse_args(); guard(args.authorized_development)
     if args.inspect_resume:
         from scripts.qualification_runtime_v6b2fc3 import reconcile, same_process
-        from app.db.supabase import supabase_service as db
+        from app.platform.supabase import supabase_service as db
         from redis import Redis
-        from app.core.config import settings
+        from app.platform.config import settings
         run=Run(args.inspect_resume)
         if run.manifest['scope']!='authorized-development':raise RuntimeError('Wrong run scope')
         intents=[]

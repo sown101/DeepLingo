@@ -115,9 +115,9 @@ def main():
         and e['result'].get('work_intent_id')==death['id'] and e['result'].get('status')=='not_claimed']
     assert duplicate, 'Missing post-recovery duplicate execution receipt'
     assert any(e.get('event')=='owned_child_sigkill' for e in journal)
-    from app.db.supabase import supabase_service as db
-    from app.core.config import settings
-    from app.core.celery import celery_app
+    from app.platform.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
     from redis import Redis
     def rows(name):return db.schema('v3').table(name).select('*').execute().data or []
     config=json.loads((run.directory/'fixture.json').read_text());ids={v['id'] for v in config['videos'].values()}

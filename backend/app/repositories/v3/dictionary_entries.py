@@ -1,5 +1,5 @@
 from app.domain.models.knowledge import DictionaryEntry
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class DictionaryEntryRepository(V3Repository):

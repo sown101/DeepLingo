@@ -20,7 +20,7 @@ from app.domain.models.activity_validation import (
     ActivityValidationStatus,
     ValidatedActivity,
 )
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, MasteryDimension
 from app.domain.services.activity_generation import (
     VIDEO_CLOZE_GENERATION_VERSION, ActivityGenerationError, ActivityGenerationService,

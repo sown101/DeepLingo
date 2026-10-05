@@ -1,6 +1,6 @@
 """Compose existing extraction, resolution, and enrichment for the worker."""
 
-from app.core.config import settings
+from app.platform.config import settings
 from app.domain.services.knowledge_resolution import (
     CandidateResolutionService,
     V3CandidateResolutionService,
@@ -17,7 +17,7 @@ from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.repositories.v3.videos import VideoRepository
 from app.services.ai.candidate_extraction import CandidateExtractionService, V3CandidateExtractionService
 from app.services.ai.learning_object_enrichment import OpenAICompatibleLearningObjectEnrichmentProvider
-from app.services.ai.providers import OpenAICompatibleLLMProvider
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 def build_learning_content_preparation_service(supabase_client, *, claim=None) -> LearningContentPreparationService:

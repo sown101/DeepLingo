@@ -24,7 +24,7 @@ from smoke_activity_materialization_cas_v6b2d import guard, digest
 
 
 def table(name):
-    from app.db.supabase import supabase_service
+    from app.platform.supabase import supabase_service
     return supabase_service.schema("v3").table(name)
 
 
@@ -64,13 +64,13 @@ class GroundedFixtureProvider:
 
 def services(state):
     from app.api.routers import v3_learner as wiring
-    from app.api.dependencies.auth import get_jwt_verifier
+    from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.domain.services.activity_generation import AIActivityGenerator
     from app.domain.services.activity_validation import ActivityValidationService
     from app.domain.services.activity_persistence import ActivityPersistenceService
     from app.domain.services.activity_execution import ExecutionDeliveryService
     from app.repositories.v3.session_activities import SessionActivityRepository
-    from app.db.supabase import supabase_service
+    from app.platform.supabase import supabase_service
     user = get_jwt_verifier().verify(state["token"])
     if str(user.id) != state["user_id"]:
         raise RuntimeError("Wrong fixture principal")
@@ -104,7 +104,7 @@ def services(state):
 
 
 def setup(args):
-    from app.core.config import settings
+    from app.platform.config import settings
     import httpx
     runtime = Path(tempfile.mkdtemp(prefix="deeplingo-v6b2d-fixtures-"))
     path = runtime / "manifest.json"
@@ -181,8 +181,8 @@ def review_actor(args, state, path):
 
 
 def supplement(args, state, path):
-    from app.core.config import settings
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.platform.supabase import supabase_service as db
     from app.api.routers.v3_video_learning import get_video_learning_service
     from app.api.routers.v3_learner import get_planner_service
     from app.domain.models.review import ReviewMode
@@ -373,7 +373,7 @@ def supplement(args, state, path):
 
 def extended(args, state, path):
     """Additional permission calls and malformed durable-state HTTP readback."""
-    from app.core.config import settings
+    from app.platform.config import settings
     from app.main import app
     from fastapi.testclient import TestClient
     import httpx
@@ -448,7 +448,7 @@ def extended(args, state, path):
 
 
 def cleanup(args, state, path):
-    from app.core.config import settings
+    from app.platform.config import settings
     import httpx
     admin = {"apikey": settings.SUPABASE_SERVICE_ROLE_KEY, "Authorization": "Bearer " + settings.SUPABASE_SERVICE_ROLE_KEY}
     result = {"project_ref": state["project_ref"], "users": [], "shared_content_deleted": False}

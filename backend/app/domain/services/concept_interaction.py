@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.concept_interaction import ConceptInteractionView
 from app.domain.services.prepared_concept_context import prepared_context
 

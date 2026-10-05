@@ -1,5 +1,5 @@
 from app.domain.models.v3 import Language
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class LanguageRepository(V3Repository):

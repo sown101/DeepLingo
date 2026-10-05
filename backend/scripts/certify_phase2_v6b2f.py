@@ -46,8 +46,8 @@ def actor(mode,directory):
     import scripts.smoke_content_retry_v6b2e as base
     from app.services.content import dispatcher
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.db.supabase import supabase_service as db
-    from app.core.celery import celery_app
+    from app.platform.supabase import supabase_service as db
+    from app.bootstrap.worker import celery_app
     from celery.signals import task_prerun
     inherited_event=base.event
     def fixture_event(kind,**data):
@@ -153,9 +153,9 @@ def proof(directory, *, targeted=False):
     assert run.manifest['scope']=='authorized-development'
     import httpx
     from redis import Redis
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.domain.models.content_execution import ContentClaim,StaleContentClaim
     from app.services.content.dispatcher import _publish

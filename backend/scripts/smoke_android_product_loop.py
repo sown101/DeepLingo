@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.domain.services.occurrence_spans import resolve_occurrence_span  # noqa: E402
 
 
@@ -349,7 +349,7 @@ def snapshot(path: Path) -> dict:
 def diagnose_generation(path: Path) -> dict:
     """Generate and validate one failed AI activity without persisting its answer."""
     from app.api.routers.v3_learner import get_activity_generation_service
-    from app.domain.models.auth import CurrentUser
+    from app.modules.identity.contracts import CurrentUser
     from app.domain.services.activity_validation import ActivityValidationService
 
     state = _read_state(path)

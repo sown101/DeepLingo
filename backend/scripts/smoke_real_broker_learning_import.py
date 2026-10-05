@@ -16,8 +16,8 @@ import httpx
 from smoke_concept_interaction import (
     API_PREFIX, _auth_user, _guard, _require, _table, _token, cleanup,
 )
-from app.core.celery import celery_app
-from app.core.config import settings
+from app.bootstrap.worker import celery_app
+from app.platform.config import settings
 from app.services.content.providers import YouTubeContentProvider
 from app.workers.v3_content_processor import prepare_video_learning_content
 

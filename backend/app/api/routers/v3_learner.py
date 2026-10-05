@@ -2,7 +2,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies.auth import require_self_scoped_user, require_authenticated_user
+from app.modules.identity.api.dependencies import (
+    require_self_scoped_user,
+    require_authenticated_user,
+)
 # Transitional compatibility: dependency factories live in the composition root.
 # These are the SAME function objects (never wrappers), so existing
 # app.dependency_overrides keys keep working. New code imports app.bootstrap directly.
@@ -24,7 +27,7 @@ from app.bootstrap.api_dependencies import (  # noqa: F401
     get_review_session_orchestration_service,
     get_review_state_service,
 )
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.activity_attempt import AttemptSubmission, AttemptSubmissionResult
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.learner import (

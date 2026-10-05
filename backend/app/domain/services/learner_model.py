@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import (
     ConceptMasteryRead,
     LearnerLanguageProfile,

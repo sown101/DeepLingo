@@ -5,18 +5,18 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import (
     get_activity_execution_service,
     get_activity_generation_service,
     get_activity_persistence_service,
     get_activity_validation_service,
 )
-from app.core.security import AuthenticationError
+from app.modules.identity.contracts import AuthenticationError
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.activity_generation import GeneratedActivity, LLMClozeActivity, LLMMCQActivity
 from app.domain.models.activity_persistence import PersistActivityRequest
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
@@ -32,7 +32,7 @@ from app.domain.services.activity_execution import ActivityExecutionError, Execu
 from app.domain.services.activity_persistence import ActivityPersistenceError, ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
 from app.main import app
-from app.services.ai.providers import LLMProviderError
+from app.platform.llm.port import LLMProviderError
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")

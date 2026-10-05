@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.domain.models.v3 import VideoTranscript
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class VideoTranscriptRepository(V3Repository):

@@ -26,7 +26,7 @@ BROKER = "a4b1defbdafbde686d5fe876dcd1efa6fb9dffb6404f06c8fded7e9ef80aa4fe"
 def guard(authorized, config=None):
     if not authorized:
         raise RuntimeError("Explicit 6B-2F development authorization required")
-    from app.core.config import settings
+    from app.platform.config import settings
     if (settings.ENVIRONMENT != "development"
             or urlsplit(settings.SUPABASE_URL).hostname != "sqlcckgdfxyrepqawahn.supabase.co"
             or hashlib.sha256(settings.REDIS_URL.encode()).hexdigest() != BROKER):
@@ -53,8 +53,8 @@ def actor(mode, config_path):
     import scripts.smoke_content_retry_v6b2e as base
     base.RUN, base.DIRECTORY, base.ROLE = config, config_path.parent, mode
     base.guard()
-    from app.core.config import settings
-    from app.core.celery import celery_app
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
     base.event("actor_started", source_sha256=source_hash(), mode=mode,
                soft_default=celery_app.conf.task_soft_time_limit,
                hard_default=celery_app.conf.task_time_limit)
@@ -94,9 +94,9 @@ def actor(mode, config_path):
 def proof(output):
     from redis import Redis
     import httpx
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.services.content.dispatcher import ContentWorkDispatcher
     from scripts.inspect_content_cutover_v6b2b import message

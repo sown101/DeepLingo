@@ -6,10 +6,10 @@ from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
-from app.core.config import settings
+from app.platform.config import settings
 from app.domain.models.activity_policy import DeterministicAssessment
 from app.domain.models.activity_generation import ProductionSemanticTarget, TranslationSemanticTarget
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, AssessmentResult, Attempt, Evidence, SessionActivity
 from app.domain.models.semantic_assessment import LLMSemanticAssessment, SemanticAssessmentVerdict
 from app.domain.models.semantic_evidence import SemanticEvidenceStatus
@@ -31,7 +31,7 @@ from app.services.ai.prompts import (
     build_semantic_assessment_system_prompt,
     production_semantic_assessment_instructions,
 )
-from app.services.ai.providers import LLMProvider, LLMProviderError, LLMProviderFailureCategory
+from app.platform.llm.port import LLMProvider, LLMProviderError, LLMProviderFailureCategory
 
 
 logger = logging.getLogger(__name__)

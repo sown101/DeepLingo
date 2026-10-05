@@ -26,7 +26,7 @@ def main():
     parser.add_argument('config', type=Path)
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding='utf-8'))
-    from app.core.config import settings
+    from app.platform.config import settings
     from urllib.parse import urlparse
     if (settings.ENVIRONMENT != 'development'
             or urlparse(settings.SUPABASE_URL).hostname != 'sqlcckgdfxyrepqawahn.supabase.co'
@@ -40,7 +40,7 @@ def main():
     # Config contains IDs/fixture text only; never credentials or raw claim tokens.
     video_id, intent_id = UUID(config['video_id']), UUID(config['intent_id'])
     nonce = str(UUID(config['fixture_nonce']))
-    from app.db.supabase import supabase_service
+    from app.platform.supabase import supabase_service
     from app.repositories.v3.videos import VideoRepository
     if supabase_service is None:
         raise SystemExit('Service client unavailable')
@@ -88,7 +88,7 @@ def main():
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.repositories.v3 import content_claims
     from app.workers import v3_content_processor as worker
-    from app.core.celery import celery_app
+    from app.bootstrap.worker import celery_app
     original_claim = VideoWorkIntentRepository.claim
 
     def acquire(repo, requested, **kwargs):

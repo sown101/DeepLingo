@@ -3,7 +3,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from app.api.dependencies.auth import require_authenticated_user
+from app.modules.identity.api.dependencies import require_authenticated_user
 from app.bootstrap.api_dependencies import (
     get_activity_execution_service,
     get_activity_generation_service,
@@ -11,8 +11,8 @@ from app.bootstrap.api_dependencies import (
     get_activity_validation_service,
     get_planner_service,
 )
-from app.db.supabase import supabase_service
-from app.domain.models.auth import CurrentUser
+from app.platform.supabase import supabase_service
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.video_learning_session import (
     VideoLearningSessionNext, VideoLearningSessionStart, VideoLearningStartRequest,
 )

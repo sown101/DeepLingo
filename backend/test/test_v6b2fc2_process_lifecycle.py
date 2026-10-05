@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.db.process_clients import ProcessClientCache, ProcessClientProxy
+from app.platform.process_clients import ProcessClientCache, ProcessClientProxy
 
 
 def test_lazy_same_process_reuse_and_shutdown():
@@ -71,7 +71,7 @@ def test_unconfigured_proxy_fails_closed():
 
 
 def test_supabase_import_is_lazy_and_scopes_independent():
-    from app.db import supabase as module
+    from app.platform import supabase as module
     assert module.supabase_client is not module.supabase_service_client
     assert module.supabase_client._cache is not module.supabase_service_client._cache
     assert isinstance(module.supabase, ProcessClientProxy)
@@ -79,7 +79,7 @@ def test_supabase_import_is_lazy_and_scopes_independent():
 
 
 def test_supported_config_and_shutdown_hook():
-    from app.core.celery import celery_app, close_worker_process_clients
+    from app.bootstrap.worker import celery_app, close_worker_process_clients
     assert celery_app.conf.worker_pool == 'prefork'
     assert celery_app.conf.worker_concurrency == 2
     assert celery_app.conf.worker_prefetch_multiplier == 1
@@ -123,7 +123,7 @@ def test_real_fork_parent_not_reused_two_independent_children():
 
 
 def test_imported_repository_alias_resolves_new_process(monkeypatch):
-    from app.repositories.v3.base import V3Repository
+    from app.platform.persistence import V3Repository
     class Client:
         def __init__(self):
             self.pid = os.getpid()

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies.auth import get_current_user, require_self_scoped_user
-from app.db.supabase import supabase
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.api.dependencies import get_current_user, require_self_scoped_user
+from app.platform.supabase import supabase
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.v3 import Language, Profile, UserLanguagePreference
 from app.domain.services.v3_foundation import V3FoundationService
 from app.repositories.v3.languages import LanguageRepository

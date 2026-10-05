@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.core.config import settings
+from app.platform.config import settings
 from app.domain.models.activity_generation import (
     ActivityCapability,
     ActivityCapabilityStatus,
@@ -17,7 +17,7 @@ from app.domain.models.activity_generation import (
     TranslationSemanticTarget,
 )
 from app.domain.models.audio import audio_context_prompt_payload
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, SessionActivity
 from app.domain.services.audio_context import resolve_source_audio_context
 from app.domain.services.activity_evidence_policy import resolve_activity_policy
@@ -39,7 +39,7 @@ from app.services.ai.prompts import (
     build_cloze_activity_prompt,
     build_mcq_activity_prompt,
 )
-from app.services.ai.providers import LLMProvider, LLMProviderError
+from app.platform.llm.port import LLMProvider, LLMProviderError
 
 
 GENERATION_CONTRACT_VERSION = "5g3-llm-activity-generation"

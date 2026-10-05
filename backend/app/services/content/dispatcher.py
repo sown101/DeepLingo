@@ -24,8 +24,8 @@ def _publish(intent: VideoWorkIntent) -> str:
     )
     if task is None:
         raise ValueError("Unsupported Content work stage")
-    from app.core.celery import celery_app
-    from app.core.config import settings
+    from app.platform.celery import celery_app
+    from app.platform.config import settings
 
     # PostgreSQL already accepted this work. Do not borrow an unbounded shared
     # broker pool or stack transport retries onto durable Beat redispatch.

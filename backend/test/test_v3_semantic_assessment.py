@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_mastery import get_mastery_evidence_service
-from app.core.security import AuthenticationError
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import AuthenticationError
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, Assessment, Attempt, LearningSession, SessionActivity
 from app.domain.models.semantic_assessment import LLMSemanticAssessment
@@ -19,7 +19,7 @@ from app.domain.models.v3 import TranscriptSegment, VideoTranscript
 from app.domain.services.mastery_update import MasteryEvidenceService, MasteryUpdateError
 from app.domain.services.semantic_assessment import SemanticAssessmentError, SemanticAssessmentService
 from app.main import app
-from app.services.ai.providers import LLMProviderError, LLMProviderFailureCategory
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")

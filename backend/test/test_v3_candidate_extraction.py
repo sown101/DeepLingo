@@ -4,13 +4,13 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_extraction import get_v3_candidate_extraction_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.extraction import CandidateType, LLMCandidateResponse
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript
 from app.services.ai.candidate_extraction import CandidateExtractionService, V3CandidateExtractionService
-from app.services.ai.providers import LLMProviderError
+from app.platform.llm.port import LLMProviderError
 from app.main import app
 
 
@@ -41,7 +41,7 @@ class FakeProvider:
         self.failures = list(failures or [])
         self.calls = 0
 
-    def generate_structured(self, prompt: str):
+    def generate_structured(self, prompt: str, response_model=None, **kwargs):
         self.calls += 1
         if self.failures:
             raise self.failures.pop(0)

@@ -36,7 +36,7 @@ def observe(run):
     try:
         row=pg.data(f"select to_jsonb(i) from v3.video_work_intents i where id='{config['intent']}';")
         ping=broker.ping()
-        from app.core.celery import celery_app
+        from app.bootstrap.worker import celery_app
         stats=celery_app.control.inspect(timeout=1).stats() or {}
         parents=[e for e in run.resources('process') if e['component'] in {'worker','beat','fastapi'}]
         alive={e['component']:same_process(e['identity']) for e in parents}
@@ -194,7 +194,7 @@ def main():
         else:run.event('process_exited',component='qualification-controller',exit_code=0,signal=None,expected=True)
     elif args.mode=='beat':
         configure(run)
-        from app.core.celery import celery_app
+        from app.bootstrap.worker import celery_app
         celery_app.Beat(loglevel='WARNING',schedule=str(run.directory/'beat-schedule')).run()
     else:controller(run,args.mode=='resume-controller')
 

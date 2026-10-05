@@ -1,0 +1,151 @@
+"""HTTP composition root: builds the FastAPI application."""
+import logging
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.platform.config import settings
+from app.platform.logging import setup_logging
+
+logger = logging.getLogger(__name__)
+
+
+# CORS Middleware — browser (Web) boundary.
+#
+# The Web client authenticates with "Authorization: Bearer" only; no cookies
+# are involved, so credentialed CORS is neither needed nor enabled. Origins
+# are explicit and configuration-driven (BACKEND_CORS_ORIGINS, comma
+# separated). When unset, a narrow local-development default keeps the
+# Vite dev server workflow working; wildcard origins are never a default.
+def cors_middleware_kwargs(origin_setting: str) -> dict:
+    configured = [
+        origin.strip()
+        for origin in origin_setting.split(",")
+        if origin.strip()
+    ]
+    return {
+        "allow_origins": configured or ["http://localhost:5173", "http://127.0.0.1:5173"],
+        "allow_credentials": False,
+        "allow_methods": ["GET", "POST", "PUT", "OPTIONS"],
+        "allow_headers": ["Accept", "Content-Type", "Authorization"],
+    }
+
+
+def v3_routers() -> list[tuple[APIRouter, str]]:
+    """Mounted V3 routers in registration order (order matters for path matching)."""
+    from app.api.routers.v3_foundation import router as v3_foundation_router
+    from app.api.routers.v3_content import router as v3_content_router
+    from app.api.routers.v3_extraction import router as v3_extraction_router
+    from app.api.routers.v3_resolution import router as v3_resolution_router
+    from app.api.routers.v3_learning_objects import router as v3_learning_objects_router
+    from app.api.routers.v3_learner import router as v3_learner_router
+    from app.api.routers.v3_mastery import router as v3_mastery_router
+    from app.api.routers.v3_library import router as v3_library_router
+    from app.api.routers.v3_video_playback import router as v3_video_playback_router
+    from app.api.routers.v3_video_learning import router as v3_video_learning_router
+    from app.modules.learning.api.speaking import router as v3_speaking_router
+
+    return [
+        (v3_foundation_router, "v3 Foundation"),
+        (v3_content_router, "v3 Content"),
+        (v3_extraction_router, "v3 Extraction"),
+        (v3_resolution_router, "v3 Knowledge Resolution"),
+        (v3_learning_objects_router, "v3 Learning Objects"),
+        (v3_learner_router, "v3 Learner Model"),
+        (v3_mastery_router, "v3 Mastery"),
+        (v3_library_router, "v3 Learner Library"),
+        (v3_video_playback_router, "v3 Video Playback"),
+        (v3_video_learning_router, "v3 Video Learning"),
+        (v3_speaking_router, "v3 Speaking Practice"),
+    ]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("=" * 50)
+    logger.info(f"🚀 Starting {settings.PROJECT_NAME}")
+    logger.info(f"📍 Environment: {settings.ENVIRONMENT}")
+    logger.info(f"🌐 API Docs: http://localhost:{settings.PORT}/docs")
+    logger.info("=" * 50)
+    yield
+    logger.info("Shutting down...")
+
+
+def create_app() -> FastAPI:
+    setup_logging()
+    app = FastAPI(
+        title=settings.PROJECT_NAME,
+        version="1.0.0",
+        description="API học tiếng Anh qua YouTube với AI",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        lifespan=lifespan,
+    )
+    app.add_middleware(CORSMiddleware, **cors_middleware_kwargs(settings.BACKEND_CORS_ORIGINS))
+
+    @app.middleware("http")
+    async def log_request_lifecycle(request: Request, call_next):
+        started = time.perf_counter()
+        logger.info("HTTP start %s %s", request.method, request.url.path)
+        try:
+            response = await call_next(request)
+        except Exception:
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logger.exception(
+                "HTTP error %s %s after %.1fms",
+                request.method,
+                request.url.path,
+                elapsed_ms,
+            )
+            raise
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "HTTP end %s %s -> %s in %.1fms",
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+        )
+        return response
+
+    @app.get("/")
+    async def root():
+        return {
+            "status": "Running",
+            "environment": settings.ENVIRONMENT,
+            "message": "DeepLingo API is alive! 🚀",
+            "version": "1.0.0"
+        }
+
+    @app.get("/health")
+    async def health_check():
+        """Kiểm tra tình trạng các services"""
+        from app.platform.supabase import supabase_client
+
+        return {
+            "status": "healthy",
+            "services": {
+                "supabase": "connected" if supabase_client.is_connected() else "disconnected",
+            },
+            "environment": settings.ENVIRONMENT
+        }
+
+    for router, tag in v3_routers():
+        app.include_router(router, prefix=f"{settings.API_V1_STR}/v3", tags=[tag])
+
+    @app.exception_handler(Exception)
+    async def global_exception_handler(request: Request, exc: Exception):
+        logger.error(f"Unhandled error: {exc}", exc_info=True)
+
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "InternalServerError",
+                "message": "Lỗi hệ thống" if settings.ENVIRONMENT == "production" else str(exc)
+            }
+        )
+
+    return app

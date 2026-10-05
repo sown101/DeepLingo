@@ -15,8 +15,8 @@ from uuid import uuid4
 
 import httpx
 from supabase import create_client
-from app.core.config import settings
-from app.db.supabase import supabase_service as db
+from app.platform.config import settings
+from app.platform.supabase import supabase_service as db
 
 ROOT=Path(__file__).resolve().parents[1]
 DIRECTORY=None
@@ -37,7 +37,7 @@ def actor(config):
     global DIRECTORY
     guard();DIRECTORY=config.parent
     fixture=json.loads(config.read_text())
-    from app.core.security import SupabaseJWTVerifier
+    from app.modules.identity.infrastructure.jwt_verifier import SupabaseJWTVerifier
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.services.content import dispatcher
     from app.domain.services.learner_library import LearnerLibraryService

@@ -25,7 +25,7 @@ def test_source_fingerprint_is_stable_and_nonsecret():
 
 
 def test_wrong_round_manifest_rejected(monkeypatch):
-    from app.core.config import settings
+    from app.platform.config import settings
     from scripts.qualify_content_pool_v6b2f import BROKER
     import scripts.qualify_content_pool_v6b2f as module
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.v3 import Language, Profile, UserLanguagePreference
 from app.repositories.v3.languages import LanguageRepository
 from app.repositories.v3.profiles import ProfileRepository

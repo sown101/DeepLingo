@@ -7,12 +7,12 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_review_activity_materialization_service
-from app.core.security import AuthenticationError
+from app.modules.identity.contracts import AuthenticationError
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.review import (

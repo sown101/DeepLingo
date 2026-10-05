@@ -6,7 +6,7 @@ from app.domain.models.content_ingestion import (
     SourceVideoMetadata,
 )
 from app.services.video.youtube_service import YouTubeService
-from app.db.process_clients import ProcessClientCache
+from app.platform.process_clients import ProcessClientCache
 
 try:
     from pypinyin import Style as PinyinStyle

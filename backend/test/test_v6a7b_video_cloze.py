@@ -6,7 +6,7 @@ import pytest
 
 from app.domain.models.activity_generation import ActivityGenerationRequest, GenerationContext
 from app.domain.models.activity_persistence import PersistActivityRequest
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript

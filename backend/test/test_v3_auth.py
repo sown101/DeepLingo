@@ -5,11 +5,12 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_foundation import get_v3_foundation_service
-from app.core.config import Settings
-from app.core.security import AuthenticationError, SupabaseJWTVerifier
-from app.domain.models.auth import CurrentUser
+from app.platform.config import Settings
+from app.modules.identity.contracts import AuthenticationError
+from app.modules.identity.infrastructure.jwt_verifier import SupabaseJWTVerifier
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.v3 import Language, UserLanguagePreference
 from app.main import app
 

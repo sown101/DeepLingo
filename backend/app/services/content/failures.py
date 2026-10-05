@@ -7,7 +7,7 @@ from requests.exceptions import Timeout as RequestsTimeout, ConnectionError as R
 
 from app.domain.models.content_failure import ContentFailure, ContentFailureClass as C
 from app.domain.services.content_ingestion import ContentIngestionError
-from app.services.ai.providers import LLMProviderError, LLMProviderFailureCategory as P
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory as P
 
 
 def classify_content_failure(error: Exception) -> ContentFailure:

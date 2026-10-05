@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from app.domain.models.assessment_application import AssessmentApplicationCommit, AssessmentApplicationStatus
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import LearningObject
 from app.domain.models.learner import (
     Assessment,
@@ -38,7 +38,7 @@ from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.session_activities import SessionActivityRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.services.ai.providers import LLMProvider
+from app.platform.llm.port import LLMProvider
 
 
 class MasteryUpdateError(ValueError):

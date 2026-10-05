@@ -25,7 +25,7 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app.core.config import settings
+from app.platform.config import settings
 from smoke_android_product_loop import _guard, _headers, _rows, _table, setup
 from smoke_learning_session_ui_v6a8 import _auth_token, _prepare_library_item
 

@@ -1,4 +1,4 @@
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class PlaybackTranscriptRepository(V3Repository):

@@ -9,9 +9,9 @@ import sys
 import tempfile
 import time
 from redis import Redis
-from app.core.config import settings
-from app.core.celery import celery_app
-from app.db.supabase import supabase_service as db
+from app.platform.config import settings
+from app.bootstrap.worker import celery_app
+from app.platform.supabase import supabase_service as db
 from scripts.diagnose_broker_v6b2er import ROOT,config
 
 

@@ -8,9 +8,9 @@ from scripts.plan_phase2_resume_v6b2fh2 import build_h2_plan
 def main():
     proof.hosted.guard(True)
     plan=build_h2_plan()  # immutable originals + F11 + unchanged business/topology sources
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from redis import Redis
     import celery
     assert celery.__version__=='5.4.0'

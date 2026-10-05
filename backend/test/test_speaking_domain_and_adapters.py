@@ -30,10 +30,13 @@ from app.modules.learning.domain.speaking import (
     used_hint_ids,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio, SpeechAudioError, parse_wav, voice_activity
-from app.services.ai import providers as providers_module
-from app.services.ai.providers import LLMProviderError, OpenAICompatibleLLMProvider
-from app.services.speech.azure_pronunciation import AzurePronunciationAssessor
-from app.services.speech.jam_tickets import SignedJamTicketCodec
+from app.platform.llm import openai_compatible as providers_module
+from app.platform.llm.port import LLMProviderError
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
+from app.modules.learning.infrastructure.speech.azure_pronunciation import (
+    AzurePronunciationAssessor,
+)
+from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
 from speaking_fixtures import pcm_silence, pcm_tone, speech_like_wav, wav_bytes
 
 SECRET = b"s" * 32
@@ -324,5 +327,7 @@ def test_module_domain_layer_imports_only_standard_library_and_domain():
                        else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
             for module in modules:
                 root = module.split(".")[0]
-                assert root in sys.stdlib_module_names or module.startswith("app.modules.") and ".domain" in module, \
-                    (path, module)
+                # ADR-015: stdlib, pydantic, module domain values and module contracts.
+                assert (root in sys.stdlib_module_names or root == "pydantic"
+                        or module.startswith("app.modules.")
+                        and (".domain" in module or module.endswith(".contracts"))), (path, module)

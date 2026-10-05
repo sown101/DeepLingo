@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.review import ReviewMode, ReviewRating, ReviewState, ReviewStateRead, ReviewTransitionPreview
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.review_events import ReviewEventRepository

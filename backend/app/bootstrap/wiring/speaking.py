@@ -14,9 +14,9 @@ from functools import lru_cache
 import httpx
 from fastapi import HTTPException, status
 
-from app.core.rate_limit import SlidingWindowLimiter
-from app.core.config import settings
-from app.db.supabase import supabase_service
+from app.platform.rate_limit import SlidingWindowLimiter
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
@@ -29,9 +29,11 @@ from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.repositories.v3.videos import VideoRepository
-from app.services.ai.providers import OpenAICompatibleLLMProvider
-from app.services.speech.azure_pronunciation import AzurePronunciationAssessor
-from app.services.speech.jam_tickets import SignedJamTicketCodec
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
+from app.modules.learning.infrastructure.speech.azure_pronunciation import (
+    AzurePronunciationAssessor,
+)
+from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
 
 logger = logging.getLogger(__name__)
 

@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.domain.models.learner import LearningSession
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class LearningSessionRepository(V3Repository):

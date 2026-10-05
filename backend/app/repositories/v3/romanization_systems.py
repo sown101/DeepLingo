@@ -1,5 +1,5 @@
 from app.domain.models.v3 import RomanizationSystem
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class RomanizationSystemRepository(V3Repository):

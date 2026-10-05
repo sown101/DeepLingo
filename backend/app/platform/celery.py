@@ -1,12 +1,12 @@
 from celery import Celery
-from celery.signals import worker_process_shutdown
 
-from app.core.config import settings
+from app.platform.config import settings
 
 
+# Technical Celery configuration only. Task modules, the beat schedule and worker
+# process lifecycle hooks are composed in app.bootstrap.worker (the -A entrypoint).
 celery_app = Celery("deeplingo", broker=settings.REDIS_URL or None)
 celery_app.conf.update(
-    imports=("app.workers.v3_content_processor",),
     task_serializer="json",
     accept_content=["json"],
     result_serializer="json",
@@ -18,16 +18,4 @@ celery_app.conf.update(
     worker_concurrency=2,
     worker_pool="prefork",  # Supported Content runtime: Linux; Windows threads unqualified.
     worker_prefetch_multiplier=1,
-    beat_schedule={
-        "reconcile-content-work-intents": {
-            "task": "deeplingo.reconcile_content_work_intents",
-            "schedule": 60.0,
-        },
-    },
 )
-
-
-@worker_process_shutdown.connect
-def close_worker_process_clients(**kwargs):
-    from app.db.supabase import close_process_clients
-    close_process_clients()

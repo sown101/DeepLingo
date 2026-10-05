@@ -12,7 +12,7 @@ import re
 import httpx
 import pytest
 
-from app.core.celery import celery_app
+from app.bootstrap.worker import celery_app
 from app.domain.models.content_execution import ContentClaim, StaleContentClaim
 from app.domain.models.content_failure import ContentFailure, ContentFailureClass as C, execution_limit, retry_delay
 from app.domain.services.learner_library import LearnerLibraryError, LearnerLibraryService
@@ -20,7 +20,7 @@ from app.domain.services.content_ingestion import ContentIngestionError
 from app.domain.models.library import ContentProcessingFailureCode
 from app.repositories.v3.video_work_intents import ContentWorkBackpressure, VideoWorkIntentRepository
 from app.services.content.failures import classify_content_failure
-from app.services.ai.providers import LLMProviderError, LLMProviderFailureCategory as P
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory as P
 from app.services.ai.candidate_extraction import CandidateExtractionService
 from app.workers import v3_content_processor as worker
 

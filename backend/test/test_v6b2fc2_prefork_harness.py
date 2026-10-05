@@ -15,7 +15,7 @@ def forbidden(*args, **kwargs):
 supabase.create_client = forbidden
 openai.OpenAI = forbidden
 import app.workers.v3_content_processor
-from app.db.supabase import supabase_client, supabase_service_client
+from app.platform.supabase import supabase_client, supabase_service_client
 assert supabase_client._cache._client is None
 assert supabase_service_client._cache._client is None
 print('lazy-import-pass')

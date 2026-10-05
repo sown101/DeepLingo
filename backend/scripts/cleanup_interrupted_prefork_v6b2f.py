@@ -28,9 +28,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--authorized-cleanup',action='store_true')
     args=parser.parse_args(); guard(args.authorized_cleanup)
-    from app.core.config import settings
-    from app.db.supabase import supabase_service as db
-    from app.core.celery import celery_app
+    from app.platform.config import settings
+    from app.platform.supabase import supabase_service as db
+    from app.bootstrap.worker import celery_app
     from scripts.inspect_content_cutover_v6b2b import message
     from redis import Redis
     root=Path(__file__).resolve().parents[1]/'docs/architecture/backend'

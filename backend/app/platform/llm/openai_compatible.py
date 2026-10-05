@@ -4,40 +4,21 @@ import base64
 import json
 import logging
 import threading
-from enum import Enum
-from typing import Callable, Protocol, TypeVar
+from typing import Callable
 
 import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
-from app.core.config import settings
-from app.domain.models.extraction import LLMCandidateResponse
+from app.platform.config import settings
+from app.platform.llm.port import (
+    LLMProvider,
+    LLMProviderError,
+    LLMProviderFailureCategory,
+    TStructuredResponse,
+)
 
-TStructuredResponse = TypeVar("TStructuredResponse", bound=BaseModel)
 logger = logging.getLogger(__name__)
-
-
-class LLMProviderFailureCategory(str, Enum):
-    CONFIGURATION = "provider_configuration"
-    TRANSPORT = "transport_failure"
-    EMPTY_RESPONSE = "provider_empty_response"
-    REFUSAL = "provider_refusal"
-    SCHEMA_VIOLATION = "provider_schema_violation"
-    INCOMPATIBLE_RESPONSE = "provider_incompatible_response"
-
-
-class LLMProviderError(Exception):
-    def __init__(
-        self,
-        message: str,
-        *,
-        category: LLMProviderFailureCategory = LLMProviderFailureCategory.TRANSPORT,
-        http_status: int | None = None,
-    ):
-        super().__init__(message)
-        self.category = category
-        self.http_status = http_status
 
 
 _CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
@@ -134,22 +115,6 @@ def create_openai_compatible_client(
     )
 
 
-class LLMProvider(Protocol):
-    provider_name: str
-    model_name: str
-
-    def generate_structured(
-        self,
-        prompt: str,
-        response_model: type[TStructuredResponse] = LLMCandidateResponse,
-        *,
-        system_prompt: str | None = None,
-        temperature: float = 0.2,
-        max_tokens: int = 2000,
-    ) -> TStructuredResponse:
-        ...
-
-
 class OpenAICompatibleLLMProvider:
     provider_name = "openai_compatible"
 
@@ -194,7 +159,7 @@ class OpenAICompatibleLLMProvider:
     def generate_structured(
         self,
         prompt: str,
-        response_model: type[TStructuredResponse] = LLMCandidateResponse,
+        response_model: type[TStructuredResponse],
         *,
         system_prompt: str | None = None,
         temperature: float = 0.2,

@@ -104,7 +104,7 @@ def test_object_key_order_does_not_change_transport_identity():
 def test_http_identity_conflict_and_receipt_loss_reconciliation():
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.api.dependencies.auth import get_jwt_verifier
+    from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.api.routers.v3_learner import get_activity_attempt_service
     service, rows, _ = make_service()
     old = dict(app.dependency_overrides)

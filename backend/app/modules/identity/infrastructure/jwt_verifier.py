@@ -9,15 +9,12 @@ import httpx
 import jwt
 from jwt import ExpiredSignatureError, InvalidTokenError, PyJWKClient
 
-from app.core.config import Settings, settings
-from app.domain.models.auth import CurrentUser
+from app.platform.config import Settings, settings
+from app.modules.identity.domain.errors import AuthenticationError
+from app.modules.identity.domain.principal import CurrentUser
 
 
 logger = logging.getLogger(__name__)
-
-
-class AuthenticationError(Exception):
-    """Raised when a token cannot be authenticated."""
 
 
 class SupabaseJWTVerifier:
@@ -142,6 +139,3 @@ class SupabaseJWTVerifier:
             email=claims.get("email"),
             claims=claims,
         )
-
-
-jwt_verifier = SupabaseJWTVerifier()

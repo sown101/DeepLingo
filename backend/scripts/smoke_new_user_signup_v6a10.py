@@ -25,10 +25,10 @@ APP_ROOT = ROOT.parent / "deeplingo_app"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
+from app.platform.config import settings
 from app.api.routers.v3_learner import get_activity_generation_service  # noqa: E402
-from app.domain.models.auth import CurrentUser  # noqa: E402
-from app.services.ai.providers import OpenAICompatibleLLMProvider  # noqa: E402
+from app.modules.identity.contracts import CurrentUser
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from smoke_android_product_loop import _guard, _headers, _table  # noqa: E402
 
 

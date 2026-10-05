@@ -35,11 +35,11 @@ if str(ROOT) not in sys.path:
 from app.api.routers.v3_mastery import (  # noqa: E402
     get_mastery_evidence_service,
 )
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.domain.services.occurrence_spans import resolve_occurrence_span  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services.ai.providers import OpenAICompatibleLLMProvider  # noqa: E402
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 API_PREFIX = f"{settings.API_V1_STR}/v3"

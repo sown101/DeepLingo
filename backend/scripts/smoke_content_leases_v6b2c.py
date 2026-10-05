@@ -28,11 +28,11 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--retry-only', action='store_true')
     args = parser.parse_args()
-    from app.core.config import settings
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.platform.supabase import supabase_service as db
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.repositories.v3.content_claims import fenced_rpc
-    from app.core.celery import celery_app
+    from app.bootstrap.worker import celery_app
     from supabase import create_client
     from redis import Redis
     import httpx

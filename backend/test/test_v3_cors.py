@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
-from app.main import cors_middleware_kwargs
+from app.bootstrap.api import cors_middleware_kwargs
 
 
 def _app_for(origin_setting: str) -> TestClient:

@@ -6,14 +6,11 @@ import pytest
 from openai import APIStatusError
 
 from app.domain.models.semantic_assessment import LLMSemanticAssessment
-from app.core.config import settings
-from app.services.ai import providers as providers_module
+from app.platform.config import settings
+from app.platform.llm import openai_compatible as providers_module
 from app.services.ai import learning_object_enrichment as enrichment_module
-from app.services.ai.providers import (
-    LLMProviderError,
-    LLMProviderFailureCategory,
-    OpenAICompatibleLLMProvider,
-)
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 def canonical_result(**overrides):

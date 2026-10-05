@@ -13,8 +13,8 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from app.core.config import settings
-from app.core.celery import celery_app
+from app.platform.config import settings
+from app.bootstrap.worker import celery_app
 
 ROOT=Path(__file__).resolve().parents[1]
 

@@ -5,7 +5,7 @@ import sys
 def main():
     if sys.platform != 'linux':
         raise SystemExit('Supported Content workers require Linux + prefork; Windows threads are NOT RELIABILITY QUALIFIED')
-    from app.core.celery import celery_app
+    from app.bootstrap.worker import celery_app
     celery_app.worker_main(['worker', '--pool=prefork', '--concurrency=2',
                             '--prefetch-multiplier=1', '--queues=celery', '--loglevel=INFO'])
 

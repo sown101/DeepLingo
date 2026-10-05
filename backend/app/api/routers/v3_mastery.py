@@ -2,15 +2,15 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies.auth import require_authenticated_user
-from app.core.config import settings
-from app.db.supabase import supabase_service
+from app.modules.identity.api.dependencies import require_authenticated_user
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.domain.models.assessment_feedback import (
     LearnerAssessmentFeedback,
     LearnerAssessmentOutcome,
     LearnerAssessmentStatus,
 )
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import AssessmentResult
 from app.domain.services.mastery_update import MasteryEvidenceService, MasteryUpdateError
 from app.domain.services.review_scheduler import ReviewScheduler
@@ -27,7 +27,7 @@ from app.repositories.v3.review_events import ReviewEventRepository
 from app.repositories.v3.review_states import ReviewStateRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.services.ai.providers import OpenAICompatibleLLMProvider
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 router = APIRouter()
 

@@ -3,20 +3,18 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.security import AuthenticationError, SupabaseJWTVerifier, jwt_verifier
-from app.domain.models.auth import CurrentUser
+from app.bootstrap.wiring.identity import get_jwt_verifier
+from app.modules.identity.application.ports import TokenVerifier
+from app.modules.identity.domain.errors import AuthenticationError
+from app.modules.identity.domain.principal import CurrentUser
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_jwt_verifier() -> SupabaseJWTVerifier:
-    return jwt_verifier
-
-
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    verifier: SupabaseJWTVerifier = Depends(get_jwt_verifier),
+    verifier: TokenVerifier = Depends(get_jwt_verifier),
 ) -> CurrentUser:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(

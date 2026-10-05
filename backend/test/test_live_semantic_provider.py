@@ -8,10 +8,10 @@ import os
 
 import pytest
 
-from app.core.config import settings
-from app.domain.models.auth import CurrentUser
+from app.platform.config import settings
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import MasteryDimension
-from app.services.ai.providers import OpenAICompatibleLLMProvider
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from test_v3_semantic_assessment import ATTEMPT_ID, USER_A, make_attempt, make_service
 from test_v3_sentence_build_foundation import semantic_sentence_build_activity
 from test_v3_text_to_meaning_foundation import semantic_translation_activity

@@ -6,7 +6,7 @@ import ssl
 import time
 from urllib.parse import urlsplit
 import httpx
-from app.core.config import settings
+from app.platform.config import settings
 from scripts.diagnose_broker_v6b2er import ROOT,config
 
 

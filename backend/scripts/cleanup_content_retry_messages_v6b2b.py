@@ -11,9 +11,9 @@ import sys
 import time
 
 from redis import Redis
-from app.core.config import settings
-from app.core.celery import celery_app
-from app.db.supabase import supabase_service
+from app.platform.config import settings
+from app.bootstrap.worker import celery_app
+from app.platform.supabase import supabase_service
 from scripts.inspect_content_cutover_v6b2b import message
 from scripts.smoke_content_work_intents_v6b2b import guard
 

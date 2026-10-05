@@ -2,9 +2,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies.auth import require_content_ingestor
-from app.db.supabase import supabase_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.api.dependencies import require_content_ingestor
+from app.platform.supabase import supabase_service
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import LearningObjectEnrichmentRequest, LearningObjectEnrichmentResult
 from app.domain.services.learning_object_enrichment import (
     LearningObjectEnrichmentError,

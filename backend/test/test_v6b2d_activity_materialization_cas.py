@@ -146,7 +146,7 @@ def test_practice_next_uses_real_generation_validation_cas_and_cached_execution(
     from app.domain.services.activity_generation import CompositeActivityGenerator, DeterministicActivityGenerator
     from app.domain.services.activity_validation import ActivityValidationService
     from app.domain.services.activity_execution import ExecutionDeliveryService
-    from app.domain.models.auth import CurrentUser
+    from app.modules.identity.contracts import CurrentUser
     request = request_for("She writes a paper.", "writes a paper")
     library_id = uuid4()
     request.context.session.goal.update({"session_policy_version": VIDEO_LEARNING_POLICY_VERSION,

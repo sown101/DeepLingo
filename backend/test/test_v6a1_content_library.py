@@ -5,9 +5,9 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_library import get_learner_library_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.library import LearnerVideo
 from app.domain.models.v3 import Video, VideoTranscript
 from app.domain.services.learner_library import LearnerLibraryError, LearnerLibraryService

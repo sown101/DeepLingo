@@ -13,7 +13,7 @@ import re
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings
+from app.platform.config import Settings
 from app.domain.models.content_execution import ContentClaim, StaleContentClaim
 from app.repositories.v3.content_claims import (
     ClaimedConcepts, ClaimedLearningObjects, ClaimedTranscripts, ClaimedSegments,

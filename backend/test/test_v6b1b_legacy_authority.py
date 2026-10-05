@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_content import get_content_ingestion_service
 from app.api.routers.v3_foundation import get_v3_foundation_service
 from app.api.routers.v3_learner import get_learner_model_service

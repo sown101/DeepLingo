@@ -7,7 +7,7 @@ from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.activity_execution import TranslationExecution
 from app.domain.models.activity_generation import GeneratedActivity, TranslationSemanticTarget
 from app.domain.models.activity_persistence import PersistActivityRequest
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, Attempt, Evidence, MasteryDimension, SessionActivity, SkillType
 from app.domain.models.review import ReviewMode

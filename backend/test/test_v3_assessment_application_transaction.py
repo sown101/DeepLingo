@@ -7,7 +7,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_mastery import get_mastery_evidence_service
 from app.domain.models.assessment_application import AssessmentApplicationResult, AssessmentApplicationStatus
 from app.domain.models.learner import ActivityType, Assessment, AttemptCreateRequest, ConceptMastery, LearnerSkillState, LearningSession, SessionActivity

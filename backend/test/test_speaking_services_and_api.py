@@ -6,14 +6,14 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
-from app.bootstrap.speaking import (
+from app.bootstrap.wiring.identity import get_jwt_verifier
+from app.bootstrap.wiring.speaking import (
     get_jam_practice_service,
     get_shadowing_practice_service,
     get_speaking_rate_limiter,
 )
-from app.core.rate_limit import SlidingWindowLimiter
-from app.domain.models.auth import CurrentUser
+from app.platform.rate_limit import SlidingWindowLimiter
+from app.modules.identity.contracts import CurrentUser
 from app.main import app
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
@@ -31,7 +31,7 @@ from app.modules.learning.domain.speaking import (
     PronunciationWord,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio
-from app.services.speech.jam_tickets import SignedJamTicketCodec
+from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
 from speaking_fixtures import pcm_silence, pcm_tone, speech_like_wav, wav_bytes
 
 OWNER, OTHER = uuid4(), uuid4()

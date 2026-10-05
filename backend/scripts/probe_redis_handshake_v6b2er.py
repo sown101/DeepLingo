@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from redis import Redis
 from redis.connection import Connection
 from scripts.diagnose_broker_v6b2er import ROOT,config
-from app.core.config import settings
+from app.platform.config import settings
 
 
 def main():

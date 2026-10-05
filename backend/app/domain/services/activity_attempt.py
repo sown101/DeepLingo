@@ -19,7 +19,7 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
     WatchExecution,
 )
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType
 from app.domain.services.activity_execution import ActivityExecutionError, ExecutionDeliveryService
 from app.repositories.v3.attempts import AttemptOwnershipError, AttemptReconciliationConflict, AttemptRepository

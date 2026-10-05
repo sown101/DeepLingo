@@ -4,7 +4,7 @@ import json
 import time
 from urllib.parse import urlsplit
 
-from app.core.config import settings
+from app.platform.config import settings
 
 
 def main():

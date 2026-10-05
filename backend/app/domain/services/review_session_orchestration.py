@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from app.domain.models.activity_execution import ActivityExecutionResult
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.review import (
     ReviewCandidateStatus,
     ReviewSelectionRequest,

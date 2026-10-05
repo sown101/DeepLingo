@@ -5,14 +5,14 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_video_learning import get_video_learning_service
 from app.domain.models.activity_execution import (
     ActivityExecution, ActivityExecutionResult, ClozeExecution,
 )
 from app.domain.models.activity_generation import ActivityGenerationStrategy, GeneratedActivity
 from app.domain.models.activity_validation import ValidatedActivity
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal

@@ -18,10 +18,10 @@ def main():
     args=parser.parse_args()
     from scripts.qualify_hosted_prefork_v6b2f import guard, source_hash
     guard(True)
-    from app.core.config import settings
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.platform.supabase import supabase_service as db
     from redis import Redis
-    from app.core.celery import celery_app
+    from app.bootstrap.worker import celery_app
     evidence=json.loads(args.evidence.read_text())
     directory=Path(evidence['runtime_directory'])
     from scripts.qualification_runtime_v6b2fc3 import PRIVATE

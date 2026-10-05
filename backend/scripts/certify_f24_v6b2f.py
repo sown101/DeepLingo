@@ -62,9 +62,9 @@ def retained_matrix():
 def environment():
     previous.hosted.guard(True)
     retained_matrix()
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from redis import Redis
     broker = Redis.from_url(settings.REDIS_URL, socket_timeout=3, socket_connect_timeout=3)
     assert broker.ping()
@@ -106,7 +106,7 @@ def main():
     qualification = json.loads((FOLDER / 'phase2-f24-offline-qualification.json').read_text())
     assert qualification['status'] == 'PASS' and qualification['code_hash'] == code_hash()
     import httpx
-    from app.api.dependencies.auth import get_jwt_verifier
+    from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.api.routers.v3_learner import get_activity_generation_service
     from app.repositories.v3.session_activities import SessionActivityRepository
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository

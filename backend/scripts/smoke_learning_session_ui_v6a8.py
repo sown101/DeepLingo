@@ -18,8 +18,8 @@ APP_ROOT = ROOT.parent / "deeplingo_app"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from smoke_android_product_loop import (  # noqa: E402
     _guard,
     _rows,

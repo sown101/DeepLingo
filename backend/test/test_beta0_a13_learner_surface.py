@@ -13,10 +13,10 @@ from uuid import UUID, uuid4
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers import v3_learner, v3_video_learning
 from app.bootstrap import api_dependencies
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.main import app
 
 PREFIX = "/api/v1/v3"
@@ -272,4 +272,7 @@ def test_routers_do_not_import_other_routers():
 def test_inner_layers_do_not_import_composition_root():
     for package in ("app/domain", "app/repositories", "app/services", "app/workers", "app/modules"):
         for path in Path(package).rglob("*.py"):
+            # ADR-015: module api/worker entrypoints may import bootstrap.wiring providers.
+            if package == "app/modules" and {"api", "worker"} & set(path.parts):
+                continue
             assert not any(module.startswith("app.bootstrap") for module in _imports(path)), path

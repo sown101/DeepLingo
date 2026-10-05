@@ -4,10 +4,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_planner_service
-from app.core.security import AuthenticationError
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import AuthenticationError
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import LearnerSkillState, SkillType
 from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
 from app.domain.models.v3 import Language, UserLanguagePreference

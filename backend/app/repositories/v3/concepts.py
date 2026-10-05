@@ -1,5 +1,5 @@
 from app.domain.models.knowledge import Concept
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class ConceptRepository(V3Repository):

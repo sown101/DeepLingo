@@ -20,9 +20,9 @@ def main():
     assert not any(e.get('event') == 'torn_record' for e in events)
     assert not any(same_process(e['identity']) for e in run.resources('process') if e.get('identity'))
     assert any(e.get('scenario_id') == 'cleanup' and e.get('status') == 'CLEANED' for e in events)
-    from app.db.supabase import supabase_service as db
-    from app.core.config import settings
-    from app.core.celery import celery_app
+    from app.platform.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
     from redis import Redis
 
     def rows(table, **filters):

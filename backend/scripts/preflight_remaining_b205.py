@@ -8,9 +8,9 @@ from scripts.qualify_hosted_prefork_v6b2f import guard, ROOT
 
 def main():
     guard(True)
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from redis import Redis
     output={'project_ref':'sqlcckgdfxyrepqawahn','development_guard':True,
             'read_only':True,'at':datetime.now(UTC).isoformat()}

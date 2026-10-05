@@ -6,8 +6,8 @@ factories from another router. Tests override these exact function objects via
 """
 from fastapi import Depends, HTTPException, status
 
-from app.core.config import settings
-from app.db.supabase import supabase_service
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.domain.services.learner_model import LearnerModelService
 from app.domain.services.activity_attempt import ActivityAttemptService
 from app.domain.services.activity_generation import (
@@ -49,7 +49,7 @@ from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
 from app.repositories.v3.videos import VideoRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.services.ai.providers import OpenAICompatibleLLMProvider
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 def get_learner_model_service() -> LearnerModelService:

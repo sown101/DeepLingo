@@ -64,7 +64,7 @@ def actor(mode, manifest):
     configure(config)
     assert config['source_sha256'] == source_hash(), 'source drift'
     event(manifest.parent, 'actor_started', mode=mode, source_sha256=source_hash())
-    from app.core.celery import celery_app
+    from app.bootstrap.worker import celery_app
     from celery.signals import after_task_publish, task_prerun, task_postrun, worker_process_init
     @after_task_publish.connect(weak=False)
     def published(headers=None, **kwargs):
@@ -74,7 +74,7 @@ def actor(mode, manifest):
         celery_app.Beat(loglevel='WARNING', schedule=str(manifest.parent / 'beat')).run()
         return
 
-    from app.db import supabase as database
+    from app.platform import supabase as database
     original = database.create_client
     def create(*args, **kwargs):
         client = original(*args, **kwargs)
@@ -235,9 +235,9 @@ def proof(pg_runtime, redis_binary, output):
     manifest = directory / 'manifest.json'
     manifest.write_text(json.dumps(config))
     configure(config)
-    from app.core.celery import celery_app
+    from app.bootstrap.worker import celery_app
     from app.workers import v3_content_processor as worker
-    from app.db.supabase import supabase_service as db
+    from app.platform.supabase import supabase_service as db
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.services.content.dispatcher import ContentWorkDispatcher
     from redis import Redis
@@ -381,7 +381,7 @@ def proof(pg_runtime, redis_binary, output):
                     process.wait(10)
         server.shutdown()
         server.server_close()
-        from app.db.supabase import close_process_clients
+        from app.platform.supabase import close_process_clients
         close_process_clients()
         for handle in handles:
             handle.close()

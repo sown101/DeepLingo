@@ -2,9 +2,9 @@
 import logging
 from uuid import UUID
 
-from app.core.celery import celery_app
-from app.core.config import settings
-from app.db.supabase import supabase_service
+from app.platform.celery import celery_app
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.domain.models.content_execution import StaleContentClaim
 from app.domain.models.content_failure import ContentFailure, ContentFailureClass
 from app.services.content.failures import classify_content_failure

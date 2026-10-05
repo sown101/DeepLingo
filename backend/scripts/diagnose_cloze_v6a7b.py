@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.domain.models.activity_generation import ActivityGenerationRequest, GenerationContext  # noqa: E402
 from app.domain.models.knowledge import Concept, LearningObject  # noqa: E402
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity  # noqa: E402
@@ -28,7 +28,8 @@ from app.domain.services.activity_validation import (  # noqa: E402
     _validate_structure,
 )
 from app.services.ai.prompts import build_activity_generation_system_prompt  # noqa: E402
-from app.services.ai.providers import LLMProviderError, OpenAICompatibleLLMProvider  # noqa: E402
+from app.platform.llm.port import LLMProviderError
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 
 
 VIDEO_ID = "f9c4c2ee-6a4d-4354-86a3-f24b908c0d27"

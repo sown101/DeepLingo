@@ -9,7 +9,7 @@ from app.domain.models.library import LearnerVideo
 from app.domain.models.v3 import Video
 from app.domain.models.content_execution import ContentClaim
 from app.repositories.v3.content_claims import fenced_rpc
-from app.repositories.v3.base import V3Repository
+from app.platform.persistence import V3Repository
 
 
 class ContentWorkAdmissionConflict(ValueError):

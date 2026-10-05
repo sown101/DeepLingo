@@ -3,16 +3,15 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings, settings
+from app.platform.config import Settings, settings
 from app.domain.models.semantic_assessment import LLMSemanticAssessment
-from app.services.ai import providers as providers_module
-from app.services.ai.providers import (
+from app.platform.llm import openai_compatible as providers_module
+from app.platform.llm.openai_compatible import (
     GoogleADCAuth,
-    LLMProviderError,
-    LLMProviderFailureCategory,
     OpenAICompatibleLLMProvider,
     ProviderCredentialsError,
 )
+from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
 
 VERTEX = {

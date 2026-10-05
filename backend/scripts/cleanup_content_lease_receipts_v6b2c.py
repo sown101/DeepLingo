@@ -21,9 +21,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--actor', type=Path)
     args = parser.parse_args()
-    from app.core.config import settings
-    from app.core.celery import celery_app
-    from app.db.supabase import supabase_service as db
+    from app.platform.config import settings
+    from app.bootstrap.worker import celery_app
+    from app.platform.supabase import supabase_service as db
     from redis import Redis
     from scripts.inspect_content_cutover_v6b2b import message
     assert settings.ENVIRONMENT == 'development'

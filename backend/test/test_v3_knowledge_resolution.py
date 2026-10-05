@@ -3,9 +3,9 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_resolution import get_v3_candidate_resolution_service
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.extraction import Candidate, CandidateExtractionRequest, CandidateType
 from app.domain.models.knowledge import (
     CandidateResolutionResult,

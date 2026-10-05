@@ -1,8 +1,8 @@
 """Lazy PID-owned clients, including compatibility aliases used by API/worker imports."""
 import logging
 from supabase import Client, create_client
-from app.core.config import settings
-from app.db.process_clients import ProcessClientCache, ProcessClientProxy
+from app.platform.config import settings
+from app.platform.process_clients import ProcessClientCache, ProcessClientProxy
 
 logger = logging.getLogger(__name__)
 

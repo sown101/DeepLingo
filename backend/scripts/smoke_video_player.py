@@ -20,8 +20,8 @@ sys.path.insert(0, str(ROOT))
 from scripts.smoke_supabase_security import (  # noqa: E402
     API_PREFIX, _cleanup, _create_auth_user, _guard, _headers, _sign_in,
 )
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings
+from app.platform.supabase import supabase_service
 from app.main import app  # noqa: E402
 from app.services.content.factory import build_content_ingestion_service  # noqa: E402
 

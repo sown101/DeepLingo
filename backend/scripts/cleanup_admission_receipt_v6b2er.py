@@ -5,8 +5,8 @@ from pathlib import Path
 from redis import Redis
 from scripts.diagnose_broker_v6b2er import ROOT,config
 from scripts.inspect_content_cutover_v6b2b import message
-from app.core.config import settings
-from app.db.supabase import supabase_service as db
+from app.platform.config import settings
+from app.platform.supabase import supabase_service as db
 
 
 def main():

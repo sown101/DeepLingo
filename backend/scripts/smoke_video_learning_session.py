@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 from smoke_concept_interaction import (  # noqa: E402
     API_PREFIX, _auth_user, _guard, _require, _table, _token, cleanup,
 )
-from app.core.config import settings  # noqa: E402
+from app.platform.config import settings
 
 
 VIDEO_URL = "https://www.youtube.com/watch?v=arj7oStGLkU"

@@ -4,7 +4,7 @@ from pathlib import Path
 from redis import Redis
 from scripts.smoke_content_retry_v6b2e import guard, ROOT
 from scripts.inspect_content_cutover_v6b2b import message
-from app.core.config import settings
+from app.platform.config import settings
 
 
 def main():

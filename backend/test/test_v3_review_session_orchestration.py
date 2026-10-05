@@ -6,9 +6,9 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.dependencies.auth import get_jwt_verifier
+from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_learner import get_review_session_orchestration_service
-from app.core.security import AuthenticationError
+from app.modules.identity.contracts import AuthenticationError
 from app.domain.models.activity_execution import (
     ActivityExecution,
     ActivityExecutionResult,
@@ -18,7 +18,7 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
 )
 from app.domain.models.audio import AudioContextKind, AudioExecutionPayload
-from app.domain.models.auth import CurrentUser
+from app.modules.identity.contracts import CurrentUser
 from app.domain.models.learner import ActivityType, Assessment, Attempt, Evidence, LearningSession, MasteryDimension, SessionActivity
 from app.domain.models.review import (
     ReviewCandidateStatus,
