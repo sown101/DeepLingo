@@ -335,8 +335,10 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/progress");
     await expect(page.getByText("Listening")).toBeVisible();
     await expect(page.getByText("4 samples")).toBeVisible();
-    await expect(page.getByText("Speaking")).toHaveCount(0);
-    await expect(page.getByText("Pronunciation")).toHaveCount(0);
+    // Scoped to the content: the shell nav links to Speaking practice (ADR-014).
+    const main = page.getByRole("main");
+    await expect(main.getByText("Speaking")).toHaveCount(0);
+    await expect(main.getByText("Pronunciation")).toHaveCount(0);
     await expect(page.getByText(/not certifications/i)).toBeVisible();
   });
 });
