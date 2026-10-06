@@ -1,6 +1,6 @@
 # DeepLingo agent toolchain (6B-0B)
 
-Status: **PASS WITH DEBT**, 2026-09-29. This is a workflow audit, not a runtime dependency or a claim that external tool installation improves every task. See [pre-install machine snapshot](../../backend/docs/architecture/backend/agent-toolchain-preinstall-v6b0b.md) for measured local evidence. No backend, Flutter, React, API, migration, or hosted database change is authorized here.
+Status: **PASS WITH DEBT**, 2026-09-29. This is a workflow audit, not a runtime dependency or a claim that external tool installation improves every task. See [pre-install machine snapshot](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/agent-toolchain-preinstall-v6b0b.md) for measured local evidence. No backend, Flutter, React, API, migration, or hosted database change is authorized here.
 
 ## Authority
 
@@ -10,7 +10,7 @@ execution setup, not installation of agent toolchains/plugins. Windows native
 threads remain NOT RELIABILITY QUALIFIED; never substitute their convenience
 command for the canonical Linux worker. No Docker is required for local WSL
 proof, and no hosted rollout follows automatically.
-[Canonical command/local proof boundary](../../backend/docs/architecture/backend/linux-prefork-runtime-v6b2fc2.md).
+[Canonical command/local proof boundary](../runbooks/content-worker.md).
 
 The root [constitution](../../AGENTS.md), accepted [ADRs](adr/README.md), canonical architecture documents, and nearest module `AGENTS.md` govern DeepLingo. A task request follows them; optional external skills follow the task. Platform safety and explicit authorization still apply. A skill cannot create a new business owner, rewrite an ADR, weaken assessment authority, start a microservice, or turn a diagnostic into permission to edit. Stop and ask the project owner if an external workflow requires that.
 

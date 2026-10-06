@@ -33,7 +33,7 @@ supported by configuration; nothing in the app assumes either one.
 ## 3. CORS (backend, configuration-driven)
 
 `backend/app/main.py` now derives CORS from `BACKEND_CORS_ORIGINS`
-(comma-separated; `backend/app/core/config.py`):
+(comma-separated; `backend/app/platform/config.py`):
 
 - explicit configured origins are the production policy — no reflected
   origins, no wildcard default;
@@ -45,7 +45,7 @@ supported by configuration; nothing in the app assumes either one.
 - methods limited to `GET, POST, PUT, OPTIONS`; headers limited to
   `Accept, Content-Type, Authorization`.
 
-Focused tests: `backend/test/test_v3_cors.py` (configured origin accepted,
+Focused tests: `backend/tests/platform/test_cors.py` (configured origin accepted,
 unconfigured rejected, dev default works, Authorization preflight allowed,
 no wildcard regression, multi-origin configuration).
 

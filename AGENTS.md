@@ -13,8 +13,9 @@ This constitution establishes direction, not a claim that all code conforms.
 - `deeplingo_app/`: active Flutter V2 mobile presentation client.
 - `deeplingo_web/`: active React/TypeScript web presentation client.
 - `mobile_app/`: read-only legacy reference; do not extend its product behavior.
-- `docs/architecture/`: canonical cross-project architecture and ADRs.
-- `backend/docs/architecture/`: implementation-round records and schema history.
+- `docs/architecture/`: canonical cross-project architecture, ADRs and database schema/ERD.
+- `docs/runbooks/`: operational procedures that still apply.
+- `docs/product/`: current product concepts and plans.
 - Tests and smoke scripts belong with the component they verify.
 - Local secrets, attachments, logs and temporary account state are not source.
 
@@ -31,15 +32,18 @@ Read the relevant documents before changing the boundary they describe.
 - [6B-0 audit, debt and migration plan](docs/architecture/AUDIT_6B0.md)
 - [ADR index](docs/architecture/adr/README.md)
 - [Optional agent toolchain selection](docs/architecture/AGENT_TOOLCHAIN.md)
+- [AI provider environment policy](docs/architecture/AI_PROVIDER_POLICY.md)
+- [Runbooks](docs/runbooks/)
 - [Backend rules](backend/AGENTS.md)
 - [Flutter rules](deeplingo_app/AGENTS.md)
 - [React web rules](deeplingo_web/AGENTS.md)
 
-Historical task records are evidence of their round, not automatic current policy.
+Per-round task records were removed from the tree on 2026-10-06 and live in git
+history (permalinks at commit `12eeee3`); they are evidence of their round, not
+automatic current policy.
 For example, pre-5L-4 surface-only Concept identity is superseded.
 OpenCode is a coding tool, not a DeepLingo runtime provider.
 Old Speech next-step recommendations do not authorize Speech implementation.
-The root README tree is historical and does not identify today's production app.
 
 ## Instruction precedence
 

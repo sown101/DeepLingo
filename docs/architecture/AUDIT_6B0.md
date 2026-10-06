@@ -11,7 +11,7 @@ change or staging/production/scale certification. Linux prefork2/prefetch1/singl
 queue/separate Beat supported; Windows-native threads unqualified. Remaining debt
 classified6B-4 OPERATIONS/6B-5 SCALE-TRIGGERED/SAFE DEFER. Project-level Roadmap
 Review recommended, not started. Entries below retain their dated historical scope.
-[Final A–AM evidence](../../backend/docs/architecture/backend/phase2-f24-final-report-v6b2f.md).
+[Final A–AM evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/phase2-f24-final-report-v6b2f.md).
 
 Date: 2026-09-27. Verdict: PASS WITH DEBT for documentation/governance.
 Public release is NOT certified. No production behavior, schema, migration, API or
@@ -264,7 +264,7 @@ and updated [frontend debt register](FRONTEND_ARCHITECTURE.md).
 ## 6B-1B closure addendum — 2026-09-27
 
 Verdict: **PASS WITH DEBT**. A01/A03 are closed at the backend application surface.
-The [detailed 47-route inventory and proof](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md)
+The [detailed 47-route inventory and proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md)
 records identity/effects, active-client use, classification and compatibility per route.
 32 legacy handlers removed; 15 public global-content GETs retained. Four retired
 routers are empty and unmounted. No active Flutter V2/React legacy dependency was
@@ -308,18 +308,18 @@ changed. This closure is not full public-release readiness.
 
 ## 6B-1C implementation addendum — 2026-09-27
 
-Verdict: **BLOCKED on authorized live migration/proof**, not a failing local regression. [6B-1C implementation and unexecuted live gates](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) and [ADR-009](adr/009-immutable-attempt-submission.md) record the owner-approved transport change. A02/A10 and 6A-8 Attempt-timeout debt are **OPEN** until their actual persisted/concurrent/restart gates pass. Docker PostgreSQL is unavailable; no hosted DDL, learner creation or cleanup has been performed in this round. Backend 1187 passed/6 skipped; Flutter 217 passed/analyze clean; React 166 passed/typecheck/build clean and five affected synthetic Playwright gates passed. These results do not certify a live DB or Android restart. A09/outbox/Celery/provider/W04 and unrelated debts remain separate. Do not start or recommend 6B-0B as the next phase before these gates close.
+Verdict: **BLOCKED on authorized live migration/proof**, not a failing local regression. [6B-1C implementation and unexecuted live gates](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) and [ADR-009](adr/009-immutable-attempt-submission.md) record the owner-approved transport change. A02/A10 and 6A-8 Attempt-timeout debt are **OPEN** until their actual persisted/concurrent/restart gates pass. Docker PostgreSQL is unavailable; no hosted DDL, learner creation or cleanup has been performed in this round. Backend 1187 passed/6 skipped; Flutter 217 passed/analyze clean; React 166 passed/typecheck/build clean and five affected synthetic Playwright gates passed. These results do not certify a live DB or Android restart. A09/outbox/Celery/provider/W04 and unrelated debts remain separate. Do not start or recommend 6B-0B as the next phase before these gates close.
 
 
 ## 6B-1C authorized live addendum — 2026-09-28
 
-Verdict: **PASS WITH OPEN DEBT**. [Exact live evidence and cleanup](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) and its redacted JSON audit supersede the pending-deployment status of the historical implementation addendum. Only development **sqlcckgdfxyrepqawahn** received the reviewed SQL (unchanged SHA256; hosted/source version mapping documented). Independent concurrent real requests passed identical-key reuse and conflicting-key rejection. Graded replay preserved Attempt/Assessment/application/Event/FSRS snapshots. Actual Android native-plugin harness force-stopped/relaunched the process (10446 -> 10518), restarted its owned backend, restored same-user pending and reconciled the original UUID to one Attempt. Both clients' real principal isolation passed; React hosted reload passed. Three disposable learners and all owned rows/Auth were cleaned, shared content row hashes unchanged.
+Verdict: **PASS WITH OPEN DEBT**. [Exact live evidence and cleanup](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) and its redacted JSON audit supersede the pending-deployment status of the historical implementation addendum. Only development **sqlcckgdfxyrepqawahn** received the reviewed SQL (unchanged SHA256; hosted/source version mapping documented). Independent concurrent real requests passed identical-key reuse and conflicting-key rejection. Graded replay preserved Attempt/Assessment/application/Event/FSRS snapshots. Actual Android native-plugin harness force-stopped/relaunched the process (10446 -> 10518), restarted its owned backend, restored same-user pending and reconciled the original UUID to one Attempt. Both clients' real principal isolation passed; React hosted reload passed. Three disposable learners and all owned rows/Auth were cleaned, shared content row hashes unchanged.
 
 **A02 CLOSED; Android 6A-8 ambiguous timeout CLOSED; A10 OPEN**: React whole-browser process-stop restoration was not certified and its cause remains undetermined. Native adapter/process proof is not claimed as a complete production-UI E2E; browser reload is not called process death. Backend 43 focused / 1187 full passed (6 skipped); Flutter 12 focused / 217 full passed/analyze clean; React 25 focused / 166 full and 14 deterministic browser tests passed, quality/build gates clean. No production source/schema weakening, other-project DDL, A09/outbox/Celery/Speech/observability or external-agent work was added. Do not advance to 6B-0B until A10 is resolved.
 
 ## 6B-1C-R React browser-process restart closure — 2026-09-28
 
-The preceding 6B-1C paragraph is a dated historical checkpoint. [Current 6B-1C-R diagnosis, live proof and cleanup](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) isolated the localStorage crash write-back gap with same-profile Chromium controls. React now awaits strict IndexedDB completion before Attempt POST; the backend/schema/accepted ADR-009 contract did not change. Real hosted development `sqlcckgdfxyrepqawahn` Practice committed-response-loss + browser process restart preserved Auth and the original UUID, reconciled exactly one Attempt, completed one Assessment/application/Event without a second FSRS transition, and cleared pending. Another actual browser restart followed by A logout/B login preserved principal isolation. Two disposable learners and their owned rows/Auth were cleaned; independent hosted SQL returned all learner-effect tables to zero and shared content fingerprints were unchanged.
+The preceding 6B-1C paragraph is a dated historical checkpoint. [Current 6B-1C-R diagnosis, live proof and cleanup](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) isolated the localStorage crash write-back gap with same-profile Chromium controls. React now awaits strict IndexedDB completion before Attempt POST; the backend/schema/accepted ADR-009 contract did not change. Real hosted development `sqlcckgdfxyrepqawahn` Practice committed-response-loss + browser process restart preserved Auth and the original UUID, reconciled exactly one Attempt, completed one Assessment/application/Event without a second FSRS transition, and cleared pending. Another actual browser restart followed by A logout/B login preserved principal isolation. Two disposable learners and their owned rows/Auth were cleaned; independent hosted SQL returned all learner-effect tables to zero and shared content fingerprints were unchanged.
 
 **A02 CLOSED; Android 6A-8 CLOSED; A10 CLOSED on development evidence.** No staging/production deployment, arbitrary device power-loss guarantee, separate hosted Review process-stop fixture or full Android UI E2E is implied. 6B-0B may be recommended but was not started.
 
@@ -340,7 +340,7 @@ delivery mechanics are not yet an accepted ADR-010.
 
 ## 6B-2B durable Content intent — 2026-09-29 local checkpoint
 
-The [implementation record](../../backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md)
+The [implementation record](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md)
 and [async reliability update](ASYNC_RELIABILITY.md) describe the local
 PostgreSQL intent/admission/handoff migration, intent-ID Celery messages,
 after-commit dispatcher, and bounded scheduled reconciler. Focused tests and
@@ -357,7 +357,7 @@ The earlier local/preflight checkpoints are historical. The exact reviewed
 migration was applied only to development `sqlcckgdfxyrepqawahn`; hosted history
 is `20260930023920 / durable_content_work_intents_v6b2b`, source SHA256
 `0eb4e285038d7fad8ad60fd980fdfe54a7a8ab3cbd1c4cc1c2a6b984808aa663`.
-[Live report and evidence](../../backend/docs/architecture/backend/durable-content-work-intents-live-report-v6b2b.md)
+[Live report and evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-live-report-v6b2b.md)
 show safe quiet-broker cutover, real concurrent admission/rollback, real Beat
 recovery of both publication gaps, API process exit after publish before ACK,
 two task IDs/one successful claim, grants/ownership/constraints, and independent
@@ -388,10 +388,10 @@ Review committed-before-activation recovery with zero new provider calls, immuta
 permissions/ownership and malformed readback passed. Fixture rows/Auth users removed;
 shared fingerprints and eight historical activities unchanged. Fresh focused 393
 passed; full backend 1253 passed, 6 skipped, 16 warnings. No frontend or queue mutation.
-No other environment certified. [Dated A-AK report/evidence](../../backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md).
+No other environment certified. [Dated A-AK report/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md).
 
 The preceding 6B-2B entry is historical: **B2-01 and B2-02 remain CLOSED** on
-[6B-2C development evidence](../../backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md),
+[6B-2C development evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md),
 not reopened or expanded by this synchronous task. No 6B-2E implementation is
 authorized. Recommended next task: 6B-2E Retry / Poison / Queue / Backpressure;
 recommended only, not started here. Broader B2-03 through B2-07 debts remain scoped.
@@ -406,8 +406,8 @@ service startup, fixture or migration apply in this round. New owner authorizati
 required; no earlier approval reused. Fresh 319 focused passed; full 1294 passed,
 6 opt-in live-provider skips, 16 warnings. No frontend change or new dependencies.
 B2-04 OPEN; B2-01/B2-02/A09 prior development closures preserved, not extended.
-[Exact A–AU report](../../backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md),
-[cutover/proof/cleanup plan](../../backend/docs/architecture/backend/content-retry-policy-runbook-v6b2e.md)
+[Exact A–AU report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md),
+[cutover/proof/cleanup plan](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-runbook-v6b2e.md)
 and [proposed ADR-012](adr/012-bounded-content-retry-policy.md). SQL not locally
 compiled; real DB/Redis/process and security gates remain pending. 6B-2F not begun.
 
@@ -419,7 +419,7 @@ empty queue/unacked and no existing workers. Unchanged migration failed SQLSTATE
 42601 while compiling claim_leased_content_work. Read-only rollback proof: no 2E
 history, four new columns or new RPC; old RPC hashes and shared-content fingerprints
 unchanged. Zero fixture rows/proof processes; no purge, deletion or SQL hotfix.
-[Exact error/evidence](../../backend/docs/architecture/backend/content-retry-policy-live-report-v6b2e.md).
+[Exact error/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-live-report-v6b2e.md).
 Fresh 208 focused passed; full 1294 passed, 6 skipped, 16 warnings. Python green
 does not prove SQL compile. B2-04 OPEN, ADR-012 PROPOSED; prior B2-01/B2-02/A09
 development closures retained. Next: separately reviewed corrective artifact with
@@ -436,7 +436,7 @@ Real isolated PostgreSQL 16.15 compile/behavior/races/grants PASS; fixture is no
 Supabase/Celery qualification. Task cluster/binaries removed. Fresh 212 focused;
 full 1298 passed, 6 skipped, 16 warnings. No production code or hosted mutation;
 read-only current hosted schema/RPC/shared-content hashes match rollback evidence.
-[A–AA report/evidence](../../backend/docs/architecture/backend/content-retry-corrective-report-v6b2e.md).
+[A–AA report/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-corrective-report-v6b2e.md).
 B2-04 OPEN; ADR-012 PROPOSED; B2-01/B2-02/A09 prior closures preserved.
 Next: new explicit exact-file/hash development approval and resume 2E live gates.
 Never replay original failed migration/both files or unfiltered db push; no 6B-2F.
@@ -455,7 +455,7 @@ Manifest DB/Auth fixtures removed, shared full-row fingerprints unchanged; direc
 post-cleanup Redis PING timed out (5s), so queued/unacked residue remains UNVERIFIED.
 Fresh 216 focused; full 1298 passed, 6 skipped, 16 warnings. B2-04 OPEN and ADR-012
 PROPOSED; B2-01/B2-02/A09 prior development closures retained. No 6B-2F.
-[Current evidence and exact blocker](../../backend/docs/architecture/backend/content-retry-corrective-hosted-live-report-v6b2e.md).
+[Current evidence and exact blocker](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-corrective-hosted-live-report-v6b2e.md).
 Next: diagnose admission/broker reachability and resume remaining proofs with owner
 direction, NOT migration replay (corrective is already deployed).
 
@@ -472,7 +472,7 @@ learner effects unchanged. Fresh post-cleanup245 focused; full1311 passed,6 skip
 16 warnings. B2-04 CLOSED on sqlcckgdfxyrepqawahn; ADR-012 ACCEPTED scoped policy.
 B2-01/B2-02/A09 preserved CLOSED. Whole HTTP/DNS/DB bounds, network operations and
 hard-limit pool/combined fault certification remain debt. No 6B-2F implementation.
-[Current A–J evidence report](../../backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
+[Current A–J evidence report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
 
 ## 6B-2F historical threads live certification — BLOCKED (2026-10-01)
 
@@ -487,4 +487,4 @@ harness/tests/evidence added. Independent fixture DB/Auth/Redis0, shared fingerp
 unchanged. Fresh post-cleanup269 focused; full1335 passed,6 opt-in skips,16 warnings.
 B2-01/B2-02/A09/B2-04 remain CLOSED for prior authorized scoped development proof,
 not full-slot liveness. Candidate corrective choices require separate owner review.
-[Exact A–AL evidence](../../backend/docs/architecture/backend/async-certification-live-report-v6b2f.md).
+[Exact A–AL evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/async-certification-live-report-v6b2f.md).

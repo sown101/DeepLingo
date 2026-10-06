@@ -68,7 +68,7 @@ and calibration rules (ADR-003, ADR-006) that a new modality must not bypass.
   `POST /learner/me/library/videos/{id}/shadowing/assessments` and
   `GET .../speaking/jam/topics`, `POST .../speaking/jam/{sessions,live,report}`.
 - New code lives in `backend/app/modules/learning/{domain,application}`, adapters in
-  `backend/app/services/speech`, composition in `backend/app/bootstrap/speaking.py`.
+  `backend/app/modules/learning/infrastructure/speech`, composition in `backend/app/bootstrap/wiring/speaking.py`.
   The legacy `features/shadowing` package stays retired and unmounted.
 - Each attempt costs provider calls (Azure audio seconds and LLM tokens). The rate
   limiter is not distributed; multi-replica deployments need a shared limiter.

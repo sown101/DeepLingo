@@ -20,8 +20,8 @@ finalized Linux + Celery prefork as supported Content runtime in6B-2F-C2;
 Windows-native threads are NOT RELIABILITY QUALIFIED. Local lifecycle correction
 and isolated P0/P1/P2/budget qualification PASS; no hosted rollout,
 queue split or schema change. Ordinary scale debt remains separate.
-[Corrective reconnaissance and decision gate](../../backend/docs/architecture/backend/worker-execution-isolation-recon-v6b2fc.md).
-[Current Linux prefork qualification/runtime](../../backend/docs/architecture/backend/linux-prefork-corrective-report-v6b2fc2.md).
+[Corrective reconnaissance and decision gate](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/worker-execution-isolation-recon-v6b2fc.md).
+[Current Linux prefork qualification/runtime](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/linux-prefork-corrective-report-v6b2fc2.md).
 
 6B-2C lease/fencing and bounded expired-running recovery are deployed/live-qualified
 ONLY on development sqlcckgdfxyrepqawahn. See [accepted ADR-011](adr/011-content-worker-lease-fencing.md).
@@ -89,7 +89,7 @@ PostgreSQL remains product truth. Task status/return values are not completion a
 The original migration compile failure was rolled back. The separately authorized
 corrective is now deployed only on development sqlcckgdfxyrepqawahn; 6B-2E-R real
 cap race/worker/retry proofs and cleanup PASS. B2-04 CLOSED, ADR-012 ACCEPTED scoped.
-[Current qualification and debt](../../backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
+[Current qualification and debt](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
 
 Keep the single queue without measured starvation; local defaults bound each pool
 to concurrency 2/prefetch 1. Only a controlled supported time-limit pool bounds
@@ -99,7 +99,7 @@ admission cap of 50 active intents is one reconciler-batch safety policy, not me
 production throughput; reuse/handoff preserve already accepted work. Short serialized
 count/admission never holds a transaction over external work. Real last-slot
 concurrency proof passed; this is not a throughput/load or production release test.
-[2E report](../../backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md).
+[2E report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md).
 Queue split, per-principal fairness, cap tuning and Data API capacity remain measured
 scale-triggered decisions. Source-metadata ingress before admission is operations debt.
 

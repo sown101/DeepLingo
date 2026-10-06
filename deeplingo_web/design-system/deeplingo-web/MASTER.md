@@ -14,7 +14,7 @@ Governance: this document describes presentation only. It cannot override
 product architecture or server authority (§13). Product semantics and
 backend contracts are defined in `/AGENTS.md`,
 `/docs/architecture/DATA_AUTHORITY.md` and
-[`../AGENTS.md`](../../AGENTS.md) / [`../docs/web-boundary.md`](../docs/web-boundary.md).
+[`../AGENTS.md`](../../AGENTS.md) / [`../docs/web-boundary.md`](../../docs/web-boundary.md).
 
 ---
 

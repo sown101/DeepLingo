@@ -4,7 +4,7 @@ Status: 6B-0 repository audit plus 6B-1B authority closure, 2026-09-27.
 No live database mutation/re-audit or schema/RPC change.
 Ownership below is canonical policy; current adapters often access other owners directly.
 Current deployed security evidence is historical
-[5L-1 hardening](../../backend/docs/supabase-security-hardening-v5l1.md).
+[5L-1 hardening](../runbooks/supabase-security-and-migration-ledger.md).
 Do not substitute that history for a fresh production verification.
 
 ## Data ownership matrix
@@ -99,8 +99,8 @@ personalized Dictionary and Shadowing handlers, plus all eight content mutation/
 handlers. The first four routers are empty and unmounted, preventing alternate
 mounts from restoring them. No unsafe HTTP compatibility is kept. This closes A01/A03
 at the application surface, not hosted grants, public-read privacy or production
-deployment certification. See [inventory and proof](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md).
-At the 6B-1B checkpoint A02/A10 were unchanged. 6B-1C retires the mutable application writer and implements durable reconciliation. [Dated live evidence](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) records the authorized development migration, actual PostgreSQL races, unchanged graded effects and real Android-native process restart. A02 and Android 6A-8 are CLOSED. [6B-1C-R](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) passes the real React whole-browser process-stop gate and closes A10 on development. No authority schema/grading/FSRS policy was weakened or other-environment deployment certified.
+deployment certification. See [inventory and proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md).
+At the 6B-1B checkpoint A02/A10 were unchanged. 6B-1C retires the mutable application writer and implements durable reconciliation. [Dated live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) records the authorized development migration, actual PostgreSQL races, unchanged graded effects and real Android-native process restart. A02 and Android 6A-8 are CLOSED. [6B-1C-R](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) passes the real React whole-browser process-stop gate and closes A10 on development. No authority schema/grading/FSRS policy was weakened or other-environment deployment certified.
 
 RLS/grants protect public and own-row direct access as recorded in 5L-1; pedagogical
 writes/RPCs are service-only. Profiles/organizational collections have narrower existing
@@ -116,7 +116,7 @@ therefore application authorization remains mandatory. Secrets stay server-side.
 | old planner assembly | SessionAssembler inserts session then bulk activities through REST; attempts session deletion on failure/count mismatch | no cross-call atomicity or request idempotency; compensation may fail | explicit atomic session+activities persistence when separately authorized |
 | Review start/resume | `start_or_resume_review_session` RPC + partial unique active-session index; migration 034 lifecycle repair | materialization is a later boundary | one active owned session; no false empty/completed state |
 | Review reservation | `reserve_review_materialization` atomically creates/reserves activity and optionally session with state-version/source checks; unique opportunity and race reuse | no LLM generation inside transaction; reserved failures persist | stable opportunity identity and distinct reserve/active/failed transitions |
-| activity payload persistence | 6B-2D: validated source/expected-response checks, backend-only conditional RPC, canonical winner readback and immutable payload/identity trigger; existing SessionActivity UUID is identity | A09 CLOSED ONLY on authorized development sqlcckgdfxyrepqawahn: reviewed migration, distinct/same races, HTTP receipt-loss/process restart, Practice/Review recovery, security and cleanup passed; no other environment deployment inferred | first valid payload wins; loser returns winner, never candidate; no LLM in transaction; historical payloads unchanged; [dated proof](../../backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md) |
+| activity payload persistence | 6B-2D: validated source/expected-response checks, backend-only conditional RPC, canonical winner readback and immutable payload/identity trigger; existing SessionActivity UUID is identity | A09 CLOSED ONLY on authorized development sqlcckgdfxyrepqawahn: reviewed migration, distinct/same races, HTTP receipt-loss/process restart, Practice/Review recovery, security and cleanup passed; no other environment deployment inferred | first valid payload wins; loser returns winner, never candidate; no LLM in transaction; historical payloads unchanged; [dated proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md) |
 | canonical Attempt submission/reconciliation | owned activity lock, history allocation, unique learner/submission UUID and insert-or-return in one invoker RPC; same raw JSONB required; no UPDATE | migration is not deployed; real PostgreSQL races not certified; activity materialization CAS A09 remains separate | one immutable receipt per logical submission; 409 never mutates; only retry the stored original command |
 | older V3 Attempt create | RETIRED in 6B-1C: HTTP handler, application create and mutable repository upsert removed | historical rows remain readable with null submission keys | no alternate runtime writer; no historical IDs/relationships renumbered |
 | authoritative Assessment creation | existing assessment reuse; insert_authoritative_for_attempt uses unique constraint and race read-back | provider work/Attempt/application are separate commits; expensive calls may race | one authoritative judgment per Attempt, no provider call inside SQL transaction |
@@ -144,8 +144,8 @@ Evidence:
 [application RPC](../../backend/supabase/migrations/031_assessment_application_transaction.sql),
 [video/session/first-state RPC](../../backend/supabase/migrations/20260924134746_video_learning_session_v6a7.sql),
 [Review orchestration](../../backend/supabase/migrations/033_review_session_orchestration.sql),
-[payload repository](../../backend/app/repositories/v3/session_activities.py),
-[assembler](../../backend/app/domain/services/session_assembly.py).
+[payload repository](../../backend/app/modules/learning/infrastructure/session_activities.py)
+(the session assembler proof path was retired by Beta-0/A13).
 
 ## Async process boundary
 
@@ -153,7 +153,7 @@ Evidence:
 lease, with claim verification in the same transaction as every async mutable
 effect and terminal result. Expiry recovery keeps the original intent/generation.
 Deployed ONLY on authorized development sqlcckgdfxyrepqawahn:
-[exact live evidence](../../backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md).
+[exact live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md).
 B2-02 CLOSED on real PostgreSQL/Redis/process qualification, not staging/production
 or an always-running recovery-topology guarantee.
 
@@ -164,7 +164,7 @@ handoff. Celery carries the intent ID; a bounded scheduled reconciler
 republishes due work after broker loss. The migration and real
 Beat/Redis/worker recovery gates passed on authorized development
 `sqlcckgdfxyrepqawahn` (2026-09-30); no deployment elsewhere is implied. See
-[6B-2B implementation/runbook](../../backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md)
+[6B-2B implementation/runbook](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md)
 and the [async reliability record](ASYNC_RELIABILITY.md). No client receives
 work-intent authority. Worker death after claim was B2-02 at that checkpoint;
 the separately authorized 6B-2C development proof above closes it there.

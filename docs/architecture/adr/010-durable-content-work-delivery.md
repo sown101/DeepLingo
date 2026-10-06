@@ -6,8 +6,8 @@ Accepted 2026-09-30 after the owner-authorized 6B-2B development live gates.
 Database deployment and process proof are limited to Supabase development
 `sqlcckgdfxyrepqawahn` and its configured development Redis broker. No deployment
 to another environment or managed always-running topology is implied.
-See the [A-AM report](../../../backend/docs/architecture/backend/durable-content-work-intents-live-report-v6b2b.md)
-and [live evidence](../../../backend/docs/architecture/backend/durable-content-work-intents-live-v6b2b.json).
+See the [A-AM report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-live-report-v6b2b.md)
+and [live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-live-v6b2b.json).
 This specializes [ADR-008](008-celery-postgresql-source-of-truth.md).
 
 ## Context

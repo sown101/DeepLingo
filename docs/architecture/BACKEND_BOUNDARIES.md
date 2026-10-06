@@ -9,7 +9,7 @@ module extraction or frontend contract changed. Reviewed migration and hosted
 PostgreSQL/HTTP/process/security/Practice/Review/cleanup gates passed ONLY on
 authorized development sqlcckgdfxyrepqawahn. **A09 CLOSED**; B2-01/B2-02 remain
 development-qualified CLOSED. Other environments are not certified.
-See [dated live report](../../backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md).
+See [dated live report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md).
 
 Status: target ownership accepted for 6B-0; 6B-1B legacy authority closure recorded.
 Package structure is governed by [ADR-015](adr/015-backend-module-structure.md)
@@ -43,7 +43,7 @@ Direction: monorepo; modular-monolith deployment; business modules
 `app/modules/<module>/` with `contracts.py`, `domain/`, `application/`,
 `infrastructure/`, `api/` (and `worker/` where needed); technical capabilities in
 `app/platform/`; one composition root in `app/bootstrap/`. The rules are machine
-checked by `backend/.importlinter` through `test/test_architecture_boundaries.py`.
+checked by `backend/.importlinter` through `tests/architecture/test_import_boundaries.py`.
 
 1. **Privacy.** Another module is imported only through its `contracts.py`.
    Exception by design: other modules' API layers may import
@@ -106,7 +106,7 @@ routers and removes direct legacy flashcard scheduling; only 15 global content
 GETs remain mounted in videos/channels/subtitles. Historical unmounted services
 are not a second scheduling subsystem. The legacy Shadowing router stays retired;
 ADR-014 speaking practice is new V3 code in `modules/learning`, not a legacy revival.
-Do not extend these paths; see the [47-route inventory](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md).
+Do not extend these paths; see the [47-route inventory](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md).
 `db/neo4j.py` is legacy technical debt, not a target module.
 
 ## Internal layers
@@ -192,10 +192,10 @@ F = forbidden client authority (not a claim every older route currently rejects 
 
 6B-0 grouping assigned future ownership. 6B-1B removes unsafe legacy handlers,
 not safe product URLs; V3 ingestion also rejects its unused body user_id/extra fields.
-CurrentUser and resource-chain checks remain required. The 6B-1C immutable writer is deployed and live-verified only on authorized development sqlcckgdfxyrepqawahn; A02 is CLOSED. [6B-1C-R React whole-browser restart proof](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) closes A10 on that development environment without changing the writer.
+CurrentUser and resource-chain checks remain required. The 6B-1C immutable writer is deployed and live-verified only on authorized development sqlcckgdfxyrepqawahn; A02 is CLOSED. [6B-1C-R React whole-browser restart proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) closes A10 on that development environment without changing the writer.
 For authoritative persistence and failure semantics see [data authority](DATA_AUTHORITY.md).
 For precise phased movement see [migration plan](AUDIT_6B0.md).
 
 ## 6B-1C deployment boundary
 
-[6B-1C implementation and dated live evidence](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) describes the sole `create_or_reconcile_attempt` RPC writer. SQL owns serialization/uniqueness, not grading. The exact reviewed SQL was authorized/applied only to development sqlcckgdfxyrepqawahn, and real concurrent PostgreSQL plus native Android restart/reconciliation passed. [6B-1C-R](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) also passed React browser-process restart/reconciliation; A10 is CLOSED on this development evidence, not other environments or full release. Hosted history version 20260927172542 maps to source 20260927145417 by exact SQL hash; do not blindly bulk-push/replay it.
+[6B-1C implementation and dated live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) describes the sole `create_or_reconcile_attempt` RPC writer. SQL owns serialization/uniqueness, not grading. The exact reviewed SQL was authorized/applied only to development sqlcckgdfxyrepqawahn, and real concurrent PostgreSQL plus native Android restart/reconciliation passed. [6B-1C-R](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) also passed React browser-process restart/reconciliation; A10 is CLOSED on this development evidence, not other environments or full release. Hosted history version 20260927172542 maps to source 20260927145417 by exact SQL hash; do not blindly bulk-push/replay it.

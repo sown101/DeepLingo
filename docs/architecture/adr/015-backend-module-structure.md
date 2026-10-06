@@ -146,9 +146,9 @@ suite and import-linter.
 - More small files and explicit wiring in bootstrap; this is the intended cost.
 - Historical round records keep old paths as evidence of their round.
 - Celery's entrypoint is `celery -A app.bootstrap.worker`; task names are unchanged.
-- Tests and qualification scripts were rewritten to the new import paths in the same
-  changes. They are still grouped by delivery round (`test_v6b2*`, `scripts/*_v6b2*`),
-  not by module; regrouping them is a separate, optional step.
+- Tests live in `backend/tests/<module>/` (plus `architecture/`, `platform/`,
+  `integration/`) and operational scripts in `backend/scripts/<module>/`; run the
+  suite with `python -m pytest -q` from `backend/`.
 
 ## Migration status
 
@@ -162,7 +162,7 @@ suite and import-linter.
 | learning | done (2026-10-06): sessions/activities, planner and candidate policies, activity generation (pure builders in `domain/activity_builders.py`, AI generator + service in `application/generation.py`), validation (pure checks in `domain/activity_checks.py`), persistence, execution, video-learning sessions, prompts, repositories, routes; AI generation retry budget injected from configuration |
 | content | done (2026-10-06): catalog/knowledge/extraction/ingestion/work-intent/library values and pure normalizer/occurrence spans, ingestion/resolution/enrichment/preparation/library/playback/concept-interaction use cases, store ports, Supabase repositories, YouTube/romanization/LLM adapters, Celery tasks and dispatch (`worker/`), routes. YouTube errors are a `SourceProviderError` port error instead of FastAPI `HTTPException`; extraction limits are injected from configuration |
 | zero import-linter exceptions | done (2026-10-06): 19 contracts, no pending entries |
-| tests/scripts regrouping by module | not started; tests already target the new packages (see Consequences) |
+| tests/scripts regrouping by module | done (2026-10-06): `backend/tests/<module>/`, `backend/scripts/<module>/` (6B-2 harnesses in `scripts/content/qualification/`) |
 
 There is no transitional state left: legacy `app/domain`, `app/repositories`,
 `app/services`, `app/api` and `app/workers` packages no longer exist.

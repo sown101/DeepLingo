@@ -11,7 +11,7 @@ No production/schema/RPC/topology change. Supported Linux/prefork2/prefetch1,
 single queue/separate Beat; Windows-native threads NOT RELIABILITY QUALIFIED.
 No staging/production/scale certification. Remaining debt:6B-4 OPERATIONS,
 6B-5 SCALE-TRIGGERED or SAFE DEFER. Roadmap Review recommended, not started.
-[Final A–AM evidence](../../backend/docs/architecture/backend/phase2-f24-final-report-v6b2f.md).
+[Final A–AM evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/phase2-f24-final-report-v6b2f.md).
 Checkpoint entries below are history, not the current qualification status.
 
 Current checkpoint2026-10-02: **B2-05 CLOSED — development evidence; ADR-013
@@ -20,7 +20,7 @@ Remaining Linux/prefork gates passed transcript4/preparation3 SIGKILLs, automati
 replacement/durable recovery, two later completed cycles without resurrection and
 healthy-after-kills. Independent DB/Auth/Redis/actors0, fingerprints unchanged;
 final149 focused/1377 full passed,6 opt-in skips. No production/schema change.
-[Current A–AA proof](../../backend/docs/architecture/backend/remaining-b205-report.md).
+[Current A–AA proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/remaining-b205-report.md).
 The interrupted/thread/local checkpoints below are history. Phase2 needs separate
 authorization and was not started by this qualification.
 
@@ -28,7 +28,7 @@ Latest checkpoint2026-10-01: owner-authorized hosted Linux-prefork B2-05 recorde
 P0/P1/P2/fencing PASS checkpoints but unexpected WSL exit1/private-journal loss
 interrupted repeated-hang4/3 completion. Manifest-only cleanup and fresh regression
 PASS. **B2-05 OPEN, ADR-013 PROPOSED, Async NOT COMPLETE; Phase2 NOT STARTED.**
-[Exact hosted A–AL evidence](../../backend/docs/architecture/backend/prefork-hosted-report-v6b2f.md).
+[Exact hosted A–AL evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/prefork-hosted-report-v6b2f.md).
 
 Status: **6B-2A historical audit; 6B-2B/6B-2C development DB deployed and live-proven**, 2026-09-30. Product
 Flow V1 development evidence is not public-release certification. This document
@@ -53,8 +53,8 @@ Windows294 focused/full1349 passed with one additional Linux-only fork skip.
 No hosted mutation/schema change. ADR013 remains PROPOSED conservatively until
 hosted qualification; B2-05 OPEN, NOT COMPLETE. Historical C reconnaissance is
 superseded by the runtime decision, not promoted to qualification evidence.
-[Runtime inventory/commands/gates](../../backend/docs/architecture/backend/linux-prefork-runtime-v6b2fc2.md).
-[Exact A–AR corrective proof](../../backend/docs/architecture/backend/linux-prefork-corrective-report-v6b2fc2.md).
+[Runtime inventory/commands/gates](../runbooks/content-worker.md).
+[Exact A–AR corrective proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/linux-prefork-corrective-report-v6b2fc2.md).
 
 **NOT COMPLETE — all-slot threads starvation prevents automatic recovery.**
 Authorized development-only live P1 PASS: remaining slot executes healthy Content
@@ -69,7 +69,7 @@ Independent cleanup DB/Auth/test Redis0, shared fingerprints unchanged; fresh
 269 focused passed; full1335 passed,6 existing opt-in skips,16 warnings.
 B2-01/B2-02/A09/B2-04 retain prior scoped development closures, not a guarantee
 of automatic recovery under full-slot saturation.
-[Exact A–AL live evidence and corrective proposals only](../../backend/docs/architecture/backend/async-certification-live-report-v6b2f.md).
+[Exact A–AL live evidence and corrective proposals only](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/async-certification-live-report-v6b2f.md).
 
 ## 6B-2E-R historical scoped development qualification — 2026-10-01
 
@@ -83,7 +83,7 @@ not hard-time-limit enforcement. Producer now has isolated default2s per-I/O bou
 not a whole HTTP/DNS/DB deadline. Intermittent network/response-projection debt remains.
 Final fixture DB/Auth and test queued/unacked residue0; shared fingerprints unchanged.
 Fresh post-cleanup 245 focused passed; full1311 passed, 6 skipped, 16 warnings.
-[Exact timings, evidence and limitations](../../backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
+[Exact timings, evidence and limitations](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
 B2-01/B2-02/A09 prior development closures preserved; 6B-2F had not started at this checkpoint.
 
 ## 6B-2E historical policy checkpoints — 2026-10-01
@@ -97,7 +97,7 @@ PostgreSQL 16.15 original-failure repro, corrected compile, both-stage budget/du
 failure/recovery, claim/admission races and local privilege checks PASS.
 Fresh 212 focused; 1298 full passed, 6 skipped, 16 warnings. Read-only hosted check
 confirms old schema/hashes unchanged. New exact-file/hash approval needed; B2-04
-OPEN, ADR-012 PROPOSED. [Corrective report/evidence](../../backend/docs/architecture/backend/content-retry-corrective-report-v6b2e.md).
+OPEN, ADR-012 PROPOSED. [Corrective report/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-corrective-report-v6b2e.md).
 Existing failure/local checkpoint entries below are history, not current readiness.
 
 HISTORICAL ORIGINAL HOSTED ATTEMPT: owner authorized exact reviewed hash on development only.
@@ -105,7 +105,7 @@ Read-only schema/history/Redis/quiet-cutover preflight passed. Unchanged migrati
 failed PostgreSQL compilation, SQLSTATE 42601, in claim_leased_content_work;
 rollback verified (no history/new columns/RPC, old function hashes unchanged).
 Shared full-row fingerprints unchanged; no fixtures or services created.
-[Exact failure/rollback report](../../backend/docs/architecture/backend/content-retry-policy-live-report-v6b2e.md).
+[Exact failure/rollback report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-live-report-v6b2e.md).
 Fresh post-failure 208 focused passed; full 1294 passed, 6 skipped, 16 warnings.
 B2-04 OPEN, ADR-012 PROPOSED. Corrective artifact/compile regression and new exact-hash
 approval required before retry; no 2F. The following local checkpoint is historical.
@@ -122,8 +122,8 @@ with short serialized count/admission transaction. Not measured throughput, aggr
 replica/provider capacity or certified hard-limit deployment. Four nullable fields
 and private invoker RPC migration prepared only; no hosted or Redis operation here.
 Fresh tests: 319 focused; 1294 full passed, 6 skipped, 16 warnings.
-[Local A–AU report](../../backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md),
-[cutover/live gates](../../backend/docs/architecture/backend/content-retry-policy-runbook-v6b2e.md)
+[Local A–AU report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md),
+[cutover/live gates](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-runbook-v6b2e.md)
 and [proposed ADR-012](adr/012-bounded-content-retry-policy.md) distinguish local
 models from mandatory real PostgreSQL/Redis/worker evidence. B2-04 remains OPEN.
 Prior B2-01/B2-02/A09 development closures preserved; no new environment certified.
@@ -148,8 +148,8 @@ acknowledgement, duplicate claim suppression, admission concurrency/rollback,
 grants, and cleanup. External source/AI adapters were deterministic fixtures;
 canonical persistence and process/broker paths were real. Proof-owned services
 were stopped; this does not assert an always-running release deployment.
-Migration and runbook: [backend 6B-2B record](../../backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md).
-[Exact evidence and updated report](../../backend/docs/architecture/backend/durable-content-work-intents-live-report-v6b2b.md)
+Migration and runbook: [backend 6B-2B record](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md).
+[Exact evidence and updated report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-live-report-v6b2b.md)
 support **B2-01 CLOSED on development evidence** and
 [ADR-010](adr/010-durable-content-work-delivery.md). At the 6B-2B checkpoint,
 B2-02 remained OPEN; lease/fencing/running-intent recovery was separately
@@ -181,15 +181,15 @@ passed; backend 1237 passed, 6 opt-in semantic-provider skips. Default TTL 2100
 remains above hard limit 1800; process-only proof TTL was 15. Proof-owned services
 were stopped. B2-01 retains its 6B-2B closure; **B2-02 CLOSED**. The accepted
 [ADR-011](adr/011-content-worker-lease-fencing.md) and
-[implementation/cutover/fault plan](../../backend/docs/architecture/backend/content-worker-lease-fencing-v6b2c.md)
-and [exact live report/evidence](../../backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md)
+[implementation/cutover/fault plan](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-v6b2c.md)
+and [exact live report/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md)
 record environment-specific qualification. Other environments/managed operation
 still require their own authorization and cutover; no public-release claim.
 
 ## Historical 6B-2A boundary and inventory
 
 The only mounted HTTP producers of Celery work are the V3 learner Library
-import/retry endpoints in `backend/app/api/routers/v3_library.py`. The trusted
+import/retry endpoints in `backend/app/modules/content/api/library.py`. The trusted
 `POST /v3/videos/ingest` in `v3_content.py` calls ingestion **synchronously**;
 it does not publish. Direct synchronous AI also exists in candidate/enrichment
 use cases when invoked outside a task, plus request-time activity generation,
@@ -207,12 +207,12 @@ maintenance publisher, or other mounted task producer in `backend/app`.
 | Legacy `prewarm_video_analysis` | No producer found. | Batch AI plus per-subtitle writes; catches batch errors and returns partial result. | Registered, dormant in current HTTP surface. |
 | Legacy `sync_channel_videos_task` | No producer found. | Stub returns configuration error; no sync. | Registered, dormant. |
 
-Code anchors: `app/services/content/dispatcher.py`, `app/workers/v3_content_processor.py`,
-`app/workers/video_processor.py`, `app/domain/services/learner_library.py`,
-`app/domain/services/content_ingestion.py`, `app/domain/services/learning_content_preparation.py`,
-`app/repositories/v3/videos.py`, and `app/core/celery.py`. Legacy tasks remain
-imported in every worker; removing their registration is a separate compatibility
-decision. Scripts such as `scripts/smoke_real_broker_learning_import.py` are
+Code anchors: `app/modules/content/worker/dispatch.py`, `app/modules/content/worker/tasks.py`,
+`app/modules/content/application/library.py`,
+`app/modules/content/application/ingestion.py`, `app/modules/content/application/preparation.py`,
+`app/modules/content/infrastructure/repositories/videos.py`, and `app/bootstrap/worker.py`. The legacy
+`video_processor` tasks in the table above were deleted with `features/*` by ADR-015
+(2026-10-05); workers now register only the three `deeplingo.*` Content tasks. Scripts such as `scripts/content/smoke_real_broker_learning_import.py` are
 explicit test producers, not product admission paths.
 
 Current configured-Redis topology is `HTTP -> separate PostgREST Video/Library
@@ -320,7 +320,7 @@ content or semantic schemas.
 
 ## Celery, poison, capacity and observation
 
-`app/core/celery.py` imports both worker modules; JSON only, UTC,
+`app/bootstrap/worker.py` imports the Content task module; JSON only, UTC,
 `task_track_started=True`, soft limit 1500s, hard limit 1800s, no configured
 result backend. No explicit `task_acks_late`, `task_reject_on_worker_lost`,
 `autoretry_for`, route/queue, beat schedule, worker concurrency, prefetch,
@@ -472,7 +472,7 @@ recovery scans. No automatic broad backfill of historical `not_started` rows.
 | B2-05 **CLOSED — development evidence** | Retained Linux-prefork P0/P1/P2/fencing plus completed hard-kill exhaustion4/3, no resurrection, healthy replacements, independent cleanup and regression PASS. Windows threads remain unqualified. Combined Phase2 NOT STARTED; Async Reliability NOT COMPLETE. | Infrastructure+content integration; current remaining-hosted report above, ADR013 ACCEPTED; not staging/production certification. |
 | B2-06 **SAFE DEVELOPMENT DEBT** | Legacy tasks still imported, no mounted producers; if directly invoked they lack V3 safety and may log raw errors. | Bootstrap/content compatibility review, 6B-2E; no revival. |
 | B2-07 **SCALE-TRIGGERED** | One queue retained; development concurrency 2/prefetch 1 and deployed/proven cap 50 are safety policy, not measured production capacity. Replica-wide provider budget, contention/fairness and DB pressure unmeasured. | Infrastructure/operations, measured queue/capacity triggers; broader certification separate. |
-| A09 **CLOSED on authorized development** | 6B-2D reviewed migration deployed only to sqlcckgdfxyrepqawahn; real PostgreSQL distinct/same races, immutable canonical readback, HTTP lost-receipt/process crash/restart, Practice/Review integration, security and cleanup passed. Not a Celery job; no outbox/lease/fencing redesign. Other environments not certified. | Learning/Review; [6B-2D dated live report](../../backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md). |
+| A09 **CLOSED on authorized development** | 6B-2D reviewed migration deployed only to sqlcckgdfxyrepqawahn; real PostgreSQL distinct/same races, immutable canonical readback, HTTP lost-receipt/process crash/restart, Practice/Review integration, security and cleanup passed. Not a Celery job; no outbox/lease/fencing redesign. Other environments not certified. | Learning/Review; [6B-2D dated live report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md). |
 
 The following is the historical 6B-2A staged plan; B2-01/B2-02 now have the
 development evidence above. Remaining rounds are proposals, not authorization.

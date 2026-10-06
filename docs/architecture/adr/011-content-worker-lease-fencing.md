@@ -8,8 +8,8 @@ Real PostgreSQL/Redis/process gates, security, cleanup and regression passed.
 B2-02 CLOSED on this development evidence only; no other environment or managed
 deployment is certified. This specializes, not replaces,
 [ADR-010](010-durable-content-work-delivery.md) and [ADR-008](008-celery-postgresql-source-of-truth.md).
-See the [implementation and cutover/proof plan](../../../backend/docs/architecture/backend/content-worker-lease-fencing-v6b2c.md)
-and [exact live report/evidence](../../../backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md).
+See the [implementation and cutover/proof plan](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-v6b2c.md)
+and [exact live report/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md).
 
 ## Context
 

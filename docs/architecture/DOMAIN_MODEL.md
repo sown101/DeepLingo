@@ -46,7 +46,7 @@ Frontend UTF-16 conversion is rendering only; it cannot redefine the span.
 Source text is not interchangeable with translated or normalized display text.
 
 Evidence:
-[knowledge models](../../backend/app/domain/models/knowledge.py),
+[knowledge models](../../backend/app/modules/content/domain/knowledge.py),
 [sense migration](../../backend/supabase/migrations/20260924023458_v5l4_concept_sense_identity.sql),
 [span migration](../../backend/supabase/migrations/20260924030255_trusted_transcript_occurrence_spans_v6a4.sql).
 

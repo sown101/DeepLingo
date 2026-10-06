@@ -126,26 +126,26 @@ safe projection must occur before HTTP serialization.
 
 ## Backend evidence reviewed
 
-Route/model/service evidence: [foundation router](../../backend/app/api/routers/v3_foundation.py),
-[learner router](../../backend/app/api/routers/v3_learner.py),
-[Library router](../../backend/app/api/routers/v3_library.py),
-[playback router](../../backend/app/api/routers/v3_video_playback.py),
-[Practice router](../../backend/app/api/routers/v3_video_learning.py),
-[assessment router](../../backend/app/api/routers/v3_mastery.py),
-[Library model](../../backend/app/domain/models/library.py) and
-[Library service](../../backend/app/domain/services/learner_library.py),
-[playback model](../../backend/app/domain/models/video_playback.py) and
-[playback service](../../backend/app/domain/services/video_playback.py),
-[Concept interaction model](../../backend/app/domain/models/concept_interaction.py),
-[Practice session model](../../backend/app/domain/models/video_learning_session.py)
-and [Practice session service](../../backend/app/domain/services/video_learning_session.py),
-[activity execution model](../../backend/app/domain/models/activity_execution.py)
-and [execution service](../../backend/app/domain/services/activity_execution.py),
-[Attempt model](../../backend/app/domain/models/activity_attempt.py) and
-[Attempt service](../../backend/app/domain/services/activity_attempt.py),
-[feedback model](../../backend/app/domain/models/assessment_feedback.py), and
-[Review model](../../backend/app/domain/models/review_session.py) and
-[Review orchestration service](../../backend/app/domain/services/review_session_orchestration.py).
+Route/model/service evidence: [foundation router](../../backend/app/modules/learner/api/routes.py),
+[learner router](../../backend/app/modules/learning/api/routes.py),
+[Library router](../../backend/app/modules/content/api/library.py),
+[playback router](../../backend/app/modules/content/api/playback.py),
+[Practice router](../../backend/app/modules/learning/api/routes.py),
+[assessment router](../../backend/app/modules/assessment/api/routes.py),
+[Library model](../../backend/app/modules/content/domain/library.py) and
+[Library service](../../backend/app/modules/content/application/library.py),
+[playback model](../../backend/app/modules/content/application/playback_views.py) and
+[playback service](../../backend/app/modules/content/application/playback.py),
+[Concept interaction model](../../backend/app/modules/content/application/concept_interaction_views.py),
+[Practice session model](../../backend/app/modules/learning/application/video_learning_views.py)
+and [Practice session service](../../backend/app/modules/learning/application/video_learning.py),
+[activity execution model](../../backend/app/modules/learning/application/views.py)
+and [execution service](../../backend/app/modules/learning/application/execution.py),
+[Attempt model](../../backend/app/modules/assessment/domain/attempt_submission.py) and
+[Attempt service](../../backend/app/modules/assessment/application/attempts.py),
+[feedback model](../../backend/app/modules/assessment/api/feedback.py), and
+[Review model](../../backend/app/modules/review/application/views.py) and
+[Review orchestration service](../../backend/app/modules/review/application/session_orchestration.py).
 
 ## Remaining contract debt
 

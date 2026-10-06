@@ -19,9 +19,10 @@ implementation adopted in [ADR-010](adr/010-durable-content-work-delivery.md).
 their current gaps and React-specific governance (6B-0A).
 [Root governance](../../AGENTS.md) defines agent precedence.
 
-Existing implementation history remains under
-[backend architecture records](../../backend/docs/architecture/backend/) and
-[product records](../../backend/docs/architecture/product/).
+Per-round implementation records and live-run evidence were removed from the tree
+on 2026-10-06; they remain in git history (last present at commit `12eeee3`) and are
+linked from canonical documents by permalink. Operational procedures that still
+apply live in [docs/runbooks](../runbooks/).
 Do not treat a round's old next-step recommendation as authorization.
 The pre-5L-4 Concept collapse finding and pre-6A-4 substring-only occurrence
 findings are superseded by sense identity and exact-span hardening.
@@ -54,8 +55,8 @@ Backend package organization (ADR-015, 2026-10-06):
 
 These are bounded modules inside one monolith deployment; dependency isolation is
 checked by `backend/.importlinter`, not inferred from passing behavior tests.
-The [6B-1B record](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md)
-closes A01/A03. [6B-1C implementation and dated live evidence](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) introduces immutable UUID-keyed submission and durable client recovery. Authorized development migration, PostgreSQL concurrency and native Android process-death proof passed: A02 and Android 6A-8 are CLOSED. [6B-1C-R real React browser-process proof](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) closes A10 on the same development project with strict write-before-network storage and principal isolation. No other-environment deployment is certified; [6B-0B agent-toolchain audit](AGENT_TOOLCHAIN.md) is complete without a runtime dependency. This is the owner-authorized exception to preserving the old mutable/unnumbered HTTP contracts.
+The [6B-1B record](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md)
+closes A01/A03. [6B-1C implementation and dated live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) introduces immutable UUID-keyed submission and durable client recovery. Authorized development migration, PostgreSQL concurrency and native Android process-death proof passed: A02 and Android 6A-8 are CLOSED. [6B-1C-R real React browser-process proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) closes A10 on the same development project with strict write-before-network storage and principal isolation. No other-environment deployment is certified; [6B-0B agent-toolchain audit](AGENT_TOOLCHAIN.md) is complete without a runtime dependency. This is the owner-authorized exception to preserving the old mutable/unnumbered HTTP contracts.
 
 ## Approved target
 
