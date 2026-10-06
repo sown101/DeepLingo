@@ -1,4 +1,4 @@
-"""FastAPI dependency factories for the learner API.
+"""Learning module object graph and FastAPI dependency providers.
 
 Routers import these factories; they must not construct object graphs or import
 factories from another router. Tests override these exact function objects via
@@ -8,23 +8,25 @@ from fastapi import Depends, HTTPException, status
 
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.domain.services.activity_generation import (
+from app.modules.learning.application.generation import (
     AIActivityGenerator,
     ActivityGenerationService,
+)
+from app.modules.learning.domain.activity_builders import (
     CompositeActivityGenerator,
     DeterministicActivityGenerator,
 )
-from app.domain.services.activity_execution import ExecutionDeliveryService
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.activity_validation import ActivityValidationService
-from app.domain.services.planner import PlannerService
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.application.validation import ActivityValidationService
+from app.modules.learning.application.planner import PlannerService
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.languages import LanguageRepository
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
+from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
+from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
 from app.repositories.v3.segment_romanizations import SegmentRomanizationRepository
 from app.repositories.v3.segment_translations import SegmentTranslationRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
@@ -34,6 +36,12 @@ from app.modules.learner.infrastructure.user_language_preferences import (
 from app.repositories.v3.videos import VideoRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
+from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+from app.modules.assessment.infrastructure.assessments import AssessmentRepository
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
+from app.modules.learning.application.video_learning import VideoLearningSessionService
+from app.repositories.v3.learner_videos import LearnerVideoRepository
+
 
 
 def get_planner_service() -> PlannerService:
@@ -77,6 +85,7 @@ def get_activity_generation_service() -> ActivityGenerationService:
                 provider=OpenAICompatibleLLMProvider(
                     model_name=settings.AI_ACTIVITY_GENERATION_MODEL or None,
                 ),
+                max_retries=settings.AI_ACTIVITY_GENERATION_MAX_RETRIES,
             ),
         ),
     )
@@ -106,3 +115,28 @@ def get_activity_execution_service(
     generation_service: ActivityGenerationService = Depends(get_activity_generation_service),
 ) -> ExecutionDeliveryService:
     return ExecutionDeliveryService(generation_service=generation_service)
+
+
+def get_video_learning_service(
+    planner: PlannerService = Depends(get_planner_service),
+    generation: ActivityGenerationService = Depends(get_activity_generation_service),
+    validation: ActivityValidationService = Depends(get_activity_validation_service),
+    persistence: ActivityPersistenceService = Depends(get_activity_persistence_service),
+    execution: ExecutionDeliveryService = Depends(get_activity_execution_service),
+) -> VideoLearningSessionService:
+    if supabase_service is None:
+        raise HTTPException(status_code=503, detail="Practice service is unavailable")
+    return VideoLearningSessionService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service),
+        segments=TranscriptSegmentRepository(supabase_service),
+        learning_objects=LearningObjectRepository(supabase_service),
+        concepts=ConceptRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+        planner=planner, sessions=LearningSessionRepository(supabase_service),
+        activities=SessionActivityRepository(supabase_service),
+        generation=generation, validation=validation, persistence=persistence,
+        execution=execution, attempts=AttemptRepository(supabase_service),
+        assessments=AssessmentRepository(supabase_service),
+        assessment_applications=AssessmentApplicationRepository(supabase_service),
+    )

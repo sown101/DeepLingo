@@ -1,10 +1,5 @@
-"""Public surface of the learning module (ADR-015).
-
-Transitional: the activity/session part of learning is not migrated yet, so these
-names are re-exported from their current locations. When it moves, only this
-file's imports change.
-"""
-from app.domain.models.activity_execution import (
+"""Public surface of the learning module (ADR-015)."""
+from app.modules.learning.application.views import (
     ActivityExecutionResult,
     ClozeExecution,
     DictationExecution,
@@ -14,23 +9,29 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
     WatchExecution,
 )
-from app.domain.models.activity_generation import (
+from app.modules.learning.domain.activity import (
     ActivityGenerationRequest,
     ActivityGenerationResult,
     GeneratedActivity,
     ProductionSemanticTarget,
     TranslationSemanticTarget,
 )
-from app.domain.models.activity_persistence import (
+from app.modules.learning.domain.persistence import (
     ActivityPersistenceResult,
     ActivityPersistenceStatus,
     PersistActivityRequest,
 )
-from app.domain.models.activity_validation import ActivityValidationResult, ActivityValidationStatus
-from app.domain.models.audio import AudioContext
-from app.domain.models.learner import LearningSession, SessionActivity
-from app.domain.services.activity_execution import ActivityExecutionError
-from app.domain.services.activity_generation import ActivityGenerationError
-from app.domain.services.activity_persistence import ActivityPersistenceError, validate_canonical_materialization
-from app.domain.services.activity_validation import ActivityValidationError
-from app.domain.services.audio_context import resolve_source_audio_context
+from app.modules.learning.domain.validation import (
+    ActivityValidationResult,
+    ActivityValidationStatus,
+)
+from app.modules.learning.domain.audio import AudioContext
+from app.modules.learning.domain.session import LearningSession, SessionActivity
+from app.modules.learning.application.execution import ActivityExecutionError
+from app.modules.learning.domain.activity_builders import ActivityGenerationError
+from app.modules.learning.application.persistence import (
+    ActivityPersistenceError,
+    validate_canonical_materialization,
+)
+from app.modules.learning.application.validation import ActivityValidationError
+from app.modules.learning.domain.audio_context import resolve_source_audio_context

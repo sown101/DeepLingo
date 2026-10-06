@@ -14,7 +14,7 @@ from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.assessment.domain.semantic import LLMSemanticAssessment
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript
 from app.modules.assessment.application.evidence_application import (

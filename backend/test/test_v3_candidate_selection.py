@@ -4,10 +4,10 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.api_dependencies import get_planner_service
+from app.bootstrap.wiring.learning import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import (
+from app.modules.learning.domain.planner import (
     CandidateScore,
     CandidateScoringEvaluation,
     CandidateSequencingEvaluation,
@@ -17,7 +17,7 @@ from app.domain.models.planner import (
     ScoredCandidate,
 )
 from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
-from app.domain.services.candidate_selection import DiversitySelector, Sequencer
+from app.modules.learning.domain.candidate_selection import DiversitySelector, Sequencer
 from app.main import app
 from test_v3_candidate_generation import (
     CONCEPT_ID,
@@ -237,8 +237,8 @@ class FakeEndpointService(CandidateEndpointService):
 
 
 def test_no_legacy_public_schema_or_ai_access_in_selection_source():
-    source = Path("app/domain/services/candidate_selection.py").read_text()
-    planner_source = Path("app/domain/services/planner.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_selection.py").read_text()
+    planner_source = Path("app/modules/learning/application/planner.py").read_text()
 
     assert "public." not in source
     assert "public." not in planner_source
@@ -248,7 +248,7 @@ def test_no_legacy_public_schema_or_ai_access_in_selection_source():
 
 
 def test_write_path_audit_for_selection_source():
-    source = Path("app/domain/services/candidate_selection.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_selection.py").read_text()
 
     assert ".upsert" not in source
     assert ".insert(" not in source

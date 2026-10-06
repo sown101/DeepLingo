@@ -4,9 +4,9 @@ from threading import Barrier, Lock
 
 import pytest
 
-from app.domain.models.activity_persistence import PersistActivityRequest
+from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.kernel.activity_types import ActivityType
-from app.domain.services.activity_persistence import ActivityPersistenceService
+from app.modules.learning.application.persistence import ActivityPersistenceService
 from test_v3_activity_generation import (
     ACTIVITY_ID, FakeActivities, current_user, generated_supported_activity,
     validated_activity_for,
@@ -120,7 +120,11 @@ def test_review_failed_generator_reconciles_concurrent_success():
 
 def test_practice_failure_reconciles_only_durable_owner_checked_execution():
     from test_v6a7_video_learning_session import make_video_service, user, SESSION
-    from app.domain.models.activity_execution import ActivityExecution, ActivityExecutionResult, ClozeExecution
+    from app.modules.learning.application.views import (
+        ActivityExecution,
+        ActivityExecutionResult,
+        ClozeExecution,
+    )
     service, _, _ = make_video_service()
     selected = service.activities.list_for_session.return_value[0]
     winner = selected.model_copy(update={"status": "active", "prompt_payload": {"cloze_text": "winner"}})
@@ -142,10 +146,16 @@ def test_practice_next_uses_real_generation_validation_cas_and_cached_execution(
     from unittest.mock import Mock
     from uuid import uuid4
     from test_v6a7b_video_cloze import request_for
-    from app.domain.services.video_learning_session import VideoLearningSessionService, VIDEO_LEARNING_POLICY_VERSION
-    from app.domain.services.activity_generation import CompositeActivityGenerator, DeterministicActivityGenerator
-    from app.domain.services.activity_validation import ActivityValidationService
-    from app.domain.services.activity_execution import ExecutionDeliveryService
+    from app.modules.learning.application.video_learning import (
+        VideoLearningSessionService,
+        VIDEO_LEARNING_POLICY_VERSION,
+    )
+    from app.modules.learning.domain.activity_builders import (
+        CompositeActivityGenerator,
+        DeterministicActivityGenerator,
+    )
+    from app.modules.learning.application.validation import ActivityValidationService
+    from app.modules.learning.application.execution import ExecutionDeliveryService
     from app.modules.identity.contracts import CurrentUser
     request = request_for("She writes a paper.", "writes a paper")
     library_id = uuid4()
@@ -234,7 +244,7 @@ def test_malformed_canonical_winner_fails_closed_without_overwrite():
     parts["activities"].row = parts["activities"].row.model_copy(update={
         "status": "active", "prompt_payload": {"activity_kind": "mcq"},
     })
-    from app.domain.services.activity_persistence import ActivityPersistenceError
+    from app.modules.learning.application.persistence import ActivityPersistenceError
     with pytest.raises(ActivityPersistenceError):
         ActivityPersistenceService(generation_service=generation, activities=parts["activities"]).persist(
             current_user(), ACTIVITY_ID, request,
@@ -245,7 +255,7 @@ def test_malformed_canonical_winner_fails_closed_without_overwrite():
 def test_rpc_receipt_uses_canonical_row_and_strict_installation_flag():
     from types import SimpleNamespace
     from unittest.mock import Mock
-    from app.repositories.v3.session_activities import SessionActivityRepository
+    from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
     from test_v3_activity_generation import make_activity, USER_A
     row = make_activity()
     client = Mock()

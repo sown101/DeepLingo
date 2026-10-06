@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.domain.models.learner import SessionActivity
+from app.modules.learning.domain.session import SessionActivity
 from app.platform.persistence import V3Repository
 
 

@@ -2,8 +2,8 @@ from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.domain.models.knowledge import LearningObject
-from app.domain.models.planner import (
+from app.modules.content.contracts import LearningObject
+from app.modules.learning.domain.planner import (
     CandidateScoringEvaluation,
     CandidateSequencingEvaluation,
     EligibilityEvaluation,
@@ -12,20 +12,23 @@ from app.domain.models.planner import (
     PlannerRequest,
 )
 from app.modules.assessment.contracts import resolve_activity_policy
-from app.domain.services.candidate_generation import CandidateGenerationError, CandidateGenerator
-from app.domain.services.candidate_eligibility import EligibilityEvaluator
-from app.domain.services.candidate_selection import DiversitySelector, Sequencer
-from app.domain.services.candidate_scoring import CandidateScorer
+from app.modules.learning.domain.candidate_generation import (
+    CandidateGenerationError,
+    CandidateGenerator,
+)
+from app.modules.learning.domain.candidate_eligibility import EligibilityEvaluator
+from app.modules.learning.domain.candidate_selection import DiversitySelector, Sequencer
+from app.modules.learning.domain.candidate_scoring import CandidateScorer
 from app.modules.learner.contracts import LearnerRelevanceScorer, infer_target_skills
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.languages import LanguageRepository
-from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
-from app.modules.learner.infrastructure.user_language_preferences import (
-    UserLanguagePreferenceRepository,
+from app.modules.learning.application.ports import (
+    ConceptMasteryReader,
+    ConceptReader,
+    LanguagePreferenceReader,
+    LanguageReader,
+    LearningObjectReader,
+    LearningSessionReader,
+    SessionActivityReader,
+    SkillStateReader,
 )
 
 
@@ -41,14 +44,14 @@ class PlannerService:
     def __init__(
         self,
         *,
-        languages: LanguageRepository,
-        language_preferences: UserLanguagePreferenceRepository,
-        learner_skill_states: LearnerSkillStateRepository,
-        learning_objects: LearningObjectRepository | None = None,
-        concepts: ConceptRepository | None = None,
-        concept_mastery: ConceptMasteryRepository | None = None,
-        sessions: LearningSessionRepository | None = None,
-        activities: SessionActivityRepository | None = None,
+        languages: LanguageReader,
+        language_preferences: LanguagePreferenceReader,
+        learner_skill_states: SkillStateReader,
+        learning_objects: LearningObjectReader | None = None,
+        concepts: ConceptReader | None = None,
+        concept_mastery: ConceptMasteryReader | None = None,
+        sessions: LearningSessionReader | None = None,
+        activities: SessionActivityReader | None = None,
     ):
         self.languages = languages
         self.language_preferences = language_preferences

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.review import get_review_session_orchestration_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.activity_execution import (
+from app.modules.learning.application.views import (
     ActivityExecution,
     ActivityExecutionResult,
     DictationExecution,
@@ -17,10 +17,10 @@ from app.domain.models.activity_execution import (
     SentenceBuildExecution,
     TranslationExecution,
 )
-from app.domain.models.audio import AudioContextKind, AudioExecutionPayload
+from app.modules.learning.domain.audio import AudioContextKind, AudioExecutionPayload
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt, Evidence
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     ReviewCandidateStatus,

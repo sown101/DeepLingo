@@ -4,9 +4,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.models.activity_validation import ValidatedActivity
+from app.modules.learning.domain.validation import ValidatedActivity
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import SessionActivity
+from app.modules.learning.domain.session import SessionActivity
 
 
 class ActivityPersistenceStatus(str, Enum):

@@ -38,5 +38,3 @@ class SessionActivity(BaseModel):
     status: str = "planned"
     created_at: datetime | None = None
     updated_at: datetime | None = None
-
-

@@ -1,5 +1,5 @@
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import (
+from app.modules.learning.domain.planner import (
     EligibilityEvaluation,
     EligibilityReason,
     EligibilityReasonCode,
@@ -10,7 +10,7 @@ from app.domain.models.planner import (
     PlannerRequest,
 )
 from app.modules.assessment.contracts import resolve_activity_policy
-from app.domain.services.candidate_generation import STRUCTURALLY_GENERATABLE_ACTIVITY_TYPES
+from app.modules.learning.domain.candidate_generation import STRUCTURALLY_GENERATABLE_ACTIVITY_TYPES
 
 
 class CandidateEligibilityError(ValueError):

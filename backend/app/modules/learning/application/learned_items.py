@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.domain.services.prepared_concept_context import prepared_context
+from app.modules.content.contracts import prepared_context
 
 
 @dataclass(frozen=True)

@@ -3,8 +3,7 @@
 from dataclasses import dataclass
 import unicodedata
 
-from app.domain.models.knowledge import LearningObject
-from app.domain.models.v3 import TranscriptSegment
+from app.modules.content.contracts import LearningObject, TranscriptSegment
 
 
 BLANK_MARKER = "______"

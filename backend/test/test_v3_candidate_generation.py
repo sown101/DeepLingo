@@ -4,15 +4,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.api_dependencies import get_planner_service
+from app.bootstrap.wiring.learning import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import PlannerConstraints, PlannerRequest
+from app.modules.learning.domain.planner import PlannerConstraints, PlannerRequest
 from app.domain.models.v3 import Language
 from app.modules.learner.domain.models import UserLanguagePreference
-from app.domain.services.candidate_generation import CandidateGenerationError, CandidateGenerator
-from app.domain.services.planner import PlannerError, PlannerService
+from app.modules.learning.domain.candidate_generation import (
+    CandidateGenerationError,
+    CandidateGenerator,
+)
+from app.modules.learning.application.planner import PlannerError, PlannerService
 from app.main import app
 
 
@@ -271,8 +274,8 @@ def test_generator_does_not_mutate_repositories_or_calculate_relevance():
 def test_no_legacy_public_schema_access_in_candidate_generation_source():
     from pathlib import Path
 
-    source = Path("app/domain/services/candidate_generation.py").read_text()
-    planner_source = Path("app/domain/services/planner.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_generation.py").read_text()
+    planner_source = Path("app/modules/learning/application/planner.py").read_text()
 
     assert "public." not in source
     assert "public." not in planner_source

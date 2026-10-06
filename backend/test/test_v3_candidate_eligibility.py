@@ -5,17 +5,17 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.api_dependencies import get_planner_service
+from app.bootstrap.wiring.learning import get_planner_service
 from app.modules.identity.contracts import AuthenticationError
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import (
+from app.modules.learning.domain.planner import (
     EligibilityReasonCode,
     PlannerCandidate,
     PlannerConstraints,
     PlannerRequest,
 )
 from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
-from app.domain.services.candidate_eligibility import EligibilityEvaluator
+from app.modules.learning.domain.candidate_eligibility import EligibilityEvaluator
 from app.main import app
 from test_v3_candidate_generation import (
     LO_ID,
@@ -202,7 +202,7 @@ def test_planner_service_evaluates_eligibility_from_trusted_generation():
 def test_no_legacy_public_schema_access_in_eligibility_source():
     from pathlib import Path
 
-    source = Path("app/domain/services/candidate_eligibility.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_eligibility.py").read_text()
 
     assert "public." not in source
     assert "review_states" not in source
@@ -212,7 +212,7 @@ def test_no_legacy_public_schema_access_in_eligibility_source():
 def test_write_path_audit_for_eligibility_source():
     from pathlib import Path
 
-    source = Path("app/domain/services/candidate_eligibility.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_eligibility.py").read_text()
 
     assert ".upsert" not in source
     assert ".update(" not in source

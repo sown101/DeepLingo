@@ -15,20 +15,27 @@ if str(ROOT) not in sys.path:
 
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.domain.models.activity_generation import ActivityGenerationRequest, GenerationContext  # noqa: E402
+from app.modules.learning.domain.activity import ActivityGenerationRequest, GenerationContext
 from app.domain.models.knowledge import Concept, LearningObject  # noqa: E402
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript  # noqa: E402
-from app.domain.services.activity_generation import (  # noqa: E402
-    ActivityCapabilityRegistry, ActivityGenerationError, DeterministicActivityGenerator, _ai_prompt_for_request,
+from app.modules.learning.domain.activity_builders import (
+    ActivityCapabilityRegistry,
+    ActivityGenerationError,
+    DeterministicActivityGenerator,
+)
+from app.modules.learning.application.generation import (
+    _ai_prompt_for_request,
     _cloze_activity_from_ai,
 )
-from app.domain.services.activity_validation import (  # noqa: E402
-    _validate_evidence_policy, _validate_semantics, _validate_source_grounding,
+from app.modules.learning.application.validation import (
+    _validate_evidence_policy,
+    _validate_semantics,
+    _validate_source_grounding,
     _validate_structure,
 )
-from app.services.ai.prompts import build_activity_generation_system_prompt  # noqa: E402
+from app.modules.learning.application.prompts import build_activity_generation_system_prompt
 from app.platform.llm.port import LLMProviderError
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 

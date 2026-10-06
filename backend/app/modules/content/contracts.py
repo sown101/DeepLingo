@@ -12,3 +12,4 @@ from app.domain.models.v3 import (
     Video,
     VideoTranscript,
 )
+from app.domain.services.prepared_concept_context import prepared_context

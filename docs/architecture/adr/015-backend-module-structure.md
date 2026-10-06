@@ -155,20 +155,16 @@ suite and import-linter.
 | review | done (2026-10-05): domain/application/infrastructure/api, consumer-owned ports, FSRSAdapter injected |
 | learner | done (2026-10-06): profiles/preferences/mastery/skill-state repositories, learner model, profile queries, relevance (pure scoring in domain); former `/profile`, `/language-preferences` foundation routes; `/me` moved to identity and `/languages` to content. Skill mapping/aggregation and mastery target computation move with assessment (they are only consumed by the evidence-application commit) |
 | assessment | done (2026-10-06): Attempts/Assessment/Evidence, evidence and semantic policies, deterministic/semantic grading, evidence application (atomic RPC coordination unchanged), attempt submission, prompts, repositories and routes. Learner now owns skill mapping and mastery/skill target computation as pure functions; assessment depends on review only through a scheduling port. Semantic retry budget is injected from configuration |
-| learning (activities/sessions/planner; speaking already in module) | pending |
+| learning | done (2026-10-06): sessions/activities, planner and candidate policies, activity generation (pure builders in `domain/activity_builders.py`, AI generator + service in `application/generation.py`), validation (pure checks in `domain/activity_checks.py`), persistence, execution, video-learning sessions, prompts, repositories, routes; AI generation retry budget injected from configuration |
 | content | pending |
 | tests/scripts reorganisation, zero linter exceptions | pending |
 
 Transitional state while modules are pending (each item is removed by the step
 that migrates its owner):
 
-- `modules/{content,learning}/contracts.py` re-export values,
+- `modules/content/contracts.py` re-exports values,
   errors and pure functions from their pre-migration locations, so consumers
   already depend only on contracts.
-- `learner-private` allows legacy planner, activity generation and the
-  video-learning/video-playback routers to reference learner repositories, and
-  `assessment-private` allows the video-learning router to construct assessment
-  repositories, until learning and content migrate.
+- `learner-private` allows the legacy video-playback router to construct a
+  learner repository until content migrates.
 - `identity-http-auth-surface` allows legacy `app.api.routers`.
-- `bootstrap/api_dependencies.py` still holds learning providers; it is split
-  into `bootstrap/wiring/<module>.py` as modules migrate.

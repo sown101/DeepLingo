@@ -7,27 +7,31 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.domain.models.activity_generation import (
+from app.modules.learning.domain.activity import (
     ActivityGenerationRequest,
     GeneratedActivity,
     ProductionSemanticTarget,
     TranslationSemanticTarget,
 )
-from app.domain.models.activity_persistence import (
+from app.modules.learning.domain.persistence import (
     ActivityPersistenceResult,
     ActivityPersistenceStatus,
     PersistActivityRequest,
     PersistedActivity,
 )
-from app.domain.models.activity_validation import ValidatedActivity
+from app.modules.learning.domain.validation import ValidatedActivity
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import SessionActivity
+from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.contracts import MasteryDimension
-from app.domain.services.activity_generation import ActivityGenerationError, ActivityGenerationService
-from app.domain.services.activity_validation import ACTIVITY_VALIDATION_VERSION, ActivityValidationError
-from app.domain.services.activity_materialization_port import ActivityMaterializationPort
-from app.domain.services.activity_execution import ActivityExecutionError, validate_materialized_execution
+from app.modules.learning.domain.activity_builders import ActivityGenerationError
+from app.modules.learning.application.generation import ActivityGenerationService
+from app.modules.learning.domain.activity_checks import ACTIVITY_VALIDATION_VERSION
+from app.modules.learning.application.ports import ActivityMaterializationPort
+from app.modules.learning.application.execution import (
+    ActivityExecutionError,
+    validate_materialized_execution,
+)
 
 
 ACTIVITY_PERSISTENCE_VERSION = "5g5-validated-activity-persistence"

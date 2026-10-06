@@ -27,7 +27,7 @@ from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     FSRSState,

@@ -1,17 +1,17 @@
 """Review module object graph and FastAPI dependency providers."""
 from fastapi import Depends
 
-from app.bootstrap.api_dependencies import (
+from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
     get_activity_generation_service,
     get_activity_persistence_service,
     get_activity_validation_service,
 )
 from app.bootstrap.wiring.clients import service_client
-from app.domain.services.activity_execution import ExecutionDeliveryService
-from app.domain.services.activity_generation import ActivityGenerationService
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.activity_validation import ActivityValidationService
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.application.generation import ActivityGenerationService
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.review.application.activity_mapping import ReviewActivityMapper
 from app.modules.review.application.candidates import ReviewCandidateService
 from app.modules.review.application.context import ReviewContextResolver
@@ -35,10 +35,10 @@ from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRep
 from app.repositories.v3.concepts import ConceptRepository
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
+from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
 from app.repositories.v3.segment_romanizations import SegmentRomanizationRepository
 from app.repositories.v3.segment_translations import SegmentTranslationRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
+from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.modules.learner.infrastructure.user_language_preferences import (
     UserLanguagePreferenceRepository,

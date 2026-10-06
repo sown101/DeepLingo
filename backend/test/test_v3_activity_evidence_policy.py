@@ -6,7 +6,7 @@ import pytest
 from app.modules.assessment.domain.policy import DeterministicAssessment
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Attempt, Evidence
-from app.domain.models.learner import SessionActivity
+from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.assessment.domain.evidence_policy import (
     ActivityEvidencePolicyError,

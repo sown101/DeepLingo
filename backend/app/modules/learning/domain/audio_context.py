@@ -1,6 +1,9 @@
-from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
-from app.domain.models.knowledge import LearningObject
-from app.domain.models.v3 import TranscriptSegment, Video, VideoTranscript
+from app.modules.learning.domain.audio import (
+    AudioContext,
+    AudioContextAvailability,
+    AudioContextKind,
+)
+from app.modules.content.contracts import LearningObject, TranscriptSegment, Video, VideoTranscript
 
 
 AUDIO_CONTEXT_SUPPORTED_PROVIDERS = {"youtube"}

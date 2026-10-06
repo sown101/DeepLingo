@@ -11,7 +11,7 @@ from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
-from app.domain.models.learner import SessionActivity
+from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.assessment.application.evidence_application import (
     MasteryEvidenceService,
@@ -44,7 +44,7 @@ class FakeSessions:
         owner = self.rows.get(session_id)
         if owner != user_id:
             return None
-        from app.domain.models.learner import LearningSession
+        from app.modules.learning.domain.session import LearningSession
 
         return LearningSession(id=session_id, user_id=user_id, language_code="en", type="practice")
 

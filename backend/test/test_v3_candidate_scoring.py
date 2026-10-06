@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.api_dependencies import get_planner_service
+from app.bootstrap.wiring.learning import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import (
+from app.modules.learning.domain.planner import (
     CandidateScore,
     CandidateScoringEvaluation,
     EligibilityEvaluation,
@@ -17,8 +17,12 @@ from app.domain.models.planner import (
     PlannerRequest,
     PlanningGoal,
 )
-from app.domain.services.candidate_eligibility import EligibilityEvaluator
-from app.domain.services.candidate_scoring import CandidateScorer, CandidateScoringError, SCORING_VERSION
+from app.modules.learning.domain.candidate_eligibility import EligibilityEvaluator
+from app.modules.learning.domain.candidate_scoring import (
+    CandidateScorer,
+    CandidateScoringError,
+    SCORING_VERSION,
+)
 from app.main import app
 from test_v3_candidate_generation import (
     LO_ID,
@@ -235,8 +239,8 @@ def test_planner_service_scores_from_trusted_generation_and_4d4_relevance():
 
 
 def test_no_legacy_public_schema_access_in_candidate_scoring_source():
-    source = Path("app/domain/services/candidate_scoring.py").read_text()
-    planner_source = Path("app/domain/services/planner.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_scoring.py").read_text()
+    planner_source = Path("app/modules/learning/application/planner.py").read_text()
 
     assert "public." not in source
     assert "public." not in planner_source
@@ -245,7 +249,7 @@ def test_no_legacy_public_schema_access_in_candidate_scoring_source():
 
 
 def test_write_path_audit_for_candidate_scoring_source():
-    source = Path("app/domain/services/candidate_scoring.py").read_text()
+    source = Path("app/modules/learning/domain/candidate_scoring.py").read_text()
 
     assert ".upsert" not in source
     assert ".insert(" not in source

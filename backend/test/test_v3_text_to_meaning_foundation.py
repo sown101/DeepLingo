@@ -4,14 +4,14 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission
-from app.domain.models.activity_execution import TranslationExecution
-from app.domain.models.activity_generation import GeneratedActivity, TranslationSemanticTarget
-from app.domain.models.activity_persistence import PersistActivityRequest
+from app.modules.learning.application.views import TranslationExecution
+from app.modules.learning.domain.activity import GeneratedActivity, TranslationSemanticTarget
+from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Attempt, Evidence
-from app.domain.models.learner import SessionActivity
+from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension, SkillType, UserLanguagePreference
 from app.modules.review.domain.models import ReviewMode
 from app.domain.models.v3 import SegmentTranslation
@@ -20,10 +20,10 @@ from app.modules.assessment.application.attempts import (
     ActivityAttemptError,
     ActivityAttemptService,
 )
-from app.domain.services.activity_execution import ExecutionDeliveryService
-from app.domain.services.activity_generation import ActivityGenerationError
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.activity_validation import ActivityValidationService
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.domain.activity_builders import ActivityGenerationError
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
 from app.modules.assessment.application.semantic import SemanticAssessmentError
 from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper

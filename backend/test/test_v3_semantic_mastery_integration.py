@@ -338,7 +338,7 @@ def _deterministic_activity(activity_type):
         expected = {"answer": "Put it off"}
     if activity_type == ActivityType.DICTATION:
         expected = {"text": "I kept putting it off."}
-    from app.domain.models.learner import SessionActivity
+    from app.modules.learning.domain.session import SessionActivity
 
     return SessionActivity(
         id=uuid4(),

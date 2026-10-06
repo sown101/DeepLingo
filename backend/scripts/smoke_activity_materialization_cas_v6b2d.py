@@ -45,12 +45,12 @@ def guard(manifest, authorized):
 def serve(args, manifest):
     guard(manifest, args.authorized_development_6b2d)
     from app.main import app
-    from app.bootstrap.api_dependencies import (
+    from app.bootstrap.wiring.learning import (
         get_activity_persistence_service,
         get_activity_generation_service,
     )
-    from app.domain.services.activity_persistence import ActivityPersistenceService
-    from app.repositories.v3.session_activities import SessionActivityRepository
+    from app.modules.learning.application.persistence import ActivityPersistenceService
+    from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
     from app.platform.supabase import supabase_service
     from fastapi import Depends
     import uvicorn
@@ -92,9 +92,9 @@ def run(args, manifest):
     import httpx
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.platform.supabase import supabase_service as db
-    from app.bootstrap.api_dependencies import get_activity_generation_service
-    from app.domain.models.activity_generation import GeneratedActivity
-    from app.domain.services.activity_validation import ActivityValidationService
+    from app.bootstrap.wiring.learning import get_activity_generation_service
+    from app.modules.learning.domain.activity import GeneratedActivity
+    from app.modules.learning.application.validation import ActivityValidationService
 
     user = get_jwt_verifier().verify(manifest["token"])
     if str(user.id) != manifest["user_id"]:
@@ -183,7 +183,7 @@ def run(args, manifest):
                     or session[0]["goal"].get("fixture_nonce") != manifest["nonce"]):
                 raise RuntimeError("Session is not manifest-owned")
             sessions.add(session[0]["id"])
-            from app.domain.services.activity_persistence import _storage_payload
+            from app.modules.learning.application.persistence import _storage_payload
             storage_candidates[str(aid)] = set()
             pairs = []
             for candidate in (case["x"], case["y"]):

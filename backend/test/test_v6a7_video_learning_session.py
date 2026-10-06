@@ -6,23 +6,33 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_video_learning import get_video_learning_service
-from app.domain.models.activity_execution import (
-    ActivityExecution, ActivityExecutionResult, ClozeExecution,
+from app.bootstrap.wiring.learning import get_video_learning_service
+from app.modules.learning.application.views import (
+    ActivityExecution,
+    ActivityExecutionResult,
+    ClozeExecution,
 )
-from app.domain.models.activity_generation import ActivityGenerationStrategy, GeneratedActivity
-from app.domain.models.activity_validation import ValidatedActivity
+from app.modules.learning.domain.activity import ActivityGenerationStrategy, GeneratedActivity
+from app.modules.learning.domain.validation import ValidatedActivity
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import LearningSession, SessionActivity
-from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
+from app.modules.learning.domain.session import LearningSession, SessionActivity
+from app.modules.learning.domain.planner import (
+    PlannerConstraints,
+    PlannerRequest,
+    PlannerSessionType,
+    PlanningGoal,
+)
 from app.domain.models.v3 import Language, TranscriptSegment, Video, VideoTranscript
 from app.modules.learner.domain.models import UserLanguagePreference
-from app.domain.services.planner import PlannerService
-from app.domain.services.video_learning_session import (
-    VIDEO_LEARNING_POLICY_VERSION, VIDEO_PRACTICE_ACTIVITY_TYPES, VIDEO_PRACTICE_MAX_ACTIVITIES,
-    VideoLearningSessionError, VideoLearningSessionService,
+from app.modules.learning.application.planner import PlannerService
+from app.modules.learning.application.video_learning import (
+    VIDEO_LEARNING_POLICY_VERSION,
+    VIDEO_PRACTICE_ACTIVITY_TYPES,
+    VIDEO_PRACTICE_MAX_ACTIVITIES,
+    VideoLearningSessionError,
+    VideoLearningSessionService,
 )
 from app.main import app
 

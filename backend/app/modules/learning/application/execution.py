@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.domain.models.activity_execution import (
+from app.modules.learning.application.views import (
     ActivityExecution,
     ActivityExecutionResult,
     ClozeExecution,
@@ -16,12 +16,13 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
     WatchExecution,
 )
-from app.domain.models.activity_generation import ProductionSemanticTarget, TranslationSemanticTarget
-from app.domain.models.audio import audio_context_execution_payload
+from app.modules.learning.domain.activity import ProductionSemanticTarget, TranslationSemanticTarget
+from app.modules.learning.domain.audio import audio_context_execution_payload
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import SessionActivity
-from app.domain.services.activity_generation import ActivityGenerationError, ActivityGenerationService
+from app.modules.learning.domain.session import SessionActivity
+from app.modules.learning.domain.activity_builders import ActivityGenerationError
+from app.modules.learning.application.generation import ActivityGenerationService
 
 
 ACTIVITY_EXECUTION_VERSION = "5g6-activity-execution"

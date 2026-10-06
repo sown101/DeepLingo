@@ -1,8 +1,11 @@
 """Certification-only grounded MCQ fixture; production contracts are not changed."""
-from app.domain.models.activity_persistence import PersistActivityRequest
-from app.domain.services.activity_generation import AIActivityGenerator
-from app.domain.services.activity_persistence import ActivityPersistenceService, validate_canonical_materialization
-from app.domain.services.activity_validation import ActivityValidationService
+from app.modules.learning.domain.persistence import PersistActivityRequest
+from app.modules.learning.application.generation import AIActivityGenerator
+from app.modules.learning.application.persistence import (
+    ActivityPersistenceService,
+    validate_canonical_materialization,
+)
+from app.modules.learning.application.validation import ActivityValidationService
 
 
 class GroundedFixtureProvider:

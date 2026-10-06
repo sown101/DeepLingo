@@ -2,31 +2,20 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from uuid import UUID
 
 from pydantic import ValidationError
 
-from app.domain.models.activity_generation import (
+from app.modules.learning.domain.activity import (
     ActivityGenerationRequest,
     ActivityGenerationStrategy,
     GeneratedActivity,
     ProductionSemanticTarget,
     TranslationSemanticTarget,
 )
-from app.domain.models.activity_validation import (
-    ActivityValidationCheckStatus,
-    ActivityValidationChecks,
-    ActivityValidationResult,
-    ActivityValidationStatus,
-    ValidatedActivity,
-)
-from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
 from app.modules.learner.contracts import MasteryDimension
-from app.domain.services.activity_generation import (
-    VIDEO_CLOZE_GENERATION_VERSION, ActivityGenerationError, ActivityGenerationService,
-)
-from app.domain.services.video_cloze import video_cloze_span
+from app.modules.learning.domain.activity_builders import VIDEO_CLOZE_GENERATION_VERSION
+from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
 ACTIVITY_VALIDATION_VERSION = "5g4-activity-validation"
@@ -41,85 +30,21 @@ VALIDATED_ACTIVITY_TYPES = {
 }
 
 
-class ActivityValidationError(ValueError):
-    pass
+ACTIVITY_VALIDATION_VERSION = "5g4-activity-validation"
 
 
-class ActivityValidationService:
-    def __init__(self, *, generation_service: ActivityGenerationService):
-        self.generation_service = generation_service
-
-    def validate(
-        self,
-        current_user: CurrentUser,
-        session_activity_id: UUID,
-        generated_activity: GeneratedActivity,
-    ) -> ActivityValidationResult:
-        try:
-            request = self.generation_service.build_request(current_user, session_activity_id)
-        except ActivityGenerationError as exc:
-            raise ActivityValidationError(str(exc)) from exc
-
-        reasons: list[str] = []
-        checks = ActivityValidationChecks()
-
-        checks.structure = _run_check(reasons, lambda: _validate_structure(request, generated_activity, reasons))
-        if checks.structure == ActivityValidationCheckStatus.PASSED:
-            checks.source_grounding = _run_check(
-                reasons,
-                lambda: _validate_source_grounding(request, generated_activity, reasons),
-            )
-        if checks.source_grounding == ActivityValidationCheckStatus.PASSED:
-            checks.semantic_correctness = _run_check(
-                reasons,
-                lambda: _validate_semantics(request, generated_activity, reasons),
-            )
-        if checks.semantic_correctness == ActivityValidationCheckStatus.PASSED:
-            checks.evidence_policy = _run_check(
-                reasons,
-                lambda: _validate_evidence_policy(request, generated_activity, reasons),
-            )
-
-        if all(
-            value == ActivityValidationCheckStatus.PASSED
-            for value in [
-                checks.structure,
-                checks.source_grounding,
-                checks.semantic_correctness,
-                checks.evidence_policy,
-            ]
-        ):
-            return ActivityValidationResult(
-                status=ActivityValidationStatus.VALID,
-                checks=checks,
-                validated_activity=ValidatedActivity(
-                    generated_activity=generated_activity,
-                    validation_version=ACTIVITY_VALIDATION_VERSION,
-                    metadata={
-                        "source_learning_object_id": str(request.learning_object_id),
-                        "source_concept_id": str(request.concept_id),
-                        "language_code": request.language_code,
-                    },
-                ),
-                metadata=_metadata(request),
-            )
-
-        return ActivityValidationResult(
-            status=ActivityValidationStatus.REJECTED,
-            checks=checks,
-            reasons=reasons,
-            validated_activity=None,
-            metadata=_metadata(request),
-        )
+VALIDATED_ACTIVITY_TYPES = {
+    ActivityType.WATCH,
+    ActivityType.NOTICE,
+    ActivityType.DICTATION,
+    ActivityType.MCQ,
+    ActivityType.CLOZE,
+    ActivityType.TRANSLATION,
+    ActivityType.SENTENCE_BUILD,
+}
 
 
-def _run_check(reasons: list[str], validator) -> ActivityValidationCheckStatus:
-    before = len(reasons)
-    validator()
-    return ActivityValidationCheckStatus.PASSED if len(reasons) == before else ActivityValidationCheckStatus.FAILED
-
-
-def _validate_structure(
+def validate_structure(
     request: ActivityGenerationRequest,
     generated: GeneratedActivity,
     reasons: list[str],
@@ -153,7 +78,7 @@ def _validate_structure(
         _validate_sentence_build_structure(generated, reasons)
 
 
-def _validate_source_grounding(
+def validate_source_grounding(
     request: ActivityGenerationRequest,
     generated: GeneratedActivity,
     reasons: list[str],
@@ -177,7 +102,7 @@ def _validate_source_grounding(
         _validate_sentence_build_grounding(request, generated, reasons)
 
 
-def _validate_semantics(
+def validate_semantics(
     request: ActivityGenerationRequest,
     generated: GeneratedActivity,
     reasons: list[str],
@@ -202,7 +127,7 @@ def _validate_semantics(
         _validate_sentence_build_semantics(request, generated, reasons)
 
 
-def _validate_evidence_policy(
+def validate_evidence_policy(
     request: ActivityGenerationRequest,
     generated: GeneratedActivity,
     reasons: list[str],
@@ -715,7 +640,7 @@ def _audio(value: GeneratedActivity | dict[str, Any]) -> dict[str, Any]:
     return audio if isinstance(audio, dict) else {}
 
 
-def _metadata(request: ActivityGenerationRequest) -> dict[str, Any]:
+def validation_metadata(request: ActivityGenerationRequest) -> dict[str, Any]:
     return {
         "round": "5G-4",
         "validation_version": ACTIVITY_VALIDATION_VERSION,

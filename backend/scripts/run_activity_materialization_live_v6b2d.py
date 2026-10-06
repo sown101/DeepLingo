@@ -65,11 +65,11 @@ class GroundedFixtureProvider:
 def services(state):
     from app.api.routers import v3_learner as wiring
     from app.bootstrap.wiring.identity import get_jwt_verifier
-    from app.domain.services.activity_generation import AIActivityGenerator
-    from app.domain.services.activity_validation import ActivityValidationService
-    from app.domain.services.activity_persistence import ActivityPersistenceService
-    from app.domain.services.activity_execution import ExecutionDeliveryService
-    from app.repositories.v3.session_activities import SessionActivityRepository
+    from app.modules.learning.application.generation import AIActivityGenerator
+    from app.modules.learning.application.validation import ActivityValidationService
+    from app.modules.learning.application.persistence import ActivityPersistenceService
+    from app.modules.learning.application.execution import ExecutionDeliveryService
+    from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
     from app.platform.supabase import supabase_service
     user = get_jwt_verifier().verify(state["token"])
     if str(user.id) != state["user_id"]:
@@ -142,7 +142,7 @@ def setup(args):
     state.update(concept_id=source["concept_id"], video_id=source["video_id"])
     save(path, state)
     user, generation, validation, _, _, _, _ = services(state)
-    from app.domain.services.activity_generation import AIActivityGenerator
+    from app.modules.learning.application.generation import AIActivityGenerator
     for label in ("different", "same", "before", "after"):
         sid, aid = str(uuid4()), str(uuid4())
         state["sessions"].append(sid)
@@ -183,8 +183,8 @@ def review_actor(args, state, path):
 def supplement(args, state, path):
     from app.platform.config import settings
     from app.platform.supabase import supabase_service as db
-    from app.api.routers.v3_video_learning import get_video_learning_service
-    from app.bootstrap.api_dependencies import get_planner_service
+    from app.bootstrap.wiring.learning import get_video_learning_service
+    from app.bootstrap.wiring.learning import get_planner_service
     from app.modules.review.domain.models import ReviewMode
     from app.modules.review.domain.models import initial_review_state
     from app.repositories.v3.learner_videos import LearnerVideoRepository

@@ -1,7 +1,7 @@
 from collections import Counter
 
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import (
+from app.modules.learning.domain.planner import (
     CandidateScoringEvaluation,
     CandidateSelectionEvaluation,
     CandidateSequencingEvaluation,

@@ -32,7 +32,7 @@ from app.modules.assessment.domain.application_commit import (
 )
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, AttemptCreateRequest
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState
 from app.modules.review.domain.models import (
     ReviewEvent,

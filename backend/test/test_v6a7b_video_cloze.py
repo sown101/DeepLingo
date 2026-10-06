@@ -4,21 +4,24 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.models.activity_generation import ActivityGenerationRequest, GenerationContext
-from app.domain.models.activity_persistence import PersistActivityRequest
+from app.modules.learning.domain.activity import ActivityGenerationRequest, GenerationContext
+from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.domain.services.activity_execution import _cloze_execution
-from app.domain.services.activity_generation import (
-    AIActivityGenerator, ActivityCapabilityRegistry, CompositeActivityGenerator, DeterministicActivityGenerator,
+from app.modules.learning.application.execution import _cloze_execution
+from app.modules.learning.application.generation import AIActivityGenerator
+from app.modules.learning.domain.activity_builders import (
+    ActivityCapabilityRegistry,
+    CompositeActivityGenerator,
+    DeterministicActivityGenerator,
     VIDEO_CLOZE_GENERATION_VERSION,
 )
-from app.domain.services.activity_validation import ActivityValidationService
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.video_cloze import video_cloze_span
+from app.modules.learning.application.validation import ActivityValidationService
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
 def request_for(

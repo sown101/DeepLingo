@@ -13,7 +13,7 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.assessment import get_activity_attempt_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission
-from app.domain.models.activity_execution import (
+from app.modules.learning.application.views import (
     ActivityExecution,
     ActivityExecutionResult,
     ClozeExecution,
@@ -25,7 +25,7 @@ from app.domain.models.activity_execution import (
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Attempt
 from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
-from app.domain.services.activity_execution import ActivityExecutionError
+from app.modules.learning.application.execution import ActivityExecutionError
 from app.main import app
 
 

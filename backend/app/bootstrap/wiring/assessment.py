@@ -1,10 +1,10 @@
 """Assessment module object graph and FastAPI dependency providers."""
 from fastapi import Depends
 
-from app.bootstrap.api_dependencies import get_activity_execution_service
+from app.bootstrap.wiring.learning import get_activity_execution_service
 from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.review import build_review_scheduler
-from app.domain.services.activity_execution import ExecutionDeliveryService
+from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.assessment.application.attempts import ActivityAttemptService
 from app.modules.assessment.application.evidence_application import MasteryEvidenceService
 from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
@@ -16,8 +16,8 @@ from app.platform.config import settings
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
+from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
+from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 

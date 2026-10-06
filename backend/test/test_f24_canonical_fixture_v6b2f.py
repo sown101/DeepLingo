@@ -3,7 +3,10 @@ from copy import deepcopy
 import inspect
 import pytest
 from app.kernel.activity_types import ActivityType
-from app.domain.services.activity_persistence import ActivityPersistenceError, validate_canonical_materialization
+from app.modules.learning.application.persistence import (
+    ActivityPersistenceError,
+    validate_canonical_materialization,
+)
 from scripts.f24_canonical_fixture_v6b2f import persist_baseline, reliability_attacks
 from test_v3_activity_generation import generated_supported_activity, current_user, ACTIVITY_ID
 
@@ -46,7 +49,7 @@ def test_reliability_attacks_cover_real_authority_fields():
 def test_repository_rpc_missing_provenance_returns_expected_invalid_payload():
     # Injected transport implements the reviewed JSON gate; no live credentials.
     # This is explicitly an offline adapter regression, not hosted PostgreSQL proof.
-    from app.repositories.v3.session_activities import SessionActivityRepository
+    from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
     from postgrest.exceptions import APIError
     generation, parts, _ = generated_supported_activity(ActivityType.MCQ)
     row = persist_baseline(generation, parts['activities'], current_user(), ACTIVITY_ID).persisted_activity.session_activity

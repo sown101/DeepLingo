@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.assessment.contracts import ActivityEvidencePolicy
-from app.domain.models.knowledge import LearningObject
+from app.modules.content.contracts import LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learner.contracts import (
     ConceptMastery,

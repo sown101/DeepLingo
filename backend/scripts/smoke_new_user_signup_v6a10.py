@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.platform.config import settings
-from app.bootstrap.api_dependencies import get_activity_generation_service
+from app.bootstrap.wiring.learning import get_activity_generation_service
 from app.modules.identity.contracts import CurrentUser
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from smoke_android_product_loop import _guard, _headers, _table  # noqa: E402

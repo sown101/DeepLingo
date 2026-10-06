@@ -10,11 +10,15 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.review import get_review_activity_materialization_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.activity_execution import ActivityExecutionResult
-from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
+from app.modules.learning.application.views import ActivityExecutionResult
+from app.modules.learning.domain.audio import (
+    AudioContext,
+    AudioContextAvailability,
+    AudioContextKind,
+)
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewContext,
@@ -36,10 +40,17 @@ from app.domain.models.v3 import (
     VideoTranscript,
 )
 from app.modules.learner.domain.models import UserLanguagePreference
-from app.domain.services.activity_execution import ExecutionDeliveryService
-from app.domain.services.activity_generation import AIActivityGenerator, ActivityGenerationService, CompositeActivityGenerator, DeterministicActivityGenerator
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.activity_validation import ActivityValidationService
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.application.generation import (
+    AIActivityGenerator,
+    ActivityGenerationService,
+)
+from app.modules.learning.domain.activity_builders import (
+    CompositeActivityGenerator,
+    DeterministicActivityGenerator,
+)
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.review.application.activity_mapping import (
     REVIEW_ACTIVITY_MAPPING_POLICY_VERSION,
     ReviewActivityMapper,

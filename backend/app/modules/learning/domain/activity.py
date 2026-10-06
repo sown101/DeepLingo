@@ -4,12 +4,19 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.domain.models.audio import AudioContext
+from app.modules.learning.domain.audio import AudioContext
 from app.modules.assessment.contracts import ActivityEvidencePolicy
-from app.domain.models.knowledge import Concept, LearningObject
+from app.modules.content.contracts import (
+    Concept,
+    LearningObject,
+    SegmentRomanization,
+    SegmentTranslation,
+    TranscriptSegment,
+    Video,
+    VideoTranscript,
+)
 from app.kernel.activity_types import ActivityType
-from app.domain.models.learner import LearningSession, SessionActivity
-from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 
 
 class ActivityCapabilityStatus(str, Enum):

@@ -5,12 +5,21 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.api_dependencies import get_planner_service
+from app.bootstrap.wiring.learning import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.learner.domain.models import LearnerSkillState, SkillType, UserLanguagePreference
-from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
+from app.modules.learning.domain.planner import (
+    PlannerConstraints,
+    PlannerRequest,
+    PlannerSessionType,
+    PlanningGoal,
+)
 from app.domain.models.v3 import Language
-from app.domain.services.planner import PlannerError, PlannerNotImplementedError, PlannerService
+from app.modules.learning.application.planner import (
+    PlannerError,
+    PlannerNotImplementedError,
+    PlannerService,
+)
 from app.main import app
 
 
@@ -196,7 +205,7 @@ def test_planner_service_does_not_mutate_learner_state():
 def test_no_legacy_public_schema_access_in_planner_source():
     from pathlib import Path
 
-    source = Path("app/domain/services/planner.py").read_text()
+    source = Path("app/modules/learning/application/planner.py").read_text()
 
     assert "public." not in source
     assert "review_states" not in source

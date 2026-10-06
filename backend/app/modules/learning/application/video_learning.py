@@ -3,19 +3,27 @@
 import logging
 from uuid import UUID
 
-from app.domain.models.activity_persistence import PersistActivityRequest
+from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
-from app.domain.models.video_learning_session import VideoLearningSessionNext, VideoLearningSessionStart
-from app.domain.services.audio_context import resolve_source_audio_context
-from app.domain.services.activity_execution import ExecutionDeliveryService
-from app.domain.services.activity_generation import ActivityGenerationService
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.activity_validation import ActivityValidationService
-from app.domain.services.planner import PlannerError, PlannerService
-from app.domain.services.prepared_concept_context import prepared_context
-from app.domain.services.video_cloze import video_cloze_span
+from app.modules.learning.domain.planner import (
+    PlannerConstraints,
+    PlannerRequest,
+    PlannerSessionType,
+    PlanningGoal,
+)
+from app.modules.learning.application.video_learning_views import (
+    VideoLearningSessionNext,
+    VideoLearningSessionStart,
+)
+from app.modules.learning.domain.audio_context import resolve_source_audio_context
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.application.generation import ActivityGenerationService
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.application.validation import ActivityValidationService
+from app.modules.learning.application.planner import PlannerError, PlannerService
+from app.modules.content.contracts import prepared_context
+from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
 VIDEO_LEARNING_POLICY_VERSION = "v6a7-video-learning-v1"

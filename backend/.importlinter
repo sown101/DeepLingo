@@ -176,6 +176,7 @@ source_modules =
     app.modules.assessment
     app.modules.identity
     app.modules.learner
+    app.modules.learning
     app.modules.review
 forbidden_modules =
     app.api
@@ -196,11 +197,8 @@ protected_modules =
 allowed_importers =
     app.modules.learner
     app.bootstrap
-    ; pending learning/content migration: these still type against learner repositories
-    app.api.routers.v3_video_learning
+    ; pending content migration: video-playback router still constructs learner repositories
     app.api.routers.v3_video_playback
-    app.domain.services.activity_generation
-    app.domain.services.planner
 
 [importlinter:contract:assessment-private]
 name = assessment internals are private (public: contracts)
@@ -213,8 +211,6 @@ protected_modules =
 allowed_importers =
     app.modules.assessment
     app.bootstrap
-    ; pending learning migration: video-learning router still constructs assessment repositories
-    app.api.routers.v3_video_learning
 
 ; Module DAG for published values (ADR-015): identity, kernel -> content -> learner
 ; -> assessment -> learning -> review. A module's domain and contracts never import

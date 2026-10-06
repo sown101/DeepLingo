@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.domain.models.audio import AudioExecutionPayload
+from app.modules.learning.domain.audio import AudioExecutionPayload
 from app.kernel.activity_types import ActivityType
 
 

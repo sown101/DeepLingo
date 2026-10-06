@@ -14,8 +14,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers import v3_learner, v3_video_learning
-from app.bootstrap import api_dependencies
+from app.bootstrap.wiring import learning as api_dependencies
 from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
 from app.main import app
@@ -221,14 +220,16 @@ def test_openapi_exposes_no_proof_paths_or_authority_bearing_learner_bodies():
                 assert not properties(body, set()) & AUTHORITY_FIELDS, path
 
 
-def test_learner_router_reexports_bootstrap_factories_as_same_objects():
-    for name in dir(api_dependencies):
-        if name.startswith("get_") and hasattr(v3_learner, name):
-            assert getattr(v3_learner, name) is getattr(api_dependencies, name), name
+def test_module_api_layers_define_no_dependency_providers():
+    # ADR-015: providers live only in bootstrap.wiring; routers reference them.
+    for path in Path("app/modules").rglob("api/*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        providers = [node.name for node in tree.body if isinstance(node, ast.FunctionDef) and node.name.startswith("get_")]
+        assert not providers, (path, providers)
 
 
-def test_video_learning_router_depends_on_bootstrap_not_learner_router():
-    params = v3_video_learning.get_video_learning_service.__defaults__
+def test_video_learning_provider_composes_learning_providers():
+    params = api_dependencies.get_video_learning_service.__defaults__
     dependencies = {param.dependency for param in params}
     assert dependencies == {
         api_dependencies.get_planner_service,

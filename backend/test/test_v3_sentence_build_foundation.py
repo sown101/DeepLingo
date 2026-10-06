@@ -4,9 +4,9 @@ from uuid import uuid4
 import pytest
 
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission
-from app.domain.models.activity_execution import SentenceBuildExecution
-from app.domain.models.activity_generation import ProductionSemanticTarget
-from app.domain.models.activity_persistence import PersistActivityRequest
+from app.modules.learning.application.views import SentenceBuildExecution
+from app.modules.learning.domain.activity import ProductionSemanticTarget
+from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
 from app.kernel.activity_types import ActivityType
@@ -18,10 +18,13 @@ from app.modules.assessment.application.attempts import (
     ActivityAttemptError,
     ActivityAttemptService,
 )
-from app.domain.services.activity_execution import ExecutionDeliveryService
-from app.domain.services.activity_generation import ActivityCapabilityRegistry, ActivityGenerationError
-from app.domain.services.activity_persistence import ActivityPersistenceService
-from app.domain.services.activity_validation import ActivityValidationService
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.domain.activity_builders import (
+    ActivityCapabilityRegistry,
+    ActivityGenerationError,
+)
+from app.modules.learning.application.persistence import ActivityPersistenceService
+from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.review.application.activity_mapping import REVIEW_ACTIVITY_MAPPING_POLICY
 from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
 from app.modules.assessment.application.semantic import SemanticAssessmentError

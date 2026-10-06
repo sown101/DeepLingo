@@ -348,9 +348,9 @@ def snapshot(path: Path) -> dict:
 
 def diagnose_generation(path: Path) -> dict:
     """Generate and validate one failed AI activity without persisting its answer."""
-    from app.bootstrap.api_dependencies import get_activity_generation_service
+    from app.bootstrap.wiring.learning import get_activity_generation_service
     from app.modules.identity.contracts import CurrentUser
-    from app.domain.services.activity_validation import ActivityValidationService
+    from app.modules.learning.application.validation import ActivityValidationService
 
     state = _read_state(path)
     materializations = _rows(

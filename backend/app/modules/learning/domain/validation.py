@@ -3,7 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.domain.models.activity_generation import GeneratedActivity
+from app.modules.learning.domain.activity import GeneratedActivity
 
 
 class ActivityValidationStatus(str, Enum):

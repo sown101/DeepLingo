@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.models.activity_execution import ActivityExecutionResult
+from app.modules.learning.application.views import ActivityExecutionResult
 
 
 class VideoLearningStartRequest(BaseModel):
