@@ -5,7 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.domain.models.learner import ActivityType, Evidence, MasteryDimension
+from app.domain.models.learner import ActivityType, Evidence
+from app.modules.learner.contracts import MasteryDimension
 from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
 
 

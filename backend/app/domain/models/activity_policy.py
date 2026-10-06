@@ -2,7 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.domain.models.learner import ActivityType, MasteryDimension
+from app.domain.models.learner import ActivityType
+from app.modules.learner.contracts import MasteryDimension
 
 
 class ActivityEvidencePolicy(BaseModel):

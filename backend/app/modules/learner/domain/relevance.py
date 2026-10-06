@@ -1,19 +1,40 @@
 from uuid import UUID
 
-from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ConceptMastery, LearnerSkillState, MasteryState, SkillType
-from app.domain.models.relevance import LearnerRelevanceResult, RelevanceFactor
-from app.domain.models.v3 import UserLanguagePreference
-from app.repositories.v3.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from pydantic import BaseModel, Field
+
+from app.modules.content.contracts import Concept, ConceptType, LearningObject
+from app.modules.learner.domain.models import (
+    ConceptMastery,
+    LearnerSkillState,
+    MasteryState,
+    SkillType,
+    UserLanguagePreference,
+)
 
 
-class LearnerRelevanceError(ValueError):
-    pass
+class RelevanceFactor(BaseModel):
+    name: str
+    value: float | None = Field(default=None, ge=0, le=1)
+    configured_weight: float = Field(ge=0, le=1)
+    effective_weight: float = Field(default=0, ge=0, le=1)
+    weighted_score: float = Field(default=0, ge=0, le=1)
+    status: str
+    reason: str
+
+
+class LearnerRelevanceResult(BaseModel):
+    learning_object_id: UUID
+    concept_id: UUID
+    language_code: str | None = None
+    eligible: bool
+    eligibility_reason: str
+    relevance_score: float = Field(ge=0, le=1)
+    priority_score: float = Field(ge=0, le=1)
+    target_skills: list[SkillType] = Field(default_factory=list)
+    factors: dict[str, RelevanceFactor] = Field(default_factory=dict)
+    explanation: str
+    completeness: float = Field(ge=0, le=1)
+    messages: list[str] = Field(default_factory=list)
 
 
 FACTOR_WEIGHTS = {
@@ -22,6 +43,7 @@ FACTOR_WEIGHTS = {
     "learning_value": 0.20,
     "difficulty_fit": 0.15,
 }
+
 
 ACTIVITY_SKILLS = {
     "mcq": [SkillType.VOCABULARY, SkillType.READING],
@@ -35,77 +57,12 @@ ACTIVITY_SKILLS = {
     "review": [SkillType.VOCABULARY, SkillType.READING],
 }
 
+
 CONCEPT_TYPE_SKILLS = {
     ConceptType.GRAMMAR: [SkillType.GRAMMAR],
     ConceptType.PRONUNCIATION: [SkillType.PRONUNCIATION],
     ConceptType.PRAGMATICS: [SkillType.SPEAKING],
 }
-
-
-class LearnerRelevanceService:
-    def __init__(
-        self,
-        *,
-        learning_objects: LearningObjectRepository,
-        concepts: ConceptRepository,
-        concept_mastery: ConceptMasteryRepository,
-        learner_skill_states: LearnerSkillStateRepository,
-        language_preferences: UserLanguagePreferenceRepository,
-    ):
-        self.learning_objects = learning_objects
-        self.concepts = concepts
-        self.concept_mastery = concept_mastery
-        self.learner_skill_states = learner_skill_states
-        self.language_preferences = language_preferences
-
-    def score_learning_object(self, current_user: CurrentUser, learning_object_id: UUID) -> LearnerRelevanceResult:
-        learning_object = self.learning_objects.get_by_id(learning_object_id)
-        if learning_object is None:
-            raise LearnerRelevanceError("LearningObject not found")
-        concept = self.concepts.get_by_id(learning_object.concept_id)
-        if concept is None:
-            return _ineligible_result(
-                learning_object=learning_object,
-                concept_id=learning_object.concept_id,
-                language_code=None,
-                reason="Concept not found for LearningObject",
-            )
-
-        language_code = _normalize_language(concept.language_code)
-        preference = self.language_preferences.get_by_language_for_user(
-            user_id=current_user.id,
-            language_code=language_code,
-        )
-        if preference is None:
-            return _ineligible_result(
-                learning_object=learning_object,
-                concept_id=concept.id,
-                language_code=language_code,
-                reason=f"User has no active language preference for {language_code}",
-            )
-
-        target_skills = infer_target_skills(learning_object, concept)
-        mastery = self.concept_mastery.get_for_user(user_id=current_user.id, concept_id=concept.id)
-        skill_states = [
-            state
-            for skill in target_skills
-            if (
-                state := self.learner_skill_states.get_for_user(
-                    user_id=current_user.id,
-                    language_code=language_code,
-                    skill=skill.value,
-                )
-            )
-            is not None
-        ]
-        return LearnerRelevanceScorer().score(
-            learning_object=learning_object,
-            concept=concept,
-            language_preference=preference,
-            mastery=mastery,
-            skill_states=skill_states,
-            target_skills=target_skills,
-        )
 
 
 class LearnerRelevanceScorer:
@@ -120,7 +77,7 @@ class LearnerRelevanceScorer:
         target_skills: list[SkillType] | None = None,
     ) -> LearnerRelevanceResult:
         _ = language_preference
-        language_code = _normalize_language(concept.language_code)
+        language_code = normalize_language_code(concept.language_code)
         skills = target_skills if target_skills is not None else infer_target_skills(learning_object, concept)
         factors = {
             "mastery_gap": mastery_gap_factor(mastery),
@@ -278,7 +235,7 @@ def _explain(factors: dict[str, RelevanceFactor], relevance_score: float) -> str
     return f"{band} priority because {strongest.name.replace('_', ' ')} is the strongest available factor."
 
 
-def _ineligible_result(
+def ineligible_relevance_result(
     *,
     learning_object: LearningObject,
     concept_id: UUID,
@@ -309,7 +266,7 @@ def _unavailable_factor(name: str, weight: float, reason: str) -> RelevanceFacto
     )
 
 
-def _normalize_language(language_code: str) -> str:
+def normalize_language_code(language_code: str) -> str:
     return (language_code or "").strip().casefold()
 
 

@@ -140,7 +140,7 @@ suite and import-linter.
 | Legacy removal | done (2026-10-05) |
 | platform + identity + bootstrap app factory + import-linter gate | done (2026-10-05) |
 | review | done (2026-10-05): domain/application/infrastructure/api, consumer-owned ports, FSRSAdapter injected |
-| learner | pending |
+| learner | done (2026-10-06): profiles/preferences/mastery/skill-state repositories, learner model, profile queries, relevance (pure scoring in domain); former `/profile`, `/language-preferences` foundation routes; `/me` moved to identity and `/languages` to content. Skill mapping/aggregation and mastery target computation move with assessment (they are only consumed by the evidence-application commit) |
 | assessment | pending |
 | learning (activities/sessions/planner; speaking already in module) | pending |
 | content | pending |
@@ -149,11 +149,14 @@ suite and import-linter.
 Transitional state while modules are pending (each item is removed by the step
 that migrates its owner):
 
-- `modules/{content,learning,assessment,learner}/contracts.py` re-export values,
+- `modules/{content,learning,assessment}/contracts.py` re-export values,
   errors and pure functions from their pre-migration locations, so consumers
   already depend only on contracts.
 - `review-private` allows `app.domain.services.mastery_update` to import
   `ReviewScheduler` until assessment depends on a review-scheduling port.
+- `learner-private` allows legacy planner, activity generation, mastery update,
+  skill aggregation and the mastery/video-learning/video-playback routers to
+  reference learner repositories until learning, assessment and content migrate.
 - `identity-http-auth-surface` allows legacy `app.api.routers`.
-- `bootstrap/api_dependencies.py` still holds non-review providers; it is split
+- `bootstrap/api_dependencies.py` still holds learning/assessment providers; it is split
   into `bootstrap/wiring/<module>.py` as modules migrate.

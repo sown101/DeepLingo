@@ -15,9 +15,9 @@ from app.domain.models.learner import (
     Attempt,
     AttemptCreateRequest,
     Evidence,
-    MasteryDimension,
     SessionActivity,
 )
+from app.modules.learner.domain.models import MasteryDimension
 from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError, MasteryUpdateError, MasteryUpdater
 from app.main import app
 
@@ -165,7 +165,7 @@ class FakeMastery:
             return self.rows.get((user_id, concept_id))
 
     def upsert_for_user(self, data):
-        from app.domain.models.learner import ConceptMastery
+        from app.modules.learner.domain.models import ConceptMastery
 
         with self.lock:
             self.upserts += 1
@@ -187,7 +187,7 @@ class FakeSkillStates:
             return self.rows.get((user_id, language_code, skill))
 
     def upsert_state(self, data):
-        from app.domain.models.learner import LearnerSkillState
+        from app.modules.learner.domain.models import LearnerSkillState
 
         with self.lock:
             self.upserts += 1
@@ -481,7 +481,7 @@ def test_mastery_persistence_failure_does_not_leave_partial_mastery_update():
 
 
 def test_dimension_isolation_from_existing_mastery_state():
-    from app.domain.models.learner import ConceptMastery
+    from app.modules.learner.domain.models import ConceptMastery
 
     mastery = FakeMastery()
     mastery.rows[(USER_A, CONCEPT_ID)] = ConceptMastery(
@@ -526,7 +526,7 @@ def test_mastery_write_path_inventory_is_single_business_path():
 
     root = Path(__file__).resolve().parents[1]
     service_source = (root / "app" / "domain" / "services" / "mastery_update.py").read_text()
-    repo_source = (root / "app" / "repositories" / "v3" / "concept_mastery.py").read_text()
+    repo_source = (root / "app" / "modules" / "learner" / "infrastructure" / "concept_mastery.py").read_text()
     router_source = (root / "app" / "api" / "routers" / "v3_mastery.py").read_text()
 
     assert "class MasteryUpdater" in service_source

@@ -1,16 +1,14 @@
 from uuid import UUID
 
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import (
-    ActivityType,
-    Evidence,
+from app.domain.models.learner import ActivityType, Evidence, SessionActivity
+from app.modules.learner.contracts import (
     LearnerSkillState,
     MasteryDimension,
-    SessionActivity,
     SkillContribution,
     SkillType,
 )
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
+from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 
 
 class SkillAggregationError(ValueError):

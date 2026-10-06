@@ -9,9 +9,10 @@ from app.domain.models.activity_generation import GeneratedActivity, Translation
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, Attempt, Evidence, MasteryDimension, SessionActivity, SkillType
+from app.domain.models.learner import ActivityType, Attempt, Evidence, SessionActivity
+from app.modules.learner.domain.models import MasteryDimension, SkillType, UserLanguagePreference
 from app.modules.review.domain.models import ReviewMode
-from app.domain.models.v3 import SegmentTranslation, UserLanguagePreference
+from app.domain.models.v3 import SegmentTranslation
 from app.domain.services.activity_attempt import (
     MAX_TRANSLATION_RESPONSE_LENGTH,
     ActivityAttemptError,

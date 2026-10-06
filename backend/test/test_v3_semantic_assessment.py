@@ -244,7 +244,7 @@ class FakeMastery:
         return self.rows.get((user_id, concept_id))
 
     def upsert_for_user(self, data):
-        from app.domain.models.learner import ConceptMastery
+        from app.modules.learner.domain.models import ConceptMastery
 
         self.upserts += 1
         row = ConceptMastery(**data)
@@ -261,7 +261,7 @@ class FakeSkillStates:
         return self.rows.get((user_id, language_code, skill))
 
     def upsert_state(self, data):
-        from app.domain.models.learner import LearnerSkillState
+        from app.modules.learner.domain.models import LearnerSkillState
 
         self.upserts += 1
         row = LearnerSkillState(**data)

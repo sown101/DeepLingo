@@ -29,16 +29,18 @@ from app.modules.review.infrastructure.review_states import ReviewStateRepositor
 from app.repositories.v3.assessment_applications import AssessmentApplicationRepository
 from app.repositories.v3.assessments import AssessmentRepository
 from app.repositories.v3.attempts import AttemptRepository
-from app.repositories.v3.concept_mastery import ConceptMasteryRepository
+from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
+from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
 from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.segment_romanizations import SegmentRomanizationRepository
 from app.repositories.v3.segment_translations import SegmentTranslationRepository
 from app.repositories.v3.session_activities import SessionActivityRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.learner.infrastructure.user_language_preferences import (
+    UserLanguagePreferenceRepository,
+)
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.repositories.v3.videos import VideoRepository
 

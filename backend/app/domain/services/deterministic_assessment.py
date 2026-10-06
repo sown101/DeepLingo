@@ -3,7 +3,8 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import AssessmentResult, Attempt, Evidence, MasteryDimension, SessionActivity
+from app.domain.models.learner import AssessmentResult, Attempt, Evidence, SessionActivity
+from app.modules.learner.contracts import MasteryDimension
 from app.domain.services.activity_evidence_policy import (
     assessment_payload,
     derive_evidence,

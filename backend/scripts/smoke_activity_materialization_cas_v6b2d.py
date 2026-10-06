@@ -45,7 +45,10 @@ def guard(manifest, authorized):
 def serve(args, manifest):
     guard(manifest, args.authorized_development_6b2d)
     from app.main import app
-    from app.api.routers.v3_learner import get_activity_persistence_service, get_activity_generation_service
+    from app.bootstrap.api_dependencies import (
+        get_activity_persistence_service,
+        get_activity_generation_service,
+    )
     from app.domain.services.activity_persistence import ActivityPersistenceService
     from app.repositories.v3.session_activities import SessionActivityRepository
     from app.platform.supabase import supabase_service
@@ -89,7 +92,7 @@ def run(args, manifest):
     import httpx
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.platform.supabase import supabase_service as db
-    from app.api.routers.v3_learner import get_activity_generation_service
+    from app.bootstrap.api_dependencies import get_activity_generation_service
     from app.domain.models.activity_generation import GeneratedActivity
     from app.domain.services.activity_validation import ActivityValidationService
 

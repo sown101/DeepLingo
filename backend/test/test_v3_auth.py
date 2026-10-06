@@ -6,11 +6,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_foundation import get_v3_foundation_service
+from app.bootstrap.wiring.content import get_language_catalog_service
+from app.bootstrap.wiring.learner import get_learner_profile_query_service
 from app.platform.config import Settings
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.identity.infrastructure.jwt_verifier import SupabaseJWTVerifier
-from app.domain.models.v3 import Language, UserLanguagePreference
+from app.domain.models.v3 import Language
+from app.modules.learner.domain.models import UserLanguagePreference
 from app.main import app
 
 
@@ -67,7 +69,8 @@ def clear_overrides():
 
 @pytest.fixture
 def client():
-    app.dependency_overrides[get_v3_foundation_service] = lambda: FakeFoundationService()
+    app.dependency_overrides[get_language_catalog_service] = lambda: FakeFoundationService()
+    app.dependency_overrides[get_learner_profile_query_service] = lambda: FakeFoundationService()
     return TestClient(app)
 
 

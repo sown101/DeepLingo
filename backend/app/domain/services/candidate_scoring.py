@@ -10,7 +10,7 @@ from app.domain.models.planner import (
     PlanningGoal,
     ScoredCandidate,
 )
-from app.domain.models.relevance import LearnerRelevanceResult
+from app.modules.learner.contracts import LearnerRelevanceResult
 
 
 SCORING_VERSION = "v1"

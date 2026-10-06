@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers import v3_learner, v3_video_learning
 from app.bootstrap import api_dependencies
+from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
 from app.main import app
 
@@ -245,7 +246,7 @@ def test_bootstrap_dependency_override_reaches_product_route():
             return []
 
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
-    app.dependency_overrides[api_dependencies.get_learner_model_service] = lambda: FakeLearnerModel()
+    app.dependency_overrides[get_learner_model_service] = lambda: FakeLearnerModel()
     try:
         response = TestClient(app).get(f"{PREFIX}/learner/me/skills", headers={"Authorization": "Bearer a.b.c"})
         assert response.status_code == 200

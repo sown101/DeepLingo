@@ -184,7 +184,7 @@ def supplement(args, state, path):
     from app.platform.config import settings
     from app.platform.supabase import supabase_service as db
     from app.api.routers.v3_video_learning import get_video_learning_service
-    from app.api.routers.v3_learner import get_planner_service
+    from app.bootstrap.api_dependencies import get_planner_service
     from app.modules.review.domain.models import ReviewMode
     from app.modules.review.domain.models import initial_review_state
     from app.repositories.v3.learner_videos import LearnerVideoRepository

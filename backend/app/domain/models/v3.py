@@ -14,26 +14,6 @@ class Language(BaseModel):
     display_order: int
 
 
-class Profile(BaseModel):
-    id: UUID
-    display_name: str | None = None
-    timezone: str = "UTC"
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
-
-
-class UserLanguagePreference(BaseModel):
-    id: UUID | None = None
-    user_id: UUID
-    language_code: str
-    support_language_code: str | None = None
-    target_level: str | None = None
-    learning_goal: str | None = None
-    is_primary: bool = False
-    preferences: dict[str, Any] = Field(default_factory=dict)
-    updated_at: datetime | None = None
-
-
 class Channel(BaseModel):
     id: UUID | None = None
     source: str = "youtube"

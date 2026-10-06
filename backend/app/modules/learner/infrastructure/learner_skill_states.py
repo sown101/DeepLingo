@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.domain.models.learner import LearnerSkillState
+from app.modules.learner.domain.models import LearnerSkillState
 from app.platform.persistence import V3Repository
 
 

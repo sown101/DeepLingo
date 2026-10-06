@@ -16,15 +16,17 @@ from app.domain.services.candidate_generation import CandidateGenerationError, C
 from app.domain.services.candidate_eligibility import EligibilityEvaluator
 from app.domain.services.candidate_selection import DiversitySelector, Sequencer
 from app.domain.services.candidate_scoring import CandidateScorer
-from app.domain.services.learner_relevance import LearnerRelevanceScorer, infer_target_skills
-from app.repositories.v3.concept_mastery import ConceptMasteryRepository
+from app.modules.learner.contracts import LearnerRelevanceScorer, infer_target_skills
+from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.languages import LanguageRepository
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
+from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
 from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.session_activities import SessionActivityRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.learner.infrastructure.user_language_preferences import (
+    UserLanguagePreferenceRepository,
+)
 
 
 class PlannerError(ValueError):

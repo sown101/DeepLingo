@@ -4,12 +4,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import (
-    ActivityType,
-    Evidence,
+from app.domain.models.learner import ActivityType, Evidence, SessionActivity
+from app.modules.learner.domain.models import (
     LearnerSkillState,
     MasteryDimension,
-    SessionActivity,
     SkillContribution,
     SkillType,
 )

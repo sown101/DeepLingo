@@ -1,25 +1,18 @@
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.v3 import Language, Profile, UserLanguagePreference
-from app.repositories.v3.languages import LanguageRepository
-from app.repositories.v3.profiles import ProfileRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.learner.application.ports import LanguagePreferenceStore, ProfileStore
+from app.modules.learner.domain.models import Profile, UserLanguagePreference
 
 
-class V3FoundationService:
+class LearnerProfileQueryService:
     def __init__(
         self,
-        profiles: ProfileRepository,
-        languages: LanguageRepository,
-        language_preferences: UserLanguagePreferenceRepository,
+        profiles: ProfileStore,
+        language_preferences: LanguagePreferenceStore,
     ):
         self.profiles = profiles
-        self.languages = languages
         self.language_preferences = language_preferences
-
-    def list_languages(self) -> list[Language]:
-        return self.languages.list_active()
 
     def get_profile(self, current_user: CurrentUser) -> Profile | None:
         return self.profiles.get_by_user_id(current_user.id)
@@ -36,4 +29,3 @@ class V3FoundationService:
         current_user: CurrentUser,
     ) -> UserLanguagePreference | None:
         return self.language_preferences.get_for_user(preference_id, current_user.id)
-

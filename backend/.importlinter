@@ -29,6 +29,7 @@ name = Module layers: api | worker | infrastructure -> application -> domain
 type = layers
 containers =
     app.modules.identity
+    app.modules.learner
     app.modules.learning
     app.modules.review
 layers =
@@ -172,6 +173,7 @@ name = Migrated modules never import legacy packages directly
 type = forbidden
 source_modules =
     app.modules.identity
+    app.modules.learner
     app.modules.review
 forbidden_modules =
     app.api
@@ -180,3 +182,23 @@ forbidden_modules =
     app.services
     app.workers
 allow_indirect_imports = true
+
+[importlinter:contract:learner-private]
+name = learner internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.learner.domain
+    app.modules.learner.application
+    app.modules.learner.infrastructure
+    app.modules.learner.api
+allowed_importers =
+    app.modules.learner
+    app.bootstrap
+    ; pending learning/assessment/content migration: these still type against learner repositories
+    app.api.routers.v3_mastery
+    app.api.routers.v3_video_learning
+    app.api.routers.v3_video_playback
+    app.domain.services.activity_generation
+    app.domain.services.mastery_update
+    app.domain.services.planner
+    app.domain.services.skill_aggregation

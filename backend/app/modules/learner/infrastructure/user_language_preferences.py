@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from app.domain.models.v3 import UserLanguagePreference
+from app.modules.learner.domain.models import UserLanguagePreference
 from app.platform.persistence import V3Repository
 
 

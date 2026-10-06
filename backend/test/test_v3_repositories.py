@@ -1,8 +1,10 @@
 from uuid import UUID
 
 from app.repositories.v3.languages import LanguageRepository
-from app.repositories.v3.profiles import ProfileRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.learner.infrastructure.profiles import ProfileRepository
+from app.modules.learner.infrastructure.user_language_preferences import (
+    UserLanguagePreferenceRepository,
+)
 from app.repositories.v3.videos import VideoRepository
 
 

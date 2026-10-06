@@ -9,11 +9,13 @@ from app.domain.models.learner import (
     AssessmentResult,
     Attempt,
     Evidence,
-    LearnerSkillState,
     LearningSession,
+    SessionActivity,
+)
+from app.modules.learner.contracts import (
+    LearnerSkillState,
     MasteryDimension,
     MasteryState,
-    SessionActivity,
     SkillContribution,
 )
 from app.modules.review.contracts import (
@@ -34,9 +36,9 @@ from app.domain.services.skill_aggregation import EvidenceSkillMapper, SkillAggr
 from app.repositories.v3.assessment_applications import AssessmentApplicationConflict, AssessmentApplicationRepository
 from app.repositories.v3.assessments import AssessmentRepository
 from app.repositories.v3.attempts import AttemptRepository
-from app.repositories.v3.concept_mastery import ConceptMasteryRepository
+from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
+from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
 from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.session_activities import SessionActivityRepository
@@ -581,7 +583,7 @@ def _compute_mastery_target(current, evidence: list[Evidence]):
         base["last_seen_at"] = now
         base["last_assessed_at"] = now
     base["version"] = expected_version if current is None else expected_version + 1
-    from app.domain.models.learner import ConceptMastery
+    from app.modules.learner.contracts import ConceptMastery
 
     return ConceptMastery(**_serialize_mastery_payload(base))
 
@@ -682,7 +684,7 @@ def _empty_skill_state(contribution: SkillContribution) -> dict:
 
 
 def _serialize_skill_state(data: dict) -> dict:
-    from app.domain.models.learner import SkillType
+    from app.modules.learner.contracts import SkillType
 
     payload = dict(data)
     payload.pop("updated_at", None)

@@ -107,7 +107,7 @@ def main():
     assert qualification['status'] == 'PASS' and qualification['code_hash'] == code_hash()
     import httpx
     from app.bootstrap.wiring.identity import get_jwt_verifier
-    from app.api.routers.v3_learner import get_activity_generation_service
+    from app.bootstrap.api_dependencies import get_activity_generation_service
     from app.repositories.v3.session_activities import SessionActivityRepository
     from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
     from app.domain.services.activity_generation import ActivityGenerationError

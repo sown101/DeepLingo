@@ -31,7 +31,9 @@ from app.repositories.v3.session_activities import SessionActivityRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
 from app.repositories.v3.videos import VideoRepository
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.learner.infrastructure.user_language_preferences import (
+    UserLanguagePreferenceRepository,
+)
 from app.services.ai.prompts import (
     ACTIVITY_GENERATION_CLOZE_PROMPT_VERSION,
     ACTIVITY_GENERATION_MCQ_PROMPT_VERSION,

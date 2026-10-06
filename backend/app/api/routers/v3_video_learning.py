@@ -31,7 +31,9 @@ from app.repositories.v3.learning_objects import LearningObjectRepository
 from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.session_activities import SessionActivityRepository
 from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
-from app.repositories.v3.user_language_preferences import UserLanguagePreferenceRepository
+from app.modules.learner.infrastructure.user_language_preferences import (
+    UserLanguagePreferenceRepository,
+)
 from app.repositories.v3.video_transcripts import VideoTranscriptRepository
 from app.repositories.v3.videos import VideoRepository
 

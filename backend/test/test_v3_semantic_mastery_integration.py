@@ -1,5 +1,9 @@
 from __future__ import annotations
-from test_v3_mastery_update import seed_attempt
+from test_v3_mastery_update import (
+    seed_attempt,
+    SESSION_A,
+    make_service as make_deterministic_mastery_service,
+)
 
 from uuid import uuid4
 
@@ -7,12 +11,11 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models.knowledge import ConceptType
-from app.domain.models.learner import ActivityType, AttemptCreateRequest, MasteryDimension
+from app.domain.models.learner import ActivityType, AttemptCreateRequest
+from app.modules.learner.domain.models import MasteryDimension
 from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
 from app.domain.services.mastery_update import MasteryUpdateError
 from app.domain.services.semantic_evidence_policy import SEMANTIC_EVIDENCE_MIN_CONFIDENCE
-from test_v3_mastery_update import SESSION_A
-from test_v3_mastery_update import make_service as make_deterministic_mastery_service
 from test_v3_semantic_assessment import (
     ATTEMPT_ID,
     CONCEPT_ID,

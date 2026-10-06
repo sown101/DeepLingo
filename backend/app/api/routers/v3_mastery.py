@@ -17,9 +17,9 @@ from app.domain.services.mastery_update import MasteryEvidenceService, MasteryUp
 from app.repositories.v3.assessment_applications import AssessmentApplicationRepository
 from app.repositories.v3.assessments import AssessmentRepository
 from app.repositories.v3.attempts import AttemptRepository
-from app.repositories.v3.concept_mastery import ConceptMasteryRepository
+from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learner_skill_states import LearnerSkillStateRepository
+from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository
 from app.repositories.v3.learning_sessions import LearningSessionRepository
 from app.repositories.v3.session_activities import SessionActivityRepository

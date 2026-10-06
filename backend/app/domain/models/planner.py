@@ -6,9 +6,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.models.activity_policy import ActivityEvidencePolicy
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import ActivityType, ConceptMastery, LearnerSkillState
-from app.domain.models.relevance import LearnerRelevanceResult
-from app.domain.models.v3 import UserLanguagePreference
+from app.domain.models.learner import ActivityType
+from app.modules.learner.contracts import (
+    ConceptMastery,
+    LearnerSkillState,
+    LearnerRelevanceResult,
+    UserLanguagePreference,
+)
 
 
 class PlanningGoal(str, Enum):

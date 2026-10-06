@@ -6,17 +6,21 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ConceptMastery, LearnerSkillState, MasteryState, SkillType
-from app.domain.models.relevance import LearnerRelevanceResult
-from app.domain.models.v3 import UserLanguagePreference
-from app.domain.services.learner_relevance import (
-    LearnerRelevanceError,
+from app.modules.learner.domain.models import (
+    ConceptMastery,
+    LearnerSkillState,
+    MasteryState,
+    SkillType,
+    UserLanguagePreference,
+)
+from app.modules.learner.domain.relevance import (
+    LearnerRelevanceResult,
     LearnerRelevanceScorer,
-    LearnerRelevanceService,
     difficulty_fit_factor,
     infer_target_skills,
     mastery_gap_factor,
 )
+from app.modules.learner.application.relevance import LearnerRelevanceError, LearnerRelevanceService
 from app.main import app
 
 

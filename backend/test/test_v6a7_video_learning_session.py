@@ -16,7 +16,8 @@ from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
 from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
-from app.domain.models.v3 import Language, TranscriptSegment, UserLanguagePreference, Video, VideoTranscript
+from app.domain.models.v3 import Language, TranscriptSegment, Video, VideoTranscript
+from app.modules.learner.domain.models import UserLanguagePreference
 from app.domain.services.planner import PlannerService
 from app.domain.services.video_learning_session import (
     VIDEO_LEARNING_POLICY_VERSION, VIDEO_PRACTICE_ACTIVITY_TYPES, VIDEO_PRACTICE_MAX_ACTIVITIES,

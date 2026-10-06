@@ -31,10 +31,10 @@ from app.domain.models.v3 import (
     SegmentRomanization,
     SegmentTranslation,
     TranscriptSegment,
-    UserLanguagePreference,
     Video,
     VideoTranscript,
 )
+from app.modules.learner.domain.models import UserLanguagePreference
 from app.domain.services.activity_execution import ExecutionDeliveryService
 from app.domain.services.activity_generation import AIActivityGenerator, ActivityGenerationService, CompositeActivityGenerator, DeterministicActivityGenerator
 from app.domain.services.activity_persistence import ActivityPersistenceService

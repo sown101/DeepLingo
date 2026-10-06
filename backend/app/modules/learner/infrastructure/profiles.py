@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.domain.models.v3 import Profile
+from app.modules.learner.domain.models import Profile
 from app.platform.persistence import V3Repository
 
 

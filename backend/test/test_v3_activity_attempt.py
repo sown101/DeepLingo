@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learner import get_activity_attempt_service
+from app.bootstrap.api_dependencies import get_activity_attempt_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.activity_execution import (

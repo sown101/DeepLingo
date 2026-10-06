@@ -331,7 +331,7 @@ def test_jam_report_rejects_silence_and_provider_outage():
 
 def test_learned_items_use_only_ready_same_language_library_videos_and_rank_practiced_first():
     from app.domain.models.knowledge import Concept, ConceptType
-    from app.domain.models.learner import ConceptMastery
+    from app.modules.learner.domain.models import ConceptMastery
 
     ready, other_language, not_ready = uuid4(), uuid4(), uuid4()
     first_concept, second_concept = uuid4(), uuid4()

@@ -4,7 +4,8 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.domain.models.activity_policy import DeterministicAssessment
-from app.domain.models.learner import ActivityType, Attempt, Evidence, MasteryDimension, SessionActivity
+from app.domain.models.learner import ActivityType, Attempt, Evidence, SessionActivity
+from app.modules.learner.domain.models import MasteryDimension
 from app.domain.services.activity_evidence_policy import (
     ActivityEvidencePolicyError,
     POLICY_REGISTRY,

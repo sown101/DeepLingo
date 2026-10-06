@@ -7,7 +7,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models.activity_policy import DeterministicAssessment
-from app.domain.models.learner import ActivityType, MasteryDimension
+from app.domain.models.learner import ActivityType
+from app.modules.learner.domain.models import MasteryDimension
 from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
 from app.domain.models.semantic_evidence import SemanticEvidenceStatus, SemanticNoEvidenceReason
 from app.domain.services.activity_evidence_policy import resolve_activity_policy

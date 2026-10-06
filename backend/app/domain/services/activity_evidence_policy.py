@@ -2,7 +2,8 @@ import unicodedata
 from uuid import UUID
 
 from app.domain.models.activity_policy import ActivityEvidencePolicy, DeterministicAssessment
-from app.domain.models.learner import ActivityType, Attempt, Evidence, MasteryDimension, SessionActivity
+from app.domain.models.learner import ActivityType, Attempt, Evidence, SessionActivity
+from app.modules.learner.contracts import MasteryDimension
 
 
 class ActivityEvidencePolicyError(ValueError):

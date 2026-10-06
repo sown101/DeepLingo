@@ -32,9 +32,9 @@ from app.domain.models.learner import (
     AttemptCreateRequest,
     Evidence,
     LearningSession,
-    MasteryDimension,
     SessionActivity,
 )
+from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     FSRSState,
     NoReviewUpdateReason,

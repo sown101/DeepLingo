@@ -21,7 +21,8 @@ from app.domain.models.activity_persistence import (
 )
 from app.domain.models.activity_validation import ValidatedActivity
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType, MasteryDimension, SessionActivity
+from app.domain.models.learner import ActivityType, SessionActivity
+from app.modules.learner.contracts import MasteryDimension
 from app.domain.services.activity_generation import ActivityGenerationError, ActivityGenerationService
 from app.domain.services.activity_validation import ACTIVITY_VALIDATION_VERSION, ActivityValidationError
 from app.domain.services.activity_materialization_port import ActivityMaterializationPort

@@ -10,7 +10,8 @@ from pydantic import ValidationError
 
 from app.domain.models.activity_policy import DeterministicAssessment
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import ActivityType, MasteryDimension
+from app.domain.models.learner import ActivityType
+from app.modules.learner.domain.models import MasteryDimension
 from app.domain.models.semantic_assessment import LLMSemanticAssessment, SemanticAssessmentVerdict
 from app.domain.models.semantic_evidence import SemanticEvidenceStatus, SemanticNoEvidenceReason
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript

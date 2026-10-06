@@ -9,7 +9,8 @@ from app.domain.models.activity_generation import ProductionSemanticTarget
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import ActivityType, Evidence, MasteryDimension, SkillType
+from app.domain.models.learner import ActivityType, Evidence
+from app.modules.learner.domain.models import MasteryDimension, SkillType
 from app.modules.review.domain.models import ReviewMode
 from app.domain.services.activity_attempt import (
     MAX_SENTENCE_BUILD_RESPONSE_LENGTH,

@@ -348,7 +348,7 @@ def snapshot(path: Path) -> dict:
 
 def diagnose_generation(path: Path) -> dict:
     """Generate and validate one failed AI activity without persisting its answer."""
-    from app.api.routers.v3_learner import get_activity_generation_service
+    from app.bootstrap.api_dependencies import get_activity_generation_service
     from app.modules.identity.contracts import CurrentUser
     from app.domain.services.activity_validation import ActivityValidationService
 

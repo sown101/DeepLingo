@@ -4,7 +4,8 @@ from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import Evidence, MasteryDimension
+from app.domain.models.learner import Evidence
+from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
 from app.domain.services.knowledge_resolution import normalize_sense_key
 from app.domain.services.mastery_update import MasteryUpdater
@@ -80,7 +81,7 @@ class _MasteryRepository:
         return self.rows.get((user_id, concept_id))
 
     def upsert_for_user(self, data):
-        from app.domain.models.learner import ConceptMastery
+        from app.modules.learner.domain.models import ConceptMastery
 
         row = ConceptMastery(**data)
         self.rows[(row.user_id, row.concept_id)] = row

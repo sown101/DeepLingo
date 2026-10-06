@@ -6,7 +6,8 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.learner import ActivityType, Evidence, MasteryDimension
+from app.domain.models.learner import ActivityType, Evidence
+from app.modules.learner.domain.models import MasteryDimension
 from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
 from app.domain.models.semantic_evidence import (
     SUPPORTED_SEMANTIC_EVIDENCE_ACTIVITY_TYPES,

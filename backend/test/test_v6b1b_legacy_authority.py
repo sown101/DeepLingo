@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_content import get_content_ingestion_service
-from app.api.routers.v3_foundation import get_v3_foundation_service
-from app.api.routers.v3_learner import get_learner_model_service
+from app.bootstrap.wiring.learner import (
+    get_learner_profile_query_service,
+    get_learner_model_service,
+)
 from app.api.routers.v3_library import get_learner_library_service
 from app.api.routers.v3_mastery import get_mastery_evidence_service
 from app.domain.models.learner import Attempt
@@ -193,7 +195,7 @@ def test_retired_v3_identity_query_is_rejected_before_service_even_if_matching(m
     def forbidden_service():
         pytest.fail("Rejected identity must not reach persistence")
     app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier(USER_A)
-    app.dependency_overrides[get_v3_foundation_service] = forbidden_service
+    app.dependency_overrides[get_learner_profile_query_service] = forbidden_service
     app.dependency_overrides[get_learner_model_service] = forbidden_service
     response = TestClient(app).request(method, "/api/v1/v3" + path + "?" + query,
         headers=AUTH, json={"learning_language": "en", "support_language": "vi"})

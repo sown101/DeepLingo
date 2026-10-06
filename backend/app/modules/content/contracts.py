@@ -5,6 +5,7 @@ their current locations. When content moves, only this file's imports change.
 """
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
 from app.domain.models.v3 import (
+    Language,
     SegmentRomanization,
     SegmentTranslation,
     TranscriptSegment,

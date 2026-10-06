@@ -10,7 +10,12 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.review import get_review_scoring_service
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import ConceptMastery, LearnerSkillState, MasteryState, SkillType
+from app.modules.learner.domain.models import (
+    ConceptMastery,
+    LearnerSkillState,
+    MasteryState,
+    SkillType,
+)
 from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidate,

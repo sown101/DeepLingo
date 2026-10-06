@@ -4,7 +4,8 @@ import math
 from uuid import UUID
 
 from app.domain.models.activity_policy import DeterministicAssessment
-from app.domain.models.learner import ActivityType, MasteryDimension
+from app.domain.models.learner import ActivityType
+from app.modules.learner.contracts import MasteryDimension
 from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
 from app.domain.models.semantic_evidence import (
     SUPPORTED_SEMANTIC_EVIDENCE_ACTIVITY_TYPES,

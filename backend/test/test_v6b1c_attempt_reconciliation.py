@@ -105,7 +105,7 @@ def test_http_identity_conflict_and_receipt_loss_reconciliation():
     from fastapi.testclient import TestClient
     from app.main import app
     from app.bootstrap.wiring.identity import get_jwt_verifier
-    from app.api.routers.v3_learner import get_activity_attempt_service
+    from app.bootstrap.api_dependencies import get_activity_attempt_service
     service, rows, _ = make_service()
     old = dict(app.dependency_overrides)
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()

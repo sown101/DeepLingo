@@ -6,7 +6,8 @@ import pytest
 
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.domain.models.activity_attempt import AttemptSubmission
-from app.domain.models.learner import Assessment, Attempt, MasteryDimension
+from app.domain.models.learner import Assessment, Attempt
+from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     FSRSState,
     NoReviewUpdateReason,

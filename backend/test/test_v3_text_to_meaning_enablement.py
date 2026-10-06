@@ -2,7 +2,7 @@ from app.api.routers.v3_mastery import _learner_assessment_feedback
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.domain.models.activity_attempt import AttemptSubmission
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import MasteryDimension
+from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     ReviewGrade,
     ReviewMode,

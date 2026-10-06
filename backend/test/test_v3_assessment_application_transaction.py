@@ -27,7 +27,14 @@ from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.api.routers.v3_mastery import get_mastery_evidence_service
 from app.domain.models.assessment_application import AssessmentApplicationResult, AssessmentApplicationStatus
-from app.domain.models.learner import ActivityType, Assessment, AttemptCreateRequest, ConceptMastery, LearnerSkillState, LearningSession, SessionActivity
+from app.domain.models.learner import (
+    ActivityType,
+    Assessment,
+    AttemptCreateRequest,
+    LearningSession,
+    SessionActivity,
+)
+from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState
 from app.modules.review.domain.models import (
     ReviewEvent,
     ReviewGrade,

@@ -18,7 +18,15 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
 )
 from app.domain.models.audio import AudioContextKind, AudioExecutionPayload
-from app.domain.models.learner import ActivityType, Assessment, Attempt, Evidence, LearningSession, MasteryDimension, SessionActivity
+from app.domain.models.learner import (
+    ActivityType,
+    Assessment,
+    Attempt,
+    Evidence,
+    LearningSession,
+    SessionActivity,
+)
+from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewMode,
@@ -102,7 +110,7 @@ class FakePreferences:
         self.language_code = language_code
 
     def list_for_user(self, user_id):
-        from app.domain.models.v3 import UserLanguagePreference
+        from app.modules.learner.domain.models import UserLanguagePreference
 
         if user_id != USER_A:
             return []
