@@ -1,4 +1,4 @@
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import (
     CandidateScore,
     CandidateScoreFactor,

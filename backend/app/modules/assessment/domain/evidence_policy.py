@@ -1,9 +1,17 @@
+from __future__ import annotations
+
 import unicodedata
+from typing import TYPE_CHECKING
 from uuid import UUID
 
-from app.domain.models.activity_policy import ActivityEvidencePolicy, DeterministicAssessment
-from app.domain.models.learner import ActivityType, Attempt, Evidence, SessionActivity
+from app.modules.assessment.domain.policy import ActivityEvidencePolicy, DeterministicAssessment
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Attempt, Evidence
 from app.modules.learner.contracts import MasteryDimension
+
+if TYPE_CHECKING:
+    # Type-only: learning sits above assessment in the module DAG (ADR-015).
+    from app.modules.learning.contracts import SessionActivity
 
 
 class ActivityEvidencePolicyError(ValueError):

@@ -5,7 +5,7 @@ from threading import Barrier, Lock
 import pytest
 
 from app.domain.models.activity_persistence import PersistActivityRequest
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.services.activity_persistence import ActivityPersistenceService
 from test_v3_activity_generation import (
     ACTIVITY_ID, FakeActivities, current_user, generated_supported_activity,

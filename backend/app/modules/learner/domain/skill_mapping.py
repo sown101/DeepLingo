@@ -1,14 +1,17 @@
-from uuid import UUID
+"""Evidence -> learner skill contribution mapping (learner-owned pure policy)."""
+from __future__ import annotations
 
-from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import ActivityType, Evidence, SessionActivity
-from app.modules.learner.contracts import (
-    LearnerSkillState,
-    MasteryDimension,
-    SkillContribution,
-    SkillType,
-)
-from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
+from typing import TYPE_CHECKING
+
+from app.kernel.activity_types import ActivityType
+from app.modules.content.contracts import ConceptType
+from app.modules.learner.domain.models import MasteryDimension, SkillContribution, SkillType
+
+if TYPE_CHECKING:
+    # Type-only: assessment and learning sit above learner in the module DAG (ADR-015).
+    from app.modules.assessment.contracts import Evidence
+    from app.modules.content.contracts import Concept
+    from app.modules.learning.contracts import SessionActivity
 
 
 class SkillAggregationError(ValueError):
@@ -99,59 +102,3 @@ class EvidenceSkillMapper:
         if dimension == MasteryDimension.PRONUNCIATION:
             return [SkillType.PRONUNCIATION]
         return []
-
-
-class SkillAggregator:
-    def __init__(self, repository: LearnerSkillStateRepository):
-        self.repository = repository
-
-    def apply(self, contribution: SkillContribution) -> LearnerSkillState:
-        current = self.repository.get_for_user(
-            user_id=contribution.user_id,
-            language_code=contribution.language_code,
-            skill=contribution.skill.value,
-        )
-        base = _empty_skill_state(contribution) if current is None else current.model_dump()
-        old_score = float(base["score"])
-        old_sample_count = int(base["sample_count"])
-        old_weight = max(old_sample_count, 1)
-        new_score = _bounded(
-            (
-                old_score * old_weight
-                + contribution.evidence_score * contribution.evidence_weight
-            )
-            / (old_weight + contribution.evidence_weight)
-        )
-        base["score"] = new_score
-        base["sample_count"] = old_sample_count + 1
-        base["confidence"] = _bounded(
-            float(base["confidence"])
-            + (1 - float(base["confidence"])) * 0.15 * contribution.evidence_confidence
-        )
-        base["version"] = int(base.get("version", 0)) if current is None else int(base.get("version", 0)) + 1
-        return self.repository.upsert_state(_serialize_skill_state(base))
-
-
-def _empty_skill_state(contribution: SkillContribution) -> dict:
-    return {
-        "user_id": contribution.user_id,
-        "language_code": contribution.language_code,
-        "skill": contribution.skill,
-        "score": 0,
-        "confidence": 0,
-        "sample_count": 0,
-        "version": 0,
-    }
-
-
-def _serialize_skill_state(data: dict) -> dict:
-    payload = dict(data)
-    payload.pop("updated_at", None)
-    payload["user_id"] = str(payload["user_id"])
-    if isinstance(payload["skill"], SkillType):
-        payload["skill"] = payload["skill"].value
-    return payload
-
-
-def _bounded(value: float) -> float:
-    return round(min(max(value, 0), 1), 3)

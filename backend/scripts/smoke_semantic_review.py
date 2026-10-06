@@ -32,9 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.api.routers.v3_mastery import (  # noqa: E402
-    get_mastery_evidence_service,
-)
+from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.domain.services.occurrence_spans import resolve_occurrence_span  # noqa: E402

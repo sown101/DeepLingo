@@ -7,13 +7,13 @@ from app.modules.learning.contracts import (
     ActivityPersistenceStatus,
     PersistActivityRequest,
     ActivityValidationStatus,
-    ActivityType,
     ActivityExecutionError,
     ActivityGenerationError,
     ActivityPersistenceError,
     validate_canonical_materialization,
     ActivityValidationError,
 )
+from app.kernel.activity_types import ActivityType
 from app.modules.identity.contracts import CurrentUser
 from app.modules.review.domain.models import (
     ReviewActivityPlan,

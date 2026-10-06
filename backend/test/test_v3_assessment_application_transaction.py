@@ -25,15 +25,14 @@ from fastapi.testclient import TestClient
 
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_mastery import get_mastery_evidence_service
-from app.domain.models.assessment_application import AssessmentApplicationResult, AssessmentApplicationStatus
-from app.domain.models.learner import (
-    ActivityType,
-    Assessment,
-    AttemptCreateRequest,
-    LearningSession,
-    SessionActivity,
+from app.bootstrap.wiring.assessment import get_mastery_evidence_service
+from app.modules.assessment.domain.application_commit import (
+    AssessmentApplicationResult,
+    AssessmentApplicationStatus,
 )
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Assessment, AttemptCreateRequest
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState
 from app.modules.review.domain.models import (
     ReviewEvent,
@@ -42,11 +41,14 @@ from app.modules.review.domain.models import (
     ReviewState,
     initial_review_state,
 )
-from app.domain.services.deterministic_assessment import DeterministicAssessmentService
-from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError
+from app.modules.assessment.application.deterministic import DeterministicAssessmentService
+from app.modules.assessment.application.evidence_application import (
+    MasteryEvidenceService,
+    MasteryPersistenceError,
+)
 from app.modules.review.application.scheduler import ReviewScheduler
 from app.main import app
-from app.repositories.v3.assessment_applications import AssessmentApplicationConflict
+from app.modules.assessment.application.ports import AssessmentApplicationConflict
 from test_v3_review_update_policy import FakeReviewEvents, FakeReviewStates
 
 
@@ -402,7 +404,7 @@ def test_stale_review_materialization_provenance_applies_against_current_review_
 
 
 def test_http_mastery_route_factory_wires_review_scheduler_and_application_repository():
-    source = Path("app/api/routers/v3_mastery.py").read_text()
+    source = Path("app/bootstrap/wiring/assessment.py").read_text()
     wiring = Path("app/bootstrap/wiring/review.py").read_text()
 
     assert "review_scheduler=build_review_scheduler(supabase_service)" in source

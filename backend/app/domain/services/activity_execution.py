@@ -19,7 +19,8 @@ from app.domain.models.activity_execution import (
 from app.domain.models.activity_generation import ProductionSemanticTarget, TranslationSemanticTarget
 from app.domain.models.audio import audio_context_execution_payload
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import SessionActivity
 from app.domain.services.activity_generation import ActivityGenerationError, ActivityGenerationService
 
 

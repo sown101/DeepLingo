@@ -1,8 +1,7 @@
-from app.domain.models.activity_policy import ActivityEvidencePolicy
+from app.modules.assessment.contracts import ActivityEvidencePolicy, resolve_activity_policy
 from app.domain.models.knowledge import Concept, LearningObject
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import PlannerCandidate
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
 
 
 class CandidateGenerationError(ValueError):

@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.knowledge import LearningObject
 from app.domain.models.planner import (
     CandidateScoringEvaluation,
@@ -11,7 +11,7 @@ from app.domain.models.planner import (
     PlannerDecision,
     PlannerRequest,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
+from app.modules.assessment.contracts import resolve_activity_policy
 from app.domain.services.candidate_generation import CandidateGenerationError, CandidateGenerator
 from app.domain.services.candidate_eligibility import EligibilityEvaluator
 from app.domain.services.candidate_selection import DiversitySelector, Sequencer

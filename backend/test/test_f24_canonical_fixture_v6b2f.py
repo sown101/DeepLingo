@@ -2,7 +2,7 @@
 from copy import deepcopy
 import inspect
 import pytest
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.services.activity_persistence import ActivityPersistenceError, validate_canonical_materialization
 from scripts.f24_canonical_fixture_v6b2f import persist_baseline, reliability_attacks
 from test_v3_activity_generation import generated_supported_activity, current_user, ACTIVITY_ID

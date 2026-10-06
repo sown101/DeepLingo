@@ -5,9 +5,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.models.audio import AudioContext
-from app.domain.models.activity_policy import ActivityEvidencePolicy
+from app.modules.assessment.contracts import ActivityEvidencePolicy
 from app.domain.models.knowledge import Concept, LearningObject
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
 
 

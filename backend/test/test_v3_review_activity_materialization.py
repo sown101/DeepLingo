@@ -13,7 +13,8 @@ from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewContext,

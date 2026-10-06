@@ -4,25 +4,26 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from app.domain.models.activity_attempt import (
+from app.modules.assessment.domain.attempt_submission import (
     AttemptRecord,
     AttemptSubmission,
     AttemptSubmissionResult,
     AttemptSubmissionStatus,
 )
-from app.domain.models.activity_execution import (
-    ClozeExecution,
-    DictationExecution,
+from app.modules.learning.contracts import (
     MCQExecution,
-    NoticeExecution,
     SentenceBuildExecution,
     TranslationExecution,
-    WatchExecution,
+    ActivityExecutionError,
 )
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType
-from app.domain.services.activity_execution import ActivityExecutionError, ExecutionDeliveryService
-from app.repositories.v3.attempts import AttemptOwnershipError, AttemptReconciliationConflict, AttemptRepository
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.application.ports import (
+    AttemptOwnershipError,
+    AttemptReconciliationConflict,
+    ActivityExecutionPort,
+    AttemptStore,
+)
 
 
 ACTIVITY_ATTEMPT_VERSION = "6b1c-immutable-submission"
@@ -38,8 +39,8 @@ class ActivityAttemptService:
     def __init__(
         self,
         *,
-        execution_service: ExecutionDeliveryService,
-        attempts: AttemptRepository,
+        execution_service: ActivityExecutionPort,
+        attempts: AttemptStore,
     ):
         self.execution_service = execution_service
         self.attempts = attempts

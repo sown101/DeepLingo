@@ -25,15 +25,9 @@ import pytest
 
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import (
-    ActivityType,
-    Assessment,
-    Attempt,
-    AttemptCreateRequest,
-    Evidence,
-    LearningSession,
-    SessionActivity,
-)
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     FSRSState,
@@ -47,7 +41,10 @@ from app.modules.review.domain.models import (
     scheduling_snapshot,
 )
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
-from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError
+from app.modules.assessment.application.evidence_application import (
+    MasteryEvidenceService,
+    MasteryPersistenceError,
+)
 from app.modules.review.application.scheduler import ReviewScheduler, ReviewSchedulingError
 from app.modules.review.domain.update_policy import ReviewUpdatePolicy
 

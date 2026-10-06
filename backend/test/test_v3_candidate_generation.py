@@ -7,7 +7,7 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.api_dependencies import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import PlannerConstraints, PlannerRequest
 from app.domain.models.v3 import Language
 from app.modules.learner.domain.models import UserLanguagePreference

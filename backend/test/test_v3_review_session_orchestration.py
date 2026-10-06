@@ -18,14 +18,9 @@ from app.domain.models.activity_execution import (
     TranslationExecution,
 )
 from app.domain.models.audio import AudioContextKind, AudioExecutionPayload
-from app.domain.models.learner import (
-    ActivityType,
-    Assessment,
-    Attempt,
-    Evidence,
-    LearningSession,
-    SessionActivity,
-)
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Assessment, Attempt, Evidence
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     ReviewCandidateStatus,

@@ -3,15 +3,12 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from app.domain.models.assessment_application import (
+from app.modules.assessment.application.ports import AssessmentApplicationConflict
+from app.modules.assessment.domain.application_commit import (
     AssessmentApplicationCommit,
     AssessmentApplicationResult,
     AssessmentApplicationStatus,
 )
-
-
-class AssessmentApplicationConflict(ValueError):
-    pass
 
 
 class AssessmentApplicationRepository:

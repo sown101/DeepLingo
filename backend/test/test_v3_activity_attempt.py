@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.api_dependencies import get_activity_attempt_service
+from app.bootstrap.wiring.assessment import get_activity_attempt_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.activity_attempt import AttemptSubmission
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.domain.models.activity_execution import (
     ActivityExecution,
     ActivityExecutionResult,
@@ -22,8 +22,9 @@ from app.domain.models.activity_execution import (
     NoticeExecution,
     WatchExecution,
 )
-from app.domain.models.learner import ActivityType, Attempt
-from app.domain.services.activity_attempt import ActivityAttemptError, ActivityAttemptService
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Attempt
+from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
 from app.domain.services.activity_execution import ActivityExecutionError
 from app.main import app
 
@@ -106,7 +107,7 @@ class FakeAttempts:
         self.upsert_calls = 0
 
     def create_or_reconcile_attempt(self, data):
-        from app.repositories.v3.attempts import AttemptReconciliationConflict
+        from app.modules.assessment.application.ports import AttemptReconciliationConflict
         for row in self.rows:
             if str(row.user_id) == data["user_id"] and str(row.submission_id) == data["submission_id"]:
                 if str(row.activity_id) != data["activity_id"] or row.response_payload != data["response_payload"]:
@@ -441,10 +442,10 @@ def test_activity_attempt_route_is_registered():
 
 
 def test_activity_attempt_source_write_path_and_separation_audit():
-    service_source = Path("app/domain/services/activity_attempt.py").read_text()
-    router_source = Path("app/api/routers/v3_learner.py").read_text()
-    repo_source = Path("app/repositories/v3/attempts.py").read_text()
-    route_block = router_source.split("def submit_activity_attempt(")[1].split("@router.get")[0]
+    service_source = Path("app/modules/assessment/application/attempts.py").read_text()
+    router_source = Path("app/modules/assessment/api/routes.py").read_text()
+    repo_source = Path("app/modules/assessment/infrastructure/attempts.py").read_text()
+    route_block = router_source.split("def submit_activity_attempt(")[1].split("@router.post")[0]
 
     assert "create_or_reconcile_attempt" in service_source
     assert "upsert_for_user" not in service_source

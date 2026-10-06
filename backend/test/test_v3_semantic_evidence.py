@@ -6,10 +6,11 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.learner import ActivityType, Evidence
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension
-from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
-from app.domain.models.semantic_evidence import (
+from app.modules.assessment.domain.semantic import SemanticAssessmentVerdict
+from app.modules.assessment.domain.semantic_evidence import (
     SUPPORTED_SEMANTIC_EVIDENCE_ACTIVITY_TYPES,
     SemanticEvidenceDecision,
     SemanticEvidenceProvenance,
@@ -18,7 +19,7 @@ from app.domain.models.semantic_evidence import (
     accepted_semantic_evidence,
     no_semantic_evidence,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
+from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
 
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -270,7 +271,7 @@ def test_evidence_contract_is_immutable():
 
 
 def test_constructing_semantic_evidence_has_no_persistence_side_effects():
-    source = Path("app/domain/models/semantic_evidence.py").read_text()
+    source = Path("app/modules/assessment/domain/semantic_evidence.py").read_text()
     decision = accepted_semantic_evidence(
         activity_type=ActivityType.RECALL,
         assessment_verdict=SemanticAssessmentVerdict.CORRECT,
@@ -295,10 +296,10 @@ def test_existing_4e_deterministic_evidence_policy_remains_unaffected():
 
 
 def test_semantic_contract_static_architecture_boundaries():
-    model_source = Path("app/domain/models/semantic_evidence.py").read_text()
-    semantic_source = Path("app/domain/services/semantic_assessment.py").read_text()
-    mastery_source = Path("app/domain/services/mastery_update.py").read_text()
-    assessment_repo_source = Path("app/repositories/v3/assessments.py").read_text()
+    model_source = Path("app/modules/assessment/domain/semantic_evidence.py").read_text()
+    semantic_source = Path("app/modules/assessment/application/semantic.py").read_text()
+    mastery_source = Path("app/modules/assessment/application/evidence_application.py").read_text()
+    assessment_repo_source = Path("app/modules/assessment/infrastructure/assessments.py").read_text()
 
     assert "class SemanticEvidenceDecision" in model_source
     assert "Evidence(" in model_source
@@ -307,7 +308,7 @@ def test_semantic_contract_static_architecture_boundaries():
     assert "ReviewState" not in model_source
     assert "MasteryUpdater" not in semantic_source
     assert "SkillAggregator" not in semantic_source
-    assert mastery_source.count("self.repository.upsert_for_user") == 1
+    assert mastery_source.count("self.mastery.upsert_for_user") == 1
     assert "def insert" in assessment_repo_source
 
 

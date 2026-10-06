@@ -3,17 +3,19 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.domain.models.activity_attempt import AttemptSubmission
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.domain.models.activity_execution import TranslationExecution
 from app.domain.models.activity_generation import GeneratedActivity, TranslationSemanticTarget
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, Attempt, Evidence, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Attempt, Evidence
+from app.domain.models.learner import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension, SkillType, UserLanguagePreference
 from app.modules.review.domain.models import ReviewMode
 from app.domain.models.v3 import SegmentTranslation
-from app.domain.services.activity_attempt import (
+from app.modules.assessment.application.attempts import (
     MAX_TRANSLATION_RESPONSE_LENGTH,
     ActivityAttemptError,
     ActivityAttemptService,
@@ -23,8 +25,8 @@ from app.domain.services.activity_generation import ActivityGenerationError
 from app.domain.services.activity_persistence import ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
 from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
-from app.domain.services.semantic_assessment import SemanticAssessmentError
-from app.domain.services.skill_aggregation import EvidenceSkillMapper
+from app.modules.assessment.application.semantic import SemanticAssessmentError
+from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper
 from test_v3_activity_generation import (
     ACTIVITY_ID,
     CONCEPT_ID,
@@ -73,7 +75,7 @@ class FakeAttemptRepository:
         self.rows: list[Attempt] = []
 
     def create_or_reconcile_attempt(self, data):
-        from app.repositories.v3.attempts import AttemptReconciliationConflict
+        from app.modules.assessment.application.ports import AttemptReconciliationConflict
         for row in self.rows:
             if str(row.user_id) == data["user_id"] and str(row.submission_id) == data["submission_id"]:
                 if row.response_payload != data["response_payload"] or str(row.activity_id) != data["activity_id"]:

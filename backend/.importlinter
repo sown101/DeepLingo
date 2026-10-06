@@ -9,6 +9,8 @@
 [importlinter]
 root_package = app
 include_external_packages = True
+; Type-only back-edges (if TYPE_CHECKING) are allowed by the module DAG; runtime imports are not.
+exclude_type_checking_imports = True
 
 [importlinter:contract:platform-knows-no-business]
 name = Platform never imports business modules or composition
@@ -28,6 +30,7 @@ forbidden_modules =
 name = Module layers: api | worker | infrastructure -> application -> domain
 type = layers
 containers =
+    app.modules.assessment
     app.modules.identity
     app.modules.learner
     app.modules.learning
@@ -165,13 +168,12 @@ protected_modules =
 allowed_importers =
     app.modules.review
     app.bootstrap
-    ; pending assessment migration: MasteryEvidenceService still types/reaches into ReviewScheduler
-    app.domain.services.mastery_update
 
 [importlinter:contract:migrated-modules-are-legacy-free]
 name = Migrated modules never import legacy packages directly
 type = forbidden
 source_modules =
+    app.modules.assessment
     app.modules.identity
     app.modules.learner
     app.modules.review
@@ -194,11 +196,67 @@ protected_modules =
 allowed_importers =
     app.modules.learner
     app.bootstrap
-    ; pending learning/assessment/content migration: these still type against learner repositories
-    app.api.routers.v3_mastery
+    ; pending learning/content migration: these still type against learner repositories
     app.api.routers.v3_video_learning
     app.api.routers.v3_video_playback
     app.domain.services.activity_generation
-    app.domain.services.mastery_update
     app.domain.services.planner
-    app.domain.services.skill_aggregation
+
+[importlinter:contract:assessment-private]
+name = assessment internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.assessment.domain
+    app.modules.assessment.application
+    app.modules.assessment.infrastructure
+    app.modules.assessment.api
+allowed_importers =
+    app.modules.assessment
+    app.bootstrap
+    ; pending learning migration: video-learning router still constructs assessment repositories
+    app.api.routers.v3_video_learning
+
+; Module DAG for published values (ADR-015): identity, kernel -> content -> learner
+; -> assessment -> learning -> review. A module's domain and contracts never import
+; (directly or transitively, at runtime) a module above it.
+
+[importlinter:contract:dag-content]
+name = DAG: content values never depend on learner/assessment/learning/review
+type = forbidden
+source_modules =
+    app.modules.content.contracts
+forbidden_modules =
+    app.modules.learner
+    app.modules.assessment
+    app.modules.learning
+    app.modules.review
+
+[importlinter:contract:dag-learner]
+name = DAG: learner values never depend on assessment/learning/review
+type = forbidden
+source_modules =
+    app.modules.learner.domain
+    app.modules.learner.contracts
+forbidden_modules =
+    app.modules.assessment
+    app.modules.learning
+    app.modules.review
+
+[importlinter:contract:dag-assessment]
+name = DAG: assessment values never depend on learning/review
+type = forbidden
+source_modules =
+    app.modules.assessment.domain
+    app.modules.assessment.contracts
+forbidden_modules =
+    app.modules.learning
+    app.modules.review
+
+[importlinter:contract:dag-learning]
+name = DAG: learning values never depend on review
+type = forbidden
+source_modules =
+    app.modules.learning.domain
+    app.modules.learning.contracts
+forbidden_modules =
+    app.modules.review

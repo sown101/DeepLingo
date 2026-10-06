@@ -17,7 +17,8 @@ from app.domain.models.activity_execution import ActivityExecutionResult
 from app.domain.models.activity_generation import GeneratedActivity, LLMClozeActivity, LLMMCQActivity
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
 from app.domain.services.activity_generation import (
     AIActivityGenerator,

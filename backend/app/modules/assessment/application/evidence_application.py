@@ -1,22 +1,25 @@
-from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from app.domain.models.assessment_application import AssessmentApplicationCommit, AssessmentApplicationStatus
-from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import (
-    Assessment,
-    AssessmentResult,
-    Attempt,
-    Evidence,
-    LearningSession,
-    SessionActivity,
+from app.modules.assessment.domain.application_commit import (
+    AssessmentApplicationCommit,
+    AssessmentApplicationStatus,
 )
+from app.modules.identity.contracts import CurrentUser
+from app.modules.content.contracts import LearningObject
+from app.modules.assessment.domain.models import Assessment, AssessmentResult, Attempt, Evidence
+from app.modules.learning.contracts import LearningSession, SessionActivity
 from app.modules.learner.contracts import (
+    MASTERY_SCORE_DIMENSIONS,
+    EvidenceSkillMapper,
     LearnerSkillState,
-    MasteryDimension,
-    MasteryState,
+    SkillAggregationError,
     SkillContribution,
+    compute_mastery_target,
+    compute_skill_target,
+    mastery_commit_payload,
+    mastery_payload_after_evidence,
+    skill_commit_payload,
+    skill_state_payload_after_contribution,
 )
 from app.modules.review.contracts import (
     ReviewUpdateContext,
@@ -24,26 +27,31 @@ from app.modules.review.contracts import (
     ReviewSchedulingError,
     ReviewUpdatePolicy,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
-from app.domain.services.deterministic_assessment import DeterministicAssessmentError, DeterministicAssessmentService
-from app.domain.services.semantic_assessment import (
+from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
+from app.modules.assessment.application.deterministic import (
+    DeterministicAssessmentError,
+    DeterministicAssessmentService,
+)
+from app.modules.assessment.application.semantic import (
     SEMANTIC_ACTIVITY_TYPES,
     SemanticAssessmentError,
     SemanticAssessmentService,
 )
-from app.modules.review.application.scheduler import ReviewScheduler
-from app.domain.services.skill_aggregation import EvidenceSkillMapper, SkillAggregationError, SkillAggregator
-from app.repositories.v3.assessment_applications import AssessmentApplicationConflict, AssessmentApplicationRepository
-from app.repositories.v3.assessments import AssessmentRepository
-from app.repositories.v3.attempts import AttemptRepository
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
+from app.modules.assessment.application.ports import (
+    AssessmentApplicationConflict,
+    AssessmentApplicationStore,
+    AssessmentStore,
+    AttemptStore,
+    ConceptMasteryStore,
+    ConceptReader,
+    LearningObjectReader,
+    LearningSessionReader,
+    ReviewSchedulingPort,
+    SessionActivityReader,
+    SkillStateStore,
+    TranscriptSegmentReader,
+    VideoTranscriptReader,
+)
 from app.platform.llm.port import LLMProvider
 
 
@@ -56,33 +64,26 @@ class MasteryPersistenceError(MasteryUpdateError):
 
 
 MAX_APPLICATION_RETRIES = 3
-MASTERY_SCORE_DIMENSIONS = (
-    MasteryDimension.RECOGNITION,
-    MasteryDimension.COMPREHENSION,
-    MasteryDimension.LISTENING,
-    MasteryDimension.RECALL,
-    MasteryDimension.PRODUCTION,
-    MasteryDimension.SPEAKING,
-)
 
 
 class MasteryEvidenceService:
     def __init__(
         self,
         *,
-        attempts: AttemptRepository,
-        assessments: AssessmentRepository,
-        mastery: ConceptMasteryRepository,
-        sessions: LearningSessionRepository,
-        activities: SessionActivityRepository,
-        learning_objects: LearningObjectRepository,
-        skill_states: LearnerSkillStateRepository | None = None,
-        concepts: ConceptRepository | None = None,
-        transcript_segments: TranscriptSegmentRepository | None = None,
-        transcripts: VideoTranscriptRepository | None = None,
+        attempts: AttemptStore,
+        assessments: AssessmentStore,
+        mastery: ConceptMasteryStore,
+        sessions: LearningSessionReader,
+        activities: SessionActivityReader,
+        learning_objects: LearningObjectReader,
+        skill_states: SkillStateStore | None = None,
+        concepts: ConceptReader | None = None,
+        transcript_segments: TranscriptSegmentReader | None = None,
+        transcripts: VideoTranscriptReader | None = None,
         semantic_provider: LLMProvider | None = None,
-        review_scheduler: ReviewScheduler | None = None,
-        assessment_applications: AssessmentApplicationRepository | None = None,
+        review_scheduler: ReviewSchedulingPort | None = None,
+        assessment_applications: AssessmentApplicationStore | None = None,
+        semantic_max_retries: int | None = None,
     ):
         self.attempts = attempts
         self.assessments = assessments
@@ -97,6 +98,7 @@ class MasteryEvidenceService:
         self.activities = activities
         self.learning_objects = learning_objects
         self.assessment_applications = assessment_applications
+        self.semantic_max_retries = semantic_max_retries
 
     def assess_attempt(self, current_user: CurrentUser, attempt_id: UUID) -> AssessmentResult:
         try:
@@ -164,15 +166,15 @@ class MasteryEvidenceService:
         try:
             updated_mastery = None
             for item in evidence:
-                updated_mastery = MasteryUpdater(self.mastery).apply(item)
+                current = self.mastery.get_for_user(user_id=item.user_id, concept_id=item.concept_id)
+                updated_mastery = self.mastery.upsert_for_user(mastery_payload_after_evidence(current, item))
         except Exception as exc:
             raise MasteryPersistenceError(
                 "Assessment was persisted but mastery update failed; assessment and mastery are not atomic with current infrastructure."
             ) from exc
         skill_states = []
         if self.skill_states is not None and self.concepts is not None:
-            aggregator = SkillAggregator(self.skill_states)
-            skill_states = [aggregator.apply(contribution) for contribution in skill_contributions]
+            skill_states = [self._apply_skill_contribution(contribution) for contribution in skill_contributions]
         review_decision = None
         review_schedule = None
         if self.review_scheduler is not None and assessment_result.assessment is not None:
@@ -285,7 +287,7 @@ class MasteryEvidenceService:
             )
         skill_contributions = self._skill_contributions(evidence=evidence, activity=activity, grounding=grounding)
         current_mastery = self.mastery.get_for_user(user_id=current_user.id, concept_id=grounding.concept_id)
-        updated_mastery = _compute_mastery_target(current_mastery, evidence)
+        updated_mastery = compute_mastery_target(current_mastery, evidence)
         skill_state_pairs = self._compute_skill_targets(skill_contributions)
         review_decision = None
         review_schedule = None
@@ -317,8 +319,8 @@ class MasteryEvidenceService:
                 user_id=current_user.id,
                 assessment_id=assessment.id,
                 attempt_id=assessment_result.attempt.id,
-                mastery=_mastery_commit_payload(current_mastery, updated_mastery),
-                skill_states=[_skill_commit_payload(current, target) for current, target in skill_state_pairs],
+                mastery=mastery_commit_payload(current_mastery, updated_mastery),
+                skill_states=[skill_commit_payload(current, target) for current, target in skill_state_pairs],
                 review_transition=review_transition,
                 metadata={
                     "application_version": "5g10g1-assessment-application",
@@ -368,6 +370,14 @@ class MasteryEvidenceService:
         except SkillAggregationError as exc:
             raise MasteryUpdateError(str(exc)) from exc
 
+    def _apply_skill_contribution(self, contribution: SkillContribution) -> LearnerSkillState:
+        current = self.skill_states.get_for_user(
+            user_id=contribution.user_id,
+            language_code=contribution.language_code,
+            skill=contribution.skill.value,
+        )
+        return self.skill_states.upsert_state(skill_state_payload_after_contribution(current, contribution))
+
     def _compute_skill_targets(
         self,
         skill_contributions: list[SkillContribution],
@@ -387,7 +397,7 @@ class MasteryEvidenceService:
                 )
                 current_by_key[key] = loaded
                 current = loaded
-            target_by_key[key] = _compute_skill_target(current, contribution)
+            target_by_key[key] = compute_skill_target(current, contribution)
         return [(current_by_key[key], target) for key, target in target_by_key.items()]
 
     def _review_transition_payload(self, review_decision, *, allow_initial: bool = False):
@@ -459,6 +469,7 @@ class MasteryEvidenceService:
                 transcript_segments=self.transcript_segments,
                 transcripts=self.transcripts,
                 provider=self.semantic_provider,
+                max_retries=self.semantic_max_retries,
             )
         return DeterministicAssessmentService(
             attempts=self.attempts,
@@ -532,170 +543,10 @@ class MasteryEvidenceService:
         ]
 
 
-class MasteryUpdater:
-    def __init__(self, repository: ConceptMasteryRepository):
-        self.repository = repository
-
-    def apply(self, evidence: Evidence):
-        current = self.repository.get_for_user(user_id=evidence.user_id, concept_id=evidence.concept_id)
-        base = _empty_mastery(evidence.user_id, evidence.concept_id) if current is None else current.model_dump()
-        dimension = evidence.dimension.value
-        if evidence.dimension not in MASTERY_SCORE_DIMENSIONS:
-            raise MasteryUpdateError(f"Evidence dimension cannot update ConceptMastery: {dimension}")
-        old_score = float(base[dimension])
-        old_sample_count = int(base["sample_count"])
-        old_weight = max(old_sample_count, 1)
-        new_score = _bounded((old_score * old_weight + evidence.score * evidence.weight) / (old_weight + evidence.weight))
-        base[dimension] = new_score
-        base["sample_count"] = old_sample_count + 1
-        base["confidence"] = _bounded(float(base["confidence"]) + (1 - float(base["confidence"])) * 0.15 * evidence.confidence)
-        base["overall"] = _bounded(
-            sum(float(base[item.value]) for item in MASTERY_SCORE_DIMENSIONS) / len(MASTERY_SCORE_DIMENSIONS)
-        )
-        base["state"] = _state_for_mastery(base)
-        now = datetime.now(UTC).isoformat()
-        base["last_seen_at"] = now
-        base["last_assessed_at"] = now
-        base["version"] = int(base.get("version", 0)) if current is None else int(base.get("version", 0)) + 1
-        return self.repository.upsert_for_user(_serialize_mastery_payload(base))
-
-
-def _compute_mastery_target(current, evidence: list[Evidence]):
-    base = _empty_mastery(evidence[0].user_id, evidence[0].concept_id) if current is None else current.model_dump()
-    expected_version = int(base.get("version", 0))
-    for item in evidence:
-        dimension = item.dimension.value
-        if item.dimension not in MASTERY_SCORE_DIMENSIONS:
-            raise MasteryUpdateError(f"Evidence dimension cannot update ConceptMastery: {dimension}")
-        old_score = float(base[dimension])
-        old_sample_count = int(base["sample_count"])
-        old_weight = max(old_sample_count, 1)
-        base[dimension] = _bounded((old_score * old_weight + item.score * item.weight) / (old_weight + item.weight))
-        base["sample_count"] = old_sample_count + 1
-        base["confidence"] = _bounded(
-            float(base["confidence"]) + (1 - float(base["confidence"])) * 0.15 * item.confidence
-        )
-        base["overall"] = _bounded(
-            sum(float(base[item.value]) for item in MASTERY_SCORE_DIMENSIONS) / len(MASTERY_SCORE_DIMENSIONS)
-        )
-        base["state"] = _state_for_mastery(base)
-        now = datetime.now(UTC).isoformat()
-        base["last_seen_at"] = now
-        base["last_assessed_at"] = now
-    base["version"] = expected_version if current is None else expected_version + 1
-    from app.modules.learner.contracts import ConceptMastery
-
-    return ConceptMastery(**_serialize_mastery_payload(base))
-
-
-def _compute_skill_target(current: LearnerSkillState | None, contribution: SkillContribution) -> LearnerSkillState:
-    base = _empty_skill_state(contribution) if current is None else current.model_dump()
-    expected_version = int(base.get("version", 0))
-    old_score = float(base["score"])
-    old_sample_count = int(base["sample_count"])
-    old_weight = max(old_sample_count, 1)
-    base["score"] = _bounded(
-        (old_score * old_weight + contribution.evidence_score * contribution.evidence_weight)
-        / (old_weight + contribution.evidence_weight)
-    )
-    base["sample_count"] = old_sample_count + 1
-    base["confidence"] = _bounded(
-        float(base["confidence"]) + (1 - float(base["confidence"])) * 0.15 * contribution.evidence_confidence
-    )
-    base["version"] = expected_version if current is None else expected_version + 1
-    return LearnerSkillState(**_serialize_skill_state(base))
-
-
-def _mastery_commit_payload(current, target) -> dict:
-    return {
-        "expected_version": current.version if current is not None else None,
-        "target": target.model_dump(mode="json"),
-    }
-
-
-def _skill_commit_payload(current: LearnerSkillState | None, target: LearnerSkillState) -> dict:
-    return {
-        "expected_version": current.version if current is not None else None,
-        "target": target.model_dump(mode="json"),
-    }
-
-
 class _Grounding:
     def __init__(self, *, concept_id: UUID, learning_object_id: UUID | None):
         self.concept_id = concept_id
         self.learning_object_id = learning_object_id
-
-
-def _empty_mastery(user_id: UUID, concept_id: UUID) -> dict:
-    return {
-        "user_id": user_id,
-        "concept_id": concept_id,
-        "recognition": 0,
-        "comprehension": 0,
-        "listening": 0,
-        "recall": 0,
-        "production": 0,
-        "speaking": 0,
-        "overall": 0,
-        "confidence": 0,
-        "state": MasteryState.UNKNOWN,
-        "sample_count": 0,
-    }
-
-
-def _state_for_mastery(data: dict) -> str:
-    sample_count = int(data["sample_count"])
-    overall = float(data["overall"])
-    confidence = float(data["confidence"])
-    if sample_count <= 0:
-        return MasteryState.UNKNOWN.value
-    if sample_count == 1:
-        return MasteryState.INTRODUCED.value
-    if overall >= 0.85 and confidence >= 0.75 and sample_count >= 5:
-        return MasteryState.MASTERED.value
-    if overall >= 0.65 and confidence >= 0.45 and sample_count >= 3:
-        return MasteryState.UNDERSTOOD.value
-    if overall >= 0.35 or sample_count >= 2:
-        return MasteryState.FAMILIAR.value
-    return MasteryState.INTRODUCED.value
-
-
-def _serialize_mastery_payload(data: dict) -> dict:
-    payload = dict(data)
-    payload.pop("created_at", None)
-    payload.pop("updated_at", None)
-    payload["user_id"] = str(payload["user_id"])
-    payload["concept_id"] = str(payload["concept_id"])
-    if isinstance(payload["state"], MasteryState):
-        payload["state"] = payload["state"].value
-    return payload
-
-
-def _empty_skill_state(contribution: SkillContribution) -> dict:
-    return {
-        "user_id": contribution.user_id,
-        "language_code": contribution.language_code,
-        "skill": contribution.skill,
-        "score": 0,
-        "confidence": 0,
-        "sample_count": 0,
-        "version": 0,
-    }
-
-
-def _serialize_skill_state(data: dict) -> dict:
-    from app.modules.learner.contracts import SkillType
-
-    payload = dict(data)
-    payload.pop("updated_at", None)
-    payload["user_id"] = str(payload["user_id"])
-    if isinstance(payload["skill"], SkillType):
-        payload["skill"] = payload["skill"].value
-    return payload
-
-
-def _bounded(value: float) -> float:
-    return round(min(max(value, 0), 1), 3)
 
 
 def _session_with_activity_review_provenance(session: LearningSession, activity: SessionActivity) -> LearningSession:

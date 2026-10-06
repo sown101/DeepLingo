@@ -6,13 +6,16 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.activity_policy import DeterministicAssessment
-from app.domain.models.learner import ActivityType
+from app.modules.assessment.domain.policy import DeterministicAssessment
+from app.kernel.activity_types import ActivityType
 from app.modules.learner.domain.models import MasteryDimension
-from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
-from app.domain.models.semantic_evidence import SemanticEvidenceStatus, SemanticNoEvidenceReason
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
-from app.domain.services.semantic_evidence_policy import (
+from app.modules.assessment.domain.semantic import SemanticAssessmentVerdict
+from app.modules.assessment.domain.semantic_evidence import (
+    SemanticEvidenceStatus,
+    SemanticNoEvidenceReason,
+)
+from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
+from app.modules.assessment.domain.semantic_evidence_policy import (
     SEMANTIC_ACTIVITY_DIMENSION_POLICY,
     SEMANTIC_EVIDENCE_MIN_CONFIDENCE,
     SemanticEvidencePolicy,
@@ -198,7 +201,7 @@ def test_one_assessment_produces_at_most_one_evidence_decision():
 
 
 def test_no_new_mastery_dimension_taxonomy():
-    source = Path("app/domain/services/semantic_evidence_policy.py").read_text()
+    source = Path("app/modules/assessment/domain/semantic_evidence_policy.py").read_text()
 
     assert "class MasteryDimension" not in source
     assert set(SEMANTIC_ACTIVITY_DIMENSION_POLICY.values()).issubset(set(MasteryDimension))
@@ -218,7 +221,7 @@ def test_threshold_is_central_conservative_and_documented_constant():
 
 
 def test_policy_has_no_repository_database_llm_or_http_side_effects():
-    source = Path("app/domain/services/semantic_evidence_policy.py").read_text()
+    source = Path("app/modules/assessment/domain/semantic_evidence_policy.py").read_text()
 
     for forbidden in [
         "Repository",

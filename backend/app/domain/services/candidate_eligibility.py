@@ -1,4 +1,4 @@
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import (
     EligibilityEvaluation,
     EligibilityReason,
@@ -9,7 +9,7 @@ from app.domain.models.planner import (
     PlannerContext,
     PlannerRequest,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
+from app.modules.assessment.contracts import resolve_activity_policy
 from app.domain.services.candidate_generation import STRUCTURALLY_GENERATABLE_ACTIVITY_TYPES
 
 

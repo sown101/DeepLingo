@@ -15,8 +15,8 @@ from app.bootstrap.wiring.learner import (
     get_learner_model_service,
 )
 from app.api.routers.v3_library import get_learner_library_service
-from app.api.routers.v3_mastery import get_mastery_evidence_service
-from app.domain.models.learner import Attempt
+from app.bootstrap.wiring.assessment import get_mastery_evidence_service
+from app.modules.assessment.domain.models import Attempt
 from app.modules.review.domain.models import ReviewGrade
 from app.main import app
 from test_v6a1_content_library import FakeVerifier, USER_A, USER_B, make_service, user

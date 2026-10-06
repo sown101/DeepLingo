@@ -3,16 +3,17 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.models.activity_attempt import AttemptSubmission
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.domain.models.activity_execution import SentenceBuildExecution
 from app.domain.models.activity_generation import ProductionSemanticTarget
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import ActivityType, Evidence
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension, SkillType
 from app.modules.review.domain.models import ReviewMode
-from app.domain.services.activity_attempt import (
+from app.modules.assessment.application.attempts import (
     MAX_SENTENCE_BUILD_RESPONSE_LENGTH,
     ActivityAttemptError,
     ActivityAttemptService,
@@ -23,8 +24,8 @@ from app.domain.services.activity_persistence import ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
 from app.modules.review.application.activity_mapping import REVIEW_ACTIVITY_MAPPING_POLICY
 from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
-from app.domain.services.semantic_assessment import SemanticAssessmentError
-from app.domain.services.skill_aggregation import EvidenceSkillMapper
+from app.modules.assessment.application.semantic import SemanticAssessmentError
+from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper
 from test_v3_activity_generation import (
     ACTIVITY_ID,
     CONCEPT_ID,

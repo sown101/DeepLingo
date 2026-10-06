@@ -6,19 +6,18 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_mastery import get_mastery_evidence_service
+from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import (
-    ActivityType,
-    Assessment,
-    Attempt,
-    AttemptCreateRequest,
-    Evidence,
-    SessionActivity,
-)
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
+from app.domain.models.learner import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
-from app.domain.services.mastery_update import MasteryEvidenceService, MasteryPersistenceError, MasteryUpdateError, MasteryUpdater
+from app.modules.assessment.application.evidence_application import (
+    MasteryEvidenceService,
+    MasteryPersistenceError,
+    MasteryUpdateError,
+)
 from app.main import app
 
 
@@ -140,7 +139,7 @@ class FakeAssessments:
             return row
 
     def insert_authoritative_for_attempt(self, data):
-        from app.repositories.v3.assessments import AuthoritativeAssessmentWrite
+        from app.modules.assessment.application.ports import AuthoritativeAssessmentWrite
 
         attempt_id = UUID(str(data["attempt_id"]))
         with self.lock:
@@ -525,13 +524,15 @@ def test_mastery_write_path_inventory_is_single_business_path():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
-    service_source = (root / "app" / "domain" / "services" / "mastery_update.py").read_text()
+    service_source = (root / "app" / "modules" / "assessment" / "application" / "evidence_application.py").read_text()
+    targets_source = (root / "app" / "modules" / "learner" / "domain" / "targets.py").read_text()
     repo_source = (root / "app" / "modules" / "learner" / "infrastructure" / "concept_mastery.py").read_text()
-    router_source = (root / "app" / "api" / "routers" / "v3_mastery.py").read_text()
+    router_source = (root / "app" / "modules" / "assessment" / "api" / "routes.py").read_text()
 
-    assert "class MasteryUpdater" in service_source
-    assert service_source.count("self.repository.upsert_for_user") == 1
-    assert "self.repository.upsert_for_user" in service_source
+    # Learner computes targets (pure); assessment owns the single non-atomic write call.
+    assert "def mastery_payload_after_evidence" in targets_source
+    assert "upsert" not in targets_source
+    assert service_source.count("self.mastery.upsert_for_user") == 1
     assert "new_score =" not in repo_source
     assert ".upsert_for_user(" not in router_source
 

@@ -5,9 +5,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.domain.models.learner import ActivityType, Evidence
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.contracts import MasteryDimension
-from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
+from app.modules.assessment.domain.semantic import SemanticAssessmentVerdict
 
 
 SUPPORTED_SEMANTIC_EVIDENCE_ACTIVITY_TYPES = frozenset(

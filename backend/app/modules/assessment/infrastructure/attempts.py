@@ -1,15 +1,8 @@
 from uuid import UUID
 
-from app.domain.models.learner import Attempt
+from app.modules.assessment.application.ports import AttemptOwnershipError, AttemptReconciliationConflict
+from app.modules.assessment.domain.models import Attempt
 from app.platform.persistence import V3Repository
-
-
-class AttemptReconciliationConflict(ValueError):
-    pass
-
-
-class AttemptOwnershipError(ValueError):
-    pass
 
 
 class AttemptRepository(V3Repository):

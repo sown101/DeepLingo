@@ -17,7 +17,8 @@ from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.domain.models.activity_generation import ActivityGenerationRequest, GenerationContext  # noqa: E402
 from app.domain.models.knowledge import Concept, LearningObject  # noqa: E402
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity  # noqa: E402
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript  # noqa: E402
 from app.domain.services.activity_generation import (  # noqa: E402
     ActivityCapabilityRegistry, ActivityGenerationError, DeterministicActivityGenerator, _ai_prompt_for_request,

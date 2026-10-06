@@ -79,7 +79,7 @@ def services(state):
 
     def generate(current_user, activity_id):
         request = generation.build_request(current_user, activity_id)
-        from app.domain.models.learner import ActivityType
+        from app.kernel.activity_types import ActivityType
         if request.activity_type != ActivityType.MCQ:
             result = generation.generator.generate(request)
             generate_calls.append({"activity_id": str(activity_id), "provider_calls": 0})

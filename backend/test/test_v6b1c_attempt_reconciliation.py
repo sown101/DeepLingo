@@ -4,9 +4,13 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.activity_attempt import AttemptSubmission
-from app.domain.services.activity_attempt import ActivityAttemptError
-from app.repositories.v3.attempts import AttemptRepository, AttemptReconciliationConflict, AttemptOwnershipError
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
+from app.modules.assessment.application.attempts import ActivityAttemptError
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
+from app.modules.assessment.application.ports import (
+    AttemptReconciliationConflict,
+    AttemptOwnershipError,
+)
 from test_v3_activity_attempt import make_service, current_user, ACTIVITY_ID, USER_A, USER_B, AuthVerifier
 
 
@@ -22,7 +26,7 @@ def test_submission_identity_is_required_not_generated_by_server_on_retry():
 
 def test_mutable_repository_and_http_path_are_retired():
     from app.main import app
-    from app.repositories.v3.attempts import AttemptRepository
+    from app.modules.assessment.infrastructure.attempts import AttemptRepository
     assert not hasattr(AttemptRepository, "upsert_for_user")
     assert not any(route.path == "/api/v1/v3/learner/me/attempts" for route in app.routes)
 
@@ -69,7 +73,7 @@ def test_foreign_learner_cannot_reconcile_or_discover_existing_key():
 
 
 def test_exact_text_is_preserved_not_assessment_normalized():
-    from app.domain.models.learner import ActivityType
+    from app.kernel.activity_types import ActivityType
     service, rows, _ = make_service(activity_type=ActivityType.CLOZE)
     key = uuid4()
     submit(service, key, {"text": " Put  IT off "})
@@ -105,7 +109,7 @@ def test_http_identity_conflict_and_receipt_loss_reconciliation():
     from fastapi.testclient import TestClient
     from app.main import app
     from app.bootstrap.wiring.identity import get_jwt_verifier
-    from app.bootstrap.api_dependencies import get_activity_attempt_service
+    from app.bootstrap.wiring.assessment import get_activity_attempt_service
     service, rows, _ = make_service()
     old = dict(app.dependency_overrides)
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
@@ -161,7 +165,7 @@ def test_migration_uses_db_identity_immutable_trigger_and_short_owned_rpc():
 
 def test_reconciliation_does_not_duplicate_existing_assessment_application():
     from test_v3_assessment_application_transaction import make_hardened_service
-    from app.domain.models.learner import Attempt
+    from app.modules.assessment.domain.models import Attempt
     service, parts = make_hardened_service()
     attempt = Attempt(id=uuid4(), user_id=USER_A, activity_id=ACTIVITY_ID,
         submission_id=uuid4(), response_payload={"selected_option": "delay"})

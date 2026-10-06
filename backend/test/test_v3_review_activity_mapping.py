@@ -8,7 +8,8 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.review import get_review_activity_mapper
 from app.domain.models.audio import AudioContext, AudioContextAvailability, AudioContextKind
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.knowledge import LearningObject
 from app.modules.review.domain.models import (
     REVIEW_SELECTION_MAX_CANDIDATES,

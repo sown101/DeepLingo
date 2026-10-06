@@ -4,14 +4,32 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import ActivityType, Evidence, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Evidence
+from app.domain.models.learner import SessionActivity
 from app.modules.learner.domain.models import (
     LearnerSkillState,
     MasteryDimension,
     SkillContribution,
     SkillType,
 )
-from app.domain.services.skill_aggregation import EvidenceSkillMapper, SkillAggregationError, SkillAggregator
+from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper, SkillAggregationError
+from app.modules.learner.domain.targets import skill_state_payload_after_contribution
+
+
+class SkillAggregator:
+    """Same load/compute/upsert sequence as MasteryEvidenceService._apply_skill_contribution."""
+
+    def __init__(self, repository):
+        self.repository = repository
+
+    def apply(self, contribution):
+        current = self.repository.get_for_user(
+            user_id=contribution.user_id,
+            language_code=contribution.language_code,
+            skill=contribution.skill.value,
+        )
+        return self.repository.upsert_state(skill_state_payload_after_contribution(current, contribution))
 
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")

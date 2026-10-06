@@ -5,8 +5,8 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
-from app.domain.models.activity_attempt import AttemptSubmission
-from app.domain.models.learner import Assessment, Attempt
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
+from app.modules.assessment.domain.models import Assessment, Attempt
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     FSRSState,
@@ -17,8 +17,8 @@ from app.modules.review.domain.models import (
     ReviewUpdateStatus,
     initial_review_state,
 )
-from app.domain.services.activity_attempt import ActivityAttemptError, ActivityAttemptService
-from app.domain.services.mastery_update import MasteryEvidenceService
+from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
+from app.modules.assessment.application.evidence_application import MasteryEvidenceService
 from app.modules.review.application.scheduler import ReviewScheduler
 from test_v3_mastery_update import FakeMastery, FakeSkillStates
 from test_v3_review_activity_materialization import (
@@ -42,7 +42,7 @@ class ClosedLoopAttempts:
         self.lock = Lock()
 
     def create_or_reconcile_attempt(self, data):
-        from app.repositories.v3.attempts import AttemptReconciliationConflict
+        from app.modules.assessment.application.ports import AttemptReconciliationConflict
         with self.lock:
             for row in self.rows.values():
                 if str(row.user_id) == data["user_id"] and str(row.submission_id) == data["submission_id"]:
@@ -86,7 +86,7 @@ class ClosedLoopAssessments:
             return self.rows.get(attempt_id)
 
     def insert_authoritative_for_attempt(self, data):
-        from app.repositories.v3.assessments import AuthoritativeAssessmentWrite
+        from app.modules.assessment.application.ports import AuthoritativeAssessmentWrite
 
         attempt_id = UUID(str(data["attempt_id"]))
         with self.lock:

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.modules.learning.contracts import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.modules.review.domain.models import ReviewMode
 
 

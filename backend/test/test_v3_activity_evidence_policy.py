@@ -3,10 +3,12 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.domain.models.activity_policy import DeterministicAssessment
-from app.domain.models.learner import ActivityType, Attempt, Evidence, SessionActivity
+from app.modules.assessment.domain.policy import DeterministicAssessment
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Attempt, Evidence
+from app.domain.models.learner import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
-from app.domain.services.activity_evidence_policy import (
+from app.modules.assessment.domain.evidence_policy import (
     ActivityEvidencePolicyError,
     POLICY_REGISTRY,
     assessment_payload,
@@ -15,7 +17,10 @@ from app.domain.services.activity_evidence_policy import (
     normalize_text_response,
     resolve_activity_policy,
 )
-from app.domain.services.mastery_update import MasteryEvidenceService, MasteryUpdateError
+from app.modules.assessment.application.evidence_application import (
+    MasteryEvidenceService,
+    MasteryUpdateError,
+)
 from test_v3_mastery_update import (
     ACTIVITY_ID,
     CONCEPT_ID,
@@ -395,7 +400,7 @@ def test_watch_does_not_change_mastery_or_skill_state():
 
 
 def test_policy_and_evaluation_do_not_directly_mutate_learner_state():
-    source = Path("app/domain/services/activity_evidence_policy.py").read_text()
+    source = Path("app/modules/assessment/domain/evidence_policy.py").read_text()
 
     assert ".upsert" not in source
     assert ".update(" not in source
@@ -405,11 +410,16 @@ def test_policy_and_evaluation_do_not_directly_mutate_learner_state():
 
 
 def test_mastery_and_skill_mutation_owners_remain_separate():
-    mastery_source = Path("app/domain/services/mastery_update.py").read_text()
-    skill_source = Path("app/domain/services/skill_aggregation.py").read_text()
-    policy_source = Path("app/domain/services/activity_evidence_policy.py").read_text()
+    mastery_source = Path("app/modules/assessment/application/evidence_application.py").read_text()
+    skill_source = Path("app/modules/learner/domain/skill_mapping.py").read_text()
+    targets_source = Path("app/modules/learner/domain/targets.py").read_text()
+    policy_source = Path("app/modules/assessment/domain/evidence_policy.py").read_text()
 
-    assert mastery_source.count("self.repository.upsert_for_user") == 1
-    assert skill_source.count("self.repository.upsert_state") == 1
+    # Assessment owns the single (non-atomic legacy) write call per learner table;
+    # learner owns the pure mapping/target computation and never writes.
+    assert mastery_source.count("self.mastery.upsert_for_user") == 1
+    assert mastery_source.count("self.skill_states.upsert_state") == 1
+    assert "upsert" not in skill_source
+    assert "upsert" not in targets_source
     assert "upsert_for_user" not in policy_source
     assert "upsert_state" not in policy_source

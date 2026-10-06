@@ -5,7 +5,7 @@ from uuid import UUID
 
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
 from app.domain.models.video_learning_session import VideoLearningSessionNext, VideoLearningSessionStart
 from app.domain.services.audio_context import resolve_source_audio_context

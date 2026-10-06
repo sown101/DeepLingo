@@ -8,7 +8,8 @@ from app.domain.models.activity_generation import ActivityGenerationRequest, Gen
 from app.domain.models.activity_persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript
 from app.domain.services.activity_execution import _cloze_execution
 from app.domain.services.activity_generation import (

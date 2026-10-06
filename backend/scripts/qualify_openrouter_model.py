@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.platform.config import settings
-from app.domain.models.semantic_assessment import LLMSemanticAssessment  # noqa: E402
+from app.modules.assessment.domain.semantic import LLMSemanticAssessment
 from app.domain.models.v3 import TranscriptSegment  # noqa: E402
 from app.services.ai.candidate_extraction import CandidateExtractionService  # noqa: E402
 from app.services.ai.learning_object_enrichment import (  # noqa: E402

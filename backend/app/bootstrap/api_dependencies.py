@@ -8,7 +8,6 @@ from fastapi import Depends, HTTPException, status
 
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.domain.services.activity_attempt import ActivityAttemptService
 from app.domain.services.activity_generation import (
     AIActivityGenerator,
     ActivityGenerationService,
@@ -19,7 +18,6 @@ from app.domain.services.activity_execution import ExecutionDeliveryService
 from app.domain.services.activity_persistence import ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
 from app.domain.services.planner import PlannerService
-from app.repositories.v3.attempts import AttemptRepository
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.languages import LanguageRepository
@@ -108,17 +106,3 @@ def get_activity_execution_service(
     generation_service: ActivityGenerationService = Depends(get_activity_generation_service),
 ) -> ExecutionDeliveryService:
     return ExecutionDeliveryService(generation_service=generation_service)
-
-
-def get_activity_attempt_service(
-    execution_service: ExecutionDeliveryService = Depends(get_activity_execution_service),
-) -> ActivityAttemptService:
-    if supabase_service is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Supabase service client is not configured",
-        )
-    return ActivityAttemptService(
-        execution_service=execution_service,
-        attempts=AttemptRepository(supabase_service),
-    )

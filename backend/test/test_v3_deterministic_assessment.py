@@ -8,16 +8,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_mastery import get_mastery_evidence_service
+from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, Assessment, Attempt, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Assessment, Attempt
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.v3 import TranscriptSegment
-from app.domain.services.deterministic_assessment import (
+from app.modules.assessment.application.deterministic import (
     DeterministicAssessmentError,
     DeterministicAssessmentService,
 )
-from app.domain.services.mastery_update import MasteryUpdateError
+from app.modules.assessment.application.evidence_application import MasteryUpdateError
 from app.main import app
 
 
@@ -106,7 +108,7 @@ class FakeAssessments:
         return row
 
     def insert_authoritative_for_attempt(self, data):
-        from app.repositories.v3.assessments import AuthoritativeAssessmentWrite
+        from app.modules.assessment.application.ports import AuthoritativeAssessmentWrite
 
         attempt_id = UUID(str(data["attempt_id"]))
         existing = self.rows.get(attempt_id)
@@ -438,8 +440,8 @@ def test_assessment_endpoint_returns_safe_not_found_for_cross_user_attempt():
 
 
 def test_deterministic_assessment_source_write_path_and_legacy_audit():
-    source = Path("app/domain/services/deterministic_assessment.py").read_text()
-    router_source = Path("app/api/routers/v3_mastery.py").read_text()
+    source = Path("app/modules/assessment/application/deterministic.py").read_text()
+    router_source = Path("app/modules/assessment/api/routes.py").read_text()
     route_block = router_source.split("def assess_attempt(")[1]
 
     assert "self.assessments.insert_authoritative_for_attempt" in source

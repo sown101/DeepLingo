@@ -14,7 +14,8 @@ from app.domain.models.activity_generation import ActivityGenerationStrategy, Ge
 from app.domain.models.activity_validation import ValidatedActivity
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import LearningSession, SessionActivity
 from app.domain.models.planner import PlannerConstraints, PlannerRequest, PlannerSessionType, PlanningGoal
 from app.domain.models.v3 import Language, TranscriptSegment, Video, VideoTranscript
 from app.modules.learner.domain.models import UserLanguagePreference

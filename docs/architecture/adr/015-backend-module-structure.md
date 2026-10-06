@@ -92,11 +92,24 @@ A sub-package exists only when it has content; do not create empty folders.
 9. **No compatibility shims.** Moves are hard cuts: every importer, test and
    script is rewritten in the same change. Old paths stop existing.
 
-Module-level value sharing between learning, assessment, learner and review is a
-real closed loop (Evidence → mastery/review → next activity). It is expressed
-through contracts values and ports, not by a shared kernel. Runtime import cycles
-are forbidden; contracts that only expose domain values keep the graph acyclic at
-import time.
+### 2a. Module DAG for published values and the shared kernel
+
+Learning, assessment, learner and review form a real closed loop (Evidence ->
+mastery/review -> next activity), so values flow in both directions. Routing all of
+them through contracts would create order-dependent import cycles. The rule is:
+
+- At runtime, `domain` and `contracts` imports form a DAG:
+  `identity`, `app.kernel` -> `content` -> `learner` -> `assessment` -> `learning` -> `review`.
+  A module's values never import a module above it.
+- A back-edge is allowed only as a type annotation (`if TYPE_CHECKING:`), or at the
+  application layer through a consumer-owned port wired in bootstrap.
+- `app/kernel` holds only values whose owner would otherwise sit above some of its
+  runtime consumers. Admission: an enum or identifier used at runtime by three or
+  more modules. Today it holds exactly `ActivityType`. It is not a place for models,
+  helpers or "shared" code; growing it needs an ADR amendment.
+- Enforced by `dag-*` import-linter contracts (runtime imports only;
+  `exclude_type_checking_imports`) and by a test that imports every public surface
+  first in a fresh interpreter.
 
 ### 3. Ownership of tables (infrastructure)
 
@@ -141,7 +154,7 @@ suite and import-linter.
 | platform + identity + bootstrap app factory + import-linter gate | done (2026-10-05) |
 | review | done (2026-10-05): domain/application/infrastructure/api, consumer-owned ports, FSRSAdapter injected |
 | learner | done (2026-10-06): profiles/preferences/mastery/skill-state repositories, learner model, profile queries, relevance (pure scoring in domain); former `/profile`, `/language-preferences` foundation routes; `/me` moved to identity and `/languages` to content. Skill mapping/aggregation and mastery target computation move with assessment (they are only consumed by the evidence-application commit) |
-| assessment | pending |
+| assessment | done (2026-10-06): Attempts/Assessment/Evidence, evidence and semantic policies, deterministic/semantic grading, evidence application (atomic RPC coordination unchanged), attempt submission, prompts, repositories and routes. Learner now owns skill mapping and mastery/skill target computation as pure functions; assessment depends on review only through a scheduling port. Semantic retry budget is injected from configuration |
 | learning (activities/sessions/planner; speaking already in module) | pending |
 | content | pending |
 | tests/scripts reorganisation, zero linter exceptions | pending |
@@ -149,14 +162,13 @@ suite and import-linter.
 Transitional state while modules are pending (each item is removed by the step
 that migrates its owner):
 
-- `modules/{content,learning,assessment}/contracts.py` re-export values,
+- `modules/{content,learning}/contracts.py` re-export values,
   errors and pure functions from their pre-migration locations, so consumers
   already depend only on contracts.
-- `review-private` allows `app.domain.services.mastery_update` to import
-  `ReviewScheduler` until assessment depends on a review-scheduling port.
-- `learner-private` allows legacy planner, activity generation, mastery update,
-  skill aggregation and the mastery/video-learning/video-playback routers to
-  reference learner repositories until learning, assessment and content migrate.
+- `learner-private` allows legacy planner, activity generation and the
+  video-learning/video-playback routers to reference learner repositories, and
+  `assessment-private` allows the video-learning router to construct assessment
+  repositories, until learning and content migrate.
 - `identity-http-auth-surface` allows legacy `app.api.routers`.
-- `bootstrap/api_dependencies.py` still holds learning/assessment providers; it is split
+- `bootstrap/api_dependencies.py` still holds learning providers; it is split
   into `bootstrap/wiring/<module>.py` as modules migrate.

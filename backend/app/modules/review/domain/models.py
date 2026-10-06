@@ -7,12 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.learning.contracts import (
-    AudioContext,
-    ActivityType,
-    LearningSession,
-    SessionActivity,
-)
+from app.modules.learning.contracts import AudioContext, LearningSession, SessionActivity
+from app.kernel.activity_types import ActivityType
 from app.modules.assessment.contracts import Assessment, Attempt, Evidence
 
 

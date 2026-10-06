@@ -329,5 +329,6 @@ def test_module_domain_layer_imports_only_standard_library_and_domain():
                 root = module.split(".")[0]
                 # ADR-015: stdlib, pydantic, module domain values and module contracts.
                 assert (root in sys.stdlib_module_names or root == "pydantic"
+                        or module.startswith("app.kernel.")
                         or module.startswith("app.modules.")
                         and (".domain" in module or module.endswith(".contracts"))), (path, module)

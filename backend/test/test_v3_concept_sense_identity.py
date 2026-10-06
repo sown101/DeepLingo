@@ -4,11 +4,11 @@ from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType
-from app.domain.models.learner import Evidence
+from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
 from app.domain.services.knowledge_resolution import normalize_sense_key
-from app.domain.services.mastery_update import MasteryUpdater
+from app.modules.learner.domain.targets import mastery_payload_after_evidence
 from app.modules.review.application.candidates import ReviewCandidateService
 from app.repositories.v3.concepts import ConceptRepository
 
@@ -182,7 +182,8 @@ def test_polysemous_mastery_and_review_candidates_are_isolated_by_concept_id():
         confidence=1,
     )
 
-    MasteryUpdater(mastery).apply(evidence)
+    current = mastery.get_for_user(user_id=evidence.user_id, concept_id=evidence.concept_id)
+    mastery.upsert_for_user(mastery_payload_after_evidence(current, evidence))
 
     assert mastery.get_for_user(user_id=USER_ID, concept_id=FINANCIAL_ID).sample_count == 1
     assert mastery.get_for_user(user_id=USER_ID, concept_id=RIVER_ID) is None

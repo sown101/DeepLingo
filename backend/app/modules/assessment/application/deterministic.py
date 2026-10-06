@@ -3,21 +3,24 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import AssessmentResult, Attempt, Evidence, SessionActivity
+from app.modules.assessment.domain.models import AssessmentResult, Attempt, Evidence
+from app.modules.learning.contracts import SessionActivity
 from app.modules.learner.contracts import MasteryDimension
-from app.domain.services.activity_evidence_policy import (
+from app.modules.assessment.domain.evidence_policy import (
     assessment_payload,
     derive_evidence,
     evaluate_activity_attempt,
     resolve_activity_policy,
 )
-from app.repositories.v3.assessments import AssessmentRepository
-from app.repositories.v3.attempts import AttemptRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
+from app.modules.assessment.application.ports import (
+    AssessmentStore,
+    AttemptStore,
+    ConceptReader,
+    LearningObjectReader,
+    LearningSessionReader,
+    SessionActivityReader,
+    TranscriptSegmentReader,
+)
 
 
 DETERMINISTIC_ASSESSMENT_VERSION = "5g8a-deterministic-assessment"
@@ -52,13 +55,13 @@ class DeterministicAssessmentService:
     def __init__(
         self,
         *,
-        attempts: AttemptRepository,
-        assessments: AssessmentRepository,
-        sessions: LearningSessionRepository,
-        activities: SessionActivityRepository,
-        learning_objects: LearningObjectRepository,
-        concepts: ConceptRepository | None = None,
-        transcript_segments: TranscriptSegmentRepository | None = None,
+        attempts: AttemptStore,
+        assessments: AssessmentStore,
+        sessions: LearningSessionReader,
+        activities: SessionActivityReader,
+        learning_objects: LearningObjectReader,
+        concepts: ConceptReader | None = None,
+        transcript_segments: TranscriptSegmentReader | None = None,
     ):
         self.attempts = attempts
         self.assessments = assessments

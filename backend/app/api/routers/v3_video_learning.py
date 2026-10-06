@@ -22,9 +22,11 @@ from app.domain.services.activity_persistence import ActivityPersistenceService
 from app.domain.services.activity_validation import ActivityValidationService
 from app.domain.services.planner import PlannerService
 from app.domain.services.video_learning_session import VideoLearningSessionError, VideoLearningSessionService
-from app.repositories.v3.assessment_applications import AssessmentApplicationRepository
-from app.repositories.v3.assessments import AssessmentRepository
-from app.repositories.v3.attempts import AttemptRepository
+from app.modules.assessment.infrastructure.assessment_applications import (
+    AssessmentApplicationRepository,
+)
+from app.modules.assessment.infrastructure.assessments import AssessmentRepository
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.learner_videos import LearnerVideoRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository

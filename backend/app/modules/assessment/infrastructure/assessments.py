@@ -1,14 +1,8 @@
 from uuid import UUID
 
-from pydantic import BaseModel
-
-from app.domain.models.learner import Assessment
+from app.modules.assessment.application.ports import AuthoritativeAssessmentWrite
+from app.modules.assessment.domain.models import Assessment
 from app.platform.persistence import V3Repository
-
-
-class AuthoritativeAssessmentWrite(BaseModel):
-    assessment: Assessment
-    created: bool
 
 
 class AssessmentRepository(V3Repository):

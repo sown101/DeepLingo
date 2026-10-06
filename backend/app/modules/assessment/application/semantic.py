@@ -6,25 +6,27 @@ from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
-from app.platform.config import settings
-from app.domain.models.activity_policy import DeterministicAssessment
-from app.domain.models.activity_generation import ProductionSemanticTarget, TranslationSemanticTarget
+from app.modules.assessment.domain.policy import DeterministicAssessment
+from app.modules.learning.contracts import (
+    ProductionSemanticTarget,
+    TranslationSemanticTarget,
+    SessionActivity,
+)
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType, AssessmentResult, Attempt, Evidence, SessionActivity
-from app.domain.models.semantic_assessment import LLMSemanticAssessment, SemanticAssessmentVerdict
-from app.domain.models.semantic_evidence import SemanticEvidenceStatus
-from app.domain.services.activity_evidence_policy import ASSESSMENT_SCORE_FIELD_BY_DIMENSION, resolve_activity_policy
-from app.domain.services.deterministic_assessment import MATERIALIZED_ACTIVITY_STATUS, _safe_attempt_for_response
-from app.domain.services.semantic_evidence_policy import SemanticEvidencePolicy
-from app.repositories.v3.assessments import AssessmentRepository
-from app.repositories.v3.attempts import AttemptRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.learning_sessions import LearningSessionRepository
-from app.repositories.v3.session_activities import SessionActivityRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.services.ai.prompts import (
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import AssessmentResult, Attempt, Evidence
+from app.modules.assessment.domain.semantic import LLMSemanticAssessment, SemanticAssessmentVerdict
+from app.modules.assessment.domain.semantic_evidence import SemanticEvidenceStatus
+from app.modules.assessment.domain.evidence_policy import (
+    ASSESSMENT_SCORE_FIELD_BY_DIMENSION,
+    resolve_activity_policy,
+)
+from app.modules.assessment.application.deterministic import (
+    MATERIALIZED_ACTIVITY_STATUS,
+    _safe_attempt_for_response,
+)
+from app.modules.assessment.domain.semantic_evidence_policy import SemanticEvidencePolicy
+from app.modules.assessment.application.prompts import (
     PRODUCTION_SEMANTIC_ASSESSMENT_PROMPT_VERSION,
     SEMANTIC_ASSESSMENT_PROMPT_VERSION,
     build_semantic_assessment_prompt,
@@ -32,10 +34,22 @@ from app.services.ai.prompts import (
     production_semantic_assessment_instructions,
 )
 from app.platform.llm.port import LLMProvider, LLMProviderError, LLMProviderFailureCategory
+from app.modules.assessment.application.ports import (
+    AssessmentStore,
+    AttemptStore,
+    ConceptReader,
+    LearningObjectReader,
+    LearningSessionReader,
+    SessionActivityReader,
+    TranscriptSegmentReader,
+    VideoTranscriptReader,
+)
 
 
 logger = logging.getLogger(__name__)
 SEMANTIC_ASSESSMENT_VERSION = "5g8b-semantic-assessment"
+# Default mirrors Settings.AI_SEMANTIC_ASSESSMENT_MAX_RETRIES; production wiring passes the configured value.
+DEFAULT_SEMANTIC_ASSESSMENT_MAX_RETRIES = 2
 SEMANTIC_ACTIVITY_TYPES = {ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD}
 UNSUPPORTED_SEMANTIC_ACTIVITY_TYPES = {
     ActivityType.SPEAKING,
@@ -75,15 +89,15 @@ class SemanticAssessmentService:
     def __init__(
         self,
         *,
-        attempts: AttemptRepository,
-        assessments: AssessmentRepository,
-        sessions: LearningSessionRepository,
-        activities: SessionActivityRepository,
-        learning_objects: LearningObjectRepository,
-        concepts: ConceptRepository,
-        transcript_segments: TranscriptSegmentRepository,
+        attempts: AttemptStore,
+        assessments: AssessmentStore,
+        sessions: LearningSessionReader,
+        activities: SessionActivityReader,
+        learning_objects: LearningObjectReader,
+        concepts: ConceptReader,
+        transcript_segments: TranscriptSegmentReader,
         provider: LLMProvider,
-        transcripts: VideoTranscriptRepository | None = None,
+        transcripts: VideoTranscriptReader | None = None,
         max_retries: int | None = None,
     ):
         self.attempts = attempts
@@ -95,7 +109,7 @@ class SemanticAssessmentService:
         self.transcript_segments = transcript_segments
         self.transcripts = transcripts
         self.provider = provider
-        self.max_retries = max_retries if max_retries is not None else settings.AI_SEMANTIC_ASSESSMENT_MAX_RETRIES
+        self.max_retries = max_retries if max_retries is not None else DEFAULT_SEMANTIC_ASSESSMENT_MAX_RETRIES
 
     def assess_attempt(self, current_user: CurrentUser, attempt_id: UUID) -> AssessmentResult:
         context = self._context(current_user, attempt_id)

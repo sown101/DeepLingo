@@ -26,9 +26,11 @@ from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.modules.review.infrastructure.review_events import ReviewEventRepository
 from app.modules.review.infrastructure.review_materializations import ReviewMaterializationRepository
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
-from app.repositories.v3.assessment_applications import AssessmentApplicationRepository
-from app.repositories.v3.assessments import AssessmentRepository
-from app.repositories.v3.attempts import AttemptRepository
+from app.modules.assessment.infrastructure.assessment_applications import (
+    AssessmentApplicationRepository,
+)
+from app.modules.assessment.infrastructure.assessments import AssessmentRepository
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.repositories.v3.concepts import ConceptRepository
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository

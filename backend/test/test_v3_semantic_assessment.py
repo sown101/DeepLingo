@@ -9,14 +9,22 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_mastery import get_mastery_evidence_service
+from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.learner import ActivityType, Assessment, Attempt, LearningSession, SessionActivity
-from app.domain.models.semantic_assessment import LLMSemanticAssessment
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import Assessment, Attempt
+from app.domain.models.learner import LearningSession, SessionActivity
+from app.modules.assessment.domain.semantic import LLMSemanticAssessment
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.domain.services.mastery_update import MasteryEvidenceService, MasteryUpdateError
-from app.domain.services.semantic_assessment import SemanticAssessmentError, SemanticAssessmentService
+from app.modules.assessment.application.evidence_application import (
+    MasteryEvidenceService,
+    MasteryUpdateError,
+)
+from app.modules.assessment.application.semantic import (
+    SemanticAssessmentError,
+    SemanticAssessmentService,
+)
 from app.main import app
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
@@ -143,7 +151,7 @@ class FakeAssessments:
         return row
 
     def insert_authoritative_for_attempt(self, data):
-        from app.repositories.v3.assessments import AuthoritativeAssessmentWrite
+        from app.modules.assessment.application.ports import AuthoritativeAssessmentWrite
 
         attempt_id = UUID(str(data["attempt_id"]))
         existing = self.rows.get(attempt_id)
@@ -675,9 +683,9 @@ def test_llm_output_model_rejects_authority_fields():
 
 
 def test_semantic_assessment_source_write_path_prompt_and_legacy_audit():
-    source = Path("app/domain/services/semantic_assessment.py").read_text()
-    prompt_source = Path("app/services/ai/prompts.py").read_text()
-    router_source = Path("app/api/routers/v3_mastery.py").read_text()
+    source = Path("app/modules/assessment/application/semantic.py").read_text()
+    prompt_source = Path("app/modules/assessment/application/prompts.py").read_text()
+    router_source = Path("app/modules/assessment/api/routes.py").read_text()
     route_block = router_source.split("def assess_attempt(")[1]
 
     assert "generate_structured" in source

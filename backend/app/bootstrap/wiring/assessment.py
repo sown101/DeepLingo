@@ -1,0 +1,54 @@
+"""Assessment module object graph and FastAPI dependency providers."""
+from fastapi import Depends
+
+from app.bootstrap.api_dependencies import get_activity_execution_service
+from app.bootstrap.wiring.clients import service_client
+from app.bootstrap.wiring.review import build_review_scheduler
+from app.domain.services.activity_execution import ExecutionDeliveryService
+from app.modules.assessment.application.attempts import ActivityAttemptService
+from app.modules.assessment.application.evidence_application import MasteryEvidenceService
+from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+from app.modules.assessment.infrastructure.assessments import AssessmentRepository
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
+from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
+from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
+from app.platform.config import settings
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
+from app.repositories.v3.concepts import ConceptRepository
+from app.repositories.v3.learning_objects import LearningObjectRepository
+from app.repositories.v3.learning_sessions import LearningSessionRepository
+from app.repositories.v3.session_activities import SessionActivityRepository
+from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
+from app.repositories.v3.video_transcripts import VideoTranscriptRepository
+
+
+def get_mastery_evidence_service() -> MasteryEvidenceService:
+    supabase_service = service_client()
+    return MasteryEvidenceService(
+        attempts=AttemptRepository(supabase_service),
+        assessments=AssessmentRepository(supabase_service),
+        mastery=ConceptMasteryRepository(supabase_service),
+        skill_states=LearnerSkillStateRepository(supabase_service),
+        concepts=ConceptRepository(supabase_service),
+        transcript_segments=TranscriptSegmentRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service),
+        semantic_provider=OpenAICompatibleLLMProvider(
+            model_name=settings.AI_SEMANTIC_ASSESSMENT_MODEL or None,
+        ),
+        semantic_max_retries=settings.AI_SEMANTIC_ASSESSMENT_MAX_RETRIES,
+        review_scheduler=build_review_scheduler(supabase_service),
+        assessment_applications=AssessmentApplicationRepository(supabase_service),
+        sessions=LearningSessionRepository(supabase_service),
+        activities=SessionActivityRepository(supabase_service),
+        learning_objects=LearningObjectRepository(supabase_service),
+    )
+
+
+def get_activity_attempt_service(
+    execution_service: ExecutionDeliveryService = Depends(get_activity_execution_service),
+) -> ActivityAttemptService:
+    supabase_service = service_client()
+    return ActivityAttemptService(
+        execution_service=execution_service,
+        attempts=AttemptRepository(supabase_service),
+    )

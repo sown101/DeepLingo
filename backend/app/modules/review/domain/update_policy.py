@@ -1,6 +1,7 @@
 from typing import NamedTuple
 
-from app.modules.learning.contracts import ActivityType, LearningSession
+from app.kernel.activity_types import ActivityType
+from app.modules.learning.contracts import LearningSession
 from app.modules.review.domain.models import (
     NoReviewUpdateReason,
     ReviewGrade,

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learning.contracts import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.modules.review.domain.models import (
     ReviewActivityPlan,
     ReviewActivityPlanReason,

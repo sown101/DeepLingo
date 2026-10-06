@@ -6,7 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.modules.learning.contracts import ActivityExecutionResult, ActivityType, LearningSession
+from app.modules.learning.contracts import ActivityExecutionResult, LearningSession
+from app.kernel.activity_types import ActivityType
 from app.modules.review.domain.models import (
     REVIEW_SELECTION_MAX_CANDIDATES,
     ReviewCandidateStatus,

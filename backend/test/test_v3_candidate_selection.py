@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.api_dependencies import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import (
     CandidateScore,
     CandidateScoringEvaluation,
@@ -16,7 +16,7 @@ from app.domain.models.planner import (
     PlannerRequest,
     ScoredCandidate,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
+from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
 from app.domain.services.candidate_selection import DiversitySelector, Sequencer
 from app.main import app
 from test_v3_candidate_generation import (

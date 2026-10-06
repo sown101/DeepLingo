@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.platform.config import Settings, settings
-from app.domain.models.semantic_assessment import LLMSemanticAssessment
+from app.modules.assessment.domain.semantic import LLMSemanticAssessment
 from app.platform.llm import openai_compatible as providers_module
 from app.platform.llm.openai_compatible import (
     GoogleADCAuth,

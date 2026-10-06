@@ -18,9 +18,10 @@ from app.domain.models.activity_generation import (
 )
 from app.domain.models.audio import audio_context_prompt_payload
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.learner import ActivityType, SessionActivity
+from app.kernel.activity_types import ActivityType
+from app.domain.models.learner import SessionActivity
 from app.domain.services.audio_context import resolve_source_audio_context
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
+from app.modules.assessment.contracts import resolve_activity_policy
 from app.domain.services.video_cloze import video_cloze_span
 from app.repositories.v3.concepts import ConceptRepository
 from app.repositories.v3.learning_objects import LearningObjectRepository

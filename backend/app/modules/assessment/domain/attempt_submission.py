@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 
 
 class AttemptSubmissionStatus(str, Enum):

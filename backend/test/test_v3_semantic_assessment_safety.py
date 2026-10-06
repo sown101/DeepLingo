@@ -8,16 +8,22 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.activity_policy import DeterministicAssessment
+from app.modules.assessment.domain.policy import DeterministicAssessment
 from app.domain.models.knowledge import LearningObject
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.modules.learner.domain.models import MasteryDimension
-from app.domain.models.semantic_assessment import LLMSemanticAssessment, SemanticAssessmentVerdict
-from app.domain.models.semantic_evidence import SemanticEvidenceStatus, SemanticNoEvidenceReason
+from app.modules.assessment.domain.semantic import LLMSemanticAssessment, SemanticAssessmentVerdict
+from app.modules.assessment.domain.semantic_evidence import (
+    SemanticEvidenceStatus,
+    SemanticNoEvidenceReason,
+)
 from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.domain.services.mastery_update import MasteryUpdateError
-from app.domain.services.semantic_assessment import SemanticAssessmentError
-from app.domain.services.semantic_evidence_policy import SEMANTIC_EVIDENCE_MIN_CONFIDENCE, SemanticEvidencePolicy
+from app.modules.assessment.application.evidence_application import MasteryUpdateError
+from app.modules.assessment.application.semantic import SemanticAssessmentError
+from app.modules.assessment.domain.semantic_evidence_policy import (
+    SEMANTIC_EVIDENCE_MIN_CONFIDENCE,
+    SemanticEvidencePolicy,
+)
 from test_v3_semantic_assessment import (
     ATTEMPT_ID,
     CONCEPT_ID,

@@ -11,11 +11,12 @@ import pytest
 from pydantic import ValidationError
 
 from app.domain.models.knowledge import ConceptType
-from app.domain.models.learner import ActivityType, AttemptCreateRequest
+from app.kernel.activity_types import ActivityType
+from app.modules.assessment.domain.models import AttemptCreateRequest
 from app.modules.learner.domain.models import MasteryDimension
-from app.domain.models.semantic_assessment import SemanticAssessmentVerdict
-from app.domain.services.mastery_update import MasteryUpdateError
-from app.domain.services.semantic_evidence_policy import SEMANTIC_EVIDENCE_MIN_CONFIDENCE
+from app.modules.assessment.domain.semantic import SemanticAssessmentVerdict
+from app.modules.assessment.application.evidence_application import MasteryUpdateError
+from app.modules.assessment.domain.semantic_evidence_policy import SEMANTIC_EVIDENCE_MIN_CONFIDENCE
 from test_v3_semantic_assessment import (
     ATTEMPT_ID,
     CONCEPT_ID,
@@ -211,7 +212,7 @@ def test_missing_trusted_language_fails_before_mastery_or_skill_mutation():
 
 
 def test_missing_dimension_mapping_produces_no_fabricated_skill_or_mastery(monkeypatch):
-    import app.domain.services.semantic_evidence_policy as policy_module
+    import app.modules.assessment.domain.semantic_evidence_policy as policy_module
 
     monkeypatch.delitem(policy_module.SEMANTIC_ACTIVITY_DIMENSION_POLICY, ActivityType.SENTENCE_BUILD)
 
@@ -244,7 +245,7 @@ def test_malformed_semantic_output_and_invalid_score_fail_closed_without_mutatio
 
 
 def test_invalid_provenance_is_rejected_before_evidence_can_exist():
-    from app.domain.models.semantic_evidence import SemanticEvidenceProvenance
+    from app.modules.assessment.domain.semantic_evidence import SemanticEvidenceProvenance
 
     with pytest.raises(ValidationError):
         SemanticEvidenceProvenance(

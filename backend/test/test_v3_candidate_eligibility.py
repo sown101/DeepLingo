@@ -7,14 +7,14 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.api_dependencies import get_planner_service
 from app.modules.identity.contracts import AuthenticationError
-from app.domain.models.learner import ActivityType
+from app.kernel.activity_types import ActivityType
 from app.domain.models.planner import (
     EligibilityReasonCode,
     PlannerCandidate,
     PlannerConstraints,
     PlannerRequest,
 )
-from app.domain.services.activity_evidence_policy import resolve_activity_policy
+from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
 from app.domain.services.candidate_eligibility import EligibilityEvaluator
 from app.main import app
 from test_v3_candidate_generation import (
