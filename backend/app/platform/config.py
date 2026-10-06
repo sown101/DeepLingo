@@ -136,6 +136,8 @@ class Settings(BaseSettings):
                 self.AI_EXTRACTION_MODEL,
                 self.AI_ACTIVITY_GENERATION_MODEL,
                 self.AI_SEMANTIC_ASSESSMENT_MODEL,
+                self.SPEAKING_TRANSCRIPTION_MODEL,
+                self.SPEAKING_COACH_MODEL,
             ) if model.strip()
         )
 

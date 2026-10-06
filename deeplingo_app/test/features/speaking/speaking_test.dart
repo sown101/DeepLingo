@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:deeplingo_app/core/audio/speech_recorder.dart';
@@ -182,6 +183,44 @@ void main() {
       expect(busy.state.message, contains('busy'));
       expect(busy.state.result, isNull);
       await busy.close();
+    });
+  });
+
+  group('JamCubit microphone lifecycle', () {
+    test('a permission granted after close releases the recorder without emitting', () async {
+      final gate = Completer<bool>();
+      final recorder = FakeRecorder(permissionGate: gate);
+      final cubit = JamCubit(repository: FakeSpeakingRepository(), recorders: () => recorder);
+      await cubit.start(topicId: 'nature-season');
+      expect(cubit.state.phase, JamPhase.ready);
+
+      final begun = cubit.begin();
+      await cubit.close();
+      gate.complete(true);
+      await begun;
+
+      expect(recorder.disposed, isTrue);
+      expect(recorder.started, isFalse);
+    });
+
+    test('a second begin during the prompt does not start another capture', () async {
+      final gate = Completer<bool>();
+      final recorders = <FakeRecorder>[];
+      final cubit = JamCubit(
+        repository: FakeSpeakingRepository(),
+        recorders: () => (recorders..add(FakeRecorder(permissionGate: gate))).last,
+      );
+      await cubit.start(topicId: 'nature-season');
+
+      final first = cubit.begin();
+      final second = cubit.begin();
+      gate.complete(true);
+      await Future.wait([first, second]);
+
+      expect(cubit.state.phase, JamPhase.countdown);
+      expect(recorders, hasLength(2));
+      expect(recorders.where((recorder) => recorder.disposed), hasLength(1));
+      await cubit.close();
     });
   });
 

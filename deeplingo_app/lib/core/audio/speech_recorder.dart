@@ -64,6 +64,15 @@ class RecordSpeechRecorder implements SpeechRecorder {
           autoGain: true,
         ),
       );
+      if (_disposed) {
+        // dispose() ran while the stream was starting; release the microphone.
+        try {
+          await _recorder.stop();
+        } catch (_) {
+          /* Best effort: the recorder may already be disposed. */
+        }
+        return;
+      }
       _recording = true;
       _subscription = stream.listen((data) {
         _all.add(data);

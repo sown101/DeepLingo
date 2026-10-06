@@ -54,6 +54,7 @@ export function ShadowingScreen() {
   const recorderRef = useRef<PcmRecorder | null>(null);
   const timerRef = useRef<number | null>(null);
   const generationRef = useRef(0);
+  const startingRef = useRef(false);
 
   const segment: TranscriptSegmentView | undefined = segments[index];
   const result = segment ? results[segment.segment_id] : undefined;
@@ -107,16 +108,26 @@ export function ShadowingScreen() {
   }
 
   async function startRecording() {
-    if (!segment || phase !== "idle") return;
+    if (!segment || phase !== "idle" || startingRef.current || recorderRef.current) return;
     setError(null);
     postPlayerCommand(iframeRef.current, { func: "pauseVideo" });
+    startingRef.current = true;
+    const generation = generationRef.current;
     try {
-      recorderRef.current = await startPcmRecorder(setLevel);
+      const recorder = await startPcmRecorder(setLevel);
+      if (generation !== generationRef.current) {
+        // Unmounted or moved on while the permission prompt was open.
+        recorder.dispose();
+        return;
+      }
+      recorderRef.current = recorder;
     } catch (cause) {
       setError(cause instanceof MicrophoneError && cause.kind === "denied"
         ? "Microphone access was blocked. Allow the microphone in your browser settings and try again."
         : "No microphone is available in this browser.");
       return;
+    } finally {
+      startingRef.current = false;
     }
     const startedAt = performance.now();
     setElapsedMs(0);

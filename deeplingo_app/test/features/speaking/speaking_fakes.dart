@@ -132,8 +132,9 @@ const reportJson = <String, Object?>{
 };
 
 class FakeRecorder implements SpeechRecorder {
-  FakeRecorder({this.permission = true, this.startError, this.bytes = 32000});
+  FakeRecorder({this.permission = true, this.startError, this.bytes = 32000, this.permissionGate});
   final bool permission;
+  final Completer<bool>? permissionGate;
   final Object? startError;
   final int bytes;
   final StreamController<double> _levels = StreamController<double>.broadcast();
@@ -145,7 +146,7 @@ class FakeRecorder implements SpeechRecorder {
   Stream<double> get levels => _levels.stream;
 
   @override
-  Future<bool> ensurePermission() async => permission;
+  Future<bool> ensurePermission() => permissionGate?.future ?? Future.value(permission);
 
   @override
   Future<void> start() async {

@@ -78,7 +78,13 @@ class InvalidJamTicket(Exception):
     pass
 
 
+class JamTicketTooLarge(Exception):
+    """The encoded ticket would exceed the size the codec accepts on read."""
+
+
 class JamTicketCodec(Protocol):
-    def issue(self, ticket: JamTicket) -> tuple[str, datetime]: ...
+    def issue(self, ticket: JamTicket) -> tuple[str, datetime]:
+        """Raises JamTicketTooLarge instead of issuing a token ``read`` would reject."""
+        ...
 
     def read(self, token: str) -> JamTicket: ...

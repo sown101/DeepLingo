@@ -15,6 +15,7 @@ from app.modules.learning.application.speaking_ports import (
     InvalidJamTicket,
     JamTicket,
     JamTicketCodec,
+    JamTicketTooLarge,
     NoSpeechDetected,
     PronunciationAssessor,
     SpeakingPracticeError,
@@ -127,12 +128,20 @@ class JamPracticeService:
                 chosen.append((item, hint.tip.strip() or None, example, _clean_triggers(hint.triggers, item, language)))
             chosen = chosen[:MAX_HINTS]
 
-        ticket = JamTicket(
-            user_id=user.id, language_code=language, support_language_code=support, topic_id=topic.id,
-            hints=tuple(JamHintMatcher(hint_id=item.concept_id, forms=item.forms, triggers=triggers)
-                        for item, _, _, triggers in chosen),
-        )
-        token, expires_at = self.tickets.issue(ticket)
+        while True:
+            ticket = JamTicket(
+                user_id=user.id, language_code=language, support_language_code=support, topic_id=topic.id,
+                hints=tuple(JamHintMatcher(hint_id=item.concept_id, forms=item.forms, triggers=triggers)
+                            for item, _, _, triggers in chosen),
+            )
+            try:
+                token, expires_at = self.tickets.issue(ticket)
+                break
+            except JamTicketTooLarge:
+                if not chosen:
+                    raise
+                # Drop the lowest-priority hint so shown hints always match the ticket.
+                chosen = chosen[:-1]
         return JamSessionView(
             ticket=token, expires_at=expires_at, language_code=language, support_language_code=support,
             topic=JamTopicPromptView(id=topic.id, title=topic.title(support), prompt=prompt,

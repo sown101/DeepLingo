@@ -38,6 +38,7 @@ export function JamScreen() {
   const timersRef = useRef<number[]>([]);
   const generationRef = useRef(0);
   const sequenceRef = useRef(0);
+  const startingRef = useRef(false);
 
   const clearTimers = () => {
     timersRef.current.forEach((id) => window.clearInterval(id));
@@ -67,11 +68,31 @@ export function JamScreen() {
     }
   }
 
+  // Starts the microphone unless the screen was reset/unmounted meanwhile, so
+  // a late permission grant never leaves an orphaned capture running.
+  async function acquireRecorder(): Promise<PcmRecorder | null> {
+    if (startingRef.current) return null;
+    startingRef.current = true;
+    const generation = generationRef.current;
+    try {
+      const recorder = await startPcmRecorder(setLevel);
+      if (generation !== generationRef.current) {
+        recorder.dispose();
+        return null;
+      }
+      return recorder;
+    } finally {
+      startingRef.current = false;
+    }
+  }
+
   async function begin() {
-    if (!session) return;
+    if (!session || recorderRef.current) return;
     setError(null);
     try {
-      recorderRef.current = await startPcmRecorder(setLevel);
+      const recorder = await acquireRecorder();
+      if (!recorder) return;
+      recorderRef.current = recorder;
     } catch (cause) {
       setError(cause instanceof MicrophoneError && cause.kind === "denied"
         ? "Microphone access was blocked. Allow the microphone and try again."
@@ -90,6 +111,7 @@ export function JamScreen() {
       if (remaining <= 0) {
         window.clearInterval(countdownTimer);
         recorderRef.current?.stop();
+        recorderRef.current = null;
         void goLive();
       }
     }, 1000);
@@ -99,7 +121,9 @@ export function JamScreen() {
   async function goLive() {
     if (!session) return;
     try {
-      recorderRef.current = await startPcmRecorder(setLevel);
+      const recorder = await acquireRecorder();
+      if (!recorder) return;
+      recorderRef.current = recorder;
     } catch {
       setError("The microphone stopped unexpectedly. Try again.");
       setPhase("ready");

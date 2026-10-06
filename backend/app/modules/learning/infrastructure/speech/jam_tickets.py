@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import jwt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.modules.learning.application.speaking_ports import InvalidJamTicket, JamTicket
+from app.modules.learning.application.speaking_ports import InvalidJamTicket, JamTicket, JamTicketTooLarge
 from app.modules.learning.domain.speaking import JamHintMatcher
 
 AUDIENCE = "deeplingo:speaking:jam"
@@ -61,7 +61,10 @@ class SignedJamTicketCodec:
             "hints": [{"id": hint.hint_id, "f": list(hint.forms), "t": list(hint.triggers)}
                       for hint in ticket.hints],
         }
-        return jwt.encode(payload, self._secret, algorithm="HS256"), expires_at
+        token = jwt.encode(payload, self._secret, algorithm="HS256")
+        if len(token) > MAX_TOKEN_CHARS:
+            raise JamTicketTooLarge(f"Ticket of {len(token)} chars exceeds {MAX_TOKEN_CHARS}")
+        return token, expires_at
 
     def read(self, token: str) -> JamTicket:
         if not isinstance(token, str) or not token or len(token) > MAX_TOKEN_CHARS:

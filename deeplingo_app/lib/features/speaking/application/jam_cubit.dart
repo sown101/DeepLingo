@@ -131,6 +131,11 @@ class JamCubit extends Cubit<JamState> {
     if (session == null || state.phase != JamPhase.ready) return;
     final recorder = recorders();
     final allowed = await recorder.ensurePermission();
+    // The cubit may have closed, or another begin() won, during the prompt.
+    if (isClosed || _recorder != null || state.phase != JamPhase.ready) {
+      await recorder.dispose();
+      return;
+    }
     if (!allowed) {
       await recorder.dispose();
       if (!isClosed) {

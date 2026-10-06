@@ -100,6 +100,21 @@ describe("ShadowingScreen", () => {
     expect(speaking.assessShadowing).not.toHaveBeenCalled();
   });
 
+  it("starts one capture per click and releases a microphone granted after unmount", async () => {
+    const rec = fakeRecorder();
+    let grant!: (value: ReturnType<typeof fakeRecorder>) => void;
+    recorder.startPcmRecorder.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
+    const view = renderWithContainer(container(), `/library/videos/${LIB}/shadowing`, "/library/videos/:libraryItemId/shadowing", <ShadowingScreen />);
+    const record = await screen.findByRole("button", { name: "Record" });
+    fireEvent.click(record);
+    fireEvent.click(record);
+    expect(recorder.startPcmRecorder).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    await act(async () => { grant(rec); });
+    expect(rec.dispose).toHaveBeenCalled();
+  });
+
   it("maps no-speech errors to actionable copy", async () => {
     recorder.startPcmRecorder.mockResolvedValue(fakeRecorder());
     const deps = container(vi.fn().mockRejectedValue(new ApiError("validation", 422, { code: "no_speech_detected" })));
@@ -150,6 +165,20 @@ describe("JamScreen", () => {
     const speaking = deps.speaking as unknown as Record<string, ReturnType<typeof vi.fn>>;
     expect(speaking.sendJamChunk).toHaveBeenCalledWith(expect.objectContaining({ ticket: "header.payload.signature" }), 0, expect.any(Int16Array));
     expect(speaking.finishJam).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases a microphone granted after the screen unmounted", async () => {
+    const rec = fakeRecorder();
+    let grant!: (value: ReturnType<typeof fakeRecorder>) => void;
+    recorder.startPcmRecorder.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
+    const view = renderWithContainer(container(), "/speaking", "/speaking", <JamScreen />);
+    fireEvent.click(await screen.findByRole("button", { name: /Mùa bạn thích nhất/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Start speaking/ }));
+    expect(recorder.startPcmRecorder).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    await act(async () => { grant(rec); });
+    expect(rec.dispose).toHaveBeenCalled();
   });
 
   it("shows start failures without leaving the topic picker", async () => {

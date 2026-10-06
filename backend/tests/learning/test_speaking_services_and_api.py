@@ -31,7 +31,7 @@ from app.modules.learning.domain.speaking import (
     PronunciationWord,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio
-from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
+from app.modules.learning.infrastructure.speech.jam_tickets import MAX_TOKEN_CHARS, SignedJamTicketCodec
 from tests.learning.speaking_fixtures import pcm_silence, pcm_tone, speech_like_wav, wav_bytes
 
 OWNER, OTHER = uuid4(), uuid4()
@@ -241,6 +241,25 @@ def test_jam_start_accepts_only_known_items_and_cleans_model_output():
     assert ticket.user_id == OWNER
     assert ticket.hints[0].triggers == ("better", "than summer", "season")
     assert "invented" not in session.model_dump_json()
+
+
+def test_jam_start_drops_lowest_priority_hints_until_the_ticket_fits():
+    # Long non-ASCII occurrence forms are escaped in the JWT payload and can overflow it.
+    long_items = [
+        LearnedItem(f"{index:08d}-0000-0000-0000-000000000000", f"mục {index}", "vocabulary", None, "from_video",
+                    tuple(f"{'những lời nói rất dài của người học ' * 6}{index}-{form}" for form in range(4)))
+        for index in range(6)
+    ]
+    service = jam_service(coach_outputs=(RuntimeError("provider down"),))
+    service.catalog = FakeCatalog(long_items)
+
+    session = service.start(CurrentUser(id=OWNER), "nature-season")
+
+    ticket = service.tickets.read(session.ticket)
+    assert len(session.ticket) <= MAX_TOKEN_CHARS
+    assert 0 < len(session.hints) < len(long_items)
+    assert [hint.id for hint in session.hints] == [hint.hint_id for hint in ticket.hints]
+    assert [hint.id for hint in session.hints] == [item.concept_id for item in long_items[:len(session.hints)]]
 
 
 def test_jam_start_falls_back_to_trusted_items_when_coach_fails():

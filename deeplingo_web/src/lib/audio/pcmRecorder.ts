@@ -50,54 +50,62 @@ export async function startPcmRecorder(onLevel?: (level: number) => void): Promi
     throw new MicrophoneError(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "unavailable");
   }
 
-  const context = new AudioContext();
-  const source = context.createMediaStreamSource(stream);
-  const sink = context.createGain();
-  sink.gain.value = 0;
-  sink.connect(context.destination);
-  const downsampler = new Downsampler(context.sampleRate);
   const all: Int16Array[] = [];
   let chunk: Int16Array[] = [];
   let active = true;
-
-  const accept = (frame: Float32Array) => {
-    if (!active) return;
-    const samples = downsampler.push(frame);
-    if (samples.length > 0) {
-      all.push(samples);
-      chunk.push(samples);
-    }
-    onLevel?.(rmsLevel(frame));
-  };
-
-  let node: AudioNode;
+  let context: AudioContext | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let node: AudioNode | null = null;
   let workletUrl: string | null = null;
-  if (context.audioWorklet) {
-    workletUrl = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: "text/javascript" }));
-    await context.audioWorklet.addModule(workletUrl);
-    const worklet = new AudioWorkletNode(context, "deeplingo-capture");
-    worklet.port.onmessage = (event: MessageEvent<Float32Array>) => accept(event.data);
-    node = worklet;
-  } else {
-    // Older engines without AudioWorklet.
-    const processor = context.createScriptProcessor(4096, 1, 1);
-    processor.onaudioprocess = (event) => accept(event.inputBuffer.getChannelData(0).slice(0));
-    node = processor;
-  }
-  source.connect(node);
-  node.connect(sink);
-  if (context.state === "suspended") await context.resume();
 
   const release = () => {
     if (!active) return;
     active = false;
-    source.disconnect();
-    node.disconnect();
+    source?.disconnect();
+    node?.disconnect();
     stream.getTracks().forEach((track) => track.stop());
-    void context.close().catch(() => {});
+    void context?.close().catch(() => {});
     if (workletUrl) URL.revokeObjectURL(workletUrl);
     onLevel?.(0);
   };
+
+  try {
+    const audio = new AudioContext();
+    context = audio;
+    const downsampler = new Downsampler(audio.sampleRate);
+    const accept = (frame: Float32Array) => {
+      if (!active) return;
+      const samples = downsampler.push(frame);
+      if (samples.length > 0) {
+        all.push(samples);
+        chunk.push(samples);
+      }
+      onLevel?.(rmsLevel(frame));
+    };
+    source = audio.createMediaStreamSource(stream);
+    const sink = audio.createGain();
+    sink.gain.value = 0;
+    sink.connect(audio.destination);
+    if (audio.audioWorklet) {
+      workletUrl = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: "text/javascript" }));
+      await audio.audioWorklet.addModule(workletUrl);
+      const worklet = new AudioWorkletNode(audio, "deeplingo-capture");
+      worklet.port.onmessage = (event: MessageEvent<Float32Array>) => accept(event.data);
+      node = worklet;
+    } else {
+      // Older engines without AudioWorklet.
+      const processor = audio.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (event) => accept(event.inputBuffer.getChannelData(0).slice(0));
+      node = processor;
+    }
+    source.connect(node);
+    node.connect(sink);
+    if (audio.state === "suspended") await audio.resume();
+  } catch {
+    // Any setup failure after permission must still release the microphone.
+    release();
+    throw new MicrophoneError("unavailable");
+  }
 
   return {
     takeChunk() {
