@@ -63,7 +63,7 @@ class GroundedFixtureProvider:
 
 
 def services(state):
-    from app.api.routers import v3_learner as wiring
+    from app.bootstrap.wiring import learning as wiring
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.modules.learning.application.generation import AIActivityGenerator
     from app.modules.learning.application.validation import ActivityValidationService
@@ -187,7 +187,9 @@ def supplement(args, state, path):
     from app.bootstrap.wiring.learning import get_planner_service
     from app.modules.review.domain.models import ReviewMode
     from app.modules.review.domain.models import initial_review_state
-    from app.repositories.v3.learner_videos import LearnerVideoRepository
+    from app.modules.content.infrastructure.repositories.learner_videos import (
+        LearnerVideoRepository,
+    )
     import httpx
     user, generation, validation, persistence, execution, review, calls = services(state)
     report_path = ROOT / "docs/architecture/backend/activity-materialization-supplement-v6b2d.json"

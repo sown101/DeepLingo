@@ -14,7 +14,7 @@ from app.modules.learning.domain.audio import (
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.domain.models.knowledge import LearningObject
+from app.modules.content.domain.knowledge import LearningObject
 from app.modules.review.domain.models import (
     REVIEW_SELECTION_MAX_CANDIDATES,
     ReviewActivityPlan,

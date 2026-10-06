@@ -3,14 +3,14 @@ from pathlib import Path
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType
+from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
-from app.domain.services.knowledge_resolution import normalize_sense_key
+from app.modules.content.application.knowledge_resolution import normalize_sense_key
 from app.modules.learner.domain.targets import mastery_payload_after_evidence
 from app.modules.review.application.candidates import ReviewCandidateService
-from app.repositories.v3.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 
 
 ROOT = Path(__file__).resolve().parents[1]

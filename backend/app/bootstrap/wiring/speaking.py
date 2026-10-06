@@ -22,15 +22,21 @@ from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learner_videos import LearnerVideoRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
+from app.modules.content.infrastructure.repositories.transcript_segments import (
+    TranscriptSegmentRepository,
+)
 from app.modules.learner.infrastructure.user_language_preferences import (
     UserLanguagePreferenceRepository,
 )
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.repositories.v3.videos import VideoRepository
+from app.modules.content.infrastructure.repositories.video_transcripts import (
+    VideoTranscriptRepository,
+)
+from app.modules.content.infrastructure.repositories.videos import VideoRepository
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,

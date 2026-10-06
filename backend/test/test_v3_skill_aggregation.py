@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.knowledge import Concept, ConceptType
+from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Evidence
 from app.modules.learning.domain.session import SessionActivity

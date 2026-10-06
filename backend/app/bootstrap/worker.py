@@ -5,7 +5,7 @@ from app.platform.celery import celery_app
 
 
 celery_app.conf.update(
-    imports=("app.workers.v3_content_processor",),
+    imports=("app.modules.content.worker.tasks",),
     beat_schedule={
         "reconcile-content-work-intents": {
             "task": "deeplingo.reconcile_content_work_intents",

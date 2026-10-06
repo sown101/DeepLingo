@@ -13,10 +13,28 @@ See [dated live report](../../backend/docs/architecture/backend/activity-materia
 
 Status: target ownership accepted for 6B-0; 6B-1B legacy authority closure recorded.
 Package structure is governed by [ADR-015](adr/015-backend-module-structure.md)
-(2026-10-05), which supersedes the Beta-0 structural rules. Its migration-status
-table records which modules have moved. Paths below are relative to `backend/app`
-unless otherwise noted; tables further down still name pre-migration paths for
-modules that have not moved yet.
+(2026-10-05/06), which supersedes the Beta-0 structural rules; all six modules are
+migrated. Service names in the ownership tables below are the module's application
+or domain files (for example `review_context` is `modules/review/application/context.py`).
+
+## Package map (`backend/app`)
+
+| Package | Holds |
+|---|---|
+| `main.py` | ASGI entry (`app = create_app()`) |
+| `bootstrap/api.py`, `bootstrap/worker.py` | HTTP app factory; Celery `-A` entrypoint (task imports, beat, process hooks) |
+| `bootstrap/wiring/<module>.py` | the only place concrete repositories/adapters/services are constructed |
+| `platform/` | config, logging, Supabase clients, Celery app, persistence base, rate limiting, LLM port + OpenAI-compatible transport |
+| `kernel/` | `ActivityType` only (shared vocabulary; ADR-015 2a) |
+| `modules/identity` | principal, token verifier port, JWT verifier, auth dependencies, `/me` |
+| `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, YouTube adapters, Celery tasks (`worker/`) |
+| `modules/learner` | profiles/preferences, ConceptMastery, skill state, relevance, skill mapping and mastery/skill target computation |
+| `modules/assessment` | Attempts, grading (deterministic/semantic), Evidence policy, atomic evidence application |
+| `modules/learning` | sessions/activities, planner, activity generation/validation/persistence/execution, video learning, speaking practice |
+| `modules/review` | review states/events, eligibility/scoring/selection, context/mapping/materialization, FSRS scheduling |
+
+Each module: `contracts.py` (public surface), `domain/`, `application/` (use cases,
+`ports.py`), `infrastructure/`, `api/`, optional `worker/`.
 
 ## Backend architecture contract (ADR-015, enforced by import-linter)
 
@@ -66,7 +84,7 @@ Do not split Library, LLM or FSRS into standalone business modules.
 
 | Canonical owner | Current policy / application code | Concrete repository/adapters currently used |
 |---|---|---|
-| identity | `core/security.py`; `api/dependencies/auth.py`; `domain/models/auth.py` | SupabaseJWTVerifier, PyJWKClient/httpx JWT verification; no auth.users repository |
+| identity | `modules/identity/` (principal, TokenVerifier port, api dependencies) | SupabaseJWTVerifier (`infrastructure/jwt_verifier.py`), PyJWKClient/httpx JWT verification; no auth.users repository |
 | content | `content_ingestion`, `knowledge_resolution`, `occurrence_spans`, `learning_object_enrichment`, `prepared_concept_context`, `learning_content_preparation`, `learner_library`, `video_playback`, `concept_interaction`; AI candidate extraction | channels, videos, video_transcripts, transcript_segments, segment_translations, romanization_systems, segment_romanizations, languages, dictionary_entries, concepts, concept_dictionary_links, learning_objects, learner_videos, playback_transcripts; source/normalizer/dispatch/enrichment adapters |
 | learning | `planner`, `candidate_generation/eligibility/scoring/selection`, `session_assembly`, `activity_generation/validation/persistence/execution`, `audio_context`, `video_cloze`, `video_learning_session` | learning_sessions, session_activities; today also directly borrows content and learner repositories |
 | assessment | `activity_attempt`, `deterministic_assessment`, `semantic_assessment`, `activity_evidence_policy`, `semantic_evidence_policy`; application part of `mastery_update.MasteryEvidenceService` | attempts, assessments, assessment_applications; today borrows sessions/activities, content, learner and review storage |

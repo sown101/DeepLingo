@@ -5,11 +5,14 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_extraction import get_v3_candidate_extraction_service
+from app.bootstrap.wiring.content import get_v3_candidate_extraction_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.extraction import CandidateType, LLMCandidateResponse
-from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.services.ai.candidate_extraction import CandidateExtractionService, V3CandidateExtractionService
+from app.modules.content.domain.extraction import CandidateType, LLMCandidateResponse
+from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
+from app.modules.content.application.candidate_extraction import (
+    CandidateExtractionService,
+    V3CandidateExtractionService,
+)
 from app.platform.llm.port import LLMProviderError
 from app.main import app
 

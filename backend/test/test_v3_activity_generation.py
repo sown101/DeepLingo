@@ -16,10 +16,16 @@ from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.learning.application.views import ActivityExecutionResult
 from app.modules.learning.domain.activity import GeneratedActivity, LLMClozeActivity, LLMMCQActivity
 from app.modules.learning.domain.persistence import PersistActivityRequest
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
+from app.modules.content.domain.catalog import (
+    SegmentRomanization,
+    SegmentTranslation,
+    TranscriptSegment,
+    Video,
+    VideoTranscript,
+)
 from app.modules.learning.application.generation import (
     AIActivityGenerator,
     ActivityGenerationService,

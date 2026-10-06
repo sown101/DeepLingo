@@ -4,8 +4,8 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from app.bootstrap.worker import celery_app
-from app.repositories.v3.video_work_intents import VideoWorkIntent
-from app.services.content.dispatcher import ContentWorkDispatcher
+from app.modules.content.domain.work_intents import VideoWorkIntent
+from app.modules.content.worker.dispatch import ContentWorkDispatcher
 
 
 MIGRATION = (

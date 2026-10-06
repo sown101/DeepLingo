@@ -65,7 +65,7 @@ def actor(mode, config_path):
         return
     if mode == "worker":
         base.install()  # current real repositories, per-thread clients, fixture providers
-        from app.workers import v3_content_processor as worker
+        from app.modules.content.worker import tasks as worker
         original = worker.build_content_ingestion_service
 
         def build(client, *, claim):
@@ -97,8 +97,10 @@ def proof(output):
     from app.platform.config import settings
     from app.bootstrap.worker import celery_app
     from app.platform.supabase import supabase_service as db
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.services.content.dispatcher import ContentWorkDispatcher
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.worker.dispatch import ContentWorkDispatcher
     from scripts.inspect_content_cutover_v6b2b import message
     runtime = Path(tempfile.mkdtemp(prefix="deeplingo-v6b2f-pool-"))
     nonce = secrets.token_hex(8)
@@ -167,7 +169,7 @@ def proof(output):
         evidence["audits"][case + "_admitted"] = audit(case); checkpoint()
         if publish:
             if limits:
-                from app.workers.v3_content_processor import process_prepared_video_v3
+                from app.modules.content.worker.tasks import process_prepared_video_v3
                 with celery_app.connection_for_write(connect_timeout=2, transport_options={
                     "socket_timeout": 2, "socket_connect_timeout": 2, "max_retries": 0,
                     "retry_on_timeout": False}) as connection:

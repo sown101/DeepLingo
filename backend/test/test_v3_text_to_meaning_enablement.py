@@ -1,7 +1,7 @@
 from app.modules.assessment.api.feedback import learner_assessment_feedback as _learner_assessment_feedback
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission
-from app.domain.models.knowledge import Concept, ConceptType
+from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     ReviewGrade,

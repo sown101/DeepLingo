@@ -85,8 +85,10 @@ def actor(mode, manifest):
     # must ensure all subsequent child operations construct a new client.
     database.supabase_service.schema('v3').table('video_work_intents').select('id').limit(1).execute()
     event(manifest.parent, 'parent_client_warmed')
-    from app.workers import v3_content_processor as worker
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
+    from app.modules.content.worker import tasks as worker
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
 
     @worker_process_init.connect(weak=False)
     def child(**kwargs):
@@ -236,10 +238,12 @@ def proof(pg_runtime, redis_binary, output):
     manifest.write_text(json.dumps(config))
     configure(config)
     from app.bootstrap.worker import celery_app
-    from app.workers import v3_content_processor as worker
+    from app.modules.content.worker import tasks as worker
     from app.platform.supabase import supabase_service as db
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.services.content.dispatcher import ContentWorkDispatcher
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.worker.dispatch import ContentWorkDispatcher
     from redis import Redis
     # Producer headers override worker defaults. Guarded proof must set both,
     # including every Beat/Content automatic redispatch and downstream handoff.

@@ -36,7 +36,7 @@ def test_real_pid_client_canonical_launcher_and_no_schema_repair():
 
 
 def test_limits_scoped_to_proof_tasks(monkeypatch):
-    from app.workers import v3_content_processor as worker
+    from app.modules.content.worker import tasks as worker
     tasks = [worker.process_prepared_video_v3, worker.prepare_video_learning_content]
     for task in tasks:
         monkeypatch.setattr(task, 'soft_time_limit', task.soft_time_limit)

@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.domain.models.knowledge import ConceptType
+from app.modules.content.domain.knowledge import ConceptType
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import AttemptCreateRequest
 from app.modules.learner.domain.models import MasteryDimension

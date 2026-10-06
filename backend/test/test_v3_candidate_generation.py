@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learning import get_planner_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.planner import PlannerConstraints, PlannerRequest
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.learner.domain.models import UserLanguagePreference
 from app.modules.learning.domain.candidate_generation import (
     CandidateGenerationError,

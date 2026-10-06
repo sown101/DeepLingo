@@ -13,9 +13,9 @@ from pydantic import ValidationError
 
 from app.bootstrap.worker import celery_app
 from app.platform.config import Settings, settings
-from app.repositories.v3.video_work_intents import VideoWorkIntent
-from app.services.content.dispatcher import ContentWorkDispatcher,_publish
-from app.workers import v3_content_processor as worker
+from app.modules.content.domain.work_intents import VideoWorkIntent
+from app.modules.content.worker.dispatch import ContentWorkDispatcher, _publish
+from app.modules.content.worker import tasks as worker
 
 
 @pytest.mark.parametrize('stage,task_name',[
@@ -54,7 +54,7 @@ def test_broker_blackhole_after_admission_returns_202_without_losing_intent(monk
     # qualification of the development broker. No 40-second unit test.
     from test_v6a1_content_library import make_service,FakeVerifier,USER_A
     from app.bootstrap.wiring.identity import get_jwt_verifier
-    from app.api.routers.v3_library import get_learner_library_service
+    from app.bootstrap.wiring.content import get_learner_library_service
     from app.main import app
     service,videos,library,_,_=make_service()
     intents=service.work_intents

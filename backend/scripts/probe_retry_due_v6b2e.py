@@ -7,8 +7,10 @@ import time
 from uuid import UUID
 
 from scripts import smoke_content_retry_v6b2e as proof
-from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-from app.workers.v3_content_processor import prepare_video_learning_content
+from app.modules.content.infrastructure.repositories.video_work_intents import (
+    VideoWorkIntentRepository,
+)
+from app.modules.content.worker.tasks import prepare_video_learning_content
 
 
 def main():

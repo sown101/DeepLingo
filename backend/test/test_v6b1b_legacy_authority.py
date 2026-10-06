@@ -9,12 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_content import get_content_ingestion_service
+from app.bootstrap.wiring.content import get_content_ingestion_service, get_learner_library_service
 from app.bootstrap.wiring.learner import (
     get_learner_profile_query_service,
     get_learner_model_service,
 )
-from app.api.routers.v3_library import get_learner_library_service
 from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.assessment.domain.models import Attempt
 from app.modules.review.domain.models import ReviewGrade

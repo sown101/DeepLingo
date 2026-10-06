@@ -21,12 +21,12 @@ if str(ROOT) not in sys.path:
 
 from app.platform.config import settings
 from app.modules.assessment.domain.semantic import LLMSemanticAssessment
-from app.domain.models.v3 import TranscriptSegment  # noqa: E402
-from app.services.ai.candidate_extraction import CandidateExtractionService  # noqa: E402
-from app.services.ai.learning_object_enrichment import (  # noqa: E402
+from app.modules.content.domain.catalog import TranscriptSegment
+from app.modules.content.application.candidate_extraction import CandidateExtractionService
+from app.modules.content.infrastructure.llm_enrichment import (
     OpenAICompatibleLearningObjectEnrichmentProvider,
 )
-from app.services.ai.prompts import build_learning_object_enrichment_prompt  # noqa: E402
+from app.modules.content.application.prompts import build_learning_object_enrichment_prompt
 from app.platform.llm.port import LLMProviderError
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 

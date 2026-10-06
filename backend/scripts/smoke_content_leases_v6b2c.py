@@ -30,8 +30,10 @@ def main():
     args = parser.parse_args()
     from app.platform.config import settings
     from app.platform.supabase import supabase_service as db
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.repositories.v3.content_claims import fenced_rpc
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.infrastructure.repositories.content_claims import fenced_rpc
     from app.bootstrap.worker import celery_app
     from supabase import create_client
     from redis import Redis
@@ -191,7 +193,7 @@ def main():
         # Finish this exclusive concurrency fixture; it is not an automatic-recovery gate.
         claim = repo.claim(UUID(config['intent_id']), lease_seconds=15)
         repo.fail_claim(claim, failure_code='processing_failed', retryable=False)
-        from app.domain.models.content_execution import StaleContentClaim
+        from app.modules.content.domain.work_claims import StaleContentClaim
         old_claim = next(c for c in claims if c is not None)
         before_stale = snapshot(config)
         stale_checks = []

@@ -32,19 +32,29 @@ from app.modules.assessment.infrastructure.assessment_applications import (
 from app.modules.assessment.infrastructure.assessments import AssessmentRepository
 from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
 from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
-from app.repositories.v3.segment_romanizations import SegmentRomanizationRepository
-from app.repositories.v3.segment_translations import SegmentTranslationRepository
+from app.modules.content.infrastructure.repositories.segment_romanizations import (
+    SegmentRomanizationRepository,
+)
+from app.modules.content.infrastructure.repositories.segment_translations import (
+    SegmentTranslationRepository,
+)
 from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
+from app.modules.content.infrastructure.repositories.transcript_segments import (
+    TranscriptSegmentRepository,
+)
 from app.modules.learner.infrastructure.user_language_preferences import (
     UserLanguagePreferenceRepository,
 )
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
-from app.repositories.v3.videos import VideoRepository
+from app.modules.content.infrastructure.repositories.video_transcripts import (
+    VideoTranscriptRepository,
+)
+from app.modules.content.infrastructure.repositories.videos import VideoRepository
 
 
 def build_review_scheduler(client) -> ReviewScheduler:

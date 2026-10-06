@@ -1,18 +1,18 @@
 from uuid import UUID, uuid4
 
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from app.modules.content.application.ports import SourceProviderError
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_content import get_content_ingestion_service
+from app.bootstrap.wiring.content import get_content_ingestion_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.content_ingestion import (
+from app.modules.content.domain.ingestion import (
     SourceTranscriptSegment,
     SourceTranscriptTrack,
     SourceVideoMetadata,
 )
-from app.domain.models.library import ContentProcessingFailureCode
-from app.domain.models.v3 import (
+from app.modules.content.domain.library import ContentProcessingFailureCode
+from app.modules.content.domain.catalog import (
     Channel,
     Language,
     RomanizationSystem,
@@ -20,9 +20,9 @@ from app.domain.models.v3 import (
     Video,
     VideoTranscript,
 )
-from app.domain.services.content_ingestion import ContentIngestionError, ContentIngestionService
+from app.modules.content.application.ingestion import ContentIngestionError, ContentIngestionService
 from app.main import app
-from app.services.content.normalizer import TranscriptNormalizer
+from app.modules.content.domain.normalizer import TranscriptNormalizer
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
@@ -350,7 +350,7 @@ def test_transcript_failure_persists_only_safe_non_retryable_code():
     service, parts = make_service()
 
     def fail_transcript(external_video_id: str, language_code: str):
-        raise HTTPException(status_code=400, detail="Video này không có phụ đề.")
+        raise SourceProviderError("Video này không có phụ đề.")
 
     service.transcript_provider.get_original_transcript = fail_transcript
 

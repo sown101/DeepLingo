@@ -13,16 +13,24 @@ import httpx
 import pytest
 
 from app.bootstrap.worker import celery_app
-from app.domain.models.content_execution import ContentClaim, StaleContentClaim
-from app.domain.models.content_failure import ContentFailure, ContentFailureClass as C, execution_limit, retry_delay
-from app.domain.services.learner_library import LearnerLibraryError, LearnerLibraryService
-from app.domain.services.content_ingestion import ContentIngestionError
-from app.domain.models.library import ContentProcessingFailureCode
-from app.repositories.v3.video_work_intents import ContentWorkBackpressure, VideoWorkIntentRepository
-from app.services.content.failures import classify_content_failure
+from app.modules.content.domain.work_claims import ContentClaim, StaleContentClaim
+from app.modules.content.domain.failures import (
+    ContentFailure,
+    ContentFailureClass as C,
+    execution_limit,
+    retry_delay,
+)
+from app.modules.content.application.library import LearnerLibraryError, LearnerLibraryService
+from app.modules.content.application.ingestion import ContentIngestionError
+from app.modules.content.domain.library import ContentProcessingFailureCode
+from app.modules.content.application.store_ports import ContentWorkBackpressure
+from app.modules.content.infrastructure.repositories.video_work_intents import (
+    VideoWorkIntentRepository,
+)
+from app.modules.content.worker.failure_classification import classify_content_failure
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory as P
-from app.services.ai.candidate_extraction import CandidateExtractionService
-from app.workers import v3_content_processor as worker
+from app.modules.content.application.candidate_extraction import CandidateExtractionService
+from app.modules.content.worker import tasks as worker
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / 'supabase/migrations/20261001115831_content_retry_policy_v6b2e_corrective.sql'
@@ -77,9 +85,9 @@ def test_database_error_taxonomy(sqlstate, category):
 
 
 def test_implicit_source_exception_context_is_preserved():
-    from fastapi import HTTPException
+    from app.modules.content.application.ports import SourceProviderError
     from requests.exceptions import Timeout
-    wrapper = HTTPException(status_code=400, detail='legacy coarse transport')
+    wrapper = SourceProviderError('legacy coarse transport')
     wrapper.__context__ = Timeout('secret')
     assert classify_content_failure(wrapper).code == 'transient_timeout'
 
@@ -117,7 +125,7 @@ def test_actual_worker_calls_new_fenced_failure_boundary(monkeypatch, stage, err
     service.process_video.side_effect = error
     service.prepare_claimed.side_effect = error
     monkeypatch.setattr(worker, 'supabase_service', object())
-    monkeypatch.setattr(worker, 'VideoWorkIntentRepository', lambda _: intents)
+    monkeypatch.setattr(worker, 'build_work_intents', lambda _: intents)
     monkeypatch.setattr(worker, 'build_content_ingestion_service', lambda *args, **kwargs: service)
     monkeypatch.setattr(worker, 'build_learning_content_preparation_service', lambda *args, **kwargs: service)
     task = worker.process_prepared_video_v3 if stage == 'transcript' else worker.prepare_video_learning_content

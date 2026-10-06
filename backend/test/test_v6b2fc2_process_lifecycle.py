@@ -151,7 +151,7 @@ def test_canonical_launcher_excludes_windows(monkeypatch):
 
 
 def test_optional_native_tokenizer_is_lazy_pid_owned(monkeypatch):
-    from app.services.content import providers
+    from app.modules.content.infrastructure import sources as providers
     made = []
     class Engine:
         def __init__(self):

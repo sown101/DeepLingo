@@ -22,7 +22,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def config(role):
     assert settings.ENVIRONMENT=='development'
     assert urlsplit(settings.SUPABASE_URL).hostname=='sqlcckgdfxyrepqawahn.supabase.co'
-    if role=='fastapi': __import__('app.api.routers.v3_library')
+    if role=='fastapi': __import__('app.modules.content.api.library')
     from dotenv import dotenv_values
     url=urlsplit(settings.REDIS_URL)
     fingerprint=lambda v:hashlib.sha256(v.encode()).hexdigest() if v else None

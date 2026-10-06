@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType
+from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.modules.learner.domain.models import (
     ConceptMastery,
     LearnerSkillState,
@@ -20,7 +20,7 @@ from app.modules.learner.application.commands import (
     LearnerInitializationRequest,
 )
 from app.modules.learner.application.views import LearnerModelSnapshot
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.learner.application.learner_model import LearnerModelError, LearnerModelService
 from app.main import app
 

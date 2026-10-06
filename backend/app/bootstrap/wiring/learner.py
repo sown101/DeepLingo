@@ -7,8 +7,8 @@ from app.modules.learner.infrastructure.learner_skill_states import LearnerSkill
 from app.modules.learner.infrastructure.profiles import ProfileRepository
 from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
 from app.platform.supabase import supabase
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.languages import LanguageRepository
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 
 
 def get_learner_profile_query_service() -> LearnerProfileQueryService:

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.review import get_review_candidate_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType
+from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.modules.review.domain.models import (
     FSRSState,
     ReviewCandidateStatus,

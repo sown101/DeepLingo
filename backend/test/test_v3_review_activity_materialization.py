@@ -16,7 +16,7 @@ from app.modules.learning.domain.audio import (
     AudioContextAvailability,
     AudioContextKind,
 )
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.review.domain.models import (
@@ -32,7 +32,7 @@ from app.modules.review.domain.materialization import (
     ReviewMaterializationReservation,
     ReviewMaterializationStatus,
 )
-from app.domain.models.v3 import (
+from app.modules.content.domain.catalog import (
     SegmentRomanization,
     SegmentTranslation,
     TranscriptSegment,

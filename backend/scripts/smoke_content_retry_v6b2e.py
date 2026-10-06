@@ -93,13 +93,16 @@ def snapshot(case):
 
 
 def install():
-    from app.services.content import factory,learning_factory,dispatcher
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.domain.models.content_ingestion import SourceTranscriptTrack,SourceTranscriptSegment
-    from app.domain.models.extraction import LLMCandidateResponse
-    from app.domain.models.knowledge import LLMLearningObjectEnrichment
-    from app.workers import v3_content_processor as worker
-    from app.api.routers import v3_library
+    from app.bootstrap.wiring import content as factory, content as learning_factory
+    from app.modules.content.worker import dispatch as dispatcher
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.domain.ingestion import SourceTranscriptTrack, SourceTranscriptSegment
+    from app.modules.content.domain.extraction import LLMCandidateResponse
+    from app.modules.content.domain.knowledge import LLMLearningObjectEnrichment
+    from app.modules.content.worker import tasks as worker
+    from app.modules.content.api import library as v3_library
     from celery.signals import task_prerun,task_postrun
     local=threading.local()
     class ThreadClient:
@@ -266,8 +269,10 @@ def proof(output,resume=None,remaining=False):
     evidence={'project_ref':RUN['project_ref'],'run':nonce,'gates':{},'audits':{},'processes':[],
         'runtime_directory':str(DIRECTORY),
         'topology_scope':'single threads worker concurrency2/prefetch1; NOT hard-time-limit qualification'}
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.domain.models.content_execution import ContentClaim,StaleContentClaim
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.domain.work_claims import ContentClaim, StaleContentClaim
     repo=VideoWorkIntentRepository(supabase_service)
     def checkpoint():
         evidence['events']=events()

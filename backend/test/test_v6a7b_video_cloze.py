@@ -7,10 +7,10 @@ import pytest
 from app.modules.learning.domain.activity import ActivityGenerationRequest, GenerationContext
 from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.domain.models.v3 import TranscriptSegment, VideoTranscript
+from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
 from app.modules.learning.application.execution import _cloze_execution
 from app.modules.learning.application.generation import AIActivityGenerator
 from app.modules.learning.domain.activity_builders import (

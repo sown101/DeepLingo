@@ -1,4 +1,4 @@
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.content.application.ports import LanguageCatalogReader
 
 

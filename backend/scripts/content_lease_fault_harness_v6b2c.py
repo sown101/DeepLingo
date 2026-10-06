@@ -41,7 +41,7 @@ def main():
     video_id, intent_id = UUID(config['video_id']), UUID(config['intent_id'])
     nonce = str(UUID(config['fixture_nonce']))
     from app.platform.supabase import supabase_service
-    from app.repositories.v3.videos import VideoRepository
+    from app.modules.content.infrastructure.repositories.videos import VideoRepository
     if supabase_service is None:
         raise SystemExit('Service client unavailable')
     fixture_video = VideoRepository(supabase_service).get_by_id(video_id)
@@ -81,13 +81,15 @@ def main():
         if fault == 'late_failure_pause':
             raise RuntimeError('Guarded stale fixture failure')
 
-    from app.domain.models.content_ingestion import SourceTranscriptTrack, SourceTranscriptSegment
-    from app.domain.models.extraction import LLMCandidateResponse
-    from app.domain.models.knowledge import LLMLearningObjectEnrichment
-    from app.domain.models.content_execution import StaleContentClaim
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.repositories.v3 import content_claims
-    from app.workers import v3_content_processor as worker
+    from app.modules.content.domain.ingestion import SourceTranscriptTrack, SourceTranscriptSegment
+    from app.modules.content.domain.extraction import LLMCandidateResponse
+    from app.modules.content.domain.knowledge import LLMLearningObjectEnrichment
+    from app.modules.content.domain.work_claims import StaleContentClaim
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.infrastructure.repositories import content_claims
+    from app.modules.content.worker import tasks as worker
     from app.bootstrap.worker import celery_app
     original_claim = VideoWorkIntentRepository.claim
 
@@ -149,7 +151,7 @@ def main():
 
     content_claims.fenced_rpc = rpc
     # The intent adapter imported the callable directly; scope it too.
-    import app.repositories.v3.video_work_intents as intent_module
+    import app.modules.content.infrastructure.repositories.video_work_intents as intent_module
     intent_module.fenced_rpc = rpc
     original_ingestion = worker.build_content_ingestion_service
     original_preparation = worker.build_learning_content_preparation_service

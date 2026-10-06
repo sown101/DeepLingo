@@ -35,7 +35,7 @@ if str(ROOT) not in sys.path:
 from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.domain.services.occurrence_spans import resolve_occurrence_span  # noqa: E402
+from app.modules.content.domain.occurrence_spans import resolve_occurrence_span
 from app.main import app  # noqa: E402
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 

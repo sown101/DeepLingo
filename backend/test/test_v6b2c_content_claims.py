@@ -14,15 +14,25 @@ import pytest
 from pydantic import ValidationError
 
 from app.platform.config import Settings
-from app.domain.models.content_execution import ContentClaim, StaleContentClaim
-from app.repositories.v3.content_claims import (
-    ClaimedConcepts, ClaimedLearningObjects, ClaimedTranscripts, ClaimedSegments,
-    ClaimedRomanizations, ClaimedConceptLinks, ClaimedDictionaryEntries, fenced_rpc,
+from app.modules.content.domain.work_claims import ContentClaim, StaleContentClaim
+from app.modules.content.infrastructure.repositories.content_claims import (
+    ClaimedConcepts,
+    ClaimedLearningObjects,
+    ClaimedTranscripts,
+    ClaimedSegments,
+    ClaimedRomanizations,
+    ClaimedConceptLinks,
+    ClaimedDictionaryEntries,
+    fenced_rpc,
 )
-from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-from app.services.content.factory import build_content_ingestion_service
-from app.services.content.learning_factory import build_learning_content_preparation_service
-from app.workers import v3_content_processor as worker
+from app.modules.content.infrastructure.repositories.video_work_intents import (
+    VideoWorkIntentRepository,
+)
+from app.bootstrap.wiring.content import (
+    build_content_ingestion_service,
+    build_learning_content_preparation_service,
+)
+from app.modules.content.worker import tasks as worker
 
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'supabase/migrations/20260930040000_content_worker_lease_fencing_v6b2c.sql'
@@ -239,7 +249,7 @@ def test_worker_stale_compute_or_failure_cannot_persist(monkeypatch, stage, erro
     service.process_video.side_effect = StaleContentClaim() if error == 'stale' else RuntimeError()
     service.prepare_claimed.side_effect = StaleContentClaim() if error == 'stale' else RuntimeError()
     monkeypatch.setattr(worker, 'supabase_service', object())
-    monkeypatch.setattr(worker, 'VideoWorkIntentRepository', lambda _: intents)
+    monkeypatch.setattr(worker, 'build_work_intents', lambda _: intents)
     monkeypatch.setattr(worker, 'build_content_ingestion_service', lambda _, **kwargs: service)
     monkeypatch.setattr(worker, 'build_learning_content_preparation_service', lambda _, **kwargs: service)
     task = worker.process_prepared_video_v3 if stage == 'transcript' else worker.prepare_video_learning_content
@@ -256,7 +266,7 @@ def test_beat_recovers_before_existing_dispatch(monkeypatch):
     intents = SimpleNamespace(recover_expired=lambda **kwargs: calls.append(('recover', kwargs)) or 2)
     dispatcher = SimpleNamespace(reconcile_due=lambda **kwargs: calls.append(('dispatch', kwargs)) or (2, 2))
     monkeypatch.setattr(worker, 'supabase_service', object())
-    monkeypatch.setattr(worker, 'VideoWorkIntentRepository', lambda _: intents)
+    monkeypatch.setattr(worker, 'build_work_intents', lambda _: intents)
     monkeypatch.setattr(worker, 'ContentWorkDispatcher', lambda _: dispatcher)
     assert worker.reconcile_content_work_intents.run() == {'recovered': 2, 'scanned': 2, 'dispatched': 2}
     assert calls == [('recover', {'limit': 50}), ('dispatch', {'limit': 50})]
@@ -277,7 +287,7 @@ def test_stale_preparation_terminal_rpc_does_not_attempt_failure(monkeypatch):
     service = Mock(support_language_code='vi')
     service.prepare_claimed.return_value = SimpleNamespace(status='ready', usable_count=1, failure_code=None)
     monkeypatch.setattr(worker, 'supabase_service', object())
-    monkeypatch.setattr(worker, 'VideoWorkIntentRepository', lambda _: intents)
+    monkeypatch.setattr(worker, 'build_work_intents', lambda _: intents)
     monkeypatch.setattr(worker, 'build_learning_content_preparation_service', lambda _, **kwargs: service)
     assert worker.prepare_video_learning_content.run(str(owner.intent_id))['status'] == 'stale_claim'
     intents.record_failure.assert_not_called()
@@ -286,7 +296,7 @@ def test_stale_preparation_terminal_rpc_does_not_attempt_failure(monkeypatch):
 
 def test_internal_retry_is_durably_scheduled_without_celery_counter_authority():
     owner, intents = claim(), Mock()
-    from app.domain.models.content_failure import ContentFailure, ContentFailureClass
+    from app.modules.content.domain.failures import ContentFailure, ContentFailureClass
     intents.record_failure.return_value = 'pending'
     failure = ContentFailure(ContentFailureClass.TRANSIENT, 'transient_network', True)
     assert worker._failure(intents, owner, failure=failure)['status'] == 'retry_scheduled'

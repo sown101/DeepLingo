@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.review import get_review_context_resolver
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.modules.review.domain.models import (
     ReviewCandidateStatus,
     ReviewContext,
@@ -17,7 +17,13 @@ from app.modules.review.domain.models import (
     ReviewMode,
     SelectedReviewCandidate,
 )
-from app.domain.models.v3 import SegmentRomanization, SegmentTranslation, TranscriptSegment, Video, VideoTranscript
+from app.modules.content.domain.catalog import (
+    SegmentRomanization,
+    SegmentTranslation,
+    TranscriptSegment,
+    Video,
+    VideoTranscript,
+)
 from app.modules.review.application.context import (
     REVIEW_CONTEXT_RESOLUTION_VERSION,
     ReviewContextResolutionError,

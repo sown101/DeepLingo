@@ -15,7 +15,7 @@ from app.modules.learning.application.views import (
 from app.modules.learning.domain.activity import ActivityGenerationStrategy, GeneratedActivity
 from app.modules.learning.domain.validation import ValidatedActivity
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learning.domain.planner import (
@@ -24,7 +24,7 @@ from app.modules.learning.domain.planner import (
     PlannerSessionType,
     PlanningGoal,
 )
-from app.domain.models.v3 import Language, TranscriptSegment, Video, VideoTranscript
+from app.modules.content.domain.catalog import Language, TranscriptSegment, Video, VideoTranscript
 from app.modules.learner.domain.models import UserLanguagePreference
 from app.modules.learning.application.planner import PlannerService
 from app.modules.learning.application.video_learning import (

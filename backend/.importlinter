@@ -1,10 +1,6 @@
 ; Backend boundary contracts (ADR-015). Run: venv/Scripts/lint-imports
 ; Also enforced by test/test_architecture_boundaries.py in the normal suite.
-;
-; Packages still pending migration (app.api.routers, app.domain, app.repositories,
-; app.services, app.workers) are listed explicitly where a contract must tolerate
-; them. Each such entry is migration debt and is removed when its module moves;
-; the end state lists none.
+; There are no exceptions: every contract holds for the whole application.
 
 [importlinter]
 root_package = app
@@ -12,25 +8,50 @@ include_external_packages = True
 ; Type-only back-edges (if TYPE_CHECKING) are allowed by the module DAG; runtime imports are not.
 exclude_type_checking_imports = True
 
+; --- Technical packages -----------------------------------------------------------
+
 [importlinter:contract:platform-knows-no-business]
-name = Platform never imports business modules or composition
+name = Platform never imports business modules, kernel or composition
 type = forbidden
 source_modules =
     app.platform
 forbidden_modules =
     app.modules
+    app.kernel
     app.bootstrap
-    app.api
-    app.domain
-    app.repositories
-    app.services
-    app.workers
+
+[importlinter:contract:kernel-is-a-leaf]
+name = Shared kernel imports nothing from the application
+type = forbidden
+source_modules =
+    app.kernel
+forbidden_modules =
+    app.modules
+    app.platform
+    app.bootstrap
+
+[importlinter:contract:only-entrypoints-import-bootstrap]
+name = Only module api/worker entrypoints import bootstrap
+type = forbidden
+source_modules =
+    app.platform
+    app.kernel
+    app.modules.*.domain
+    app.modules.*.application
+    app.modules.*.infrastructure
+    app.modules.*.contracts
+forbidden_modules =
+    app.bootstrap
+allow_indirect_imports = true
+
+; --- Layers inside every module --------------------------------------------------
 
 [importlinter:contract:module-layers]
 name = Module layers: api | worker | infrastructure -> application -> domain
 type = layers
 containers =
     app.modules.assessment
+    app.modules.content
     app.modules.identity
     app.modules.learner
     app.modules.learning
@@ -58,18 +79,17 @@ forbidden_modules =
     starlette
     supabase
     httpx
+    requests
     openai
     celery
+    billiard
     redis
     fsrs
     jwt
     google
+    youtube_transcript_api
     app.platform
     app.bootstrap
-    app.api
-    app.repositories
-    app.services
-    app.workers
 allow_indirect_imports = true
 
 [importlinter:contract:application-purity]
@@ -82,18 +102,20 @@ forbidden_modules =
     starlette
     supabase
     httpx
+    requests
     openai
     celery
+    billiard
     redis
     fsrs
     jwt
     google
+    youtube_transcript_api
     app.platform.config
     app.platform.supabase
     app.platform.celery
     app.platform.llm.openai_compatible
     app.bootstrap
-    app.api
 allow_indirect_imports = true
 
 [importlinter:contract:contracts-are-thin]
@@ -109,18 +131,7 @@ forbidden_modules =
     app.bootstrap
 allow_indirect_imports = true
 
-[importlinter:contract:only-entrypoints-import-bootstrap]
-name = Only module api/worker entrypoints import bootstrap
-type = forbidden
-source_modules =
-    app.platform
-    app.modules.*.domain
-    app.modules.*.application
-    app.modules.*.infrastructure
-    app.modules.*.contracts
-forbidden_modules =
-    app.bootstrap
-allow_indirect_imports = true
+; --- Module privacy: other code uses only contracts (and bootstrap wires internals) ---
 
 [importlinter:contract:identity-private]
 name = identity internals are private (public: contracts; api.dependencies for API layers)
@@ -142,8 +153,43 @@ allowed_importers =
     app.modules.identity
     app.modules.*.api
     app.bootstrap
-    ; pending migration
-    app.api.routers
+
+[importlinter:contract:content-private]
+name = content internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.content.domain
+    app.modules.content.application
+    app.modules.content.infrastructure
+    app.modules.content.api
+    app.modules.content.worker
+allowed_importers =
+    app.modules.content
+    app.bootstrap
+
+[importlinter:contract:learner-private]
+name = learner internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.learner.domain
+    app.modules.learner.application
+    app.modules.learner.infrastructure
+    app.modules.learner.api
+allowed_importers =
+    app.modules.learner
+    app.bootstrap
+
+[importlinter:contract:assessment-private]
+name = assessment internals are private (public: contracts)
+type = protected
+protected_modules =
+    app.modules.assessment.domain
+    app.modules.assessment.application
+    app.modules.assessment.infrastructure
+    app.modules.assessment.api
+allowed_importers =
+    app.modules.assessment
+    app.bootstrap
 
 [importlinter:contract:learning-private]
 name = learning internals are private (public: contracts)
@@ -169,57 +215,29 @@ allowed_importers =
     app.modules.review
     app.bootstrap
 
-[importlinter:contract:migrated-modules-are-legacy-free]
-name = Migrated modules never import legacy packages directly
+; --- Module DAG for published values (ADR-015 2a) ------------------------------
+; identity, kernel -> content -> learner -> assessment -> learning -> review.
+; A module's domain and contracts never import (directly or transitively, at
+; runtime) a module above it.
+
+[importlinter:contract:dag-identity]
+name = DAG: identity values depend on no business module
 type = forbidden
 source_modules =
-    app.modules.assessment
-    app.modules.identity
+    app.modules.identity.domain
+    app.modules.identity.contracts
+forbidden_modules =
+    app.modules.content
     app.modules.learner
+    app.modules.assessment
     app.modules.learning
     app.modules.review
-forbidden_modules =
-    app.api
-    app.domain
-    app.repositories
-    app.services
-    app.workers
-allow_indirect_imports = true
-
-[importlinter:contract:learner-private]
-name = learner internals are private (public: contracts)
-type = protected
-protected_modules =
-    app.modules.learner.domain
-    app.modules.learner.application
-    app.modules.learner.infrastructure
-    app.modules.learner.api
-allowed_importers =
-    app.modules.learner
-    app.bootstrap
-    ; pending content migration: video-playback router still constructs learner repositories
-    app.api.routers.v3_video_playback
-
-[importlinter:contract:assessment-private]
-name = assessment internals are private (public: contracts)
-type = protected
-protected_modules =
-    app.modules.assessment.domain
-    app.modules.assessment.application
-    app.modules.assessment.infrastructure
-    app.modules.assessment.api
-allowed_importers =
-    app.modules.assessment
-    app.bootstrap
-
-; Module DAG for published values (ADR-015): identity, kernel -> content -> learner
-; -> assessment -> learning -> review. A module's domain and contracts never import
-; (directly or transitively, at runtime) a module above it.
 
 [importlinter:contract:dag-content]
 name = DAG: content values never depend on learner/assessment/learning/review
 type = forbidden
 source_modules =
+    app.modules.content.domain
     app.modules.content.contracts
 forbidden_modules =
     app.modules.learner

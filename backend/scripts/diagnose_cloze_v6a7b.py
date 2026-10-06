@@ -16,10 +16,10 @@ if str(ROOT) not in sys.path:
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.modules.learning.domain.activity import ActivityGenerationRequest, GenerationContext
-from app.domain.models.knowledge import Concept, LearningObject  # noqa: E402
+from app.modules.content.domain.knowledge import Concept, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.domain.models.v3 import TranscriptSegment, VideoTranscript  # noqa: E402
+from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
 from app.modules.learning.domain.activity_builders import (
     ActivityCapabilityRegistry,
     ActivityGenerationError,
@@ -29,11 +29,11 @@ from app.modules.learning.application.generation import (
     _ai_prompt_for_request,
     _cloze_activity_from_ai,
 )
-from app.modules.learning.application.validation import (
-    _validate_evidence_policy,
-    _validate_semantics,
-    _validate_source_grounding,
-    _validate_structure,
+from app.modules.learning.domain.activity_checks import (
+    validate_evidence_policy,
+    validate_semantics,
+    validate_source_grounding,
+    validate_structure,
 )
 from app.modules.learning.application.prompts import build_activity_generation_system_prompt
 from app.platform.llm.port import LLMProviderError
@@ -132,10 +132,10 @@ def main() -> int:
                     generated = None
         if generated is not None:
             for stage, validator in (
-                ("structure", _validate_structure),
-                ("source_grounding", _validate_source_grounding),
-                ("semantics", _validate_semantics),
-                ("evidence_policy", _validate_evidence_policy),
+                ("structure", validate_structure),
+                ("source_grounding", validate_source_grounding),
+                ("semantics", validate_semantics),
+                ("evidence_policy", validate_evidence_policy),
             ):
                 reasons = []
                 validator(request, generated, reasons)

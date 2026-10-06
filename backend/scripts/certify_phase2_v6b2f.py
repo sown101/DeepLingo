@@ -34,7 +34,7 @@ def source_hash():
 
 
 def limits():
-    from app.workers import v3_content_processor as worker
+    from app.modules.content.worker import tasks as worker
     for task in [worker.process_prepared_video_v3,worker.prepare_video_learning_content]:
         task.soft_time_limit,task.time_limit=20,30
 
@@ -44,8 +44,10 @@ def actor(mode,directory):
     hosted.guard(True,config)
     assert config['phase2_sha256']==source_hash()
     import scripts.smoke_content_retry_v6b2e as base
-    from app.services.content import dispatcher
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
+    from app.modules.content.worker import dispatch as dispatcher
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
     from app.platform.supabase import supabase_service as db
     from app.bootstrap.worker import celery_app
     from celery.signals import task_prerun
@@ -156,9 +158,11 @@ def proof(directory, *, targeted=False):
     from app.platform.config import settings
     from app.bootstrap.worker import celery_app
     from app.platform.supabase import supabase_service as db
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.domain.models.content_execution import ContentClaim,StaleContentClaim
-    from app.services.content.dispatcher import _publish
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.domain.work_claims import ContentClaim, StaleContentClaim
+    from app.modules.content.worker.dispatch import _publish
     from scripts.inspect_content_cutover_v6b2b import message
     import scripts.smoke_content_retry_v6b2e as base
     nonce=secrets.token_hex(8)

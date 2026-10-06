@@ -8,7 +8,7 @@ from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.views import LearnerLanguageProfile
 from app.modules.learner.application.commands import LearnerLanguageProfileUpdate
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.learner.domain.models import UserLanguagePreference
 from app.modules.learner.application.learner_model import LearnerModelError, LearnerModelService
 from app.main import app

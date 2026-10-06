@@ -14,12 +14,18 @@ from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRep
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.platform.config import settings
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
 from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
 from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
+from app.modules.content.infrastructure.repositories.transcript_segments import (
+    TranscriptSegmentRepository,
+)
+from app.modules.content.infrastructure.repositories.video_transcripts import (
+    VideoTranscriptRepository,
+)
 
 
 def get_mastery_evidence_service() -> MasteryEvidenceService:

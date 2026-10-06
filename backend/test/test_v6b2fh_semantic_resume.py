@@ -11,10 +11,9 @@ from uuid import UUID, uuid4
 import pytest
 from scripts import qualification_runtime_v6b2fc3 as runtime
 from scripts.phase2_semantics_v6b2fh import DueRetryFault, semantic_events, verify_failed_due, wait_for, publication_receipts
-from app.repositories.v3.video_work_intents import VideoWorkIntent
-from app.domain.models.content_execution import ContentClaim
-from app.workers import v3_content_processor as worker
-from app.services.content import dispatcher
+from app.modules.content.domain.work_intents import VideoWorkIntent
+from app.modules.content.domain.work_claims import ContentClaim
+from app.modules.content.worker import tasks as worker, dispatch as dispatcher
 
 
 class DurableFakeDB:
@@ -61,7 +60,7 @@ def fixture(tmp_path,monkeypatch):
     store.write({'clock':clock.isoformat(),'row':{'id':str(uuid4()),'video_id':str(uuid4()),'stage':'transcript',
         'generation':1,'state':'pending','claim_epoch':0,'next_retry_at':None,'next_dispatch_at':clock.isoformat()}})
     monkeypatch.setattr(worker,'supabase_service',object())
-    monkeypatch.setattr(worker,'VideoWorkIntentRepository',lambda _:store)
+    monkeypatch.setattr(worker,'build_work_intents',lambda _:store)
     def factory(_,*,claim):
         def execute(*args,**kwargs):
             if claim.epoch==1:raise TimeoutError('offline typed transient')
@@ -211,7 +210,9 @@ def test_actor_composition_bypasses_only_legacy_f11_fault(fixture,monkeypatch):
     import scripts.smoke_content_retry_v6b2e as base
     from app.platform import supabase as database
     from celery.signals import task_prerun
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
     run,store,before=scheduled(fixture);store.advance(60)
     config={'phase2_sha256':proof.source_hash(),'videos':{'broker':{'id':before['video_id']},
         'ack':{'id':str(uuid4())},'death':{'id':str(uuid4())}}}

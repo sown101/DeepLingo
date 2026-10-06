@@ -6,14 +6,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_library import get_learner_library_service
+from app.bootstrap.wiring.content import get_learner_library_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.library import LearnerVideo
-from app.domain.models.v3 import Video, VideoTranscript
-from app.domain.services.learner_library import LearnerLibraryError, LearnerLibraryService
-from app.repositories.v3.video_work_intents import AdmittedVideoWork, VideoWorkIntent
+from app.modules.content.domain.library import LearnerVideo
+from app.modules.content.domain.catalog import Video, VideoTranscript
+from app.modules.content.application.library import LearnerLibraryError, LearnerLibraryService
+from app.modules.content.domain.work_intents import AdmittedVideoWork, VideoWorkIntent
 from app.main import app
-from app.services.video.youtube_service import YouTubeService
+from app.modules.content.infrastructure.youtube import YouTubeService
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")

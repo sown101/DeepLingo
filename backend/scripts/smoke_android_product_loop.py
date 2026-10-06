@@ -26,7 +26,7 @@ if str(ROOT) not in sys.path:
 
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.domain.services.occurrence_spans import resolve_occurrence_span  # noqa: E402
+from app.modules.content.domain.occurrence_spans import resolve_occurrence_span
 
 
 MODES = (

@@ -21,10 +21,13 @@ Package structure follows [ADR-015](../docs/architecture/adr/015-backend-module-
 technical capabilities in `app/platform/`, composition only in `app/bootstrap/`.
 Boundaries are enforced by `.importlinter` (run in `test/test_architecture_boundaries.py`);
 a broken contract is a failing test, not documentation debt.
-Remaining `app/domain`, `app/repositories`, `app/services`, `app/api/routers` and
-`app/workers` code is pending migration (see ADR-015 migration status); add no new
-code there. Moves are hard cuts with every importer, test and script rewritten;
-do not add compatibility shims.
+New code goes into the owning module; cross-module values come from the
+other module's `contracts.py`, cross-module behavior through your own
+`application/ports.py` Protocol wired in `bootstrap/wiring/`. Values follow the
+module DAG `identity`/`kernel` -> `content` -> `learner` -> `assessment` -> `learning`
+-> `review`; a back-edge is a `TYPE_CHECKING` annotation or a port, never a runtime
+import. Moves are hard cuts with every importer, test and script rewritten; do not
+add compatibility shims. Run the Celery worker with `celery -A app.bootstrap.worker`.
 
 ## Dependencies
 

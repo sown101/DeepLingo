@@ -4,10 +4,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_resolution import get_v3_candidate_resolution_service
+from app.bootstrap.wiring.content import get_v3_candidate_resolution_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.extraction import Candidate, CandidateExtractionRequest, CandidateType
-from app.domain.models.knowledge import (
+from app.modules.content.domain.extraction import (
+    Candidate,
+    CandidateExtractionRequest,
+    CandidateType,
+)
+from app.modules.content.domain.knowledge import (
     CandidateResolutionResult,
     Concept,
     ConceptType,
@@ -15,8 +19,8 @@ from app.domain.models.knowledge import (
     DictionaryEntryDraft,
     LearningObject,
 )
-from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.domain.services.knowledge_resolution import (
+from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
+from app.modules.content.application.knowledge_resolution import (
     CandidateResolutionError,
     CandidateResolutionService,
     concept_type_for_candidate,
@@ -128,7 +132,7 @@ class FakeLinks:
         return self.rows.get((concept_id, dictionary_entry_id))
 
     def upsert_link(self, *, concept_id, dictionary_entry_id, relation_type="supports"):
-        from app.domain.models.knowledge import ConceptDictionaryLink
+        from app.modules.content.domain.knowledge import ConceptDictionaryLink
 
         key = (concept_id, dictionary_entry_id)
         row = self.rows.get(key) or ConceptDictionaryLink(

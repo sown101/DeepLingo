@@ -34,25 +34,26 @@ Redis is the broker, not the authoritative learning database.
 No canonical V3 ORM layer was found: SQL migrations define persistence;
 Pydantic models are used as database values, domain values and transport DTOs.
 
-Today's package organization is mixed:
+Backend package organization (ADR-015, 2026-10-06):
 
-- `app/main.py` mounts V3 `api/routers/v3_*` and only the 15 public content GETs
-  in legacy videos/channels/subtitles. 6B-1B retires the other legacy HTTP surfaces.
-- `domain/models` and `domain/services` are global horizontal packages.
-- `repositories/v3` holds concrete PostgREST adapters and RPC calls.
-- `services/ai`, `services/content`, `core` and `workers` hold integration/wiring.
-- Router factories compose concrete dependencies, notably `v3_learner.py`.
-- Many domain services import concrete repositories; some import settings/HTTP errors.
-- Legacy Neo4j health/shutdown integration still exists. Direct Vocabulary FSRS
-  is removed by 6B-1B; the canonical FSRSAdapter math/placement is unchanged.
+- `app/main.py` builds the app via `bootstrap/api.create_app()`; only V3 routers are
+  mounted. Legacy features/*, the non-V3 content GETs, Neo4j and legacy AI analyzers
+  are deleted.
+- `app/modules/{identity,content,learner,assessment,learning,review}` each hold
+  `contracts.py`, `domain/`, `application/` (use cases, `ports.py`),
+  `infrastructure/` and `api/` (content also `worker/`).
+- `app/platform` holds technical capabilities; `app/kernel` holds only `ActivityType`;
+  `app/bootstrap/wiring` is the only place concrete objects are composed.
+- Boundaries (privacy, layers, purity, value DAG) are enforced by import-linter in
+  the normal test suite, with no exceptions.
 - `deeplingo_app` is the active Flutter V2 mobile presentation client.
 - `deeplingo_web` is the active React/TypeScript web presentation client, with
   feature-first workflows, JWT API adapters and browser-specific media/design.
 - `mobile_app` remains read-only legacy reference. Neither active frontend depends
   on the other; 6B-0A adds coverage, not redesign or public-release certification.
 
-These are modular business capabilities in a monolith, not cleanly isolated
-bounded packages yet. Passing tests does not prove dependency isolation.
+These are bounded modules inside one monolith deployment; dependency isolation is
+checked by `backend/.importlinter`, not inferred from passing behavior tests.
 The [6B-1B record](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md)
 closes A01/A03. [6B-1C implementation and dated live evidence](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) introduces immutable UUID-keyed submission and durable client recovery. Authorized development migration, PostgreSQL concurrency and native Android process-death proof passed: A02 and Android 6A-8 are CLOSED. [6B-1C-R real React browser-process proof](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) closes A10 on the same development project with strict write-before-network storage and principal isolation. No other-environment deployment is certified; [6B-0B agent-toolchain audit](AGENT_TOOLCHAIN.md) is complete without a runtime dependency. This is the owner-authorized exception to preserving the old mutable/unnumbered HTTP contracts.
 
@@ -141,13 +142,13 @@ The LLM proposes/assesses structured information, never owns learner state.
 
 | System | Current boundary | Target owner |
 |---|---|---|
-| Supabase Auth | `core/security.py`, API auth dependency | identity verifier adapter/port |
-| PostgreSQL/Supabase | `db/supabase.py`, concrete repositories, RPC SQL | each owner's persistence adapters; bootstrap clients |
-| Redis/Celery | `core/celery.py`, dispatchers, workers | content job port; process infrastructure |
-| YouTube/transcript | content providers/normalizer, legacy youtube_service | content source ports/adapters |
-| LLM gateway | LLMProvider/OpenAICompatibleLLMProvider | consumer-owned structured port; reusable transport adapter |
-| Speech (ADR-014) | `services/speech/azure_pronunciation.py`; LLM audio transcription | learning-owned PronunciationAssessor/structured audio ports; practice only |
-| FSRS package | `domain/services/fsrs_adapter.py` | review FSRSAdapter infrastructure |
+| Supabase Auth | `modules/identity/infrastructure/jwt_verifier.py` behind `TokenVerifier` port; `modules/identity/api/dependencies.py` | identity (done) |
+| PostgreSQL/Supabase | `platform/supabase.py` clients; each module's `infrastructure/` repositories; RPC SQL | each owner's persistence adapters; bootstrap clients (done) |
+| Redis/Celery | `platform/celery.py`; `bootstrap/worker.py` entrypoint; `modules/content/worker/` tasks and dispatch | content worker; process infrastructure (done) |
+| YouTube/transcript | `modules/content/infrastructure/{youtube,sources}.py` behind content source ports | content source ports/adapters (done) |
+| LLM gateway | `platform/llm/port.py` (LLMProvider), `platform/llm/openai_compatible.py`; prompts in each consuming module | consumer-owned structured port; reusable transport adapter (done) |
+| Speech (ADR-014) | `modules/learning/infrastructure/speech/`; LLM audio transcription | learning-owned PronunciationAssessor/structured audio ports; practice only |
+| FSRS package | `modules/review/infrastructure/fsrs_adapter.py` behind `SchedulingAlgorithm` port | review FSRSAdapter infrastructure (done) |
 | Flutter | JWT API adapters, BLoCs, shared renderer | separate presentation client, no backend domain dependency |
 | React web | Bearer API adapters, TanStack read cache, local reducers, shared renderers | separate feature-first presentation client, same backend authority |
 

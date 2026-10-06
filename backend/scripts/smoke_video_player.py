@@ -23,7 +23,7 @@ from scripts.smoke_supabase_security import (  # noqa: E402
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.main import app  # noqa: E402
-from app.services.content.factory import build_content_ingestion_service  # noqa: E402
+from app.bootstrap.wiring.content import build_content_ingestion_service
 
 
 def save(path, state):

@@ -1,11 +1,11 @@
 from uuid import UUID
 
-from app.repositories.v3.languages import LanguageRepository
+from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 from app.modules.learner.infrastructure.profiles import ProfileRepository
 from app.modules.learner.infrastructure.user_language_preferences import (
     UserLanguagePreferenceRepository,
 )
-from app.repositories.v3.videos import VideoRepository
+from app.modules.content.infrastructure.repositories.videos import VideoRepository
 
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")

@@ -110,13 +110,16 @@ def case_for(video_id):
 
 
 def install_harness():
-    from app.services.content import factory, learning_factory, dispatcher
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.domain.models.content_ingestion import SourceTranscriptTrack, SourceTranscriptSegment
-    from app.domain.models.extraction import LLMCandidateResponse
-    from app.domain.models.knowledge import LLMLearningObjectEnrichment
-    from app.workers import v3_content_processor as worker
-    from app.api.routers import v3_library
+    from app.bootstrap.wiring import content as factory, content as learning_factory
+    from app.modules.content.worker import dispatch as dispatcher
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.domain.ingestion import SourceTranscriptTrack, SourceTranscriptSegment
+    from app.modules.content.domain.extraction import LLMCandidateResponse
+    from app.modules.content.domain.knowledge import LLMLearningObjectEnrichment
+    from app.modules.content.worker import tasks as worker
+    from app.modules.content.api import library as v3_library
     from celery.signals import task_prerun, task_postrun
 
     word = RUN["word"]
@@ -417,7 +420,9 @@ def proof(output):
         future_id = RUN["videos"]["future"]["id"]
         table("video_work_intents").insert({"video_id": future_id, "stage": "transcript", "generation": 1,
             "next_dispatch_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat()}).execute()
-        from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
+        from app.modules.content.infrastructure.repositories.video_work_intents import (
+            VideoWorkIntentRepository,
+        )
         repository = VideoWorkIntentRepository(supabase_service)
         future_intent = rows("video_work_intents", video_id=future_id)[0]["id"]
         assert future_intent not in {str(i.id) for i in repository.due(limit=50)}

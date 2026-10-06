@@ -5,12 +5,14 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.models.extraction import Candidate, CandidateType
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.domain.services.knowledge_resolution import LearningObjectFactory
-from app.domain.services.occurrence_spans import OccurrenceSpanError, resolve_occurrence_span
-from app.repositories.v3.learning_objects import LearningObjectRepository
+from app.modules.content.domain.extraction import Candidate, CandidateType
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
+from app.modules.content.application.knowledge_resolution import LearningObjectFactory
+from app.modules.content.domain.occurrence_spans import OccurrenceSpanError, resolve_occurrence_span
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
 
 
 @pytest.mark.parametrize("source,phrase,expected", [

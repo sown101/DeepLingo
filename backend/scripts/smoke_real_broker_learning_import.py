@@ -18,8 +18,8 @@ from smoke_concept_interaction import (
 )
 from app.bootstrap.worker import celery_app
 from app.platform.config import settings
-from app.services.content.providers import YouTubeContentProvider
-from app.workers.v3_content_processor import prepare_video_learning_content
+from app.modules.content.infrastructure.sources import YouTubeContentProvider
+from app.modules.content.worker.tasks import prepare_video_learning_content
 
 
 def report(**fields):

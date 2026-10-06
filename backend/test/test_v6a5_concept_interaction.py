@@ -6,11 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_video_playback import get_concept_interaction_service
+from app.bootstrap.wiring.content import get_concept_interaction_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
-from app.domain.models.v3 import TranscriptSegment, VideoTranscript
-from app.domain.services.concept_interaction import ConceptInteractionService
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
+from app.modules.content.application.concept_interaction import ConceptInteractionService
 from app.main import app
 
 

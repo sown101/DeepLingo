@@ -14,7 +14,7 @@ from app.modules.learning.domain.planner import (
     PlannerSessionType,
     PlanningGoal,
 )
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.learning.application.planner import (
     PlannerError,
     PlannerNotImplementedError,

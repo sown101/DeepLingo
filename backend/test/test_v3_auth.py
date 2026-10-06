@@ -11,7 +11,7 @@ from app.bootstrap.wiring.learner import get_learner_profile_query_service
 from app.platform.config import Settings
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.identity.infrastructure.jwt_verifier import SupabaseJWTVerifier
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.learner.domain.models import UserLanguagePreference
 from app.main import app
 

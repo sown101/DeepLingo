@@ -45,7 +45,7 @@ def source_hash():
 
 
 def limits():
-    from app.workers import v3_content_processor as worker
+    from app.modules.content.worker import tasks as worker
     for task in (worker.process_prepared_video_v3, worker.prepare_video_learning_content):
         task.soft_time_limit, task.time_limit = 5, 10
 
@@ -85,7 +85,7 @@ def actor(mode, manifest):
         celery_app.Beat(loglevel='WARNING', schedule=str(manifest.parent / 'beat')).run()
         return
     base.install()
-    from app.workers import v3_content_processor as worker
+    from app.modules.content.worker import tasks as worker
     # The old Windows smoke supplies a thread-local SDK. Explicitly remove that
     # fixture patch: qualify the CURRENT production PID-owned stable proxy.
     worker.supabase_service = database.supabase_service
@@ -98,7 +98,9 @@ def actor(mode, manifest):
     @worker_process_init.connect(weak=False)
     def child(**kwargs):
         base.event('child_started', parent=os.getppid())
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
     old_claim = VideoWorkIntentRepository.claim
     def claim(repo, identity, **kwargs):
         owner = old_claim(repo, identity, **kwargs)
@@ -164,10 +166,12 @@ def proof(output, *, remaining_only=False):
     from app.platform.config import settings
     from app.bootstrap.worker import celery_app
     from app.platform.supabase import supabase_service as db
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.services.content.dispatcher import ContentWorkDispatcher
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.worker.dispatch import ContentWorkDispatcher
     from scripts.inspect_content_cutover_v6b2b import message
-    from app.domain.models.content_execution import ContentClaim, StaleContentClaim
+    from app.modules.content.domain.work_claims import ContentClaim, StaleContentClaim
     durable=Run(Path(os.environ['B205_DURABLE_RUN'])) if os.environ.get('B205_DURABLE_RUN') else Run.create(scope='authorized-development')
     assert durable.manifest['scope']=='authorized-development'
     directory=durable.directory

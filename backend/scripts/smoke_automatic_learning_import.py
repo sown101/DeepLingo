@@ -22,7 +22,7 @@ from smoke_concept_interaction import (
 from app.bootstrap.worker import celery_app
 from app.platform.config import settings
 from app.main import app
-from app.workers import v3_content_processor as worker_module
+from app.modules.content.worker import tasks as worker_module
 
 
 URL = "https://www.youtube.com/watch?v=5MgBikgcWnY"

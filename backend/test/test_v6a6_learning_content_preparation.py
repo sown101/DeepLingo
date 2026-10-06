@@ -5,13 +5,17 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.domain.models.knowledge import LearningObject
-from app.domain.models.extraction import Candidate, CandidateExtractionResult, CandidateType
-from app.domain.models.v3 import TranscriptSegment, Video, VideoTranscript
-from app.domain.services.knowledge_resolution import V3CandidateResolutionService
-from app.domain.services.learning_content_preparation import LearningContentPreparationService
-from app.domain.services.learning_object_enrichment import LearningObjectEnrichmentError
-from app.workers import v3_content_processor as worker
+from app.modules.content.domain.knowledge import LearningObject
+from app.modules.content.domain.extraction import (
+    Candidate,
+    CandidateExtractionResult,
+    CandidateType,
+)
+from app.modules.content.domain.catalog import TranscriptSegment, Video, VideoTranscript
+from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
+from app.modules.content.application.preparation import LearningContentPreparationService
+from app.modules.content.application.enrichment import LearningObjectEnrichmentError
+from app.modules.content.worker import tasks as worker
 
 
 VIDEO_ID = UUID("a0000000-0000-0000-0000-000000000001")
@@ -236,7 +240,7 @@ def test_duplicate_worker_delivery_claims_only_once(monkeypatch):
             return outcome
 
     monkeypatch.setattr(worker, "supabase_service", object())
-    monkeypatch.setattr(worker, "VideoWorkIntentRepository", lambda _: intents)
+    monkeypatch.setattr(worker, "build_work_intents", lambda _: intents)
     monkeypatch.setattr(worker, "build_content_ingestion_service", lambda _: SimpleNamespace(videos=videos))
     monkeypatch.setattr(worker, "build_learning_content_preparation_service", lambda _, **kwargs: ClaimedService())
     first = worker.prepare_video_learning_content.run(str(VIDEO_ID))
@@ -275,7 +279,7 @@ def test_transcript_success_dispatches_background_learning(monkeypatch):
             return SimpleNamespace(segments=[SEGMENT_1])
 
     monkeypatch.setattr(worker, "supabase_service", object())
-    monkeypatch.setattr(worker, "VideoWorkIntentRepository", lambda _: Intents())
+    monkeypatch.setattr(worker, "build_work_intents", lambda _: Intents())
     monkeypatch.setattr(worker, "build_content_ingestion_service", lambda _, **kwargs: Content())
     monkeypatch.setattr(
         worker.ContentWorkDispatcher, "dispatch",
@@ -305,7 +309,7 @@ def test_committed_transcript_handoff_survives_fast_path_lookup_failure(monkeypa
             return SimpleNamespace(segments=[SEGMENT_1])
 
     monkeypatch.setattr(worker, "supabase_service", object())
-    monkeypatch.setattr(worker, "VideoWorkIntentRepository", lambda _: Intents())
+    monkeypatch.setattr(worker, "build_work_intents", lambda _: Intents())
     monkeypatch.setattr(worker, "build_content_ingestion_service", lambda _, **kwargs: Content())
 
     assert worker.process_prepared_video_v3.run(str(VIDEO_ID))["status"] == "ready"

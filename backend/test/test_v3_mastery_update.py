@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.knowledge import LearningObject
+from app.modules.content.domain.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
 from app.modules.learning.domain.session import SessionActivity
@@ -197,7 +197,7 @@ class FakeSkillStates:
 
 class FakeConcepts:
     def __init__(self):
-        from app.domain.models.knowledge import Concept, ConceptType
+        from app.modules.content.domain.knowledge import Concept, ConceptType
 
         self.rows = {
             CONCEPT_ID: Concept(

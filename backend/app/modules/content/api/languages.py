@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from app.bootstrap.wiring.content import get_language_catalog_service
-from app.domain.models.v3 import Language
+from app.modules.content.domain.catalog import Language
 from app.modules.content.application.language_catalog import LanguageCatalogService
 
 router = APIRouter()

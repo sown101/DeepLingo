@@ -1,8 +1,276 @@
-"""Content module object graph and FastAPI dependency providers (migration in progress)."""
+"""Content module object graph, worker factories and FastAPI dependency providers."""
 from app.modules.content.application.language_catalog import LanguageCatalogService
-from app.platform.supabase import supabase
-from app.repositories.v3.languages import LanguageRepository
+from app.platform.supabase import supabase, supabase_service
+from app.modules.content.infrastructure.repositories.languages import LanguageRepository
+from fastapi import HTTPException, status
+from app.modules.content.domain.catalog import Video
+from app.modules.content.application.ingestion import ContentIngestionService
+from app.modules.content.infrastructure.repositories.transcript_segments import (
+    TranscriptSegmentRepository,
+)
+from app.modules.content.infrastructure.repositories.video_transcripts import (
+    VideoTranscriptRepository,
+)
+from app.modules.content.application.candidate_extraction import (
+    CandidateExtractionService,
+    V3CandidateExtractionService,
+)
+from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
+from app.modules.content.application.knowledge_resolution import (
+    CandidateResolutionService,
+    V3CandidateResolutionService,
+)
+from app.modules.content.infrastructure.repositories.concept_dictionary_links import (
+    ConceptDictionaryLinkRepository,
+)
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.dictionary_entries import (
+    DictionaryEntryRepository,
+)
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
+from app.modules.content.application.enrichment import LearningObjectEnrichmentService
+from app.modules.content.infrastructure.repositories.segment_translations import (
+    SegmentTranslationRepository,
+)
+from app.modules.content.infrastructure.llm_enrichment import (
+    OpenAICompatibleLearningObjectEnrichmentProvider,
+)
+from app.modules.content.application.library import LearnerLibraryService
+from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
+from app.modules.content.infrastructure.repositories.video_work_intents import (
+    VideoWorkIntentRepository,
+)
+from app.modules.content.worker.dispatch import ContentWorkDispatcher
+from app.modules.content.application.concept_interaction import ConceptInteractionService
+from app.modules.content.application.playback import VideoPlaybackService
+from app.modules.content.infrastructure.repositories.playback_transcripts import (
+    PlaybackTranscriptRepository,
+)
+from app.modules.learner.infrastructure.user_language_preferences import (
+    UserLanguagePreferenceRepository,
+)
+from app.modules.content.infrastructure.repositories.videos import VideoRepository
+from app.modules.content.infrastructure.repositories.channels import ChannelRepository
+from app.modules.content.infrastructure.repositories.romanization_systems import (
+    RomanizationSystemRepository,
+)
+from app.modules.content.infrastructure.repositories.segment_romanizations import (
+    SegmentRomanizationRepository,
+)
+from app.modules.content.domain.normalizer import TranscriptNormalizer
+from app.modules.content.infrastructure.sources import (
+    LocalRomanizationProvider,
+    YouTubeContentProvider,
+)
+from app.platform.config import settings
+from app.modules.content.application.preparation import LearningContentPreparationService
 
 
 def get_language_catalog_service() -> LanguageCatalogService:
     return LanguageCatalogService(languages=LanguageRepository(supabase))
+
+
+def get_content_ingestion_service() -> ContentIngestionService:
+    if supabase_service is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server-side Supabase client is not configured",
+        )
+    return build_content_ingestion_service(supabase_service)
+
+
+def get_content_read_service() -> ContentIngestionService:
+    if supabase is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Supabase client is not configured",
+        )
+    return build_content_ingestion_service(supabase)
+
+
+def _request_candidate_extraction() -> CandidateExtractionService:
+    return CandidateExtractionService(
+        provider=OpenAICompatibleLLMProvider(),
+        max_candidates_per_segment=settings.AI_EXTRACTION_MAX_CANDIDATES_PER_SEGMENT,
+        max_retries=settings.AI_EXTRACTION_MAX_RETRIES,
+    )
+
+
+def get_v3_candidate_extraction_service() -> V3CandidateExtractionService:
+    if supabase is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Supabase client is not configured",
+        )
+    return V3CandidateExtractionService(
+        segments=TranscriptSegmentRepository(supabase),
+        transcripts=VideoTranscriptRepository(supabase),
+        extraction=_request_candidate_extraction(),
+    )
+
+
+def get_v3_candidate_resolution_service() -> V3CandidateResolutionService:
+    if supabase_service is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Supabase service client is not configured",
+        )
+    return V3CandidateResolutionService(
+        segments=TranscriptSegmentRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service),
+        extraction=V3CandidateExtractionService(
+            segments=TranscriptSegmentRepository(supabase_service),
+            transcripts=VideoTranscriptRepository(supabase_service),
+            extraction=_request_candidate_extraction(),
+        ),
+        resolution=CandidateResolutionService(
+            concepts=ConceptRepository(supabase_service),
+            dictionary_entries=DictionaryEntryRepository(supabase_service),
+            concept_dictionary_links=ConceptDictionaryLinkRepository(supabase_service),
+            learning_objects=LearningObjectRepository(supabase_service),
+        ),
+    )
+
+
+def get_learning_object_enrichment_service() -> LearningObjectEnrichmentService:
+    if supabase_service is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Supabase service client is not configured",
+        )
+    return LearningObjectEnrichmentService(
+        learning_objects=LearningObjectRepository(supabase_service),
+        concepts=ConceptRepository(supabase_service),
+        segments=TranscriptSegmentRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service),
+        translations=SegmentTranslationRepository(supabase_service),
+        concept_dictionary_links=ConceptDictionaryLinkRepository(supabase_service),
+        dictionary_entries=DictionaryEntryRepository(supabase_service),
+        provider=OpenAICompatibleLearningObjectEnrichmentProvider(),
+    )
+
+
+def get_learner_library_service() -> LearnerLibraryService:
+    if supabase_service is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server-side content service is not configured",
+        )
+    ingestion = build_content_ingestion_service(supabase_service)
+    intents = VideoWorkIntentRepository(supabase_service)
+    return LearnerLibraryService(
+        library=LearnerVideoRepository(supabase_service),
+        videos=ingestion.videos,
+        transcripts=ingestion.transcripts,
+        ingestion=ingestion,
+        work_intents=intents,
+        dispatcher=ContentWorkDispatcher(intents),
+    )
+
+
+def get_video_playback_service():
+    if supabase_service is None:
+        raise HTTPException(503, "Video service is temporarily unavailable.")
+    return VideoPlaybackService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), aggregate=PlaybackTranscriptRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+    )
+
+
+def get_concept_interaction_service():
+    if supabase_service is None:
+        raise HTTPException(503, "Concept service is temporarily unavailable.")
+    return ConceptInteractionService(
+        library=LearnerVideoRepository(supabase_service),
+        learning_objects=LearningObjectRepository(supabase_service),
+        segments=TranscriptSegmentRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service),
+        concepts=ConceptRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+    )
+
+
+def build_content_ingestion_service(supabase_client, *, claim=None) -> ContentIngestionService:
+    from app.modules.content.infrastructure.repositories.content_claims import (
+        ClaimedTranscripts,
+        ClaimedSegments,
+        ClaimedRomanizations,
+    )
+    provider = YouTubeContentProvider()
+    return ContentIngestionService(
+        video_provider=provider,
+        transcript_provider=provider,
+        romanization_provider=LocalRomanizationProvider(),
+        normalizer=TranscriptNormalizer(),
+        languages=LanguageRepository(supabase_client),
+        channels=ChannelRepository(supabase_client),
+        videos=VideoRepository(supabase_client),
+        transcripts=ClaimedTranscripts(supabase_client, claim) if claim else VideoTranscriptRepository(supabase_client),
+        segments=ClaimedSegments(supabase_client, claim) if claim else TranscriptSegmentRepository(supabase_client),
+        translations=SegmentTranslationRepository(supabase_client),
+        romanization_systems=RomanizationSystemRepository(supabase_client),
+        romanizations=ClaimedRomanizations(supabase_client, claim) if claim else SegmentRomanizationRepository(supabase_client),
+        work_intents=VideoWorkIntentRepository(supabase_client),
+    )
+
+
+def build_learning_content_preparation_service(supabase_client, *, claim=None) -> LearningContentPreparationService:
+    from app.modules.content.infrastructure.repositories.content_claims import (
+        ClaimedConcepts,
+        ClaimedLearningObjects,
+        ClaimedDictionaryEntries,
+        ClaimedConceptLinks,
+    )
+    videos = VideoRepository(supabase_client)
+    transcripts = VideoTranscriptRepository(supabase_client)
+    segments = TranscriptSegmentRepository(supabase_client)
+    learning_objects = ClaimedLearningObjects(supabase_client, claim) if claim else LearningObjectRepository(supabase_client)
+    concepts = ClaimedConcepts(supabase_client, claim) if claim else ConceptRepository(supabase_client)
+    entries = ClaimedDictionaryEntries(supabase_client) if claim else DictionaryEntryRepository(supabase_client)
+    links = ClaimedConceptLinks(supabase_client, claim) if claim else ConceptDictionaryLinkRepository(supabase_client)
+    extraction = V3CandidateExtractionService(
+        segments=segments,
+        transcripts=transcripts,
+        extraction=CandidateExtractionService(
+            provider=OpenAICompatibleLLMProvider(),
+            max_candidates_per_segment=settings.AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT,
+            max_retries=0 if claim else settings.AI_EXTRACTION_MAX_RETRIES,
+            propagate_failures=claim is not None,
+        ),
+    )
+    resolution = V3CandidateResolutionService(
+        segments=segments,
+        transcripts=transcripts,
+        extraction=extraction,
+        resolution=CandidateResolutionService(
+            concepts=concepts,
+            dictionary_entries=entries,
+            concept_dictionary_links=links,
+            learning_objects=learning_objects,
+        ),
+    )
+    enrichment = LearningObjectEnrichmentService(
+        learning_objects=learning_objects,
+        concepts=concepts,
+        segments=segments,
+        transcripts=transcripts,
+        translations=SegmentTranslationRepository(supabase_client),
+        concept_dictionary_links=links,
+        dictionary_entries=entries,
+        provider=OpenAICompatibleLearningObjectEnrichmentProvider(),
+    )
+    return LearningContentPreparationService(
+        videos=videos, transcripts=transcripts, segments=segments,
+        learning_objects=learning_objects, resolution=resolution,
+        enrichment=enrichment,
+        support_language_code=settings.AI_PREPARATION_SUPPORT_LANGUAGE,
+        max_segments=settings.AI_PREPARATION_MAX_SEGMENTS,
+        propagate_failures=claim is not None,
+    )
+
+
+def build_work_intents(supabase_client) -> VideoWorkIntentRepository:
+    return VideoWorkIntentRepository(supabase_client)

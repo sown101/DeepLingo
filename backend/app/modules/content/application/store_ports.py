@@ -1,0 +1,183 @@
+"""Content-owned persistence ports (ADR-015): only the repository methods the content application calls."""
+from __future__ import annotations
+
+from typing import Protocol
+from uuid import UUID
+
+from app.modules.content.domain.catalog import (
+    Channel,
+    Language,
+    RomanizationSystem,
+    SegmentRomanization,
+    SegmentTranslation,
+    TranscriptSegment,
+    Video,
+    VideoTranscript,
+)
+from app.modules.content.domain.knowledge import Concept, ConceptDictionaryLink, DictionaryEntry, LearningObject
+from app.modules.content.domain.library import LearnerVideo
+from app.modules.content.domain.work_claims import ContentClaim
+from app.modules.content.domain.work_intents import AdmittedVideoWork, VideoWorkIntent
+
+
+class ContentWorkAdmissionConflict(ValueError):
+    """A concurrent admission or changed product state made a retry ineligible."""
+
+
+class ContentWorkBackpressure(ValueError):
+    """The server-controlled durable Content admission budget is full."""
+
+
+class ChannelStore(Protocol):
+    def upsert_by_source_external(self, data: dict) -> Channel: ...
+
+
+class ConceptDictionaryLinkStore(Protocol):
+    def list_for_concept(self, concept_id: UUID) -> list[ConceptDictionaryLink]: ...
+
+    def get_by_ids(self, concept_id: UUID, dictionary_entry_id: UUID) -> ConceptDictionaryLink | None: ...
+
+    def upsert_link(
+        self,
+        *,
+        concept_id: UUID,
+        dictionary_entry_id: UUID,
+        relation_type: str = "supports",
+    ) -> ConceptDictionaryLink: ...
+
+
+class ConceptStore(Protocol):
+    def get_by_id(self, concept_id) -> Concept | None: ...
+
+    def find_by_identity(
+        self,
+        *,
+        language_code: str,
+        concept_type: str,
+        normalized_text: str,
+        sense_key: str,
+    ) -> Concept | None: ...
+
+    def upsert_by_identity(self, data: dict) -> Concept: ...
+
+
+class DictionaryEntryStore(Protocol):
+    def get_by_id(self, dictionary_entry_id) -> DictionaryEntry | None: ...
+
+    def get_by_normalized(
+        self,
+        *,
+        language_code: str,
+        normalized_headword: str,
+        part_of_speech: str = "",
+    ) -> DictionaryEntry | None: ...
+
+    def upsert_by_lookup(self, data: dict) -> DictionaryEntry: ...
+
+
+class LanguageStore(Protocol):
+    def get_active(self, code: str) -> Language | None: ...
+
+
+class LearnerVideoStore(Protocol):
+    def get_for_user(self, *, library_item_id: UUID, user_id: UUID) -> LearnerVideo | None: ...
+
+    def list_for_user(self, user_id: UUID, *, limit: int = 50) -> list[LearnerVideo]: ...
+
+
+class LearningObjectStore(Protocol):
+    def list_for_video(self, video_id: UUID) -> list[LearningObject]: ...
+
+    def get_by_id(self, learning_object_id: UUID) -> LearningObject | None: ...
+
+    def list_for_segment_concept(self, *, concept_id: UUID, transcript_segment_id: UUID) -> list[LearningObject]: ...
+
+    def get_by_span(
+        self, *, concept_id: UUID, transcript_segment_id: UUID,
+        start_codepoint: int, end_codepoint: int,
+    ) -> LearningObject | None: ...
+
+    def upsert_by_occurrence(self, data: dict) -> LearningObject: ...
+
+    def update_enrichment(self, learning_object_id: UUID, data: dict) -> LearningObject: ...
+
+
+class RomanizationSystemStore(Protocol):
+    def get_by_language_and_code(
+        self,
+        language_code: str,
+        code: str,
+    ) -> RomanizationSystem | None: ...
+
+
+class SegmentRomanizationStore(Protocol):
+    def upsert_many(self, romanizations: list[dict]) -> list[SegmentRomanization]: ...
+
+
+class SegmentTranslationStore(Protocol):
+    def get_by_segment_language(self, transcript_segment_id, language_code: str) -> SegmentTranslation | None: ...
+
+    def upsert_many(self, translations: list[dict]) -> list[SegmentTranslation]: ...
+
+
+class TranscriptSegmentStore(Protocol):
+    def upsert_many(self, segments: list[dict]) -> list[TranscriptSegment]: ...
+
+    def list_for_transcript(self, transcript_id: UUID) -> list[TranscriptSegment]: ...
+
+    def get_by_id(self, segment_id: UUID) -> TranscriptSegment | None: ...
+
+    def get_neighbor(
+        self,
+        *,
+        transcript_id: UUID,
+        sequence_number: int,
+        offset: int,
+    ) -> TranscriptSegment | None: ...
+
+
+class VideoStore(Protocol):
+    def create_pending_by_source_external(self, data: dict) -> tuple[Video, bool]: ...
+
+    def get_by_id(self, video_id: UUID) -> Video | None: ...
+
+    def get_by_source_external(self, source: str, external_video_id: str) -> Video | None: ...
+
+    def update_status(
+        self,
+        video_id: UUID,
+        status: str,
+        *,
+        failure_code: str | None = None,
+        retryable: bool = False,
+        expected_status: str | None = None,
+    ) -> Video | None: ...
+
+    def finish_learning_preparation(
+        self, video_id: UUID, *, status: str, usable_count: int,
+        support_language_code: str | None, failure_code: str | None = None,
+        retryable: bool = False,
+    ) -> Video | None: ...
+
+
+class VideoTranscriptStore(Protocol):
+    def upsert_track(self, data: dict) -> VideoTranscript: ...
+
+    def list_for_video(self, video_id: UUID) -> list[VideoTranscript]: ...
+
+    def get_by_id(self, transcript_id: UUID) -> VideoTranscript | None: ...
+
+
+class VideoWorkIntentStore(Protocol):
+    def get(self, intent_id: UUID) -> VideoWorkIntent | None: ...
+
+    def due(self, *, limit: int = 50) -> list[VideoWorkIntent]: ...
+
+    def record_dispatch(self, intent_id: UUID, *, accepted: bool) -> None: ...
+
+    def admit(
+        self, *, user_id: UUID, video_id: UUID, action: str,
+        library_item_id: UUID | None = None,
+    ) -> AdmittedVideoWork: ...
+
+    def complete_transcript(self, claim: ContentClaim) -> tuple[Video, UUID | None]: ...

@@ -19,10 +19,12 @@ if str(ROOT) not in sys.path:
 
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.domain.services.learning_content_preparation import LEARNING_PREPARATION_VERSION  # noqa: E402
-from app.repositories.v3.learning_objects import LearningObjectRepository  # noqa: E402
-from app.repositories.v3.videos import VideoRepository  # noqa: E402
-from app.services.content.learning_factory import build_learning_content_preparation_service  # noqa: E402
+from app.modules.content.application.preparation import LEARNING_PREPARATION_VERSION
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
+from app.modules.content.infrastructure.repositories.videos import VideoRepository
+from app.bootstrap.wiring.content import build_learning_content_preparation_service
 
 
 def main() -> int:

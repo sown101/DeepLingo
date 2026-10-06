@@ -8,7 +8,7 @@ from openai import APIStatusError
 from app.modules.assessment.domain.semantic import LLMSemanticAssessment
 from app.platform.config import settings
 from app.platform.llm import openai_compatible as providers_module
-from app.services.ai import learning_object_enrichment as enrichment_module
+from app.modules.content.infrastructure import llm_enrichment as enrichment_module
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 

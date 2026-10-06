@@ -21,26 +21,36 @@ from app.modules.learning.application.persistence import ActivityPersistenceServ
 from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.learning.application.planner import PlannerService
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.repositories.v3.concepts import ConceptRepository
-from app.repositories.v3.languages import LanguageRepository
+from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.languages import LanguageRepository
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
-from app.repositories.v3.learning_objects import LearningObjectRepository
+from app.modules.content.infrastructure.repositories.learning_objects import (
+    LearningObjectRepository,
+)
 from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
 from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
-from app.repositories.v3.segment_romanizations import SegmentRomanizationRepository
-from app.repositories.v3.segment_translations import SegmentTranslationRepository
-from app.repositories.v3.transcript_segments import TranscriptSegmentRepository
+from app.modules.content.infrastructure.repositories.segment_romanizations import (
+    SegmentRomanizationRepository,
+)
+from app.modules.content.infrastructure.repositories.segment_translations import (
+    SegmentTranslationRepository,
+)
+from app.modules.content.infrastructure.repositories.transcript_segments import (
+    TranscriptSegmentRepository,
+)
 from app.modules.learner.infrastructure.user_language_preferences import (
     UserLanguagePreferenceRepository,
 )
-from app.repositories.v3.videos import VideoRepository
-from app.repositories.v3.video_transcripts import VideoTranscriptRepository
+from app.modules.content.infrastructure.repositories.videos import VideoRepository
+from app.modules.content.infrastructure.repositories.video_transcripts import (
+    VideoTranscriptRepository,
+)
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
 from app.modules.assessment.infrastructure.assessments import AssessmentRepository
 from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learning.application.video_learning import VideoLearningSessionService
-from app.repositories.v3.learner_videos import LearnerVideoRepository
+from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 
 
 

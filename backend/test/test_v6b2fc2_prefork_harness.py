@@ -14,7 +14,7 @@ def forbidden(*args, **kwargs):
     raise AssertionError('network client created at import')
 supabase.create_client = forbidden
 openai.OpenAI = forbidden
-import app.workers.v3_content_processor
+import app.modules.content.worker.tasks
 from app.platform.supabase import supabase_client, supabase_service_client
 assert supabase_client._cache._client is None
 assert supabase_service_client._cache._client is None

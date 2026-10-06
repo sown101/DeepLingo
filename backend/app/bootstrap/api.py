@@ -39,14 +39,14 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
     from app.modules.content.api.languages import router as content_languages_router
     from app.modules.identity.api.routes import router as identity_router
     from app.modules.learner.api.routes import router as learner_router
-    from app.api.routers.v3_content import router as v3_content_router
-    from app.api.routers.v3_extraction import router as v3_extraction_router
-    from app.api.routers.v3_resolution import router as v3_resolution_router
-    from app.api.routers.v3_learning_objects import router as v3_learning_objects_router
+    from app.modules.content.api.ingestion import router as v3_content_router
+    from app.modules.content.api.extraction import router as v3_extraction_router
+    from app.modules.content.api.resolution import router as v3_resolution_router
+    from app.modules.content.api.learning_objects import router as v3_learning_objects_router
     from app.modules.learning.api.routes import router as learning_router
     from app.modules.assessment.api.routes import router as assessment_router
-    from app.api.routers.v3_library import router as v3_library_router
-    from app.api.routers.v3_video_playback import router as v3_video_playback_router
+    from app.modules.content.api.library import router as v3_library_router
+    from app.modules.content.api.playback import router as v3_video_playback_router
     from app.modules.learning.api.speaking import router as v3_speaking_router
     from app.modules.review.api.routes import router as review_router
 

@@ -109,7 +109,9 @@ def main():
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.bootstrap.wiring.learning import get_activity_generation_service
     from app.modules.learning.infrastructure.session_activities import SessionActivityRepository
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
     from app.modules.learning.domain.activity_builders import ActivityGenerationError
     from app.modules.learning.application.persistence import validate_canonical_materialization
     run = Run.create(scope='authorized-development')

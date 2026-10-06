@@ -38,9 +38,11 @@ def actor(config):
     guard();DIRECTORY=config.parent
     fixture=json.loads(config.read_text())
     from app.modules.identity.infrastructure.jwt_verifier import SupabaseJWTVerifier
-    from app.repositories.v3.video_work_intents import VideoWorkIntentRepository
-    from app.services.content import dispatcher
-    from app.domain.services.learner_library import LearnerLibraryService
+    from app.modules.content.infrastructure.repositories.video_work_intents import (
+        VideoWorkIntentRepository,
+    )
+    from app.modules.content.worker import dispatch as dispatcher
+    from app.modules.content.application.library import LearnerLibraryService
     def instrument(owner,name,label):
         original=getattr(owner,name)
         def traced(*args,**kwargs):

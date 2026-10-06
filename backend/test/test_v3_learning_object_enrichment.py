@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.api.routers.v3_learning_objects import get_learning_object_enrichment_service
+from app.bootstrap.wiring.content import get_learning_object_enrichment_service
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import (
+from app.modules.content.domain.knowledge import (
     Concept,
     ConceptType,
     DictionaryEntry,
@@ -18,8 +18,15 @@ from app.domain.models.knowledge import (
     LearningObjectEnrichmentRequest,
     LearningObjectEnrichmentResult,
 )
-from app.domain.models.v3 import SegmentTranslation, TranscriptSegment, VideoTranscript
-from app.domain.services.learning_object_enrichment import LearningObjectEnrichmentError, LearningObjectEnrichmentService
+from app.modules.content.domain.catalog import (
+    SegmentTranslation,
+    TranscriptSegment,
+    VideoTranscript,
+)
+from app.modules.content.application.enrichment import (
+    LearningObjectEnrichmentError,
+    LearningObjectEnrichmentService,
+)
 from app.main import app
 from app.platform.llm.port import LLMProviderError
 
@@ -170,7 +177,7 @@ class FakeLinks:
     def list_for_concept(self, concept_id):
         if self.dictionary_entry_id is None:
             return []
-        from app.domain.models.knowledge import ConceptDictionaryLink
+        from app.modules.content.domain.knowledge import ConceptDictionaryLink
 
         return [ConceptDictionaryLink(concept_id=concept_id, dictionary_entry_id=self.dictionary_entry_id)]
 

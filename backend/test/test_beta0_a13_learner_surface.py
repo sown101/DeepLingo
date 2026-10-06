@@ -224,7 +224,8 @@ def test_module_api_layers_define_no_dependency_providers():
     # ADR-015: providers live only in bootstrap.wiring; routers reference them.
     for path in Path("app/modules").rglob("api/*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        providers = [node.name for node in tree.body if isinstance(node, ast.FunctionDef) and node.name.startswith("get_")]
+        providers = [node.name for node in tree.body if isinstance(node, ast.FunctionDef)
+                     and node.name.startswith("get_") and not node.decorator_list]
         assert not providers, (path, providers)
 
 
@@ -267,12 +268,16 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_routers_do_not_import_other_routers():
-    for path in Path("app/api/routers").glob("*.py"):
-        assert not any(module.startswith("app.api.routers") for module in _imports(path)), path
+    # Only identity's FastAPI auth dependencies are shared between API layers (ADR-015).
+    for path in Path("app/modules").rglob("api/*.py"):
+        own = f"app.modules.{path.parts[2]}.api"
+        for module in _imports(path):
+            if module.startswith("app.modules.") and ".api" in module and not module.startswith(own):
+                assert module == "app.modules.identity.api.dependencies", (path, module)
 
 
 def test_inner_layers_do_not_import_composition_root():
-    for package in ("app/domain", "app/repositories", "app/services", "app/workers", "app/modules"):
+    for package in ("app/platform", "app/kernel", "app/modules"):
         for path in Path(package).rglob("*.py"):
             # ADR-015: module api/worker entrypoints may import bootstrap.wiring providers.
             if package == "app/modules" and {"api", "worker"} & set(path.parts):

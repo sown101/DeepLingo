@@ -24,7 +24,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import LearningObject
+from app.modules.content.domain.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
 from app.modules.learning.domain.session import LearningSession, SessionActivity

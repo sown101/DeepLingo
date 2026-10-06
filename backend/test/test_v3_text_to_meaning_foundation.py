@@ -8,13 +8,13 @@ from app.modules.learning.application.views import TranslationExecution
 from app.modules.learning.domain.activity import GeneratedActivity, TranslationSemanticTarget
 from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Attempt, Evidence
 from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension, SkillType, UserLanguagePreference
 from app.modules.review.domain.models import ReviewMode
-from app.domain.models.v3 import SegmentTranslation
+from app.modules.content.domain.catalog import SegmentTranslation
 from app.modules.assessment.application.attempts import (
     MAX_TRANSLATION_RESPONSE_LENGTH,
     ActivityAttemptError,

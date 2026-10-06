@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType, LearningObject
+from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.domain.models.v3 import TranscriptSegment
+from app.modules.content.domain.catalog import TranscriptSegment
 from app.modules.assessment.application.deterministic import (
     DeterministicAssessmentError,
     DeterministicAssessmentService,

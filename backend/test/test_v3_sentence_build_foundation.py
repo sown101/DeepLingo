@@ -8,7 +8,7 @@ from app.modules.learning.application.views import SentenceBuildExecution
 from app.modules.learning.domain.activity import ProductionSemanticTarget
 from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
-from app.domain.models.knowledge import Concept, ConceptType
+from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension, SkillType
