@@ -19,7 +19,7 @@ This file defines target constraints without pretending current imports conform.
 Package structure follows [ADR-015](../docs/architecture/adr/015-backend-module-structure.md):
 `app/modules/<module>/{contracts.py,domain,application,infrastructure,api,worker}`,
 technical capabilities in `app/platform/`, composition only in `app/bootstrap/`.
-Boundaries are enforced by `.importlinter` (run in `test/test_architecture_boundaries.py`);
+Boundaries are enforced by `.importlinter` (run in `tests/architecture/test_import_boundaries.py`);
 a broken contract is a failing test, not documentation debt.
 New code goes into the owning module; cross-module values come from the
 other module's `contracts.py`, cross-module behavior through your own
@@ -91,7 +91,7 @@ Do not log secrets, learner responses, hidden answers or raw provider error bodi
 ## Verification
 
 Run focused tests for rules, authorization, strict providers and persistence touched.
-Production changes require full `venv/Scripts/python.exe -m pytest test -q`.
+Production changes require full `venv/Scripts/python.exe -m pytest -q` (`pytest.ini` points at `tests/`). Tests live in `tests/<module>/`, operational scripts in `scripts/<module>/`.
 Unit tests use injected fakes, not live Supabase/Redis/LLM quotas.
 RPC/security changes require authorized real database rollback/concurrency tests.
 Jobs require a real broker/process proof when deployment reliability is claimed.
