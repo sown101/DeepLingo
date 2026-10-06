@@ -3,12 +3,14 @@
 ## Status
 
 Accepted architectural direction in 6B-0 (2026-09-27).
-Current behavior and migration gaps remain in [the audit](../AUDIT_6B0.md).
-No production migration is executed by accepting this decision.
+Implemented in the backend module structure ([ADR-015](015-backend-module-structure.md));
+remaining gaps are in the [debt register](../DEBT_REGISTER.md).
 
 ## Context
 
-Canonical V3 schedules through FSRSAdapter, currently under domain; legacy vocabulary calls the vendor directly.
+At decision time FSRSAdapter lived under domain and legacy vocabulary called the vendor directly.
+
+Implementation: the legacy path was removed (6B-1B) and FSRSAdapter is `modules/review/infrastructure/fsrs_adapter.py` behind the `SchedulingAlgorithm` port (ADR-015).
 
 ## Decision
 
@@ -16,5 +18,5 @@ All canonical scheduling math stays in review-owned FSRSAdapter behind a vendor-
 
 ## Consequences
 
-No client/provider/SQL formulas or direct new SDK use. Move the existing adapter without changing parameters/results in 6B-1B. Legacy direct FSRS is an explicit violation to isolate/remediate, not a sanctioned exception.
+No client/provider/SQL formulas or direct new SDK use. Legacy direct FSRS is an explicit violation to isolate/remediate, not a sanctioned exception.
 

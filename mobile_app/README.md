@@ -1,16 +1,5 @@
-# mobile_app
+# mobile_app (legacy, read-only)
 
-A new Flutter project.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The original Flutter client, kept only as a historical reference. Do not extend its
+product behavior or use it as an authority precedent. The active mobile client is
+[`deeplingo_app`](../deeplingo_app/README.md); see the [root README](../README.md).

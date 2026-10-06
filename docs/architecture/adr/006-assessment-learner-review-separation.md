@@ -3,12 +3,14 @@
 ## Status
 
 Accepted architectural direction in 6B-0 (2026-09-27).
-Current behavior and migration gaps remain in [the audit](../AUDIT_6B0.md).
-No production migration is executed by accepting this decision.
+Implemented in the backend module structure ([ADR-015](015-backend-module-structure.md));
+remaining gaps are in the [debt register](../DEBT_REGISTER.md).
 
 ## Context
 
-MasteryEvidenceService currently spans judgment, learning projections and scheduling; the atomic RPC already commits their effects together.
+At decision time MasteryEvidenceService spanned judgment, learning projections and scheduling; the atomic RPC already committed their effects together.
+
+Implementation (ADR-015): learner owns mastery/skill target computation as pure functions, review exposes scheduling through a port, and assessment coordinates the single atomic application RPC.
 
 ## Decision
 

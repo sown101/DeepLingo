@@ -2,8 +2,11 @@
 
 ## Status
 
-Accepted design by the explicit 6B-1C project-owner task, 2026-09-27.
-Updated 2026-09-28: the owner authorized the exact migration only on hosted development sqlcckgdfxyrepqawahn. Migration, real PostgreSQL concurrency and Android native-plugin/process-death reconciliation passed. A02 and Android 6A-8 are CLOSED. [6B-1C-R](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) then passed real React same-profile browser-process restart/reconciliation and closed A10 on development. This is not other-environment DDL authorization or release certification. See [dated 6B-1C evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md).
+Accepted 2026-09-27 (6B-1C). Implemented and qualified only on development
+`sqlcckgdfxyrepqawahn`: migration, real PostgreSQL concurrency, Android native
+process death (A02, 6A-8) and real React whole-browser restart with strict IndexedDB
+write-before-network (A10, [6B-1C-R evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md)) passed.
+Other environments are not certified.
 
 ## Context
 

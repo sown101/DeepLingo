@@ -1,11 +1,10 @@
 # Data authority and consistency boundaries
 
-Status: 6B-0 repository audit plus 6B-1B authority closure, 2026-09-27.
-No live database mutation/re-audit or schema/RPC change.
-Ownership below is canonical policy; current adapters often access other owners directly.
-Current deployed security evidence is historical
-[5L-1 hardening](../runbooks/supabase-security-and-migration-ledger.md).
-Do not substitute that history for a fresh production verification.
+Canonical ownership, authority and consistency rules for persisted data. Backend
+code follows them through module-owned repositories and ports (ADR-015).
+Hosted security posture and the migration-ledger caveat are recorded in the
+[Supabase runbook](../runbooks/supabase-security-and-migration-ledger.md); that
+record is development evidence, not a production verification.
 
 ## Data ownership matrix
 
@@ -45,13 +44,7 @@ SQL access. Service role is a technical capability, not the business owner.
 | `review_states` | review | review/assessment proposal context; own read | review transition proposal committed by coordinator; explicit initial state path | FSRSAdapter target -> atomic RPC; no view/import-created assessed scheduling |
 | `review_events` | review | review/audit; own read | atomic assessment application | unique assessment linkage, rating/provenance and safe before/after scheduling snapshots |
 | `review_materializations` | review | review/assessment provenance, lifecycle | review reservation/transition RPCs | unique state-version opportunity, reserve/activate/fail; generic session/activity remain learning identities |
-| legacy `public.videos/channels/subtitles/vocabulary_master` and content views | content compatibility only | legacy/public projections | restricted server/worker authority | 6B-1B keeps 15 content GETs, removes eight mutation/AI handlers; old repositories/worker are not a parallel canonical model |
-| legacy `public.user_library/saved_words/word_groups/word_group_members` | historical content compatibility only | historical own projections | no mounted legacy HTTP writer after 6B-1B | caller-ID Library/Vocabulary/Dictionary HTTP paths retired; schemas/unmounted repositories retained without new authority |
-| legacy `public.flashcards/flashcard_reviews` | historical review compatibility only | historical projections | no mounted legacy rating writer after 6B-1B | direct Vocabulary FSRS/rating method removed; canonical V3 ReviewState/Event path unchanged |
-| legacy `public.language_config` | content reference compatibility | legacy content projections | service maintenance | approved catalog maintenance, not learner language authority |
-| legacy `public.user_language_preferences/user_vocabulary_progress` | learner compatibility only | legacy own projections | restricted server authority | legacy projection paths, not canonical V3 preferences/mastery |
-| legacy `public.learning_activities` | learning compatibility only | legacy own projections | restricted server authority | legacy activity path, not canonical SessionActivity/Evidence |
-| legacy `public.mv_video_stats`, other views | content read projection | public/legacy | service maintenance only | maintenance RPC; not learner-state source of truth |
+| legacy `public.*` tables and views (videos, subtitles, vocabulary, flashcards, user_library, word groups, language_config, learning_activities, stats views) | none — historical compatibility only | no backend reader since ADR-015 (2026-10-05); read-only legacy `mobile_app` only | none from the backend | not V3 product data; never a source for V3 learner state |
 
 This covers every V3 table created in the migration inventory, not just the main loop.
 Legacy public inventory is bounded to repository/hardening evidence; no fresh hosted
@@ -77,7 +70,7 @@ server-state ownership. Neither client may independently grade or schedule.
 | mastery / skills | learner policy computes versioned targets |
 | ReviewState / FSRS | review policy + FSRSAdapter computes versioned proposal |
 | completion | backend counts AssessmentApplications/authoritative progress, never local answer submission |
-| provider / model | Settings and bootstrap/router factories; no request-level override |
+| provider / model | settings read only in `bootstrap/wiring`; no request-level override |
 
 ## Authentication and permission boundaries
 
@@ -94,13 +87,10 @@ claims but does not preserve trusted app_metadata. Consequently its ingestor
 authorization path fails closed; it is an auth-mode capability mismatch, not a bypass.
 Privileged ingestion uses trusted app_metadata, never editable user_metadata.
 
-6B-1B removes the legacy Library fallback `test-user-123`, Vocabulary query identity,
-personalized Dictionary and Shadowing handlers, plus all eight content mutation/AI
-handlers. The first four routers are empty and unmounted, preventing alternate
-mounts from restoring them. No unsafe HTTP compatibility is kept. This closes A01/A03
-at the application surface, not hosted grants, public-read privacy or production
-deployment certification. See [inventory and proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md).
-At the 6B-1B checkpoint A02/A10 were unchanged. 6B-1C retires the mutable application writer and implements durable reconciliation. [Dated live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) records the authorized development migration, actual PostgreSQL races, unchanged graded effects and real Android-native process restart. A02 and Android 6A-8 are CLOSED. [6B-1C-R](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) passes the real React whole-browser process-stop gate and closes A10 on development. No authority schema/grading/FSRS policy was weakened or other-environment deployment certified.
+Legacy caller-ID, fallback-user and unauthenticated mutation/AI routes were retired
+(6B-1B) and then deleted with `features/*` (ADR-015). The numbered mutable Attempt
+writer was retired (6B-1C); the sole Attempt writer is the immutable keyed RPC
+([ADR-009](adr/009-immutable-attempt-submission.md)).
 
 RLS/grants protect public and own-row direct access as recorded in 5L-1; pedagogical
 writes/RPCs are service-only. Profiles/organizational collections have narrower existing
@@ -113,19 +103,18 @@ therefore application authorization remains mandatory. Secrets stay server-side.
 | Operation | Current boundary / protection | Failure or concurrency gap | Target invariant |
 |---|---|---|---|
 | bounded video Practice creation | `start_or_resume_video_learning_session` RPC validates Library/readiness/selection and inserts session + activities atomically; partial active-session unique index and unique-conflict reuse | later lazy generation is separate; not entire end-to-end request transaction | retain existing RPC/IDs and owned proposal inputs |
-| old planner assembly | SessionAssembler inserts session then bulk activities through REST; attempts session deletion on failure/count mismatch | no cross-call atomicity or request idempotency; compensation may fail | explicit atomic session+activities persistence when separately authorized |
 | Review start/resume | `start_or_resume_review_session` RPC + partial unique active-session index; migration 034 lifecycle repair | materialization is a later boundary | one active owned session; no false empty/completed state |
 | Review reservation | `reserve_review_materialization` atomically creates/reserves activity and optionally session with state-version/source checks; unique opportunity and race reuse | no LLM generation inside transaction; reserved failures persist | stable opportunity identity and distinct reserve/active/failed transitions |
 | activity payload persistence | 6B-2D: validated source/expected-response checks, backend-only conditional RPC, canonical winner readback and immutable payload/identity trigger; existing SessionActivity UUID is identity | A09 CLOSED ONLY on authorized development sqlcckgdfxyrepqawahn: reviewed migration, distinct/same races, HTTP receipt-loss/process restart, Practice/Review recovery, security and cleanup passed; no other environment deployment inferred | first valid payload wins; loser returns winner, never candidate; no LLM in transaction; historical payloads unchanged; [dated proof](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/activity-materialization-live-report-v6b2d.md) |
-| canonical Attempt submission/reconciliation | owned activity lock, history allocation, unique learner/submission UUID and insert-or-return in one invoker RPC; same raw JSONB required; no UPDATE | migration is not deployed; real PostgreSQL races not certified; activity materialization CAS A09 remains separate | one immutable receipt per logical submission; 409 never mutates; only retry the stored original command |
+| canonical Attempt submission/reconciliation | owned activity lock, history allocation, unique learner/submission UUID and insert-or-return in one invoker RPC; same raw JSONB required; no UPDATE | deployed and race-proven only on the development project (A02); materialization CAS is the separate A09 boundary | one immutable receipt per logical submission; 409 never mutates; only retry the stored original command |
 | older V3 Attempt create | RETIRED in 6B-1C: HTTP handler, application create and mutable repository upsert removed | historical rows remain readable with null submission keys | no alternate runtime writer; no historical IDs/relationships renumbered |
 | authoritative Assessment creation | existing assessment reuse; insert_authoritative_for_attempt uses unique constraint and race read-back | provider work/Attempt/application are separate commits; expensive calls may race | one authoritative judgment per Attempt, no provider call inside SQL transaction |
 | application of Evidence effects | `apply_assessment_application` updates mastery, skills, ReviewState/Event and marker in one transaction | versions can conflict; caller reloads/recomputes with bounded retries | unique assessment_id and CAS targets; failure rolls back all effects |
 | first eligible video-learning review state | `apply_first_video_learning_assessment` inserts verified initial NEW state then calls application RPC in same transaction | not arbitrary ReviewMode creation; existing-state conflict requires recomputation | first scheduling + mastery/skills/event/marker atomic |
 | no-Evidence/no-review result | application can mark completion with empty targets; no fake event | Assessment existence alone is insufficient progress proof | application marker means durable effects processed, not necessarily learning gain |
 | fallback mastery/review service paths | optional no-application repo branch writes sequentially; ReviewScheduler.apply writes state then event | non-atomic partial effects remain possible if wiring uses fallback | production application repo required; migrate/remove unsafe fallback deliberately |
-| Library association | global Video prepare/dedup then unique user/video association upsert | video creation + association + publish not one transaction; safe shared content may remain on failure | preserve shared global content; association ownership/dedup distinct from delivery |
-| preparation lifecycle | conditional pending/not_started -> processing and processing -> terminal updates | no worker lease/token; crash can strand processing; all extraction/enrichment writes not one transaction | recoverable incremental content; later lease/outbox design |
+| Library association | global Video prepare/dedup, then association + transcript work intent in one admission RPC (ADR-010) | Video creation precedes admission; safe shared content may remain on failure | preserve shared global content; association ownership/dedup distinct from delivery |
+| preparation lifecycle | work-intent claim with token/epoch lease; fenced intermediate and terminal writes; expired claims recovered (ADR-011/012) | extraction/enrichment writes are incremental, not one transaction | recoverable incremental content under current-owner fencing |
 | content persistence | sequential original/translated segments/romanizations and LO/enrichment updates, exact-span DB triggers | partial content can remain; retries must not duplicate identity | stable source/occurrence identities, truthful terminal readiness |
 | learner language profile | service validates choices then repository writes | profile/preferences initialization is not one audited multi-table transaction | owned supported choices; review separate atomic onboarding need if future requirements demand |
 
@@ -149,59 +138,15 @@ Evidence:
 
 ## Async process boundary
 
-6B-2C development-qualified ownership uses a server-generated token/epoch and DB-clock
-lease, with claim verification in the same transaction as every async mutable
-effect and terminal result. Expiry recovery keeps the original intent/generation.
-Deployed ONLY on authorized development sqlcckgdfxyrepqawahn:
-[exact live evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-worker-lease-fencing-report-v6b2c.md).
-B2-02 CLOSED on real PostgreSQL/Redis/process qualification, not staging/production
-or an always-running recovery-topology guarantee.
+Content background work (transcript ingestion, learning preparation) is delivered
+through PostgreSQL work intents, at-least-once Celery publication, a Beat reconciler,
+fenced token/epoch leases and bounded claim budgets. PostgreSQL is product truth;
+task return values are not status. Clients receive no work-intent authority. Full
+model and limits: [async reliability](ASYNC_RELIABILITY.md).
 
-The flow below is the **pre-6B-2B historical audited baseline**. In 6B-2B,
-6B-2B adds a server-owned PostgreSQL Content work intent in the same
-transaction as Library admission and an atomic transcript-to-preparation
-handoff. Celery carries the intent ID; a bounded scheduled reconciler
-republishes due work after broker loss. The migration and real
-Beat/Redis/worker recovery gates passed on authorized development
-`sqlcckgdfxyrepqawahn` (2026-09-30); no deployment elsewhere is implied. See
-[6B-2B implementation/runbook](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/durable-content-work-intents-v6b2b.md)
-and the [async reliability record](ASYNC_RELIABILITY.md). No client receives
-work-intent authority. Worker death after claim was B2-02 at that checkpoint;
-the separately authorized 6B-2C development proof above closes it there.
-
-```text
-FastAPI content application -> PostgreSQL Video/Library writes
-    -> Celery dispatcher -> Redis broker -> separate Celery worker
-        -> PostgreSQL conditional claim
-        -> source/transcript processing -> persisted watch readiness
-        -> Redis dispatch learning preparation
-            -> claimed extraction/resolution/enrichment -> PostgreSQL terminal state
-```
-
-Product tasks:
-
-- `deeplingo.process_prepared_video_v3`: global Video ID, conditional pending claim,
-  bounded retry max 3 for retryable ContentIngestionError; reset failed state before retry.
-- `deeplingo.prepare_video_learning_content`: global Video ID, conditional learning
-  claim, existing extraction/resolution/enrichment; max 2 retries after failed reset.
-
-Both use the default Celery queue today. Config uses JSON serialization, UTC,
-1800s hard/1500s soft task limits. No result backend is configured; returned dicts
-are not product status. No durable lease/outbox/reconciler or queue isolation was found.
-No task_acks_late/autoretry/reject-on-worker-lost policy is configured in the core file;
-do not infer recovery guarantees from max_retries alone.
-
-Legacy tasks also registered in video_processor: process_video_async,
-process_video_v3_async, analyze_subtitle_ondemand, prewarm_video_analysis,
-sync_channel_videos_task. Content owns them as compatibility infrastructure;
-they are not evidence that new pedagogical modalities are supported.
-
-DB commit and broker publish are separate. Caught publish errors mark safe retryable
-failure, but a process crash between commit and publish can leave pending/not_started
-without delivery. Worker death after claim can strand processing; duplicate delivery
-then returns not_claimed. Retry resets do not solve arbitrary death.
-A later 6B-2 task should design delivery/reconciliation, leases and idempotency;
-none is implemented here. Keep external calls outside transactions.
+Product tasks (`modules/content/worker/tasks.py`): `deeplingo.process_prepared_video_v3`,
+`deeplingo.prepare_video_learning_content`, `deeplingo.reconcile_content_work_intents`.
+External source and AI calls stay outside database transactions.
 
 ## LLM boundary
 
@@ -216,10 +161,10 @@ assessment semantic judgment. Deterministic video CLOZE/DICTATION do not require
 LLM materialization. Review activities can require AI and exceed a client request
 timeout despite bounded provider calls/retries.
 
-Prompts/versions currently live in shared services/ai/prompts.py. Target ownership:
-content prompts in content, generation in learning, judgment in assessment;
-transport stays reusable infrastructure. Settings and provider-module imports in
-domain services are actual leaks, even though a Protocol is injected.
+Prompts and prompt versions live in each consuming module (content extraction/
+enrichment, learning activity generation, assessment semantic judgment); transport is
+the shared `platform/llm` adapter. Model choice and retry budgets are injected by
+bootstrap wiring; application code reads no settings.
 
 Canonical semantic schema: required verdict/score/confidence/rationale/evidence_alignment,
 extra fields forbidden, existing verdict enum, finite score/confidence 0..1.
@@ -256,9 +201,10 @@ meanings, not assessment authority.
 
 OccurrenceText maps trusted codepoint spans to UTF-16 for rendering, never discovers
 new occurrences. Media failures do not become learner failure Evidence.
-Assessment receipt retry is safe; ambiguous Attempt submission is not auto-retried.
-LearningSessionBloc's same-process guard does not survive process death as a
-durable backend reconciliation protocol. Recovery/deep-link limitations remain debt.
+Assessment receipt retry is safe. Before an Attempt POST the client durably stores the
+principal-scoped submission UUID and raw response; after an ambiguous outcome or process
+death it reconciles only that exact command ([ADR-009](adr/009-immutable-attempt-submission.md)).
+Password-recovery deep links remain debt (O07).
 
 See [API ownership](BACKEND_BOUNDARIES.md) for route-level controlled inputs.
 

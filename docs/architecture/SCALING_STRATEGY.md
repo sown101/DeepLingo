@@ -1,33 +1,11 @@
 # Modular-monolith scaling strategy
 
-Status: canonical strategy; actions below are recommendations, not 6B-0 deployments.
-No capacity numbers or production readiness are asserted without measurements.
-See [audit debt](AUDIT_6B0.md) and [async boundaries](DATA_AUTHORITY.md).
-The [async reliability record](ASYNC_RELIABILITY.md) distinguishes the
-pre-6B-2B dispatch/claim baseline, development-deployed and live-proven delivery
-intent, development-qualified worker recovery and still-proposed queue isolation. Hosted proof scope
-is recorded in [ADR-010](adr/010-durable-content-work-delivery.md).
-Active Flutter and React clients share API semantics, not learner authority or
-runtime dependencies; see [frontend boundaries](FRONTEND_ARCHITECTURE.md).
+Canonical strategy: scale the monolith first, measure before distributing, and
+extract only with evidence and an ADR. No capacity numbers or production readiness are
+asserted without measurements. Open items are in the [debt register](DEBT_REGISTER.md);
+the Content worker model is in [async reliability](ASYNC_RELIABILITY.md).
 
 ## Measure before adding distribution
-
-6B-2F current finding: all-slot Windows threads starvation is a **confirmed async
-release blocker**, not merely an operational/provider-cost limit. B2-05 OPEN;
-Async Reliability NOT COMPLETE. 6B-2F-C has audited process/client risks but awaits
-owner selection at its historical reconnaissance checkpoint. The owner has now
-finalized Linux + Celery prefork as supported Content runtime in6B-2F-C2;
-Windows-native threads are NOT RELIABILITY QUALIFIED. Local lifecycle correction
-and isolated P0/P1/P2/budget qualification PASS; no hosted rollout,
-queue split or schema change. Ordinary scale debt remains separate.
-[Corrective reconnaissance and decision gate](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/worker-execution-isolation-recon-v6b2fc.md).
-[Current Linux prefork qualification/runtime](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/linux-prefork-corrective-report-v6b2fc2.md).
-
-6B-2C lease/fencing and bounded expired-running recovery are deployed/live-qualified
-ONLY on development sqlcckgdfxyrepqawahn. See [accepted ADR-011](adr/011-content-worker-lease-fencing.md).
-Other environments require their own drained cutover/live gates; never mix old/new
-Content workers. Proof-owned recovery services were stopped after cleanup.
-Provider-cost/capacity and unsupported-pool time limits remain operational limits.
 
 Establish request/worker/provider SLOs and workload baselines with the owner.
 Measure p50/p95/p99 latency, error classes, DB round trips and lock/CAS conflicts,
@@ -71,37 +49,17 @@ with direct PostgreSQL connections.
 Use safe EXPLAIN first; EXPLAIN ANALYZE executes the statement and needs authorization
 for mutations or expensive work. This audit runs neither hosted load nor query analysis.
 
-## Reliability sequencing
+## Content worker capacity policy
 
-1. Preserve existing unique IDs/CAS/RPC application contracts during 6B-1.
-2. 6B-2 separately designs DB-to-broker reconciliation/outbox and worker leases.
-3. Test loss, duplicate delivery and recovery on real development Redis/workers.
-4. Add queue/capacity separation only with matching operational monitoring.
-5. Requalify providers per workload; never label openrouter/free as an attributable
-   explicit-model production gate.
-6. Validate SLOs on representative workloads before public-release claims.
-
-These are proposals, not a broker/result-store/event-sourcing rewrite.
-PostgreSQL remains product truth. Task status/return values are not completion authority.
-
-## 6B-2E development safety policy (2026-10-01)
-
-The original migration compile failure was rolled back. The separately authorized
-corrective is now deployed only on development sqlcckgdfxyrepqawahn; 6B-2E-R real
-cap race/worker/retry proofs and cleanup PASS. B2-04 CLOSED, ADR-012 ACCEPTED scoped.
-[Current qualification and debt](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
-
-Keep the single queue without measured starvation; local defaults bound each pool
-to concurrency 2/prefetch 1. Only a controlled supported time-limit pool bounds
-stage calls as documented; multiple pools/replicas multiply capacity. No distributed
-provider budget or guaranteed latency fairness is claimed. The deployed development PostgreSQL
-admission cap of 50 active intents is one reconciler-batch safety policy, not measured
-production throughput; reuse/handoff preserve already accepted work. Short serialized
-count/admission never holds a transaction over external work. Real last-slot
-concurrency proof passed; this is not a throughput/load or production release test.
-[2E report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md).
-Queue split, per-principal fairness, cap tuning and Data API capacity remain measured
-scale-triggered decisions. Source-metadata ingress before admission is operations debt.
+The supported Content runtime is Linux Celery prefork, concurrency 2, prefetch 1, one
+queue, separate Beat ([ADR-013](adr/013-linux-prefork-worker-execution-topology.md)).
+The 50-active-intent admission cap is a safety policy sized to one reconciler batch,
+not measured throughput ([ADR-012](adr/012-bounded-content-retry-policy.md)). Multiple
+pools/replicas multiply capacity; no distributed provider budget or latency fairness
+is claimed. Queue split, per-principal fairness, cap tuning and Data API capacity are
+scale-triggered decisions that need measured contention and matching monitoring.
+Re-qualify providers per workload before release claims; a free/router model is never
+a production gate.
 
 ## Microservice extraction criteria
 
@@ -134,7 +92,5 @@ Do not split them and casually replace one transaction with independently consum
 
 ## Tooling independence
 
-Implementation/debugging, architecture/security review, release QA and UI review
-capabilities may later help. Select optional tools in 6B-0B after architecture approval.
-Do not make any external agent repository, skill convention or plugin an architecture
-dependency. None is installed, cloned or added to requirements by 6B-0.
+External agent tools, skills and plugins are never architecture or runtime
+dependencies (see [agent toolchain](AGENT_TOOLCHAIN.md)).

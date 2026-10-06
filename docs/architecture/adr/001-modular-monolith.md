@@ -3,8 +3,8 @@
 ## Status
 
 Accepted architectural direction in 6B-0 (2026-09-27).
-Current behavior and migration gaps remain in [the audit](../AUDIT_6B0.md).
-No production migration is executed by accepting this decision.
+Implemented in the backend module structure ([ADR-015](015-backend-module-structure.md));
+remaining gaps are in the [debt register](../DEBT_REGISTER.md).
 
 ## Context
 

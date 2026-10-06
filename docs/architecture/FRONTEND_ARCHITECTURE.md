@@ -1,9 +1,9 @@
 # Active frontend architecture
 
-Status: canonical frontend coverage added by 6B-0A; W01/W02 closed by 6B-1A, 2026-09-27.
-Verdict: PASS WITH DEBT, not public-release certification.
-6B-0A was documentation-only. The narrow 6B-1A web runtime fixes and verification
-are recorded in [learner isolation/completion closure](../../deeplingo_web/docs/web-authority-hardening-v6b1a.md).
+Architecture, authority and debt for both active clients (Flutter `deeplingo_app`,
+React `deeplingo_web`). Not a public-release certification. The React learner-isolation
+and completion-authority fixes (W01/W02) are described in
+[web authority hardening](../../deeplingo_web/docs/web-authority-hardening-v6b1a.md).
 Backend ownership is defined in [boundaries](BACKEND_BOUNDARIES.md) and
 [data authority](DATA_AUTHORITY.md); do not duplicate those modules in either client.
 
@@ -227,9 +227,7 @@ follow ignores reduced-motion preference; W06 is behavioral debt, not style pref
 
 Existing web gates: strict typecheck, Vitest/Testing Library unit+component tests,
 Vite production build, exposure audit, 115 KiB initial gzip budget, deterministic
-Playwright fixtures; no lint script/ESLint setup found. After 6B-1A there are 17 current
-unit/component test files and 12 deterministic browser cases. Older test totals are
-historical, not current inventory. GitHub quality workflows configure mandatory
+Playwright fixtures; no lint script/ESLint setup found. GitHub quality workflows configure mandatory
 jobs, but hosted branch-protection requirements were not inspected.
 See [CI commands](../../deeplingo_web/docs/ci.md) and
 [deployment boundary](../../deeplingo_web/docs/web-boundary.md).
@@ -264,26 +262,5 @@ relevant public/shared-device use; documentation PASS does not waive them.
 | W08 SAFE TO DEFER | Practice/Review have small duplicated renderer switches/feedback presentation while transport and renderers are already shared. | Consolidate only when a demonstrated behavior drift warrants it; separate reducers are not themselves debt. |
 | W09 POST-V1 | no automated safe-schema generation/drift pipeline or executable frontend dependency-boundary checks was found. | After safe contracts/feature boundaries stabilize, evaluate small CI checks if drift persists; not a prerequisite for manual W01/W02 fixes. |
 
-## 6B-0A recorded verification and next gate
-
-Read-only synthetic Node probes used existing TypeScript/TanStack dependencies, compiled
-selected modules in memory and wrote no code or fixtures:
-language-profile cache seeded as A returned A when B queried the same infinitely stale
-key; parsed planned/null/0-of-2 snapshot produced completed UI phase; malformed audio
-video ID was accepted. These reproduce code/contract gaps, not live multi-account E2E.
-Lightweight links, instruction hierarchy, document consistency and runtime fingerprints
-are checked for this coverage patch; actual test results are recorded in the audit addendum.
-Current unit/component run: 127 tests passed across 13 files; documentation checks:
-20 governance/architecture files, 87 local links, zero broken links or trailing whitespace.
-Root AGENTS remains 201 lines. The 472-file runtime/contract/tooling fingerprint is
-unchanged before/after this patch. No live/backend/device/browser E2E is claimed.
-
-No new ADR: [ADR-003](adr/003-server-owned-learner-authority.md) already applies to
-clients plural. Recognizing two existing active presentations specializes that decision;
-it is not a new server authority model.
-
-6B-0A recommended **6B-1 — Authority & Mutation Hardening** with W01/W02 gates.
-Those two web blockers are now closed by **6B-1A** (157 Vitest tests, 12 deterministic
-browser cases, typecheck/build/exposure/bundle gates pass). Other documented release
-and backend authority-surface debt is not waived. No broader backend hardening,
-module migration, codegen, Speech or external agent setup was begun.
+No separate frontend ADR is needed: [ADR-003](adr/003-server-owned-learner-authority.md)
+already applies server authority to all clients.

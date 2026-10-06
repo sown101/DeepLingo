@@ -40,13 +40,14 @@ and integration tests. Antigravity owns `design_system/**`,
 Support language now means the language used for explanations and semantic
 learner responses; it is not necessarily the UI locale. The Flutter domain
 stores canonical codes only, while display labels and icons remain presentation
-concerns. Assessment currently returns a broad backend result; F3 will project
-feedback only and should seek a lean learner-facing response contract.
+concerns. Assessment responses are the learner-safe feedback projection only
+(see [F3 review integration](F3_REVIEW_INTEGRATION.md)).
 
 F2 tests cover profile repository and Bloc behavior, backend-owned language
 options, production onboarding wiring, completion-aware routing, session
 restoration, JWT authorization, and the existing auth/design-system regressions.
-The next recommended vertical slice is F3 review-session production integration.
+Later slices added review sessions (F3), video Practice, durable Attempt recovery and
+non-evidential speaking practice ([ADR-014](../docs/architecture/adr/014-speaking-practice.md)).
 
 On Windows when the Pub plugin cache is on `C:` and the project on `D:`, this
 starter disables Kotlin incremental compilation in `android/gradle.properties`

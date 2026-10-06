@@ -1,7 +1,8 @@
 # DeepLingo PostgreSQL v3
 
 This document describes the v3 PostgreSQL schema implemented under the `v3` schema namespace.
-The legacy `public` tables are intentionally left untouched during Round 3.
+Legacy `public` tables remain in the database for historical data but are not used by the
+backend; the authoritative migration list is `backend/supabase/migrations/`.
 
 ## Goals
 

@@ -1,4 +1,4 @@
-# 5L-2 Semantic Provider Environment Policy
+# AI provider environment policy
 
 ## Status
 

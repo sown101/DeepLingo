@@ -1,4 +1,4 @@
-# Supabase Security Hardening — 5L-1
+# Supabase security posture and migration ledger
 
 ## Scope and environment
 

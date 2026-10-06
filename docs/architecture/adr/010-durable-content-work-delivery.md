@@ -51,9 +51,9 @@ real canonical content persistence and real HTTP/PostgreSQL/Redis/Celery/Beat.
 It is not a qualification of YouTube, model availability or arbitrary worker
 concurrency.
 
-B2-01 is CLOSED on the stated development evidence. B2-02 remains OPEN:
-worker death after `running`, expired leases, heartbeat, stale-worker fencing,
-and stranded-processing recovery require the separately authorized 6B-2C.
+B2-01 is CLOSED on the stated development evidence. Worker death after `running`,
+expired leases, stale-worker fencing and stranded-processing recovery (B2-02) were
+addressed by [ADR-011](011-content-worker-lease-fencing.md).
 Late content-write races are not solved by durable publication identity.
 
 Operators must deploy API and worker contract together, inspect/drain old

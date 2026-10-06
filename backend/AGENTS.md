@@ -1,10 +1,9 @@
 # Backend engineering rules
 
-Inherit [root governance](../AGENTS.md). Canonical rules and the audited gaps are
-in [backend boundaries](../docs/architecture/BACKEND_BOUNDARIES.md),
-[data authority](../docs/architecture/DATA_AUTHORITY.md) and
-[6B-0 audit](../docs/architecture/AUDIT_6B0.md).
-This file defines target constraints without pretending current imports conform.
+Inherit [root governance](../AGENTS.md). Canonical rules are in
+[backend boundaries](../docs/architecture/BACKEND_BOUNDARIES.md) and
+[data authority](../docs/architecture/DATA_AUTHORITY.md); open items in the
+[debt register](../docs/architecture/DEBT_REGISTER.md).
 
 ## Business ownership
 
@@ -49,7 +48,7 @@ Do not copy legacy query-user-id or fallback-test-user patterns.
 Content mutation requires trusted ingestor authorization or an authorized worker.
 Never use editable user_metadata as a privileged role.
 Document auth-mode capability differences; auth-server currently drops app_metadata.
-Do not expand legacy routes or promote broad internal proof DTOs to client authority.
+Do not reintroduce retired legacy/proof routes or promote internal proof DTOs to client authority.
 6B-1C retires the older numbered V3 Attempt upsert path; never restore it.
 
 ## Persistence
@@ -62,7 +61,7 @@ Retry conflicts by reloading/recomputing with bounded attempts.
 Never replace atomic RPCs with a sequence of REST writes during boundary extraction.
 Keep LLM/source calls outside transactions; revalidate snapshots before commit.
 Distinguish a successful write, a failed write and an unknown-outcome write.
-Attempt submission requires a durable UUID and exact original raw response. Only retry/reconcile that original keyed POST; never regenerate a key after an unknown outcome. The service-only invoker RPC is the sole writer. 6B-1C is deployed and DB/Android-native verified ONLY on authorized development sqlcckgdfxyrepqawahn; do not infer deployment elsewhere. A02 and Android 6A-8 are closed. 6B-1C-R closed A10 with real React same-profile whole-browser process-death reconciliation, strict IndexedDB write-before-network and principal isolation on that development project. See the dated live evidence and [6B-0B toolchain audit](../docs/architecture/AGENT_TOOLCHAIN.md); 6B-2 has not begun.
+Attempt submission requires a durable UUID and exact original raw response. Only retry/reconcile that original keyed POST; never regenerate a key after an unknown outcome. The service-only invoker RPC is the sole writer ([ADR-009](../docs/architecture/adr/009-immutable-attempt-submission.md)); it is qualified only on the development project.
 Keep global content separate from learner-owned associations and cleanup.
 New migrations are forward-only; baseline/history repair needs an explicit plan.
 No live migration, grant change or destructive smoke without environment authorization.
@@ -83,9 +82,10 @@ Qualify each production workload/model separately; configuration eligibility is 
 Content owns ingestion/preparation task intent; Celery/Redis are infrastructure.
 PostgreSQL owns persistent status; task return values are not product truth.
 Use durable IDs, conditional claims, bounded retries and safe failure categories.
-Current DB-to-broker gap and stranded processing are 6B-2 debt, not solved guarantees.
+Durable intents, leases, bounded retries and the Linux prefork topology (ADR-010..013,
+[async reliability](../docs/architecture/ASYNC_RELIABILITY.md)) are development-qualified only.
 Do not claim exactly-once delivery or add distributed module messaging for purity.
-Lease/outbox/reconciliation changes need their own authorized reliability task.
+Changes to intents, leases, retry budgets or worker topology need their own authorized reliability task.
 Do not log secrets, learner responses, hidden answers or raw provider error bodies.
 
 ## Verification
@@ -96,5 +96,5 @@ Unit tests use injected fakes, not live Supabase/Redis/LLM quotas.
 RPC/security changes require authorized real database rollback/concurrency tests.
 Jobs require a real broker/process proof when deployment reliability is claimed.
 Client contracts require Flutter/Web adapter checks proportional to the change.
-Document skips/warnings and retain behavior-preservation evidence per migration slice.
+Document skips and warnings; structural moves must keep the full suite and import-linter green.
 For docs-only work verify links, ownership coverage and absence of runtime/schema diff.

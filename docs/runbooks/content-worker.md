@@ -1,7 +1,7 @@
-# Supported Content worker runtime — 6B-2F-C2
+# Content worker runtime
 
 Owner decision2026-10-01: **SUPPORTED CONTENT WORKER: Linux + Celery prefork**.
-Direction is final; qualification scope/evidence must still be read separately.
+Decision: [ADR-013](../architecture/adr/013-linux-prefork-worker-execution-topology.md); model: [async reliability](../architecture/ASYNC_RELIABILITY.md).
 **Windows-native thread pool: UNQUALIFIED DEVELOPMENT CONVENIENCE / NOT RELIABILITY QUALIFIED.**
 Windows remains usable for API development/unit tests. Do not restore threads/solo
 as a second production-supported topology or claim that configured limits work there.
@@ -43,8 +43,7 @@ by this task. Local proof must show the parent survives repeated child kills.
 | Optional pypinyin module tables / pure romanization metadata | SAFE PRE-FORK | No live network/socket/session; existing optional capability unchanged |
 | Celery/Kombu Redis producer pools | POST-FORK REQUIRED by vendor lifecycle | Celery manages process pool/connection cleanup; bounded explicit producer connection inside task; no manually shared Redis instance in active worker |
 | Application cache mutex | POST-FORK REQUIRED | register_at_fork replaces inherited lock; PID transition also resets; mutex held at parent fork covered by real Linux test |
-| Event loops / thread-local harness clients | STATELESS / IMMATERIAL to active V3 production | Active V3 synchronous, no global event loop or thread-local requirement. Legacy own-loop tasks and old proof thread-local patches are not active V3 runtime design |
-| Legacy imported task modules / grammar metadata cache | SAFE PRE-FORK for definitions/plain metadata only | Network clients instantiated inside dormant legacy tasks, not module import; legacy work is not newly certified |
+| Event loops / thread-local harness clients | STATELESS / IMMATERIAL to active V3 production | Active V3 synchronous, no global event loop or thread-local requirement. Old proof thread-local patches are not active V3 runtime design |
 
 `ProcessClientProxy` preserves existing import names but is not a `None` sentinel:
 unconfigured operations fail closed with a safe configuration error; bool/is_connected
@@ -53,7 +52,7 @@ No module-global repository/service was found capturing a concrete pre-fork netw
 client in the active task factories. Holding a concrete SDK request across fork is
 not supported; factories must remain inside tasks. Child shutdown closes already
 initialized Supabase PostgREST/auth resources; SIGKILL relies on OS teardown.
-No new domain infrastructure dependency introduced (cache lives in app/db).
+The process client cache lives in `app/platform/process_clients.py`.
 
 ## Reproducible local WSL qualification
 
@@ -75,7 +74,7 @@ glob for cleanup. Example run from WSL, replace paths with this run's emitted va
 
 ```bash
 cd /mnt/d/DeepLingo/backend
-/var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python -m scripts.content.qualification.qualify_prefork_v6b2fc2 --local-only --pg-runtime /tmp/deeplingo-2ec-pg.bPX9gE --redis-binary /tmp/deeplingo-prefork-redis.YgoI6w/runtime/usr/bin/redis-server --output docs/architecture/backend/prefork-local-live-v6b2fc2.json
+/var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python -m scripts.content.qualification.qualify_prefork_v6b2fc2 --local-only --pg-runtime <emitted-pg-runtime> --redis-binary <emitted-redis-binary>
 ```
 
 Harness overrides environment BEFORE app imports: ENVIRONMENT=test, Redis127.0.0.1
@@ -105,30 +104,13 @@ but real production Content task/repository/dispatcher/claim/recovery execute.
   inherited locked mutex safely replaced; alias/repository PID tests.
 - Focused/full backend regression; cleanup only owned processes/private cluster.
 
-Record failures too. Initial Redis packaging missed libatomic/liblzf/libjemalloc;
-ldd used to identify complete runtime libraries. Initial proof guard incorrectly
-rejected Ubuntu redis-server symlink; corrected only guard. Next proof producer
-headers still encoded production limits; corrected proof-only producer and worker
-overrides. Neither attempt is hard-timeout PASS; artifacts retained separately.
+## Qualifying another environment
 
-## Setup follow-up
-
-FastAPI pinned to established backend0.115.0: initial resolution0.142.2 broke
-seven route-inspection tests, not worker isolation. No test softened. WSL dropped
-the /tmp venv on subsystem restart after cleanup; setup now uses /var/tmp.
-Private proof clusters/brokers remain disposable /tmp. Resolved versions are in
-the independent audit; this is not a full dependency lockfile.
-
-## Hosted qualification plan — NOT authorized here
-
-After local PASS and owner authorization: verify sqlcckgdfxyrepqawahn development,
-same current source/versions and actual Linux-prefork topology; inspect no mixed
-old/new workers and clean owned queue state. No schema migration. Use manifest-owned
-exclusive learners/content, actual deterministic source/provider ports and current
-production repositories/RPCs. Run P0/P1/P2, stale/duplicate guard, both stages,
-repeated-hang4/3 and healthy-after-kills with guarded short limits. Record actual
-PIDs/deaths/replacements, raw persistence redacted, ACK/epoch/token fingerprints,
-Beat receipt execution and final fixture state. No manual reset/enqueue/restart as
-recovery, no shared queue purge. Cleanup owned fixtures/receipts/actors only;
-independent DB/Auth/Redis0 and shared fingerprints unchanged, fresh regressions.
-B2-05 stays OPEN until hosted gates pass; then resume remaining original6B-2F matrix.
+Each environment needs explicit owner authorization and its own gates: verify the
+target environment, identical source/versions and the Linux-prefork topology; drain
+and confirm no mixed old/new workers or running intents before cutover; use
+manifest-owned learners/content with deterministic source/provider ports and the
+production repositories/RPCs; run P0/P1/P2, stale/duplicate, both stages, repeated
+hang 4/3 and healthy-after-kill gates; never use manual reset/enqueue/restart as
+recovery or purge shared queues; clean up only owned fixtures/receipts/actors and
+rerun the regression suite. Development qualification does not carry over.

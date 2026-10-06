@@ -1,4 +1,4 @@
-# C3 certification runtime runbook
+# Content qualification harness
 
 Local-only infrastructure, not a deployment manager. See [A–AG report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/runtime-stabilization-report-v6b2fc3.md).
 

@@ -5,7 +5,7 @@
 DeepLingo turns trusted real content into an adaptive learning loop.
 Preserve Product Flow V1 while making future work maintainable and safe.
 The backend owns pedagogy; clients present it and submit learner interaction.
-This constitution establishes direction, not a claim that all code conforms.
+Backend module boundaries are machine-checked; other rules are enforced by review and tests.
 
 ## Repository ownership
 
@@ -29,7 +29,7 @@ Read the relevant documents before changing the boundary they describe.
 - [Data authority](docs/architecture/DATA_AUTHORITY.md)
 - [Active frontend architecture](docs/architecture/FRONTEND_ARCHITECTURE.md)
 - [Scaling strategy](docs/architecture/SCALING_STRATEGY.md)
-- [6B-0 audit, debt and migration plan](docs/architecture/AUDIT_6B0.md)
+- [Debt register](docs/architecture/DEBT_REGISTER.md)
 - [ADR index](docs/architecture/adr/README.md)
 - [Optional agent toolchain selection](docs/architecture/AGENT_TOOLCHAIN.md)
 - [AI provider environment policy](docs/architecture/AI_PROVIDER_POLICY.md)
@@ -43,7 +43,7 @@ history (permalinks at commit `12eeee3`); they are evidence of their round, not
 automatic current policy.
 For example, pre-5L-4 surface-only Concept identity is superseded.
 OpenCode is a coding tool, not a DeepLingo runtime provider.
-Old Speech next-step recommendations do not authorize Speech implementation.
+Speech is authorized only as non-evidential practice scoped by ADR-014.
 
 ## Instruction precedence
 
@@ -77,7 +77,6 @@ learner and review. Library is part of content.
 One PostgreSQL system can support multiple business owners and atomic effects.
 Separate API and worker processes do not make the system microservices.
 Do not introduce Neo4j into the V3 learning path.
-Existing legacy Neo4j code is debt, not precedent.
 Do not create modules solely for symmetry or folder aesthetics.
 
 Within a module:
@@ -91,7 +90,8 @@ HTTP clients, vendor SDKs, environment settings or client transport DTOs.
 Domain rules may use standard types and vendor-neutral validated values.
 Pydantic alone does not establish a boundary: classify each model by purpose.
 External ports belong to the module that consumes the capability.
-Do not use a global service locator or a shared-kernel dumping ground.
+Do not use a global service locator or a shared-kernel dumping ground;
+`app/kernel` admits only values meeting the ADR-015 admission rule.
 Cross-module calls use narrow application contracts, not another module's tables.
 Preserve critical cross-module database transactions during migration.
 Internal synchronous coordination is acceptable; distributed messaging is not required.
@@ -124,8 +124,7 @@ Backend configuration chooses provider/model; clients cannot override them.
 Never accept client grading, learner-state targets or review ratings as authority.
 Public content reads are not a learner-state mutation permission.
 Never expose service-role keys or provider credentials to clients.
-Legacy caller-user-id routes remain debt even when grants currently block writes.
-Do not copy legacy authority patterns into new routes.
+Never reintroduce caller-supplied user IDs or other legacy authority patterns.
 
 ## LLM rules
 
@@ -157,7 +156,7 @@ Do not claim proof from a historical test result as a newly run test.
 
 Documentation tasks do not authorize runtime behavior or schema changes.
 Boundary migrations preserve URLs, JSON contracts, stable IDs and policies.
-Keep compatibility facades only with explicit ownership and removal criteria.
+Backend moves are hard cuts without compatibility shims (ADR-015).
 Avoid duplicate scoring, assessment, review or content pipelines.
 Do not change policy weights, thresholds or FSRS parameters during code movement.
 Keep transactional state application synchronous and atomic.

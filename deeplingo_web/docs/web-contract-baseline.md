@@ -126,11 +126,12 @@ safe projection must occur before HTTP serialization.
 
 ## Backend evidence reviewed
 
-Route/model/service evidence: [foundation router](../../backend/app/modules/learner/api/routes.py),
-[learner router](../../backend/app/modules/learning/api/routes.py),
+Route/model/service evidence (paths updated to the ADR-015 module layout):
+[learner routes](../../backend/app/modules/learner/api/routes.py),
+[review routes](../../backend/app/modules/review/api/routes.py),
 [Library router](../../backend/app/modules/content/api/library.py),
 [playback router](../../backend/app/modules/content/api/playback.py),
-[Practice router](../../backend/app/modules/learning/api/routes.py),
+[Practice/execution routes](../../backend/app/modules/learning/api/routes.py),
 [assessment router](../../backend/app/modules/assessment/api/routes.py),
 [Library model](../../backend/app/modules/content/domain/library.py) and
 [Library service](../../backend/app/modules/content/application/library.py),

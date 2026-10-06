@@ -9,28 +9,6 @@ B2-04 CLOSED there only. Not a public-release or infrastructure-uptime guarantee
 Specializes [ADR-010](010-durable-content-work-delivery.md) and
 [ADR-011](011-content-worker-lease-fencing.md), without replacing their contracts.
 
-## Qualification history (superseded checkpoints)
-
-Owner subsequently authorized the original reviewed hosted migration. It failed
-PostgreSQL compile (42601) and fully rolled back; no live policy proof ran.
-[Exact attempt/rollback report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-live-report-v6b2e.md).
-Status remains PROPOSED; corrected artifact needs separate review/authorization.
-
-6B-2E-C subsequently prepared a self-contained corrective with isolated PostgreSQL
-16.15 compile/budget/due/race/grant proof and green regression. READY FOR HOSTED
-RE-APPLY only, no hosted mutation; B2-04 OPEN and this ADR still PROPOSED.
-[Corrective artifact/hash/evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-corrective-report-v6b2e.md).
-New owner exact-file/hash approval required before resuming development live gates.
-
-Subsequent exact corrective authorization applied unchanged on development
-sqlcckgdfxyrepqawahn, hosted history 20261001053159. Schema/grants/RLS and actual
-hosted role denials passed; one interrupted durable retry survived process restart.
-Resumed admission cap setup hit a 40s ReadTimeout and stopped. Manifest DB cleanup
-and shared fingerprints passed; post-cleanup Redis PING timed out, so broker residue
-is not verified. **Status remains PROPOSED; B2-04 OPEN.** No policy/schema hotfix,
-original migration replay or 6B-2F. Corrective is already installed; do not reapply.
-[Historical interrupted hosted report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-corrective-hosted-live-report-v6b2e.md).
-
 ## Context
 
 Celery retry headers reset on durable redispatch. Bounding self.retry alone does
@@ -80,8 +58,3 @@ and supported hard-time-limit enforcement remain debt for separate qualification
 No workflow platform, DLQ, new scheduler, distributed module messaging or learner
 pipeline change. Queue split, fairness and cap tuning require measured scale triggers.
 
-[Local report](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md)
-and [authorized-live-gate runbook](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/content-retry-policy-runbook-v6b2e.md)
-define historical evidence, cleanup and scope; the current report above supersedes
-their readiness statements. B2-04 is CLOSED; B2-01/B2-02/A09 retain only
-their prior authorized development closures. 6B-2F has not begun.
