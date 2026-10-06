@@ -170,7 +170,7 @@ void main() {
     tester,
   ) async {
     final fixture = jsonDecode(
-      File('../backend/test/fixtures/occurrence_unicode_v6a4.json')
+      File('../backend/tests/content/fixtures/occurrence_unicode_v6a4.json')
           .readAsStringSync(),
     ) as Map<String, dynamic>;
     final source = fixture['source_text'] as String;

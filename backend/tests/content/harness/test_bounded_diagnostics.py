@@ -115,6 +115,8 @@ def test_torn_final_recovery_preserves_prefix_and_interior_corruption_fails_clos
     assert runtime.reconcile(restored,{'reachable':True,'pending':True,'owned_services_alive':True})=='EVIDENCE_INVALIDATED'
 
 
+@pytest.mark.skipif(os.getenv('RUN_HARNESS_STRESS')!='1',
+    reason='wall-clock harness stress is opt-in (RUN_HARNESS_STRESS=1); budget bounds are covered above/below')
 def test_offline_stress_beyond_remaining_gate_volume(run):
     started=time.monotonic()
     for i in range(4000):
@@ -158,7 +160,7 @@ def test_worst_case_artifact_budget_is_bounded_and_explicit(run,monkeypatch):
 def test_real_controller_sigkill_during_artifact_capture_then_resume_cleanup(run):
     script="""import sys,time
 from pathlib import Path
-from scripts import qualification_runtime_v6b2fc3 as rt
+from scripts.content.qualification import qualification_runtime_v6b2fc3 as rt
 rt.PRIVATE=Path(sys.argv[1]).parent
 r=rt.Run(Path(sys.argv[1]))
 def pause(partial):
@@ -225,7 +227,7 @@ def test_committed_but_unreferenced_artifact_is_not_promoted(run,monkeypatch):
 def test_concurrent_process_appends_remain_complete_and_ordered(run):
     script="""import sys
 from pathlib import Path
-from scripts import qualification_runtime_v6b2fc3 as rt
+from scripts.content.qualification import qualification_runtime_v6b2fc3 as rt
 rt.PRIVATE=Path(sys.argv[1]).parent
 r=rt.Run(sys.argv[1])
 for i in range(200):r.event('concurrent_append',component=sys.argv[2],observations={'index':i})

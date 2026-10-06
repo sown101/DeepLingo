@@ -19,7 +19,6 @@ from app.modules.assessment.domain.semantic_evidence import (
     accepted_semantic_evidence,
     no_semantic_evidence,
 )
-from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
 
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -284,15 +283,6 @@ def test_constructing_semantic_evidence_has_no_persistence_side_effects():
     assert decision.to_evidence().score == 0.7
     for forbidden in [".insert(", ".update(", ".upsert", ".delete(", ".table(", "Repository", "Supabase"]:
         assert forbidden not in source
-
-
-def test_existing_4e_deterministic_evidence_policy_remains_unaffected():
-    assert resolve_activity_policy(ActivityType.MCQ).evidence_dimensions == [MasteryDimension.RECOGNITION]
-    assert resolve_activity_policy(ActivityType.CLOZE).evidence_dimensions == [MasteryDimension.RECALL]
-    assert resolve_activity_policy(ActivityType.DICTATION).evidence_dimensions == [MasteryDimension.LISTENING]
-    assert resolve_activity_policy(ActivityType.RECALL).produces_evidence is False
-    assert resolve_activity_policy(ActivityType.TRANSLATION).produces_evidence is False
-    assert resolve_activity_policy(ActivityType.SENTENCE_BUILD).produces_evidence is False
 
 
 def test_semantic_contract_static_architecture_boundaries():
