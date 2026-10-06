@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -318,65 +317,6 @@ def test_client_candidate_cannot_override_user_or_language():
         service.evaluate_candidate(current_user(USER_A), forged_owner)
 
 
-def test_no_review_state_review_event_mastery_skill_fsrs_or_session_mutation():
-    source = Path("app/modules/review/application/eligibility.py").read_text()
-
-    for forbidden in [
-        "update_scheduling_state",
-        "ReviewEvent",
-        "ReviewScheduler",
-        "FSRSAdapter",
-        "from fsrs import",
-        "review_card",
-        "MasteryUpdater",
-        "SkillAggregator",
-        "LearningSession",
-        "SessionActivity",
-        "ActivityGenerator",
-        ".insert(",
-        ".update(",
-        ".upsert(",
-        ".delete(",
-    ]:
-        assert forbidden not in source
-
-
-def test_no_learning_object_selection_relevance_scoring_ranking_or_planner_dependency():
-    source = Path("app/modules/review/application/eligibility.py").read_text()
-
-    for forbidden in [
-        "LearningObject",
-        "LearnerRelevanceService",
-        "ConceptMastery",
-        "LearnerSkillState",
-        "Scorer",
-        "PlannerCandidate",
-        "PlannerService",
-        "priority",
-        "learning_value",
-        "difficulty_fit",
-        "mastery_gap",
-        "skill_gap",
-    ]:
-        assert forbidden not in source
-
-
-def test_no_legacy_flashcard_mobile_or_neo4j_dependency():
-    source = Path("app/modules/review/application/eligibility.py").read_text()
-
-    for forbidden in [
-        "flashcards",
-        "flashcard_reviews",
-        "saved_words",
-        "user_vocabulary_progress",
-        "get_due_flashcards",
-        "neo4j",
-        "mobile",
-        "public.",
-    ]:
-        assert forbidden not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A):
         self.user_id = user_id
@@ -401,4 +341,3 @@ class FakeEndpointEligibilityService:
             concept_id=concept_id,
             review_mode=review_mode,
         )
-

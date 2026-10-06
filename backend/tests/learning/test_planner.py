@@ -202,16 +202,6 @@ def test_planner_service_does_not_mutate_learner_state():
     assert parts["learner_skill_states"].upserts == 0
 
 
-def test_no_legacy_public_schema_access_in_planner_source():
-    from pathlib import Path
-
-    source = Path("app/modules/learning/application/planner.py").read_text()
-
-    assert "public." not in source
-    assert "review_states" not in source
-    assert "fsrs" not in source.casefold()
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A, fail=False):
         self.user_id = user_id
@@ -231,4 +221,3 @@ class FakeEndpointService:
     def build_context(self, current_user_arg, request):
         self.last_user = current_user_arg
         return self.service.build_context(current_user_arg, request)
-

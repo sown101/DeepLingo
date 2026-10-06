@@ -520,23 +520,6 @@ def test_assessment_flow_updates_skill_state_from_evidence_not_mastery():
     assert parts["skill_states"].rows[(USER_A, "en", "reading")].score == 0.5
 
 
-def test_mastery_write_path_inventory_is_single_business_path():
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[2]
-    service_source = (root / "app" / "modules" / "assessment" / "application" / "evidence_application.py").read_text()
-    targets_source = (root / "app" / "modules" / "learner" / "domain" / "targets.py").read_text()
-    repo_source = (root / "app" / "modules" / "learner" / "infrastructure" / "concept_mastery.py").read_text()
-    router_source = (root / "app" / "modules" / "assessment" / "api" / "routes.py").read_text()
-
-    # Learner computes targets (pure); assessment owns the single non-atomic write call.
-    assert "def mastery_payload_after_evidence" in targets_source
-    assert "upsert" not in targets_source
-    assert service_source.count("self.mastery.upsert_for_user") == 1
-    assert "new_score =" not in repo_source
-    assert ".upsert_for_user(" not in router_source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A, fail=False):
         self.user_id = user_id

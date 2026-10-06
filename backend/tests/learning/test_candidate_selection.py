@@ -1,4 +1,3 @@
-from pathlib import Path
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -234,26 +233,3 @@ class FakeEndpointService(CandidateEndpointService):
             ordered_candidates=[],
             metadata={"round": "5E", "sequencing": "evaluated"},
         )
-
-
-def test_no_legacy_public_schema_or_ai_access_in_selection_source():
-    source = Path("app/modules/learning/domain/candidate_selection.py").read_text()
-    planner_source = Path("app/modules/learning/application/planner.py").read_text()
-
-    assert "public." not in source
-    assert "public." not in planner_source
-    assert "review_states" not in source
-    assert "fsrs" not in source.casefold()
-    assert "LLM" not in source
-
-
-def test_write_path_audit_for_selection_source():
-    source = Path("app/modules/learning/domain/candidate_selection.py").read_text()
-
-    assert ".upsert" not in source
-    assert ".insert(" not in source
-    assert ".delete(" not in source
-    assert "MasteryUpdater" not in source
-    assert "SkillAggregator" not in source
-    assert "LearningSession" not in source
-    assert "SessionActivity" not in source

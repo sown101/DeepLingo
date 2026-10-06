@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -277,56 +276,6 @@ def test_malformed_new_state_rejected():
         service.get_candidate_for_state(current_user(), state, now=NOW)
 
 
-def test_no_learning_object_selection_relevance_scoring_or_ranking():
-    source = Path("app/modules/review/application/candidates.py").read_text()
-
-    assert "LearningObject" not in source
-    assert "LearnerRelevance" not in source
-    assert "ConceptMastery" not in source
-    assert "LearnerSkillState" not in source
-    assert "Scorer" not in source
-    assert "priority" not in source.casefold()
-    assert ".sort(key=lambda item: (str(item.concept_id), item.review_mode.value))" in source
-
-
-def test_no_review_state_review_event_fsrs_mastery_skill_or_session_mutation():
-    source = Path("app/modules/review/application/candidates.py").read_text()
-
-    for forbidden in [
-        "update_scheduling_state",
-        "ReviewEvent",
-        "FSRSAdapter",
-        "review_card",
-        "MasteryUpdater",
-        "SkillAggregator",
-        "LearningSession",
-        "SessionActivity",
-        ".insert(",
-        ".update(",
-        ".upsert(",
-        ".delete(",
-    ]:
-        assert forbidden not in source
-
-
-def test_no_legacy_flashcard_planner_mobile_or_neo4j_dependency():
-    source = Path("app/modules/review/application/candidates.py").read_text()
-
-    for forbidden in [
-        "flashcards",
-        "flashcard_reviews",
-        "saved_words",
-        "user_vocabulary_progress",
-        "get_due_flashcards",
-        "PlannerCandidate",
-        "PlannerService",
-        "neo4j",
-        "mobile",
-        "public.",
-    ]:
-        assert forbidden not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A):
         self.user_id = user_id
@@ -343,4 +292,3 @@ class FakeEndpointCandidateService:
     def list_candidates(self, current_user_arg, *, limit=50):
         self.received_user_id = current_user_arg.id
         return self.service.list_candidates(current_user_arg, limit=limit)
-

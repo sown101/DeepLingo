@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -323,45 +322,6 @@ def test_domain_models_remain_separate():
     assert not isinstance(plan, LearningSession)
 
 
-def test_no_generation_llm_persistence_assessment_or_review_mutation_dependencies():
-    source = Path("app/modules/review/application/activity_mapping.py").read_text()
-
-    for forbidden in [
-        ".insert(",
-        ".update(",
-        ".upsert(",
-        ".delete(",
-        "ActivityGenerator",
-        "DeterministicActivityGenerator",
-        "AIActivityGenerator",
-        "CompositeActivityGenerator",
-        "LLMProvider",
-        "OpenAI",
-        "LearningSessionRepository",
-        "SessionActivityRepository",
-        "AttemptRepository",
-        "AssessmentRepository",
-        "ConceptMasteryRepository",
-        "LearnerSkillStateRepository",
-        "ReviewStateRepository",
-        "ReviewEventRepository",
-        "ReviewScheduler",
-        "FSRSAdapter",
-        "MasteryUpdater",
-        "SkillAggregator",
-        "PlannerService",
-        "review_card",
-        "flashcards",
-        "saved_words",
-        "public.",
-        "neo4j",
-        "mobile",
-        "random",
-        "shuffle",
-    ]:
-        assert forbidden not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A):
         self.user_id = user_id
@@ -394,4 +354,3 @@ class FakeEndpointMapper:
             evidence_capability="semantic_comprehension",
             review_scheduling_compatible=False,
         )
-

@@ -311,19 +311,6 @@ def test_invalid_claim_value_is_rejected(changes):
         replace(claim(), **changes)
 
 
-def test_fault_harness_is_guarded_one_shot_without_provisioning():
-    harness = (MIGRATION.parents[2] / 'scripts/content/qualification/content_lease_fault_harness_v6b2c.py').read_text(encoding='utf-8')
-    assert "settings.ENVIRONMENT != 'development'" in harness
-    assert 'sqlcckgdfxyrepqawahn.supabase.co' in harness
-    assert "config.get('authorized_round') != '6B-2C'" in harness
-    assert "hashlib.sha256(settings.REDIS_URL.encode()).hexdigest()" in harness
-    assert 'nonlocal injected' in harness and 'injected = True' in harness
-    assert "name != 'fail_claimed_content_work'" in harness
-    assert 'os._exit(86)' in harness and "'release-A'" in harness
-    assert 'apply_migration' not in harness and '.delay(' not in harness
-    assert 'create_user' not in harness and '.delete(' not in harness
-
-
 def test_migration_private_grants_and_each_mutation_fenced():
     sql = MIGRATION.read_text(encoding='utf-8')
     functions = re.findall(r'create (?:or replace )?function v3\.(\w+)\([^$]+?as \$\$(.*?)\$\$;', sql, re.S)

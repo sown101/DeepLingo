@@ -403,15 +403,26 @@ def test_stale_review_materialization_provenance_applies_against_current_review_
     assert len(parts["review_events"].events) == 1
 
 
-def test_http_mastery_route_factory_wires_review_scheduler_and_application_repository():
-    source = Path("app/bootstrap/wiring/assessment.py").read_text()
-    wiring = Path("app/bootstrap/wiring/review.py").read_text()
+def test_http_mastery_provider_wires_review_scheduler_and_application_repository(monkeypatch):
+    from app.bootstrap.wiring import assessment as wiring
+    from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+    from app.modules.review.application.scheduler import ReviewScheduler
+    from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
+    from app.modules.review.infrastructure.review_events import ReviewEventRepository
+    from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
-    assert "review_scheduler=build_review_scheduler(supabase_service)" in source
-    assert "assessment_applications=AssessmentApplicationRepository(supabase_service)" in source
-    assert "review_states=ReviewStateRepository(client)" in wiring
-    assert "review_events=ReviewEventRepository(client)" in wiring
-    assert "adapter=FSRSAdapter()" in wiring
+    client = object()
+    monkeypatch.setattr(wiring, "service_client", lambda: client)
+    service = wiring.get_mastery_evidence_service()
+
+    assert isinstance(service.assessment_applications, AssessmentApplicationRepository)
+    assert service.assessment_applications.client is client
+    scheduler = service.review_scheduler
+    assert isinstance(scheduler, ReviewScheduler)
+    assert isinstance(scheduler.review_states, ReviewStateRepository)
+    assert isinstance(scheduler.review_events, ReviewEventRepository)
+    assert scheduler.review_states.client is client and scheduler.review_events.client is client
+    assert isinstance(scheduler.adapter, FSRSAdapter)
 
 
 def test_http_assessment_route_applies_review_schedule_but_returns_safe_feedback():

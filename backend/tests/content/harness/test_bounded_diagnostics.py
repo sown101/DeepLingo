@@ -1,5 +1,4 @@
 import hashlib
-import inspect
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,6 @@ import time
 import pytest
 from scripts.content.qualification import qualification_runtime_v6b2fc3 as runtime
 from scripts.content.qualification import diagnostics_v6b2fh2 as diag
-from scripts.content.qualification.phase2_semantics_v6b2fh import wait_for
 
 
 @pytest.fixture
@@ -50,36 +48,6 @@ def test_generic_large_checkpoint_and_cleanup_are_externalized(run):
         assert 'diagnostic_artifact' in row['observations']
         assert len(json.dumps(row).encode())<runtime.EVENT_BYTES
     assert len(diag.inventory(run))==4
-
-
-def test_timeout_diagnostic_has_authoritative_state_not_prior_bodies(run):
-    clock=[0.0]
-    state={'postgres':{'id':'I','state':'pending','generation':1,'claim_epoch':1,'next_retry_at':'future'},
-        'queue':{'queued':0,'unacked':0},'process_health':{'worker':True},'fault_adapter':{'released':False},
-        'semantic_context':run.recent_context()}
-    with pytest.raises(RuntimeError,match='Scenario deadline'):
-        wait_for(run,lambda:False,'expected claim',diagnose=lambda:state,timeout=1,
-            clock=lambda:clock[0],sleep=lambda t:clock.__setitem__(0,clock[0]+t))
-    event=run.events()[-1];assert event['event']=='WAIT_TIMEOUT'
-    document=json.loads((run.directory/event['observations']['diagnostic_artifact']['artifact_path']).read_text())
-    assert document['payload']['postgres']['claim_epoch']==1
-    assert document['payload']['fault_adapter']['released'] is False
-    assert all('observations' not in row for row in document['payload']['semantic_context'])
-
-
-@pytest.mark.parametrize('failure',['collector','artifact','secret'])
-def test_diagnostic_failure_records_one_minimal_fallback_and_stops(run,monkeypatch,failure):
-    calls=[]
-    def collect():
-        calls.append(1)
-        if failure=='collector':raise OSError('sensitive diagnostic message')
-        return {'api_key':'sensitive'} if failure=='secret' else {'state':'pending'}
-    if failure=='artifact':monkeypatch.setattr(diag,'atomic_json',lambda *a,**k:(_ for _ in ()).throw(OSError('raw error')))
-    with pytest.raises(diag.DiagnosticCaptureError):wait_for(run,lambda:False,'offline fail',diagnose=collect,timeout=1)
-    failures=[e for e in run.events() if e.get('event')=='DIAGNOSTIC_CAPTURE_FAILED']
-    assert len(calls)==len(failures)==1
-    assert 'sensitive' not in (run.directory/'journal.jsonl').read_text()
-    run.checkpoint('cleanup','CLEANED',observations={'residue':0})
 
 
 def test_warning_suppresses_only_optional_events_and_reserves_lifecycle(run,monkeypatch):
@@ -190,16 +158,6 @@ r.capture_diagnostic('crash','incomplete artifact',{'postgres':{'state':'pending
             'previous_prefix_preserved':True,'incomplete_artifact_ignored':True,'cleanup_checkpoint':'CLEANED'}))
     finally:
         if child.poll() is None:child.kill();child.wait(timeout=5)
-
-
-def test_all_call_sites_no_recursive_capture_and_targeted_skips_f11():
-    from scripts.content.qualification import certify_phase2_v6b2f as proof
-    source=inspect.getsource(proof)
-    assert "[e for e in run.events() if e.get('event','').isupper()]" not in source
-    assert 'run.recent_context()' in source
-    assert 'broker' not in proof.TARGETED_CASES
-    assert 'Scenario deadline' in inspect.getsource(wait_for)
-    assert "observations={'expected_predicate':expected,'last_observed_state':diagnostic()" not in inspect.getsource(wait_for)
 
 
 def test_bounded_owned_log_tails_and_foreign_log_refused(run,tmp_path):

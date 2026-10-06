@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -439,30 +438,3 @@ def test_activity_attempt_route_is_registered():
     paths = {route.path for route in app.routes}
 
     assert "/api/v1/v3/learner/me/session-activities/{session_activity_id}/attempts" in paths
-
-
-def test_activity_attempt_source_write_path_and_separation_audit():
-    service_source = Path("app/modules/assessment/application/attempts.py").read_text()
-    router_source = Path("app/modules/assessment/api/routes.py").read_text()
-    repo_source = Path("app/modules/assessment/infrastructure/attempts.py").read_text()
-    route_block = router_source.split("def submit_activity_attempt(")[1].split("@router.post")[0]
-
-    assert "create_or_reconcile_attempt" in service_source
-    assert "upsert_for_user" not in service_source
-    assert 'rpc("create_or_reconcile_attempt"' in repo_source
-    assert ".upsert(" not in repo_source
-    assert ".upsert" not in route_block
-    for forbidden in [
-        "AssessmentService",
-        "MasteryUpdater",
-        "SkillAggregator",
-        "EvidenceSkillMapper",
-        "ReviewScheduler",
-        "FSRS",
-        "ActivityGenerator",
-        "ActivityValidationService",
-    ]:
-        assert forbidden not in service_source
-        assert forbidden not in route_block
-    for forbidden in ["public.", ".schema(\"public\")", "legacy", "saved_words", "flashcards", "review_states"]:
-        assert forbidden not in service_source

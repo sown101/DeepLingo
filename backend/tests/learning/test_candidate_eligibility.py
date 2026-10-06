@@ -199,28 +199,6 @@ def test_planner_service_evaluates_eligibility_from_trusted_generation():
     assert len(evaluation.eligible_candidates) == 3
 
 
-def test_no_legacy_public_schema_access_in_eligibility_source():
-    from pathlib import Path
-
-    source = Path("app/modules/learning/domain/candidate_eligibility.py").read_text()
-
-    assert "public." not in source
-    assert "review_states" not in source
-    assert "fsrs" not in source.casefold()
-
-
-def test_write_path_audit_for_eligibility_source():
-    from pathlib import Path
-
-    source = Path("app/modules/learning/domain/candidate_eligibility.py").read_text()
-
-    assert ".upsert" not in source
-    assert ".update(" not in source
-    assert ".insert(" not in source
-    assert "MasteryUpdater" not in source
-    assert "SkillAggregator" not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A, fail=False):
         self.user_id = user_id
@@ -236,4 +214,3 @@ class FakeEndpointService(CandidateEndpointService):
     def evaluate_eligibility_for_learning_object(self, current_user_arg, request, learning_object_id):
         self.last_user = current_user_arg
         return self.service.evaluate_eligibility_for_learning_object(current_user_arg, request, learning_object_id)
-

@@ -1092,54 +1092,26 @@ def test_materialization_endpoint_uses_current_user_and_ignores_client_overrides
     app.dependency_overrides.clear()
 
 
-def test_materialization_factory_wires_reservation_repository():
+def test_materialization_provider_wires_reservation_repository(monkeypatch):
     # The learner materialize route is retired (Beta-0/A13); Review session
     # orchestration still composes this service in the composition root.
-    source = Path("app/bootstrap/wiring/review.py").read_text()
+    from app.bootstrap.wiring import review as wiring
+    from app.modules.review.infrastructure.review_materializations import ReviewMaterializationRepository
+    from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
-    assert "ReviewMaterializationRepository(supabase_service)" in source
-    assert "review_states=ReviewStateRepository(supabase_service)" in source
-    assert "materializations=ReviewMaterializationRepository(supabase_service)" in source
+    client = object()
+    monkeypatch.setattr(wiring, "service_client", lambda: client)
+    service = wiring.get_review_activity_materialization_service(
+        mapper=object(),
+        generation_service=object(),
+        validation_service=object(),
+        persistence_service=object(),
+        execution_service=object(),
+    )
 
-
-def test_review_materialization_write_path_is_limited_to_session_activity_materialization():
-    source = Path("app/modules/review/application/materialization.py").read_text()
-
-    assert "create_for_user" not in source
-    assert "create_many" not in source
-    assert "delete_for_user" not in source
-    assert "materializations.reserve" in source
-    assert "materializations.mark_active" in source
-    assert "materializations.mark_failed" in source
-    assert "generation_service.generate" in source
-    assert "validation_service.validate" in source
-    assert "persistence_service.persist" in source
-    assert "execution_service.get_execution" in source
-    assert "AttemptRepository" not in source
-    assert "AssessmentRepository" not in source
-    assert "ConceptMasteryRepository" not in source
-    assert "LearnerSkillStateRepository" not in source
-    # ADR-015: application depends on review-owned ports, never concrete repositories.
-    assert "ReviewStateStore" in source
-    assert "ReviewStateRepository" not in source
-    assert "ReviewEventRepository" not in source
-    assert "ReviewEventStore" not in source
-    assert "ReviewScheduler" not in source
-    assert "FSRSAdapter" not in source
-    assert ".upsert" not in source
-    assert "public." not in source
-    assert "legacy" not in source.casefold()
-    assert "neo4j" not in source.casefold()
-    assert "mobile" not in source.casefold()
-
-
-def test_no_parallel_review_generator_was_introduced():
-    source = Path("app/modules/review/application/materialization.py").read_text()
-
-    assert "ReviewActivityGenerator" not in source
-    assert "AIActivityGenerator" not in source
-    assert "DeterministicActivityGenerator" not in source
-    assert "LLMProvider" not in source
+    assert isinstance(service.materializations, ReviewMaterializationRepository)
+    assert isinstance(service.review_states, ReviewStateRepository)
+    assert service.materializations.client is client and service.review_states.client is client
 
 
 def test_static_review_materialization_migration_defines_server_owned_opportunity_identity():

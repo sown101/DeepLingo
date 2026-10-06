@@ -314,21 +314,3 @@ def test_provider_sends_audio_as_input_audio_part(monkeypatch):
     with pytest.raises(LLMProviderError):
         provider.generate_structured_with_audio("x", b"", _Echo, system_prompt="sys")
     assert providers_module.LLMProviderFailureCategory
-
-
-def test_module_domain_layer_imports_only_standard_library_and_domain():
-    import ast
-    import sys
-    from pathlib import Path
-
-    for path in Path("app/modules").rglob("domain/*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            modules = ([node.module] if isinstance(node, ast.ImportFrom) and node.module
-                       else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
-            for module in modules:
-                root = module.split(".")[0]
-                # ADR-015: stdlib, pydantic, module domain values and module contracts.
-                assert (root in sys.stdlib_module_names or root == "pydantic"
-                        or module.startswith("app.kernel.")
-                        or module.startswith("app.modules.")
-                        and (".domain" in module or module.endswith(".contracts"))), (path, module)

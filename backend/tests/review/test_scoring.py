@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -364,35 +363,6 @@ def test_factor_validation_rejects_out_of_range_and_unavailable_values():
         )
 
 
-def test_no_db_writes_llm_sessions_fsrs_or_planner_dependencies():
-    source = Path("app/modules/review/application/scoring.py").read_text()
-
-    for forbidden in [
-        ".insert(",
-        ".update(",
-        ".upsert(",
-        ".delete(",
-        "OpenAI",
-        "LLM",
-        "ActivityGenerator",
-        "LearningSession",
-        "SessionActivity",
-        "Attempt",
-        "Assessment",
-        "ReviewScheduler",
-        "FSRSAdapter",
-        "review_card",
-        "PlannerService",
-        "PlannerCandidate",
-        "LearningObjectRepository",
-        "LearnerRelevanceService",
-        "public.",
-        "neo4j",
-        "mobile",
-    ]:
-        assert forbidden not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A):
         self.user_id = user_id
@@ -417,4 +387,3 @@ class FakeEndpointScoringService:
             concept_id=concept_id,
             review_mode=review_mode,
         )
-

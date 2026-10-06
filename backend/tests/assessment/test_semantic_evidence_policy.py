@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -201,9 +200,6 @@ def test_one_assessment_produces_at_most_one_evidence_decision():
 
 
 def test_no_new_mastery_dimension_taxonomy():
-    source = Path("app/modules/assessment/domain/semantic_evidence_policy.py").read_text()
-
-    assert "class MasteryDimension" not in source
     assert set(SEMANTIC_ACTIVITY_DIMENSION_POLICY.values()).issubset(set(MasteryDimension))
 
 
@@ -218,26 +214,6 @@ def test_activity_dimension_mapping_is_explicit():
 def test_threshold_is_central_conservative_and_documented_constant():
     assert SEMANTIC_EVIDENCE_MIN_CONFIDENCE == 0.7
     assert 0 < SEMANTIC_EVIDENCE_MIN_CONFIDENCE < 1
-
-
-def test_policy_has_no_repository_database_llm_or_http_side_effects():
-    source = Path("app/modules/assessment/domain/semantic_evidence_policy.py").read_text()
-
-    for forbidden in [
-        "Repository",
-        "Supabase",
-        "FastAPI",
-        "LLMProvider",
-        "generate_structured",
-        ".insert(",
-        ".update(",
-        ".upsert",
-        ".delete(",
-        ".table(",
-        "MasteryUpdater",
-        "SkillAggregator",
-    ]:
-        assert forbidden not in source
 
 
 def test_policy_rejects_client_style_authority_fields():

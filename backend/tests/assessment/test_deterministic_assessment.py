@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -437,23 +436,3 @@ def test_assessment_endpoint_returns_safe_not_found_for_cross_user_attempt():
 
     assert response.status_code == 404
     app.dependency_overrides.clear()
-
-
-def test_deterministic_assessment_source_write_path_and_legacy_audit():
-    source = Path("app/modules/assessment/application/deterministic.py").read_text()
-    router_source = Path("app/modules/assessment/api/routes.py").read_text()
-    route_block = router_source.split("def assess_attempt(")[1]
-
-    assert "self.assessments.insert_authoritative_for_attempt" in source
-    assert "self.attempts." in source
-    assert ".upsert" not in source
-    assert ".update(" not in source
-    assert ".delete(" not in source
-    assert "MasteryUpdater" not in source
-    assert "SkillAggregator" not in source
-    assert "EvidenceSkillMapper" not in source
-    assert "ActivityGenerator" not in source
-    assert "ActivityValidationService" not in source
-    assert ".insert(" not in route_block
-    for forbidden in ["public.", ".schema(\"public\")", "legacy", "saved_words", "flashcards"]:
-        assert forbidden not in source

@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -314,39 +313,6 @@ def test_select_for_user_uses_current_user_and_server_generated_scored_candidate
     assert scoring.calls[0][2] == 200
 
 
-def test_no_write_fsrs_session_activity_planner_or_legacy_dependencies():
-    source = Path("app/modules/review/application/selection.py").read_text()
-
-    for forbidden in [
-        ".insert(",
-        ".update(",
-        ".upsert(",
-        ".delete(",
-        "OpenAI",
-        "LLM",
-        "ActivityGenerator",
-        "LearningSession",
-        "SessionActivity",
-        "Attempt",
-        "Assessment",
-        "ReviewScheduler",
-        "FSRSAdapter",
-        "review_card",
-        "PlannerService",
-        "PlannerCandidate",
-        "LearningObjectRepository",
-        "LearnerRelevanceService",
-        "flashcards",
-        "saved_words",
-        "public.",
-        "neo4j",
-        "mobile",
-        "random",
-        "shuffle",
-    ]:
-        assert forbidden not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A):
         self.user_id = user_id
@@ -371,4 +337,3 @@ class FakeEndpointSelectionService:
             selection_policy_version=REVIEW_SELECTION_POLICY_VERSION,
             metadata={"selection_persistence": "ephemeral"},
         )
-

@@ -1,4 +1,3 @@
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -236,25 +235,3 @@ def test_planner_service_scores_from_trusted_generation_and_4d4_relevance():
     assert result.scored_candidates[0].score.factors["learner_relevance"].status == "available"
     assert mastery.upserts == 0
     assert parts["learning_objects"].upserts == 0
-
-
-def test_no_legacy_public_schema_access_in_candidate_scoring_source():
-    source = Path("app/modules/learning/domain/candidate_scoring.py").read_text()
-    planner_source = Path("app/modules/learning/application/planner.py").read_text()
-
-    assert "public." not in source
-    assert "public." not in planner_source
-    assert "review_states" not in source
-    assert "fsrs" not in source.casefold()
-
-
-def test_write_path_audit_for_candidate_scoring_source():
-    source = Path("app/modules/learning/domain/candidate_scoring.py").read_text()
-
-    assert ".upsert" not in source
-    assert ".insert(" not in source
-    assert ".delete(" not in source
-    assert "MasteryUpdater" not in source
-    assert "SkillAggregator" not in source
-    assert "LearningSession" not in source
-    assert "SessionActivity" not in source

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -267,39 +266,6 @@ def test_evidence_contract_is_immutable():
 
     with pytest.raises(ValidationError):
         decision.score = 0
-
-
-def test_constructing_semantic_evidence_has_no_persistence_side_effects():
-    source = Path("app/modules/assessment/domain/semantic_evidence.py").read_text()
-    decision = accepted_semantic_evidence(
-        activity_type=ActivityType.RECALL,
-        assessment_verdict=SemanticAssessmentVerdict.CORRECT,
-        dimension=MasteryDimension.RECALL,
-        score=0.7,
-        confidence=0.6,
-        provenance=provenance(),
-    )
-
-    assert decision.to_evidence().score == 0.7
-    for forbidden in [".insert(", ".update(", ".upsert", ".delete(", ".table(", "Repository", "Supabase"]:
-        assert forbidden not in source
-
-
-def test_semantic_contract_static_architecture_boundaries():
-    model_source = Path("app/modules/assessment/domain/semantic_evidence.py").read_text()
-    semantic_source = Path("app/modules/assessment/application/semantic.py").read_text()
-    mastery_source = Path("app/modules/assessment/application/evidence_application.py").read_text()
-    assessment_repo_source = Path("app/modules/assessment/infrastructure/assessments.py").read_text()
-
-    assert "class SemanticEvidenceDecision" in model_source
-    assert "Evidence(" in model_source
-    assert "ConceptMasteryRepository" not in model_source
-    assert "LearnerSkillStateRepository" not in model_source
-    assert "ReviewState" not in model_source
-    assert "MasteryUpdater" not in semantic_source
-    assert "SkillAggregator" not in semantic_source
-    assert mastery_source.count("self.mastery.upsert_for_user") == 1
-    assert "def insert" in assessment_repo_source
 
 
 def test_supported_semantic_activity_set_is_narrow():

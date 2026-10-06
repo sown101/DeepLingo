@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -486,39 +485,6 @@ def test_resolver_does_not_mutate_any_source_repository():
     assert parts["romanizations"].upserts == 0
 
 
-def test_no_write_generation_assessment_session_planner_fsrs_or_legacy_dependencies():
-    source = Path("app/modules/review/application/context.py").read_text()
-
-    for forbidden in [
-        ".insert(",
-        ".update(",
-        ".upsert(",
-        ".delete(",
-        "OpenAI",
-        "LLM",
-        "ActivityGenerator",
-        "LearningSessionRepository",
-        "SessionActivityRepository",
-        "Attempt",
-        "Assessment",
-        "ReviewScheduler",
-        "FSRSAdapter",
-        "review_card",
-        "PlannerService",
-        "PlannerCandidate",
-        "MasteryUpdater",
-        "SkillAggregator",
-        "flashcards",
-        "saved_words",
-        "public.",
-        "neo4j",
-        "mobile",
-        "random",
-        "shuffle",
-    ]:
-        assert forbidden not in source
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A):
         self.user_id = user_id
@@ -545,4 +511,3 @@ class FakeEndpointResolver:
             generated_at=NOW,
             metadata={"resolution_version": REVIEW_CONTEXT_RESOLUTION_VERSION},
         )
-

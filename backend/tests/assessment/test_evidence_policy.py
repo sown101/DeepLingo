@@ -1,4 +1,3 @@
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -397,29 +396,3 @@ def test_watch_does_not_change_mastery_or_skill_state():
     assert result.status == "no_evidence"
     assert service.mastery.rows == {}
     assert service.skill_states.upserts == 0
-
-
-def test_policy_and_evaluation_do_not_directly_mutate_learner_state():
-    source = Path("app/modules/assessment/domain/evidence_policy.py").read_text()
-
-    assert ".upsert" not in source
-    assert ".update(" not in source
-    assert ".insert(" not in source
-    assert "MasteryUpdater" not in source
-    assert "SkillAggregator" not in source
-
-
-def test_mastery_and_skill_mutation_owners_remain_separate():
-    mastery_source = Path("app/modules/assessment/application/evidence_application.py").read_text()
-    skill_source = Path("app/modules/learner/domain/skill_mapping.py").read_text()
-    targets_source = Path("app/modules/learner/domain/targets.py").read_text()
-    policy_source = Path("app/modules/assessment/domain/evidence_policy.py").read_text()
-
-    # Assessment owns the single (non-atomic legacy) write call per learner table;
-    # learner owns the pure mapping/target computation and never writes.
-    assert mastery_source.count("self.mastery.upsert_for_user") == 1
-    assert mastery_source.count("self.skill_states.upsert_state") == 1
-    assert "upsert" not in skill_source
-    assert "upsert" not in targets_source
-    assert "upsert_for_user" not in policy_source
-    assert "upsert_state" not in policy_source

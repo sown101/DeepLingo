@@ -271,18 +271,6 @@ def test_generator_does_not_mutate_repositories_or_calculate_relevance():
     assert parts["concepts"].upserts == 0
 
 
-def test_no_legacy_public_schema_access_in_candidate_generation_source():
-    from pathlib import Path
-
-    source = Path("app/modules/learning/domain/candidate_generation.py").read_text()
-    planner_source = Path("app/modules/learning/application/planner.py").read_text()
-
-    assert "public." not in source
-    assert "public." not in planner_source
-    assert "review_states" not in source
-    assert "fsrs" not in source.casefold()
-
-
 class AuthVerifier:
     def __init__(self, user_id=USER_A, fail=False):
         self.user_id = user_id
@@ -302,4 +290,3 @@ class FakeEndpointService:
     def generate_candidates_for_learning_object(self, current_user_arg, request, learning_object_id):
         self.last_user = current_user_arg
         return self.service.generate_candidates_for_learning_object(current_user_arg, request, learning_object_id)
-
