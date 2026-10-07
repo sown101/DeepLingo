@@ -12,6 +12,7 @@ from app.modules.review.domain.models import (
     ReviewState,
 )
 from app.modules.review.application.ports import ConceptReader, ReviewStateStore
+from app.modules.review.application.request_reads import ConceptPreloader
 
 
 class ReviewCandidateError(ValueError):
@@ -43,6 +44,8 @@ class ReviewCandidateService:
             due_at=trusted_now,
             limit=limit,
         )
+        if isinstance(self.concepts, ConceptPreloader):
+            self.concepts.preload([state.concept_id for state in states])
         candidates = [
             candidate
             for state in states

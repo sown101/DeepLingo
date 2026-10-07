@@ -28,6 +28,7 @@ from app.modules.review.application.eligibility import (
     ReviewEligibilityService,
 )
 from app.modules.review.application.ports import ConceptMasteryReader, LearnerSkillStateReader
+from app.modules.review.application.request_reads import ConceptMasteryPreloader
 
 
 REVIEW_SCORING_POLICY_VERSION = "review-scoring-v1"
@@ -77,6 +78,10 @@ class ReviewScoringService:
     ) -> ReviewCandidateScoreList:
         trusted_now = _aware_utc(now or self.now or datetime.now(UTC), field_name="now")
         candidates = self.eligibility.candidates.list_candidates(current_user, now=trusted_now, limit=limit)
+        if isinstance(self.concept_mastery, ConceptMasteryPreloader):
+            self.concept_mastery.preload(
+                user_id=current_user.id, concept_ids=[item.concept_id for item in candidates.items],
+            )
         items = [self.score_candidate(current_user, candidate, now=trusted_now) for candidate in candidates.items]
         return ReviewCandidateScoreList(
             items=items,

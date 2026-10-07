@@ -1,6 +1,7 @@
 """Review module object graph and FastAPI dependency providers."""
 from fastapi import Depends
 
+
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
     get_activity_generation_service,
@@ -17,6 +18,11 @@ from app.modules.review.application.candidates import ReviewCandidateService
 from app.modules.review.application.context import ReviewContextResolver
 from app.modules.review.application.eligibility import ReviewEligibilityService
 from app.modules.review.application.materialization import ReviewActivityMaterializationService
+from app.modules.review.application.request_reads import (
+    CachedConceptMasteryReader,
+    CachedConceptReader,
+    CachedLearnerSkillStateReader,
+)
 from app.modules.review.application.scheduler import ReviewScheduler
 from app.modules.review.application.scoring import ReviewScoringService
 from app.modules.review.application.selection import ReviewSelectionService
@@ -78,7 +84,8 @@ def get_review_candidate_service() -> ReviewCandidateService:
     supabase_service = service_client()
     return ReviewCandidateService(
         review_states=ReviewStateRepository(supabase_service),
-        concepts=ConceptRepository(supabase_service),
+        # Request-scoped: one batch read, then memoized for eligibility/scoring.
+        concepts=CachedConceptReader(ConceptRepository(supabase_service)),
     )
 
 
@@ -94,8 +101,8 @@ def get_review_scoring_service(
     supabase_service = service_client()
     return ReviewScoringService(
         eligibility=eligibility_service,
-        concept_mastery=ConceptMasteryRepository(supabase_service),
-        learner_skill_states=LearnerSkillStateRepository(supabase_service),
+        concept_mastery=CachedConceptMasteryReader(ConceptMasteryRepository(supabase_service)),
+        learner_skill_states=CachedLearnerSkillStateReader(LearnerSkillStateRepository(supabase_service)),
     )
 
 
