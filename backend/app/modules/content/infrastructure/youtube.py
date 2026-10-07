@@ -1,5 +1,6 @@
 import re
 import logging
+import time
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFound, VideoUnavailable
 import requests
@@ -367,19 +368,19 @@ class YouTubeService:
             ytt_api = YouTubeTranscriptApi()
 
             for t in sorted_transcripts:
-                try:
-                    fetched = ytt_api.fetch(video_id, languages=[t["language_code"]])
-                    raw = fetched.to_raw_data()
-                    sample = " ".join(s.get("text", "") for s in raw[:5])
-                    detected = _detect_lang_from_text(sample)
-                    if detected:
-                        logger.info(
-                            f"[{video_id}] detect_video_language: {detected} "
-                            f"(charset detect from '{t['language_code']}') | all={all_codes}"
-                        )
-                        return detected
-                except Exception:
+                # Một track lỗi tạm thời (vd. YouTube 502) không được làm rơi
+                # xuống track ưu tiên thấp hơn — track đó có thể là bản dịch.
+                raw = self._fetch_detection_sample(ytt_api, video_id, t["language_code"])
+                if raw is None:
                     continue
+                sample = " ".join(s.get("text", "") for s in raw[:5])
+                detected = _detect_lang_from_text(sample)
+                if detected:
+                    logger.info(
+                        f"[{video_id}] detect_video_language: {detected} "
+                        f"(charset detect from '{t['language_code']}') | all={all_codes}"
+                    )
+                    return detected
 
             # ── Bước 3: Fallback — ngôn ngữ ưu tiên nhất trong list ───────
             for lang in self._LANG_PRIORITY:
@@ -395,10 +396,36 @@ class YouTubeService:
             logger.info(f"[{video_id}] detect_video_language: {result} (last resort) | all={all_codes}")
             return result
 
+        except SourceProviderError:
+            raise
         except Exception as e:
             logger.warning(f"Could not detect language: {e}")
             return "en"
-    
+
+    _DETECTION_FETCH_ATTEMPTS = 3
+
+    def _fetch_detection_sample(self, ytt_api, video_id: str, language_code: str) -> list | None:
+        """Fetch a caption track for language detection.
+
+        Returns None only when the track genuinely has no transcript. A track that
+        keeps failing after bounded retries fails closed instead of being skipped.
+        """
+        for attempt in range(1, self._DETECTION_FETCH_ATTEMPTS + 1):
+            try:
+                return ytt_api.fetch(video_id, languages=[language_code]).to_raw_data()
+            except (NoTranscriptFound, TranscriptsDisabled):
+                return None
+            except Exception as e:
+                logger.warning(
+                    "[%s] caption fetch for language detection failed track=%s attempt=%s error_type=%s",
+                    video_id, language_code, attempt, type(e).__name__,
+                )
+                if attempt < self._DETECTION_FETCH_ATTEMPTS:
+                    time.sleep(attempt)
+        raise SourceProviderError(
+            f"Language detection failed: caption track '{language_code}' could not be fetched."
+        )
+
     
     # ============================================
     # Channel Methods (Limited without API key)
