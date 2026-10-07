@@ -8,7 +8,7 @@ router = APIRouter()
 
 
 @router.get("/languages", response_model=list[Language])
-async def list_languages(
+def list_languages(
     service: LanguageCatalogService = Depends(get_language_catalog_service),
 ) -> list[Language]:
     return service.list_languages()

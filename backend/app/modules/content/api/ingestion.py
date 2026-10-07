@@ -13,7 +13,7 @@ router = APIRouter()
 
 
 @router.post("/videos/ingest", response_model=ContentIngestionResult)
-async def ingest_video(
+def ingest_video(
     request: VideoIngestRequest,
     current_user: CurrentUser = Depends(require_content_ingestor),
     service: ContentIngestionService = Depends(get_content_ingestion_service),
@@ -27,7 +27,7 @@ async def ingest_video(
 
 
 @router.get("/videos/{video_id}", response_model=Video)
-async def get_video(
+def get_video(
     video_id: UUID,
     service: ContentIngestionService = Depends(get_content_read_service),
 ) -> Video:
@@ -38,7 +38,7 @@ async def get_video(
 
 
 @router.get("/videos/{video_id}/transcripts", response_model=list[VideoTranscript])
-async def list_video_transcripts(
+def list_video_transcripts(
     video_id: UUID,
     service: ContentIngestionService = Depends(get_content_read_service),
 ) -> list[VideoTranscript]:
@@ -46,7 +46,7 @@ async def list_video_transcripts(
 
 
 @router.get("/transcripts/{transcript_id}/segments", response_model=list[TranscriptSegment])
-async def list_transcript_segments(
+def list_transcript_segments(
     transcript_id: UUID,
     service: ContentIngestionService = Depends(get_content_read_service),
 ) -> list[TranscriptSegment]:

@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.post("/learning-objects/{learning_object_id}/enrich", response_model=LearningObjectEnrichmentResult)
-async def enrich_learning_object(
+def enrich_learning_object(
     learning_object_id: UUID,
     request: LearningObjectEnrichmentRequest,
     current_user: CurrentUser = Depends(require_content_ingestor),

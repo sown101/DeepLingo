@@ -28,7 +28,7 @@ router = APIRouter()
 
 
 @router.get("/profile", response_model=Profile)
-async def read_profile(
+def read_profile(
     current_user: CurrentUser = Depends(get_current_user),
     service: LearnerProfileQueryService = Depends(get_learner_profile_query_service),
 ) -> Profile:
@@ -39,7 +39,7 @@ async def read_profile(
 
 
 @router.get("/language-preferences", response_model=list[UserLanguagePreference])
-async def list_language_preferences(
+def list_language_preferences(
     current_user: CurrentUser = Depends(require_self_scoped_user),
     service: LearnerProfileQueryService = Depends(get_learner_profile_query_service),
 ) -> list[UserLanguagePreference]:
@@ -47,7 +47,7 @@ async def list_language_preferences(
 
 
 @router.get("/learner/me", response_model=LearnerModelSnapshot)
-async def get_learner_snapshot(
+def get_learner_snapshot(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerModelService = Depends(get_learner_model_service),
 ) -> LearnerModelSnapshot:
@@ -55,7 +55,7 @@ async def get_learner_snapshot(
 
 
 @router.get("/learner/me/profile", response_model=Profile)
-async def get_learner_profile(
+def get_learner_profile(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerModelService = Depends(get_learner_model_service),
 ) -> Profile:
@@ -66,7 +66,7 @@ async def get_learner_profile(
 
 
 @router.get("/learner/me/preferences", response_model=list[UserLanguagePreference])
-async def list_learner_preferences(
+def list_learner_preferences(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerModelService = Depends(get_learner_model_service),
 ) -> list[UserLanguagePreference]:
@@ -74,7 +74,7 @@ async def list_learner_preferences(
 
 
 @router.get("/learner/me/language-profile", response_model=LearnerLanguageProfile)
-async def get_learner_language_profile(
+def get_learner_language_profile(
     current_user: CurrentUser = Depends(require_self_scoped_user),
     service: LearnerModelService = Depends(get_learner_model_service),
 ) -> LearnerLanguageProfile:
@@ -82,7 +82,7 @@ async def get_learner_language_profile(
 
 
 @router.put("/learner/me/language-profile", response_model=LearnerLanguageProfile)
-async def update_learner_language_profile(
+def update_learner_language_profile(
     request: LearnerLanguageProfileUpdate,
     current_user: CurrentUser = Depends(require_self_scoped_user),
     service: LearnerModelService = Depends(get_learner_model_service),
@@ -94,7 +94,7 @@ async def update_learner_language_profile(
 
 
 @router.put("/learner/me/preferences/{language_code}", response_model=UserLanguagePreference)
-async def upsert_learner_preference(
+def upsert_learner_preference(
     language_code: str,
     request: LanguagePreferenceUpsertRequest,
     current_user: CurrentUser = Depends(require_authenticated_user),
@@ -107,7 +107,7 @@ async def upsert_learner_preference(
 
 
 @router.get("/learner/me/skills", response_model=list[LearnerSkillState])
-async def list_learner_skill_states(
+def list_learner_skill_states(
     language_code: str | None = Query(default=None),
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerModelService = Depends(get_learner_model_service),
@@ -116,7 +116,7 @@ async def list_learner_skill_states(
 
 
 @router.get("/learner/me/concepts/{concept_id}/mastery", response_model=ConceptMasteryRead)
-async def get_learner_concept_mastery(
+def get_learner_concept_mastery(
     concept_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerModelService = Depends(get_learner_model_service),
@@ -128,7 +128,7 @@ async def get_learner_concept_mastery(
 
 
 @router.post("/learner/me/initialize", response_model=LearnerInitializationResult)
-async def initialize_learner_model(
+def initialize_learner_model(
     request: LearnerInitializationRequest,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerModelService = Depends(get_learner_model_service),

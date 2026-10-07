@@ -13,7 +13,7 @@ router = APIRouter()
 
 
 @router.post("/extraction/candidates", response_model=CandidateExtractionResult)
-async def extract_candidates(
+def extract_candidates(
     request: CandidateExtractionRequest,
     current_user: CurrentUser = Depends(require_content_ingestor),
     service: V3CandidateExtractionService = Depends(get_v3_candidate_extraction_service),

@@ -23,7 +23,7 @@ router = APIRouter()
 
 
 @router.get("/learner/me/review-states/{concept_id}", response_model=ReviewStateRead)
-async def get_learner_review_state(
+def get_learner_review_state(
     concept_id: UUID,
     review_mode: ReviewMode = Query(default=ReviewMode.CONCEPT_TO_MEANING),
     current_user: CurrentUser = Depends(require_authenticated_user),
@@ -40,7 +40,7 @@ async def get_learner_review_state(
 
 
 @router.get("/learner/me/review-queue", response_model=ReviewQueuePreview)
-async def get_learner_review_queue(
+def get_learner_review_queue(
     max_items: int = Query(default=10, ge=1, le=REVIEW_SELECTION_MAX_CANDIDATES),
     target_language_code: str | None = Query(default=None),
     current_user: CurrentUser = Depends(require_authenticated_user),
@@ -56,7 +56,7 @@ async def get_learner_review_queue(
 
 
 @router.post("/learner/me/review-sessions", response_model=ReviewSessionStartResult)
-async def start_or_resume_learner_review_session(
+def start_or_resume_learner_review_session(
     request: ReviewSessionStartRequest,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: ReviewSessionOrchestrationService = Depends(get_review_session_orchestration_service),
@@ -68,7 +68,7 @@ async def start_or_resume_learner_review_session(
 
 
 @router.get("/learner/me/review-sessions/{session_id}", response_model=ReviewSessionState)
-async def get_learner_review_session(
+def get_learner_review_session(
     session_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: ReviewSessionOrchestrationService = Depends(get_review_session_orchestration_service),
@@ -80,7 +80,7 @@ async def get_learner_review_session(
 
 
 @router.get("/learner/me/review-sessions/{session_id}/next", response_model=ReviewSessionNextResult)
-async def get_next_learner_review_activity(
+def get_next_learner_review_activity(
     session_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: ReviewSessionOrchestrationService = Depends(get_review_session_orchestration_service),

@@ -22,7 +22,7 @@ router = APIRouter()
 
 
 @router.get("/learner/me/session-activities/{session_activity_id}/execute", response_model=ActivityExecutionResult)
-async def get_activity_execution(
+def get_activity_execution(
     session_activity_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: ExecutionDeliveryService = Depends(get_activity_execution_service),
@@ -37,7 +37,7 @@ async def get_activity_execution(
     "/learner/me/library/videos/{library_item_id}/learning-sessions",
     response_model=VideoLearningSessionStart,
 )
-async def start_video_learning_session(
+def start_video_learning_session(
     library_item_id: UUID,
     request: VideoLearningStartRequest = Body(default=VideoLearningStartRequest()),
     current_user: CurrentUser = Depends(require_authenticated_user),
@@ -60,7 +60,7 @@ async def start_video_learning_session(
     response_model=VideoLearningSessionNext,
     response_model_exclude_none=True,
 )
-async def next_video_learning_activity(
+def next_video_learning_activity(
     session_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: VideoLearningSessionService = Depends(get_video_learning_service),

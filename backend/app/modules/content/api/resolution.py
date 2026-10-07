@@ -11,7 +11,7 @@ router = APIRouter()
 
 
 @router.post("/extraction/resolve", response_model=CandidateResolutionResult)
-async def extract_and_resolve_candidates(
+def extract_and_resolve_candidates(
     request: CandidateExtractionRequest,
     current_user: CurrentUser = Depends(require_content_ingestor),
     service: V3CandidateResolutionService = Depends(get_v3_candidate_resolution_service),

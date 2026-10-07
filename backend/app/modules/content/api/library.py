@@ -23,7 +23,7 @@ router = APIRouter()
     response_model=LearnerVideoImportResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
-async def import_library_video(
+def import_library_video(
     request: LearnerVideoImportRequest,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerLibraryService = Depends(get_learner_library_service),
@@ -46,7 +46,7 @@ async def import_library_video(
     "/learner/me/library/videos",
     response_model=list[LibraryVideoSummary],
 )
-async def list_library_videos(
+def list_library_videos(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerLibraryService = Depends(get_learner_library_service),
 ) -> list[LibraryVideoSummary]:
@@ -57,7 +57,7 @@ async def list_library_videos(
     "/learner/me/library/videos/{library_item_id}",
     response_model=LibraryVideoDetail,
 )
-async def get_library_video(
+def get_library_video(
     library_item_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerLibraryService = Depends(get_learner_library_service),
@@ -76,7 +76,7 @@ async def get_library_video(
     response_model=LearnerVideoImportResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
-async def retry_library_video(
+def retry_library_video(
     library_item_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerLibraryService = Depends(get_learner_library_service),
@@ -95,7 +95,7 @@ async def retry_library_video(
     response_model=LearnerVideoImportResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
-async def retry_library_learning_preparation(
+def retry_library_learning_preparation(
     library_item_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerLibraryService = Depends(get_learner_library_service),

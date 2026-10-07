@@ -17,7 +17,7 @@ router = APIRouter()
     "/learner/me/session-activities/{session_activity_id}/attempts",
     response_model=AttemptSubmissionResult,
 )
-async def submit_activity_attempt(
+def submit_activity_attempt(
     session_activity_id: UUID,
     request: AttemptSubmission,
     current_user: CurrentUser = Depends(require_authenticated_user),
@@ -45,7 +45,7 @@ def _activity_attempt_status_code(detail: str) -> int:
     response_model=LearnerAssessmentFeedback,
     response_model_exclude_none=True,
 )
-async def assess_attempt(
+def assess_attempt(
     attempt_id: UUID,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MasteryEvidenceService = Depends(get_mastery_evidence_service),

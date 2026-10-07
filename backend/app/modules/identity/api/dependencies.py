@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
@@ -30,7 +31,8 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     try:
-        return verifier.verify(token)
+        # Verification may call the auth server; keep it off the event loop.
+        return await run_in_threadpool(verifier.verify, token)
     except AuthenticationError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -71,7 +73,7 @@ def require_content_ingestor(
     )
 
 
-async def require_self_scoped_user(
+def require_self_scoped_user(
     request: Request,
     current_user: CurrentUser = Depends(get_current_user),
 ) -> CurrentUser:
