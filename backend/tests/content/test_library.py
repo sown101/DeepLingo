@@ -59,6 +59,9 @@ class FakeVideos:
     def get_by_id(self, video_id: UUID):
         return self.by_id.get(video_id)
 
+    def get_many_by_ids(self, video_ids: list[UUID]):
+        return {video_id: self.by_id[video_id] for video_id in video_ids if video_id in self.by_id}
+
     def get_by_source_external(self, source: str, external_video_id: str):
         video_id = self.by_external.get((source, external_video_id))
         return self.by_id.get(video_id) if video_id else None
@@ -377,6 +380,21 @@ def test_library_list_is_scoped_and_recent_first():
 
     assert [row.library_item_id for row in rows] == [second.id, first.item.library_item_id]
     assert all(row.library_item_id != next(row.id for row in library.rows.values() if row.user_id == USER_B) for row in rows)
+
+
+def test_library_list_loads_videos_in_one_batch():
+    service, videos, library, _, _ = make_service()
+    for external_id in ("batch001", "batch002", "batch003"):
+        library.upsert_for_user(user_id=USER_A, video_id=videos.create(external_id).id)
+    batches = []
+    original = videos.get_many_by_ids
+    videos.get_many_by_ids = lambda ids: batches.append(list(ids)) or original(ids)
+    videos.get_by_id = lambda video_id: pytest.fail("list must not load videos one by one")
+
+    rows = service.list_videos(user(USER_A))
+
+    assert len(rows) == 3
+    assert len(batches) == 1 and len(batches[0]) == 3
 
 
 def test_learner_import_requires_auth_and_rejects_authority_fields():

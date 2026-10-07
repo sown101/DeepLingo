@@ -109,8 +109,10 @@ class LearnerLibraryService:
 
     def list_videos(self, current_user: CurrentUser) -> list[LibraryVideoSummary]:
         summaries: list[LibraryVideoSummary] = []
-        for association in self.library.list_for_user(current_user.id):
-            video = self.videos.get_by_id(association.video_id)
+        associations = self.library.list_for_user(current_user.id)
+        videos = self.videos.get_many_by_ids([association.video_id for association in associations])
+        for association in associations:
+            video = videos.get(association.video_id)
             if video is not None:
                 summaries.append(self._summary(association, video))
         return summaries

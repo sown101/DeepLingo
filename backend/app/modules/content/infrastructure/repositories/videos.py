@@ -43,6 +43,13 @@ class VideoRepository(V3Repository):
         rows = result.data or []
         return Video(**rows[0]) if rows else None
 
+    def get_many_by_ids(self, video_ids: list[UUID]) -> dict[UUID, Video]:
+        if not video_ids:
+            return {}
+        result = self.table().select("*").in_("id", [str(video_id) for video_id in video_ids]).execute()
+        videos = [Video(**row) for row in result.data or []]
+        return {video.id: video for video in videos}
+
     def get_by_source_external(self, source: str, external_video_id: str) -> Video | None:
         result = (
             self.table()
