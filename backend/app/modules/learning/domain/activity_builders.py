@@ -492,6 +492,8 @@ def _provenance(request: ActivityGenerationRequest) -> dict:
         "source_concept_id": str(request.context.concept.id),
         "source_transcript_segment_id": str(segment.id) if segment else None,
         "source_video_id": str(learning_object.video_id),
+        # materialize_session_activity_if_absent matches this against the session language.
+        "language_code": request.language_code,
         "audio_context_provenance_version": audio_context.provenance_version if audio_context else None,
         "evidence_policy": request.capability.evidence_policy.model_dump(mode="json"),
     }

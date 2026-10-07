@@ -492,6 +492,16 @@ def test_dictation_generation_uses_authoritative_transcript_as_expected_response
     assert generated.provenance["evidence_policy"]["produces_evidence"] is True
 
 
+def test_deterministic_provenance_carries_session_language_for_materialization():
+    # materialize_session_activity_if_absent requires provenance.language_code to
+    # equal the session language; without it every deterministic activity is rejected.
+    service, _ = make_service(activity=make_activity(activity_type=ActivityType.DICTATION))
+
+    result = service.generate(current_user(USER_A), ACTIVITY_ID)
+
+    assert result.generated_activity.provenance["language_code"] == result.request.language_code
+
+
 def test_generation_is_deterministic():
     service, _ = make_service(activity=make_activity(activity_type=ActivityType.DICTATION))
 
