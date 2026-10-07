@@ -104,48 +104,74 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
             libraryItemId: state.pathParameters['libraryItemId']!,
           ),
         ),
-        ShellRoute(
-          builder: (context, state, child) => AppShell(child: child),
-          routes: [
-            GoRoute(
-              path: AppRoutes.home,
-              builder: (context, state) => const HomeScreen(),
+        StatefulShellRoute.indexedStack(
+          // Tabs keep their screens (and loaded data) alive across switches.
+          builder: (context, state, navigationShell) =>
+              AppShell(navigationShell: navigationShell),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.home,
+                  builder: (context, state) => const HomeScreen(),
+                ),
+                GoRoute(
+                  path: AppRoutes.video,
+                  builder: (context, state) =>
+                      const StructuralPage('Video · later'),
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.progress,
-              builder: (context, state) => const ProgressScreen(),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.review,
+                  builder: (context, state) => const ReviewScreen(),
+                ),
+                GoRoute(
+                  path: AppRoutes.reviewSession,
+                  builder: (context, state) => const ReviewScreen(),
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.review,
-              builder: (context, state) => const ReviewScreen(),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.library,
+                  builder: (context, state) => const LibraryScreen(),
+                  routes: [
+                    // Nested so returning from a video keeps the Library list.
+                    GoRoute(
+                      path: 'videos/:libraryItemId',
+                      builder: (context, state) => VideoDetailScreen(
+                        libraryItemId: state.pathParameters['libraryItemId']!,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.reviewSession,
-              builder: (context, state) => const ReviewScreen(),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.progress,
+                  builder: (context, state) => const ProgressScreen(),
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.video,
-              builder: (context, state) =>
-                  const StructuralPage('Video · later'),
-            ),
-            GoRoute(
-              path: AppRoutes.library,
-              builder: (context, state) => const LibraryScreen(),
-            ),
-            GoRoute(
-              path: AppRoutes.libraryVideoDetail,
-              builder: (context, state) => VideoDetailScreen(
-                libraryItemId: state.pathParameters['libraryItemId']!,
-              ),
-            ),
-            GoRoute(
-              path: AppRoutes.profile,
-              builder: (context, state) => StructuralPage(
-                'Profile · later',
-                actionLabel: 'Sign out',
-                onAction: () =>
-                    context.read<AuthBloc>().add(const AuthSignOutRequested()),
-              ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.profile,
+                  builder: (context, state) => StructuralPage(
+                    'Profile · later',
+                    actionLabel: 'Sign out',
+                    onAction: () => context.read<AuthBloc>().add(
+                      const AuthSignOutRequested(),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

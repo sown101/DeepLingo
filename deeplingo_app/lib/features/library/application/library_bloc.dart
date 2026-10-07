@@ -107,6 +107,19 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     Emitter<LibraryState> emit,
   ) async {
     _pollTimer?.cancel();
+    final cached = repository.cachedLibrary;
+    if (cached != null) {
+      // Show the last known Library at once, then revalidate it.
+      emit(
+        state.copyWith(
+          status: LibraryLoadStatus.loaded,
+          items: _deduplicate(cached),
+          failure: null,
+        ),
+      );
+      await _load(emit, refreshing: true);
+      return;
+    }
     emit(state.copyWith(status: LibraryLoadStatus.loading, failure: null));
     await _load(emit, refreshing: false);
   }

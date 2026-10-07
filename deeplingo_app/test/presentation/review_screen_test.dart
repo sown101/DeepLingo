@@ -72,6 +72,9 @@ class _Repository implements ReviewRepository {
     submitted = answer;
     return const AttemptReceipt(attemptId: 'attempt-1');
   }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 class _Playback extends ChangeNotifier implements DictationPlaybackController {

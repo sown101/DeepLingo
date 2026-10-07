@@ -30,6 +30,7 @@ class ApiClient {
     required http.Client httpClient,
     this.timeout = const Duration(seconds: 15),
     this.onRequest,
+    this.onWrite,
   }) : _baseUrl = Uri.parse(baseUrl.replaceFirst(RegExp(r'/$'), '')),
        _http = httpClient;
   final Uri _baseUrl;
@@ -37,6 +38,10 @@ class ApiClient {
   final http.Client _http;
   final Duration timeout;
   final ApiLogHook? onRequest;
+
+  /// Runs after every non-GET request, even a failed or timed-out one, because
+  /// its server-side effect is unknown to the client (read caches go stale).
+  final VoidCallback? onWrite;
 
   Future<Object?> get(String path, {Map<String, String>? query}) =>
       request('GET', path, query: query);
@@ -92,6 +97,26 @@ class ApiClient {
   );
 
   Future<Object?> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Duration? timeoutOverride,
+    required http.BaseRequest Function(Uri uri, String token) build,
+  }) async {
+    try {
+      return await _sendOnce(
+        method,
+        path,
+        query: query,
+        timeoutOverride: timeoutOverride,
+        build: build,
+      );
+    } finally {
+      if (method != 'GET') onWrite?.call();
+    }
+  }
+
+  Future<Object?> _sendOnce(
     String method,
     String path, {
     Map<String, String>? query,

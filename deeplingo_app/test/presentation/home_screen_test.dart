@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import 'package:deeplingo_app/app/app_shell.dart';
 import 'package:deeplingo_app/app/router.dart';
+import 'package:deeplingo_app/core/cache/read_cache.dart';
 import 'package:deeplingo_app/design_system/components/app_buttons.dart';
 import 'package:deeplingo_app/design_system/components/app_card.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
@@ -14,14 +18,19 @@ import 'package:deeplingo_app/features/progress/domain/learner_skill.dart';
 import 'package:deeplingo_app/features/review/domain/review_models.dart';
 import 'package:deeplingo_app/features/review/domain/review_repository.dart';
 
+import '../core/api_client_test.dart' show FakeSession;
 import '../features/library/fakes.dart';
 
 class _FakeReviewRepo extends Fake implements ReviewRepository {
   _FakeReviewRepo({this.available = 0});
   int available;
+  int calls = 0;
+  Completer<void>? gate;
 
   @override
   Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async {
+    calls++;
+    await gate?.future;
     return ReviewQueuePreview(
       availableCount: available,
       dueCount: available,
@@ -29,6 +38,9 @@ class _FakeReviewRepo extends Fake implements ReviewRepository {
       newCount: 0,
     );
   }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 class _FakeProgressRepo implements ProgressRepository {
@@ -37,6 +49,9 @@ class _FakeProgressRepo implements ProgressRepository {
 
   @override
   Future<List<LearnerSkillState>> loadSkills() async => skills;
+
+  @override
+  List<LearnerSkillState>? get cachedSkills => null;
 }
 
 Widget _buildTestApp({
@@ -44,32 +59,54 @@ Widget _buildTestApp({
   required LibraryRepository libraryRepo,
   required ProgressRepository progressRepo,
   double textScaleFactor = 1.0,
+  ReadCache? readCache,
 }) {
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     routes: [
-      ShellRoute(
-        builder: (context, state, child) => AppShell(child: child),
-        routes: [
-          GoRoute(
-            path: AppRoutes.home,
-            builder: (context, state) => const HomeScreen(),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.home,
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.review,
-            builder: (context, state) => const Scaffold(body: Text('Review Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.review,
+                builder: (context, state) => const Scaffold(body: Text('Review Flow')),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.library,
-            builder: (context, state) => const Scaffold(body: Text('Library Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.library,
+                builder: (context, state) => const Scaffold(body: Text('Library Flow')),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.progress,
-            builder: (context, state) => const Scaffold(body: Text('Progress Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.progress,
+                builder: (context, state) => const Scaffold(body: Text('Progress Flow')),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.profile,
-            builder: (context, state) => const Scaffold(body: Text('Profile Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.profile,
+                builder: (context, state) => const Scaffold(body: Text('Profile Flow')),
+              ),
+            ],
           ),
         ],
       ),
@@ -78,6 +115,8 @@ Widget _buildTestApp({
 
   return MultiRepositoryProvider(
     providers: [
+      if (readCache != null)
+        ChangeNotifierProvider<ReadCache>.value(value: readCache),
       RepositoryProvider<ReviewRepository>.value(value: reviewRepo),
       RepositoryProvider<LibraryRepository>.value(value: libraryRepo),
       RepositoryProvider<ProgressRepository>.value(value: progressRepo),
@@ -307,5 +346,94 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tabs stay alive: returning to Home does not reload it', (tester) async {
+    final reviewRepo = _FakeReviewRepo();
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reviewRepo.calls, 1);
+
+    await tester.tap(find.byIcon(Icons.local_library_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.home_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your next step'), findsOneWidget);
+    expect(reviewRepo.calls, 1);
+  });
+
+  testWidgets('Home shows Library and Progress while Review is still loading', (tester) async {
+    final reviewRepo = _FakeReviewRepo(available: 1)..gate = Completer<void>();
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Checking review…'), findsOneWidget);
+    expect(find.text('Add a video to your Library to begin.'), findsOneWidget);
+
+    reviewRepo.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Checking review…'), findsNothing);
+    expect(find.text('Review is available now.'), findsOneWidget);
+  });
+
+  testWidgets('A write revalidates the visible Home without a loading screen', (tester) async {
+    final reviewRepo = _FakeReviewRepo();
+    final readCache = ReadCache(FakeSession());
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+        readCache: readCache,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No review is available right now.'), findsOneWidget);
+
+    reviewRepo.available = 3;
+    readCache.markAllStale();
+    await tester.pump();
+    expect(find.text('Loading your learning journey…'), findsNothing);
+    await tester.pumpAndSettle();
+
+    expect(reviewRepo.calls, 2);
+    expect(find.text('Review is available now.'), findsOneWidget);
+  });
+
+  testWidgets('A hidden tab defers revalidation until it is shown again', (tester) async {
+    final reviewRepo = _FakeReviewRepo();
+    final readCache = ReadCache(FakeSession());
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+        readCache: readCache,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.local_library_outlined));
+    await tester.pumpAndSettle();
+
+    readCache.markAllStale();
+    await tester.pumpAndSettle();
+    expect(reviewRepo.calls, 1, reason: 'offstage Home must not refetch');
+
+    await tester.tap(find.byIcon(Icons.home_outlined));
+    await tester.pumpAndSettle();
+    expect(reviewRepo.calls, 2);
   });
 }

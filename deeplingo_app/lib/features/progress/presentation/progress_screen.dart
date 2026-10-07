@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
+import '../../../core/cache/revalidate_when_visible.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
@@ -22,13 +23,24 @@ class ProgressScreen extends StatefulWidget {
   State<ProgressScreen> createState() => _ProgressScreenState();
 }
 
-class _ProgressScreenState extends State<ProgressScreen> {
+class _ProgressScreenState extends State<ProgressScreen>
+    with RevalidateWhenVisible {
   late Future<List<LearnerSkillState>> _skills;
+  List<LearnerSkillState>? _cached;
 
   @override
   void initState() {
     super.initState();
+    _cached = context.read<ProgressRepository>().cachedSkills;
     _skills = _load();
+  }
+
+  /// Background reload: keep the skills on screen if it fails.
+  @override
+  void revalidate() {
+    _load().then((skills) {
+      if (mounted) setState(() => _skills = Future.value(skills));
+    }, onError: (Object _) {});
   }
 
   Future<List<LearnerSkillState>> _load() =>
@@ -63,8 +75,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
       ),
       body: FutureBuilder<List<LearnerSkillState>>(
         future: _skills,
+        initialData: _cached,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
+          if (snapshot.connectionState != ConnectionState.done &&
+              !snapshot.hasData) {
             return const AppLoading(message: 'Loading your progress…');
           }
           if (snapshot.hasError) {

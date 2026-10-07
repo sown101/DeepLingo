@@ -59,6 +59,9 @@ class LearnerSkillState {
 
 abstract interface class ProgressRepository {
   Future<List<LearnerSkillState>> loadSkills();
+
+  /// Last loaded skills for immediate display while [loadSkills] revalidates.
+  List<LearnerSkillState>? get cachedSkills;
 }
 
 List<LearnerSkillState> decodeSkillStates(Object? response) {

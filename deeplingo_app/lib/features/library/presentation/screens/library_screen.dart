@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
+import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../design_system/components/app_banner.dart';
 import '../../../../design_system/components/app_bottom_sheet.dart';
@@ -26,8 +27,12 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends State<LibraryScreen>
+    with RevalidateWhenVisible {
   late final LibraryBloc _bloc;
+
+  @override
+  void revalidate() => _bloc.add(const LibraryRefreshed());
 
   @override
   void initState() {

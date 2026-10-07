@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api/api_client.dart';
 import '../core/auth/session_manager.dart';
+import '../core/cache/read_cache.dart';
 import '../design_system/theme/app_theme.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/auth/domain/auth_repository.dart';
@@ -27,6 +28,7 @@ class DeepLingoV2App extends StatelessWidget {
   const DeepLingoV2App({
     required this.router,
     required this.session,
+    required this.readCache,
     required this.api,
     required this.authRepository,
     required this.onboardingRepository,
@@ -40,6 +42,7 @@ class DeepLingoV2App extends StatelessWidget {
 
   final GoRouter router;
   final SessionManager session;
+  final ReadCache readCache;
   final ApiClient api;
   final AuthRepository authRepository;
   final OnboardingRepository onboardingRepository;
@@ -53,6 +56,7 @@ class DeepLingoV2App extends StatelessWidget {
   Widget build(BuildContext context) => MultiProvider(
     providers: [
       ChangeNotifierProvider<SessionManager>.value(value: session),
+      ChangeNotifierProvider<ReadCache>.value(value: readCache),
       RepositoryProvider<ApiClient>.value(value: api),
       RepositoryProvider<AuthRepository>.value(value: authRepository),
       RepositoryProvider<OnboardingRepository>.value(

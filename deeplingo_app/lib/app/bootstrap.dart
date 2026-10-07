@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/api/api_client.dart';
 import '../core/auth/supabase_session_manager.dart';
+import '../core/cache/read_cache.dart';
 import '../core/config/app_config.dart';
 import '../features/auth/data/session_auth_repository.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
@@ -37,24 +38,30 @@ Future<void> bootstrap() async {
     publishableKey: config.supabasePublishableKey,
   );
   final session = SupabaseSessionManager(Supabase.instance.client);
+  final readCache = ReadCache(session);
   final api = ApiClient(
     baseUrl: config.apiBaseUrl,
     session: session,
     httpClient: http.Client(),
+    onWrite: readCache.markAllStale,
   );
   final authRepository = SessionAuthRepository(session);
   final onboardingRepository = ApiOnboardingRepository(api);
-  final libraryRepository = ApiLibraryRepository(api);
+  final libraryRepository = ApiLibraryRepository(api, cache: readCache);
   final pendingAttempts = PendingAttemptStore(
     session: session,
     storage: PreferencesPendingAttemptStorage(),
   );
-  final reviewRepository = ApiReviewRepository(api, pending: pendingAttempts);
+  final reviewRepository = ApiReviewRepository(
+    api,
+    pending: pendingAttempts,
+    cache: readCache,
+  );
   final learningSessionRepository = ApiLearningSessionRepository(
     api,
     pending: pendingAttempts,
   );
-  final progressRepository = ApiProgressRepository(api);
+  final progressRepository = ApiProgressRepository(api, cache: readCache);
   final onboardingBloc = OnboardingBloc(
     repository: onboardingRepository,
     session: session,
@@ -64,6 +71,7 @@ Future<void> bootstrap() async {
     DeepLingoV2App(
       router: router,
       session: session,
+      readCache: readCache,
       api: api,
       authRepository: authRepository,
       onboardingRepository: onboardingRepository,

@@ -37,6 +37,9 @@ class _Reviews extends Fake implements ReviewRepository {
       newCount: 0,
     );
   }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 class _Progress implements ProgressRepository {
@@ -53,6 +56,9 @@ class _Progress implements ProgressRepository {
     }
     return skills;
   }
+
+  @override
+  List<LearnerSkillState>? get cachedSkills => null;
 }
 
 LearnerSkillState _skill(LearnerSkill skill, int samples) => LearnerSkillState(

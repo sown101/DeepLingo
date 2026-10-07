@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
+import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
@@ -23,41 +24,65 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  late Future<_HomeData> _data;
+class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
+  ReviewQueuePreview? _review;
+  int? _libraryCount;
+  int? _assessedSkillCount;
+  Object? _error;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    _data = _load();
+    // Last known values render immediately; the load below revalidates them.
+    _review = context.read<ReviewRepository>().cachedPreview(maxItems: 1);
+    _libraryCount = context.read<LibraryRepository>().cachedLibrary?.length;
+    final skills = context.read<ProgressRepository>().cachedSkills;
+    _assessedSkillCount = skills == null ? null : _assessedCount(skills);
+    _load(explicit: true);
   }
 
-  Future<_HomeData> _load() async {
-    final results = await Future.wait<Object>([
-      context.read<ReviewRepository>().previewQueue(maxItems: 1),
-      context.read<LibraryRepository>().loadLibrary(),
-      context.read<ProgressRepository>().loadSkills(),
-    ]);
-    return _HomeData(
-      review: results[0] as ReviewQueuePreview,
-      libraryCount: (results[1] as List).length,
-      assessedSkillCount: (results[2] as List<LearnerSkillState>)
-          .where((state) => state.isAssessed)
-          .length,
-    );
-  }
+  static int _assessedCount(List<LearnerSkillState> skills) =>
+      skills.where((state) => state.isAssessed).length;
 
-  Future<void> _refresh() async {
-    final next = _load();
-    setState(() {
-      _data = next;
-    });
-    try {
-      await next;
-    } catch (_) {
-      // FutureBuilder presents a retryable error.
+  /// Each part renders as soon as it arrives. Explicit loads surface failures;
+  /// background revalidation keeps the data already on screen.
+  Future<void> _load({required bool explicit}) async {
+    final generation = ++_generation;
+    if (explicit && _error != null) setState(() => _error = null);
+    void apply(VoidCallback update) {
+      if (mounted && generation == _generation) setState(update);
     }
+
+    Future<void> part<V>(Future<V> request, void Function(V value) onValue) async {
+      try {
+        final value = await request;
+        apply(() => onValue(value));
+      } catch (error) {
+        if (explicit) apply(() => _error ??= error);
+      }
+    }
+
+    await Future.wait([
+      part(
+        context.read<ReviewRepository>().previewQueue(maxItems: 1),
+        (value) => _review = value,
+      ),
+      part(
+        context.read<LibraryRepository>().loadLibrary(),
+        (value) => _libraryCount = value.length,
+      ),
+      part(
+        context.read<ProgressRepository>().loadSkills(),
+        (value) => _assessedSkillCount = _assessedCount(value),
+      ),
+    ]);
   }
+
+  @override
+  void revalidate() => _load(explicit: false);
+
+  Future<void> _refresh() => _load(explicit: true);
 
   @override
   Widget build(BuildContext context) {
@@ -74,22 +99,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<_HomeData>(
-        future: _data,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const AppLoading(message: 'Loading your learning journey…');
-          }
-          if (snapshot.hasError) {
+      body: Builder(
+        builder: (context) {
+          if (_error case final error?) {
             return AppErrorState(
-              failure: snapshot.error is AppFailure
-                  ? snapshot.error! as AppFailure
-                  : const UnknownFailure(),
+              failure: error is AppFailure ? error : const UnknownFailure(),
               onRetry: _refresh,
             );
           }
-          final data = snapshot.requireData;
-          final bool hasReviewDue = data.review.availableCount > 0;
+          final libraryCount = _libraryCount;
+          final assessedSkillCount = _assessedSkillCount;
+          if (libraryCount == null || assessedSkillCount == null) {
+            return const AppLoading(message: 'Loading your learning journey…');
+          }
+          final review = _review;
+          final bool hasReviewDue = (review?.availableCount ?? 0) > 0;
 
           return RefreshIndicator(
             onRefresh: _refresh,
@@ -138,14 +162,33 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            hasReviewDue
-                                ? 'Review is available now.'
-                                : 'No review is available right now.',
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: theme.textSecondary,
+                          if (review == null)
+                            Row(
+                              children: [
+                                const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Text(
+                                  'Checking review…',
+                                  style: AppTypography.bodyMedium.copyWith(
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Text(
+                              hasReviewDue
+                                  ? 'Review is available now.'
+                                  : 'No review is available right now.',
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: theme.textSecondary,
+                              ),
                             ),
-                          ),
                           const SizedBox(height: AppSpacing.md),
                           hasReviewDue
                               ? AppPrimaryButton(
@@ -186,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            data.libraryCount == 0
+                            libraryCount == 0
                                 ? 'Add a video to your Library to begin.'
                                 : 'Pick up from your Library. Your videos are ready whenever you are.',
                             style: AppTypography.bodyMedium.copyWith(
@@ -196,13 +239,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: AppSpacing.md),
                           !hasReviewDue
                               ? AppPrimaryButton(
-                                  label: data.libraryCount == 0
+                                  label: libraryCount == 0
                                       ? 'Open Library'
                                       : 'Continue in Library',
                                   onPressed: () => context.go(AppRoutes.library),
                                 )
                               : AppSecondaryButton(
-                                  label: data.libraryCount == 0
+                                  label: libraryCount == 0
                                       ? 'Open Library'
                                       : 'Continue in Library',
                                   onPressed: () => context.go(AppRoutes.library),
@@ -235,7 +278,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            data.assessedSkillCount == 0
+                            assessedSkillCount == 0
                                 ? 'Your practice progress will appear here after assessment.'
                                 : 'Practice evidence is available for your skills.',
                             style: AppTypography.bodyMedium.copyWith(
@@ -298,15 +341,4 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
-
-class _HomeData {
-  const _HomeData({
-    required this.review,
-    required this.libraryCount,
-    required this.assessedSkillCount,
-  });
-  final ReviewQueuePreview review;
-  final int libraryCount;
-  final int assessedSkillCount;
 }

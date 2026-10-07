@@ -21,6 +21,9 @@ import '../features/library/fakes.dart';
 class RouterProgressRepository implements ProgressRepository {
   @override
   Future<List<LearnerSkillState>> loadSkills() async => [];
+
+  @override
+  List<LearnerSkillState>? get cachedSkills => null;
 }
 
 class RouterSession extends SessionManager {
@@ -110,6 +113,9 @@ class RouterReviewRepository implements ReviewRepository {
     String sessionActivityId,
     ReviewAnswer answer,
   ) => throw UnimplementedError();
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 void main() {

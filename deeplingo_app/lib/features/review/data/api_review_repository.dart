@@ -1,4 +1,5 @@
 import '../../../core/api/api_client.dart';
+import '../../../core/cache/read_cache.dart';
 import '../../shared/activity/data/api_activity_attempt_repository.dart';
 import '../../shared/activity/data/pending_attempt_store.dart';
 import '../../shared/activity/domain/activity_attempt_repository.dart';
@@ -6,26 +7,39 @@ import '../domain/review_models.dart';
 import '../domain/review_repository.dart';
 
 class ApiReviewRepository implements ReviewRepository, PendingAttemptRecovery {
-  ApiReviewRepository(this._api, {required PendingAttemptStore pending})
-    : _attempts = ApiActivityAttemptRepository(_api, pending: pending) {
+  ApiReviewRepository(
+    this._api, {
+    required PendingAttemptStore pending,
+    this._cache,
+  }) : _attempts = ApiActivityAttemptRepository(_api, pending: pending) {
     _attempts.setContext('review');
   }
 
   final ApiClient _api;
+  final ReadCache? _cache;
   final ApiActivityAttemptRepository _attempts;
+
+  static String _previewKey(int maxItems) => 'review.preview.$maxItems';
 
   @override
   Future<RecoveredActivityAttempt?> recoverPending() =>
       _attempts.recoverPending();
 
   @override
-  Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async => _decode(
-    await _api.get(
-      '/learner/me/review-queue',
-      query: {'max_items': '$maxItems'},
-    ),
-    ReviewQueuePreview.fromJson,
-  );
+  Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) {
+    Future<ReviewQueuePreview> load() async => _decode(
+      await _api.get(
+        '/learner/me/review-queue',
+        query: {'max_items': '$maxItems'},
+      ),
+      ReviewQueuePreview.fromJson,
+    );
+    return _cache?.fetch(_previewKey(maxItems), load) ?? load();
+  }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) =>
+      _cache?.peek<ReviewQueuePreview>(_previewKey(maxItems));
 
   @override
   Future<ReviewSessionSnapshot> startOrResume({int maxItems = 10}) async {

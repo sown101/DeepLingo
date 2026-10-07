@@ -114,6 +114,9 @@ class _Repository implements ReviewRepository {
     if (attemptFailure case final failure?) throw failure;
     return const AttemptReceipt(attemptId: 'attempt-1');
   }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 Future<ReviewUiState> _waitFor(ReviewBloc bloc, ReviewUiStage stage) async {

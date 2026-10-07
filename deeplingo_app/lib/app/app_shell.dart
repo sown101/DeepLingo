@@ -3,50 +3,26 @@ import 'package:go_router/go_router.dart';
 
 import '../design_system/theme/app_theme_extension.dart';
 import '../design_system/components/app_buttons.dart';
-import 'router.dart';
 
 /// Production Application Shell for DeepLingo Frontend V2.
 class AppShell extends StatelessWidget {
-  const AppShell({required this.child, super.key});
-  final Widget child;
+  const AppShell({required this.navigationShell, super.key});
+  final StatefulNavigationShell navigationShell;
 
-  int _calculateSelectedIndex(BuildContext context) {
-    final location = GoRouterState.of(context).uri.path;
-    if (location.startsWith(AppRoutes.review)) return 1;
-    if (location.startsWith(AppRoutes.library)) return 2;
-    if (location.startsWith(AppRoutes.progress)) return 3;
-    if (location.startsWith(AppRoutes.profile)) return 4;
-    return 0; // Home
-  }
-
-  void _onItemTapped(int index, BuildContext context) {
-    switch (index) {
-      case 0:
-        context.go(AppRoutes.home);
-        break;
-      case 1:
-        context.go(AppRoutes.review);
-        break;
-      case 2:
-        context.go(AppRoutes.library);
-        break;
-      case 3:
-        context.go(AppRoutes.progress);
-        break;
-      case 4:
-        context.go(AppRoutes.profile);
-        break;
-    }
-  }
+  /// Branch order matches the destinations below.
+  void _onItemTapped(int index) => navigationShell.goBranch(
+    index,
+    // Tapping the active tab returns that tab to its root screen.
+    initialLocation: index == navigationShell.currentIndex,
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
-    final selectedIndex = _calculateSelectedIndex(context);
 
     return Scaffold(
       backgroundColor: theme.bg,
-      body: child,
+      body: navigationShell,
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
@@ -57,8 +33,8 @@ class AppShell extends StatelessWidget {
           ),
         ),
         child: NavigationBar(
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (index) => _onItemTapped(index, context),
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: _onItemTapped,
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
