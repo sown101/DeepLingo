@@ -81,6 +81,15 @@ class Settings(BaseSettings):
     VERTEX_PROJECT_ID: str = ""
     VERTEX_LOCATION: str = ""
 
+    # Content transcript source (ADR-016). Exactly one source per deployment, no fallback.
+    CONTENT_TRANSCRIPT_SOURCE: Literal["caption_track", "gemini_youtube"] = "caption_track"
+    AI_TRANSCRIPTION_MODEL: str = ""
+    YOUTUBE_DATA_API_KEY: str = ""
+    CONTENT_TRANSCRIPTION_LANGUAGES: str = "en"
+    CONTENT_MAX_VIDEO_SECONDS: int = Field(default=900, ge=60, le=900)
+    AI_TRANSCRIPTION_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0, le=300)
+    AI_TRANSCRIPTION_DEADLINE_SECONDS: float = Field(default=900.0, gt=0, le=1200)
+
     # Speaking practice (ADR-014). Speech credentials stay server-side.
     AZURE_SPEECH_KEY: str = ""
     AZURE_SPEECH_REGION: str = ""
@@ -110,6 +119,10 @@ class Settings(BaseSettings):
             f"https://{host}/v1/projects/{self.VERTEX_PROJECT_ID}"
             f"/locations/{self.VERTEX_LOCATION}/endpoints/openapi"
         )
+
+    @property
+    def content_transcription_language_list(self) -> list[str]:
+        return [code.strip().lower() for code in self.CONTENT_TRANSCRIPTION_LANGUAGES.split(",") if code.strip()]
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -170,6 +183,17 @@ class Settings(BaseSettings):
             raise ValueError("Azure speech requires a valid AZURE_SPEECH_REGION")
         if self.SPEAKING_TICKET_SECRET and len(self.SPEAKING_TICKET_SECRET) < 32:
             raise ValueError("SPEAKING_TICKET_SECRET must be at least 32 characters")
+        if self.CONTENT_TRANSCRIPT_SOURCE == "gemini_youtube":
+            if environment in _RELEASE_ENVIRONMENTS:
+                raise ValueError("Gemini YouTube transcription is accepted for development only (ADR-016)")
+            if not self.GEMINI_API_KEY:
+                raise ValueError("Gemini YouTube transcription requires GEMINI_API_KEY")
+            if not self.AI_TRANSCRIPTION_MODEL.strip():
+                raise ValueError("Gemini YouTube transcription requires an explicit AI_TRANSCRIPTION_MODEL")
+            if not self.YOUTUBE_DATA_API_KEY:
+                raise ValueError("Gemini YouTube transcription requires YOUTUBE_DATA_API_KEY")
+            if self.content_transcription_language_list != ["en"]:
+                raise ValueError("Gemini YouTube transcription is accepted for English only (ADR-016)")
         if provider == "vertex":
             if not _VERTEX_PROJECT_ID.fullmatch(self.VERTEX_PROJECT_ID):
                 raise ValueError("Vertex requires a valid VERTEX_PROJECT_ID")

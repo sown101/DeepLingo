@@ -15,7 +15,9 @@ from app.modules.content.domain.normalizer import TranscriptNormalizer, Transcri
 from app.modules.content.application.ports import (
     RomanizationProvider,
     SourceProviderError,
+    SourceVideoUnavailable,
     TranscriptSourceProvider,
+    UnsupportedSourceContent,
     VideoSourceProvider,
 )
 from app.modules.content.application.store_ports import (
@@ -363,6 +365,11 @@ class ContentIngestionService:
 
 
 def _provider_error(exc: SourceProviderError, *, transcript_stage: bool) -> ContentIngestionError:
+    # Typed source outcomes first; marker matching remains only for the caption adapter's text.
+    if isinstance(exc, UnsupportedSourceContent):
+        return ContentIngestionError(ContentProcessingFailureCode.UNSUPPORTED_CONTENT, retryable=False, status_code=422)
+    if isinstance(exc, SourceVideoUnavailable):
+        return ContentIngestionError(ContentProcessingFailureCode.VIDEO_UNAVAILABLE, retryable=False, status_code=422)
     detail = str(exc.detail or "").casefold()
     if any(marker in detail for marker in ("không khả dụng", "không tồn tại", "riêng tư", "unavailable", "private")):
         code = ContentProcessingFailureCode.VIDEO_UNAVAILABLE

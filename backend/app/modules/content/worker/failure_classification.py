@@ -7,6 +7,7 @@ from requests.exceptions import Timeout as RequestsTimeout, ConnectionError as R
 
 from app.modules.content.domain.failures import ContentFailure, ContentFailureClass as C
 from app.modules.content.application.ingestion import ContentIngestionError
+from app.modules.content.application.ports import ContentProviderFailure
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory as P
 
 
@@ -16,6 +17,8 @@ def classify_content_failure(error: Exception) -> ContentFailure:
         chain.append(current)
         current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
     for item in reversed(chain):
+        if isinstance(item, ContentProviderFailure):
+            return ContentFailure(C.TRANSIENT if item.transient else C.PERMANENT, item.code, item.transient)
         if isinstance(item, (httpx.TimeoutException, TimeoutError, SoftTimeLimitExceeded, RequestsTimeout)):
             return ContentFailure(C.TRANSIENT, "transient_timeout", True)
         if isinstance(item, (httpx.TransportError, ConnectionError, APIConnectionError, RequestsConnectionError)):

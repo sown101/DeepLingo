@@ -215,6 +215,24 @@ Một response 200 chưa chứng minh pipeline hoạt động. Exception handler
 `staging` còn trả `str(exc)`; giữ API trong phạm vi nhóm thử nghiệm, và cần review
 safe-error exposure trước khi mở rộng truy cập.
 
+### Nguồn transcript khi chạy trên cloud (ADR-016)
+
+YouTube chặn việc lấy caption từ IP cloud (`RequestBlocked`), nên trên VM dùng nguồn
+Gemini YouTube-URL: Gemini tự lấy video phía Google. Chỉ cho tiếng Anh và
+`ENVIRONMENT=development`; video tối đa 15 phút. Thêm vào file env backend:
+
+```dotenv
+CONTENT_TRANSCRIPT_SOURCE=gemini_youtube
+AI_TRANSCRIPTION_MODEL=gemini-3.6-flash
+YOUTUBE_DATA_API_KEY=KEY_YOUTUBE_DATA_API_CHI_O_SERVER
+```
+
+`GEMINI_API_KEY` đã có được dùng lại. Tạo `YOUTUBE_DATA_API_KEY` trong Google Cloud
+Console: bật **YouTube Data API v3**, tạo API key và giới hạn key chỉ cho API đó.
+Thiếu một trong các biến trên thì backend từ chối khởi động. Đổi model phải chạy lại
+bộ đánh giá trước (ADR-016 quyết định 9). Sau khi đổi env, recreate api, worker và
+beat theo quy trình ở bước 9.
+
 ## 6. Đưa web lên Firebase Hosting
 
 Vào Firebase Console, thêm Firebase vào **GCP project đã chọn**, ghi nhận project

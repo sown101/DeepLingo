@@ -16,6 +16,27 @@ class SourceProviderError(Exception):
         self.detail = detail
 
 
+class UnsupportedSourceContent(SourceProviderError):
+    """The video exists but is outside the configured bounds (length, visibility, language)."""
+
+
+class SourceVideoUnavailable(SourceProviderError):
+    """The source reports the video as missing or not publicly accessible."""
+
+
+class ContentProviderFailure(Exception):
+    """Typed external-provider failure carrying a safe Content failure code (ADR-016).
+
+    Deliberately not a SourceProviderError, so no provider text is matched by markers.
+    `code` is one of the existing Content failure codes; `transient` drives retry policy.
+    """
+
+    def __init__(self, code: str, *, transient: bool):
+        super().__init__(code)
+        self.code = code
+        self.transient = transient
+
+
 class LanguageCatalogReader(Protocol):
     def list_active(self) -> list[Language]: ...
 

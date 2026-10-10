@@ -199,7 +199,7 @@ def build_content_ingestion_service(supabase_client, *, claim=None) -> ContentIn
         ClaimedSegments,
         ClaimedRomanizations,
     )
-    provider = YouTubeContentProvider()
+    provider = _content_source_provider(LanguageRepository(supabase_client))
     return ContentIngestionService(
         video_provider=provider,
         transcript_provider=provider,
@@ -214,6 +214,29 @@ def build_content_ingestion_service(supabase_client, *, claim=None) -> ContentIn
         romanization_systems=RomanizationSystemRepository(supabase_client),
         romanizations=ClaimedRomanizations(supabase_client, claim) if claim else SegmentRomanizationRepository(supabase_client),
         work_intents=VideoWorkIntentRepository(supabase_client),
+    )
+
+
+def _content_source_provider(languages: LanguageRepository):
+    """Select the one configured transcript source (ADR-016); there is no fallback."""
+    if settings.CONTENT_TRANSCRIPT_SOURCE != "gemini_youtube":
+        return YouTubeContentProvider()
+    from app.modules.content.infrastructure.gemini_transcription import (
+        GeminiYouTubeContentProvider,
+        GeminiYouTubeTranscriber,
+    )
+    from app.modules.content.infrastructure.youtube_data_api import YouTubeDataApiClient
+    return GeminiYouTubeContentProvider(
+        data_api=YouTubeDataApiClient(settings.YOUTUBE_DATA_API_KEY),
+        transcriber=GeminiYouTubeTranscriber(
+            api_key=settings.GEMINI_API_KEY,
+            model=settings.AI_TRANSCRIPTION_MODEL,
+            catalog_languages=lambda: [language.code for language in languages.list_active()],
+            timeout_seconds=settings.AI_TRANSCRIPTION_TIMEOUT_SECONDS,
+            deadline_seconds=settings.AI_TRANSCRIPTION_DEADLINE_SECONDS,
+        ),
+        allowed_languages=settings.content_transcription_language_list,
+        max_duration_seconds=settings.CONTENT_MAX_VIDEO_SECONDS,
     )
 
 

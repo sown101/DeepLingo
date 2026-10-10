@@ -3,6 +3,19 @@ from app.modules.content.domain.extraction import CandidateType
 
 CANDIDATE_EXTRACTION_PROMPT_VERSION = "candidate_extraction_v4_verbatim_evidence"
 LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION = "learning_object_enrichment_v1"
+YOUTUBE_TRANSCRIPTION_PROMPT_VERSION = "youtube-transcription-v1"
+
+
+def build_youtube_transcription_prompt(*, clip_seconds: float) -> str:
+    """ADR-016 clip transcription prompt; timestamps are MM:SS.s relative to the clip."""
+    return (
+        f"This is a {clip_seconds:.0f}-second clip of the video. Transcribe ALL spoken audio in THIS CLIP "
+        "verbatim in its original language, from the first word to the last; do not summarize, translate "
+        "or correct. Identify the main spoken language as an ISO 639-1 code in `language`. Return "
+        '`segments` as objects {"start": "MM:SS.s", "end": "MM:SS.s", "text": string} with timestamps '
+        "RELATIVE TO THE START OF THE CLIP, one object per sentence or short phrase. Return an empty "
+        "`segments` list if the clip has no speech."
+    )
 
 
 def build_candidate_extraction_prompt(
