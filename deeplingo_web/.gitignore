@@ -13,3 +13,6 @@ review-leg-proof.png
 review-leg-failure.png
 tsconfig.tsbuildinfo
 review-partial.png
+
+# Firebase CLI deploy cache
+.firebase/
