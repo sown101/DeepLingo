@@ -18,6 +18,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-013 — Linux Prefork Worker Execution Topology (accepted; development-qualified)](013-linux-prefork-worker-execution-topology.md)
 - [ADR-014 — Non-Evidential Speaking Practice: Shadowing and JAM (accepted for development)](014-speaking-practice.md)
 - [ADR-015 — Backend Module Structure and Enforced Boundaries (accepted; supersedes ADR-002 structure)](015-backend-module-structure.md)
+- [ADR-016 — Gemini YouTube-URL Transcription as a Content Transcript Source (proposed)](016-gemini-youtube-transcription-source.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.
