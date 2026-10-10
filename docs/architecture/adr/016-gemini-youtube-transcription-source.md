@@ -2,9 +2,10 @@
 
 ## Status
 
-PROPOSED, 2026-10-10, awaiting project-owner approval. Not implemented.
-Evidence below is exploratory development benchmarking, not qualification.
-Acceptance additionally requires the supplemental benchmark in Consequences.
+PROPOSED, 2026-10-10, revised 2026-10-11 with a second benchmark round; awaiting
+project-owner approval. Not implemented. Evidence below is exploratory development
+benchmarking, not qualification. Acceptance additionally requires the remaining
+language coverage listed in Consequences.
 
 ## Context
 
@@ -47,6 +48,8 @@ preview; the free tier allows 8 hours of YouTube video per day.
    native `generateContent` endpoint through httpx. Key, model and timeout come only
    from backend settings; the transcription model is configured separately from the
    preparation/activity models (`gemini-3.5-flash-lite` scored worst for this task).
+   The proposed default is `gemini-3.6-flash`; `gemini-3.8-flash` is the evaluated
+   alternative.
    The adapter sends only the public watch URL, clip offsets and a versioned prompt.
 3. **Request shape (prompt `youtube-transcription-v1`).** Fixed 60-second clips via
    `video_metadata` offsets; verbatim transcription in the spoken language; timestamps
@@ -72,7 +75,14 @@ preview; the free tier allows 8 hours of YouTube video per day.
    immutable once linked. Preparation, extraction, leakage and injection checks
    apply to it exactly as to captions. Transcription output is content, never learner
    state.
-8. **Model choice is evidence-based and re-qualified on change.** An evaluation
+8. **Duration bound of 15 minutes.** Videos longer than 15 minutes are rejected
+   before any transcription request, as a permanent, safely worded unsupported-video
+   result. oEmbed metadata has no duration, so the duration comes from the official
+   YouTube Data API `videos.list` (`contentDetails`, API key held only by the
+   backend, 1 quota unit per call); an unknown or unparsable duration fails closed.
+   Changing the bound is a configuration change backed by a new benchmark at the
+   new length.
+9. **Model choice is evidence-based and re-qualified on change.** An evaluation
    harness under `backend/scripts/content/qualification/` compares output with
    human captions (local precision/recall within ±3 s, per-language error rates,
    clip failure rate) using cached references. A model or prompt change requires a
@@ -80,28 +90,48 @@ preview; the free tier allows 8 hours of YouTube video per day.
 
 ## Consequences
 
-- Development evidence, 2026-10-10, five videos (English 1, Chinese 2, Japanese 2,
-  human captions as reference), 60 s clips, local F1 within ±3 s:
-  `gemini-3.6-flash` (requested as `gemini-3.5-flash`) 90.0% and 90.1% on two
-  runs; `gemini-3.8-flash` 90.4% and 85.3%; `gemini-3.1-flash-lite` 84.6% (one run,
-  shutdown announced for 2027-05-07); `gemini-3.5-flash-lite` 60.0% and 63.3%.
-  5 of 266 clips (1.9%) failed and would have needed a retry. Whole-video requests drifted by
-  tens of seconds; clipping fixed timing. The sample is small and some reference
-  captions are abridged; this is direction, not qualification.
-- Proposed default `gemini-3.8-flash` (latest stable Flash), with `gemini-3.6-flash`
-  as the evaluated alternative. Acceptance requires a supplemental run: at least
-  three `gemini-3.8-flash` runs and one `gemini-3.1-pro-preview` run on at least
-  ten videos covering the supported target languages, recording `modelVersion`.
+- Round 1, 2026-10-10: five videos (English 1, Chinese 2, Japanese 2; human YouTube
+  captions as reference), 60 s clips, local F1 within ±3 s. `gemini-3.6-flash`
+  (requested as `gemini-3.5-flash`, which Google auto-redirects) 90.0% and 90.1% on
+  two runs; `gemini-3.8-flash` 90.4% and 85.3%; `gemini-3.1-flash-lite` 84.6% (one
+  run, shutdown announced for 2027-05-07); `gemini-3.5-flash-lite` 60.0% and 63.3%.
+  5 of 266 clips (1.9%) failed. Whole-video requests drifted by tens of seconds;
+  clipping fixed timing. Two Japanese/Chinese references were abridged or repeated
+  lines, which lowers every model's score on them.
+- Round 2, 2026-10-11: nine videos of at most 15 minutes, 82 minutes in total, with
+  references read from cached legacy `public.subtitles` rows on the development
+  project instead of YouTube, because the benchmark host's IP had been rate-limited.
+  English (seven videos with human-style, punctuated captions), mean F1 within
+  ±3 s (lowest video): `gemini-3.6-flash` 98.9% (97.5%), word error 1.9%;
+  `gemini-3.1-pro-preview` 98.8% (97.0%), 2.5x slower; `gemini-3.8-flash` 95.7%
+  (87.8%), 97.1% (95.1%) and 95.1% (89.8%) on three runs, word error about 3%, so its
+  variance is mostly timing. Chinese (two videos whose captions read as on-screen
+  text, so only text recall is meaningful): `gemini-3.6-flash` 99.9%. Every response
+  reported the requested model as `modelVersion`. 4 of 440 clips (0.9%) failed
+  (three client timeouts, one 503); the one degraded Chinese result came from
+  missing clips, which Decision 4 turns into a failed transcript rather than a gap.
+- Proposed default `gemini-3.6-flash`: best and most consistent in both rounds
+  (three runs). Risk: Google labels it previous generation, so it may be retired
+  before `gemini-3.8-flash`; retirement triggers a harness run and a configuration
+  change, not code. `gemini-3.1-pro-preview` adds latency and preview status for no
+  measured gain.
+- Acceptance still requires references for the remaining active languages
+  (Japanese, Korean, Vietnamese, Thai, Arabic, Hindi, Russian, and Chinese with
+  verbatim captions), videos of at most 15 minutes, at least two runs of the default
+  model, cached once and scored offline.
 - Accuracy is roughly 90%, not caption-exact: fillers, spelling variants,
   kanji/kana choices and clip-boundary words differ, and errors propagate into
   Concepts and LearningObjects. Clients should label AI transcripts as such; that
   is a separate client task.
-- Cost at 2026-10-10 promotional prices is about $0.007 per video minute for
-  `gemini-3.8-flash` (doubling from 2027-01-01), within the free-tier 8 h/day while
-  eligible. Free-tier data may be used by Google; inputs are public videos only.
+- Measured usage is about 5,500 input and 770 output tokens per video minute. At
+  2026-10-11 promotional prices ($0.75 / $3.75 per million) that is about $0.007 per
+  minute for `gemini-3.6-flash` or `gemini-3.8-flash`, about $0.014 at list price,
+  within the free-tier 8 h/day while eligible. Free-tier data may be used by Google; inputs are public videos only.
   The YouTube URL feature is preview: limits and pricing can change.
-- Each import makes about one request per video minute; long videos multiply cost
-  and latency. A maximum supported duration must be set before release.
+- Each import makes about one request per video minute, so the 15-minute bound
+  caps one transcription at about 15 clip requests and about $0.11 at promotional
+  prices. Longer videos are a product limitation until separately benchmarked.
+  The duration lookup adds a YouTube Data API key to backend configuration.
 - This is ingestion of public video audio by a configured provider, not learner
   speech: ADR-014 is unchanged, and no learner audio is processed or stored.
 - Not decided here: residential proxies, client-submitted transcripts, a caption-
