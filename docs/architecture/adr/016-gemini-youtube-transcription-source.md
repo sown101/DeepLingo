@@ -2,10 +2,11 @@
 
 ## Status
 
-PROPOSED, 2026-10-10, revised 2026-10-11 with a second benchmark round; awaiting
-project-owner approval. Not implemented. Evidence below is exploratory development
-benchmarking, not qualification. Acceptance additionally requires the remaining
-language coverage listed in Consequences.
+ACCEPTED, 2026-10-11, by the project owner for **English only** and for development;
+proposed 2026-10-10 and revised 2026-10-11 with a second benchmark round. A
+deployment using this source rejects other languages as unsupported content until
+their benchmark coverage listed in Consequences passes; there is no caption fallback. Evidence below is development benchmarking, not release
+qualification.
 
 ## Context
 
