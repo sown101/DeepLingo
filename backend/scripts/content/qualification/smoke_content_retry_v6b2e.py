@@ -165,7 +165,7 @@ def install():
         provider_name,model_name='guarded_6b2e','deterministic'
         def enrich(self,prompt):
             assert word in prompt
-            return LLMLearningObjectEnrichment.model_validate({'contextual_meaning':'Disposable grounded token.',
+            return LLMLearningObjectEnrichment.model_validate({'sense_id':None,'contextual_meaning':'Disposable grounded token.',
                 'explanation':'The exact source names a disposable token.',
                 'difficulty':{'framework':'CEFR','level':'A1','score':0.1,'confidence':1.0},
                 'learning_value':{'score':0.5,'confidence':1.0},'confidence':1.0})

@@ -87,6 +87,7 @@ def make_transcript(language_code="en"):
 
 def valid_ai(**overrides):
     data = {
+        "sense_id": None,
         "contextual_meaning": "to delay doing something",
         "explanation": "Here, 'put something off' means delaying the task in this situation.",
         "difficulty": {"framework": "CEFR", "level": "B1", "score": 0.45, "confidence": 0.72},
@@ -286,11 +287,12 @@ def test_provider_receives_bounded_context_concept_evidence_translation_and_dict
         language_code="en",
         headword="put off",
         normalized_headword="put something off",
-        definitions=[{"text": "delay"}],
+        definitions=[{"sense_id": "test:00000000000000aa", "text": "delay", "pos": "verb"}],
         provider="trusted-test",
     )
     translation = SegmentTranslation(transcript_segment_id=SEGMENT_ID, language_code="vi", text="Bản dịch.", source="manual")
-    service, _, provider = make_service(dictionary_entry=entry, translation=translation)
+    provider = FakeProvider(valid_ai(sense_id="test:00000000000000aa"))
+    service, _, provider = make_service(dictionary_entry=entry, translation=translation, provider=provider)
 
     service.enrich(LO_ID, target_language_code="vi")
 
@@ -298,8 +300,126 @@ def test_provider_receives_bounded_context_concept_evidence_translation_and_dict
     assert "LearningObject source evidence: putting it off" in provider.last_prompt
     assert "The deadline was near." in provider.last_prompt
     assert "Then I finally finished it." in provider.last_prompt
-    assert "delay" in provider.last_prompt
+    assert "- [test:00000000000000aa] put off (verb): delay" in provider.last_prompt
     assert "Bản dịch." in provider.last_prompt
+
+
+SENSE_DELAY = "enwikt:00000000000000d1"
+SENSE_DISCOURAGE = "enwikt:00000000000000d2"
+SENSE_PAST = "enwikt:00000000000000f1"
+
+
+def make_entry(definitions, headword="put off", normalized="put something off"):
+    return DictionaryEntry(id=uuid4(), language_code="en", headword=headword, normalized_headword=normalized,
+                           definitions=definitions, provider="en-wiktionary")
+
+
+PUT_OFF = [
+    {"sense_id": SENSE_DISCOURAGE, "text": "To cause somebody to dislike something.", "pos": "verb"},
+    {"sense_id": SENSE_DELAY, "text": "To delay doing something; to postpone.", "pos": "verb"},
+]
+
+
+def test_selected_offered_sense_is_recorded_as_translated_from_sense():
+    provider = FakeProvider(valid_ai(sense_id=SENSE_DELAY, contextual_meaning="trì hoãn"))
+    service, objects, _ = make_service(dictionary_entry=make_entry(PUT_OFF), provider=provider)
+
+    result = service.enrich(LO_ID, target_language_code="vi")
+
+    stored = objects.row.raw_ai_diagnostics["enrichments"]["vi"]
+    assert stored["sense_id"] == SENSE_DELAY and stored["meaning_provenance"] == "translated_from_sense"
+    assert stored["dictionary_sense"]["text"] == "To delay doing something; to postpone."
+    assert stored["dictionary_sense"]["provider"] == "en-wiktionary"
+    assert stored["prompt_version"] == "learning_object_enrichment_v2_dictionary_sense"
+    assert result.diagnostics["meaning_provenance"] == "translated_from_sense"
+    # Senses sharing words with the Concept sense ("to delay doing something") are offered first.
+    assert provider.last_prompt.index(SENSE_DELAY) < provider.last_prompt.index(SENSE_DISCOURAGE)
+
+
+def test_unoffered_or_invented_sense_id_fails_closed_without_persistence():
+    provider = FakeProvider(valid_ai(sense_id="enwikt:ffffffffffffffff"))
+    service, objects, _ = make_service(dictionary_entry=make_entry(PUT_OFF), provider=provider)
+
+    with pytest.raises(LearningObjectEnrichmentError, match="not offered"):
+        service.enrich(LO_ID, target_language_code="vi")
+    assert objects.update_count == 0
+
+    service, objects, _ = make_service(provider=FakeProvider(valid_ai(sense_id=SENSE_DELAY)))
+    with pytest.raises(LearningObjectEnrichmentError, match="not offered"):
+        service.enrich(LO_ID, target_language_code="vi")
+    assert objects.update_count == 0
+
+
+def test_sense_id_format_and_extra_fields_are_schema_violations():
+    with pytest.raises(ValidationError):
+        valid_ai(sense_id="go: to move")
+    with pytest.raises(ValidationError):
+        valid_ai(definition="AI-written definition")
+    data = valid_ai().model_dump()
+    data.pop("sense_id")
+    with pytest.raises(ValidationError):
+        LLMLearningObjectEnrichment.model_validate(data)
+
+
+def test_no_fitting_sense_excludes_occurrence_and_records_it_for_review():
+    from app.modules.content.application.enrichment import DictionarySenseMismatch
+
+    prepared = {"target_language_code": "vi", "concept_id": str(CONCEPT_ID), "contextual_meaning": "cũ"}
+    learning_object = make_learning_object(raw_ai_diagnostics={"enrichments": {"vi": prepared, "ja": {"x": 1}},
+                                                               "enrichment": prepared})
+    service, objects, _ = make_service(learning_object=learning_object, dictionary_entry=make_entry(PUT_OFF))
+
+    with pytest.raises(DictionarySenseMismatch):
+        service.enrich(LO_ID, target_language_code="vi", force=True)
+
+    diagnostics = objects.row.raw_ai_diagnostics
+    assert "vi" not in diagnostics["enrichments"] and "enrichment" not in diagnostics
+    assert diagnostics["enrichments"]["ja"] == {"x": 1}
+    review = diagnostics["dictionary_review"]["vi"]
+    assert review["status"] == "no_matching_sense"
+    assert review["offered_sense_ids"] == [SENSE_DELAY, SENSE_DISCOURAGE]
+
+
+def test_missing_dictionary_entry_is_labelled_ai_unverified():
+    service, objects, provider = make_service()
+
+    service.enrich(LO_ID, target_language_code="vi")
+
+    assert "No dictionary senses are available" in provider.last_prompt
+    stored = objects.row.raw_ai_diagnostics["enrichments"]["vi"]
+    assert stored["sense_id"] is None and stored["dictionary_sense"] is None
+    assert stored["meaning_provenance"] == "ai_unverified"
+
+
+def test_inflection_entry_offers_its_lemma_senses():
+    went = make_entry([{"sense_id": SENSE_PAST, "text": "simple past of go", "pos": "verb", "form_of": ["go"]}],
+                      headword="went", normalized="went")
+    lemma = make_entry([{"sense_id": SENSE_DELAY, "text": "To move through space.", "pos": "verb"}],
+                       headword="go", normalized="go")
+
+    class Entries(FakeDictionaryEntries):
+        def get_by_normalized(self, *, language_code, normalized_headword, part_of_speech=""):
+            assert (language_code, part_of_speech) == ("en", "")
+            return lemma if normalized_headword == "go" else None
+
+    provider = FakeProvider(valid_ai(sense_id=SENSE_DELAY))
+    service, objects, _ = make_service(dictionary_entry=went, provider=provider)
+    service.dictionary_entries = Entries(went)
+
+    service.enrich(LO_ID, target_language_code="vi")
+
+    assert SENSE_PAST not in provider.last_prompt and "go (verb): To move through space." in provider.last_prompt
+    assert objects.row.raw_ai_diagnostics["enrichments"]["vi"]["dictionary_sense"]["headword"] == "go"
+
+
+def test_offered_senses_are_capped():
+    many = [{"sense_id": f"enwikt:{index:016x}", "text": f"Sense {index}."} for index in range(30)]
+    service, _, provider = make_service(dictionary_entry=make_entry(many))
+
+    with pytest.raises(LearningObjectEnrichmentError):
+        service.enrich(LO_ID, target_language_code="vi")
+
+    assert provider.last_prompt.count("[enwikt:") == 12
 
 
 def test_structured_ai_output_validation_rejects_invalid_scores_and_empty_text():

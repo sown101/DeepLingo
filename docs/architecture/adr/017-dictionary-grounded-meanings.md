@@ -3,9 +3,29 @@
 ## Status
 
 ACCEPTED (principle), 2026-10-11, by the project owner, for English and Chinese in
-parallel. Not implemented. The implementation plan below needs its own reviewed task;
-loading dictionary data into a hosted database is a live mutation that needs explicit
-environment authorization. See [product vision](../../product/PRODUCT_VISION.md).
+parallel. See [product vision](../../product/PRODUCT_VISION.md).
+
+Implementation status (2026-10-11), development project `sqlcckgdfxyrepqawahn` only:
+
+- Decisions 1–2: CC-CEDICT and the English Wiktionary learner subset are loaded with
+  stable `sense_id`s ([runbook](../../runbooks/dictionary-import.md)).
+- Decision 3: resolution looks entries up from the database (normalized form, then
+  surface form; inflection rows resolve to their lemma). Enrichment prompt
+  `learning_object_enrichment_v2_dictionary_sense` offers up to 12 ranked senses; output
+  requires a nullable `sense_id`, extra fields are forbidden and an unoffered ID fails closed.
+- Decisions 4–5: no fitting sense withdraws the prepared meaning and records
+  `dictionary_review`; a missing entry is stored as `meaning_provenance=ai_unverified`;
+  a selected sense is stored as `translated_from_sense` with the dictionary sense.
+- Coverage, exact headword match of the 133 non-grammar English Concepts already in the
+  development database (2026-10-11): vocabulary 45/54 (83%), phrasal verbs 10/14 (71%),
+  idioms 1/2, expressions 15/39 (38%), collocations 3/24 (13%); 74/133 overall. Most misses
+  are filler or free combinations ("hi everyone", "6 minute english", "sad moment") that
+  are not dictionary items, so they would become `ai_unverified`; value filtering (DEBT A20)
+  and grounding collocations through their component words are separate work. No Chinese
+  Concepts exist in the development database yet.
+- Not yet done: client display of provenance and
+  attribution (decision 6), review tooling for recorded mismatches, traditional-to-simplified
+  lookup, re-enrichment of items prepared under v1. Nothing is deployed to the VM.
 
 ## Context
 

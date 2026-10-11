@@ -71,13 +71,13 @@ class DictionaryEntryResolver:
             return None, "not_applicable"
 
         normalized = normalize_reference_text(candidate.normalized_form, language_code=language_code)
-        existing = self.entries.get_by_normalized(
-            language_code=language_code,
-            normalized_headword=normalized,
-            part_of_speech="",
-        )
+        existing = self._lookup(language_code, normalized)
+        if existing is None:
+            surface = normalize_reference_text(candidate.surface_form, language_code=language_code)
+            existing = self._lookup(language_code, surface) if surface != normalized else None
         if existing:
-            return existing, "reused"
+            lemma = self._lemma_of(language_code, existing)
+            return (lemma, "reused_lemma") if lemma else (existing, "reused")
 
         draft = self.provider.lookup(language_code=language_code, candidate=candidate)
         if draft is None:
@@ -87,6 +87,24 @@ class DictionaryEntryResolver:
         data["language_code"] = language_code
         entry = self.entries.upsert_by_lookup(data)
         return entry, "created"
+
+    def _lookup(self, language_code: str, normalized_headword: str) -> DictionaryEntry | None:
+        return self.entries.get_by_normalized(
+            language_code=language_code,
+            normalized_headword=normalized_headword,
+            part_of_speech="",
+        )
+
+    def _lemma_of(self, language_code: str, entry: DictionaryEntry) -> DictionaryEntry | None:
+        """An entry whose every sense is an inflection ("went": past of go) resolves to its lemma (ADR-017)."""
+        senses = [item for item in entry.definitions if isinstance(item, dict)]
+        if not senses or not all(item.get("form_of") for item in senses):
+            return None
+        for target in dict.fromkeys(word for item in senses for word in item["form_of"]):
+            lemma = self._lookup(language_code, normalize_reference_text(target, language_code=language_code))
+            if lemma and lemma.normalized_headword != entry.normalized_headword:
+                return lemma
+        return None
 
 
 class ConceptResolver:

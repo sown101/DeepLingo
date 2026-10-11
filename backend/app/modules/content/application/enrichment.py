@@ -30,6 +30,19 @@ class LearningObjectEnrichmentError(ValueError):
     pass
 
 
+class DictionarySenseMismatch(LearningObjectEnrichmentError):
+    """The dictionary has the headword but no offered sense fits (ADR-017 decision 4).
+
+    The occurrence is excluded from practice and recorded for review; it is not a provider failure.
+    """
+
+
+MAX_OFFERED_SENSES = 12
+MAX_SENSE_LINE_CHARS = 240
+MEANING_FROM_SENSE = "translated_from_sense"
+MEANING_UNVERIFIED = "ai_unverified"
+
+
 SUPPORTED_DIFFICULTY_LEVELS = {
     "CEFR": {
         "languages": {"en", "fr", "de", "es", "it", "pt"},
@@ -114,6 +127,10 @@ class LearningObjectEnrichmentService:
             target_language_code,
         )
         dictionary_entries = self._dictionary_entries_for_concept(concept.id)
+        offered = _rank_senses(
+            self._offered_senses(dictionary_entries, transcript.language_code),
+            f"{concept.sense_key} {concept.canonical_text}",
+        )
 
         prompt = build_learning_object_enrichment_prompt(
             source_language=transcript.language_code,
@@ -126,13 +143,20 @@ class LearningObjectEnrichmentService:
             previous_segment=previous_segment.text if previous_segment else None,
             next_segment=next_segment.text if next_segment else None,
             translation=translation.text if translation else None,
-            dictionary_reference=_format_dictionary_reference(dictionary_entries),
+            dictionary_senses=_format_offered_senses(offered),
         )
 
         try:
             ai_output = self.provider.enrich(prompt)
         except LLMProviderError as exc:
             raise LearningObjectEnrichmentError(str(exc)) from exc
+
+        offered_by_id = {sense["sense_id"]: (sense, entry) for sense, entry in offered}
+        if ai_output.sense_id is not None and ai_output.sense_id not in offered_by_id:
+            raise LearningObjectEnrichmentError("Enrichment selected a dictionary sense that was not offered")
+        if offered and ai_output.sense_id is None:
+            self._record_sense_mismatch(learning_object, target_language_code, concept, offered)
+            raise DictionarySenseMismatch("No offered dictionary sense fits this occurrence")
 
         difficulty = _difficulty_with_authoritative_priority(ai_output.difficulty, concept, transcript.language_code)
         _validate_difficulty(difficulty, transcript.language_code)
@@ -156,6 +180,9 @@ class LearningObjectEnrichmentService:
             "prompt_version": LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,
             "generated_at": datetime.now(UTC).isoformat(),
             "dictionary_entry_ids": [str(entry.id) for entry in dictionary_entries if entry.id],
+            "sense_id": ai_output.sense_id,
+            "dictionary_sense": _sense_reference(*offered_by_id[ai_output.sense_id]) if ai_output.sense_id else None,
+            "meaning_provenance": MEANING_FROM_SENSE if ai_output.sense_id else MEANING_UNVERIFIED,
         }
         raw_ai_diagnostics = dict(learning_object.raw_ai_diagnostics or {})
         per_language = dict(raw_ai_diagnostics.get("enrichments") or {})
@@ -189,6 +216,64 @@ class LearningObjectEnrichmentService:
             if entry:
                 entries.append(entry)
         return entries[:3]
+
+    def _offered_senses(
+        self, entries: list[DictionaryEntry], language_code: str,
+    ) -> list[tuple[dict, DictionaryEntry]]:
+        """Senses with stable IDs; inflection senses ("went": past of go) offer the lemma's senses."""
+        offered: dict[str, tuple[dict, DictionaryEntry]] = {}
+        lemmas: list[str] = []
+        for entry in entries:
+            for sense in entry.definitions:
+                if not isinstance(sense, dict) or not sense.get("sense_id") or not sense.get("text"):
+                    continue
+                if sense.get("form_of"):
+                    lemmas.extend(word for word in sense["form_of"] if isinstance(word, str))
+                    continue
+                offered.setdefault(sense["sense_id"], (sense, entry))
+        seen = {entry.normalized_headword for entry in entries}
+        for word in dict.fromkeys(lemmas):
+            normalized = " ".join(word.split())
+            if language_code.casefold() in _CASEFOLD_LANGUAGES:
+                normalized = normalized.casefold()
+            if not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            lemma = self.dictionary_entries.get_by_normalized(
+                language_code=language_code, normalized_headword=normalized, part_of_speech="",
+            )
+            for sense in (lemma.definitions if lemma else []):
+                if (isinstance(sense, dict) and sense.get("sense_id") and sense.get("text")
+                        and not sense.get("form_of")):
+                    offered.setdefault(sense["sense_id"], (sense, lemma))
+        return list(offered.values())
+
+    def _record_sense_mismatch(
+        self, learning_object: LearningObject, target_language_code: str, concept: Concept,
+        offered: list[tuple[dict, DictionaryEntry]],
+    ) -> None:
+        """Withdraw any prepared meaning for this language and record the occurrence for review."""
+        diagnostics = dict(learning_object.raw_ai_diagnostics or {})
+        per_language = dict(diagnostics.get("enrichments") or {})
+        per_language.pop(target_language_code, None)
+        diagnostics["enrichments"] = per_language
+        legacy = diagnostics.get("enrichment")
+        if isinstance(legacy, dict) and legacy.get("target_language_code") == target_language_code:
+            diagnostics.pop("enrichment")
+        reviews = dict(diagnostics.get("dictionary_review") or {})
+        reviews[target_language_code] = {
+            "status": "no_matching_sense",
+            "concept_id": str(concept.id),
+            "concept_sense_key": concept.sense_key,
+            "offered_sense_ids": [sense["sense_id"] for sense, _ in offered],
+            "provider": self.provider.provider_name,
+            "model": self.provider.model_name,
+            "prompt_version": LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        diagnostics["dictionary_review"] = reviews
+        if self.learning_objects.update_enrichment(learning_object.id, {"raw_ai_diagnostics": diagnostics}) is None:
+            raise LearningObjectEnrichmentError("LearningObject dictionary review update returned no row")
 
 
 def _existing_enrichment(
@@ -233,6 +318,8 @@ def _result_from_existing(
         diagnostics={
             "dictionary_entry_ids": enrichment.get("dictionary_entry_ids", []),
             "generated_at": enrichment.get("generated_at"),
+            "sense_id": enrichment.get("sense_id"),
+            "meaning_provenance": enrichment.get("meaning_provenance"),
         },
     )
 
@@ -287,19 +374,49 @@ def _validate_difficulty(difficulty: EnrichmentDifficulty, source_language_code:
         difficulty.level = difficulty.level.upper()
 
 
-def _format_dictionary_reference(entries: list[DictionaryEntry]) -> str | None:
-    if not entries:
+_CASEFOLD_LANGUAGES = {"en", "fr", "de", "es", "it", "pt"}
+
+
+def _rank_senses(senses: list[tuple[dict, DictionaryEntry]], hint: str) -> list[tuple[dict, DictionaryEntry]]:
+    """Offer at most MAX_OFFERED_SENSES; senses sharing words with the Concept sense come first.
+
+    Ties keep dictionary order, which in Wiktionary and CC-CEDICT lists common senses first.
+    """
+    words = {word for word in _words(hint) if len(word) > 2}
+
+    def key(item: tuple[int, tuple[dict, DictionaryEntry]]) -> tuple[int, int]:
+        index, (sense, _) = item
+        return -len(words & _words(f"{sense.get('parent') or ''} {sense['text']}")), index
+
+    return [item for _, item in sorted(enumerate(senses), key=key)[:MAX_OFFERED_SENSES]]
+
+
+def _words(text: str) -> set[str]:
+    return {word.strip(".,;:()[]\"'!?") for word in text.casefold().split()}
+
+
+def _format_offered_senses(senses: list[tuple[dict, DictionaryEntry]]) -> str | None:
+    if not senses:
         return None
     lines = []
-    for entry in entries:
-        definitions = [
-            item.get("text") or item.get("definition")
-            for item in entry.definitions
-            if isinstance(item, dict)
-        ]
-        lines.append(
-            f"- {entry.headword}"
-            f"{' (' + entry.part_of_speech + ')' if entry.part_of_speech else ''}: "
-            f"{'; '.join(item for item in definitions if item)[:300]}"
-        )
+    for sense, entry in senses:
+        label = " ".join(part for part in (
+            entry.headword,
+            f"({sense['pos']})" if sense.get("pos") else "",
+            f"[{sense['reading']}]" if sense.get("reading") else "",
+        ) if part)
+        text = f"{sense['parent'].rstrip(':')}: {sense['text']}" if sense.get("parent") else sense["text"]
+        lines.append(f"- [{sense['sense_id']}] {label}: {text}"[:MAX_SENSE_LINE_CHARS])
     return "\n".join(lines)
+
+
+def _sense_reference(sense: dict, entry: DictionaryEntry) -> dict:
+    return {
+        "sense_id": sense["sense_id"],
+        "dictionary_entry_id": str(entry.id) if entry.id else None,
+        "headword": entry.headword,
+        "text": sense["text"],
+        "pos": sense.get("pos"),
+        "reading": sense.get("reading"),
+        "provider": entry.provider,
+    }

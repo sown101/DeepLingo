@@ -132,6 +132,8 @@ class LearningObjectEnrichmentRequest(BaseModel):
 
 
 class EnrichmentDifficulty(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     framework: str
     level: str | None = None
     score: float = Field(ge=0, le=1)
@@ -140,12 +142,26 @@ class EnrichmentDifficulty(BaseModel):
 
 
 class EnrichmentLearningValue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     score: float = Field(ge=0, le=1)
     confidence: float = Field(ge=0, le=1)
     rationale: str | None = None
 
 
+DICTIONARY_SENSE_ID_PATTERN = r"^[a-z]+:[0-9a-f]{16}$"
+
+
 class LLMLearningObjectEnrichment(BaseModel):
+    """Structured enrichment output (ADR-017).
+
+    `sense_id` is required and nullable: the model names one offered dictionary sense or
+    explicitly none. Whether the ID was actually offered is checked by the application.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sense_id: str | None = Field(pattern=DICTIONARY_SENSE_ID_PATTERN)
     contextual_meaning: str
     explanation: str
     difficulty: EnrichmentDifficulty

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
 from app.modules.content.application.enrichment import (
+    DictionarySenseMismatch,
     LearningObjectEnrichmentError,
     LearningObjectEnrichmentService,
 )
@@ -113,6 +114,10 @@ class LearningContentPreparationService:
                     failures += 1
                 else:
                     usable += 1
+            except DictionarySenseMismatch:
+                # ADR-017: excluded from practice and recorded for review; not a preparation failure.
+                logger.info("LearningObject excluded: no dictionary sense fits video_id=%s object_id=%s",
+                            video_id, object_id)
             except LearningObjectEnrichmentError:
                 if self.propagate_failures:
                     raise

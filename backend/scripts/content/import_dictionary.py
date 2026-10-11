@@ -14,17 +14,24 @@ import json
 import sys
 from urllib.parse import urlparse
 
-from app.modules.content.infrastructure.dictionaries import cc_cedict
+from app.modules.content.infrastructure.dictionaries import cc_cedict, en_wiktionary
 
-SOURCES = {"cc-cedict"}
+SOURCES = {"cc-cedict", "en-wiktionary"}
+SAMPLE_HEADWORDS = {"cc-cedict": "你好", "en-wiktionary": "go"}
 
 
-def load_rows(source: str, path: str) -> list[dict]:
-    if source != "cc-cedict":
-        raise SystemExit(f"Unsupported source: {source}")
-    with open(path, encoding="utf-8") as handle:
-        lines = handle.readlines()
-    return cc_cedict.build_rows(lines, source_date=cc_cedict.header_value(lines, "date"))
+def load_rows(source: str, path: str, *, word_lists=(), ngsl=(), source_date=None) -> list[dict]:
+    if source == "cc-cedict":
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+        return cc_cedict.build_rows(lines, source_date=cc_cedict.header_value(lines, "date"))
+    if source == "en-wiktionary":
+        if not word_lists and not ngsl:
+            raise SystemExit("en-wiktionary needs --word-list and/or --ngsl to select learner headwords")
+        core = en_wiktionary.CoreWordList.from_files(cefrj=word_lists, ngsl=ngsl)
+        forms = en_wiktionary.collect_forms(en_wiktionary.iter_entries(path), core)
+        return en_wiktionary.build_rows(en_wiktionary.iter_entries(path), core, forms, source_date=source_date)
+    raise SystemExit(f"Unsupported source: {source}")
 
 
 def project_ref(url: str) -> str:
@@ -45,12 +52,16 @@ def main(argv: list[str] | None = None, *, repository=None, settings=None) -> in
     parser.add_argument("--apply", action="store_true", help="write to the configured database")
     parser.add_argument("--confirm-project", default="", help="Supabase project ref that must match configuration")
     parser.add_argument("--batch-size", type=int, default=500)
+    parser.add_argument("--word-list", action="append", default=[], help="CEFR-J style CSV (headword,pos,CEFR)")
+    parser.add_argument("--ngsl", action="append", default=[], help="NGSL stats CSV (Lemma column)")
+    parser.add_argument("--source-date", default=None, help="release date of the dump, recorded per row")
     args = parser.parse_args(argv)
 
-    rows = load_rows(args.source, args.file)
+    rows = load_rows(args.source, args.file, word_lists=args.word_list, ngsl=args.ngsl,
+                     source_date=args.source_date)
     summary = summarize(rows)
     print(json.dumps({"source": args.source, **summary}, ensure_ascii=False))
-    sample = next((row for row in rows if row["headword"] == "你好"), rows[0] if rows else None)
+    sample = next((row for row in rows if row["headword"] == SAMPLE_HEADWORDS[args.source]), rows[0] if rows else None)
     if sample:
         print("sample:", json.dumps({k: sample[k] for k in ("headword", "pronunciation")}, ensure_ascii=False),
               json.dumps(sample["definitions"][:2], ensure_ascii=False))
