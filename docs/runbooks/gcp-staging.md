@@ -211,9 +211,13 @@ curl.exe --fail https://api-staging.tenmiencuaban.com/health
 ```
 
 `/health` hiện không kiểm tra một DB query thực, broker hay worker readiness.
-Một response 200 chưa chứng minh pipeline hoạt động. Exception handler ở
-`staging` còn trả `str(exc)`; giữ API trong phạm vi nhóm thử nghiệm, và cần review
-safe-error exposure trước khi mở rộng truy cập.
+Một response 200 chưa chứng minh pipeline hoạt động. Lỗi không xử lý luôn trả
+thông báo chung "Lỗi hệ thống"; chi tiết chỉ có trong log server (`dc logs api`).
+
+Trước khi mở cổng 443 cho mọi IP: tắt đăng ký tự do trong Supabase
+(Authentication → Sign In / Providers → "Allow new users to sign up") để người lạ
+không thể import video làm tốn chi phí AI, và đặt budget alert cho billing của
+Gemini. Chưa có giới hạn số video mới cho mỗi người dùng.
 
 ### Nguồn transcript khi chạy trên cloud (ADR-016)
 

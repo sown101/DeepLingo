@@ -142,14 +142,13 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
+        # Details go to server logs only; exception text can carry table names, paths
+        # or provider bodies, so no environment returns it to callers.
         logger.error(f"Unhandled error: {exc}", exc_info=True)
 
         return JSONResponse(
             status_code=500,
-            content={
-                "error": "InternalServerError",
-                "message": "Lỗi hệ thống" if settings.ENVIRONMENT == "production" else str(exc)
-            }
+            content={"error": "InternalServerError", "message": "Lỗi hệ thống"},
         )
 
     return app
