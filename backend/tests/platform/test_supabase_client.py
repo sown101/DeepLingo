@@ -62,6 +62,28 @@ def test_close_client_closes_the_injected_pool(monkeypatch):
     assert created[0].is_closed
 
 
+def test_unqualified_rpc_targets_the_v3_schema(monkeypatch):
+    # Repositories call client.rpc(...) without .schema(); every backend RPC lives in v3.
+    seen = []
+
+    def mock_http1():
+        return httpx.Client(http2=False, transport=httpx.MockTransport(
+            lambda request: seen.append(request) or httpx.Response(200, json={"created": False})))
+
+    monkeypatch.setattr(platform_supabase.settings, "SUPABASE_URL", URL)
+    monkeypatch.setattr(platform_supabase.settings, "SUPABASE_SERVICE_ROLE_KEY", KEY)
+    monkeypatch.setattr(platform_supabase, "_http1_client", mock_http1)
+    client = platform_supabase._build_client(service=True)
+
+    client.rpc("start_or_resume_video_learning_session", {"p_user_id": "u"}).execute()
+    client.schema("public")  # must not switch the default for later unqualified calls
+    client.rpc("claim_leased_content_work", {}).execute()
+
+    for request in seen:
+        assert request.url.path.startswith("/rest/v1/rpc/")
+        assert request.headers["content-profile"] == "v3"
+
+
 def test_requests_still_carry_project_url_and_service_key(monkeypatch):
     seen = []
 

@@ -17,6 +17,10 @@ logger = logging.getLogger(__name__)
 # connection used from several threads failed reads with EAGAIN ("[Errno 11]"),
 # so every sub-client goes through this explicit HTTP/1.1 pool instead.
 SUPABASE_HTTP_TIMEOUT_SECONDS = 120.0
+# Every backend RPC lives in v3, and repositories call `client.rpc(...)` unqualified.
+# supabase 2.10's `client.schema()` silently switched the whole client's default
+# schema, which is what used to route those RPCs; make the default explicit instead.
+SUPABASE_DEFAULT_SCHEMA = "v3"
 
 
 def _http1_client() -> httpx.Client:
@@ -73,7 +77,10 @@ def _build_client(service):
         return None
     try:
         http_client = _http1_client()
-        client = create_client(settings.SUPABASE_URL, key, options=SyncClientOptions(httpx_client=http_client))
+        client = create_client(
+            settings.SUPABASE_URL, key,
+            options=SyncClientOptions(schema=SUPABASE_DEFAULT_SCHEMA, httpx_client=http_client),
+        )
         return _SchemaPooledClient(client, http_client)
     except Exception:
         # Vendor messages can contain sensitive endpoints/keys.
