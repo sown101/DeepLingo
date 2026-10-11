@@ -4,9 +4,11 @@ The full English dump is ~3 GB, so only learner-relevant headwords are kept:
 
 - core lemmas from open word lists (CEFR-J 1.5, Octanove C1/C2, NGSL 1.2);
 - inflected forms whose Wiktionary entry is a `form_of` a core lemma ("went" -> "go");
-- multiword expressions (phrasal verbs, idioms, compounds) made only of core lemmas and
-  generic placeholders ("break the ice", "give up", "bus stop"); inflected expressions
-  ("gave up", "bus stops") are skipped because candidates are normalized to lemma form.
+- multiword expressions (phrasal verbs, idioms, compounds, set phrases) made of core lemmas,
+  their inflected forms and generic placeholders ("break the ice", "get started", "bus stop");
+  interjections, phrases and proverbs may contain one word outside the lists ("oh well").
+  Expressions that are only inflections of another ("gave up", "bus stops") are skipped
+  because candidates are normalized to lemma form.
 
 When a lower-case entry exists, differently cased entries of the same key are dropped
 ("GO", graphene oxide, does not join "go").
@@ -38,6 +40,7 @@ _PLACEHOLDERS = {"one", "one's", "oneself", "someone", "someone's", "somebody", 
                  "something's", "somewhere", "sb", "sth", "the", "a", "an", "to"}
 _CEFR_ORDER = ["A1", "A2", "B1", "B2", "C1", "C2"]
 MAX_EXPRESSION_TOKENS = 5
+_PHRASE_POS = {"intj", "phrase", "proverb", "prep_phrase"}
 MAX_EXAMPLE_CHARS = 200
 
 
@@ -67,9 +70,24 @@ class CoreWordList:
     def __contains__(self, key: str) -> bool:
         return key in self.levels
 
+    def add_frequency_list(self, path: str, *, max_rank: int) -> None:
+        """Add lemmas from a ranked frequency list (NGSL 31K: `Lemma`, `RawFreq_Rank`) up to `max_rank`."""
+        with open(path, encoding="utf-8", newline="") as handle:
+            for row in csv.DictReader(handle):
+                try:
+                    rank = int(float(row.get("RawFreq_Rank") or 0))
+                except ValueError:
+                    continue
+                lemma = (row.get("Lemma") or "").strip()
+                if 0 < rank <= max_rank and lemma and lemma.isalpha() and lemma == lemma.lower():
+                    self.add(lemma, None)
+
     @classmethod
-    def from_files(cls, *, cefrj: Iterable[str] = (), ngsl: Iterable[str] = ()) -> "CoreWordList":
+    def from_files(cls, *, cefrj: Iterable[str] = (), ngsl: Iterable[str] = (),
+                   frequency: Iterable[str] = (), max_rank: int = 0) -> "CoreWordList":
         words = cls()
+        for path in frequency:
+            words.add_frequency_list(path, max_rank=max_rank)
         for path in cefrj:
             with open(path, encoding="utf-8", newline="") as handle:
                 for row in csv.DictReader(handle):
@@ -113,7 +131,11 @@ def is_relevant(entry: dict, core: CoreWordList, forms: set[str]) -> bool:
     if all(sense.get("form_of") for sense in entry.get("senses", ())):
         return False
     known = [token for token in tokens if token not in _PLACEHOLDERS]
-    return bool(known) and all(token in core for token in known)
+    if not known:
+        return False
+    outside = sum(1 for token in known if token not in core and token not in forms)
+    # Phrase-like entries ("oh well", proverbs) may carry one word the frequency lists omit.
+    return outside == 0 or (outside == 1 and len(known) > 1 and entry.get("pos") in _PHRASE_POS)
 
 
 def collect_forms(entries: Iterable[dict], core: CoreWordList) -> set[str]:

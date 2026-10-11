@@ -80,9 +80,20 @@ def test_lower_case_entry_wins_over_differently_cased_entries():
 def test_inflected_expressions_and_unknown_words_are_skipped():
     gave_up = {"word": "gave up", "pos": "verb", "lang_code": "en",
                "senses": [sense("simple past of give up", tags=["form-of"], form_of="give up")]}
-    went_up = {"word": "went up", "pos": "verb", "lang_code": "en", "senses": [sense("Rose.")]}
     assert not wikt.is_relevant(gave_up, CORE, {"went"})
-    assert not wikt.is_relevant(went_up, CORE, {"went"})  # forms do not qualify expressions
+    unknown = {"word": "zymurgy lab", "pos": "noun", "lang_code": "en", "senses": [sense("A lab.")]}
+    assert not wikt.is_relevant(unknown, CORE, set())
+
+
+def test_expressions_may_contain_inflected_forms_and_phrases_one_unlisted_word():
+    def entry(word, pos):
+        return {"word": word, "pos": pos, "lang_code": "en", "senses": [sense("Meaning.")]}
+
+    core = wikt.CoreWordList(levels={**CORE.levels, "get": "A1", "start": "A1"})
+    assert wikt.is_relevant(entry("get started", "verb"), core, {"started"})
+    assert wikt.is_relevant(entry("oh go", "intj"), CORE, set())  # "oh" is not listed
+    assert not wikt.is_relevant(entry("oh go", "noun"), CORE, set())
+    assert not wikt.is_relevant(entry("oh zymurgy go", "phrase"), CORE, set())
 
 
 def test_sense_ids_are_stable_and_unique():
@@ -98,6 +109,17 @@ def test_core_word_list_keeps_the_lowest_cefr_level_and_splits_variants():
     words.add("color", "A2")
     words.add("color", None)
     assert words.levels == {"colour": "B1", "color": "A2"}
+
+
+def test_frequency_list_adds_ranked_lowercase_lemmas_up_to_the_cut(tmp_path):
+    path = tmp_path / "ngsl31k.csv"
+    path.write_text("Lemma,Wordlist,RawFreq_Rank\nthe,1 - NGSL,1\nintriguing,,9000\nMonday,,500\n"
+                    "e-mail,,700\nunsinkable,,29810\nbrainer,,30002\nbroken,,\n", encoding="utf-8")
+    words = wikt.CoreWordList()
+    words.add("intriguing", "B2")
+    words.add_frequency_list(str(path), max_rank=30000)
+    assert set(words.levels) == {"the", "intriguing", "unsinkable"}
+    assert words.levels["intriguing"] == "B2"  # a CEFR level is never erased by the frequency list
 
 
 def test_imported_rows_are_found_by_the_existing_resolver():

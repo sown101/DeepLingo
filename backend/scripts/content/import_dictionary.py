@@ -20,15 +20,19 @@ SOURCES = {"cc-cedict", "en-wiktionary"}
 SAMPLE_HEADWORDS = {"cc-cedict": "你好", "en-wiktionary": "go"}
 
 
-def load_rows(source: str, path: str, *, word_lists=(), ngsl=(), source_date=None) -> list[dict]:
+def load_rows(source: str, path: str, *, word_lists=(), ngsl=(), frequency=(), max_rank=0,
+              source_date=None) -> list[dict]:
     if source == "cc-cedict":
         with open(path, encoding="utf-8") as handle:
             lines = handle.readlines()
         return cc_cedict.build_rows(lines, source_date=cc_cedict.header_value(lines, "date"))
     if source == "en-wiktionary":
-        if not word_lists and not ngsl:
-            raise SystemExit("en-wiktionary needs --word-list and/or --ngsl to select learner headwords")
-        core = en_wiktionary.CoreWordList.from_files(cefrj=word_lists, ngsl=ngsl)
+        if not word_lists and not ngsl and not frequency:
+            raise SystemExit("en-wiktionary needs --word-list, --ngsl or --frequency-list to select learner headwords")
+        if frequency and max_rank < 1:
+            raise SystemExit("--frequency-list needs --max-rank")
+        core = en_wiktionary.CoreWordList.from_files(cefrj=word_lists, ngsl=ngsl, frequency=frequency,
+                                                     max_rank=max_rank)
         forms = en_wiktionary.collect_forms(en_wiktionary.iter_entries(path), core)
         return en_wiktionary.build_rows(en_wiktionary.iter_entries(path), core, forms, source_date=source_date)
     raise SystemExit(f"Unsupported source: {source}")
@@ -54,11 +58,14 @@ def main(argv: list[str] | None = None, *, repository=None, settings=None) -> in
     parser.add_argument("--batch-size", type=int, default=500)
     parser.add_argument("--word-list", action="append", default=[], help="CEFR-J style CSV (headword,pos,CEFR)")
     parser.add_argument("--ngsl", action="append", default=[], help="NGSL stats CSV (Lemma column)")
+    parser.add_argument("--frequency-list", action="append", default=[],
+                        help="ranked lemma CSV (NGSL 31K converted to CSV: Lemma, RawFreq_Rank)")
+    parser.add_argument("--max-rank", type=int, default=0, help="keep frequency-list lemmas up to this rank")
     parser.add_argument("--source-date", default=None, help="release date of the dump, recorded per row")
     args = parser.parse_args(argv)
 
     rows = load_rows(args.source, args.file, word_lists=args.word_list, ngsl=args.ngsl,
-                     source_date=args.source_date)
+                     frequency=args.frequency_list, max_rank=args.max_rank, source_date=args.source_date)
     summary = summarize(rows)
     print(json.dumps({"source": args.source, **summary}, ensure_ascii=False))
     sample = next((row for row in rows if row["headword"] == SAMPLE_HEADWORDS[args.source]), rows[0] if rows else None)
