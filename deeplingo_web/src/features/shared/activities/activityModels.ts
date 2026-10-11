@@ -50,8 +50,11 @@ export function parseActivityResult(raw: unknown): ParsedActivity | null {
   if (!result || result.status !== "ready" || !objectOf(result.activity)) {
     throw new ApiError("parse", null, { message: "Invalid activity execution response" });
   }
+  // Nullable fields may be absent: /video-learning-sessions/{id}/next is served with
+  // response_model_exclude_none, so a null reason or learning_object_id is omitted.
+  // A present value is still validated strictly.
   if (
-    (result.reason !== null && typeof result.reason !== "string") ||
+    (result.reason != null && typeof result.reason !== "string") ||
     !objectOf(result.metadata)
   ) {
     throw new ApiError("parse", null, { message: "Invalid activity execution response" });
@@ -63,7 +66,7 @@ export function parseActivityResult(raw: unknown): ParsedActivity | null {
   if (
     !UUID_RE.test(id) || !language.trim() ||
     typeof type !== "string" || !(BACKEND_ACTIVITY_TYPES as readonly string[]).includes(type) ||
-    (a.learning_object_id !== null && (typeof a.learning_object_id !== "string" || !UUID_RE.test(a.learning_object_id))) ||
+    (a.learning_object_id != null && (typeof a.learning_object_id !== "string" || !UUID_RE.test(a.learning_object_id))) ||
     !objectOf(a.execution)
   ) {
     throw new ApiError("parse", null, { message: "Invalid activity execution response" });

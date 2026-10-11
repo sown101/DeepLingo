@@ -125,6 +125,20 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, expected_response: "not for display" } })).not.toThrow();
   });
 
+  it("accepts the exclude_none /next shape where null reason and learning_object_id are omitted", () => {
+    const { reason: _reason, ...withoutReason } = activityExecutions.cloze;
+    const { learning_object_id: _lo, ...activityWithoutLo } = activityExecutions.cloze.activity;
+    const omitted = { ...withoutReason, activity: activityWithoutLo };
+    const parsed = parseActivityResult(omitted);
+    expect(parsed?.payload.kind).toBe("cloze");
+    expect(parsed?.learningObjectId).toBeNull();
+    const next = parseVideoSessionNext({ ...practiceNext.active, current_activity: omitted });
+    expect(next.current_activity).not.toBeNull();
+    // Present values are still validated strictly.
+    expect(() => parseActivityResult({ ...activityExecutions.cloze, reason: 7 })).toThrow(ApiError);
+    expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, learning_object_id: "not-a-uuid" } })).toThrow(ApiError);
+  });
+
   it("decodes Practice lifecycle shapes and preserves server count/status authority", () => {
     expect(parseVideoSessionStart(practiceStart).status).toBe("planned");
     expect(parseVideoSessionStart({ ...practiceStart, next_session_activity_id: null, status: "completed" }).status).toBe("completed");
