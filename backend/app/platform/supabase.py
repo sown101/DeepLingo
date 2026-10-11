@@ -1,17 +1,65 @@
 """Lazy PID-owned clients, including compatibility aliases used by API/worker imports."""
 import logging
+import threading
+
+import httpx
+from postgrest import SyncPostgrestClient
 from supabase import Client, create_client
+from supabase.lib.client_options import SyncClientOptions
+
 from app.platform.config import settings
 from app.platform.process_clients import ProcessClientCache, ProcessClientProxy
 
 logger = logging.getLogger(__name__)
 
 
+# One process-owned client is shared by FastAPI's threadpool. A shared HTTP/2
+# connection used from several threads failed reads with EAGAIN ("[Errno 11]"),
+# so every sub-client goes through this explicit HTTP/1.1 pool instead.
+SUPABASE_HTTP_TIMEOUT_SECONDS = 120.0
+
+
+def _http1_client() -> httpx.Client:
+    return httpx.Client(http2=False, timeout=SUPABASE_HTTP_TIMEOUT_SECONDS)
+
+
+class _SchemaPooledClient:
+    """Supabase client whose `schema(name)` reuses one PostgREST client per schema.
+
+    postgrest-py's `schema()` builds a new client with a new HTTP/2 connection pool
+    on every call and never closes it, which ignores the injected pool, re-handshakes
+    TLS per query and leaks sockets in long-running processes. Repositories call
+    `client.schema("v3")` per query, so cache per schema on the shared HTTP/1.1 pool.
+    Every other attribute is the real Supabase client.
+    """
+
+    def __init__(self, client: Client, http_client: httpx.Client):
+        self._client = client
+        self._http_client = http_client
+        self._schemas: dict[str, SyncPostgrestClient] = {}
+        self._lock = threading.Lock()
+
+    def schema(self, name: str) -> SyncPostgrestClient:
+        with self._lock:
+            scoped = self._schemas.get(name)
+            if scoped is None:
+                base = self._client.postgrest
+                scoped = SyncPostgrestClient(
+                    str(base.base_url), schema=name, headers=dict(base.headers), http_client=self._http_client,
+                )
+                self._schemas[name] = scoped
+            return scoped
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+
 def _close_client(client):
-    # Supabase2.10 sync clients expose synchronous aclose/close. Avoid creating
-    # unused network resources at shutdown. Hard-killed children rely on OS teardown.
+    # Sync clients expose synchronous aclose/close. Avoid creating unused
+    # network resources at shutdown. Hard-killed children rely on OS teardown.
     for resource, method in ((getattr(client, "_postgrest", None), "aclose"),
-                             (getattr(client, "auth", None), "close")):
+                             (getattr(client, "auth", None), "close"),
+                             (getattr(getattr(client, "options", None), "httpx_client", None), "close")):
         if resource is not None and callable(getattr(resource, method, None)):
             try:
                 getattr(resource, method)()
@@ -24,7 +72,9 @@ def _build_client(service):
     if not settings.SUPABASE_URL or not key:
         return None
     try:
-        return create_client(settings.SUPABASE_URL, key)
+        http_client = _http1_client()
+        client = create_client(settings.SUPABASE_URL, key, options=SyncClientOptions(httpx_client=http_client))
+        return _SchemaPooledClient(client, http_client)
     except Exception:
         # Vendor messages can contain sensitive endpoints/keys.
         logger.error("Supabase process client initialization failed")

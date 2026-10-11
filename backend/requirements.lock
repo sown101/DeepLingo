@@ -4,10 +4,12 @@
 PyJWT==2.10.1
 PyYAML==6.0.3
 Pygments==2.19.2
+StrEnum==0.4.15
 amqp==5.3.1
 annotated-types==0.7.0
 anyio==4.12.1
 billiard==4.2.4
+cachetools==7.2.1
 celery==5.4.0
 certifi==2026.1.4
 cffi==2.0.0
@@ -22,8 +24,8 @@ deprecation==2.1.0
 distro==1.9.0
 fastapi==0.115.0
 fsrs==6.3.1
+fsspec==2026.9.0
 google-auth==2.47.0
-gotrue==2.12.4
 grimp==3.17
 h11==0.16.0
 h2==4.3.0
@@ -40,23 +42,29 @@ kombu==5.6.2
 loguru==0.7.3
 markdown-it-py==4.0.0
 mdurl==0.1.2
+mmh3==5.3.1
+multidict==6.7.0
 openai==1.57.4
 packaging==26.0
 pluggy==1.6.0
-postgrest==0.18.0
+postgrest==2.29.0
 prompt_toolkit==3.0.52
+propcache==0.4.1
 pyasn1==0.6.2
 pyasn1_modules==0.4.2
 pycparser==2.23
-pydantic==2.10.3
+pydantic==2.14.0
 pydantic-settings==2.6.1
-pydantic_core==2.27.1
+pydantic_core==2.50.0
+pyiceberg==0.12.0
+pyparsing==3.3.1
+pyroaring==1.2.0
 pytest==8.3.4
 pytest-asyncio==0.24.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
 python-multipart==0.0.12
-realtime==2.5.3
+realtime==2.29.0
 redis==5.2.0
 requests==2.32.5
 rich==14.2.0
@@ -64,12 +72,15 @@ rsa==4.9.1
 six==1.17.0
 sniffio==1.3.1
 starlette==0.38.6
-storage3==0.9.0
-supabase==2.10.0
-supafunc==0.7.0
+storage3==2.29.0
+strictyaml==1.7.3
+supabase==2.29.0
+supabase-auth==2.29.0
+supabase-functions==2.29.0
 tenacity==9.2.1
 tqdm==4.67.1
-typing_extensions==4.15.0
+typing-inspection==0.4.4
+typing_extensions==4.16.0
 tzdata==2025.3
 urllib3==2.6.3
 uvicorn==0.32.0
@@ -77,8 +88,10 @@ vine==5.1.0
 watchfiles==1.1.1
 wcwidth==0.5.0
 websockets==15.0.1
+yarl==1.22.0
 youtube-transcript-api==1.2.4
 yt-dlp==2026.8.19
+zstandard==0.25.0
 colorama==0.4.6 ; sys_platform == "win32"
 uvloop==0.23.0 ; sys_platform != "win32" and platform_python_implementation != "PyPy"
 win32_setctime==1.2.0 ; sys_platform == "win32"
