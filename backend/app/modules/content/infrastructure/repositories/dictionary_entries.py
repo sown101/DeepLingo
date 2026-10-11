@@ -1,3 +1,5 @@
+from postgrest.types import ReturnMethod
+
 from app.modules.content.domain.knowledge import DictionaryEntry
 from app.platform.persistence import V3Repository
 
@@ -28,6 +30,19 @@ class DictionaryEntryRepository(V3Repository):
         )
         rows = result.data or []
         return DictionaryEntry(**rows[0]) if rows else None
+
+    def upsert_many(self, rows: list[dict]) -> int:
+        """Bulk upsert on the reference key; used by dictionary imports (ADR-017)."""
+        if not rows:
+            return 0
+        result = (
+            self.table()
+            .upsert(rows, on_conflict="language_code,normalized_headword,part_of_speech",
+                    returning=ReturnMethod.minimal)
+            .execute()
+        )
+        _ = result
+        return len(rows)
 
     def upsert_by_lookup(self, data: dict) -> DictionaryEntry:
         result = (
