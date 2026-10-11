@@ -50,7 +50,61 @@ Map<String, Object?> _detail({
   'explanation': explanation,
 };
 
+const _sense = {
+  'headword': '银行',
+  'reading': 'yin2 hang2',
+  'part_of_speech': null,
+  'definition': 'bank',
+  'source_name': 'CC-CEDICT',
+  'source_url': 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict',
+  'license_name': 'CC BY-SA 4.0',
+  'license_url': 'https://creativecommons.org/licenses/by-sa/4.0/',
+};
+
 void main() {
+  test('meaning provenance defaults to unverified for older backends', () {
+    final detail = decodeConcept(_detail());
+    expect(detail.meaningProvenance, MeaningProvenance.unverified);
+    expect(detail.dictionarySense, isNull);
+  });
+
+  test('dictionary meaning decodes its sense and licence credit', () {
+    final detail = decodeConcept({
+      ..._detail(),
+      'meaning_provenance': 'dictionary',
+      'dictionary_sense': _sense,
+    });
+    expect(detail.meaningProvenance, MeaningProvenance.dictionary);
+    expect(detail.dictionarySense!.reading, 'yin2 hang2');
+    expect(detail.dictionarySense!.partOfSpeech, isNull);
+    expect(detail.dictionarySense!.sourceName, 'CC-CEDICT');
+  });
+
+  test('inconsistent or unsafe provenance is rejected', () {
+    for (final broken in <Map<String, Object?>>[
+      {..._detail(), 'meaning_provenance': 'dictionary'},
+      {..._detail(), 'dictionary_sense': _sense},
+      {..._detail(), 'meaning_provenance': 'verified_by_ai'},
+      {
+        ..._detail(),
+        'meaning_provenance': 'dictionary',
+        'dictionary_sense': {..._sense, 'source_url': 'javascript:alert(1)'},
+      },
+      {
+        ..._detail(),
+        'meaning_provenance': 'dictionary',
+        'dictionary_sense': {..._sense, 'license_url': 'http://example.test/'},
+      },
+      {
+        ..._detail(),
+        'meaning_provenance': 'dictionary',
+        'dictionary_sense': {..._sense, 'definition': ' '},
+      },
+    ]) {
+      expect(() => decodeConcept(broken), throwsA(isA<UnknownFailure>()));
+    }
+  });
+
   test('typed Concept detail accepts optional explanation and exact span', () {
     final detail = decodeConcept(_detail(explanation: null));
     expect(detail.explanation, isNull);

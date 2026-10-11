@@ -22,12 +22,14 @@ const conceptPayload = {
   support_language_code: "vi",
   contextual_meaning: "con voi",
   explanation: null,
+  meaning_provenance: "unverified",
+  dictionary_sense: null,
 };
 
-function fakeContainer(): AppContainer {
+function fakeContainer(payload: object = conceptPayload): AppContainer {
   return {
     playback: {
-      getConcept: vi.fn().mockResolvedValue(conceptPayload),
+      getConcept: vi.fn().mockResolvedValue(payload),
     },
   } as unknown as AppContainer;
 }
@@ -127,5 +129,41 @@ describe("ConceptSheet modal semantics", () => {
     );
     expect(screen.queryByText(/HTTP 500|server internals/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("labels an AI meaning as not checked against a dictionary", async () => {
+    renderHarness(<SheetHarness />);
+    expect(await screen.findByText("AI explanation, not checked against a dictionary")).toBeInTheDocument();
+    expect(screen.queryByText("Dictionary")).toBeNull();
+  });
+
+  it("shows the dictionary sense with its source and licence links", async () => {
+    const payload = {
+      ...conceptPayload,
+      meaning_provenance: "dictionary",
+      dictionary_sense: {
+        headword: "elephant",
+        reading: null,
+        part_of_speech: "noun",
+        definition: "A mammal of the order Proboscidea.",
+        source_name: "Wiktionary",
+        source_url: "https://en.wiktionary.org/wiki/elephant",
+        license_name: "CC BY-SA 4.0",
+        license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
+      },
+    };
+    renderHarness(
+      <ContainerProvider container={fakeContainer(payload)}>
+        <ConceptSheet libraryItemId={LIB_ID} learningObjectId={LO_ID} onClose={vi.fn()} />
+      </ContainerProvider>,
+    );
+    expect(await screen.findByText("From the dictionary")).toBeInTheDocument();
+    expect(screen.getByText("A mammal of the order Proboscidea.")).toBeInTheDocument();
+    const source = screen.getByRole("link", { name: "Wiktionary" });
+    expect(source).toHaveAttribute("href", "https://en.wiktionary.org/wiki/elephant");
+    expect(source).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
+      "href", "https://creativecommons.org/licenses/by-sa/4.0/",
+    );
   });
 });

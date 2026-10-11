@@ -12,10 +12,11 @@ import re
 from dataclasses import dataclass
 from typing import Iterable
 
+from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
 from app.modules.content.application.knowledge_resolution import normalize_reference_text
 
 SOURCE = "cc-cedict"
-LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
+LICENSE_URL = DICTIONARY_SOURCES[SOURCE].license_url
 ATTRIBUTION = "CC-CEDICT, MDBG (https://www.mdbg.net/chinese/dictionary?page=cc-cedict), CC BY-SA 4.0"
 
 _LINE = re.compile(r"^(\S+) (\S+) \[([^\]]*)\] /(.*)/\s*$")

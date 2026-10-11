@@ -1,6 +1,8 @@
 import { ApiError } from "../../lib/api/errors";
 import type {
   ConceptInteractionView,
+  DictionarySenseView,
+  MeaningProvenance,
   LearningObjectOccurrenceView,
   PlayableVideo,
   TranscriptSegmentView,
@@ -180,7 +182,57 @@ export function parseConceptInteractionView(raw: unknown): ConceptInteractionVie
     support_language_code: str(r.support_language_code, "support_language_code"),
     contextual_meaning: meaning,
     explanation,
+    ...parseMeaningSource(r),
   };
+}
+
+// An older backend omits both fields: its meanings are unverified. A "dictionary" meaning
+// must carry its sense and licence credit, with https links only.
+function parseMeaningSource(r: Record<string, unknown>): {
+  meaning_provenance: MeaningProvenance;
+  dictionary_sense: DictionarySenseView | null;
+} {
+  const provenance = r.meaning_provenance ?? "unverified";
+  if (provenance === "unverified") {
+    if (r.dictionary_sense != null) {
+      throw new ApiError("parse", null, { message: "Invalid meaning provenance" });
+    }
+    return { meaning_provenance: "unverified", dictionary_sense: null };
+  }
+  if (provenance !== "dictionary") {
+    throw new ApiError("parse", null, { message: "Invalid meaning provenance" });
+  }
+  const d = object(r.dictionary_sense, "Invalid dictionary sense");
+  return {
+    meaning_provenance: "dictionary",
+    dictionary_sense: {
+      headword: str(d.headword, "headword"),
+      reading: optionalText(d.reading, "reading"),
+      part_of_speech: optionalText(d.part_of_speech, "part_of_speech"),
+      definition: str(d.definition, "definition"),
+      source_name: str(d.source_name, "source_name"),
+      source_url: httpsUrl(d.source_url, "source_url"),
+      license_name: str(d.license_name, "license_name"),
+      license_url: httpsUrl(d.license_url, "license_url"),
+    },
+  };
+}
+
+function optionalText(value: unknown, key: string): string | null {
+  if (value == null) return null;
+  return str(value, key);
+}
+
+function httpsUrl(value: unknown, key: string): string {
+  const text = str(value, key);
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new ApiError("parse", null, { message: `Invalid ${key}` });
+  }
+  if (url.protocol !== "https:") throw new ApiError("parse", null, { message: `Invalid ${key}` });
+  return url.toString();
 }
 
 function object(value: unknown, message: string): Record<string, unknown> {

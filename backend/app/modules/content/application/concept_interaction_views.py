@@ -1,8 +1,24 @@
 """Learner-safe Concept-in-one-occurrence projection."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class DictionarySenseView(BaseModel):
+    """The dictionary sense a meaning was translated from, with the credit its licence requires."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    headword: str = Field(min_length=1, max_length=500)
+    reading: str | None = Field(default=None, max_length=200)
+    part_of_speech: str | None = Field(default=None, max_length=50)
+    definition: str = Field(min_length=1, max_length=1000)
+    source_name: str = Field(min_length=1, max_length=100)
+    source_url: str = Field(min_length=1, max_length=500)
+    license_name: str = Field(min_length=1, max_length=100)
+    license_url: str = Field(min_length=1, max_length=500)
 
 
 class ConceptInteractionView(BaseModel):
@@ -19,6 +35,9 @@ class ConceptInteractionView(BaseModel):
     support_language_code: str = Field(min_length=1)
     contextual_meaning: str = Field(min_length=1, max_length=600)
     explanation: str | None = Field(default=None, max_length=600)
+    # ADR-017: "dictionary" only when the meaning was translated from a credited dictionary sense.
+    meaning_provenance: Literal["dictionary", "unverified"] = "unverified"
+    dictionary_sense: DictionarySenseView | None = None
 
     @model_validator(mode="after")
     def exact_occurrence(self):
@@ -28,4 +47,6 @@ class ConceptInteractionView(BaseModel):
             raise ValueError("Occurrence text differs from its source segment")
         if not self.contextual_meaning.strip() or (self.explanation is not None and not self.explanation.strip()):
             raise ValueError("Concept context must be meaningful")
+        if (self.meaning_provenance == "dictionary") != (self.dictionary_sense is not None):
+            raise ValueError("Dictionary provenance requires its dictionary sense")
         return self

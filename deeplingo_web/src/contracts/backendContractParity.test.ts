@@ -16,6 +16,7 @@ import {
   assessmentFeedback,
   attemptReceipts,
   conceptInteraction,
+  conceptInteractionFromDictionary,
   ids,
   languageProfile,
   languages,
@@ -93,6 +94,25 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseConceptInteractionView({ ...conceptInteraction, explanation: "   " })).toThrow(ApiError);
     expect(() => parseConceptInteractionView({ ...conceptInteraction, end_codepoint: 500 })).toThrow(ApiError);
     expect(parseConceptInteractionView({ ...conceptInteraction, expected_answer: "ignored" })).not.toHaveProperty("expected_answer");
+
+    expect(parseConceptInteractionView(conceptInteraction).meaning_provenance).toBe("unverified");
+    const fromDictionary = parseConceptInteractionView(conceptInteractionFromDictionary);
+    expect(fromDictionary.meaning_provenance).toBe("dictionary");
+    expect(fromDictionary.dictionary_sense).toEqual(conceptInteractionFromDictionary.dictionary_sense);
+    // An older backend that omits both fields serves unverified meanings.
+    const { meaning_provenance: _p, dictionary_sense: _d, ...older } = conceptInteraction;
+    expect(parseConceptInteractionView(older)).toMatchObject({ meaning_provenance: "unverified", dictionary_sense: null });
+    const sense = conceptInteractionFromDictionary.dictionary_sense;
+    for (const broken of [
+      { ...conceptInteraction, meaning_provenance: "dictionary" },
+      { ...conceptInteraction, dictionary_sense: sense },
+      { ...conceptInteraction, meaning_provenance: "verified_by_ai" },
+      { ...conceptInteractionFromDictionary, dictionary_sense: { ...sense, source_url: "javascript:alert(1)" } },
+      { ...conceptInteractionFromDictionary, dictionary_sense: { ...sense, license_url: "http://example.test/" } },
+      { ...conceptInteractionFromDictionary, dictionary_sense: { ...sense, definition: "" } },
+    ]) {
+      expect(() => parseConceptInteractionView(broken)).toThrow(ApiError);
+    }
   });
 
   it("accepts only current executable activity wrappers and supported payload shapes", () => {

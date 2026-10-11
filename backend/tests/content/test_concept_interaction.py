@@ -117,7 +117,11 @@ def test_polysemy_returns_distinct_contextual_meanings_without_internal_authorit
             "library_item_id", "learning_object_id", "expression", "occurrence_text",
             "source_segment_text", "start_codepoint", "end_codepoint",
             "learning_language_code", "support_language_code", "contextual_meaning", "explanation",
+            "meaning_provenance", "dictionary_sense",
         }
+        # Items prepared before ADR-017 prompt v2 carry no dictionary sense.
+        assert response.json()["meaning_provenance"] == "unverified"
+        assert response.json()["dictionary_sense"] is None
         for hidden in ("concept_id", "sense_key", "raw_ai_diagnostics", "rubric", "provider", "model",
                        "review_state", "mastery", "confidence", "secret"):
             assert hidden not in response.text
@@ -183,3 +187,68 @@ def test_support_language_selects_matching_prepared_context(fixture):
     fixture.preferences.get_by_language_for_user.side_effect = lambda **_: SimpleNamespace(
         support_language_code="ja")
     assert _get(fixture, object_id).json()["contextual_meaning"] == "銀行"
+
+
+def _dictionary_enrichment(concept, meaning, *, provider="en-wiktionary", headword="put off"):
+    return {**_enrichment(concept, meaning), "meaning_provenance": "translated_from_sense",
+            "sense_id": "enwikt:00000000000000d1",
+            "dictionary_sense": {"sense_id": "enwikt:00000000000000d1", "dictionary_entry_id": str(uuid4()),
+                                 "headword": headword, "text": "To delay doing something; to postpone.",
+                                 "pos": "verb", "reading": None, "provider": provider}}
+
+
+def test_dictionary_meaning_carries_its_sense_and_licence_credit(fixture):
+    object_id = next(id for id, row in fixture.objects.items() if row.concept_id == fixture.delay.id)
+    fixture.objects[object_id].raw_ai_diagnostics = {
+        "enrichment": _dictionary_enrichment(fixture.delay, "trì hoãn", headword="put off")}
+
+    body = _get(fixture, object_id).json()
+
+    assert body["meaning_provenance"] == "dictionary"
+    assert body["dictionary_sense"] == {
+        "headword": "put off", "reading": None, "part_of_speech": "verb",
+        "definition": "To delay doing something; to postpone.",
+        "source_name": "Wiktionary", "source_url": "https://en.wiktionary.org/wiki/put_off",
+        "license_name": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    }
+    for hidden in ("sense_id", "dictionary_entry_id", "enwikt:"):
+        assert hidden not in str(body)
+
+
+def test_chinese_dictionary_sense_shows_reading_and_cedict_credit(fixture):
+    object_id = next(iter(fixture.objects))
+    enrichment = _dictionary_enrichment(fixture.finance, "ngân hàng", provider="cc-cedict", headword="银行")
+    enrichment["dictionary_sense"].update(text="bank", pos=None, reading="yin2 hang2")
+    fixture.objects[object_id].raw_ai_diagnostics = {"enrichment": enrichment}
+
+    sense = _get(fixture, object_id).json()["dictionary_sense"]
+
+    assert (sense["reading"], sense["source_name"], sense["part_of_speech"]) == ("yin2 hang2", "CC-CEDICT", None)
+    assert sense["source_url"] == "https://www.mdbg.net/chinese/dictionary?page=cc-cedict"
+
+
+@pytest.mark.parametrize("change", [
+    {"meaning_provenance": "ai_unverified"},
+    {"dictionary_sense": None},
+    {"dictionary_sense": {"headword": "put off", "text": "delay", "provider": "unknown-dictionary"}},
+])
+def test_unverified_or_uncredited_meanings_are_never_shown_as_dictionary(fixture, change):
+    object_id = next(iter(fixture.objects))
+    fixture.objects[object_id].raw_ai_diagnostics = {
+        "enrichment": {**_dictionary_enrichment(fixture.finance, "ngân hàng"), **change}}
+
+    body = _get(fixture, object_id).json()
+
+    assert body["meaning_provenance"] == "unverified" and body["dictionary_sense"] is None
+    assert body["contextual_meaning"] == "ngân hàng"
+
+
+def test_overlong_dictionary_text_is_clipped_not_dropped(fixture):
+    object_id = next(iter(fixture.objects))
+    enrichment = _dictionary_enrichment(fixture.finance, "ngân hàng")
+    enrichment["dictionary_sense"]["text"] = "word " * 400
+    fixture.objects[object_id].raw_ai_diagnostics = {"enrichment": enrichment}
+
+    sense = _get(fixture, object_id).json()["dictionary_sense"]
+
+    assert len(sense["definition"]) == 1000 and sense["definition"].endswith("…")

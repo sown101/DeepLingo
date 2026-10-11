@@ -150,6 +150,22 @@ class _LoadedConcept extends StatelessWidget {
           detail.contextualMeaning,
           style: AppTypography.titleMedium.copyWith(color: theme.textPrimary),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          detail.meaningProvenance == MeaningProvenance.dictionary
+              ? 'From the dictionary'
+              : 'AI explanation, not checked against a dictionary',
+          key: const Key('concept-meaning-provenance'),
+          style: AppTypography.caption.copyWith(
+            color: detail.meaningProvenance == MeaningProvenance.dictionary
+                ? theme.success
+                : theme.textTertiary,
+          ),
+        ),
+        if (detail.dictionarySense case final sense?) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _DictionarySenseBlock(sense: sense),
+        ],
         const SizedBox(height: AppSpacing.lg),
         Container(
           width: double.infinity,
@@ -206,6 +222,53 @@ class _LoadedConcept extends StatelessWidget {
             style: AppTypography.caption.copyWith(color: theme.textTertiary),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The dictionary sense the meaning was translated from, with the source and
+/// licence credit CC BY-SA requires (ADR-017 decision 6).
+class _DictionarySenseBlock extends StatelessWidget {
+  const _DictionarySenseBlock({required this.sense});
+  final DictionarySense sense;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final label = [
+      sense.headword,
+      if (sense.reading case final reading?) '[$reading]',
+      if (sense.partOfSpeech case final pos?) '($pos)',
+    ].join(' ');
+    return Column(
+      key: const Key('concept-dictionary-sense'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'DICTIONARY',
+          style: AppTypography.labelSmall.copyWith(color: theme.textTertiary),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          label,
+          style: AppTypography.bodyMedium.copyWith(
+            color: theme.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          sense.definition,
+          style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SelectableText(
+          'Source: ${sense.sourceName} (${sense.sourceUrl}), '
+          '${sense.licenseName} (${sense.licenseUrl})',
+          key: const Key('concept-dictionary-credit'),
+          style: AppTypography.caption.copyWith(color: theme.textTertiary),
+        ),
       ],
     );
   }

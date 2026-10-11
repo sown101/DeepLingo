@@ -25,10 +25,11 @@ import json
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator
 
+from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
 from app.modules.content.application.knowledge_resolution import CandidateResolutionError, normalize_reference_text
 
 SOURCE = "en-wiktionary"
-LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
+LICENSE_URL = DICTIONARY_SOURCES[SOURCE].license_url
 ATTRIBUTION = ("Wiktionary (https://en.wiktionary.org), extracted by wiktextract/kaikki.org, CC BY-SA 4.0 and GFDL; "
                "headword selection uses CEFR-J Wordlist 1.5 (Tono Laboratory, TUFS), Octanove Vocabulary Profile "
                "C1/C2 (CC BY-SA 4.0) and the New General Service List 1.2 (CC BY-SA 4.0)")

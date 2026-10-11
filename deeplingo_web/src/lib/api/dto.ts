@@ -95,6 +95,20 @@ export interface VideoTranscriptView {
   segments: TranscriptSegmentView[];
 }
 
+// ADR-017: "dictionary" only when the meaning was translated from a credited dictionary sense.
+export type MeaningProvenance = "dictionary" | "unverified";
+
+export interface DictionarySenseView {
+  headword: string;
+  reading: string | null;
+  part_of_speech: string | null;
+  definition: string;
+  source_name: string;
+  source_url: string;
+  license_name: string;
+  license_url: string;
+}
+
 export interface ConceptInteractionView {
   library_item_id: string;
   learning_object_id: string;
@@ -107,6 +121,8 @@ export interface ConceptInteractionView {
   support_language_code: string;
   contextual_meaning: string;
   explanation: string | null;
+  meaning_provenance: MeaningProvenance;
+  dictionary_sense: DictionarySenseView | null;
 }
 
 export type ActivityType =

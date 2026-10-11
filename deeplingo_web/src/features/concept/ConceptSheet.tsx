@@ -58,7 +58,39 @@ export function ConceptSheet({
             <dt>Expression</dt>
             <dd className="expression">{conceptQuery.data.expression}</dd>
             <dt>Meaning in context</dt>
-            <dd>{conceptQuery.data.contextual_meaning}</dd>
+            <dd>
+              {conceptQuery.data.contextual_meaning}
+              <span className={`meaning-provenance ${conceptQuery.data.meaning_provenance}`}>
+                {conceptQuery.data.meaning_provenance === "dictionary"
+                  ? "From the dictionary"
+                  : "AI explanation, not checked against a dictionary"}
+              </span>
+            </dd>
+            {conceptQuery.data.dictionary_sense ? (
+              <>
+                <dt>Dictionary</dt>
+                <dd className="dictionary-sense">
+                  <span className="expression">{conceptQuery.data.dictionary_sense.headword}</span>
+                  {conceptQuery.data.dictionary_sense.reading ? (
+                    <span className="muted"> [{conceptQuery.data.dictionary_sense.reading}]</span>
+                  ) : null}
+                  {conceptQuery.data.dictionary_sense.part_of_speech ? (
+                    <span className="muted"> ({conceptQuery.data.dictionary_sense.part_of_speech})</span>
+                  ) : null}
+                  <span className="dictionary-definition">{conceptQuery.data.dictionary_sense.definition}</span>
+                  <small className="dictionary-credit muted">
+                    Source:{" "}
+                    <a href={conceptQuery.data.dictionary_sense.source_url} target="_blank" rel="noopener noreferrer">
+                      {conceptQuery.data.dictionary_sense.source_name}
+                    </a>
+                    ,{" "}
+                    <a href={conceptQuery.data.dictionary_sense.license_url} target="_blank" rel="noopener noreferrer">
+                      {conceptQuery.data.dictionary_sense.license_name}
+                    </a>
+                  </small>
+                </dd>
+              </>
+            ) : null}
             <dt>Source sentence</dt>
             <dd className="muted">{conceptQuery.data.source_segment_text}</dd>
             {conceptQuery.data.explanation ? (

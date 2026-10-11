@@ -557,6 +557,31 @@ label {
   margin: 0;
 }
 
+.meaning-provenance {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.meaning-provenance.dictionary {
+  color: var(--success);
+}
+
+.dictionary-sense .dictionary-definition {
+  display: block;
+  margin-top: 2px;
+}
+
+.dictionary-sense .expression {
+  font-size: 1rem;
+}
+
+.dictionary-credit {
+  display: block;
+  margin-top: 4px;
+}
+
 .expression {
   font-size: 1.3rem;
   font-weight: 700;

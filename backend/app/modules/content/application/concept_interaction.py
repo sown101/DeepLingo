@@ -5,7 +5,8 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from app.modules.identity.contracts import CurrentUser
-from app.modules.content.application.concept_interaction_views import ConceptInteractionView
+from app.modules.content.application.concept_interaction_views import ConceptInteractionView, DictionarySenseView
+from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
 from app.modules.content.domain.prepared_context import prepared_context
 
 
@@ -92,6 +93,40 @@ class ConceptInteractionService:
                 support_language_code=support_language,
                 contextual_meaning=enrichment["contextual_meaning"],
                 explanation=enrichment.get("explanation"),
+                **meaning_source(enrichment),
             )
         except ValidationError as exc:
             raise _context_unavailable() from exc
+
+
+def meaning_source(enrichment: dict) -> dict:
+    """Learner-facing provenance of a prepared meaning (ADR-017).
+
+    Only a meaning translated from a sense of a registered, credited dictionary is shown as
+    "dictionary"; anything else, including items prepared before prompt v2, is "unverified".
+    """
+    sense = enrichment.get("dictionary_sense")
+    source = DICTIONARY_SOURCES.get(sense.get("provider")) if isinstance(sense, dict) else None
+    if (enrichment.get("meaning_provenance") != "translated_from_sense" or source is None
+            or not isinstance(sense.get("headword"), str) or not isinstance(sense.get("text"), str)):
+        return {"meaning_provenance": "unverified", "dictionary_sense": None}
+    return {
+        "meaning_provenance": "dictionary",
+        "dictionary_sense": DictionarySenseView(
+            headword=sense["headword"][:500],
+            reading=_clip(sense.get("reading"), 200),
+            part_of_speech=_clip(sense.get("pos"), 50),
+            definition=_clip(sense["text"], 1000) or sense["headword"][:500],
+            source_name=source.name,
+            source_url=source.entry_url(sense["headword"]),
+            license_name=source.license_name,
+            license_url=source.license_url,
+        ),
+    }
+
+
+def _clip(value, limit: int) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = " ".join(value.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"

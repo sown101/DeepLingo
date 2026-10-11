@@ -178,6 +178,82 @@ void main() {
     },
   );
 
+  testWidgets('sheet labels AI meanings and credits dictionary senses', (
+    tester,
+  ) async {
+    const source = 'I put it off, then put it off again.';
+    videos.transcript = VideoTranscript(
+      libraryItemId: 'item',
+      segments: [
+        _segment(source, const [
+          TranscriptOccurrence(
+            learningObjectId: 'lo-1',
+            startCodepoint: 2,
+            endCodepoint: 12,
+          ),
+          TranscriptOccurrence(
+            learningObjectId: 'lo-2',
+            startCodepoint: 19,
+            endCodepoint: 29,
+          ),
+        ]),
+      ],
+    );
+    concepts.details['lo-1'] = _detail(
+      'lo-1',
+      source,
+      'put it off',
+      2,
+      'hoãn lại',
+    );
+    final dictionary = _detail('lo-2', source, 'put it off', 19, 'trì hoãn');
+    concepts.details['lo-2'] = ConceptDetail(
+      libraryItemId: dictionary.libraryItemId,
+      learningObjectId: dictionary.learningObjectId,
+      expression: dictionary.expression,
+      occurrenceText: dictionary.occurrenceText,
+      sourceSegmentText: dictionary.sourceSegmentText,
+      startCodepoint: dictionary.startCodepoint,
+      endCodepoint: dictionary.endCodepoint,
+      learningLanguageCode: 'en',
+      supportLanguageCode: 'vi',
+      contextualMeaning: dictionary.contextualMeaning,
+      meaningProvenance: MeaningProvenance.dictionary,
+      dictionarySense: const DictionarySense(
+        headword: 'put off',
+        partOfSpeech: 'verb',
+        definition: 'To delay doing something; to postpone.',
+        sourceName: 'Wiktionary',
+        sourceUrl: 'https://en.wiktionary.org/wiki/put_off',
+        licenseName: 'CC BY-SA 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+      ),
+    );
+    await mount(tester);
+
+    await _tapCharacter(tester, 5);
+    expect(
+      find.text('AI explanation, not checked against a dictionary'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('concept-dictionary-sense')), findsNothing);
+    await tester.tap(find.byTooltip('Close explanation'));
+    await tester.pumpAndSettle();
+
+    await _tapCharacter(tester, 22);
+    expect(find.text('From the dictionary'), findsOneWidget);
+    expect(find.text('put off (verb)'), findsOneWidget);
+    expect(find.text('To delay doing something; to postpone.'), findsOneWidget);
+    final credit = tester.widget<SelectableText>(
+      find.byKey(const Key('concept-dictionary-credit')),
+    );
+    expect(
+      credit.data,
+      contains('Wiktionary (https://en.wiktionary.org/wiki/put_off)'),
+    );
+    expect(credit.data, contains('CC BY-SA 4.0'));
+  });
+
   testWidgets('repeated same-Concept occurrences send distinct IDs', (
     tester,
   ) async {
