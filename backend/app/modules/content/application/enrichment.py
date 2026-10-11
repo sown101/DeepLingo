@@ -144,6 +144,8 @@ class LearningObjectEnrichmentService:
             next_segment=next_segment.text if next_segment else None,
             translation=translation.text if translation else None,
             dictionary_senses=_format_offered_senses(offered),
+            difficulty_framework=_default_framework_for_language(transcript.language_code),
+            difficulty_levels=_difficulty_levels(transcript.language_code),
         )
 
         try:
@@ -356,6 +358,15 @@ def _default_framework_for_language(language_code: str) -> str | None:
         if code in config["languages"]:
             return framework
     return None
+
+
+def _difficulty_levels(language_code: str) -> tuple[str, ...]:
+    framework = _default_framework_for_language(language_code)
+    if framework is None:
+        return ()
+    order = {"CEFR": ["A1", "A2", "B1", "B2", "C1", "C2"], "JLPT": ["N5", "N4", "N3", "N2", "N1"]}
+    levels = SUPPORTED_DIFFICULTY_LEVELS[framework]["levels"]
+    return tuple(order.get(framework) or sorted(levels))
 
 
 def _validate_difficulty(difficulty: EnrichmentDifficulty, source_language_code: str) -> None:

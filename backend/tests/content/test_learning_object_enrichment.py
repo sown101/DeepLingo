@@ -412,6 +412,21 @@ def test_inflection_entry_offers_its_lemma_senses():
     assert objects.row.raw_ai_diagnostics["enrichments"]["vi"]["dictionary_sense"]["headword"] == "go"
 
 
+@pytest.mark.parametrize("language, expected", [
+    ("zh", "difficulty.level exactly one of: HSK1, HSK2, HSK3, HSK4, HSK5, HSK6"),
+    ("en", "difficulty.level exactly one of: A1, A2, B1, B2, C1, C2"),
+    ("ja", "difficulty.level exactly one of: N5, N4, N3, N2, N1"),
+])
+def test_prompt_names_the_exact_difficulty_levels_for_the_source_language(language, expected):
+    # Chinese preparation failed every item when the model answered "HSK 5" or "3".
+    service, _, provider = make_service(transcript=make_transcript(language))
+    try:
+        service.enrich(LO_ID, target_language_code="vi")
+    except LearningObjectEnrichmentError:
+        pass
+    assert expected in provider.last_prompt
+
+
 def test_offered_senses_are_capped():
     many = [{"sense_id": f"enwikt:{index:016x}", "text": f"Sense {index}."} for index in range(30)]
     service, _, provider = make_service(dictionary_entry=make_entry(many))

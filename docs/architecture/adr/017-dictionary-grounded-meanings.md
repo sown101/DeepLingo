@@ -23,6 +23,17 @@ Implementation status (2026-10-11), development project `sqlcckgdfxyrepqawahn` o
   are not dictionary items, so they would become `ai_unverified`; value filtering (DEBT A20)
   and grounding collocations through their component words are separate work. No Chinese
   Concepts exist in the development database yet.
+- Trial with prompt v2 (2026-10-11, `gemini-3.5-flash-lite`, first 20 segments):
+  English video `0W6PymVdXVw` re-prepared on the development project: 23 items, 20
+  `translated_from_sense`, 2 `ai_unverified` ("worksheet", "at the airport"), 1 excluded
+  ("go to", no fitting sense); sense choices read as correct for their context. Chinese
+  `9sIxHGv8Mwk` (10 segments, in memory only, because caption fetching is IP-blocked and
+  Gemini transcription is approved for English only): 20 items, 9 from CC-CEDICT, 11
+  unverified compounds not in the dictionary (练习题, 学外语). Enrichment input grew from
+  about 480 to 720–850 tokens per item (about $0.003 more per video at list price).
+- The Chinese trial found that every Chinese item had always failed enrichment because the
+  model answered "HSK 5" or "3"; the v2 prompt now names the exact levels for the
+  source language (validation unchanged).
 - Not yet done: client display of provenance and
   attribution (decision 6), review tooling for recorded mismatches, traditional-to-simplified
   lookup, re-enrichment of items prepared under v1. Nothing is deployed to the VM.
