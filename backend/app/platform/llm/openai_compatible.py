@@ -235,6 +235,8 @@ class OpenAICompatibleLLMProvider:
                 response_format=response_model,
                 **request_options,
             )
+            # Billed even when the result is later rejected, so record before validation.
+            _log_usage(response, provider=self, response_model=response_model)
             if not response.choices:
                 raise LLMProviderError(
                     "Provider returned no structured choices",
@@ -298,6 +300,23 @@ class OpenAICompatibleLLMProvider:
             )
             _log_provider_failure(error, provider=self, response_model=response_model)
             raise error from exc
+
+
+def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
+    """Token counts only: no prompt, output, learner or key material is logged."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+    details = getattr(usage, "completion_tokens_details", None)
+    logger.info(
+        "llm_usage provider=%s model=%s response_model=%s prompt_tokens=%s completion_tokens=%s reasoning_tokens=%s",
+        provider.provider_name,
+        provider.model_name,
+        response_model.__name__,
+        getattr(usage, "prompt_tokens", None),
+        getattr(usage, "completion_tokens", None),
+        getattr(details, "reasoning_tokens", None) if details is not None else None,
+    )
 
 
 def _log_provider_failure(

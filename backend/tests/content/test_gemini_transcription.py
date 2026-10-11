@@ -103,6 +103,7 @@ class FakeDataApi:
 class FakeTranscriber:
     model = "gemini-3.6-flash"
     clip_seconds = 60
+    thinking_level = None
 
     def __init__(self, result):
         self.result = result
@@ -319,7 +320,8 @@ def test_undeclared_language_is_provisional_only_with_one_enabled_language():
 def transcription(language="en", segments=None):
     from app.modules.content.infrastructure.gemini_transcription import TranscribedSegment, Transcription
     return Transcription(language=language, model_versions=("gemini-3.6-flash",),
-                         segments=segments if segments is not None else [TranscribedSegment(1.0, 2.5, "Hello there.")])
+                         segments=segments if segments is not None else [TranscribedSegment(1.0, 2.5, "Hello there.")],
+                         usage={"requests": 1, "prompt_tokens": 900, "output_tokens": 120, "thinking_tokens": 200})
 
 
 def test_transcript_track_records_ai_provenance():
@@ -327,7 +329,9 @@ def test_transcript_track_records_ai_provenance():
     assert (track.source, track.is_original, track.language_code) == ("ai", True, "en")
     assert track.provider_metadata == {
         "method": "gemini_youtube_url", "model_requested": "gemini-3.6-flash", "model_versions": ["gemini-3.6-flash"],
-        "prompt_version": YOUTUBE_TRANSCRIPTION_PROMPT_VERSION, "clip_seconds": 60, "detected_language": "en",
+        "prompt_version": YOUTUBE_TRANSCRIPTION_PROMPT_VERSION, "clip_seconds": 60, "thinking_level": None,
+        "detected_language": "en",
+        "usage": {"requests": 1, "prompt_tokens": 900, "output_tokens": 120, "thinking_tokens": 200},
     }
     assert [(s.sequence_number, s.start_seconds, s.duration_seconds) for s in track.segments] == [(1, 1.0, 1.5)]
     assert provider(result=transcription()).get_translated_transcript("vid", "vi") is None
@@ -454,3 +458,49 @@ def test_wiring_selects_exactly_the_configured_source(monkeypatch):
     selected = wiring._content_source_provider(Languages())
     assert isinstance(selected, GeminiYouTubeContentProvider)
     assert selected.transcriber.model == "gemini-3.6-flash" and selected.max_duration_seconds == 900
+
+
+# ---------------------------------------------------------------- billed usage and thinking
+
+
+def usage_reply(segments, *, prompt=1000, output=100, thoughts=300, finish="STOP"):
+    reply = gemini_reply(segments, finish=finish)
+    body = reply.json()
+    body["usageMetadata"] = {"promptTokenCount": prompt, "candidatesTokenCount": output, "thoughtsTokenCount": thoughts}
+    return httpx.Response(200, json=body)
+
+
+def test_usage_counts_every_billed_attempt_including_rejected_ones(caplog):
+    stub = GeminiStub(lambda start, n: usage_reply([], finish="MAX_TOKENS") if (start, n) == (60, 1)
+                      else usage_reply([{"start": "0:01", "end": "0:02", "text": "ok"}]))
+    with caplog.at_level("INFO"):
+        result = transcriber(stub).transcribe("vid", 130)
+    # 3 clips + 1 rejected first attempt, all billed.
+    assert result.usage == {"requests": 4, "prompt_tokens": 4000, "output_tokens": 400, "thinking_tokens": 1200}
+    assert any("gemini_transcription_usage" in r.getMessage() and "thinking_tokens=1200" in r.getMessage()
+               for r in caplog.records)
+    assert not any(SECRET in r.getMessage() for r in caplog.records)
+
+
+def test_usage_is_logged_when_transcription_fails(caplog):
+    stub = GeminiStub(lambda start, n: usage_reply([], finish="MAX_TOKENS"))
+    with caplog.at_level("INFO"), pytest.raises(ContentProviderFailure):
+        transcriber(stub).transcribe("vid", 30)
+    assert any("gemini_transcription_usage" in r.getMessage() and "requests=2" in r.getMessage()
+               for r in caplog.records)
+
+
+def test_thinking_config_is_sent_only_when_configured():
+    plain = GeminiStub(lambda s, n: gemini_reply([]))
+    transcriber(plain).transcribe("vid", 30)
+    assert "thinkingConfig" not in json.loads(plain.requests[0].content)["generationConfig"]
+
+    tuned = GeminiStub(lambda s, n: gemini_reply([]))
+    transcriber(tuned, thinking_level="low").transcribe("vid", 30)
+    assert json.loads(tuned.requests[0].content)["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+
+
+def test_thinking_level_setting_defaults_to_model_default():
+    assert settings().AI_TRANSCRIPTION_THINKING_LEVEL == ""
+    with pytest.raises(ValidationError):
+        settings(AI_TRANSCRIPTION_THINKING_LEVEL="extreme")

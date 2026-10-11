@@ -6,6 +6,7 @@ that still fails after its bounded retry fails the whole transcript (no gapped t
 """
 import json
 import logging
+import threading
 import time
 from collections import Counter
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
@@ -67,11 +68,31 @@ class _ClipResult:
     model_version: str | None
 
 
+class _Usage:
+    """Billed tokens across every attempt, including retried and rejected responses."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.requests = self.prompt_tokens = self.output_tokens = self.thinking_tokens = 0
+
+    def add(self, metadata: dict) -> None:
+        with self._lock:
+            self.requests += 1
+            self.prompt_tokens += int(metadata.get("promptTokenCount") or 0)
+            self.output_tokens += int(metadata.get("candidatesTokenCount") or 0)
+            self.thinking_tokens += int(metadata.get("thoughtsTokenCount") or 0)
+
+    def as_dict(self) -> dict[str, int]:
+        return {"requests": self.requests, "prompt_tokens": self.prompt_tokens,
+                "output_tokens": self.output_tokens, "thinking_tokens": self.thinking_tokens}
+
+
 @dataclass(frozen=True)
 class Transcription:
     language: str | None
     segments: list[TranscribedSegment]
     model_versions: tuple[str, ...]
+    usage: dict[str, int] | None = None
 
 
 def parse_clock(value: str) -> float:
@@ -97,6 +118,7 @@ class GeminiYouTubeTranscriber:
         max_parallel: int = 4,
         max_attempts: int = 2,
         deadline_seconds: float = 900.0,
+        thinking_level: str | None = None,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
     ):
@@ -107,6 +129,8 @@ class GeminiYouTubeTranscriber:
         self.max_parallel = max_parallel
         self.max_attempts = max_attempts
         self.deadline_seconds = deadline_seconds
+        # Transcription is listening, not reasoning; thinking tokens are billed as output.
+        self.thinking_level = thinking_level or None
         # The schema enum is the whole supported catalog, not the enabled subset, so a
         # video in another supported language is reported truthfully and then rejected.
         self._catalog_languages = catalog_languages
@@ -125,9 +149,11 @@ class GeminiYouTubeTranscriber:
         clips = [(start, min(start + self.clip_seconds, duration_seconds))
                  for start in range(0, duration_seconds, self.clip_seconds)]
         deadline = self._clock() + self.deadline_seconds
+        usage = _Usage()
         executor = ThreadPoolExecutor(max_workers=min(self.max_parallel, len(clips)))
         try:
-            futures = [executor.submit(self._clip_with_retry, video_id, start, end, deadline) for start, end in clips]
+            futures = [executor.submit(self._clip_with_retry, video_id, start, end, deadline, usage)
+                       for start, end in clips]
             done, pending = wait(futures, timeout=max(0.0, deadline - self._clock()), return_when=FIRST_EXCEPTION)
             for future in done:
                 if future.exception() is not None:
@@ -137,6 +163,12 @@ class GeminiYouTubeTranscriber:
             results = [future.result() for future in futures]
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
+            totals = usage.as_dict()
+            logger.info(
+                "gemini_transcription_usage model=%s thinking_level=%s requests=%s prompt_tokens=%s "
+                "output_tokens=%s thinking_tokens=%s", self.model, self.thinking_level, totals["requests"],
+                totals["prompt_tokens"], totals["output_tokens"], totals["thinking_tokens"],
+            )
 
         segments = sorted((segment for result in results for segment in result.segments), key=lambda s: (s.start, s.end))
         # Clips with speech vote; the transcript language is the most common answer.
@@ -144,15 +176,15 @@ class GeminiYouTubeTranscriber:
         versions = tuple(sorted({result.model_version for result in results if result.model_version}))
         logger.info("Gemini transcription complete clips=%s segments=%s", len(clips), len(segments))
         return Transcription(language=votes.most_common(1)[0][0] if votes else None,
-                             segments=segments, model_versions=versions)
+                             segments=segments, model_versions=versions, usage=usage.as_dict())
 
-    def _clip_with_retry(self, video_id: str, start: int, end: int, deadline: float) -> _ClipResult:
+    def _clip_with_retry(self, video_id: str, start: int, end: int, deadline: float, usage: _Usage) -> _ClipResult:
         last: ContentProviderFailure | None = None
         for _ in range(self.max_attempts):
             if self._clock() >= deadline:
                 raise ContentProviderFailure("transient_timeout", transient=True)
             try:
-                return self._clip(video_id, start, end)
+                return self._clip(video_id, start, end, usage)
             except ContentProviderFailure as failure:
                 if not failure.transient:
                     raise
@@ -160,7 +192,7 @@ class GeminiYouTubeTranscriber:
         assert last is not None
         raise last
 
-    def _clip(self, video_id: str, start: int, end: int) -> _ClipResult:
+    def _clip(self, video_id: str, start: int, end: int, usage: _Usage | None = None) -> _ClipResult:
         clip_length = float(end - start)
         body = {
             "contents": [{"parts": [
@@ -170,6 +202,8 @@ class GeminiYouTubeTranscriber:
             ]}],
             "generationConfig": {"responseMimeType": "application/json", "responseSchema": self._schema()},
         }
+        if self.thinking_level:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
         try:
             response = self._client.post(
                 GEMINI_GENERATE_URL.format(model=self.model), json=body, headers={"x-goog-api-key": self._api_key},
@@ -187,6 +221,8 @@ class GeminiYouTubeTranscriber:
             raise ContentProviderFailure("configuration_error", transient=False)
         try:
             payload = response.json()
+            if usage is not None and isinstance(payload.get("usageMetadata"), dict):
+                usage.add(payload["usageMetadata"])
             candidate = payload["candidates"][0]
             if candidate.get("finishReason") != "STOP":
                 raise ValueError("incomplete generation")
@@ -293,7 +329,9 @@ class GeminiYouTubeContentProvider:
                 "model_versions": list(result.model_versions),
                 "prompt_version": YOUTUBE_TRANSCRIPTION_PROMPT_VERSION,
                 "clip_seconds": self.transcriber.clip_seconds,
+                "thinking_level": self.transcriber.thinking_level,
                 "detected_language": result.language,
+                "usage": result.usage or {},
             },
             segments=[
                 SourceTranscriptSegment(

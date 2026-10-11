@@ -264,3 +264,45 @@ def test_provider_failures_are_safely_classified(completions, category):
         provider.generate_structured("prompt", LLMSemanticAssessment)
 
     assert caught.value.category == category
+
+
+class UsageCompletions(FakeParsedCompletions):
+    def __init__(self, *, parsed=None, usage=None):
+        super().__init__(parsed=parsed)
+        self.usage = usage
+
+    def parse(self, **kwargs):
+        response = super().parse(**kwargs)
+        response.usage = self.usage
+        return response
+
+
+def billed_usage(prompt=812, completion=230, reasoning=40):
+    return SimpleNamespace(prompt_tokens=prompt, completion_tokens=completion,
+                           completion_tokens_details=SimpleNamespace(reasoning_tokens=reasoning))
+
+
+def test_usage_is_logged_with_counts_only(caplog):
+    parsed = LLMSemanticAssessment.model_validate(canonical_result())
+    provider = provider_with(UsageCompletions(parsed=parsed, usage=billed_usage()))
+    with caplog.at_level("INFO", logger=providers_module.logger.name):
+        provider.generate_structured("secret learner answer", LLMSemanticAssessment,
+                                     system_prompt="hidden rubric", temperature=0, max_tokens=900)
+    lines = [r.getMessage() for r in caplog.records if "llm_usage" in r.getMessage()]
+    assert len(lines) == 1
+    assert "model=test-model response_model=LLMSemanticAssessment" in lines[0]
+    assert "prompt_tokens=812 completion_tokens=230 reasoning_tokens=40" in lines[0]
+    assert "secret learner answer" not in lines[0] and "hidden rubric" not in lines[0] and "test-key" not in lines[0]
+
+
+def test_usage_is_logged_even_when_the_result_is_rejected(caplog):
+    provider = provider_with(UsageCompletions(parsed=None, usage=billed_usage(prompt=5, completion=7, reasoning=None)))
+    with caplog.at_level("INFO", logger=providers_module.logger.name), pytest.raises(LLMProviderError):
+        provider.generate_structured("p", LLMSemanticAssessment, temperature=0, max_tokens=10)
+    assert any("prompt_tokens=5 completion_tokens=7" in r.getMessage() for r in caplog.records)
+
+
+def test_missing_usage_is_not_an_error():
+    parsed = LLMSemanticAssessment.model_validate(canonical_result())
+    provider = provider_with(UsageCompletions(parsed=parsed, usage=None))
+    assert provider.generate_structured("p", LLMSemanticAssessment, temperature=0, max_tokens=10) == parsed

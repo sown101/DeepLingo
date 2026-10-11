@@ -234,6 +234,7 @@ def _content_source_provider(languages: LanguageRepository):
             catalog_languages=lambda: [language.code for language in languages.list_active()],
             timeout_seconds=settings.AI_TRANSCRIPTION_TIMEOUT_SECONDS,
             deadline_seconds=settings.AI_TRANSCRIPTION_DEADLINE_SECONDS,
+            thinking_level=settings.AI_TRANSCRIPTION_THINKING_LEVEL or None,
         ),
         allowed_languages=settings.content_transcription_language_list,
         max_duration_seconds=settings.CONTENT_MAX_VIDEO_SECONDS,

@@ -124,14 +124,22 @@ preview; the free tier allows 8 hours of YouTube video per day.
   kanji/kana choices and clip-boundary words differ, and errors propagate into
   Concepts and LearningObjects. Clients should label AI transcripts as such; that
   is a separate client task.
-- Measured usage is about 5,500 input and 770 output tokens per video minute. At
-  2026-10-11 promotional prices ($0.75 / $3.75 per million) that is about $0.007 per
-  minute for `gemini-3.6-flash` or `gemini-3.8-flash`, about $0.014 at list price,
-  within the free-tier 8 h/day while eligible. Free-tier data may be used by Google; inputs are public videos only.
+- Measured usage for `gemini-3.6-flash` (seven English videos, 69 minutes) is about
+  5,600 input, 730 output and 1,280 thinking tokens per video minute; thinking is
+  billed as output. At 2026-10-11 promotional prices ($0.75 / $3.75 per million) that
+  is about $0.012 per minute, about $0.023 at list price. An earlier estimate of
+  $0.007 per minute omitted thinking tokens. The adapter now records requests and
+  prompt, output and thinking tokens of every billed attempt in logs and in the
+  track's `provider_metadata.usage`.
+- Thinking cannot be reduced for this task. With `thinkingLevel` `minimal`, 6 of 7
+  videos failed clip validation (30 rejected responses, mostly invalid timestamps);
+  with `low`, 5 of 7 failed (23 rejected); the default passed 7 of 7 at 98.9% mean
+  F1 with no rejected response. `AI_TRANSCRIPTION_THINKING_LEVEL` therefore stays
+  empty (model default) and a level may only be configured after a new benchmark. Free-tier data may be used by Google; inputs are public videos only.
   The YouTube URL feature is preview: limits and pricing can change.
 - Each import makes about one request per video minute, so the 15-minute bound
-  caps one transcription at about 15 clip requests and about $0.11 at promotional
-  prices. Longer videos are a product limitation until separately benchmarked.
+  caps one transcription at about 15 clip requests and about $0.18 at promotional
+  prices ($0.35 at list price). Longer videos are a product limitation until separately benchmarked.
   The duration lookup adds a YouTube Data API key to backend configuration.
 - This is ingestion of public video audio by a configured provider, not learner
   speech: ADR-014 is unchanged, and no learner audio is processed or stored.

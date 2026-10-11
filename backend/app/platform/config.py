@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     CONTENT_MAX_VIDEO_SECONDS: int = Field(default=900, ge=60, le=900)
     AI_TRANSCRIPTION_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0, le=300)
     AI_TRANSCRIPTION_DEADLINE_SECONDS: float = Field(default=900.0, gt=0, le=1200)
+    # Empty keeps the model's default thinking; a level must be benchmarked first (ADR-016).
+    AI_TRANSCRIPTION_THINKING_LEVEL: Literal["", "minimal", "low", "medium", "high"] = ""
 
     # Speaking practice (ADR-014). Speech credentials stay server-side.
     AZURE_SPEECH_KEY: str = ""
