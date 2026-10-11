@@ -28,6 +28,11 @@ LEARNING_PREPARATION_VERSION = (
 )
 
 
+# DEBT A20: a Concept repeated across a video is prepared at most this many times (earliest first);
+# later occurrences stay unprepared, which avoids duplicate practice and enrichment calls.
+MAX_PREPARED_OCCURRENCES_PER_CONCEPT = 2
+
+
 @dataclass(frozen=True)
 class LearningPreparationOutcome:
     status: str
@@ -84,8 +89,8 @@ class LearningContentPreparationService:
                 and source.text[row.start_codepoint:row.end_codepoint] == row.evidence_text
             )
 
-        object_ids: set[UUID] = {
-            row.id for row in self.learning_objects.list_for_video(video_id)
+        rows: dict[UUID, object] = {
+            row.id: row for row in self.learning_objects.list_for_video(video_id)
             if trusted(row)
         }
         failures = 0
@@ -102,8 +107,9 @@ class LearningContentPreparationService:
             for resolved in result.resolved:
                 row = resolved.learning_object
                 if trusted(row):
-                    object_ids.add(row.id)
+                    rows[row.id] = row
 
+        object_ids = _first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT)
         usable = 0
         for object_id in object_ids:
             try:
@@ -144,3 +150,14 @@ class LearningContentPreparationService:
             video_id, outcome.status, usable, failures, LEARNING_PREPARATION_VERSION,
         )
         return outcome
+
+
+def _first_occurrences_per_concept(rows, limit: int) -> list[UUID]:
+    """Earliest `limit` occurrences of each Concept, in video order."""
+    kept: list = []
+    per_concept: dict[UUID, int] = {}
+    for row in sorted(rows, key=lambda item: (item.start_ms or 0, item.start_codepoint or 0, str(item.id))):
+        if per_concept.get(row.concept_id, 0) < limit:
+            per_concept[row.concept_id] = per_concept.get(row.concept_id, 0) + 1
+            kept.append(row.id)
+    return kept

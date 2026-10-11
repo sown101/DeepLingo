@@ -336,6 +336,27 @@ def test_selected_offered_sense_is_recorded_as_translated_from_sense():
     assert provider.last_prompt.index(SENSE_DELAY) < provider.last_prompt.index(SENSE_DISCOURAGE)
 
 
+def test_cefr_j_headword_level_replaces_the_ai_level():
+    entry = make_entry(PUT_OFF).model_copy(update={"provider_metadata": {"source": "en-wiktionary", "cefr_j": "B2"}})
+    service, objects, _ = make_service(dictionary_entry=entry, provider=FakeProvider(valid_ai(sense_id=SENSE_DELAY)))
+
+    service.enrich(LO_ID, target_language_code="vi")
+
+    difficulty = objects.row.raw_ai_diagnostics["enrichments"]["vi"]["difficulty"]
+    assert (difficulty["level"], difficulty["provenance"], difficulty["score"]) == ("B2", "cefr_j_headword", 0.45)
+
+
+def test_concept_difficulty_still_outranks_the_word_list_level():
+    entry = make_entry(PUT_OFF).model_copy(update={"provider_metadata": {"cefr_j": "B2"}})
+    service, objects, _ = make_service(concept=make_concept(difficulty_level="C1", difficulty_score=0.8),
+                                       dictionary_entry=entry, provider=FakeProvider(valid_ai(sense_id=SENSE_DELAY)))
+
+    service.enrich(LO_ID, target_language_code="vi")
+
+    difficulty = objects.row.raw_ai_diagnostics["enrichments"]["vi"]["difficulty"]
+    assert (difficulty["level"], difficulty["provenance"]) == ("C1", "concept")
+
+
 def test_unoffered_or_invented_sense_id_fails_closed_without_persistence():
     provider = FakeProvider(valid_ai(sense_id="enwikt:ffffffffffffffff"))
     service, objects, _ = make_service(dictionary_entry=make_entry(PUT_OFF), provider=provider)

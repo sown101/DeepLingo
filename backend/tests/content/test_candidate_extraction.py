@@ -61,7 +61,7 @@ def valid_response(**overrides):
         "confidence": 0.91,
         "rationale": "Useful conversational phrasal verb.",
         "context": "I kept putting it off for weeks.",
-        "source_segment_id": str(MODEL_SEGMENT_ID),
+        "learning_unit": "reusable",
     }
     candidate.update(overrides)
     return {"candidates": [candidate]}
@@ -392,7 +392,55 @@ def test_source_segment_id_is_controlled_by_application_not_model_output():
     result = extract(valid_response())
 
     assert result.candidates[0].source_segment_id == SEGMENT_ID
-    assert result.candidates[0].source_segment_id != MODEL_SEGMENT_ID
+    # The model cannot even propose an identity: extra fields are a schema violation.
+    with pytest.raises(ValidationError):
+        LLMCandidateResponse.model_validate(valid_response(source_segment_id=str(MODEL_SEGMENT_ID)))
+    with pytest.raises(ValidationError):
+        LLMCandidateResponse.model_validate({**valid_response(), "notes": "extra"})
+
+
+def test_learning_unit_is_required_and_enumerated():
+    data = valid_response()
+    del data["candidates"][0]["learning_unit"]
+    with pytest.raises(ValidationError):
+        LLMCandidateResponse.model_validate(data)
+    with pytest.raises(ValidationError):
+        LLMCandidateResponse.model_validate(valid_response(learning_unit="important"))
+
+
+@pytest.mark.parametrize("unit", ["proper_name", "title_or_brand", "free_combination", "filler"])
+def test_low_value_candidates_are_skipped_without_failing_the_segment(unit):
+    text = "Welcome to 6 Minute English. I kept putting it off for weeks."
+    response = {"candidates": [
+        valid_response(surface_form="6 Minute English", normalized_form="6 Minute English",
+                       sense_gloss="programme name", sense_evidence="6 Minute English",
+                       candidate_type="PHRASE", learning_unit=unit)["candidates"][0],
+        valid_response()["candidates"][0],
+    ]}
+
+    result = extract(response, text=text)
+
+    assert [c.surface_form for c in result.candidates] == ["putting it off"]
+    assert result.errors == []
+    assert result.extraction_metadata["low_value_skipped_count"] == 1
+    assert result.extraction_metadata["rejected_candidate_count"] == 0
+
+
+def test_segment_with_only_low_value_candidates_is_an_empty_success():
+    result = extract(valid_response(learning_unit="filler"))
+
+    assert result.candidates == [] and result.errors == []
+    assert result.extraction_metadata.get("failed_closed") is not True
+
+
+def test_extraction_prompt_v5_names_value_rules_and_grammar_patterns():
+    from app.modules.content.application.prompts import (
+        CANDIDATE_EXTRACTION_PROMPT_VERSION, build_candidate_extraction_prompt,
+    )
+    prompt = build_candidate_extraction_prompt(source_language="zh", transcript_text="我是李明。", max_candidates=2)
+    assert CANDIDATE_EXTRACTION_PROMPT_VERSION == "candidate_extraction_v5_learner_value"
+    for rule in ("learning_unit is required", "names of people", "free combinations", "GRAMMAR_PATTERN"):
+        assert rule in prompt
 
 
 def test_context_segments_cannot_become_source_evidence():

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from app.modules.content.domain.extraction import (
     Candidate,
     CandidateExtractionResult,
+    LearningUnit,
     LLMCandidate,
     LLMCandidateResponse,
 )
@@ -86,6 +87,7 @@ class CandidateExtractionService:
 
         # Output validation is permanent for this segment only. It never propagates,
         # so one ungrounded candidate cannot fail a whole claimed preparation.
+        skipped = sum(1 for item in response.candidates if item.learning_unit != LearningUnit.REUSABLE)
         try:
             candidates, rejected = self._validate_and_normalize(
                 response=response,
@@ -111,6 +113,7 @@ class CandidateExtractionService:
                 "max_candidates_per_segment": self.max_candidates_per_segment,
                 "candidate_count": len(candidates),
                 "rejected_candidate_count": len(rejected),
+                "low_value_skipped_count": skipped,
             },
             errors=[*errors, *rejected],
         )
@@ -142,6 +145,9 @@ class CandidateExtractionService:
         rejected: list[str] = []
         seen: set[tuple[str, str, str, int, int]] = set()
         for item in response.candidates:
+            if item.learning_unit != LearningUnit.REUSABLE:
+                # Names, titles, free combinations and filler are not learning targets (DEBT A20).
+                continue
             try:
                 candidate = self._candidate_from_llm(
                     item, source_text, source_segment_id, word_delimited=word_delimited,

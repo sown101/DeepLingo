@@ -161,6 +161,8 @@ class LearningObjectEnrichmentService:
             raise DictionarySenseMismatch("No offered dictionary sense fits this occurrence")
 
         difficulty = _difficulty_with_authoritative_priority(ai_output.difficulty, concept, transcript.language_code)
+        if ai_output.sense_id:
+            difficulty = _difficulty_with_word_list_level(difficulty, offered_by_id[ai_output.sense_id][1])
         _validate_difficulty(difficulty, transcript.language_code)
 
         translation_text = translation.text if translation else None
@@ -350,6 +352,20 @@ def _difficulty_with_authoritative_priority(
         confidence=1.0 if concept.difficulty_score is not None else ai_difficulty.confidence,
         provenance="concept",
     )
+
+
+def _difficulty_with_word_list_level(difficulty: EnrichmentDifficulty, entry: DictionaryEntry) -> EnrichmentDifficulty:
+    """A curated word-list level (CEFR-J, recorded on the dictionary entry) replaces the AI's level.
+
+    Concept-level authority still wins. The level belongs to the headword, not the exact sense,
+    so the provenance says so; the AI score is kept.
+    """
+    level = (entry.provider_metadata or {}).get("cefr_j")
+    if difficulty.provenance == "concept" or difficulty.framework.upper() != "CEFR" or not isinstance(level, str):
+        return difficulty
+    if level.upper() not in SUPPORTED_DIFFICULTY_LEVELS["CEFR"]["levels"]:
+        return difficulty
+    return difficulty.model_copy(update={"level": level.upper(), "provenance": "cefr_j_headword"})
 
 
 def _default_framework_for_language(language_code: str) -> str | None:

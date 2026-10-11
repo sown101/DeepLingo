@@ -15,6 +15,16 @@ class CandidateType(str, Enum):
     OTHER = "OTHER"
 
 
+class LearningUnit(str, Enum):
+    """Model judgment of whether a span is worth learning (DEBT A20); only REUSABLE is kept."""
+
+    REUSABLE = "reusable"
+    PROPER_NAME = "proper_name"
+    TITLE_OR_BRAND = "title_or_brand"
+    FREE_COMBINATION = "free_combination"
+    FILLER = "filler"
+
+
 class Candidate(BaseModel):
     surface_form: str
     normalized_form: str
@@ -61,11 +71,14 @@ class CandidateExtractionRequest(BaseModel):
 
 
 class LLMCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     surface_form: str
     normalized_form: str
     sense_gloss: str
     sense_evidence: str
     candidate_type: CandidateType
+    learning_unit: LearningUnit
     surface_occurrence_index: int | None = Field(default=None, ge=1)
     confidence: float = Field(ge=0, le=1)
     rationale: str | None = None
@@ -90,4 +103,6 @@ class LLMCandidate(BaseModel):
 
 
 class LLMCandidateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     candidates: list[LLMCandidate] = Field(default_factory=list)

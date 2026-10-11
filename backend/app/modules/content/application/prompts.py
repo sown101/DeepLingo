@@ -1,7 +1,7 @@
 from app.modules.content.domain.extraction import CandidateType
 
 
-CANDIDATE_EXTRACTION_PROMPT_VERSION = "candidate_extraction_v4_verbatim_evidence"
+CANDIDATE_EXTRACTION_PROMPT_VERSION = "candidate_extraction_v5_learner_value"
 LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION = "learning_object_enrichment_v2_dictionary_sense"
 YOUTUBE_TRANSCRIPTION_PROMPT_VERSION = "youtube-transcription-v1"
 
@@ -43,8 +43,21 @@ Maximum candidates: {max_candidates}
 Rules:
 - Return only structured JSON matching the requested schema.
 - Candidate types must be one of: {candidate_types}.
-- Prioritize useful vocabulary, expressions, collocations, phrasal verbs, idioms, and grammar patterns.
-- Avoid trivial function words, punctuation, generic proper nouns, and meaningless fragments.
+- Return only what a learner can reuse in other situations: words, conventional expressions, strong
+  collocations, phrasal verbs, idioms, and grammar patterns. Fewer, better candidates are preferred;
+  return an empty list when the segment has nothing worth learning.
+- Do not return: names of people, places, shows, channels, brands or episodes ("6 Minute English",
+  "李明", "我的一天" as a programme title); free combinations whose meaning is just the sum of their
+  words ("sad moment", "second coffee", "今天很忙", "很多人") - return the useful word inside them
+  instead; hosts' filler and talk about the video itself ("hi everyone", "words and phrases",
+  "worksheet", "transcript"); trivial function words, punctuation and fragments.
+- learning_unit is required: "reusable" for a candidate that follows the rule above. If you still
+  return a span that is a proper_name, title_or_brand, free_combination or filler, label it so; only
+  "reusable" candidates are kept.
+- GRAMMAR_PATTERN: return a construction worth practising (for example "used to + verb",
+  "have been + -ing", "是……的", "把 + object + verb", "越来越 + adjective") when the segment shows it.
+  surface_form must still be one exact contiguous span of the segment that shows the pattern,
+  normalized_form is the pattern written generically, and sense_gloss names its function.
   - Preserve source wording in surface_form.
   - surface_form must be an exact, case-sensitive substring of the target transcript segment.
   - If surface_form appears more than once, return a separate candidate for each intended occurrence and

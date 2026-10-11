@@ -159,7 +159,7 @@ def install():
                 return LLMCandidateResponse.model_validate({'candidates':'invalid structured array'})
             return LLMCandidateResponse.model_validate({'candidates':[{
                 'surface_form':word,'normalized_form':word,'sense_gloss':'disposable retry token '+RUN['nonce'],
-                'sense_evidence':source_text,'candidate_type':'WORD','surface_occurrence_index':1,'confidence':1.0}]})
+                'sense_evidence':source_text,'candidate_type':'WORD','learning_unit':'reusable','surface_occurrence_index':1,'confidence':1.0}]})
 
     class Enrichment:
         provider_name,model_name='guarded_6b2e','deterministic'

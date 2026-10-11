@@ -156,6 +156,21 @@ def test_repeated_same_concept_occurrences_remain_distinct():
     assert {item[0] for item in enrichment.calls} == {first.id, second.id}
 
 
+def test_a_concept_is_prepared_at_most_twice_per_video_earliest_first():
+    # "put it off" appears twice in segment 2 and once more (as existing data) in segment 1.
+    later = object_for(SEGMENT_2, 17, 27)
+    earliest = object_for(SEGMENT_1, 0, 4)
+    middle = object_for(SEGMENT_2, 0, 10)
+    other = object_for(SEGMENT_2, 4, 6, concept_id=uuid4())
+    service, _, _, enrichment = make_service(existing=[later], results={
+        SEGMENT_1.id: ([earliest], []), SEGMENT_2.id: ([middle, later, other], [])})
+
+    outcome = service.prepare_claimed(VIDEO_ID)
+
+    assert [item[0] for item in enrichment.calls] == [earliest.id, middle.id, other.id]
+    assert outcome.usable_count == 3 and outcome.partial_failures == 0
+
+
 def test_partial_enrichment_failure_retains_usable_content():
     good = object_for(SEGMENT_1, 0, 4)
     bad = object_for(SEGMENT_1, 18, 22)
