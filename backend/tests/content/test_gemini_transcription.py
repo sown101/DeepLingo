@@ -311,10 +311,56 @@ def test_metadata_uses_data_api_without_youtube_pages():
     assert metadata.metadata["provider"] == "youtube_data_api"
 
 
-def test_undeclared_language_is_provisional_only_with_one_enabled_language():
+def test_undeclared_language_is_provisional_with_one_enabled_language():
     assert provider(info()).get_video_metadata("https://youtu.be/vid").original_language_code == "en"
+
+
+class DetectingTranscriber(FakeTranscriber):
+    def __init__(self, detected):
+        super().__init__(None)
+        self.detected, self.detect_calls = detected, []
+
+    def detect_language(self, video_id, duration_seconds):
+        self.detect_calls.append((video_id, duration_seconds))
+        return self.detected
+
+
+def detecting_provider(detected, video=None):
+    transcriber_ = DetectingTranscriber(detected)
+    return GeminiYouTubeContentProvider(data_api=FakeDataApi(video or info()), transcriber=transcriber_,
+                                        allowed_languages=("en", "zh"), max_duration_seconds=900), transcriber_
+
+
+def test_undeclared_language_is_detected_when_several_languages_are_enabled():
+    source, transcriber_ = detecting_provider("zh")
+    assert source.get_video_metadata("https://youtu.be/vid").original_language_code == "zh"
+    assert transcriber_.detect_calls == [("vid", 130)]
+
+
+def test_declared_language_skips_detection():
+    source, transcriber_ = detecting_provider("en", info(default_audio_language="zh-Hans"))
+    assert source.get_video_metadata("https://youtu.be/vid").original_language_code == "zh"
+    assert transcriber_.detect_calls == []
+
+
+@pytest.mark.parametrize("detected", [None, "ja"])
+def test_undetected_or_disabled_spoken_language_is_unsupported(detected):
+    source, _ = detecting_provider(detected)
     with pytest.raises(UnsupportedSourceContent):
-        provider(info(), allowed=("en", "zh")).get_video_metadata("https://youtu.be/vid")
+        source.get_video_metadata("https://youtu.be/vid")
+
+
+def test_language_detection_uses_the_first_clip_with_speech_and_stops():
+    stub = GeminiStub(lambda start, n: gemini_reply([], language="en") if start == 0
+                      else gemini_reply([{"start": "0:01", "end": "0:02", "text": "你好"}], language="zh"))
+    assert transcriber(stub).detect_language("vid", 600) == "zh"
+    assert sorted({_start(request) for request in stub.requests}) == [0, 60]
+
+
+def test_language_detection_of_silent_opening_returns_none():
+    stub = GeminiStub(lambda start, n: gemini_reply([]))
+    assert transcriber(stub).detect_language("vid", 600) is None
+    assert sorted({_start(request) for request in stub.requests}) == [0, 60, 120]
 
 
 def transcription(language="en", segments=None):
@@ -434,9 +480,12 @@ def test_gemini_source_requires_complete_configuration(missing):
         settings(**{**GEMINI, missing: ""})
 
 
-def test_gemini_source_is_english_and_development_only():
-    with pytest.raises(ValidationError):
-        settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES="en,ja")
+def test_gemini_source_is_limited_to_qualified_languages_and_development():
+    assert settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES="en,zh").content_transcription_language_list == ["en", "zh"]
+    assert settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES="zh").content_transcription_language_list == ["zh"]
+    for unqualified in ("en,ja", "ko", ""):
+        with pytest.raises(ValidationError):
+            settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES=unqualified)
     with pytest.raises(ValidationError):
         settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=1800)
     with pytest.raises(ValidationError):

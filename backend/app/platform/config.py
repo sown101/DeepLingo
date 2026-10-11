@@ -12,6 +12,9 @@ ProviderDeploymentClass = Literal["development_only", "production_eligible"]
 
 
 _RELEASE_ENVIRONMENTS = {"staging", "production"}
+# ADR-016: languages whose Gemini transcription passed the benchmark. Add a language only
+# together with its benchmark evidence in the ADR (Japanese and Korean are next).
+GEMINI_TRANSCRIPTION_QUALIFIED_LANGUAGES = frozenset({"en", "zh"})
 _VERTEX_PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 _VERTEX_LOCATION = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _AZURE_SPEECH_REGION = re.compile(r"^[a-z0-9]{3,40}$")
@@ -194,8 +197,10 @@ class Settings(BaseSettings):
                 raise ValueError("Gemini YouTube transcription requires an explicit AI_TRANSCRIPTION_MODEL")
             if not self.YOUTUBE_DATA_API_KEY:
                 raise ValueError("Gemini YouTube transcription requires YOUTUBE_DATA_API_KEY")
-            if self.content_transcription_language_list != ["en"]:
-                raise ValueError("Gemini YouTube transcription is accepted for English only (ADR-016)")
+            languages = self.content_transcription_language_list
+            if not languages or not set(languages) <= GEMINI_TRANSCRIPTION_QUALIFIED_LANGUAGES:
+                raise ValueError("CONTENT_TRANSCRIPTION_LANGUAGES must list only languages qualified "
+                                 "for Gemini transcription (ADR-016)")
         if provider == "vertex":
             if not _VERTEX_PROJECT_ID.fullmatch(self.VERTEX_PROJECT_ID):
                 raise ValueError("Vertex requires a valid VERTEX_PROJECT_ID")

@@ -59,7 +59,7 @@ measured trigger appears.
 | O12 | MUST | Any authenticated user can import new videos with no per-user budget, and each new video costs AI transcription and preparation. | Fair-use per-user new-video budget before public ingress. |
 | O13 | SHOULD | A transcription retry re-transcribes every clip, so clips that already succeeded are billed again. | Persist or reuse successful clip results within a generation. |
 | O14 | SHOULD | Two backend tests pass only because pydantic-settings reads `GEMINI_API_KEY` from a local `.env`; a clean container fails them. | Inject explicit test settings. |
-| O15 | SHOULD | Transcription via YouTube captions is blocked from cloud egress; Gemini transcription is English-only and has no caption-first path. Using YouTube content at scale carries terms-of-service risk. | Caption-first with explicit Gemini fallback (ADR-016 revision); owner ToS review. |
+| O15 | SHOULD | Transcription via YouTube captions is blocked from cloud egress; Gemini transcription is accepted only for English and Chinese (Japanese/Korean need a benchmark) and has no caption-first path. Using YouTube content at scale carries terms-of-service risk. | Caption-first with explicit Gemini fallback (ADR-016 revision); owner ToS review. |
 
 ## Async reliability (Content worker)
 

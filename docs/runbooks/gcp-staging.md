@@ -222,14 +222,20 @@ Gemini. Chưa có giới hạn số video mới cho mỗi người dùng.
 ### Nguồn transcript khi chạy trên cloud (ADR-016)
 
 YouTube chặn việc lấy caption từ IP cloud (`RequestBlocked`), nên trên VM dùng nguồn
-Gemini YouTube-URL: Gemini tự lấy video phía Google. Chỉ cho tiếng Anh và
-`ENVIRONMENT=development`; video tối đa 15 phút. Thêm vào file env backend:
+Gemini YouTube-URL: Gemini tự lấy video phía Google. Chỉ cho các ngôn ngữ đã qua
+benchmark (hiện là tiếng Anh `en` và tiếng Trung `zh`) và `ENVIRONMENT=development`;
+video tối đa 15 phút. Thêm vào file env backend:
 
 ```dotenv
 CONTENT_TRANSCRIPT_SOURCE=gemini_youtube
 AI_TRANSCRIPTION_MODEL=gemini-3.6-flash
 YOUTUBE_DATA_API_KEY=KEY_YOUTUBE_DATA_API_CHI_O_SERVER
+CONTENT_TRANSCRIPTION_LANGUAGES=en,zh
 ```
+
+Khi bật hơn một ngôn ngữ mà video không khai báo ngôn ngữ âm thanh trên YouTube,
+backend nghe thử tối đa 3 đoạn 60 giây đầu để xác định ngôn ngữ ngay lúc thêm video
+(yêu cầu thêm video chậm thêm khoảng 10–20 giây và tốn thêm khoảng một đoạn phiên âm).
 
 `GEMINI_API_KEY` đã có được dùng lại. Tạo `YOUTUBE_DATA_API_KEY` trong Google Cloud
 Console: bật **YouTube Data API v3**, tạo API key và giới hạn key chỉ cho API đó.

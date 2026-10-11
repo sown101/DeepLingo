@@ -258,7 +258,7 @@ def test_cloze_normalization_is_nfkc_casefold_trim_and_whitespace_only():
 
     assert result.assessment.overall_score == 1
     assert result.assessment.feedback["assessment"]["metadata"]["normalization"] == (
-        "NFKC + strip + casefold + whitespace collapse"
+        "NFKC + strip + casefold + whitespace collapse + no spaces beside Han/kana"
     )
     assert wrong.assessment.overall_score == 0
     assert wrong.assessment.feedback["assessment"]["correct"] is False

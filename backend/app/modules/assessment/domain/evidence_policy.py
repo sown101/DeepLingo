@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -206,7 +207,15 @@ def assessment_payload(
 
 def normalize_text_response(value: object) -> str:
     normalized = unicodedata.normalize("NFKC", str(value))
-    return " ".join(normalized.strip().casefold().split())
+    collapsed = " ".join(normalized.strip().casefold().split())
+    # Chinese and Japanese are written without spaces, so a space beside a Han/kana character or
+    # CJK punctuation carries no meaning (AI transcripts insert them between phrases). Korean
+    # (Hangul) and Latin text keep their spaces.
+    return _SPACE_BESIDE_UNSPACED_SCRIPT.sub("", collapsed)
+
+
+_UNSPACED_CHARS = "　-〿぀-ヿ㐀-䶿一-鿿豈-﫿＀-￯"
+_SPACE_BESIDE_UNSPACED_SCRIPT = re.compile(f"(?<=[{_UNSPACED_CHARS}]) | (?=[{_UNSPACED_CHARS}])")
 
 
 def _evaluate_exact_option(
@@ -262,5 +271,5 @@ def _evaluate_normalized_text(
         score=1.0 if correct else 0.0,
         confidence=policy.assessment_confidence,
         reason="Exact match after NFKC, whitespace, and case normalization.",
-        metadata={"normalization": "NFKC + strip + casefold + whitespace collapse"},
+        metadata={"normalization": "NFKC + strip + casefold + whitespace collapse + no spaces beside Han/kana"},
     )

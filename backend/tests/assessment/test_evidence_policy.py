@@ -153,7 +153,22 @@ def test_cloze_normalized_exact_match_scores_one():
 
     assert result.correct is True
     assert result.score == 1
-    assert result.metadata["normalization"] == "NFKC + strip + casefold + whitespace collapse"
+    assert result.metadata["normalization"] == "NFKC + strip + casefold + whitespace collapse + no spaces beside Han/kana"
+
+
+@pytest.mark.parametrize("expected, typed, correct", [
+    ("大家好， 欢迎收听我们的播客。 在这里", "大家好，欢迎收听我们的播客。在这里", True),  # AI transcript spaces
+    ("今天 天气 很好", "今天天气很好", True),
+    ("こんにちは 世界", "こんにちは世界", True),
+    ("안녕 하세요", "안녕하세요", False),  # Korean spacing is meaningful
+    ("put it off", "putitoff", False),
+    ("我用 iPhone 拍照", "我用iphone拍照", True),
+])
+def test_spaces_beside_han_and_kana_are_insignificant(expected, typed, correct):
+    policy = resolve_activity_policy(ActivityType.DICTATION)
+    result = evaluate_activity_attempt(policy, make_activity(ActivityType.DICTATION, {"text": expected}),
+                                       make_attempt({"text": typed}))
+    assert result.correct is correct
 
 
 def test_cloze_incorrect_answer_scores_zero():

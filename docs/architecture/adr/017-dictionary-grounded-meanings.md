@@ -28,7 +28,7 @@ Implementation status (2026-10-11), development project `sqlcckgdfxyrepqawahn` o
   `translated_from_sense`, 2 `ai_unverified` ("worksheet", "at the airport"), 1 excluded
   ("go to", no fitting sense); sense choices read as correct for their context. Chinese
   `9sIxHGv8Mwk` (10 segments, in memory only, because caption fetching is IP-blocked and
-  Gemini transcription is approved for English only): 20 items, 9 from CC-CEDICT, 11
+  Gemini transcription was then approved for English only; Chinese was accepted later the same day): 20 items, 9 from CC-CEDICT, 11
   unverified compounds not in the dictionary (练习题, 学外语). Enrichment input grew from
   about 480 to 720–850 tokens per item (about $0.003 more per video at list price).
 - The Chinese trial found that every Chinese item had always failed enrichment because the

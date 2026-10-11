@@ -178,6 +178,36 @@ class GeminiYouTubeTranscriber:
         return Transcription(language=votes.most_common(1)[0][0] if votes else None,
                              segments=segments, model_versions=versions, usage=usage.as_dict())
 
+    def detect_language(self, video_id: str, duration_seconds: int, *, max_clips: int = 3) -> str | None:
+        """Spoken language of the first clips that contain speech, using the transcription request itself.
+
+        Used only when YouTube declares no audio language and several languages are enabled.
+        Reuses prompt `youtube-transcription-v1`, so no new prompt contract is introduced; the
+        transcript stage still verifies the language over the whole video.
+        """
+        if duration_seconds <= 0:
+            raise UnsupportedSourceContent("Video duration is unknown")
+        if self._languages is None:
+            self._languages = sorted({code.strip().lower() for code in self._catalog_languages() if code.strip()})
+            if not self._languages:
+                raise ContentProviderFailure("configuration_error", transient=False)
+        deadline = self._clock() + self.deadline_seconds
+        usage = _Usage()
+        try:
+            for start in range(0, min(duration_seconds, max_clips * self.clip_seconds), self.clip_seconds):
+                result = self._clip_with_retry(video_id, start, min(start + self.clip_seconds, duration_seconds),
+                                               deadline, usage)
+                if result.segments:
+                    return result.language
+            return None
+        finally:
+            totals = usage.as_dict()
+            logger.info(
+                "gemini_language_detection_usage model=%s requests=%s prompt_tokens=%s output_tokens=%s "
+                "thinking_tokens=%s", self.model, totals["requests"], totals["prompt_tokens"],
+                totals["output_tokens"], totals["thinking_tokens"],
+            )
+
     def _clip_with_retry(self, video_id: str, start: int, end: int, deadline: float, usage: _Usage) -> _ClipResult:
         last: ContentProviderFailure | None = None
         for _ in range(self.max_attempts):
@@ -368,4 +398,11 @@ class GeminiYouTubeContentProvider:
         if len(self.allowed_languages) == 1:
             # Provisional; the transcript stage verifies it against the spoken language.
             return next(iter(self.allowed_languages))
-        raise UnsupportedSourceContent("Video audio language is not declared")
+        # Several languages are enabled and YouTube declares none: listen to the opening clips.
+        # Also provisional; the transcript stage verifies the whole video.
+        detected = self.transcriber.detect_language(info.video_id, info.duration_seconds)
+        if detected is None:
+            raise UnsupportedSourceContent("No speech was detected at the start of the video")
+        if detected not in self.allowed_languages:
+            raise UnsupportedSourceContent("Spoken language is not enabled")
+        return detected

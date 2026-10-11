@@ -130,7 +130,7 @@ native Gemini adapter because the OpenAI-compatible endpoint cannot carry a YouT
 URL. It is configured only in backend settings (`CONTENT_TRANSCRIPT_SOURCE`,
 `AI_TRANSCRIPTION_MODEL`), is refused in staging/production until qualified, and
 produces content, never learner state. Both paths log billed token counts only
-(`llm_usage`, `gemini_transcription_usage`).
+(`llm_usage`, `gemini_transcription_usage`, `gemini_language_detection_usage`).
 
 Provider construction remains in backend dependency wiring. Activity and
 domain services depend only on `LLMProvider`; no activity selects a provider,

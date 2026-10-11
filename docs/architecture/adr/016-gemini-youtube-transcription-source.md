@@ -2,10 +2,25 @@
 
 ## Status
 
-ACCEPTED, 2026-10-11, by the project owner for **English only** and for development;
-proposed 2026-10-10 and revised 2026-10-11 with a second benchmark round. A
-deployment using this source rejects other languages as unsupported content until
-their benchmark coverage listed in Consequences passes; there is no caption fallback. Evidence below is development benchmarking, not release
+ACCEPTED, 2026-10-11, by the project owner for development; proposed 2026-10-10 and
+revised 2026-10-11 with a second benchmark round. Accepted languages: **English**
+(2026-10-11) and **Chinese** (2026-10-11, amendment below). A deployment using this
+source rejects other languages as unsupported content until their benchmark coverage
+listed in Consequences passes; there is no caption fallback.
+
+Amendment 2026-10-11 (owner decision: develop English and Chinese in parallel):
+Chinese is accepted on the round-2 evidence (two videos, 99.9% text recall). Timing
+accuracy for Chinese is not yet measured because those references were on-screen text;
+it is re-measured when verbatim Chinese captions are available. The accepted set lives
+in code as `GEMINI_TRANSCRIPTION_QUALIFIED_LANGUAGES`; configuration
+(`CONTENT_TRANSCRIPTION_LANGUAGES`) may enable only a subset of it, and a language is
+added to the set only together with its benchmark evidence in this ADR. Japanese and
+Korean are the next candidates. With more than one enabled language and no declared
+YouTube audio language, admission identifies the spoken language from the first clips
+with speech (at most three) using the unchanged `youtube-transcription-v1` request;
+the transcript stage still verifies the whole video. Gemini may transcribe Chinese in
+traditional characters; dictionary lookup (ADR-017) uses simplified forms, so such
+items become `ai_unverified` until a traditional-to-simplified step exists. Evidence below is development benchmarking, not release
 qualification.
 
 ## Context
