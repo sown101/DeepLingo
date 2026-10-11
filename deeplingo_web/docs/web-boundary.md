@@ -5,8 +5,12 @@ is defined here.
 
 ## 1. Deployment model
 
-No hosting platform has been selected yet. Two legitimate architectures are
-supported by configuration; nothing in the app assumes either one.
+Current development deployment (2026-10-11): **cross-origin**. The SPA is on
+Firebase Hosting (`firebase.json`: SPA rewrite, `no-cache` shell, immutable hashed
+assets) and calls the API on a GCP VM behind Caddy HTTPS; `BACKEND_CORS_ORIGINS`
+lists the Hosting origins. See the [GCP runbook](../../docs/runbooks/gcp-staging.md).
+Both architectures below remain supported by configuration; nothing in the app
+assumes either one.
 
 | Model | Browser API base | CORS | Notes |
 | --- | --- | --- | --- |

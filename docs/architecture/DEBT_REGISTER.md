@@ -1,7 +1,7 @@
 # Known debt register
 
 Current status of every architecture (A), operations (O) and async-reliability (B2)
-debt item, as of 2026-10-06. React web items (W01–W09) are tracked in
+debt item, as of 2026-10-11 (first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
 [frontend architecture](FRONTEND_ARCHITECTURE.md#react-debt-register).
 
 "CLOSED (dev)" means closed with real evidence **only** on the authorized Supabase
@@ -36,6 +36,10 @@ measured trigger appears.
 | A16 | CLOSED | Neo4j integration deleted; stale root README replaced. | — |
 | A17 | CLOSED | Prompts/versions live in each consuming module; retry/limit configuration is injected by wiring. | — |
 | A18 | CLOSED | Executable dependency enforcement: `backend/.importlinter`, run in the test suite. | — |
+| A19 | MUST | `v3.dictionary_entries` is empty and resolution wires `NoopDictionaryProvider`; every learner-facing meaning is free LLM text without a cited source. | Implement [ADR-017](adr/017-dictionary-grounded-meanings.md) for English and Chinese. |
+| A20 | MUST | Candidate selection has no value filter: prepared items include show titles and filler ("6 Minute English", "worksheet", "words and phrases"), duplicates, and no grammar patterns; Practice cloze can target such filler. | Value/level filtering (CEFR-J/NGSL, HSK), de-duplication, grammar-pattern extraction, value-aware cloze targets; separate task. |
+| A21 | SHOULD | Learning preparation covers only the first `AI_PREPARATION_MAX_SEGMENTS` (20) segments, so most of a video has no learning objects. | Product decision on coverage vs cost, then policy change in its own task. |
+| A22 | SHOULD | Handwritten TS/Dart decoders drift from backend JSON: `/next` is served with `exclude_none`, so null `reason`/`learning_object_id` were omitted and the web rejected every Practice activity (fixed 2026-10-11 in the web decoder). Same class as W04/W09. | Backend-emitted response fixtures consumed by web and Flutter parity tests. |
 
 ## Operations
 
@@ -43,14 +47,19 @@ measured trigger appears.
 |---|---|---|---|
 | O01 | CLOSED (dev) | Durable Content work intents + reconciler ([ADR-010](adr/010-durable-content-work-delivery.md)); same as B2-01. | Per-environment cutover. |
 | O02 | CLOSED (dev) | Worker lease/fencing/expired-claim recovery ([ADR-011](adr/011-content-worker-lease-fencing.md)); same as B2-02. | Per-environment cutover. |
-| O03 | MUST | Development uses free/development provider routes; no funded production model is qualified per workload. | Qualify explicit funded models per [AI provider policy](AI_PROVIDER_POLICY.md). |
+| O03 | MUST | A funded Gemini key is in use, but every workload is still classified `development_only`; only transcription has a benchmark (ADR-016). The cloud deployment therefore runs `ENVIRONMENT=development`. | Qualify explicit funded models per workload per [AI provider policy](AI_PROVIDER_POLICY.md). |
 | O04 | SHOULD | Async routes call synchronous auth/PostgREST/LLM code; some flows issue serial reads and can exceed client budgets. | Measured batching and bounded offloading (see [scaling](SCALING_STRATEGY.md)). |
 | O05 | SCALE | One Celery queue for transcript and AI preparation; same as B2-07. | Split only on measured contention. |
 | O06 | MUST | Hosted migration ledger does not contain local migrations 001–029; duplicate `030` prefix. | Audited baseline/forward procedure; see [runbook](../runbooks/supabase-security-and-migration-ledger.md). Never replay. |
-| O07 | MUST | Redis TLS, Auth protection settings and account recovery/deep links not verified for a public deployment. | Environment-specific security and recovery gates. |
+| O07 | MUST | The cloud deployment keeps Redis on the internal Compose network (no public port), but open Supabase sign-up, Auth protection settings and account recovery/deep links are not verified for a public deployment; port 443 is restricted to owner IPs. | Disable or gate sign-up, verify Auth and recovery, then open ingress. |
 | O08 | SHOULD | Request lifecycle logs and provider failure categories exist; no tracing/metrics/SLOs; rate limiting only on speaking endpoints; `/health` is not a readiness check. | Correlation IDs, metrics, per-use-case limits, real readiness. |
 | O09 | DEFER | One configured support language per prepared Video. | Explicit additional-language preparation policy when needed. |
 | O10 | SCALE | No cache/sharding/extraction need demonstrated. | Benchmark first. |
+| O11 | CLOSED | Shared sync HTTP/2 Supabase connections failed concurrent reads (`ReadError [Errno 11]`, 36–46% in a 16-thread probe). supabase 2.29 + an explicit HTTP/1.1 pool and per-schema PostgREST clients; unqualified RPCs default to `v3`. | Re-run the probe after future supabase upgrades. |
+| O12 | MUST | Any authenticated user can import new videos with no per-user budget, and each new video costs AI transcription and preparation. | Fair-use per-user new-video budget before public ingress. |
+| O13 | SHOULD | A transcription retry re-transcribes every clip, so clips that already succeeded are billed again. | Persist or reuse successful clip results within a generation. |
+| O14 | SHOULD | Two backend tests pass only because pydantic-settings reads `GEMINI_API_KEY` from a local `.env`; a clean container fails them. | Inject explicit test settings. |
+| O15 | SHOULD | Transcription via YouTube captions is blocked from cloud egress; Gemini transcription is English-only and has no caption-first path. Using YouTube content at scale carries terms-of-service risk. | Caption-first with explicit Gemini fallback (ADR-016 revision); owner ToS review. |
 
 ## Async reliability (Content worker)
 

@@ -15,7 +15,7 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `platform/` | config, logging, Supabase clients, Celery app, persistence base, rate limiting, LLM port + OpenAI-compatible transport |
 | `kernel/` | `ActivityType` only (shared vocabulary; ADR-015 2a) |
 | `modules/identity` | principal, token verifier port, JWT verifier, auth dependencies, `/me` |
-| `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, YouTube adapters, Celery tasks (`worker/`) |
+| `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, transcript sources (YouTube captions or Gemini YouTube-URL transcription + YouTube Data API), dictionary provider, Celery tasks (`worker/`) |
 | `modules/learner` | profiles/preferences, ConceptMastery, skill state, relevance, skill mapping and mastery/skill target computation |
 | `modules/assessment` | Attempts, grading (deterministic/semantic), Evidence policy, atomic evidence application |
 | `modules/learning` | sessions/activities, planner, activity generation/validation/persistence/execution, video learning, speaking practice |

@@ -124,6 +124,14 @@ Settings
   -> SemanticAssessmentService
 ```
 
+One documented exception to this single path: content transcription
+([ADR-016](adr/016-gemini-youtube-transcription-source.md)) uses a content-owned
+native Gemini adapter because the OpenAI-compatible endpoint cannot carry a YouTube
+URL. It is configured only in backend settings (`CONTENT_TRANSCRIPT_SOURCE`,
+`AI_TRANSCRIPTION_MODEL`), is refused in staging/production until qualified, and
+produces content, never learner state. Both paths log billed token counts only
+(`llm_usage`, `gemini_transcription_usage`).
+
 Provider construction remains in backend dependency wiring. Activity and
 domain services depend only on `LLMProvider`; no activity selects a provider,
 model, key, or base URL. API request models expose no per-request provider

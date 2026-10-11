@@ -106,15 +106,22 @@ non-evidential and outside this path ([ADR-014](adr/014-speaking-practice.md)).
 | Supabase Auth | `modules/identity/infrastructure/jwt_verifier.py` behind the `TokenVerifier` port; `modules/identity/api/dependencies.py` |
 | PostgreSQL / Supabase | `platform/supabase.py` process clients; each module's `infrastructure/` repositories; SQL RPCs in `backend/supabase/migrations` |
 | Redis / Celery | `platform/celery.py`; `bootstrap/worker.py` entrypoint; `modules/content/worker/` tasks and dispatch |
-| YouTube / transcripts | `modules/content/infrastructure/{youtube,sources}.py` behind content source ports |
-| LLM gateway | `platform/llm/port.py` (LLMProvider) and `platform/llm/openai_compatible.py`; prompts versioned in each consuming module |
+| YouTube / transcripts | one configured transcript source behind content source ports: caption tracks (`modules/content/infrastructure/{youtube,sources}.py`) or Gemini YouTube-URL transcription with YouTube Data API metadata (`gemini_transcription.py`, `youtube_data_api.py`; [ADR-016](adr/016-gemini-youtube-transcription-source.md)) |
+| Dictionaries | `v3.dictionary_entries` behind the content `DictionaryProvider` port; open dictionaries are the source of truth for meanings ([ADR-017](adr/017-dictionary-grounded-meanings.md), planned) |
+| LLM gateway | `platform/llm/port.py` (LLMProvider) and `platform/llm/openai_compatible.py`; prompts versioned in each consuming module; billed token usage logged per call (`llm_usage`) |
 | Speech (ADR-014) | `modules/learning/infrastructure/speech/` (Azure pronunciation, JAM tickets); LLM audio transcription |
 | FSRS | `modules/review/infrastructure/fsrs_adapter.py` behind the `SchedulingAlgorithm` port |
 | Flutter / React | separate presentation clients over Bearer-JWT V3 APIs |
 
 No Neo4j, microservice, additional broker or external agent runtime dependency is
 approved. Extraction requires the criteria in the [scaling strategy](SCALING_STRATEGY.md)
-and an ADR.
+and an ADR. The [product vision](../product/PRODUCT_VISION.md) plans a learner companion
+agent; it needs its own ADR (tools are server APIs, the server keeps authority) before
+any agent runtime is added.
+
+The development deployment (one GCP VM running API, Linux prefork worker, Beat, Redis
+and Caddy via `backend/deploy/compose.yaml`; web on Firebase Hosting) is described in the
+[GCP runbook](../runbooks/gcp-staging.md). It uses the development Supabase project.
 
 ## Change policy
 

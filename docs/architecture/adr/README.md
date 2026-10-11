@@ -19,6 +19,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-014 — Non-Evidential Speaking Practice: Shadowing and JAM (accepted for development)](014-speaking-practice.md)
 - [ADR-015 — Backend Module Structure and Enforced Boundaries (accepted; supersedes ADR-002 structure)](015-backend-module-structure.md)
 - [ADR-016 — Gemini YouTube-URL Transcription as a Content Transcript Source (accepted; English, development)](016-gemini-youtube-transcription-source.md)
+- [ADR-017 — Dictionary-Grounded Meanings (accepted principle; not implemented)](017-dictionary-grounded-meanings.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.

@@ -14,11 +14,13 @@ clients present it.
 | `deeplingo_web/` | React/TypeScript web client (active) |
 | `mobile_app/` | Legacy Flutter app, read-only reference |
 | `docs/architecture/` | Architecture, ADRs, domain model, data authority, database schema/ERD |
-| `docs/runbooks/` | Operational procedures (content worker, qualification harness, Supabase) |
+| `docs/runbooks/` | Operational procedures (content worker, qualification harness, Supabase, GCP deployment) |
 | `docs/product/` | Product concepts and plans |
 
-Start with [AGENTS.md](AGENTS.md) (engineering constitution) and
-[docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md).
+Start with [AGENTS.md](AGENTS.md) (engineering constitution), the
+[product vision](docs/product/PRODUCT_VISION.md) and
+[docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md). The development
+cloud deployment is described in the [GCP runbook](docs/runbooks/gcp-staging.md).
 
 ## Backend at a glance
 

@@ -124,6 +124,13 @@ explicit safe subsets for Attempt receipts, queue counts, Review sessions and
 activity execution. Decoder omission does not compensate for backend leakage;
 safe projection must occur before HTTP serialization.
 
+Absent versus null (2026-10-11): routes declared with `response_model_exclude_none`
+(for example `GET /learner/me/video-learning-sessions/{id}/next`) omit null fields, so a
+nullable field may be absent rather than `null`. Decoders treat absent nullable fields
+(`reason`, `learning_object_id` in activity execution) as null and still validate any
+present value strictly. Fixtures built by hand with explicit `null` did not catch this;
+backend-emitted fixtures are tracked as debt A22.
+
 ## Backend evidence reviewed
 
 Route/model/service evidence (paths updated to the ADR-015 module layout):

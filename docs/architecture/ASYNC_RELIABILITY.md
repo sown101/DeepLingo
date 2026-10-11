@@ -76,6 +76,8 @@ lifecycle: [content worker runbook](../runbooks/content-worker.md).
 - B2-03: broader synchronous content concurrency and partial visibility are not certified.
 - B2-07: single queue and the 50-intent cap are safety policy, not measured capacity;
   replica-wide provider budgets and fairness are unmeasured.
-- Parent/Beat crash supervision is deployment operations work, not implemented here.
+- Parent/Beat crash supervision is deployment operations work. The development cloud
+  deployment restarts crashed containers through Compose (`restart: unless-stopped`,
+  `backend/deploy/compose.yaml`); no stronger supervision is qualified.
 - Source metadata fetch happens before admission and is not bounded by the cap.
 - Readiness, tracing and queue-age metrics are open (O08).

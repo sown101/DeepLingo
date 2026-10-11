@@ -8,6 +8,9 @@ The provider and non-evidential choices below are open to owner revision.
 Implemented and unit/contract tested; live provider calls were exercised against the
 authorized development project sqlcckgdfxyrepqawahn with synthetic audio only.
 No staging/production qualification.
+Revisit note (2026-10-11): the [product vision](../../product/PRODUCT_VISION.md) plans
+a companion conversation feature and controlled production Evidence (phase P4). That
+requires a new ADR; until one is accepted this ADR stands unchanged.
 
 ## Context
 

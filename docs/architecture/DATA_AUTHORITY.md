@@ -154,7 +154,11 @@ LLMProvider.generate_structured is a generic Protocol; OpenAICompatibleLLMProvid
 uses OpenAI SDK parsed Pydantic JSON schema, explicit model/base URL/key, bounded
 timeout and SDK retries disabled. OpenRouter require_parameters is adapter-specific.
 No automatic provider fallback is implemented. Config recognizes gemini/openrouter/
-custom/fake (fake only in tests); it does not make OpenCode a runtime provider.
+custom/vertex/fake (fake only in tests); it does not make OpenCode a runtime provider.
+Transcript acquisition is a separate content source (ADR-016): the Gemini YouTube-URL
+transcriber calls the native Gemini API through its own content-owned adapter, not
+`LLMProvider`, and its output is stored as source content (`source='ai'`), never
+learner state. Word meanings are to be grounded in dictionary senses (ADR-017).
 
 Consumers: content extraction/enrichment, learning AI activity generation and
 assessment semantic judgment. Deterministic video CLOZE/DICTATION do not require

@@ -2,8 +2,10 @@
 
 ## Mission
 
-DeepLingo turns trusted real content into an adaptive learning loop.
-Preserve Product Flow V1 while making future work maintainable and safe.
+DeepLingo turns trusted real content into an adaptive learning loop that takes
+learners from recognising language to using it, with a companion that guides practice.
+The [product vision](docs/product/PRODUCT_VISION.md) sets product direction; keep the
+existing learner loop and its contracts working while extending it.
 The backend owns pedagogy; clients present it and submit learner interaction.
 Backend module boundaries are machine-checked; other rules are enforced by review and tests.
 
@@ -23,6 +25,7 @@ Backend module boundaries are machine-checked; other rules are enforced by revie
 
 Read the relevant documents before changing the boundary they describe.
 
+- [Product vision](docs/product/PRODUCT_VISION.md)
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Domain model](docs/architecture/DOMAIN_MODEL.md)
 - [Backend boundaries](docs/architecture/BACKEND_BOUNDARIES.md)
@@ -43,7 +46,9 @@ history (permalinks at commit `12eeee3`); they are evidence of their round, not
 automatic current policy.
 For example, pre-5L-4 surface-only Concept identity is superseded.
 OpenCode is a coding tool, not a DeepLingo runtime provider.
-Speech is authorized only as non-evidential practice scoped by ADR-014.
+Speech is authorized only as non-evidential practice scoped by ADR-014; the product
+vision plans to revisit this through a new ADR, which does not change the rule today.
+Word meanings follow ADR-017: dictionaries are the source of truth, the LLM selects senses.
 
 ## Instruction precedence
 
