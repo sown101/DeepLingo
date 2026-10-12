@@ -218,4 +218,15 @@ describe("companion memory (ADR-018 phase 2)", () => {
     expect(companion.setMemoryEnabled).toHaveBeenCalledWith(false);
     expect(await screen.findByText("off")).toBeInTheDocument();
   });
+
+  it("shows an undecided learner the choice instead of 'off'", async () => {
+    const user = userEvent.setup();
+    const setMemoryEnabled = vi.fn().mockResolvedValue({ status: "on", notes: [] });
+    renderAt("/companion/memory", {
+      getMemory: vi.fn().mockResolvedValue({ status: "ask", notes: [] }), setMemoryEnabled,
+    });
+    expect(await screen.findByText("You have not decided yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Allow memory" }));
+    expect(setMemoryEnabled).toHaveBeenCalledWith(true);
+  });
 });

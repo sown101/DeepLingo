@@ -40,8 +40,19 @@ export function CompanionMemoryScreen() {
       {memory ? (
         <>
           <div className="row">
-            <span>Memory is <strong>{memory.status === "on" ? "on" : "off"}</strong>.</span>
-            {memory.status === "on" ? (
+            <span>
+              {memory.status === "ask" ? "You have not decided yet." : <>Memory is <strong>{memory.status}</strong>.</>}
+            </span>
+            {memory.status === "ask" ? (
+              <>
+                <button type="button" className="btn primary small" disabled={busy} onClick={() => toggle.mutate(true)}>
+                  Allow memory
+                </button>
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => toggle.mutate(false)}>
+                  No thanks
+                </button>
+              </>
+            ) : memory.status === "on" ? (
               <button type="button" className="btn secondary small" disabled={busy}
                 onClick={() => toggle.mutate(false)}>
                 Turn off and delete everything

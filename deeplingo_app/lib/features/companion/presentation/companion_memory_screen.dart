@@ -91,7 +91,11 @@ class _CompanionMemoryScreenState extends State<CompanionMemoryScreen> {
               key: const Key('companion-memory-switch'),
               contentPadding: EdgeInsets.zero,
               title: const Text('Remember our conversations'),
-              subtitle: const Text('Turning this off deletes every note.'),
+              subtitle: Text(
+                memory.status == MemoryStatus.ask
+                    ? 'You have not decided yet. Turn on to allow memory.'
+                    : 'Turning this off deletes every note.',
+              ),
               value: memory.status == MemoryStatus.on,
               onChanged: _busy
                   ? null
