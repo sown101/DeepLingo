@@ -106,6 +106,9 @@ export function AuthScreen() {
         >
           {mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
         </button>
+        <Link className="btn link" to="/privacy">
+          Privacy
+        </Link>
       </form>
     </div>
   );

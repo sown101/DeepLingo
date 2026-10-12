@@ -235,7 +235,8 @@ export function CompanionScreen() {
           <p className="small">
             Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò chuyện: chủ đề bạn thích, lỗi
             bạn hay gặp, từ bạn đã dùng và cách bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò
-            chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.
+            chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.{" "}
+            <Link to="/privacy">Chính sách quyền riêng tư</Link>
           </p>
           <div className="row">
             <button type="button" className="btn primary small" disabled={consent === "saving"}

@@ -1,3 +1,4 @@
+import { YourDataCard } from "../privacy/YourDataCard";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
@@ -101,6 +102,8 @@ export function HomeScreen() {
             Start speaking
           </Link>
         </div>
+
+        <YourDataCard />
 
         <div className="card">
           <h2>Your progress</h2>

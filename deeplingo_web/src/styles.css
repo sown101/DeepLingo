@@ -1100,3 +1100,20 @@ label {
   gap: 4px;
   align-items: flex-start;
 }
+
+.privacy-screen table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.privacy-screen th,
+.privacy-screen td {
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}

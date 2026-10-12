@@ -46,6 +46,9 @@ const JamScreen = lazy(() =>
 const CompanionScreen = lazy(() =>
   import("./features/companion/CompanionScreen").then((m) => ({ default: m.CompanionScreen })),
 );
+const PrivacyScreen = lazy(() =>
+  import("./features/privacy/PrivacyScreen").then((m) => ({ default: m.PrivacyScreen })),
+);
 const CompanionMemoryScreen = lazy(() =>
   import("./features/companion/CompanionMemoryScreen").then((m) => ({ default: m.CompanionMemoryScreen })),
 );
@@ -95,6 +98,7 @@ function AppRoutesWithContainer() {
         <Routes>
           <Route path="/signin" element={<AuthGate />} />
           <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
+          <Route path="/privacy" element={<PrivacyScreen />} />
           <Route path="/reset-password" element={<ResetPasswordScreen />} />
           <Route element={<RequireAuth />}>
             <Route path="/onboarding" element={<OnboardingGate />} />
