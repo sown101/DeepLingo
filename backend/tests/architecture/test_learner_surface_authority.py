@@ -65,6 +65,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("PUT", "/learner/me/companion/memory/settings"),
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
+    ("GET", "/learner/me/export"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -105,6 +106,7 @@ CLIENT_CONTRACT = {
     ("PUT", "/learner/me/companion/memory/settings"),
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
+    ("GET", "/learner/me/export"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"

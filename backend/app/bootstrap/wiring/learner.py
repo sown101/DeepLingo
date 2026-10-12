@@ -43,3 +43,19 @@ def get_companion_memory_service():
         settings=CompanionSettingsRepository(supabase_service),
         notes=CompanionMemoryRepository(supabase_service),
     )
+
+
+def get_learner_data_export_service():
+    """The learner's own data from every module as one document (privacy: right to access)."""
+    from app.modules.assessment.infrastructure.data_export import AssessmentDataSection
+    from app.modules.content.infrastructure.data_export import ConceptLabels, LibraryDataSection
+    from app.modules.learner.application.data_export import LearnerDataExportService
+    from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
+    from app.modules.learning.infrastructure.data_export import LearningDataSection
+    from app.modules.review.infrastructure.data_export import ReviewDataSection
+    client = service_client()
+    return LearnerDataExportService(
+        sections=[LearnerOwnDataSection(client), LibraryDataSection(client), LearningDataSection(client),
+                  AssessmentDataSection(client), ReviewDataSection(client)],
+        concept_labels=ConceptLabels(client),
+    )

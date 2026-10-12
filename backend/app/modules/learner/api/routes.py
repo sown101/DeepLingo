@@ -1,10 +1,12 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.bootstrap.wiring.learner import (
     get_companion_memory_service,
+    get_learner_data_export_service,
     get_learner_model_service,
     get_learner_profile_query_service,
 )
@@ -15,6 +17,7 @@ from app.modules.identity.api.dependencies import (
 )
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.companion_memory import CompanionMemoryService, CompanionMemoryView
+from app.modules.learner.application.data_export import LearnerDataExportService
 from app.modules.learner.application.commands import (
     LanguagePreferenceUpsertRequest,
     LearnerInitializationRequest,
@@ -192,3 +195,17 @@ def delete_all_companion_memory(
     service: CompanionMemoryService = Depends(get_companion_memory_service),
 ) -> None:
     service.delete_all(current_user.id)
+
+
+
+@router.get("/learner/me/export")
+def export_learner_data(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: LearnerDataExportService = Depends(get_learner_data_export_service),
+) -> JSONResponse:
+    """Everything stored about the signed-in learner, as a downloadable JSON file."""
+    return JSONResponse(
+        service.export(current_user.id),
+        headers={"Content-Disposition": 'attachment; filename="deeplingo-my-data.json"',
+                 "Cache-Control": "no-store"},
+    )
