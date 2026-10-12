@@ -26,7 +26,24 @@ beginner answers with mistakes): English video "Neil's difficult summer job" and
 video "我的一天", three turns each — every turn passed the contract, replies reacted to the
 learner and asked a new question, the English correction quoted the learner exactly
 ("I work in farm. I pick bean."), reply audio was ready on every turn, and latency was
-3.5–6.6 s per turn (transcription, model and synthesis). Phases 2 and 3 are not started.
+3.5–6.6 s per turn (transcription, model and synthesis). Web and Flutter screens are
+implemented as well.
+
+Phase 2 status (2026-10-12): implemented end to end. Migration
+`20261012150000_learner_companion_memory_adr018` (applied to the development project only)
+adds `v3.learner_companion_settings` and `v3.learner_companion_memory` with RLS (own-row
+reads, server-only writes). Notes are proposed once per session by `companion-memory-v1`
+(on close, or `POST /learner/me/companion/finish` when the learner leaves after speaking);
+quotes must be the learner's exact words and a recurring error needs one; practised items
+are counted deterministically from items the learner used. Clients show the consent card
+on the first conversation and a memory page (view, delete one/all, turn off = delete all).
+Qualification (`scripts/learning/qualify_companion_memory.py`, development project, two
+sessions with Azure-synthesised answers): notes were stored in Vietnamese with diacritics,
+the recurring error quoted the learner exactly ("I work in farm last summer."), no guessed
+preference was kept after the prompt fix, the next opening built on the remembered interest
+("Do you like to play football on your holiday?"), and cleanup restored the learner's
+consent state. Phase 3 is not started; the privacy notice and data export required before
+memory reaches learners other than the owner are not written yet.
 
 This ADR extends [ADR-014](014-speaking-practice.md) and does not replace it: the
 companion is practice. Counting what a learner says to the companion as Evidence

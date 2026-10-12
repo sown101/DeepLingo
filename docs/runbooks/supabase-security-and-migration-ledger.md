@@ -37,6 +37,7 @@ therefore controlled by grants and RLS, not by assuming schema obscurity.
 | V3 sessions, activities, attempts, assessments | Authenticated own-row read | FastAPI/service only |
 | V3 review state, review events, assessment applications, review materializations | Authenticated own-row read | FastAPI/service only |
 | V3 saved concepts, word groups, word-group items | Authenticated own-row read/write | Learner organizational data |
+| V3 companion settings and companion memory (ADR-018) | Authenticated own-row read | FastAPI/service only |
 | Legacy public content tables and public content views | Public read | Service/server only |
 | Legacy public learner tables and learner views | Authenticated own-row read | Service/server only |
 | `public.mv_video_stats` | Public read-only aggregate | Service maintenance only |
