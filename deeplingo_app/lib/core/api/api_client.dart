@@ -122,12 +122,16 @@ class ApiClient {
     Map<String, String>? query,
     Duration? timeoutOverride,
     required http.BaseRequest Function(Uri uri, String token) build,
+    bool retriedAfterRefresh = false,
   }) async {
     final limit = timeoutOverride ?? timeout;
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw ArgumentError.value(path, 'path', 'Expected a relative API path');
     }
-    final token = session.accessToken;
+    if (session.status != SessionStatus.authenticated) {
+      throw const UnauthorizedFailure();
+    }
+    final token = await session.freshAccessToken();
     final principal = session.principalId;
     if (session.status != SessionStatus.authenticated || token == null) {
       throw const UnauthorizedFailure();
@@ -155,6 +159,18 @@ class ApiClient {
         }
       }
       if (response.statusCode == 401) {
+        // An expired token is renewed once and the request retried; only a
+        // second rejection or a failed renewal signs the learner out.
+        if (!retriedAfterRefresh && await session.refreshAfterRejection()) {
+          return await _sendOnce(
+            method,
+            path,
+            query: query,
+            timeoutOverride: timeoutOverride,
+            build: build,
+            retriedAfterRefresh: true,
+          );
+        }
         await session.invalidate();
         throw UnauthorizedFailure(detail: decoded);
       }
