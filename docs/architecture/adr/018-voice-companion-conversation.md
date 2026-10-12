@@ -1,152 +1,202 @@
-# ADR-018 — Voice Companion Conversation (v1, non-evidential)
+# ADR-018 — Voice Companion with Learner Memory
 
 ## Status
 
-PROPOSED, 2026-10-12. Drafted on the project owner's decisions of 2026-10-12: the
-companion's first version is **voice**, and the first target learners are **absolute
-beginners** (CEFR A1 / HSK1) whose support language is Vietnamese. Nothing here is
-implemented. Acceptance by the owner is required before code, and a live provider
-qualification (development project only) is required before the feature is enabled
-in any deployment.
+PROPOSED, 2026-10-12. Drafted on the project owner's decisions of 2026-10-12:
+
+- the companion is **voice** from its first version;
+- first target learners are **absolute beginners** (CEFR A1 / HSK1) with Vietnamese as
+  support language;
+- speech synthesis starts with **Azure** but must stay replaceable;
+- the companion **remembers the learner** across sessions;
+- it can be **opened from anywhere** in the app;
+- **realtime voice** is planned, after the turn-based version.
+
+Nothing here is implemented. Owner acceptance is required before code. Each phase below
+needs a live qualification on the development project before it is enabled anywhere, and
+the memory phase needs an authorized migration.
 
 This ADR extends [ADR-014](014-speaking-practice.md) and does not replace it: the
-companion is practice only. Counting what a learner says to the companion as Evidence
+companion is practice. Counting what a learner says to the companion as Evidence
 (product vision phase P4) needs a later ADR.
 
 ## Context
 
 The [product vision](../../product/PRODUCT_VISION.md) (section 6) describes a companion
-that talks with the learner about the video just watched, opens a four-step hint ladder
-on request (open question → learned words → sentence frame with reason → model
+that plans with the learner, talks about what they watched, opens a four-step hint
+ladder on request (open question → learned words → sentence frame with reason → model
 sentence, after which the learner always says it again in their own words), develops
 sentences, and prompts self-correction before recasting.
 
 Building blocks already exist:
 
-- ADR-014 speech path: clients upload 16 kHz mono PCM WAV; the backend transcribes with
-  a structured LLM call (`speaking-transcription-v1`), checks ownership on every
-  request, keeps audio in memory only, signs session context into an HMAC ticket,
-  grounds hints in the learner's own prepared Library occurrences and applies
-  per-learner rate limits. Azure Speech (REST) is configured for pronunciation.
-- ADR-017: prepared occurrences now carry dictionary-grounded meanings in the support
-  language, with provenance, so the companion can offer reliable words with meanings.
-- Learner data: ConceptMastery and ReviewState say which Concepts a learner has met and
-  how well, which the companion may read but never write.
+- ADR-014 speech path: 16 kHz mono PCM WAV upload, server transcription with a structured
+  LLM call (`speaking-transcription-v1`), ownership rechecks, in-memory audio, HMAC-signed
+  session tickets, grounding in the learner's prepared Library occurrences, per-learner
+  rate limits, Azure Speech REST for pronunciation.
+- ADR-017: prepared occurrences carry dictionary-grounded meanings with provenance.
+- Learner data: ConceptMastery and ReviewState say what a learner has met and how well,
+  and which Concepts are due. The companion may read these, never write them.
 
-Absolute beginners cannot follow fast, open conversation. Research summarised in the
-product vision favours pushed output with time to plan, prompts over recasts, and short
-scaffolded turns. Speed and interruption matter less than clarity and support.
+Absolute beginners need time to plan, short scaffolded turns, prompts before recasts and
+support in Vietnamese. Speed matters less than clarity for them, while more advanced
+learners will want natural, interruptible conversation.
 
-Options for the voice loop:
+Voice loop options:
 
-| Option | Latency per turn | Cost | Fit for A1 | Main risks |
+| Option | Latency per turn | Cost | Fit | Main risks |
 | --- | --- | --- | --- | --- |
-| A. Turn-based: client records one utterance, server transcribes, a text model replies with structured output, server synthesises speech | about 3–6 s | lowest (text model + short audio + TTS characters) | good: time to think, text and hints on screen, Vietnamese help | slower feel |
-| B. Realtime native-audio model (streamed both ways, interruptible) | under 1 s | highest, billed per audio minute | weak for A1: fast, hard to scaffold, harder to ground and validate | client needs a provider session (ephemeral token) or a server audio relay; output is not a validated structure |
-| C. On-device speech recognition and synthesis, server text model | 1–3 s | lowest | uneven: device recognisers vary by language and accent | breaks ADR-014 "server-side speech only"; quality differs per device |
+| A. Turn-based: record one utterance, server transcribes, a text model answers with a strict structure, server synthesises speech | about 3–6 s | lowest | best for A1: time to think, text, hints, Vietnamese | slower feel |
+| B. Realtime native-audio model, streamed both ways, interruptible | under 1 s | highest, billed per audio minute | best for A2+ fluency practice | provider session from the client or an audio relay; free-form output that cannot be validated before the learner hears it |
+| C. On-device recognition and synthesis | 1–3 s | lowest | uneven by device, language and accent | breaks ADR-014 server-side speech; inconsistent quality |
 
 ## Decision
 
-1. **Turn-based voice loop (option A) for v1.** One learner utterance per turn,
-   push-to-talk. Each turn: the client uploads WAV with a signed session ticket; the
-   backend transcribes it (existing transcriber, same bounds as ADR-014), produces the
-   companion's next turn with one structured text-model call, synthesises the reply
-   audio, and returns transcript, reply text, Vietnamese help, hints and audio together.
-   A realtime native-audio mode (option B) may follow as a separate premium decision once
-   costs are measured; on-device speech (option C) stays out.
-2. **Practice only.** No Attempt, Assessment, Evidence, mastery, skill, ReviewState,
-   FSRS or completion change, exactly as ADR-014 decision 1. Conversation outcomes are
-   shown to the learner and not stored as learner state.
-3. **Owner and placement.** The companion is a `learning` module capability next to
-   shadowing and JAM: domain rules and prompt contracts in `modules/learning`, the
-   text-to-speech adapter in `modules/learning/infrastructure/speech`, composition in
-   `bootstrap/wiring/speaking.py`. It reads content and learner data only through the
-   learning module's ports and other modules' `contracts.py`.
-4. **Server-assembled context, not an autonomous tool agent.** For v1 the "agent" is a
-   dialogue policy: the server decides what the model sees each turn — the video's topic
-   and transcript excerpt from the learner's own Library item (ownership rechecked), up to
-   about 12 offered learning items from that video with their dictionary meanings,
-   whether each item is new or practised (read-only mastery projection), the learner's
-   level band (A1/HSK1 for v1), the turn history and the hint level requested. The model
-   does not call tools or browse; a tool-using planner is P4 work with its own ADR.
-5. **Strict turn contract** (`companion-turn-v1`, versioned with contract tests). The model
-   returns only:
-   - `reply` in the learning language, at most 12 words (zh: 20 characters) for A1;
-   - `reply_support` in Vietnamese;
-   - `hints`: the four ladder levels for the learner's next answer, each optional, with
-     level 2 limited to offered item IDs and level 4 one model sentence;
-   - `correction`: optional `{quote, suggestion, note_support}` where `quote` is an exact
-     span of this turn's transcript and the note asks the learner to try again before
-     the corrected form is shown;
-   - `used_item_ids`: offered items the learner actually used;
-   - `next`: `continue`, `retry` or `close`.
-   Extra fields are forbidden; unknown item IDs, non-exact quotes or over-long replies
-   reject the output. One bounded retry, then the turn fails closed with the transcript
-   and a safe "try again" message; provider failure is never reported as learner failure.
-6. **Level policy for A1/HSK1.** Short questions with one idea, mostly known words, the
-   Vietnamese line always available, hints opened by the learner rather than forced,
-   prompts for self-repair before recasts, at most one correction per turn, praise for
-   any attempt. The policy is prompt content plus server checks (reply length, offered
-   items), and is versioned with the prompt.
-7. **Speech synthesis by configuration.** A `SpeechSynthesizer` port with one configured
-   provider. Proposed default: Azure Speech REST text-to-speech, reusing
-   `AZURE_SPEECH_KEY`/`AZURE_SPEECH_REGION`, neural voices per language (en, zh, vi) and a
-   slower speaking rate for A1. The server returns audio bytes; clients never receive
-   provider keys. If synthesis fails, the turn still returns text (`audio_status =
-   unavailable`). No silent provider fallback.
-8. **Session state without schema change.** The session (learner, Library item,
-   languages, offered item IDs, level band, turn history of at most 12 turns, turn
-   counter) travels as an HMAC-signed, learner-bound ticket with a short lifetime, the
-   same mechanism and key rules as JAM tickets, extended with a nonce and turn counter so
-   an old ticket cannot replay a turn. Learner text in the history comes only from the
-   server's own transcripts and replies inside the signed ticket; no client text reaches a
-   prompt. Persisting conversations for a learner memory is out of scope (privacy
-   decision below).
-9. **Privacy.** As ADR-014: audio is processed in memory, never stored or logged;
-   transcripts and replies are returned only to the learner and not logged. Only token
-   and character counts are logged (`llm_usage`, a new `speech_synthesis_usage`).
-10. **Bounds and fair use.** Utterances at most 15 s; sessions at most 12 turns and 20
-    minutes; per-learner sliding-window limits as in ADR-014 sized for generous use, not a
-    hard daily wall. Topics are the learner's own prepared videos; a video without
-    prepared items cannot start a companion session.
-11. **Clients.** Web and Flutter add a companion screen reachable from a prepared video:
-    push-to-talk recording (reusing the shadowing recorder and WAV encoding), the
-    transcript of what the learner said, the reply text with audio playback and replay,
-    a "Vietnamese" toggle, and a hint button that opens the ladder one level at a time.
-    Clients render only the turn contract; they never decide correctness.
+### Shared design
+
+1. **One companion capability, two voice modes.** A `CompanionSession` has a mode:
+   `turn_based` (phase 1) or `realtime` (phase 3). Both share the context builder
+   (decision 4), the learner memory (decisions 9–12), the pedagogy policy (decision 6) and
+   the authority rules (decision 2). Option C stays out.
+2. **Practice only.** No Attempt, Assessment, Evidence, mastery, skill, ReviewState, FSRS
+   or completion change (ADR-014 decision 1). Memory (below) is companion context, not
+   learner state, and no pedagogical authority reads it.
+3. **Owners and placement.** The conversation runtime is a `learning` capability next to
+   shadowing and JAM (`modules/learning/{domain,application}`, speech adapters in
+   `modules/learning/infrastructure/speech`, composition in `bootstrap/wiring/speaking.py`).
+   Learner memory belongs to the `learner` module (learner-owned profile data), exposed
+   through `learner/contracts.py` and consumed by `learning` through its own ports. No
+   module reads another's tables.
+4. **Opened from anywhere; the server builds the context.** The client starts a session
+   with an entry point and selectors only:
+   - `video` (a Library item the learner owns; topic and items from that video),
+   - `review` (Concepts due for the learner, with their prepared occurrences),
+   - `home` (a topic the server picks from the learner's recent videos and memory).
+   The server resolves selectors with ownership checks and assembles the turn context:
+   topic, up to about 12 offered learning items with dictionary meanings, a read-only
+   projection of which items are new or practised, the level band, relevant memory notes
+   (decision 10), turn history and requested hint level. Clients never send free text that
+   becomes prompt context; the only learner text is the server's own transcript.
+5. **Dialogue policy, not an autonomous tool agent (v1).** The model does not browse or
+   call tools in phase 1; the server decides what it sees each turn. Tool use (for example
+   looking up an extra dictionary sense or scheduling a review suggestion) is limited to
+   server-defined, read-only functions in phase 3 and to a later planner ADR beyond that.
+6. **Level policy.** For A1/HSK1: one idea per question, mostly known words, at most 12
+   words (zh: 20 characters) per reply, the Vietnamese line always available, hints opened
+   by the learner, self-repair prompts before recasts, at most one correction per turn,
+   praise for any attempt. Bands for A2 and above are added later as prompt and bound
+   changes; the band comes from the learner profile and is shown to the model, never
+   chosen by the client.
+7. **Speech providers behind ports.** `SpeechRecognizer` (existing transcriber) and
+   `SpeechSynthesizer` (new) are learning-module ports with one configured implementation
+   each, selected in bootstrap from settings
+   (`COMPANION_TTS_PROVIDER=azure`, voices per language, speaking rate). Phase 1 uses
+   Azure Speech REST text-to-speech with the existing `AZURE_SPEECH_KEY` and
+   `AZURE_SPEECH_REGION`, neural voices for en, zh and vi and a slower rate for A1.
+   Replacing Azure (for example by a Gemini speech model) is a new adapter plus a
+   configuration change and a qualification run; no domain or client change. No silent
+   fallback between providers; synthesis failure returns text with
+   `audio_status = unavailable`.
+8. **Bounds and fair use.** Utterances at most 15 s; sessions at most 20 turns and 20
+   minutes; per-learner sliding-window limits sized for generous use rather than a daily
+   wall; realtime minutes have their own limit. Provider failure is never reported as
+   learner failure.
+
+### Learner memory
+
+9. **What is remembered.** A small, structured, learner-owned memory, never raw audio and
+   never full transcripts:
+   - `interest`: topics the learner enjoyed or asked about;
+   - `recurring_error`: a short pattern note with one example quote from the learner's own
+     transcript (for example word order in questions);
+   - `practised_item`: Concept IDs the learner used in conversation, with counts;
+   - `preference`: how the learner likes to be helped (more Vietnamese, slower speech);
+   - `session_summary`: one or two sentences per finished session.
+   Each note records source session, creation time and the model and prompt version that
+   proposed it.
+10. **How memory is written and read.** At the end of a session one structured call
+    (`companion-memory-v1`) proposes notes; the server validates them (enum kinds, offered
+    Concept IDs only, exact quotes, length bounds) and stores them. Reading is server-side:
+    the context builder selects at most a few relevant notes per session. Notes are context
+    for the companion only; they never change scores, mastery, review or progression.
+11. **Consent, control and retention.** Memory is opt-in: the first session asks whether
+    the companion may remember, in Vietnamese, with what is kept. Learners can view each
+    note, delete one or all, and turn memory off (which deletes stored notes). Notes expire
+    after 180 days; at most 200 per learner and language, oldest dropped first. Deleting a
+    learner deletes their memory. These rules are part of the privacy notice.
+12. **Storage.** A learner-owned table (for example `v3.learner_companion_memory`) created
+    by a forward-only migration with RLS so a learner can only read their own rows, and
+    service-side writes with ownership checks. The migration is a separate authorized task;
+    until it lands, phase 1 runs without memory.
+
+### Phase 1 — turn-based voice
+
+13. **Turn loop.** Push-to-talk, one utterance per turn. The client uploads WAV with a
+    signed session ticket; the backend transcribes, makes one structured text-model call,
+    synthesises the reply and returns transcript, reply, Vietnamese line, hints and audio.
+14. **Turn contract** (`companion-turn-v1`, versioned, with contract tests). The model
+    returns only `reply`, `reply_support` (Vietnamese), `hints` (the four ladder levels,
+    level 2 limited to offered item IDs, level 4 one model sentence), an optional
+    `correction` `{quote, suggestion, note_support}` whose `quote` is an exact span of this
+    turn's transcript, `used_item_ids` (offered items the learner used) and `next`
+    (`continue`, `retry`, `close`). Extra fields are forbidden; unknown IDs, inexact quotes
+    or over-long replies reject the output; one bounded retry, then the turn fails closed
+    with the transcript and a safe "try again" message.
+15. **Session state.** Turn history (at most 20 turns), entry point, offered items, level
+    band and a turn counter travel in an HMAC-signed, learner-bound, short-lived ticket
+    with a nonce, so an old ticket cannot replay a turn. Same key rules as JAM tickets.
+
+### Phase 2 — memory
+
+16. Add the migration, the memory contract and the consent, view and delete screens; turn
+    memory on for the companion only.
+
+### Phase 3 — realtime voice
+
+17. **Server-relayed realtime.** Clients open an authenticated WebSocket to the backend;
+    the backend opens the provider's realtime session (for example a Gemini Live
+    native-audio model) and relays audio both ways. Provider keys and ephemeral tokens
+    never reach clients, the server injects the same context and memory, and the server
+    can end the session at the bounds. A client-direct provider session would need a
+    separate decision.
+18. **Validation in realtime.** Spoken output cannot be validated before it is heard, so
+    the realtime system prompt is narrower (level policy, topic, no personal data, no
+    learner-state claims), hints and corrections arrive through server-defined functions
+    whose arguments are validated like the phase 1 contract before the client shows them,
+    and transcripts of both sides are checked after each turn for length and policy. A
+    policy breach ends the session safely.
+19. **Mode choice.** Realtime is offered to learners above A1 first and is a separate,
+    measured cost line; turn-based remains the default for beginners.
 
 ## Consequences
 
-- New learner routes (recorded in the learner surface allowlist):
-  `POST /learner/me/library/videos/{id}/companion/sessions` (start, returns the first turn)
-  and `POST .../companion/turns` (WAV + ticket). Rate-limited, JWT-bound, ownership
-  rechecked per request.
-- Cost per turn, to be measured before enabling: one short transcription call, one
-  text-model call (about 1.5k input and 300 output tokens) and about 100 synthesised
-  characters. Rough estimate at 2026-10 list prices: well under one US cent per turn,
-  a few cents per 12-turn session; measured usage is logged and reported in this ADR
-  before the feature is enabled.
-- Latency of 3–6 s per turn is accepted for A1; the client shows the transcript and
-  reply text before audio finishes, and a clear "thinking" state.
-- Quality is model- and language-specific. A qualification run on the development
-  project (synthetic and owner-recorded audio, English and Chinese, A1 scripts) checks
-  contract validity, reply length, grounding of item IDs, exactness of correction quotes
-  and refusal/injection behaviour before the feature is configured anywhere.
-- Learner speech may contain instructions aimed at the model; prompts treat transcripts
-  as data, and the strict contract limits what an injected instruction could produce.
-- The process-local rate limiter is not shared across replicas (same caveat as ADR-014).
-- Reversal: remove the companion routes, ports and adapters; nothing is stored.
-
-## Open questions for the owner
-
-1. Speech synthesis: Azure (proposed; key already used for pronunciation) or a Gemini
-   text-to-speech model (one vendor for everything, pricing and voice quality to measure)?
-2. Should a later version keep a short learner memory across sessions (topics liked,
-   recurring errors)? That needs storage, consent and retention rules and a new ADR.
-3. Entry point: only after finishing a video, or also from the home screen with a
-   recently watched video?
-4. Realtime voice (option B) as a later premium mode: yes or no?
+- New learner routes (added to the learner surface allowlist):
+  `POST /learner/me/companion/sessions` (entry point and selectors; returns the first turn
+  and ticket), `POST /learner/me/companion/turns` (WAV and ticket),
+  `GET/DELETE /learner/me/companion/memory[/{id}]` and a memory consent setting
+  (phase 2), and `GET /learner/me/companion/realtime` WebSocket (phase 3).
+- Cost per phase-1 turn, to be measured before enabling: one short transcription call,
+  one text-model call (about 1.5k input and 300 output tokens) and about 100 synthesised
+  characters; roughly a cent or less per turn at 2026-10 list prices. Memory adds one call
+  per session. Realtime is billed per audio minute and is measured separately before any
+  pricing decision.
+- Latency of 3–6 s per turn is accepted for A1; clients show the transcript and reply text
+  before audio finishes, with a clear "thinking" state.
+- Memory introduces stored personal data: a privacy notice, consent, export/delete and
+  retention are required before phase 2 ships to anyone outside the owner.
+- Quality is model- and language-specific. Qualification on the development project
+  (synthetic and owner-recorded audio, English and Chinese, A1 scripts) checks contract
+  validity, reply length, item grounding, exact correction quotes, memory validation and
+  refusal/injection behaviour before each phase is configured anywhere.
+- Learner speech may contain instructions aimed at the model; transcripts are data, and
+  strict contracts limit what an injected instruction can produce. Realtime mode has less
+  of this protection, which is one reason it is not the beginner default.
+- The process-local rate limiter is not shared across replicas (same caveat as ADR-014);
+  realtime sessions hold a backend connection per learner, which matters for the single
+  VM topology and the scaling strategy.
+- Reversal: remove companion routes, ports and adapters; phase 2 additionally needs a
+  forward migration that drops memory data, with learner notice.
 
 See [architecture](../ARCHITECTURE.md), [data authority](../DATA_AUTHORITY.md),
-[AI provider policy](../AI_PROVIDER_POLICY.md) and the
-[product vision](../../product/PRODUCT_VISION.md).
+[AI provider policy](../AI_PROVIDER_POLICY.md), [scaling strategy](../SCALING_STRATEGY.md)
+and the [product vision](../../product/PRODUCT_VISION.md).
