@@ -8,4 +8,16 @@ abstract interface class CompanionRepository {
   Future<CompanionTurn> start(CompanionEntry entry, {String? libraryItemId});
 
   Future<CompanionTurn> turn(String sessionTicket, Uint8List pcm16);
+
+  /// The learner left: lets the server keep memory notes if they allowed it.
+  Future<void> finish(String sessionTicket);
+
+  Future<CompanionMemory> loadMemory();
+
+  /// Turning memory off deletes every note on the server.
+  Future<CompanionMemory> setMemoryEnabled(bool enabled);
+
+  Future<void> deleteMemoryNote(String noteId);
+
+  Future<void> deleteAllMemory();
 }

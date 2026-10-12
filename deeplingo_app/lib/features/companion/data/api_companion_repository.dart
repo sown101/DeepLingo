@@ -44,4 +44,40 @@ class ApiCompanionRepository implements CompanionRepository {
     );
     return decodeCompanionTurn(value);
   }
+
+  @override
+  Future<void> finish(String sessionTicket) async {
+    await api.postMultipart(
+      '/learner/me/companion/finish',
+      fields: {'session_ticket': sessionTicket},
+      files: const [],
+      timeout: _turnTimeout,
+    );
+  }
+
+  @override
+  Future<CompanionMemory> loadMemory() async =>
+      decodeCompanionMemory(await api.get('/learner/me/companion/memory'));
+
+  @override
+  Future<CompanionMemory> setMemoryEnabled(bool enabled) async =>
+      decodeCompanionMemory(
+        await api.put(
+          '/learner/me/companion/memory/settings',
+          body: {'enabled': enabled},
+        ),
+      );
+
+  @override
+  Future<void> deleteMemoryNote(String noteId) async {
+    await api.request(
+      'DELETE',
+      '/learner/me/companion/memory/${Uri.encodeComponent(noteId)}',
+    );
+  }
+
+  @override
+  Future<void> deleteAllMemory() async {
+    await api.request('DELETE', '/learner/me/companion/memory');
+  }
 }

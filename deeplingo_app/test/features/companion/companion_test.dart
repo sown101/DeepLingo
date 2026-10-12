@@ -5,6 +5,7 @@ import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/companion/application/companion_cubit.dart';
 import 'package:deeplingo_app/features/companion/domain/companion_models.dart';
 import 'package:deeplingo_app/features/companion/domain/companion_repository.dart';
+import 'package:deeplingo_app/features/companion/presentation/companion_memory_screen.dart';
 import 'package:deeplingo_app/features/companion/presentation/companion_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -73,6 +74,44 @@ class FakeCompanionRepository implements CompanionRepository {
   Future<CompanionTurn> turn(String sessionTicket, Uint8List pcm16) {
     turns.add((sessionTicket, pcm16.length));
     return _next();
+  }
+
+  final finished = <String>[];
+  final memoryCalls = <String>[];
+  CompanionMemory memory = const CompanionMemory(status: MemoryStatus.ask);
+
+  @override
+  Future<void> finish(String sessionTicket) async =>
+      finished.add(sessionTicket);
+
+  @override
+  Future<CompanionMemory> loadMemory() async => memory;
+
+  @override
+  Future<CompanionMemory> setMemoryEnabled(bool enabled) async {
+    memoryCalls.add('enabled=$enabled');
+    return memory = CompanionMemory(
+      status: enabled ? MemoryStatus.on : MemoryStatus.off,
+      notes: enabled ? memory.notes : const [],
+    );
+  }
+
+  @override
+  Future<void> deleteMemoryNote(String noteId) async {
+    memoryCalls.add('delete=$noteId');
+    memory = CompanionMemory(
+      status: memory.status,
+      notes: [
+        for (final note in memory.notes)
+          if (note.id != noteId) note,
+      ],
+    );
+  }
+
+  @override
+  Future<void> deleteAllMemory() async {
+    memoryCalls.add('delete-all');
+    memory = CompanionMemory(status: memory.status);
   }
 }
 
@@ -283,4 +322,121 @@ void main() {
       expect(find.text('Tap to speak'), findsOneWidget);
     },
   );
+
+  group('companion memory (ADR-018 phase 2)', () {
+    test('decodes memory and refuses notes without consent', () {
+      final note = {
+        'id': '22222222-2222-2222-2222-222222222222',
+        'language_code': 'en',
+        'kind': 'recurring_error',
+        'text': 'Quên thì quá khứ',
+        'example_quote': 'I work in farm',
+        'usage_count': 1,
+        'updated_at': null,
+      };
+      final memory = decodeCompanionMemory({
+        'status': 'on',
+        'notes': [note],
+      });
+      expect(memory.notes.single.kind, MemoryKind.recurringError);
+      expect(decodeCompanionTurn(turnJson()).memoryStatus, MemoryStatus.off);
+      expect(
+        decodeCompanionTurn({...turnJson(), 'memory_status': 'ask'})
+            .memoryStatus,
+        MemoryStatus.ask,
+      );
+      for (final broken in <Map<String, Object?>>[
+        {
+          'status': 'off',
+          'notes': [note],
+        },
+        {'status': 'maybe', 'notes': <Object?>[]},
+        {
+          'status': 'on',
+          'notes': [
+            {...note, 'kind': 'password'},
+          ],
+        },
+      ]) {
+        expect(
+          () => decodeCompanionMemory(broken),
+          throwsA(isA<UnknownFailure>()),
+        );
+      }
+    });
+
+    test('asks for consent once and saves the choice', () async {
+      final repository = FakeCompanionRepository([
+        {...turnJson(), 'memory_status': 'ask'},
+      ]);
+      final cubit = cubitWith(repository);
+      await cubit.start();
+      expect(cubit.state.asksForConsent, isTrue);
+      await cubit.decideMemory(true);
+      expect(repository.memoryCalls, ['enabled=true']);
+      expect(cubit.state.asksForConsent, isFalse);
+      await cubit.close();
+    });
+
+    test('closing finishes the session only after the learner spoke', () async {
+      final quiet = FakeCompanionRepository([turnJson()]);
+      final quietCubit = cubitWith(quiet);
+      await quietCubit.start();
+      await quietCubit.close();
+      expect(quiet.finished, isEmpty);
+
+      final spoken = FakeCompanionRepository([
+        turnJson(),
+        turnJson(
+          turn: 1,
+          transcript: 'I like flying',
+          ticket: 'signed.ticket.2',
+        ),
+      ]);
+      final cubit = cubitWith(spoken);
+      await cubit.start();
+      await cubit.startRecording();
+      await cubit.stopRecording();
+      await cubit.close();
+      expect(spoken.finished, ['signed.ticket.2']);
+    });
+  });
+
+  testWidgets('memory screen deletes notes and turns memory off', (
+    tester,
+  ) async {
+    final repository = FakeCompanionRepository([])
+      ..memory = const CompanionMemory(
+        status: MemoryStatus.on,
+        notes: [
+          MemoryNote(
+            id: '22222222-2222-2222-2222-222222222222',
+            languageCode: 'en',
+            kind: MemoryKind.interest,
+            text: 'Thích bóng đá',
+            usageCount: 1,
+          ),
+        ],
+      );
+    await tester.pumpWidget(
+      RepositoryProvider<CompanionRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const CompanionMemoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Thích bóng đá'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete note'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thích bóng đá'), findsNothing);
+    await tester.tap(find.byKey(const Key('companion-memory-switch')));
+    await tester.pumpAndSettle();
+    expect(repository.memoryCalls, [
+      'delete=22222222-2222-2222-2222-222222222222',
+      'enabled=false',
+    ]);
+  });
 }

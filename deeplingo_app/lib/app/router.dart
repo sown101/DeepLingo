@@ -7,6 +7,7 @@ import '../features/auth/presentation/screens/auth_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/companion/domain/companion_models.dart';
+import '../features/companion/presentation/companion_memory_screen.dart';
 import '../features/companion/presentation/companion_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/library/presentation/screens/library_screen.dart';
@@ -38,6 +39,7 @@ abstract final class AppRoutes {
       '/library/videos/:libraryItemId/shadowing';
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
+  static const companionMemory = '/companion/memory';
   static const profile = '/profile';
 
   static String libraryVideoPath(String libraryItemId) =>
@@ -109,6 +111,10 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
         GoRoute(
           path: AppRoutes.speakingJam,
           builder: (context, state) => const JamScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.companionMemory,
+          builder: (context, state) => const CompanionMemoryScreen(),
         ),
         GoRoute(
           path: AppRoutes.companion,

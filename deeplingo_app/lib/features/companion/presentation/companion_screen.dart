@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../../app/router.dart';
 import '../../../core/audio/speech_recorder.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -58,6 +60,11 @@ class CompanionView extends StatelessWidget {
           appBar: AppBar(
             title: const Text('Talk with your companion'),
             actions: [
+              IconButton(
+                tooltip: 'What your companion remembers',
+                icon: const Icon(Icons.psychology_alt_rounded),
+                onPressed: () => context.push(AppRoutes.companionMemory),
+              ),
               if (latest != null)
                 Center(
                   child: Padding(
@@ -92,6 +99,11 @@ class CompanionView extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (state.asksForConsent)
+                  _ConsentCard(
+                    saving: state.consent == ConsentPhase.saving,
+                    onDecide: cubit.decideMemory,
+                  ),
                 Expanded(
                   child: ListView(
                     key: const Key('companion-log'),
@@ -160,6 +172,60 @@ class CompanionView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ConsentCard extends StatelessWidget {
+  const _ConsentCard({required this.saving, required this.onDecide});
+  final bool saving;
+  final ValueChanged<bool> onDecide;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    return Container(
+      key: const Key('companion-consent'),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
+      ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.surfaceSubtle,
+        borderRadius: AppRadius.borderLg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Cho phép bạn đồng hành ghi nhớ?',
+            style: AppTypography.titleSmall.copyWith(color: theme.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò '
+            'chuyện: chủ đề bạn thích, lỗi bạn hay gặp, từ bạn đã dùng và cách '
+            'bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò chuyện. '
+            'Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.',
+            style: AppTypography.bodySmall.copyWith(color: theme.textSecondary),
+          ),
+          Row(
+            children: [
+              TextButton(
+                onPressed: saving ? null : () => onDecide(true),
+                child: const Text('Cho phép'),
+              ),
+              TextButton(
+                onPressed: saving ? null : () => onDecide(false),
+                child: const Text('Không, cảm ơn'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

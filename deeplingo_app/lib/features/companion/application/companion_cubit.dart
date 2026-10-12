@@ -9,6 +9,8 @@ import '../domain/companion_repository.dart';
 
 enum CompanionPhase { starting, idle, recording, thinking, finished, failed }
 
+enum ConsentPhase { hidden, saving, decided }
+
 /// Plays a companion reply; failures must never block the text conversation.
 abstract interface class CompanionReplyPlayer {
   Future<void> play(CompanionAudio audio);
@@ -26,6 +28,7 @@ class CompanionState {
     this.supportShown = const {},
     this.message,
     this.secondsLeft = 15,
+    this.consent = ConsentPhase.hidden,
   });
 
   final CompanionPhase phase;
@@ -34,6 +37,13 @@ class CompanionState {
   final Set<int> supportShown;
   final String? message;
   final int secondsLeft;
+  final ConsentPhase consent;
+
+  /// The first turn says whether the learner still has to decide about memory.
+  bool get asksForConsent =>
+      turns.isNotEmpty &&
+      turns.first.memoryStatus == MemoryStatus.ask &&
+      consent != ConsentPhase.decided;
 
   CompanionTurn? get latest => turns.isEmpty ? null : turns.last;
 
@@ -44,6 +54,7 @@ class CompanionState {
     Set<int>? supportShown,
     Object? message = _unset,
     int? secondsLeft,
+    ConsentPhase? consent,
   }) => CompanionState(
     phase: phase ?? this.phase,
     turns: turns ?? this.turns,
@@ -51,6 +62,7 @@ class CompanionState {
     supportShown: supportShown ?? this.supportShown,
     message: identical(message, _unset) ? this.message : message as String?,
     secondsLeft: secondsLeft ?? this.secondsLeft,
+    consent: consent ?? this.consent,
   );
 }
 
@@ -77,6 +89,7 @@ class CompanionCubit extends Cubit<CompanionState> {
   int _generation = 0;
 
   Future<void> start() async {
+    _finishOpenSession();
     final generation = ++_generation;
     emit(const CompanionState());
     try {
@@ -171,6 +184,33 @@ class CompanionCubit extends Cubit<CompanionState> {
     }
   }
 
+  Future<void> decideMemory(bool enabled) async {
+    emit(state.copyWith(consent: ConsentPhase.saving));
+    try {
+      await repository.setMemoryEnabled(enabled);
+      if (!isClosed) emit(state.copyWith(consent: ConsentPhase.decided));
+    } catch (_) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            consent: ConsentPhase.hidden,
+            message: 'We could not save your choice. Please try again.',
+          ),
+        );
+      }
+    }
+  }
+
+  /// Best effort: ends the server conversation so a consenting learner's notes
+  /// are kept. Only after the learner actually spoke.
+  void _finishOpenSession() {
+    final ticket = state.latest?.sessionTicket;
+    final spoke = state.turns.any((turn) => turn.learnerTranscript != null);
+    if (ticket != null && spoke) {
+      unawaited(repository.finish(ticket).catchError((_) {}));
+    }
+  }
+
   void nextHint() {
     final latest = state.latest;
     if (latest == null || state.hintLevel >= 4) return;
@@ -210,6 +250,7 @@ class CompanionCubit extends Cubit<CompanionState> {
 
   @override
   Future<void> close() async {
+    _finishOpenSession();
     _generation += 1;
     _timer?.cancel();
     await _recorder?.dispose();

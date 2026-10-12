@@ -10,6 +10,9 @@ enum CompanionEntry { video, review, home }
 
 enum CompanionNext { continueTalk, retry, close }
 
+/// ask: the learner has not decided about companion memory yet.
+enum MemoryStatus { ask, on, off }
+
 class CompanionItem {
   const CompanionItem({required this.id, required this.text, this.meaning});
   final String id;
@@ -82,6 +85,7 @@ class CompanionTurn {
     this.learnerTranscript,
     this.correction,
     this.audio,
+    this.memoryStatus = MemoryStatus.off,
   });
 
   final String? sessionTicket;
@@ -101,6 +105,7 @@ class CompanionTurn {
   final List<CompanionItem> usedItems;
   final CompanionNext next;
   final CompanionAudio? audio;
+  final MemoryStatus memoryStatus;
 
   factory CompanionTurn.fromJson(Map<String, Object?> json) {
     final finished = json['finished'];
@@ -182,9 +187,97 @@ class CompanionTurn {
         _ => throw const FormatException('Invalid next'),
       },
       audio: audio,
+      // Phase-1 backends omit memory: treat it as off.
+      memoryStatus: json['memory_status'] == null
+          ? MemoryStatus.off
+          : _memoryStatus(json['memory_status']),
     );
   }
 }
+
+enum MemoryKind {
+  interest,
+  recurringError,
+  practisedItem,
+  preference,
+  sessionSummary,
+}
+
+class MemoryNote {
+  const MemoryNote({
+    required this.id,
+    required this.languageCode,
+    required this.kind,
+    required this.text,
+    required this.usageCount,
+    this.exampleQuote,
+  });
+
+  final String id;
+  final String languageCode;
+  final MemoryKind kind;
+  final String text;
+  final String? exampleQuote;
+  final int usageCount;
+}
+
+/// What the companion remembers (ADR-018 phase 2); learner-owned.
+class CompanionMemory {
+  const CompanionMemory({required this.status, this.notes = const []});
+  final MemoryStatus status;
+  final List<MemoryNote> notes;
+
+  factory CompanionMemory.fromJson(Map<String, Object?> json) {
+    final status = _memoryStatus(json['status']);
+    final raw = json['notes'];
+    if (raw is! List) throw const FormatException('Invalid notes');
+    final notes = [
+      for (final item in raw)
+        () {
+          final note = _object(item);
+          final id = _text(note, 'id');
+          if (!_uuid.hasMatch(id)) {
+            throw const FormatException('Invalid note id');
+          }
+          return MemoryNote(
+            id: id,
+            languageCode: _text(note, 'language_code'),
+            kind: switch (note['kind']) {
+              'interest' => MemoryKind.interest,
+              'recurring_error' => MemoryKind.recurringError,
+              'practised_item' => MemoryKind.practisedItem,
+              'preference' => MemoryKind.preference,
+              'session_summary' => MemoryKind.sessionSummary,
+              _ => throw const FormatException('Invalid note kind'),
+            },
+            text: _text(note, 'text'),
+            exampleQuote: _optionalText(note, 'example_quote'),
+            usageCount: _int(note, 'usage_count'),
+          );
+        }(),
+    ];
+    if (status != MemoryStatus.on && notes.isNotEmpty) {
+      throw const FormatException('Memory notes without consent');
+    }
+    return CompanionMemory(status: status, notes: notes);
+  }
+}
+
+CompanionMemory decodeCompanionMemory(Object? value) {
+  try {
+    if (value is! Map) throw const FormatException('Expected object');
+    return CompanionMemory.fromJson(Map<String, Object?>.from(value));
+  } catch (_) {
+    throw const UnknownFailure(detail: 'Invalid companion memory response');
+  }
+}
+
+MemoryStatus _memoryStatus(Object? value) => switch (value) {
+  'ask' => MemoryStatus.ask,
+  'on' => MemoryStatus.on,
+  'off' => MemoryStatus.off,
+  _ => throw const FormatException('Invalid memory status'),
+};
 
 CompanionTurn decodeCompanionTurn(Object? value) {
   try {
