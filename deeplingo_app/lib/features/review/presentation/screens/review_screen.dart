@@ -10,6 +10,7 @@ import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_radius.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
+import '../../../companion/domain/companion_models.dart';
 import '../../application/dictation_playback_controller.dart';
 import '../../application/review_bloc.dart';
 import '../../application/review_ui_state.dart';
@@ -117,7 +118,17 @@ class _ReviewScreenState extends State<ReviewScreen>
     final theme = context.appTheme;
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: const Text('Review')),
+      appBar: AppBar(
+        title: const Text('Review'),
+        actions: [
+          IconButton(
+            tooltip: 'Talk through your review words',
+            icon: const Icon(Icons.forum_rounded),
+            onPressed: () =>
+                context.push(AppRoutes.companionPath(CompanionEntry.review)),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

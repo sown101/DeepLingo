@@ -6,6 +6,8 @@ import '../core/auth/session_manager.dart';
 import '../features/auth/presentation/screens/auth_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/auth/application/auth_bloc.dart';
+import '../features/companion/domain/companion_models.dart';
+import '../features/companion/presentation/companion_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/library/presentation/screens/library_screen.dart';
 import '../features/library/presentation/screens/video_detail_screen.dart';
@@ -35,6 +37,7 @@ abstract final class AppRoutes {
   static const libraryVideoShadowing =
       '/library/videos/:libraryItemId/shadowing';
   static const speakingJam = '/speaking/jam';
+  static const companion = '/companion';
   static const profile = '/profile';
 
   static String libraryVideoPath(String libraryItemId) =>
@@ -45,6 +48,15 @@ abstract final class AppRoutes {
       '${libraryVideoPath(libraryItemId)}/practice';
   static String libraryShadowingPath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/shadowing';
+  static String companionPath(CompanionEntry entry, {String? libraryItemId}) =>
+      Uri(
+        path: companion,
+        queryParameters: {
+          'entry': entry.name,
+          if (entry == CompanionEntry.video && libraryItemId != null)
+            'item': libraryItemId,
+        },
+      ).toString();
 }
 
 GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
@@ -97,6 +109,23 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
         GoRoute(
           path: AppRoutes.speakingJam,
           builder: (context, state) => const JamScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.companion,
+          builder: (context, state) {
+            final query = state.uri.queryParameters;
+            final entry = CompanionEntry.values.firstWhere(
+              (value) => value.name == query['entry'],
+              orElse: () => CompanionEntry.home,
+            );
+            final item = query['item'];
+            return CompanionScreen(
+              entry: entry == CompanionEntry.video && item == null
+                  ? CompanionEntry.home
+                  : entry,
+              libraryItemId: entry == CompanionEntry.video ? item : null,
+            );
+          },
         ),
         GoRoute(
           path: AppRoutes.libraryVideoPractice,

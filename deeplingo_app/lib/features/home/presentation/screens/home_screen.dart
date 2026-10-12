@@ -12,6 +12,7 @@ import '../../../../design_system/components/app_loading.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
+import '../../../companion/domain/companion_models.dart';
 import '../../../library/domain/library_repository.dart';
 import '../../../progress/domain/learner_skill.dart';
 import '../../../review/domain/review_models.dart';
@@ -328,6 +329,14 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                             label: 'Start speaking',
                             icon: Icons.mic_rounded,
                             onPressed: () => context.push(AppRoutes.speakingJam),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          AppSecondaryButton(
+                            label: 'Talk with your companion',
+                            icon: Icons.forum_rounded,
+                            onPressed: () => context.push(
+                              AppRoutes.companionPath(CompanionEntry.home),
+                            ),
                           ),
                         ],
                       ),

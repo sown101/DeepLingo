@@ -11,6 +11,7 @@ import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_radius.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
+import '../../../companion/domain/companion_models.dart';
 import '../../application/video_detail_cubit.dart';
 import '../../domain/library_models.dart';
 import '../../domain/library_repository.dart';
@@ -167,9 +168,25 @@ class _DetailContent extends StatelessWidget {
                     icon: Icons.sync_rounded,
                     message: 'Preparing learning material.',
                   ),
-                LearningPreparationStatus.ready => _PracticeButton(
-                  libraryItemId: detail.libraryItemId,
-                  onReturned: () => context.read<VideoDetailCubit>().load(),
+                LearningPreparationStatus.ready => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _PracticeButton(
+                      libraryItemId: detail.libraryItemId,
+                      onReturned: () => context.read<VideoDetailCubit>().load(),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppSecondaryButton(
+                      label: 'Talk about it',
+                      icon: Icons.forum_rounded,
+                      onPressed: () => context.push(
+                        AppRoutes.companionPath(
+                          CompanionEntry.video,
+                          libraryItemId: detail.libraryItemId,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 LearningPreparationStatus.noContent =>
                   const _LearningStatusCard(

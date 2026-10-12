@@ -186,6 +186,14 @@ Flutter `record` PCM stream), uploads it with selectors through its ApiClient mu
 method, and renders server feedback. Neither client grades, persists audio or treats
 speaking feedback as learner state; live JAM hints come only from server chunk results.
 
+The voice companion ([ADR-018](adr/018-voice-companion-conversation.md), phase 1) exists in
+both clients at `/companion?entry=video|review|home[&item=<library item>]`, opened from Home,
+a prepared video and Review. Each turn reuses the same capture path, uploads WAV with the
+opaque signed session ticket, and renders the server's transcript, reply, Vietnamese line,
+correction and hint ladder (opened by the learner one level at a time). Reply audio is played
+from memory (web object URL, Flutter `just_audio` in-memory source); playback failure never
+blocks the text conversation. Clients never decide correctness or send free text to prompts.
+
 ## API contracts: CURRENT / TARGET / MIGRATION GAP
 
 CURRENT: React [dto.ts](../../deeplingo_web/src/lib/api/dto.ts) and feature decoders
