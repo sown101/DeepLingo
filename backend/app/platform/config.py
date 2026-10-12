@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     SPEAKING_COACH_MODEL: str = ""
     SPEAKING_TICKET_SECRET: str = ""
 
+    # Voice companion (ADR-018). Speech synthesis is replaceable by configuration; "azure"
+    # reuses the Azure Speech key above, empty disables reply audio (text only).
+    COMPANION_MODEL: str = ""
+    COMPANION_TTS_PROVIDER: Literal["", "azure"] = "azure"
+    COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
+
     @property
     def ai_runtime_api_key(self) -> str:
         if self.AI_PROVIDER == "vertex":

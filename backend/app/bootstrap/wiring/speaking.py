@@ -1,4 +1,4 @@
-"""Composition of speaking-practice services (ADR-014).
+"""Composition of speaking-practice services (ADR-014) and the voice companion (ADR-018).
 
 Routers reference these factories; tests override the same function objects.
 Provider construction failures leave the capability unavailable (fail closed)
@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+from datetime import UTC, datetime
 from functools import lru_cache
+from uuid import UUID
 
 import httpx
 from fastapi import HTTPException, status
@@ -17,6 +19,7 @@ from fastapi import HTTPException, status
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
+from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
@@ -41,7 +44,10 @@ from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
 )
+from app.modules.learning.infrastructure.speech.azure_tts import AzureSpeechSynthesizer
+from app.modules.learning.infrastructure.speech.companion_tickets import SignedCompanionTicketCodec
 from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
+from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +56,8 @@ SPEAKING_LIMITS = {
     "jam_start": (12, 3600.0),
     "jam_live": (150, 600.0),
     "jam_report": (12, 3600.0),
+    "companion_start": (30, 3600.0),
+    "companion_turn": (200, 3600.0),
 }
 
 
@@ -127,4 +135,64 @@ def get_jam_practice_service() -> JamPracticeService:
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         assessor=_pronunciation_assessor(),
         tickets=_ticket_codec(),
+    )
+
+
+
+def companion_ticket_secret() -> bytes | None:
+    jam_secret = jam_ticket_secret()
+    if jam_secret is None:
+        return None
+    # Domain-separated from JAM tickets so one kind can never be read as the other.
+    return hmac.new(jam_secret, b"deeplingo/speaking-companion-ticket/v1", hashlib.sha256).digest()
+
+
+@lru_cache(maxsize=1)
+def _companion_ticket_codec() -> SignedCompanionTicketCodec | None:
+    secret = companion_ticket_secret()
+    return SignedCompanionTicketCodec(secret) if secret else None
+
+
+@lru_cache(maxsize=1)
+def _speech_synthesizer() -> AzureSpeechSynthesizer | None:
+    if settings.COMPANION_TTS_PROVIDER != "azure" or not settings.AZURE_SPEECH_KEY or not settings.AZURE_SPEECH_REGION:
+        return None
+    return AzureSpeechSynthesizer(
+        key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
+        client=httpx.Client(timeout=15.0), rate=settings.COMPANION_TTS_RATE,
+    )
+
+
+class _DueConcepts:
+    """Read-only adapter over review data for the companion's review entry point."""
+
+    def __init__(self, states: ReviewStateRepository):
+        self.states = states
+
+    def due_concept_ids(self, user_id: UUID, *, limit: int) -> list[str]:
+        rows = self.states.list_due_for_user(user_id=user_id, due_at=datetime.now(UTC), limit=limit)
+        return list(dict.fromkeys(str(row.concept_id) for row in rows))
+
+
+def get_companion_service() -> CompanionService:
+    client = _require_database()
+    audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
+    return CompanionService(
+        preferences=UserLanguagePreferenceRepository(client),
+        catalog=LearnedItemCatalog(
+            library=LearnerVideoRepository(client),
+            videos=VideoRepository(client),
+            learning_objects=LearningObjectRepository(client),
+            concepts=ConceptRepository(client),
+            mastery=ConceptMasteryRepository(client),
+        ),
+        library=LearnerVideoRepository(client),
+        videos=VideoRepository(client),
+        transcripts=VideoTranscriptRepository(client),
+        segments=TranscriptSegmentRepository(client),
+        due=_DueConcepts(ReviewStateRepository(client)),
+        model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
+        transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
+        synthesizer=_speech_synthesizer(),
+        tickets=_companion_ticket_codec(),
     )

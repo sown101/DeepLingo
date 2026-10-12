@@ -32,10 +32,12 @@ class LearnedItemCatalog:
 
     def for_learner(
         self, user_id: UUID, *, language_code: str, support_language_code: str | None,
-        limit: int = 40, max_videos: int = 8,
+        limit: int = 40, max_videos: int = 8, video_ids: set[UUID] | None = None,
     ) -> list[LearnedItem]:
         videos = []
         for association in self.library.list_for_user(user_id, limit=50):
+            if video_ids is not None and association.video_id not in video_ids:
+                continue
             video = self.videos.get_by_id(association.video_id)
             if (video is not None and video.original_language_code == language_code
                     and video.learning_status == "ready"):

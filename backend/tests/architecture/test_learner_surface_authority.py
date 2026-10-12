@@ -57,6 +57,9 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/speaking/jam/sessions"),
     ("POST", "/learner/me/speaking/jam/live"),
     ("POST", "/learner/me/speaking/jam/report"),
+    # ADR-018: non-evidential voice companion (raw audio + signed session ticket only).
+    ("POST", "/learner/me/companion/sessions"),
+    ("POST", "/learner/me/companion/turns"),
 }
 
 # Backend calls made by the active clients' API adapters

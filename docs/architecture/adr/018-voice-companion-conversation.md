@@ -2,7 +2,7 @@
 
 ## Status
 
-PROPOSED, 2026-10-12. Drafted on the project owner's decisions of 2026-10-12:
+ACCEPTED by the project owner, 2026-10-12. Drafted on the owner's decisions of 2026-10-12:
 
 - the companion is **voice** from its first version;
 - first target learners are **absolute beginners** (CEFR A1 / HSK1) with Vietnamese as
@@ -12,9 +12,21 @@ PROPOSED, 2026-10-12. Drafted on the project owner's decisions of 2026-10-12:
 - it can be **opened from anywhere** in the app;
 - **realtime voice** is planned, after the turn-based version.
 
-Nothing here is implemented. Owner acceptance is required before code. Each phase below
-needs a live qualification on the development project before it is enabled anywhere, and
-the memory phase needs an authorized migration.
+Each phase below needs a live qualification on the development project before it is
+enabled anywhere, and the memory phase needs an authorized migration.
+
+Implementation status (2026-10-12): phase 1 backend is implemented (`companion-turn-v1`,
+routes, Azure TTS adapter, signed tickets, three entry points) with unit and API tests; web
+and Flutter screens follow. Implementation notes: the reply guidance is 12 words / 20
+characters with a hard bound of 18 / 30 so a slightly long but correct reply is not
+discarded; a correction always comes with `next = retry`; items with the same text are
+offered once; ticket replay protection is process-local (like the rate limiter).
+Qualification (development project, `scripts/learning/qualify_companion.py`, Azure-synthesised
+beginner answers with mistakes): English video "Neil's difficult summer job" and Chinese
+video "我的一天", three turns each — every turn passed the contract, replies reacted to the
+learner and asked a new question, the English correction quoted the learner exactly
+("I work in farm. I pick bean."), reply audio was ready on every turn, and latency was
+3.5–6.6 s per turn (transcription, model and synthesis). Phases 2 and 3 are not started.
 
 This ADR extends [ADR-014](014-speaking-practice.md) and does not replace it: the
 companion is practice. Counting what a learner says to the companion as Evidence

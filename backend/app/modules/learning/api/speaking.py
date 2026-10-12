@@ -1,4 +1,4 @@
-"""Learner speaking practice (ADR-014): shadowing and JAM.
+"""Learner speaking practice (ADR-014): shadowing and JAM; voice companion (ADR-018).
 
 Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.
@@ -11,12 +11,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.bootstrap.wiring.speaking import (
+    get_companion_service,
     get_jam_practice_service,
     get_shadowing_practice_service,
     get_speaking_rate_limiter,
 )
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.companion import CompanionService
+from app.modules.learning.application.companion_views import CompanionTurnView
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
@@ -27,6 +30,7 @@ from app.modules.learning.application.speaking_views import (
     JamTopicListView,
     ShadowingAssessmentView,
 )
+from app.modules.learning.domain.companion import CompanionEntry
 from app.modules.learning.domain.speech_audio import SpeechAudio, SpeechAudioError, parse_wav
 
 router = APIRouter()
@@ -36,12 +40,19 @@ MAX_UPLOAD_BYTES = 2_600_000
 SHADOWING_MAX_MS = 60_000
 JAM_CHUNK_MAX_MS = 12_000
 JAM_REPORT_MAX_MS = 75_000
+COMPANION_TURN_MAX_MS = 15_000
 _STATUS = {"not_found": 404, "conflict": 409, "unsupported": 422, "invalid_input": 422, "unavailable": 503}
 
 
 class JamStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     topic_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$")
+
+
+class CompanionStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry: CompanionEntry
+    library_item_id: UUID | None = None
 
 
 def _read_audio(upload: UploadFile, *, max_duration_ms: int, min_duration_ms: int = 300) -> SpeechAudio:
@@ -134,3 +145,27 @@ def report_jam_session(
     _limit(limiter, user, "jam_report")
     parsed = _read_audio(audio, max_duration_ms=JAM_REPORT_MAX_MS, min_duration_ms=1000)
     return _call(lambda: service.report(user, ticket, parsed))
+
+
+@router.post("/learner/me/companion/sessions", response_model=CompanionTurnView)
+def start_companion_session(
+    request: CompanionStartRequest,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionService = Depends(get_companion_service),
+    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
+):
+    _limit(limiter, user, "companion_start")
+    return _call(lambda: service.start(user, request.entry, request.library_item_id))
+
+
+@router.post("/learner/me/companion/turns", response_model=CompanionTurnView)
+def take_companion_turn(
+    session_ticket: str = Form(..., min_length=1, max_length=16384),
+    audio: UploadFile = File(...),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionService = Depends(get_companion_service),
+    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
+):
+    _limit(limiter, user, "companion_turn")
+    parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
+    return _call(lambda: service.turn(user, session_ticket, parsed))
