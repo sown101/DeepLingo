@@ -1,14 +1,20 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict
 
-from app.bootstrap.wiring.learner import get_learner_model_service, get_learner_profile_query_service
+from app.bootstrap.wiring.learner import (
+    get_companion_memory_service,
+    get_learner_model_service,
+    get_learner_profile_query_service,
+)
 from app.modules.identity.api.dependencies import (
     get_current_user,
     require_authenticated_user,
     require_self_scoped_user,
 )
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learner.application.companion_memory import CompanionMemoryService, CompanionMemoryView
 from app.modules.learner.application.commands import (
     LanguagePreferenceUpsertRequest,
     LearnerInitializationRequest,
@@ -141,3 +147,48 @@ def initialize_learner_model(
         )
     except LearnerModelError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+
+# --- Companion memory (ADR-018 phase 2): learner-owned, consent first ---------------------
+
+class CompanionMemorySettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+@router.get("/learner/me/companion/memory", response_model=CompanionMemoryView)
+def read_companion_memory(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionMemoryService = Depends(get_companion_memory_service),
+) -> CompanionMemoryView:
+    return service.view(current_user.id)
+
+
+@router.put("/learner/me/companion/memory/settings", response_model=CompanionMemoryView)
+def update_companion_memory_settings(
+    update: CompanionMemorySettingsUpdate,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionMemoryService = Depends(get_companion_memory_service),
+) -> CompanionMemoryView:
+    # Turning memory off deletes every stored note.
+    return service.set_enabled(current_user.id, update.enabled)
+
+
+@router.delete("/learner/me/companion/memory/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_companion_memory_note(
+    note_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionMemoryService = Depends(get_companion_memory_service),
+) -> None:
+    if not service.delete_one(current_user.id, note_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail={"code": "memory_note_not_found", "message": "Note not found."})
+
+
+@router.delete("/learner/me/companion/memory", status_code=status.HTTP_204_NO_CONTENT)
+def delete_all_companion_memory(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionMemoryService = Depends(get_companion_memory_service),
+) -> None:
+    service.delete_all(current_user.id)

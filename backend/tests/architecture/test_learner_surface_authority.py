@@ -60,6 +60,11 @@ LEARNER_ROUTE_ALLOWLIST = {
     # ADR-018: non-evidential voice companion (raw audio + signed session ticket only).
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
+    ("POST", "/learner/me/companion/finish"),
+    ("GET", "/learner/me/companion/memory"),
+    ("PUT", "/learner/me/companion/memory/settings"),
+    ("DELETE", "/learner/me/companion/memory/{note_id}"),
+    ("DELETE", "/learner/me/companion/memory"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -95,6 +100,11 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/speaking/jam/report"),
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
+    ("POST", "/learner/me/companion/finish"),
+    ("GET", "/learner/me/companion/memory"),
+    ("PUT", "/learner/me/companion/memory/settings"),
+    ("DELETE", "/learner/me/companion/memory/{note_id}"),
+    ("DELETE", "/learner/me/companion/memory"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"

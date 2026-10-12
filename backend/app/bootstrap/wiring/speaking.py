@@ -19,6 +19,7 @@ from fastapi import HTTPException, status
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
+from app.bootstrap.wiring.learner import get_companion_memory_service
 from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
@@ -195,4 +196,5 @@ def get_companion_service() -> CompanionService:
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(),
+        memory=get_companion_memory_service(),
     )

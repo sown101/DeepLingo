@@ -11,7 +11,9 @@ import base64
 import logging
 from uuid import UUID
 
+from app.modules.learner.contracts import CompanionMemoryNote, MemoryKind
 from app.modules.learning.application.companion_ports import (
+    CompanionMemory,
     CompanionTicket,
     CompanionTicketCodec,
     DueConceptReader,
@@ -20,12 +22,17 @@ from app.modules.learning.application.companion_ports import (
     SpeechSynthesizer,
 )
 from app.modules.learning.application.companion_prompts import (
+    COMPANION_MEMORY_PROMPT_VERSION,
+    COMPANION_MEMORY_SYSTEM_PROMPT,
     COMPANION_SYSTEM_PROMPT,
+    CompanionMemoryOutput,
     CompanionTurnOutput,
+    build_companion_memory_prompt,
     build_companion_turn_prompt,
 )
 from app.modules.learning.application.companion_views import (
     CompanionAudioView,
+    CompanionFinishView,
     CompanionCorrectionView,
     CompanionFrameView,
     CompanionHintsView,
@@ -79,7 +86,7 @@ class CompanionService:
         self, *, preferences, catalog: LearnedItemCatalog, library, videos, transcripts, segments,
         due: DueConceptReader | None, model: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
-        tickets: CompanionTicketCodec | None,
+        tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -92,6 +99,7 @@ class CompanionService:
         self.transcriber = transcriber
         self.synthesizer = synthesizer
         self.tickets = tickets
+        self.memory = memory
 
     # --- Start -----------------------------------------------------------------
 
@@ -100,13 +108,26 @@ class CompanionService:
             raise SpeakingPracticeError(*_UNAVAILABLE)
         language, support = self._languages(user)
         topic, excerpt, items = self._context(user, entry, library_item_id, language, support)
+        memory_status = self.memory.status(user.id) if self.memory is not None else "off"
+        notes = (self.memory.notes_for_session(user.id, language_code=language)
+                 if self.memory is not None and memory_status == "on" else [])
         ticket = CompanionTicket(
             user_id=user.id, language_code=language, support_language_code=support, entry=entry,
             library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
             topic=topic, items=tuple(items), history=(), turn=0,
+            memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
         )
         output = self._model_turn(ticket, excerpt, learner_said=None)
-        return self._respond(ticket, output, learner_said=None)
+        return self._respond(ticket, output, learner_said=None, memory_status=memory_status)
+
+    # --- Finish ------------------------------------------------------------------
+
+    def finish(self, user, token: str) -> CompanionFinishView:
+        """The learner left: keep memory notes from this conversation if they allowed it."""
+        ticket = self._ticket(user, token)
+        if not self.tickets.consume(ticket):
+            raise SpeakingPracticeError(*_EXPIRED)
+        return CompanionFinishView(remembered=self._remember(ticket, list(ticket.history), ticket.used_item_ids))
 
     # --- Turn ------------------------------------------------------------------
 
@@ -139,6 +160,7 @@ class CompanionService:
             learning_language=ticket.language_code, support_language=ticket.support_language_code,
             policy=level_policy(ticket.language_code), topic=ticket.topic, topic_excerpt=excerpt,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
+            memory_notes=list(ticket.memory_notes),
         )
         for attempt in range(1, MODEL_ATTEMPTS + 1):
             try:
@@ -154,7 +176,8 @@ class CompanionService:
         raise SpeakingPracticeError("unavailable", "companion_turn_unavailable",
                                     "The companion could not answer. Please try again.")
 
-    def _respond(self, ticket: CompanionTicket, output: CompanionTurnOutput, *, learner_said: str | None) -> CompanionTurnView:
+    def _respond(self, ticket: CompanionTicket, output: CompanionTurnOutput, *, learner_said: str | None,
+                 memory_status: str | None = None) -> CompanionTurnView:
         items = {item.item_id: item for item in ticket.items}
         used = _used_items(output, ticket, learner_said)
         history = list(ticket.history)
@@ -163,6 +186,7 @@ class CompanionService:
         history.append(CompanionMessage(role="companion", text=clip_message(output.reply)))
         turn = ticket.turn + (1 if learner_said is not None else 0)
         finished = output.next == CompanionNext.CLOSE or turn >= MAX_TURNS
+        all_used = tuple(dict.fromkeys([*ticket.used_item_ids, *used]))
         token, expires_at = (None, None)
         if not finished:
             token, expires_at = self.tickets.issue(CompanionTicket(
@@ -170,7 +194,10 @@ class CompanionService:
                 support_language_code=ticket.support_language_code, entry=ticket.entry,
                 library_item_id=ticket.library_item_id, topic=ticket.topic, items=ticket.items,
                 history=tuple(history[-MAX_HISTORY_MESSAGES:]), turn=turn,
+                memory_on=ticket.memory_on, memory_notes=ticket.memory_notes, used_item_ids=all_used,
             ))
+        else:
+            self._remember(ticket, history, all_used)
         audio, audio_status = self._speak(output.reply, ticket.language_code)
         correction = output.correction
         return CompanionTurnView(
@@ -193,6 +220,7 @@ class CompanionService:
             ) if correction else None,
             used_items=[_item_view(items[item_id]) for item_id in used],
             next=output.next.value, audio=audio, audio_status=audio_status,
+            memory_status=memory_status or ("on" if ticket.memory_on else "off"),
         )
 
     def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
@@ -204,6 +232,61 @@ class CompanionService:
             return None, "unavailable"
         return CompanionAudioView(mime_type=speech.mime_type,
                                   base64=base64.b64encode(speech.audio).decode("ascii")), "ready"
+
+    # --- Memory (ADR-018 phase 2) -------------------------------------------------------
+
+    def _remember(self, ticket: CompanionTicket, history: list[CompanionMessage], used: tuple[str, ...]) -> bool:
+        """Store validated notes for a consenting learner; never fails the conversation."""
+        if self.memory is None or not any(message.role == "learner" for message in history):
+            return False
+        try:
+            if self.memory.status(ticket.user_id) != "on":
+                return False
+            items = {item.item_id: item for item in ticket.items}
+            practised = [(UUID(item_id), items[item_id].text) for item_id in used if item_id in items]
+            notes = self._memory_notes(ticket, history)
+            return self.memory.remember(ticket.user_id, language_code=ticket.language_code, notes=notes,
+                                        practised_items=practised, source_entry=ticket.entry.value)
+        except Exception as exc:
+            logger.warning("companion memory not stored error=%s", type(exc).__name__)
+            return False
+
+    def _memory_notes(self, ticket: CompanionTicket, history: list[CompanionMessage]) -> list[CompanionMemoryNote]:
+        if self.model is None:
+            return []
+        try:
+            output = self.model.generate_structured(
+                build_companion_memory_prompt(
+                    learning_language=ticket.language_code, support_language=ticket.support_language_code,
+                    topic=ticket.topic, history=history,
+                ),
+                CompanionMemoryOutput, system_prompt=COMPANION_MEMORY_SYSTEM_PROMPT, temperature=0.2, max_tokens=800,
+            )
+        except Exception as exc:
+            logger.warning("companion memory proposal unavailable error=%s", type(exc).__name__)
+            return []
+        learner_lines = [message.text for message in history if message.role == "learner"]
+        notes, summaries = [], 0
+        for proposal in output.notes:
+            kind = MemoryKind(proposal.kind)
+            quote = " ".join(proposal.example_quote.split()) if proposal.example_quote else None
+            if quote and not any(is_grounded_quote(quote, line) for line in learner_lines):
+                continue  # never keep words the learner did not say
+            if kind == MemoryKind.RECURRING_ERROR and not quote:
+                continue
+            if kind == MemoryKind.SESSION_SUMMARY:
+                summaries += 1
+                if summaries > 1:
+                    continue
+            text = " ".join(proposal.text.split())
+            if not text:
+                continue
+            notes.append(CompanionMemoryNote(
+                user_id=ticket.user_id, language_code=ticket.language_code, kind=kind, text=text,
+                example_quote=quote, source_entry=ticket.entry.value, model=self.model.model_name,
+                prompt_version=COMPANION_MEMORY_PROMPT_VERSION,
+            ))
+        return notes
 
     # --- Context -------------------------------------------------------------------
 
@@ -317,3 +400,12 @@ def _item_view(item: CompanionItem) -> CompanionItemView:
 
 def _text(value: str | None) -> str | None:
     return " ".join(value.split()) if value and value.strip() else None
+
+
+def _note_line(note: CompanionMemoryNote) -> str:
+    line = f"{note.kind.value}: {note.text}"
+    if note.kind == MemoryKind.PRACTISED_ITEM:
+        line += f" (used {note.usage_count} time{'s' if note.usage_count != 1 else ''})"
+    elif note.example_quote:
+        line += f' (the learner said: "{note.example_quote}")'
+    return line[:200]

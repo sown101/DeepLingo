@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.modules.learner.contracts import CompanionMemoryNote
 from app.modules.learning.domain.companion import CompanionEntry, CompanionItem, CompanionMessage
 
 
@@ -28,6 +29,17 @@ class SpeechSynthesizer(Protocol):
     def synthesize(self, text: str, *, language_code: str) -> SynthesizedSpeech: ...
 
 
+class CompanionMemory(Protocol):
+    """Learner-owned memory (learner module), read and written only with consent."""
+
+    def status(self, user_id: UUID) -> str: ...
+
+    def notes_for_session(self, user_id: UUID, *, language_code: str) -> list[CompanionMemoryNote]: ...
+
+    def remember(self, user_id: UUID, *, language_code: str, notes: list[CompanionMemoryNote],
+                 practised_items: list[tuple[UUID, str]], source_entry: str | None) -> bool: ...
+
+
 class DueConceptReader(Protocol):
     """Read-only: Concept IDs currently due for review for this learner (review module data)."""
 
@@ -48,6 +60,9 @@ class CompanionTicket:
     history: tuple[CompanionMessage, ...]
     turn: int
     ticket_id: str = ""
+    memory_on: bool = False
+    memory_notes: tuple[str, ...] = ()
+    used_item_ids: tuple[str, ...] = ()
 
 
 class InvalidCompanionTicket(Exception):

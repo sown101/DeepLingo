@@ -19,7 +19,7 @@ from app.bootstrap.wiring.speaking import (
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.companion import CompanionService
-from app.modules.learning.application.companion_views import CompanionTurnView
+from app.modules.learning.application.companion_views import CompanionFinishView, CompanionTurnView
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
@@ -169,3 +169,14 @@ def take_companion_turn(
     _limit(limiter, user, "companion_turn")
     parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
     return _call(lambda: service.turn(user, session_ticket, parsed))
+
+
+@router.post("/learner/me/companion/finish", response_model=CompanionFinishView)
+def finish_companion_session(
+    session_ticket: str = Form(..., min_length=1, max_length=16384),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionService = Depends(get_companion_service),
+    limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
+):
+    _limit(limiter, user, "companion_start")
+    return _call(lambda: service.finish(user, session_ticket))

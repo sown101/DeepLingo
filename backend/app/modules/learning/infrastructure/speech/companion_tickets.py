@@ -63,6 +63,9 @@ class _Payload(BaseModel):
     items: list[_Item] = Field(max_length=MAX_ITEMS)
     hist: list[_Message] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
     turn: int = Field(ge=0, le=MAX_TURNS)
+    mem: bool = False
+    notes: list[str] = Field(default_factory=list, max_length=8)
+    used: list[str] = Field(default_factory=list, max_length=MAX_ITEMS)
 
 
 class SignedCompanionTicketCodec:
@@ -90,6 +93,9 @@ class SignedCompanionTicketCodec:
             "hist": [{"r": "c" if message.role == "companion" else "l", "x": message.text[:MAX_MESSAGE_CHARS]}
                      for message in ticket.history],
             "turn": ticket.turn,
+            "mem": ticket.memory_on,
+            "notes": [note[:200] for note in ticket.memory_notes][:8],
+            "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
         }
         token = jwt.encode(payload, self._secret, algorithm="HS256")
         if len(token) > MAX_TOKEN_CHARS:
@@ -122,6 +128,7 @@ class SignedCompanionTicketCodec:
             history=tuple(CompanionMessage(role="companion" if message.r == "c" else "learner", text=message.x)
                           for message in payload.hist),
             turn=payload.turn, ticket_id=f"{payload.jti}:{payload.exp}",
+            memory_on=payload.mem, memory_notes=tuple(payload.notes), used_item_ids=tuple(payload.used),
         )
 
     def consume(self, ticket: CompanionTicket) -> bool:

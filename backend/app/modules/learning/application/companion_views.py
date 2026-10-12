@@ -63,3 +63,9 @@ class CompanionTurnView(_View):
     next: Literal["continue", "retry", "close"]
     audio: CompanionAudioView | None
     audio_status: Literal["ready", "unavailable"]
+    memory_status: Literal["ask", "on", "off"] = Field(
+        description="ask: the learner has not decided about memory yet (show the consent prompt).")
+
+
+class CompanionFinishView(_View):
+    remembered: bool

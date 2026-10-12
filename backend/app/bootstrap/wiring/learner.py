@@ -29,3 +29,17 @@ def get_learner_model_service() -> LearnerModelService:
         concept_mastery=ConceptMasteryRepository(supabase_service),
         concepts=ConceptRepository(supabase_service),
     )
+
+
+def get_companion_memory_service():
+    """ADR-018 phase 2: learner-owned companion memory and consent (service-role writes)."""
+    from app.modules.learner.application.companion_memory import CompanionMemoryService
+    from app.modules.learner.infrastructure.companion_memory import (
+        CompanionMemoryRepository,
+        CompanionSettingsRepository,
+    )
+    supabase_service = service_client()
+    return CompanionMemoryService(
+        settings=CompanionSettingsRepository(supabase_service),
+        notes=CompanionMemoryRepository(supabase_service),
+    )

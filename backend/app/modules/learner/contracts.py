@@ -26,3 +26,7 @@ from app.modules.learner.domain.targets import (
     skill_commit_payload,
     skill_state_payload_after_contribution,
 )
+from app.modules.learner.domain.companion_memory import (
+    CompanionMemoryNote,
+    MemoryKind,
+)
