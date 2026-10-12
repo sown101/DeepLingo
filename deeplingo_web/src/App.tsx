@@ -46,6 +46,9 @@ const JamScreen = lazy(() =>
 const CompanionScreen = lazy(() =>
   import("./features/companion/CompanionScreen").then((m) => ({ default: m.CompanionScreen })),
 );
+const CompanionMemoryScreen = lazy(() =>
+  import("./features/companion/CompanionMemoryScreen").then((m) => ({ default: m.CompanionMemoryScreen })),
+);
 const ProgressScreen = lazy(() =>
   import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })),
 );
@@ -105,6 +108,7 @@ function AppRoutesWithContainer() {
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
                 <Route path="/speaking" element={<JamScreen />} />
                 <Route path="/companion" element={<CompanionScreen />} />
+                <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
                 <Route path="/review" element={<ReviewScreen />} />
                 <Route path="/progress" element={<ProgressScreen />} />
               </Route>

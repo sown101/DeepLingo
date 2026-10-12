@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
@@ -69,7 +69,9 @@ export function CompanionScreen() {
   const [params] = useSearchParams();
   const selected = entryFrom(params);
   const { companion } = useContainer();
+  const navigate = useNavigate();
   const [phase, setPhase] = useState<Phase>("starting");
+  const [consent, setConsent] = useState<"hidden" | "saving" | "decided">("hidden");
   const [turns, setTurns] = useState<CompanionTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
@@ -80,6 +82,13 @@ export function CompanionScreen() {
   const generationRef = useRef(0);
   const playerRef = useRef<{ audio: HTMLAudioElement | null; url: string | null }>({ audio: null, url: null });
   const latest = turns[turns.length - 1];
+  // The newest open ticket, read when leaving to let the server keep memory notes.
+  const openTicketRef = useRef<{ ticket: string; spoke: boolean } | null>(null);
+  useEffect(() => {
+    openTicketRef.current = latest?.session_ticket
+      ? { ticket: latest.session_ticket, spoke: turns.some((turn) => turn.learner_transcript !== null) }
+      : null;
+  }, [latest, turns]);
 
   const accept = (turn: CompanionTurn) => {
     setTurns((previous) => [...previous, turn]);
@@ -94,6 +103,7 @@ export function CompanionScreen() {
     setPhase("starting");
     setError(null);
     setTurns([]);
+    setConsent("hidden");
     try {
       const turn = await companion.start(selected.entry, selected.item);
       if (generation === generationRef.current) accept(turn);
@@ -108,6 +118,7 @@ export function CompanionScreen() {
     void begin();
     const player = playerRef.current;
     return () => {
+      finishOpenSession();
       generationRef.current += 1;
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       recorderRef.current?.dispose();
@@ -117,6 +128,29 @@ export function CompanionScreen() {
     // Start once per entry selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.toString()]);
+
+  // Best effort: ends the server conversation so a consenting learner's notes are kept.
+  function finishOpenSession() {
+    const open = openTicketRef.current;
+    openTicketRef.current = null;
+    if (open?.spoke) void companion.finish(open.ticket).catch(() => {});
+  }
+
+  function leave() {
+    finishOpenSession();
+    navigate(selected?.item ? `/library/videos/${selected.item}` : "/home");
+  }
+
+  async function decideMemory(enabled: boolean) {
+    setConsent("saving");
+    try {
+      await companion.setMemoryEnabled(enabled);
+      setConsent("decided");
+    } catch {
+      setConsent("hidden");
+      setError("We could not save your choice. Please try again.");
+    }
+  }
 
   async function startRecording() {
     if (phase !== "idle" || recorderRef.current) return;
@@ -190,7 +224,31 @@ export function CompanionScreen() {
         {latest ? <span className="muted small">Turn {latest.turn} of {latest.max_turns}</span> : null}
       </div>
       {latest ? <p className="muted">Topic: {latest.topic}</p> : null}
-      <p className="muted small">Practice only: nothing here changes your scores or reviews.</p>
+      <p className="muted small">
+        Practice only: nothing here changes your scores or reviews.{" "}
+        <Link to="/companion/memory">What your companion remembers</Link>
+      </p>
+
+      {turns[0]?.memory_status === "ask" && consent !== "decided" ? (
+        <section className="card companion-consent" aria-label="Companion memory">
+          <h2>Cho phép bạn đồng hành ghi nhớ?</h2>
+          <p className="small">
+            Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò chuyện: chủ đề bạn thích, lỗi
+            bạn hay gặp, từ bạn đã dùng và cách bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò
+            chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.
+          </p>
+          <div className="row">
+            <button type="button" className="btn primary small" disabled={consent === "saving"}
+              onClick={() => void decideMemory(true)}>
+              Cho phép
+            </button>
+            <button type="button" className="btn ghost small" disabled={consent === "saving"}
+              onClick={() => void decideMemory(false)}>
+              Không, cảm ơn
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <ol className="companion-log" aria-live="polite">
         {turns.map((turn, index) => (
@@ -275,9 +333,9 @@ export function CompanionScreen() {
             Start a new conversation
           </button>
         ) : null}
-        <Link to={selected.item ? `/library/videos/${selected.item}` : "/home"} className="btn ghost">
+        <button type="button" className="btn ghost" onClick={leave}>
           Leave
-        </Link>
+        </button>
       </div>
     </div>
   );

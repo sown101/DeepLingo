@@ -6,6 +6,7 @@ import { ApiError } from "../../lib/api/errors";
 
 export type CompanionEntry = "video" | "review" | "home";
 export type CompanionNext = "continue" | "retry" | "close";
+export type MemoryStatus = "ask" | "on" | "off";
 
 export interface CompanionItem {
   id: string;
@@ -44,6 +45,23 @@ export interface CompanionTurn {
   used_items: CompanionItem[];
   next: CompanionNext;
   audio: { mime_type: string; base64: string } | null;
+  memory_status: MemoryStatus;
+}
+
+export type MemoryKind = "interest" | "recurring_error" | "practised_item" | "preference" | "session_summary";
+
+export interface MemoryNote {
+  id: string;
+  language_code: string;
+  kind: MemoryKind;
+  text: string;
+  example_quote: string | null;
+  usage_count: number;
+}
+
+export interface CompanionMemory {
+  status: MemoryStatus;
+  notes: MemoryNote[];
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -135,5 +153,31 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     used_items: items(r.used_items, "used items"),
     next: oneOf(r.next, ["continue", "retry", "close"] as const, "next"),
     audio,
+    // Older backends omit memory (ADR-018 phase 1): treat it as off.
+    memory_status: r.memory_status == null ? "off" : oneOf(r.memory_status, MEMORY_STATUSES, "memory status"),
   };
+}
+
+const MEMORY_STATUSES = ["ask", "on", "off"] as const;
+const MEMORY_KINDS = ["interest", "recurring_error", "practised_item", "preference", "session_summary"] as const;
+
+export function parseCompanionMemory(raw: unknown): CompanionMemory {
+  const r = obj(raw, "companion memory");
+  const status = oneOf(r.status, MEMORY_STATUSES, "memory status");
+  if (!Array.isArray(r.notes)) fail("Invalid memory notes");
+  const notes = r.notes.map((entry) => {
+    const n = obj(entry, "memory note");
+    const id = text(n.id, "note id");
+    if (!UUID_RE.test(id)) fail("Invalid note id");
+    return {
+      id,
+      language_code: text(n.language_code, "note language"),
+      kind: oneOf(n.kind, MEMORY_KINDS, "note kind"),
+      text: text(n.text, "note text"),
+      example_quote: nullableText(n.example_quote, "note quote"),
+      usage_count: int(n.usage_count, "note count"),
+    };
+  });
+  if (status !== "on" && notes.length > 0) fail("Memory notes without consent");
+  return { status, notes };
 }

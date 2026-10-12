@@ -1,6 +1,12 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { encodeWav } from "../../lib/audio/wav";
-import { parseCompanionTurn, type CompanionEntry, type CompanionTurn } from "./companionModels";
+import {
+  parseCompanionMemory,
+  parseCompanionTurn,
+  type CompanionEntry,
+  type CompanionMemory,
+  type CompanionTurn,
+} from "./companionModels";
 
 // Transcription, the model turn and speech synthesis run in one request.
 const TURN_TIMEOUT_MS = 45_000;
@@ -24,5 +30,29 @@ export class CompanionApi {
     return parseCompanionTurn(
       await this.client.postForm<unknown>("/learner/me/companion/turns", form, { timeoutMs: TURN_TIMEOUT_MS }),
     );
+  }
+
+  /** The learner left: lets the server keep memory notes if they allowed it. */
+  async finish(sessionTicket: string): Promise<void> {
+    const form = new FormData();
+    form.append("session_ticket", sessionTicket);
+    await this.client.postForm<unknown>("/learner/me/companion/finish", form, { timeoutMs: TURN_TIMEOUT_MS });
+  }
+
+  async getMemory(): Promise<CompanionMemory> {
+    return parseCompanionMemory(await this.client.get<unknown>("/learner/me/companion/memory"));
+  }
+
+  /** Turning memory off deletes every note on the server. */
+  async setMemoryEnabled(enabled: boolean): Promise<CompanionMemory> {
+    return parseCompanionMemory(await this.client.put<unknown>("/learner/me/companion/memory/settings", { enabled }));
+  }
+
+  async deleteMemoryNote(noteId: string): Promise<void> {
+    await this.client.request<unknown>("DELETE", `/learner/me/companion/memory/${encodeURIComponent(noteId)}`);
+  }
+
+  async deleteAllMemory(): Promise<void> {
+    await this.client.request<unknown>("DELETE", "/learner/me/companion/memory");
   }
 }

@@ -1081,3 +1081,22 @@ label {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.companion-consent h2 {
+  margin-top: 0;
+}
+
+.memory-notes {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.memory-notes li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}

@@ -5,8 +5,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
+import { CompanionMemoryScreen } from "./CompanionMemoryScreen";
 import { CompanionScreen } from "./CompanionScreen";
-import { parseCompanionTurn } from "./companionModels";
+import { parseCompanionMemory, parseCompanionTurn } from "./companionModels";
 
 const ITEM = "11111111-1111-1111-1111-111111111111";
 
@@ -81,6 +82,8 @@ function renderAt(path: string, companion: object) {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/companion" element={<CompanionScreen />} />
+            <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
+            <Route path="/home" element={<p>Home screen</p>} />
           </Routes>
         </MemoryRouter>
       </ContainerProvider>
@@ -134,5 +137,85 @@ describe("CompanionScreen", () => {
     renderAt("/companion?entry=video&item=../../admin", { start, turn: vi.fn() });
     expect(screen.getByRole("alert")).toHaveTextContent("This conversation link is not valid.");
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe("companion memory (ADR-018 phase 2)", () => {
+  const note = {
+    id: "22222222-2222-2222-2222-222222222222",
+    language_code: "en",
+    kind: "recurring_error",
+    text: "Quên thì quá khứ",
+    example_quote: "I work in farm",
+    usage_count: 1,
+    updated_at: "2026-10-12T10:00:00Z",
+  };
+
+  it("parses memory and refuses notes without consent", () => {
+    expect(parseCompanionMemory({ status: "on", notes: [note] }).notes[0].kind).toBe("recurring_error");
+    expect(parseCompanionTurn({ ...companionTurn, memory_status: "ask" }).memory_status).toBe("ask");
+    expect(parseCompanionTurn(companionTurn).memory_status).toBe("off");
+    for (const broken of [
+      { status: "off", notes: [note] },
+      { status: "maybe", notes: [] },
+      { status: "on", notes: [{ ...note, kind: "password" }] },
+      { status: "on", notes: [{ ...note, id: "../x" }] },
+    ]) {
+      expect(() => parseCompanionMemory(broken)).toThrow(ApiError);
+    }
+  });
+
+  it("asks for consent on the first conversation and saves the choice", async () => {
+    const user = userEvent.setup();
+    const setMemoryEnabled = vi.fn().mockResolvedValue({ status: "on", notes: [] });
+    renderAt("/companion?entry=home", {
+      start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, memory_status: "ask" })),
+      turn: vi.fn(), finish: vi.fn(), setMemoryEnabled,
+    });
+    expect(await screen.findByText("Cho phép bạn đồng hành ghi nhớ?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cho phép" }));
+    expect(setMemoryEnabled).toHaveBeenCalledWith(true);
+    expect(screen.queryByText("Cho phép bạn đồng hành ghi nhớ?")).toBeNull();
+  });
+
+  it("does not ask again once memory is decided", async () => {
+    renderAt("/companion?entry=home", {
+      start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, memory_status: "on" })),
+      turn: vi.fn(), finish: vi.fn(),
+    });
+    await screen.findByText("Have you ever had a difficult job?");
+    expect(screen.queryByText("Cho phép bạn đồng hành ghi nhớ?")).toBeNull();
+  });
+
+  it("leaving before speaking does not finish a session on the server", async () => {
+    const user = userEvent.setup();
+    const finish = vi.fn().mockResolvedValue(undefined);
+    renderAt("/companion?entry=home", {
+      start: vi.fn().mockResolvedValue(parseCompanionTurn(companionTurn)), turn: vi.fn(), finish,
+    });
+    await screen.findByText("Have you ever had a difficult job?");
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    expect(await screen.findByText("Home screen")).toBeInTheDocument();
+    expect(finish).not.toHaveBeenCalled();
+  });
+
+  it("lists notes and lets the learner delete one, delete all or turn memory off", async () => {
+    const user = userEvent.setup();
+    const companion = {
+      getMemory: vi.fn().mockResolvedValue(parseCompanionMemory({ status: "on", notes: [note] })),
+      deleteMemoryNote: vi.fn().mockResolvedValue(undefined),
+      deleteAllMemory: vi.fn().mockResolvedValue(undefined),
+      setMemoryEnabled: vi.fn().mockResolvedValue({ status: "off", notes: [] }),
+    };
+    renderAt("/companion/memory", companion);
+    expect(await screen.findByText("Quên thì quá khứ")).toBeInTheDocument();
+    expect(screen.getByText("Lỗi hay gặp · en")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete note: Quên thì quá khứ" }));
+    expect(companion.deleteMemoryNote).toHaveBeenCalledWith(note.id);
+    await user.click(screen.getByRole("button", { name: "Delete all notes" }));
+    expect(companion.deleteAllMemory).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Turn off and delete everything" }));
+    expect(companion.setMemoryEnabled).toHaveBeenCalledWith(false);
+    expect(await screen.findByText("off")).toBeInTheDocument();
   });
 });
