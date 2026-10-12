@@ -10,6 +10,8 @@ import '../features/companion/domain/companion_models.dart';
 import '../features/companion/presentation/companion_memory_screen.dart';
 import '../features/companion/presentation/companion_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
+import '../features/privacy/presentation/privacy_screen.dart';
+import '../features/privacy/presentation/profile_screen.dart';
 import '../features/library/presentation/screens/library_screen.dart';
 import '../features/library/presentation/screens/video_detail_screen.dart';
 import '../features/learning_session/presentation/learning_session_screen.dart';
@@ -40,6 +42,7 @@ abstract final class AppRoutes {
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
   static const companionMemory = '/companion/memory';
+  static const privacy = '/privacy';
   static const profile = '/profile';
 
   static String libraryVideoPath(String libraryItemId) =>
@@ -111,6 +114,10 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
         GoRoute(
           path: AppRoutes.speakingJam,
           builder: (context, state) => const JamScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.privacy,
+          builder: (context, state) => const PrivacyScreen(),
         ),
         GoRoute(
           path: AppRoutes.companionMemory,
@@ -198,10 +205,8 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
               routes: [
                 GoRoute(
                   path: AppRoutes.profile,
-                  builder: (context, state) => StructuralPage(
-                    'Profile · later',
-                    actionLabel: 'Sign out',
-                    onAction: () => context.read<AuthBloc>().add(
+                  builder: (context, state) => ProfileScreen(
+                    onSignOut: () => context.read<AuthBloc>().add(
                       const AuthSignOutRequested(),
                     ),
                   ),

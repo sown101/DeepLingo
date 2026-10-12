@@ -42,8 +42,11 @@ sessions with Azure-synthesised answers): notes were stored in Vietnamese with d
 the recurring error quoted the learner exactly ("I work in farm last summer."), no guessed
 preference was kept after the prompt fix, the next opening built on the remembered interest
 ("Do you like to play football on your holiday?"), and cleanup restored the learner's
-consent state. Phase 3 is not started; the privacy notice and data export required before
-memory reaches learners other than the owner are not written yet.
+consent state. Phase 3 is not started. A draft privacy notice
+([PRIVACY_NOTICE.md](../../product/PRIVACY_NOTICE.md), web `/privacy`, app Privacy screen) and
+a learner data export (`GET /learner/me/export`: download on web, copy in the app) exist since
+2026-10-12; the notice still needs a contact address and a legal review before memory reaches
+learners other than the owner.
 
 This ADR extends [ADR-014](014-speaking-practice.md) and does not replace it: the
 companion is practice. Counting what a learner says to the companion as Evidence
