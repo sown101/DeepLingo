@@ -83,6 +83,16 @@ export function HomeScreen() {
         </div>
 
         <div className="card">
+          <h2>Talk with your companion</h2>
+          <p className="muted">
+            A short, friendly voice conversation using words from your videos. Hints are there when you need them.
+          </p>
+          <Link className="btn secondary" to="/companion?entry=home">
+            Start talking
+          </Link>
+        </div>
+
+        <div className="card">
           <h2>Speak for one minute</h2>
           <p className="muted">
             Talk about a topic for 60 seconds. Hints pop up with words you have already learned.

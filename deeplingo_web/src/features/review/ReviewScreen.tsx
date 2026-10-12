@@ -186,6 +186,9 @@ export function ReviewScreen() {
     <section className="stack session-screen">
       <div className="page-head">
         <h1>Review</h1>
+        <Link className="btn ghost small" to="/companion?entry=review">
+          Talk through your review words
+        </Link>
       </div>
       {progressLabel ? <p className="muted">{progressLabel}</p> : null}
 

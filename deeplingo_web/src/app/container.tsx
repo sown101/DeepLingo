@@ -10,6 +10,7 @@ import { ReviewApi } from "../features/review/reviewApi";
 import { ProgressApi } from "../features/progress/progressApi";
 import { OnboardingApi } from "../features/onboarding/onboardingApi";
 import { SpeakingApi } from "../features/speaking/speakingApi";
+import { CompanionApi } from "../features/companion/companionApi";
 
 export interface AppContainer {
   config: AppConfig;
@@ -22,6 +23,7 @@ export interface AppContainer {
   progress: ProgressApi;
   onboarding: OnboardingApi;
   speaking: SpeakingApi;
+  companion: CompanionApi;
 }
 
 export function buildContainer(
@@ -42,6 +44,7 @@ export function buildContainer(
     progress: new ProgressApi(client),
     onboarding: new OnboardingApi(client),
     speaking: new SpeakingApi(client),
+    companion: new CompanionApi(client),
   };
 }
 

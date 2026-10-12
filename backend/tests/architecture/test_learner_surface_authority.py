@@ -93,6 +93,8 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/speaking/jam/sessions"),
     ("POST", "/learner/me/speaking/jam/live"),
     ("POST", "/learner/me/speaking/jam/report"),
+    ("POST", "/learner/me/companion/sessions"),
+    ("POST", "/learner/me/companion/turns"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"

@@ -84,6 +84,11 @@ export function VideoDetailScreen() {
               Practice
             </Link>
           ) : null}
+          {video.learning_status === "ready" ? (
+            <Link className="btn secondary" to={`/companion?entry=video&item=${libraryItemId}`}>
+              Talk about it
+            </Link>
+          ) : null}
         </div>
       </div>
     </section>
