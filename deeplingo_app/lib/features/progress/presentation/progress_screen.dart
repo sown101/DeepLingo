@@ -7,10 +7,11 @@ import '../../../core/cache/revalidate_when_visible.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
+import '../../../design_system/components/app_entrance.dart';
 import '../../../design_system/components/app_empty_state.dart';
 import '../../../design_system/components/app_error_state.dart';
 import '../../../design_system/components/app_loading.dart';
-import '../../../design_system/components/app_progress_bar.dart';
+import '../../../design_system/components/app_progress_ring.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
@@ -120,31 +121,41 @@ class _ProgressScreenState extends State<ProgressScreen>
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                for (final state in assessed) ...[
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${_label(state.skill)} · ${state.languageCode}',
-                          style: AppTypography.titleMedium.copyWith(
-                            color: theme.textPrimary,
+                for (final (index, state) in assessed.indexed) ...[
+                  AppEntrance(
+                    index: index,
+                    child: AppCard(
+                      child: Row(
+                        children: [
+                          AppProgressRing(
+                            progress: state.score,
+                            color: index.isOdd ? theme.accent : theme.primary,
+                            semanticsLabel:
+                                '${_label(state.skill)} practice estimate',
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AppProgressBar(
-                          progress: state.score,
-                          semanticsLabel:
-                              '${_label(state.skill)} practice estimate',
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          '${state.sampleCount} assessed ${state.sampleCount == 1 ? 'activity' : 'activities'}',
-                          style: AppTypography.caption.copyWith(
-                            color: theme.textSecondary,
+                          const SizedBox(width: AppSpacing.lg),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_label(state.skill)} · ${state.languageCode}',
+                                  style: AppTypography.titleMedium.copyWith(
+                                    color: theme.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  '${state.sampleCount} assessed ${state.sampleCount == 1 ? 'activity' : 'activities'}',
+                                  style: AppTypography.caption.copyWith(
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),

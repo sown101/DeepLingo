@@ -6,6 +6,7 @@ import '../../../../app/router.dart';
 import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../design_system/components/app_banner.dart';
+import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/components/app_bottom_sheet.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
@@ -159,17 +160,20 @@ class LibraryView extends StatelessWidget {
                     _ActionFailureBanner(failure: failure),
                   ],
                   const SizedBox(height: AppSpacing.lg),
-                  for (final item in state.items) ...[
-                    LibraryVideoCard(
-                      video: item,
-                      isRetrying: state.retryingItemIds.contains(
-                        item.libraryItemId,
-                      ),
-                      onRetry: () => context.read<LibraryBloc>().add(
-                        LibraryVideoRetryRequested(item.libraryItemId),
-                      ),
-                      onOpen: () => context.push(
-                        AppRoutes.libraryVideoPath(item.libraryItemId),
+                  for (final (index, item) in state.items.indexed) ...[
+                    AppEntrance(
+                      index: index,
+                      child: LibraryVideoCard(
+                        video: item,
+                        isRetrying: state.retryingItemIds.contains(
+                          item.libraryItemId,
+                        ),
+                        onRetry: () => context.read<LibraryBloc>().add(
+                          LibraryVideoRetryRequested(item.libraryItemId),
+                        ),
+                        onOpen: () => context.push(
+                          AppRoutes.libraryVideoPath(item.libraryItemId),
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),

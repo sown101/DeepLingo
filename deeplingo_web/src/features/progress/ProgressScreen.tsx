@@ -81,13 +81,24 @@ export function ProgressScreen() {
 
 function SkillRow({ skill }: { skill: LearnerSkillState }) {
   const percent = Math.round(skill.score * 100);
+  // Circumference of r=42 is ~264; the ring shows the server score only.
+  const offset = 264 * (1 - Math.min(100, Math.max(0, percent)) / 100);
   return (
-    <li className="skill-row">
-      <span className="skill-name">{SKILL_LABELS[skill.skill] ?? skill.skill}</span>
-      <span className="skill-bar" role="img" aria-label={`${percent} percent`}>
-        <span className="skill-bar-fill" style={{ width: `${percent}%` }} />
+    <li className="skill-row skill-tile">
+      <span className="skill-ring" role="img" aria-label={`${percent} percent`}>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="42" className="skill-ring-track" />
+          <circle
+            cx="50"
+            cy="50"
+            r="42"
+            className="skill-ring-fill"
+            style={{ ["--ring-offset" as string]: `${offset}` }}
+          />
+        </svg>
+        <span className="skill-score">{percent}%</span>
       </span>
-      <span className="skill-score">{percent}%</span>
+      <span className="skill-name">{SKILL_LABELS[skill.skill] ?? skill.skill}</span>
       <span className="skill-samples small muted">
         {skill.sample_count} sample{skill.sample_count === 1 ? "" : "s"}
       </span>

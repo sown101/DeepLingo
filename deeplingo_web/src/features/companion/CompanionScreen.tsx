@@ -229,114 +229,130 @@ export function CompanionScreen() {
         <Link to="/companion/memory">What your companion remembers</Link>
       </p>
 
-      {turns[0]?.memory_status === "ask" && consent !== "decided" ? (
-        <section className="card companion-consent" aria-label="Companion memory">
-          <h2>Cho phép bạn đồng hành ghi nhớ?</h2>
-          <p className="small">
-            Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò chuyện: chủ đề bạn thích, lỗi
-            bạn hay gặp, từ bạn đã dùng và cách bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò
-            chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.{" "}
-            <Link to="/privacy">Chính sách quyền riêng tư</Link>
-          </p>
-          <div className="row">
-            <button type="button" className="btn primary small" disabled={consent === "saving"}
-              onClick={() => void decideMemory(true)}>
-              Cho phép
-            </button>
-            <button type="button" className="btn ghost small" disabled={consent === "saving"}
-              onClick={() => void decideMemory(false)}>
-              Không, cảm ơn
+      <div className="companion-layout">
+        <div className="companion-thread">
+          {turns[0]?.memory_status === "ask" && consent !== "decided" ? (
+            <section className="card companion-consent" aria-label="Companion memory">
+              <h2>Cho phép bạn đồng hành ghi nhớ?</h2>
+              <p className="small">
+                Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò chuyện: chủ đề bạn thích, lỗi
+                bạn hay gặp, từ bạn đã dùng và cách bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò
+                chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.{" "}
+                <Link to="/privacy">Chính sách quyền riêng tư</Link>
+              </p>
+              <div className="row">
+                <button type="button" className="btn primary small" disabled={consent === "saving"}
+                  onClick={() => void decideMemory(true)}>
+                  Cho phép
+                </button>
+                <button type="button" className="btn ghost small" disabled={consent === "saving"}
+                  onClick={() => void decideMemory(false)}>
+                  Không, cảm ơn
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          <ol className="companion-log" aria-live="polite">
+            {turns.map((turn, index) => (
+              <li key={index} className="companion-turn">
+                {turn.learner_transcript ? (
+                  <div className="bubble learner">
+                    <span className="sr-only">You said: </span>{turn.learner_transcript}
+                  </div>
+                ) : null}
+                {turn.correction ? (
+                  <div className="bubble correction">
+                    <span className="strike">{turn.correction.quote}</span> → <strong>{turn.correction.suggestion}</strong>
+                    <span className="small">{turn.correction.note}</span>
+                  </div>
+                ) : null}
+                {turn.used_items.length > 0 ? (
+                  <p className="small used-items">Nice! You used: {turn.used_items.map((item) => item.text).join(", ")}</p>
+                ) : null}
+                <div className="bubble companion">
+                  <span lang={turn.language_code}>{turn.reply}</span>
+                  {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
+                  <span className="row bubble-actions">
+                    {turn.audio ? (
+                      <button type="button" className="btn ghost small" onClick={() => playAudio(turn, playerRef.current)}>
+                        Play again
+                      </button>
+                    ) : null}
+                    <button type="button" className="btn ghost small"
+                      aria-pressed={!!showSupport[index]}
+                      onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}>
+                      Vietnamese
+                    </button>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {phase === "starting" ? <p role="status">Starting the conversation…</p> : null}
+          {phase === "thinking" ? <p role="status">Listening and thinking…</p> : null}
+          {error ? <p className="error" role="alert">{error}</p> : null}
+        </div>
+
+        <aside className="companion-stage" data-phase={phase} aria-label="Conversation controls">
+          <div className="voice-orb" aria-hidden="true">
+            <span className="voice-orb-ring" />
+            <span className="voice-orb-core">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
+          </div>
+          {latest && !latest.finished && (phase === "idle" || phase === "recording") ? (
+            <section className="companion-hints" aria-label="Hints">
+              {hintLevel >= 1 && latest.hints.question ? <p>{latest.hints.question}</p> : null}
+              {hintLevel >= 2 && latest.hints.items.length > 0 ? (
+                <ul className="hint-items">
+                  {latest.hints.items.map((item) => (
+                    <li key={item.id}><strong>{item.text}</strong>{item.meaning ? ` — ${item.meaning}` : ""}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {hintLevel >= 3 && latest.hints.frame ? (
+                <p><strong lang={latest.language_code}>{latest.hints.frame.frame}</strong><br />
+                  <span className="small muted">{latest.hints.frame.reason}</span></p>
+              ) : null}
+              {hintLevel >= 4 && latest.hints.model_sentence ? (
+                <p><span lang={latest.language_code}>{latest.hints.model_sentence}</span><br />
+                  <span className="small muted">Now say it in your own words.</span></p>
+              ) : null}
+              {hintLevel < 4 ? (
+                <button type="button" className="btn secondary small" onClick={() => setHintLevel((level) => level + 1)}>
+                  {hintLevel === 0 ? "Need a hint?" : "Another hint"}
+                </button>
+              ) : null}
+            </section>
+          ) : null}
+
+          <div className="row companion-controls">
+            {phase === "idle" ? (
+              <button type="button" className="btn primary" onClick={() => void startRecording()}>
+                Tap to speak
+              </button>
+            ) : null}
+            {phase === "recording" ? (
+              <button type="button" className="btn primary recording" onClick={() => void stopRecording()}>
+                Tap to send ({Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}s)
+              </button>
+            ) : null}
+            {phase === "finished" || phase === "failed" ? (
+              <button type="button" className="btn primary" onClick={() => void begin()}>
+                Start a new conversation
+              </button>
+            ) : null}
+            <button type="button" className="btn ghost" onClick={leave}>
+              Leave
             </button>
           </div>
-        </section>
-      ) : null}
-
-      <ol className="companion-log" aria-live="polite">
-        {turns.map((turn, index) => (
-          <li key={index} className="companion-turn">
-            {turn.learner_transcript ? (
-              <div className="bubble learner">
-                <span className="sr-only">You said: </span>{turn.learner_transcript}
-              </div>
-            ) : null}
-            {turn.correction ? (
-              <div className="bubble correction">
-                <span className="strike">{turn.correction.quote}</span> → <strong>{turn.correction.suggestion}</strong>
-                <span className="small">{turn.correction.note}</span>
-              </div>
-            ) : null}
-            {turn.used_items.length > 0 ? (
-              <p className="small used-items">Nice! You used: {turn.used_items.map((item) => item.text).join(", ")}</p>
-            ) : null}
-            <div className="bubble companion">
-              <span lang={turn.language_code}>{turn.reply}</span>
-              {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
-              <span className="row bubble-actions">
-                {turn.audio ? (
-                  <button type="button" className="btn ghost small" onClick={() => playAudio(turn, playerRef.current)}>
-                    Play again
-                  </button>
-                ) : null}
-                <button type="button" className="btn ghost small"
-                  aria-pressed={!!showSupport[index]}
-                  onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}>
-                  Vietnamese
-                </button>
-              </span>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      {phase === "starting" ? <p role="status">Starting the conversation…</p> : null}
-      {phase === "thinking" ? <p role="status">Listening and thinking…</p> : null}
-      {error ? <p className="error" role="alert">{error}</p> : null}
-
-      {latest && !latest.finished && (phase === "idle" || phase === "recording") ? (
-        <section className="companion-hints" aria-label="Hints">
-          {hintLevel >= 1 && latest.hints.question ? <p>{latest.hints.question}</p> : null}
-          {hintLevel >= 2 && latest.hints.items.length > 0 ? (
-            <ul className="hint-items">
-              {latest.hints.items.map((item) => (
-                <li key={item.id}><strong>{item.text}</strong>{item.meaning ? ` — ${item.meaning}` : ""}</li>
-              ))}
-            </ul>
-          ) : null}
-          {hintLevel >= 3 && latest.hints.frame ? (
-            <p><strong lang={latest.language_code}>{latest.hints.frame.frame}</strong><br />
-              <span className="small muted">{latest.hints.frame.reason}</span></p>
-          ) : null}
-          {hintLevel >= 4 && latest.hints.model_sentence ? (
-            <p><span lang={latest.language_code}>{latest.hints.model_sentence}</span><br />
-              <span className="small muted">Now say it in your own words.</span></p>
-          ) : null}
-          {hintLevel < 4 ? (
-            <button type="button" className="btn secondary small" onClick={() => setHintLevel((level) => level + 1)}>
-              {hintLevel === 0 ? "Need a hint?" : "Another hint"}
-            </button>
-          ) : null}
-        </section>
-      ) : null}
-
-      <div className="row companion-controls">
-        {phase === "idle" ? (
-          <button type="button" className="btn primary" onClick={() => void startRecording()}>
-            Tap to speak
-          </button>
-        ) : null}
-        {phase === "recording" ? (
-          <button type="button" className="btn primary recording" onClick={() => void stopRecording()}>
-            Tap to send ({Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}s)
-          </button>
-        ) : null}
-        {phase === "finished" || phase === "failed" ? (
-          <button type="button" className="btn primary" onClick={() => void begin()}>
-            Start a new conversation
-          </button>
-        ) : null}
-        <button type="button" className="btn ghost" onClick={leave}>
-          Leave
-        </button>
+        </aside>
       </div>
     </div>
   );

@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
-import '../../../../design_system/tokens/app_radius.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
 
-/// Clean, branded header for DeepLingo authentication screens.
+/// Branded hero block for DeepLingo authentication screens.
 class AuthHeader extends StatelessWidget {
   const AuthHeader({
     this.title = 'DeepLingo',
-    this.subtitle = 'Language mastery through authentic content',
-    this.phaseBadge = 'Authentication · F1',
+    this.subtitle = 'Learn from the videos you already love.',
+    this.phaseBadge,
     super.key,
   });
 
@@ -22,72 +22,93 @@ class AuthHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        // Brand Mark
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: theme.primary,
-            borderRadius: AppRadius.borderLg,
-            boxShadow: [
-              BoxShadow(
-                color: theme.primary.withAlpha(60),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Center(
-            child: Icon(
-              Icons.auto_stories_rounded,
-              color: theme.onPrimary,
-              size: 28,
-            ),
-          ),
+    return AppEntrance(
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        decoration: BoxDecoration(
+          color: theme.primary,
+          borderRadius: BorderRadius.circular(28),
         ),
-        const SizedBox(height: AppSpacing.md),
-
-        // Brand Name
-        Text(
-          title,
-          style: AppTypography.displayMedium.copyWith(
-            color: theme.textPrimary,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-
-        // Subtitle
-        Text(
-          subtitle,
-          style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary),
-          textAlign: TextAlign.center,
-        ),
-
-        // Phase badge
-        if (phaseBadge != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: theme.primaryContainer,
-              borderRadius: AppRadius.borderFull,
-            ),
-            child: Text(
-              phaseBadge!,
-              style: AppTypography.labelSmall.copyWith(
-                color: theme.primary,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              right: -70,
+              top: -80,
+              child: ExcludeSemantics(
+                child: Container(
+                  width: 200,
+                  height: 200,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: theme.onPrimary.withAlpha(16),
+                      width: 30,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
-      ],
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: theme.bg,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        alignment: const Alignment(0, 0.45),
+                        child: Container(
+                          width: 18,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: theme.accent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      title,
+                      style: AppTypography.titleLarge.copyWith(
+                        color: theme.onPrimary,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                Text(
+                  subtitle,
+                  style: AppTypography.displayMedium.copyWith(
+                    color: theme.onPrimary,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                    letterSpacing: -0.8,
+                  ),
+                ),
+                if (phaseBadge != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    phaseBadge!,
+                    style: AppTypography.labelSmall.copyWith(
+                      color: theme.onPrimary.withAlpha(200),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

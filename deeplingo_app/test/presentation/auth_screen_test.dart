@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:deeplingo_app/features/auth/presentation/widgets/auth_header.dart';
 import 'package:deeplingo_app/core/auth/session_manager.dart';
 import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
@@ -66,7 +67,7 @@ void main() {
     testWidgets('renders existing Sign In production view', (tester) async {
       await pumpAuth(tester);
       expect(find.text('DeepLingo'), findsOneWidget);
-      expect(find.text('Authentication · F1'), findsOneWidget);
+      expect(find.byType(AuthHeader), findsOneWidget);
       expect(find.text('Email'), findsOneWidget);
       expect(find.text('Password'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);

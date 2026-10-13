@@ -16,6 +16,7 @@ import '../../../design_system/tokens/app_typography.dart';
 import '../application/companion_cubit.dart';
 import '../domain/companion_models.dart';
 import '../domain/companion_repository.dart';
+import '../../../design_system/components/app_voice_orb.dart';
 
 /// Voice companion conversation (ADR-018), opened from a video, Review or Home.
 class CompanionScreen extends StatelessWidget {
@@ -143,6 +144,17 @@ class CompanionView extends StatelessWidget {
                     level: state.hintLevel,
                     onNext: cubit.nextHint,
                   ),
+                Center(
+                  child: AppVoiceOrb(
+                    size: 64,
+                    state: switch (state.phase) {
+                      CompanionPhase.recording => AppVoiceOrbState.listening,
+                      CompanionPhase.thinking ||
+                      CompanionPhase.starting => AppVoiceOrbState.thinking,
+                      _ => AppVoiceOrbState.idle,
+                    },
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   child: switch (state.phase) {

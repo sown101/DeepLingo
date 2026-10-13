@@ -48,10 +48,33 @@ export function VideoDetailScreen() {
 
   const video = detailQuery.data!;
 
+  const ready = video.learning_status === "ready";
+
   return (
-    <section className="stack">
-      <div className="page-head">
-        <div>
+    <section className="stack video-detail">
+      <Link className="back-link" to="/library">
+        Back to Library
+      </Link>
+
+      <div className="detail-layout">
+        <Link
+          className="detail-hero-link"
+          to={`/library/videos/${libraryItemId}/watch`}
+          aria-hidden="true"
+          tabIndex={-1}
+        >
+          {video.thumbnail_url ? (
+            <img className="detail-hero" src={video.thumbnail_url} alt="" />
+          ) : (
+            <span className="detail-hero placeholder" />
+          )}
+          <span className="detail-play" />
+        </Link>
+
+        <div className="detail-side">
+          <div className="detail-status">
+            <LearningStatusLine status={video.learning_status} />
+          </div>
           <h1>{video.title}</h1>
           <p className="muted">
             {video.language_code}
@@ -59,38 +82,45 @@ export function VideoDetailScreen() {
               ? ` · ${Math.floor(video.duration_ms / 60000)} min`
               : ""}
           </p>
+
+          <div className="action-list">
+            <Link className="action-card primary" aria-describedby={`${libraryItemId}-watch-desc`} to={`/library/videos/${libraryItemId}/watch`}>
+              <span className="action-icon watch" aria-hidden="true" />
+              <span className="action-text">
+                <strong>Watch</strong>
+                <span id={`${libraryItemId}-watch-desc`} aria-hidden="true">With an interactive transcript</span>
+              </span>
+            </Link>
+            {ready ? (
+              <Link className="action-card" aria-describedby={`${libraryItemId}-practice-desc`} to={`/library/videos/${libraryItemId}/practice`}>
+                <span className="action-icon practice" aria-hidden="true" />
+                <span className="action-text">
+                  <strong>Practice</strong>
+                  <span id={`${libraryItemId}-practice-desc`} aria-hidden="true">Words from this video</span>
+                </span>
+              </Link>
+            ) : null}
+            <Link className="action-card" aria-describedby={`${libraryItemId}-shadowing-desc`} to={`/library/videos/${libraryItemId}/shadowing`}>
+              <span className="action-icon shadowing" aria-hidden="true" />
+              <span className="action-text">
+                <strong>Shadowing</strong>
+                <span id={`${libraryItemId}-shadowing-desc`} aria-hidden="true">Repeat sentences after the video</span>
+              </span>
+            </Link>
+            {ready ? (
+              <Link className="action-card" aria-describedby={`${libraryItemId}-talk-desc`} to={`/companion?entry=video&item=${libraryItemId}`}>
+                <span className="action-icon talk" aria-hidden="true" />
+                <span className="action-text">
+                  <strong>Talk about it</strong>
+                  <span id={`${libraryItemId}-talk-desc`} aria-hidden="true">A short voice chat with your companion</span>
+                </span>
+              </Link>
+            ) : null}
+          </div>
         </div>
-        <Link className="btn ghost" to="/library">
-          Back to Library
-        </Link>
       </div>
 
-      {video.thumbnail_url ? (
-        <img className="detail-hero" src={video.thumbnail_url} alt="" />
-      ) : null}
-      {video.description ? <p className="muted">{video.description}</p> : null}
-
-      <div className="card">
-        <LearningStatusLine status={video.learning_status} />
-        <div className="row">
-          <Link className="btn primary" to={`/library/videos/${libraryItemId}/watch`}>
-            Watch
-          </Link>
-          <Link className="btn secondary" to={`/library/videos/${libraryItemId}/shadowing`}>
-            Shadowing
-          </Link>
-          {video.learning_status === "ready" ? (
-            <Link className="btn secondary" to={`/library/videos/${libraryItemId}/practice`}>
-              Practice
-            </Link>
-          ) : null}
-          {video.learning_status === "ready" ? (
-            <Link className="btn secondary" to={`/companion?entry=video&item=${libraryItemId}`}>
-              Talk about it
-            </Link>
-          ) : null}
-        </div>
-      </div>
+      {video.description ? <p className="muted detail-description">{video.description}</p> : null}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
+import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/components/app_error_state.dart';
 import '../../../../design_system/components/app_loading.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
@@ -55,7 +56,10 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
       if (mounted && generation == _generation) setState(update);
     }
 
-    Future<void> part<V>(Future<V> request, void Function(V value) onValue) async {
+    Future<void> part<V>(
+      Future<V> request,
+      void Function(V value) onValue,
+    ) async {
       try {
         final value = await request;
         apply(() => onValue(value));
@@ -123,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: ListView(
                   padding: AppSpacing.screenPadding,
-                  children: [
+                  children: _staggered([
                     Text(
                       'Your next step',
                       style: AppTypography.headlineSmall.copyWith(
@@ -139,6 +143,12 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     AppCard(
+                      variant: hasReviewDue
+                          ? AppCardVariant.elevated
+                          : AppCardVariant.outlined,
+                      backgroundColor: hasReviewDue
+                          ? theme.primaryContainer
+                          : null,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -243,13 +253,15 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                                   label: libraryCount == 0
                                       ? 'Open Library'
                                       : 'Continue in Library',
-                                  onPressed: () => context.go(AppRoutes.library),
+                                  onPressed: () =>
+                                      context.go(AppRoutes.library),
                                 )
                               : AppSecondaryButton(
                                   label: libraryCount == 0
                                       ? 'Open Library'
                                       : 'Continue in Library',
-                                  onPressed: () => context.go(AppRoutes.library),
+                                  onPressed: () =>
+                                      context.go(AppRoutes.library),
                                 ),
                         ],
                       ),
@@ -328,7 +340,8 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                           AppSecondaryButton(
                             label: 'Start speaking',
                             icon: Icons.mic_rounded,
-                            onPressed: () => context.push(AppRoutes.speakingJam),
+                            onPressed: () =>
+                                context.push(AppRoutes.speakingJam),
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           AppSecondaryButton(
@@ -341,7 +354,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                         ],
                       ),
                     ),
-                  ],
+                  ]),
                 ),
               ),
             ),
@@ -350,4 +363,13 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
       ),
     );
   }
+}
+
+/// Staggers the entrance of Home sections; spacers are left untouched.
+List<Widget> _staggered(List<Widget> children) {
+  var index = 0;
+  return [
+    for (final child in children)
+      child is SizedBox ? child : AppEntrance(index: index++, child: child),
+  ];
 }

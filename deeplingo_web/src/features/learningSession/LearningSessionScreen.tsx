@@ -177,6 +177,9 @@ export function LearningSessionScreen() {
         <div className="session-progress">
           <span className="session-progress-label">Practice progress</span>
           <strong className="session-progress-count">{progressLabel}</strong>
+          <span className="session-progress-bar" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, (state.completedCount / state.activityCount) * 100)}%` }} />
+          </span>
         </div>
       ) : null}
 
@@ -185,7 +188,7 @@ export function LearningSessionScreen() {
       ) : null}
 
       {state.phase === "ready" && state.activity ? (
-        <div className="card">
+        <div className="card activity-card">
           <ActivitySwitch
             activity={state.activity}
             busy={isBusy}
@@ -309,7 +312,7 @@ function FeedbackCard({
           ? "Partly correct."
           : "Unable to assess confidently — try again.";
   return (
-    <div className="card feedback-card">
+    <div className="card feedback-card" data-outcome={feedback.outcome}>
       <h2 className={feedbackClass(feedback.outcome)}>{headline}</h2>
       {feedback.feedbackText ? <p className="muted">{feedback.feedbackText}</p> : null}
       <button type="button" className="btn primary" onClick={onContinue} disabled={busy}>

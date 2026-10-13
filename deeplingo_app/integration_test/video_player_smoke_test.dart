@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:deeplingo_app/design_system/components/app_tab_bar.dart';
 import 'package:deeplingo_app/app/bootstrap.dart';
 import 'package:deeplingo_app/features/library/presentation/widgets/library_video_card.dart';
 import 'package:deeplingo_app/features/video/application/video_cubit.dart';
@@ -34,7 +35,7 @@ void main() {
       password: const String.fromEnvironment('SMOKE_PASSWORD'),
     );
     await until(
-      () => find.byType(NavigationBar).evaluate().isNotEmpty,
+      () => find.byType(AppTabBar).evaluate().isNotEmpty,
       'Authenticated shell',
     );
     await tester.tap(find.byIcon(Icons.local_library_outlined));

@@ -3,12 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
-import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
+import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/components/app_error_state.dart';
 import '../../../../design_system/components/app_loading.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
-import '../../../../design_system/tokens/app_radius.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
 import '../../../companion/domain/companion_models.dart';
@@ -76,11 +75,42 @@ class _DetailContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ClipRRect(
-                borderRadius: AppRadius.borderLg,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: _DetailThumbnail(url: detail.thumbnailUrl),
+              AppEntrance(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _DetailThumbnail(url: detail.thumbnailUrl),
+                        if (detail.processingStatus ==
+                            VideoProcessingStatus.ready)
+                          Center(
+                            child: Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: theme.accent,
+                                shape: BoxShape.circle,
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x4D000000),
+                                    blurRadius: 24,
+                                    offset: Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 34,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
@@ -124,10 +154,7 @@ class _DetailContent extends StatelessWidget {
                     variant: AppCardVariant.filled,
                     child: Row(
                       children: [
-                        Icon(
-                          status.icon,
-                          color: status.color(theme),
-                        ),
+                        Icon(status.icon, color: status.color(theme)),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
                           child: Text(
@@ -144,19 +171,29 @@ class _DetailContent extends StatelessWidget {
               ),
               if (detail.processingStatus == VideoProcessingStatus.ready) ...[
                 const SizedBox(height: AppSpacing.lg),
-                AppPrimaryButton(
-                  label: 'Watch',
-                  icon: Icons.play_arrow_rounded,
-                  onPressed: () => context.push(
-                    AppRoutes.libraryWatchPath(detail.libraryItemId),
+                AppEntrance(
+                  index: 1,
+                  child: _ActionTile(
+                    title: 'Watch',
+                    subtitle: 'With an interactive transcript',
+                    icon: Icons.play_arrow_rounded,
+                    emphasized: true,
+                    onTap: () => context.push(
+                      AppRoutes.libraryWatchPath(detail.libraryItemId),
+                    ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                AppSecondaryButton(
-                  label: 'Shadowing',
-                  icon: Icons.record_voice_over_rounded,
-                  onPressed: () => context.push(
-                    AppRoutes.libraryShadowingPath(detail.libraryItemId),
+                const SizedBox(height: AppSpacing.sm),
+                AppEntrance(
+                  index: 2,
+                  child: _ActionTile(
+                    title: 'Shadowing',
+                    subtitle: 'Repeat sentences after the video',
+                    icon: Icons.graphic_eq_rounded,
+                    iconColor: theme.warning,
+                    onTap: () => context.push(
+                      AppRoutes.libraryShadowingPath(detail.libraryItemId),
+                    ),
                   ),
                 ),
               ],
@@ -171,18 +208,27 @@ class _DetailContent extends StatelessWidget {
                 LearningPreparationStatus.ready => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _PracticeButton(
-                      libraryItemId: detail.libraryItemId,
-                      onReturned: () => context.read<VideoDetailCubit>().load(),
+                    AppEntrance(
+                      index: 3,
+                      child: _PracticeButton(
+                        libraryItemId: detail.libraryItemId,
+                        onReturned: () =>
+                            context.read<VideoDetailCubit>().load(),
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    AppSecondaryButton(
-                      label: 'Talk about it',
-                      icon: Icons.forum_rounded,
-                      onPressed: () => context.push(
-                        AppRoutes.companionPath(
-                          CompanionEntry.video,
-                          libraryItemId: detail.libraryItemId,
+                    const SizedBox(height: AppSpacing.sm),
+                    AppEntrance(
+                      index: 4,
+                      child: _ActionTile(
+                        title: 'Talk about it',
+                        subtitle: 'A short voice chat with your companion',
+                        icon: Icons.forum_rounded,
+                        iconColor: theme.primary,
+                        onTap: () => context.push(
+                          AppRoutes.companionPath(
+                            CompanionEntry.video,
+                            libraryItemId: detail.libraryItemId,
+                          ),
                         ),
                       ),
                     ),
@@ -257,12 +303,98 @@ class _PracticeButtonState extends State<_PracticeButton> {
   }
 
   @override
-  Widget build(BuildContext context) => AppPrimaryButton(
-    label: 'Practice',
-    icon: Icons.play_arrow_rounded,
-    isLoading: _opening,
-    onPressed: _opening ? null : _openPractice,
+  Widget build(BuildContext context) => _ActionTile(
+    title: 'Practice',
+    subtitle: 'Words from this video',
+    icon: Icons.check_rounded,
+    loading: _opening,
+    onTap: _opening ? null : _openPractice,
   );
+}
+
+/// A tappable row card: icon badge, title and a short description.
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+    this.iconColor,
+    this.emphasized = false,
+    this.loading = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final Color? iconColor;
+  final bool emphasized;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final fg = emphasized ? theme.onPrimary : theme.textPrimary;
+    final sub = emphasized
+        ? theme.onPrimary.withAlpha(200)
+        : theme.textSecondary;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: AppCard(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        backgroundColor: emphasized ? theme.primary : null,
+        borderColor: emphasized ? theme.primary : null,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: emphasized
+                    ? theme.onPrimary.withAlpha(36)
+                    : (iconColor ?? theme.accent),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: loading
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(icon, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.titleSmall.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: AppTypography.caption.copyWith(color: sub),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: sub),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _LearningStatusCard extends StatelessWidget {

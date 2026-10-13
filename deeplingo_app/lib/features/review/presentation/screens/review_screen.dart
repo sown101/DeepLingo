@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/router.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
+import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/components/app_loading.dart';
 import '../../../../design_system/theme/app_theme_extension.dart';
-import '../../../../design_system/tokens/app_radius.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
 import '../../../companion/domain/companion_models.dart';
@@ -135,48 +135,57 @@ class _ReviewScreenState extends State<ReviewScreen>
             padding: AppSpacing.screenPadding,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
-              child: AppCard(
-                padding: const EdgeInsets.all(AppSpacing.xxl),
-                backgroundColor: theme.surfaceSubtle,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: theme.primaryContainer,
-                        borderRadius: AppRadius.borderFull,
+              child: AppEntrance(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  decoration: BoxDecoration(
+                    color: theme.primary,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: AppSpacing.md),
+                      const _ReviewDeck(),
+                      const SizedBox(height: AppSpacing.xl),
+                      Text(
+                        'Ready to Review',
+                        style: AppTypography.displayMedium.copyWith(
+                          color: theme.onPrimary,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                      child: Icon(
-                        Icons.psychology_outlined,
-                        size: 32,
-                        color: theme.primary,
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Practice the items selected for you by DeepLingo.',
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: theme.onPrimary.withAlpha(200),
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      'Ready to Review',
-                      style: AppTypography.displayMedium.copyWith(
-                        color: theme.textPrimary,
+                      const SizedBox(height: AppSpacing.xl),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: theme.bg,
+                            foregroundColor: theme.primary,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            textStyle: AppTypography.labelLarge.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('Start Review Session'),
+                          onPressed: () => context.read<ReviewBloc>().add(
+                            const ReviewStarted(),
+                          ),
+                        ),
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Practice the items selected for you by DeepLingo.',
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: theme.textSecondary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xxl),
-                    AppPrimaryButton(
-                      label: 'Start Review Session',
-                      icon: Icons.play_arrow_rounded,
-                      onPressed: () =>
-                          context.read<ReviewBloc>().add(const ReviewStarted()),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -421,6 +430,74 @@ class _ReviewScreenState extends State<ReviewScreen>
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Three fanned cards that spread once when the start card appears.
+class _ReviewDeck extends StatelessWidget {
+  const _ReviewDeck();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    Widget card(Color color, {Widget? child}) => Container(
+      width: 120,
+      height: 150,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 20,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: child,
+    );
+    return ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: reduceMotion ? 1 : 0, end: 1),
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.easeOutBack,
+        builder: (context, t, _) => SizedBox(
+          width: 200,
+          height: 170,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.translate(
+                offset: Offset(-22 * t, 4 * t),
+                child: Transform.rotate(
+                  angle: -0.18 * t,
+                  child: card(theme.accent),
+                ),
+              ),
+              Transform.translate(
+                offset: Offset(22 * t, 2 * t),
+                child: Transform.rotate(
+                  angle: 0.15 * t,
+                  child: card(theme.primaryContainer),
+                ),
+              ),
+              Transform.translate(
+                offset: Offset(0, -6 * t),
+                child: card(
+                  theme.bg,
+                  child: Icon(
+                    Icons.style_rounded,
+                    size: 44,
+                    color: theme.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

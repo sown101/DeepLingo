@@ -190,7 +190,19 @@ export function ReviewScreen() {
           Talk through your review words
         </Link>
       </div>
-      {progressLabel ? <p className="muted">{progressLabel}</p> : null}
+      {progressLabel && state.progress ? (
+        <div className="session-progress">
+          <span className="session-progress-label">Review progress</span>
+          <strong className="session-progress-count">{progressLabel}</strong>
+          <span className="session-progress-bar" aria-hidden="true">
+            <span
+              style={{
+                width: `${state.progress.total > 0 ? Math.min(100, (state.progress.completed / state.progress.total) * 100) : 0}%`,
+              }}
+            />
+          </span>
+        </div>
+      ) : null}
 
       {state.phase === "checking" ? <p role="status">Checking review availability…</p> : null}
       {state.phase === "nothingDue" ? (
@@ -207,21 +219,34 @@ export function ReviewScreen() {
       ) : null}
 
       {state.phase === "starting" && state.queuePreview ? (
-        <div className="card">
-          <h2>{startPending ? "Starting review" : "Review is available"}</h2>
-          {startPending ? (
-            <p role="status">Starting review…</p>
-          ) : (
-            <p className="muted">Start a review session when you are ready.</p>
-          )}
-          <button type="button" className="btn primary" disabled={startPending} onClick={() => void startSession()}>
-            {startPending ? "Starting…" : "Start review"}
-          </button>
+        <div className="review-hero">
+          <div className="review-deck" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className="review-hero-body">
+            <h2>{startPending ? "Starting review" : "Review is available"}</h2>
+            {state.queuePreview.available_count > 0 ? (
+              <p className="review-hero-count">
+                {state.queuePreview.available_count}{" "}
+                {state.queuePreview.available_count === 1 ? "item" : "items"} ready
+              </p>
+            ) : null}
+            {startPending ? (
+              <p role="status">Starting review…</p>
+            ) : (
+              <p className="review-hero-text">Start a review session when you are ready.</p>
+            )}
+            <button type="button" className="btn home-hero-cta" disabled={startPending} onClick={() => void startSession()}>
+              {startPending ? "Starting…" : "Start review"}
+            </button>
+          </div>
         </div>
       ) : null}
 
       {state.phase === "ready" && state.activity ? (
-        <div className="card">
+        <div className="card activity-card">
           <ReviewSwitch
             activity={state.activity}
             busy={isBusy}
@@ -245,7 +270,7 @@ export function ReviewScreen() {
       {state.phase === "assessing" ? <p role="status">Checking your answer…</p> : null}
 
       {state.phase === "feedback" && state.feedback ? (
-        <div className="card feedback-card">
+        <div className="card feedback-card" data-outcome={state.feedback.outcome}>
           <h2>{feedbackHeadline(state.feedback.outcome)}</h2>
           {state.feedback.feedbackText ? <p className="muted">{state.feedback.feedbackText}</p> : null}
           <button type="button" className="btn primary" onClick={() => void continueNext()}>

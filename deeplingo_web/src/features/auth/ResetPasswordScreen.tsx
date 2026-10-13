@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
+import { AuthLayout } from "./AuthLayout";
 
 type Phase = "ready" | "submitting" | "invalid";
 
@@ -63,8 +64,8 @@ export function ResetPasswordScreen() {
 
   if (phase === "invalid") {
     return (
-      <div className="page-center">
-        <form className="card auth-card" onSubmit={(e) => e.preventDefault()}>
+      <AuthLayout>
+        <form className="auth-card" onSubmit={(e) => e.preventDefault()}>
           <h1>Invalid link</h1>
           <p className="error" role="alert">
             This password-reset link is invalid or has expired. Please request a new one.
@@ -76,14 +77,14 @@ export function ResetPasswordScreen() {
             Back to Sign in
           </Link>
         </form>
-      </div>
+      </AuthLayout>
     );
   }
 
   // phase === "submitting" (auth settling) or "ready": show the form
   return (
-    <div className="page-center">
-      <form className="card auth-card" onSubmit={submit}>
+    <AuthLayout>
+      <form className="auth-card" onSubmit={submit}>
         <h1>Set new password</h1>
         <p className="muted">Choose a new password for your account.</p>
         <label htmlFor="new-password">New password</label>
@@ -121,6 +122,6 @@ export function ResetPasswordScreen() {
           {busy ? "Updating…" : "Update password"}
         </button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

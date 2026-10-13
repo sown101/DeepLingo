@@ -227,8 +227,8 @@ export function JamScreen() {
       {error ? <p className="banner error" role="alert">{error}</p> : null}
 
       {phase === "pick" || phase === "starting" ? (
-        <div className="stack">
-          <div className="card stack">
+        <div className="jam-pick">
+          <div className="card stack jam-howto">
             <h2>How it works</h2>
             <ol className="jam-steps">
               <li>Pick a topic — or let us surprise you.</li>
@@ -293,7 +293,12 @@ export function JamScreen() {
         <div className="jam-live">
           <div className="card stack jam-stage">
             <div className="row between">
-              <div className={`jam-timer ${secondsLeft <= 10 ? "ending" : ""}`} role="timer" aria-live="off">
+              <div
+                className={`jam-timer ${secondsLeft <= 10 ? "ending" : ""}`}
+                role="timer"
+                aria-live="off"
+                style={{ ["--left" as string]: `${Math.max(0, Math.min(60, secondsLeft)) / 60}` }}
+              >
                 {secondsLeft}s
               </div>
               <div className="mic-meter wide" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100}
