@@ -9,6 +9,7 @@ import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
 import '../data/account_data_repository.dart';
+import '../../../design_system/components/app_tab_bar.dart';
 
 /// Profile tab: the learner's data and privacy, and sign out.
 class ProfileScreen extends StatefulWidget {
@@ -50,7 +51,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     return ListView(
-      padding: AppSpacing.screenPadding,
+      padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
       children: [
         Text(
           'Your data',

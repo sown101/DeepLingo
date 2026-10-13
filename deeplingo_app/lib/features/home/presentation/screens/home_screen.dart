@@ -18,6 +18,7 @@ import '../../../library/domain/library_repository.dart';
 import '../../../progress/domain/learner_skill.dart';
 import '../../../review/domain/review_models.dart';
 import '../../../review/domain/review_repository.dart';
+import '../../../../design_system/components/app_tab_bar.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -126,7 +127,10 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: ListView(
-                  padding: AppSpacing.screenPadding,
+                  padding: tabBarScrollPadding(
+                    context,
+                    AppSpacing.screenPadding,
+                  ),
                   children: _staggered([
                     Text(
                       'Your next step',

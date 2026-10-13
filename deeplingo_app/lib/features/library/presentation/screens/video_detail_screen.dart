@@ -15,6 +15,7 @@ import '../../application/video_detail_cubit.dart';
 import '../../domain/library_models.dart';
 import '../../domain/library_repository.dart';
 import '../widgets/video_status_presentation.dart';
+import '../../../../design_system/components/app_tab_bar.dart';
 
 class VideoDetailScreen extends StatelessWidget {
   const VideoDetailScreen({required this.libraryItemId, super.key});
@@ -41,6 +42,7 @@ class VideoDetailView extends StatelessWidget {
       backgroundColor: theme.bg,
       appBar: AppBar(title: const Text('Video details')),
       body: SafeArea(
+        bottom: false,
         child: BlocBuilder<VideoDetailCubit, VideoDetailState>(
           builder: (context, state) => switch (state.status) {
             VideoDetailLoadStatus.initial || VideoDetailLoadStatus.loading =>
@@ -68,7 +70,7 @@ class _DetailContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     return SingleChildScrollView(
-      padding: AppSpacing.screenPadding,
+      padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),

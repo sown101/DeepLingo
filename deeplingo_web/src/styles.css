@@ -2547,3 +2547,31 @@ input[type="radio"] {
 .topic-grid:empty {
   display: none;
 }
+
+/* Floating navigation: the bar itself is transparent so content scrolls
+   behind it; only the brand chip, the capsule and Sign out are solid. */
+.topbar {
+  background: transparent;
+  border-bottom: 0;
+  pointer-events: none;
+}
+
+.topbar > * {
+  pointer-events: auto;
+}
+
+.topbar .brand,
+.topbar > .btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(22, 34, 30, 0.1);
+}
+
+.topbar .brand {
+  padding: 4px 16px 4px 5px;
+}
+
+.topnav {
+  box-shadow: 0 8px 26px rgba(22, 34, 30, 0.12);
+}

@@ -16,6 +16,7 @@ import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
 import '../domain/learner_skill.dart';
+import '../../../design_system/components/app_tab_bar.dart';
 
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({super.key});
@@ -105,7 +106,7 @@ class _ProgressScreenState extends State<ProgressScreen>
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
-              padding: AppSpacing.screenPadding,
+              padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
               children: [
                 Text(
                   'Skills from your practice',

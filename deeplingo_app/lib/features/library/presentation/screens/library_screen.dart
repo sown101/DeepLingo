@@ -20,6 +20,7 @@ import '../../application/library_bloc.dart';
 import '../../domain/library_repository.dart';
 import '../widgets/add_youtube_video_sheet.dart';
 import '../widgets/library_video_card.dart';
+import '../../../../design_system/components/app_tab_bar.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -84,6 +85,7 @@ class LibraryView extends StatelessWidget {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: BlocBuilder<LibraryBloc, LibraryState>(
           builder: (context, state) {
             if (state.status == LibraryLoadStatus.loading &&
@@ -115,7 +117,7 @@ class LibraryView extends StatelessWidget {
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: AppSpacing.screenPadding,
+                padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
                 children: [
                   Row(
                     children: [
@@ -212,7 +214,7 @@ class _LibrarySkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: AppSpacing.screenPadding,
+    padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
     children: [
       const AppSkeleton(width: 150, height: 26),
       const SizedBox(height: AppSpacing.sm),

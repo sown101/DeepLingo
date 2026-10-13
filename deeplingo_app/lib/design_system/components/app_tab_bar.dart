@@ -176,3 +176,10 @@ class _TabButton extends StatelessWidget {
     );
   }
 }
+
+/// Scroll padding for screens under the floating [AppTabBar]: content can pass
+/// behind the transparent bar area while the last item still scrolls clear.
+EdgeInsetsGeometry tabBarScrollPadding(
+  BuildContext context,
+  EdgeInsetsGeometry base,
+) => base.add(EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom));

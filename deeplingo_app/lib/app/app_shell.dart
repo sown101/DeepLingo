@@ -23,6 +23,8 @@ class AppShell extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: theme.bg,
+      // The bar area is transparent; content scrolls behind the capsule.
+      extendBody: true,
       body: navigationShell,
       bottomNavigationBar: AppTabBar(
         selectedIndex: navigationShell.currentIndex,

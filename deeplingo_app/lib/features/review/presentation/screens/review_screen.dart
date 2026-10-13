@@ -24,6 +24,7 @@ import '../renderers/mcq_activity_renderer.dart';
 import '../renderers/sentence_build_activity_renderer.dart';
 import '../renderers/translation_activity_renderer.dart';
 import '../review_activity_shell.dart';
+import '../../../../design_system/components/app_tab_bar.dart';
 
 class ReviewScreen extends StatefulWidget {
   const ReviewScreen({
@@ -130,9 +131,10 @@ class _ReviewScreenState extends State<ReviewScreen>
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: SingleChildScrollView(
-            padding: AppSpacing.screenPadding,
+            padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
               child: AppEntrance(
@@ -329,9 +331,10 @@ class _ReviewScreenState extends State<ReviewScreen>
       backgroundColor: theme.bg,
       appBar: AppBar(title: const Text('Review')),
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: Padding(
-            padding: AppSpacing.screenPadding,
+            padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: AppCard(
@@ -391,9 +394,10 @@ class _ReviewScreenState extends State<ReviewScreen>
       backgroundColor: theme.bg,
       appBar: AppBar(title: const Text('Review')),
       body: SafeArea(
+        bottom: false,
         child: Center(
           child: Padding(
-            padding: AppSpacing.screenPadding,
+            padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: AppCard(
