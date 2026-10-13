@@ -11,6 +11,16 @@ export function RouteLoading() {
   );
 }
 
+// In-shell variant: keeps the app shell visible while a screen chunk loads.
+export function RouteContentLoading() {
+  return (
+    <div className="route-loading" role="status">
+      <span className="route-loading-bar" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
 export function RouteSuspense({ children }: { children: ReactNode }) {
   return <Suspense fallback={<RouteLoading />}>{children}</Suspense>;
 }

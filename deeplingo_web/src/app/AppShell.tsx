@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
+import { RouteContentLoading } from "./RouteSuspense";
 
 const NAV_ITEMS = [
   { to: "/home", label: "Home", icon: "M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z" },
@@ -68,7 +69,10 @@ export function AppShell() {
         </button>
       </header>
       <main className="content">
-        <Outlet />
+        {/* Lazy screens suspend here, so the shell and nav stay mounted. */}
+        <Suspense fallback={<RouteContentLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );
