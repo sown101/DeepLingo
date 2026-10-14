@@ -129,8 +129,8 @@ Voice loop options:
    configuration change and a qualification run; no domain or client change. No silent
    fallback between providers; synthesis failure returns text with
    `audio_status = unavailable`.
-8. **Bounds and fair use.** Utterances at most 15 s; sessions at most 20 turns and 20
-   minutes; per-learner sliding-window limits sized for generous use rather than a daily
+8. **Bounds and fair use.** Utterances at most 15 s; sessions at most 30 turns (raised from 20 on
+   2026-10-14 after the owner's first sessions hit the limit; about 25 minutes); per-learner sliding-window limits sized for generous use rather than a daily
    wall; realtime minutes have their own limit. Provider failure is never reported as
    learner failure.
 
@@ -174,7 +174,7 @@ Voice loop options:
     (`continue`, `retry`, `close`). Extra fields are forbidden; unknown IDs, inexact quotes
     or over-long replies reject the output; one bounded retry, then the turn fails closed
     with the transcript and a safe "try again" message.
-15. **Session state.** Turn history (at most 20 turns), entry point, offered items, level
+15. **Session state.** Turn history (the whole session, at most 30 turns), entry point, offered items, level
     band and a turn counter travel in an HMAC-signed, learner-bound, short-lived ticket
     with a nonce, so an old ticket cannot replay a turn. Same key rules as JAM tickets.
 
