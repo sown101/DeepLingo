@@ -22,7 +22,7 @@ from app.modules.learning.application.companion_ports import (
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.application.speech_transcription import SpeechTranscript
-from app.modules.learning.domain.companion import MAX_TURNS, CompanionEntry, CompanionItem, CompanionMessage
+from app.modules.learning.domain.companion import MAX_HISTORY_MESSAGES, MAX_TURNS, CompanionEntry, CompanionItem, CompanionMessage
 from app.modules.learning.domain.speech_audio import SpeechAudio
 from app.modules.learning.infrastructure.speech.azure_tts import AzureSpeechSynthesizer
 from app.modules.learning.infrastructure.speech.companion_tickets import (
@@ -222,6 +222,17 @@ def test_turn_transcribes_validates_and_carries_history_in_a_new_ticket():
     assert [message.role for message in history] == ["companion", "learner", "companion"]
 
 
+def test_the_whole_session_stays_in_the_history_the_model_sees():
+    turns = 12
+    service = make_service(outputs=tuple(turn_output() for _ in range(turns + 1)),
+                           texts=["I have a cat"] + [f"Answer {index}" for index in range(1, turns)])
+    ticket = started(service)
+    for _ in range(turns):
+        ticket = service.turn(USER, ticket, speech()).session_ticket
+    assert "learner: I have a cat" in service.model.prompts[-1]  # said in turn 1, still known in turn 12
+    assert len(service.tickets.read(ticket).history) == 2 * turns + 1
+
+
 def test_a_ticket_is_single_use_and_bound_to_its_learner():
     service = make_service(outputs=(turn_output(), turn_output(), turn_output()), texts=["Yes", "Yes"])
     ticket = started(service)
@@ -323,9 +334,17 @@ def test_ticket_round_trips_and_rejects_tampering_expiry_and_replay():
 
 def test_ticket_size_is_bounded_and_kinds_are_domain_separated():
     codec = SignedCompanionTicketCodec(b"k" * 32)
-    long_history = tuple(CompanionMessage("learner", "x" * 300) for _ in range(16))
+    # A full Chinese session at the HSK1 reply limit keeps every message.
+    full = tuple(CompanionMessage("companion" if index % 2 == 0 else "learner", "你喜欢坐飞机吗我很喜欢" * 3)
+                 for index in range(MAX_HISTORY_MESSAGES))
+    token, _ = codec.issue(ticket(history=full, turn=MAX_TURNS - 1))
+    assert len(token) <= MAX_TOKEN_CHARS and len(codec.read(token).history) == MAX_HISTORY_MESSAGES
+    # Oversized history is trimmed oldest-first, keeping the opening and the latest messages.
+    long_history = tuple(CompanionMessage("learner", f"{index:03d}" + "飞" * 297) for index in range(MAX_HISTORY_MESSAGES))
     token, _ = codec.issue(ticket(history=long_history))
-    assert len(token) <= MAX_TOKEN_CHARS
+    kept = codec.read(token).history
+    assert len(token) <= MAX_TOKEN_CHARS and 2 < len(kept) < MAX_HISTORY_MESSAGES
+    assert kept[0].text.startswith("000") and kept[-1].text.startswith(f"{MAX_HISTORY_MESSAGES - 1:03d}")
     from app.bootstrap.wiring import speaking
     assert speaking.companion_ticket_secret() != speaking.jam_ticket_secret()
 

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.learning.application.companion_ports import CompanionTicket, InvalidCompanionTicket
 from app.modules.learning.domain.companion import (
+    MAX_COMPANION_TICKET_CHARS,
     MAX_HISTORY_MESSAGES,
     MAX_ITEMS,
     MAX_MESSAGE_CHARS,
@@ -28,7 +29,7 @@ from app.modules.learning.domain.companion import (
 
 AUDIENCE = "deeplingo:speaking:companion"
 ISSUER = "deeplingo-api"
-MAX_TOKEN_CHARS = 16384
+MAX_TOKEN_CHARS = MAX_COMPANION_TICKET_CHARS
 
 
 class _Item(BaseModel):
@@ -98,6 +99,9 @@ class SignedCompanionTicketCodec:
             "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
         }
         token = jwt.encode(payload, self._secret, algorithm="HS256")
+        while len(token) > MAX_TOKEN_CHARS and len(payload["hist"]) > 2:
+            del payload["hist"][1]  # keep the opening; drop the oldest exchange first
+            token = jwt.encode(payload, self._secret, algorithm="HS256")
         if len(token) > MAX_TOKEN_CHARS:
             raise InvalidCompanionTicket(f"Ticket of {len(token)} chars exceeds {MAX_TOKEN_CHARS}")
         return token, expires_at

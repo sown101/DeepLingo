@@ -61,8 +61,11 @@ class CompanionMessage:
 
 MAX_ITEMS = 12
 MAX_TURNS = 20
-MAX_HISTORY_MESSAGES = 16
+# The whole session (opening + learner/companion pair per turn) so the companion never
+# forgets what the learner already said; the ticket codec trims oldest-first only if too large.
+MAX_HISTORY_MESSAGES = 2 * MAX_TURNS + 1
 MAX_MESSAGE_CHARS = 300
+MAX_COMPANION_TICKET_CHARS = 32768
 
 
 def reply_within_policy(reply: str, language_code: str) -> bool:

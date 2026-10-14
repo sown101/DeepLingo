@@ -30,7 +30,7 @@ from app.modules.learning.application.speaking_views import (
     JamTopicListView,
     ShadowingAssessmentView,
 )
-from app.modules.learning.domain.companion import CompanionEntry
+from app.modules.learning.domain.companion import MAX_COMPANION_TICKET_CHARS, CompanionEntry
 from app.modules.learning.domain.speech_audio import SpeechAudio, SpeechAudioError, parse_wav
 
 router = APIRouter()
@@ -160,7 +160,7 @@ def start_companion_session(
 
 @router.post("/learner/me/companion/turns", response_model=CompanionTurnView)
 def take_companion_turn(
-    session_ticket: str = Form(..., min_length=1, max_length=16384),
+    session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
     audio: UploadFile = File(...),
     user: CurrentUser = Depends(require_authenticated_user),
     service: CompanionService = Depends(get_companion_service),
@@ -173,7 +173,7 @@ def take_companion_turn(
 
 @router.post("/learner/me/companion/finish", response_model=CompanionFinishView)
 def finish_companion_session(
-    session_ticket: str = Form(..., min_length=1, max_length=16384),
+    session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
     user: CurrentUser = Depends(require_authenticated_user),
     service: CompanionService = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
