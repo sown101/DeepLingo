@@ -13,7 +13,10 @@ import '../features/concept/data/api_concept_repository.dart';
 import '../features/concept/domain/concept_repository.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/onboarding/domain/onboarding_repository.dart';
+import '../features/progress/data/api_learner_stats_repository.dart';
 import '../features/progress/domain/learner_skill.dart';
+import '../features/progress/domain/learner_stats.dart';
+import '../features/review/domain/review_forecast.dart';
 import '../features/library/domain/library_repository.dart';
 import '../features/learning_session/application/learning_session_bloc.dart';
 import '../features/learning_session/domain/learning_session_repository.dart';
@@ -86,6 +89,15 @@ class DeepLingoV2App extends StatelessWidget {
       RepositoryProvider<AccountDataRepository>(
         create: (_) => ApiAccountDataRepository(api),
       ),
+      RepositoryProvider<ApiLearnerStatsRepository>(
+        create: (_) => ApiLearnerStatsRepository(api),
+      ),
+      RepositoryProvider<LearnerStatsRepository>(
+        create: (context) => context.read<ApiLearnerStatsRepository>(),
+      ),
+      RepositoryProvider<ReviewForecastRepository>(
+        create: (context) => context.read<ApiLearnerStatsRepository>(),
+      ),
     ],
     child: MultiBlocProvider(
       providers: [
@@ -106,7 +118,8 @@ class DeepLingoV2App extends StatelessWidget {
         title: 'DeepLingo V2',
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
-        themeMode: ThemeMode.system,
+        // Locked to light until a dark design exists (owner decision 2026-10-14).
+        themeMode: ThemeMode.light,
         routerConfig: router,
       ),
     ),

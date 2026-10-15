@@ -25,6 +25,7 @@ import '../renderers/sentence_build_activity_renderer.dart';
 import '../renderers/translation_activity_renderer.dart';
 import '../review_activity_shell.dart';
 import '../../../../design_system/components/app_tab_bar.dart';
+import '../../domain/review_forecast.dart';
 
 class ReviewScreen extends StatefulWidget {
   const ReviewScreen({
@@ -137,58 +138,64 @@ class _ReviewScreenState extends State<ReviewScreen>
             padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
-              child: AppEntrance(
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  decoration: BoxDecoration(
-                    color: theme.primary,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: AppSpacing.md),
-                      const _ReviewDeck(),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(
-                        'Ready to Review',
-                        style: AppTypography.displayMedium.copyWith(
-                          color: theme.onPrimary,
-                        ),
-                        textAlign: TextAlign.center,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppEntrance(
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpacing.xl),
+                      decoration: BoxDecoration(
+                        color: theme.primary,
+                        borderRadius: BorderRadius.circular(28),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Practice the items selected for you by DeepLingo.',
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: theme.onPrimary.withAlpha(200),
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: theme.bg,
-                            foregroundColor: theme.primary,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+                      child: Column(
+                        children: [
+                          const SizedBox(height: AppSpacing.md),
+                          const _ReviewDeck(),
+                          const SizedBox(height: AppSpacing.xl),
+                          Text(
+                            'Ready to Review',
+                            style: AppTypography.displayMedium.copyWith(
+                              color: theme.onPrimary,
                             ),
-                            textStyle: AppTypography.labelLarge.copyWith(
-                              fontWeight: FontWeight.w700,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Practice the items selected for you by DeepLingo.',
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: theme.onPrimary.withAlpha(200),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 52,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: theme.bg,
+                                foregroundColor: theme.primary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                textStyle: AppTypography.labelLarge.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: const Text('Start Review Session'),
+                              onPressed: () => context.read<ReviewBloc>().add(
+                                const ReviewStarted(),
+                              ),
                             ),
                           ),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Start Review Session'),
-                          onPressed: () => context.read<ReviewBloc>().add(
-                            const ReviewStarted(),
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  const _ForecastSection(),
+                ],
               ),
             ),
           ),
@@ -503,6 +510,225 @@ class _ReviewDeck extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Read-only schedule overview below the start card. Hidden when the
+/// forecast is unavailable; it never drives the review session.
+class _ForecastSection extends StatefulWidget {
+  const _ForecastSection();
+
+  @override
+  State<_ForecastSection> createState() => _ForecastSectionState();
+}
+
+class _ForecastSectionState extends State<_ForecastSection> {
+  ReviewForecast? _forecast;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<ReviewForecastRepository?>()?.loadForecast().then((value) {
+      if (mounted) setState(() => _forecast = value);
+    }, onError: (Object _) {});
+  }
+
+  static const _modeLabels = <ForecastReviewMode, (String, String, IconData)>{
+    ForecastReviewMode.conceptToMeaning: (
+      'Meaning',
+      'Recall what it means',
+      Icons.translate_rounded,
+    ),
+    ForecastReviewMode.meaningToConcept: (
+      'Recall',
+      'Recall the word',
+      Icons.lightbulb_outline_rounded,
+    ),
+    ForecastReviewMode.audioToText: (
+      'Listening',
+      'Hear and recognise',
+      Icons.volume_up_rounded,
+    ),
+    ForecastReviewMode.textToMeaning: (
+      'Reading',
+      'Read in context',
+      Icons.menu_book_rounded,
+    ),
+    ForecastReviewMode.productionPrompt: (
+      'Production',
+      'Use it yourself',
+      Icons.edit_rounded,
+    ),
+    ForecastReviewMode.shadowingPrompt: (
+      'Shadowing',
+      'Say it after audio',
+      Icons.graphic_eq_rounded,
+    ),
+  };
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  @override
+  Widget build(BuildContext context) {
+    final forecast = _forecast;
+    if (forecast == null) return const SizedBox.shrink();
+    final theme = context.appTheme;
+    final peak = forecast.days.fold<int>(
+      1,
+      (max, d) => d.due > max ? d.due : max,
+    );
+    return AppEntrance(
+      index: 1,
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (forecast.dueNowByMode.isNotEmpty) ...[
+              Text(
+                'Ways you’ll review',
+                style: AppTypography.titleSmall.copyWith(
+                  color: theme.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final item in forecast.dueNowByMode)
+                    SizedBox(
+                      width: 168,
+                      child: AppCard(
+                        padding: const EdgeInsets.all(12),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: theme.primary,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                _modeLabels[item.mode]!.$3,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _modeLabels[item.mode]!.$1,
+                                    style: AppTypography.labelLarge.copyWith(
+                                      color: theme.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${item.due} ${item.due == 1 ? 'card' : 'cards'}',
+                                    style: AppTypography.caption.copyWith(
+                                      color: theme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            AppCard(
+              borderRadius: BorderRadius.circular(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Coming up this week',
+                    style: AppTypography.titleSmall.copyWith(
+                      color: theme.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    height: 120,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final (index, day) in forecast.days.indexed)
+                          Expanded(
+                            child: Semantics(
+                              label:
+                                  '${index == 0 ? 'Today' : _weekdays[day.date.weekday - 1]}: ${day.due} due',
+                              child: ExcludeSemantics(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '${day.due}',
+                                      style: AppTypography.caption.copyWith(
+                                        color: theme.textSecondary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    TweenAnimationBuilder<double>(
+                                      tween: Tween(
+                                        begin: 0,
+                                        end: day.due / peak,
+                                      ),
+                                      duration: Duration(
+                                        milliseconds: 600 + index * 60,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, value, _) => Container(
+                                        width: 24,
+                                        height: 4 + 72 * value,
+                                        decoration: BoxDecoration(
+                                          color: index == 0
+                                              ? theme.accent
+                                              : theme.primaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            7,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      index == 0
+                                          ? 'Today'
+                                          : _weekdays[day.date.weekday - 1],
+                                      style: AppTypography.caption.copyWith(
+                                        color: theme.textSecondary,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

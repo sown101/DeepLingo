@@ -10,7 +10,6 @@ import 'package:deeplingo_app/app/app_shell.dart';
 import 'package:deeplingo_app/app/router.dart';
 import 'package:deeplingo_app/core/cache/read_cache.dart';
 import 'package:deeplingo_app/design_system/components/app_buttons.dart';
-import 'package:deeplingo_app/design_system/components/app_card.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/home/presentation/screens/home_screen.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
@@ -146,75 +145,47 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify Greeting header
-    expect(find.text('Your next step'), findsOneWidget);
-    expect(find.text('Pick up where you left off or practice what is due.'), findsOneWidget);
+    // Mockup hierarchy: today's plan -> continue watching -> practice -> progress.
+    final planPos = tester.getTopLeft(find.text('TODAY’S PLAN')).dy;
+    final watchPos = tester.getTopLeft(find.text('Continue watching')).dy;
+    final practicePos = tester.getTopLeft(find.text('Talk with your companion')).dy;
+    final progressPos = tester.getTopLeft(find.text('Your progress')).dy;
 
-    // Verify Canonical Cards in top-to-bottom layout order
-    final greetingPos = tester.getTopLeft(find.text('Your next step')).dy;
-    final reviewPos = tester.getTopLeft(
-      find.descendant(of: find.byType(AppCard), matching: find.text('Review')),
-    ).dy;
-    final libraryPos = tester.getTopLeft(
-      find.descendant(of: find.byType(AppCard), matching: find.text('Continue learning')),
-    ).dy;
-    final progressPos = tester.getTopLeft(
-      find.descendant(of: find.byType(AppCard), matching: find.text('Your progress')),
-    ).dy;
-
-    expect(greetingPos < reviewPos, isTrue, reason: 'Greeting appears before Review');
-    expect(reviewPos < libraryPos, isTrue, reason: 'Review card appears before Library card');
-    expect(libraryPos < progressPos, isTrue, reason: 'Library card appears before Progress card');
+    expect(planPos < watchPos, isTrue, reason: 'Today plan appears before Continue watching');
+    expect(watchPos < practicePos, isTrue, reason: 'Continue watching appears before practice tiles');
+    expect(practicePos < progressPos, isTrue, reason: 'Practice tiles appear before Progress');
   });
 
-  testWidgets('Card discipline: Review card takes primary CTA when items are due', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 3);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
+  testWidgets('Today plan shows the server review count and Open Review', (tester) async {
     await tester.pumpWidget(
       _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
+        reviewRepo: _FakeReviewRepo(available: 3),
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
       ),
     );
     await tester.pumpAndSettle();
 
-    // Review button should be AppPrimaryButton
-    final reviewButton = find.widgetWithText(AppPrimaryButton, 'Open Review');
-    expect(reviewButton, findsOneWidget);
-
-    // Continue learning should be AppSecondaryButton
-    final libraryButton = find.widgetWithText(AppSecondaryButton, 'Open Library');
-    expect(libraryButton, findsOneWidget);
-
-    // Progress button should be AppSecondaryButton
-    final progressButton = find.widgetWithText(AppSecondaryButton, 'View Progress');
-    expect(progressButton, findsOneWidget);
+    expect(find.text('3 words to review'), findsOneWidget);
+    expect(find.text('Review is available now.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Open Review'), findsOneWidget);
+    expect(find.text('Open Library'), findsOneWidget);
+    expect(find.text('View Progress'), findsOneWidget);
   });
 
-  testWidgets('Card discipline: Continue learning takes primary CTA when Review is caught up', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 0);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
+  testWidgets('Today plan never claims due items when Review is caught up', (tester) async {
     await tester.pumpWidget(
       _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
+        reviewRepo: _FakeReviewRepo(available: 0),
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
       ),
     );
     await tester.pumpAndSettle();
 
-    // Review button should be AppSecondaryButton
-    final reviewButton = find.widgetWithText(AppSecondaryButton, 'Open Review');
-    expect(reviewButton, findsOneWidget);
-
-    // Continue learning should be AppPrimaryButton
-    final libraryButton = find.widgetWithText(AppPrimaryButton, 'Open Library');
-    expect(libraryButton, findsOneWidget);
+    expect(find.text('You are all caught up'), findsOneWidget);
+    expect(find.text('No review is available right now.'), findsOneWidget);
+    expect(find.textContaining('to review'), findsNothing);
   });
 
   testWidgets('Progress card displays assessed skill copy when skills are assessed', (tester) async {
@@ -288,7 +259,7 @@ void main() {
     // Tap Home in bottom nav
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Your next step'), findsOneWidget);
+    expect(find.text('Continue watching'), findsOneWidget);
   });
 
   testWidgets('Responsive & Scaling: 320dp small viewport renders without overflow', (tester) async {
@@ -365,7 +336,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
 
-    expect(find.text('Your next step'), findsOneWidget);
+    expect(find.text('Continue watching'), findsOneWidget);
     expect(reviewRepo.calls, 1);
   });
 
