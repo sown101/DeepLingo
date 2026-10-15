@@ -49,7 +49,7 @@ Implementation status (2026-10-15): phase 1 has started.
   - **Keys.** An unoffered key is rejected. Each grammar point is kept at most once per
     segment, at most 3 uses per segment. Failures fail closed.
   - **Forms.** Grammar points list closed-class `forms` (pronouns, 是, am/is/are …;
-    migration `20261015120000_grammar_point_forms_adr019.sql`). A use must contain one of
+    migration `20261015120000_grammar_point_forms_adr019.sql`, exercised in a rolled-back transaction, then applied on the development project on 2026-10-15; both levels reloaded with forms: en 17/19 points, zh 19/19). A use must contain one of
     them, as a whole word in spaced languages, so a name is never taken for a pronoun. Open
     patterns such as the present simple have no forms.
   - **Identity.** A keyed grammar Concept is identified by its key (`grammar-key-v1`), so one
