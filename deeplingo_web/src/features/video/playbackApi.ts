@@ -1,10 +1,11 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
-import type { ConceptInteractionView, PlayableVideo, VideoTranscriptView } from "../../lib/api/dto";
+import type { ConceptInteractionView, PlayableVideo, VideoTranscriptView, WordLookupView } from "../../lib/api/dto";
 import {
   parseConceptInteractionView,
   parsePlayableVideo,
   parseVideoTranscriptView,
+  parseWordLookupView,
 } from "./videoModels";
 
 export class PlaybackApi {
@@ -19,6 +20,22 @@ export class PlaybackApi {
   async getTranscript(libraryItemId: string): Promise<VideoTranscriptView> {
     return parseVideoTranscriptView(
       await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/transcript`),
+    );
+  }
+
+  // Meaning of any span the learner selects; the server derives the text from the segment.
+  async lookup(
+    libraryItemId: string,
+    segment: { segment_id: string; text: string },
+    span: { start: number; end: number },
+  ): Promise<WordLookupView> {
+    return parseWordLookupView(
+      await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/lookup`, {
+        segment_id: segment.segment_id,
+        start_codepoint: span.start,
+        end_codepoint: span.end,
+      }),
+      segment.text,
     );
   }
 

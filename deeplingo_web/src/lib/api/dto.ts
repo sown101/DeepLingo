@@ -303,3 +303,34 @@ export interface LearnerLanguageProfile {
   support_language: string | null;
   is_complete: boolean;
 }
+
+// POST /learner/me/library/videos/{id}/lookup — meaning of any selected span (read-only).
+export type LookupProvenance = "translated_from_sense" | "ai_unverified" | "dictionary_only" | "unavailable";
+
+export interface LookupSourceView {
+  name: string;
+  license_name: string;
+  license_url: string;
+  entry_url: string;
+}
+
+export interface WordLookupView {
+  segment_id: string;
+  selection_start: number;
+  selection_end: number;
+  unit_start: number;
+  unit_end: number;
+  unit_text: string;
+  unit_kind: "word" | "phrase";
+  selection_is_part: boolean;
+  headword: string | null;
+  reading: string | null;
+  part_of_speech: string | null;
+  dictionary_gloss: string | null;
+  sense_id: string | null;
+  meaning: string | null;
+  note: string | null;
+  meaning_provenance: LookupProvenance;
+  level: string | null;
+  source: LookupSourceView | null;
+}

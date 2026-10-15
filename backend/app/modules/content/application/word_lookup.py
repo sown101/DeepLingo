@@ -134,7 +134,8 @@ class WordLookupService:
             headword=entry.headword if entry else None,
             reading=(shown or {}).get("reading") if unspaced else None,
             part_of_speech=(shown or {}).get("pos"),
-            dictionary_gloss=(shown or {}).get("text"),
+            # Dictionary text is shown only with its licence credit (ADR-017 decision 6).
+            dictionary_gloss=(shown or {}).get("text") if source else None,
             sense_id=chosen["sense_id"] if chosen else None,
             meaning=output.meaning if output else None,
             note=output.note if output else None,

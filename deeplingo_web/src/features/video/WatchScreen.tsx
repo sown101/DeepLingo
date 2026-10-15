@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { SegmentResolver } from "./segmentResolver";
 import { partitionText } from "../../lib/unicode/codePoints";
-import { TranscriptText } from "./TranscriptText";
+import { TranscriptText, selectionSpan, type CodePointSpan } from "./TranscriptText";
 import { ConceptSheet } from "../concept/ConceptSheet";
+import { LookupSheet } from "../concept/LookupSheet";
 import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
 import {
   playerPositionMs,
@@ -15,6 +16,8 @@ import {
   youTubeEmbedSrc,
 } from "../../lib/media";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
+
+const UNSPACED = new Set(["zh", "ja", "th"]);
 
 export function WatchScreen() {
   const { libraryItemId = "" } = useParams();
@@ -47,6 +50,7 @@ export function WatchScreen() {
   const [following, setFollowing] = useState(true);
   const [manualScroll, setManualScroll] = useState(false);
   const [conceptFor, setConceptFor] = useState<{ segment: TranscriptSegmentView; learningObjectId: string } | null>(null);
+  const [lookupFor, setLookupFor] = useState<{ segment: TranscriptSegmentView; span: CodePointSpan } | null>(null);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const segmentRefs = useRef(new Map<string, HTMLDivElement>());
@@ -108,6 +112,12 @@ export function WatchScreen() {
   function restoreFollow() {
     setManualScroll(false);
     setFollowing(true);
+  }
+
+  function handleLookup(segment: TranscriptSegmentView, span: CodePointSpan) {
+    pause();
+    window.getSelection()?.removeAllRanges();
+    setLookupFor({ segment, span });
   }
 
   function handleOccurrenceTap(segment: TranscriptSegmentView, learningObjectIds: string[]) {
@@ -218,8 +228,10 @@ export function WatchScreen() {
                   if (node) segmentRefs.current.set(segment.segment_id, node);
                   else segmentRefs.current.delete(segment.segment_id);
                 }}
+                unspaced={UNSPACED.has(transcript.language_code)}
                 onTap={() => handleSegmentTap(segment)}
                 onOccurrenceTap={(ids) => handleOccurrenceTap(segment, ids)}
+                onLookup={(span) => handleLookup(segment, span)}
               />
             ))}
           </div>
@@ -233,6 +245,15 @@ export function WatchScreen() {
           onClose={() => setConceptFor(null)}
         />
       ) : null}
+
+      {lookupFor ? (
+        <LookupSheet
+          libraryItemId={libraryItemId}
+          segment={lookupFor.segment}
+          span={lookupFor.span}
+          onClose={() => setLookupFor(null)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -243,24 +264,37 @@ function TranscriptRow({
   showTranslation,
   showRomanization,
   registerRef,
+  unspaced,
   onTap,
   onOccurrenceTap,
+  onLookup,
 }: {
   segment: TranscriptSegmentView;
   active: boolean;
   showTranslation: boolean;
   showRomanization: boolean;
   registerRef: (node: HTMLDivElement | null) => void;
+  unspaced: boolean;
   onTap: () => void;
   onOccurrenceTap: (learningObjectIds: string[]) => void;
+  onLookup: (span: CodePointSpan) => void;
 }) {
+  const textRef = useRef<HTMLDivElement | null>(null);
+  // A text selection inside this sentence is looked up instead of seeking the video.
+  function lookupSelection(): boolean {
+    const span = textRef.current ? selectionSpan(textRef.current) : null;
+    if (span) onLookup(span);
+    return span !== null;
+  }
   const romanization = showRomanization && segment.romanizations.length > 0 ? segment.romanizations[0].text : null;
   const translation = showTranslation && segment.translation ? segment.translation.text : null;
   return (
     <div
       ref={registerRef}
       className={active ? "transcript-row active" : "transcript-row"}
-      onClick={onTap}
+      onClick={() => {
+        if (!lookupSelection()) onTap();
+      }}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -270,11 +304,15 @@ function TranscriptRow({
         }
       }}
     >
-      <TranscriptText
-        text={segment.text}
-        occurrences={segment.learning_objects}
-        onOccurrenceTap={onOccurrenceTap}
-      />
+      <div ref={textRef}>
+        <TranscriptText
+          text={segment.text}
+          occurrences={segment.learning_objects}
+          unspaced={unspaced}
+          onOccurrenceTap={onOccurrenceTap}
+          onWordTap={onLookup}
+        />
+      </div>
       {romanization ? <p className="romanization">{romanization}</p> : null}
       {translation && segment.translation ? (
         <p className="translation" lang={segment.translation.language_code}>

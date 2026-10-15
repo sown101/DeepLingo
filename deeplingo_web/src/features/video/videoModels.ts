@@ -4,9 +4,12 @@ import type {
   DictionarySenseView,
   MeaningProvenance,
   LearningObjectOccurrenceView,
+  LookupProvenance,
+  LookupSourceView,
   PlayableVideo,
   TranscriptSegmentView,
   VideoTranscriptView,
+  WordLookupView,
 } from "../../lib/api/dto";
 
 const UUID_RE =
@@ -265,4 +268,76 @@ function nullableString(value: unknown, key: string): string | null {
   if (value === null) return null;
   if (typeof value === "string") return value;
   throw new ApiError("parse", null, { message: `Invalid ${key}` });
+}
+
+const LOOKUP_PROVENANCE = ["translated_from_sense", "ai_unverified", "dictionary_only", "unavailable"] as const;
+
+export function parseWordLookupView(raw: unknown, segmentText: string): WordLookupView {
+  const r = object(raw, "Invalid lookup response");
+  const count = [...segmentText].length;
+  const at = (value: unknown) => {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > count) {
+      throw new ApiError("parse", null, { message: "Invalid lookup span" });
+    }
+    return value;
+  };
+  const [selectionStart, selectionEnd, unitStart, unitEnd] = [
+    at(r.selection_start), at(r.selection_end), at(r.unit_start), at(r.unit_end),
+  ];
+  if (selectionEnd <= selectionStart || unitEnd <= unitStart || unitStart > selectionStart || unitEnd < selectionEnd) {
+    throw new ApiError("parse", null, { message: "Invalid lookup span" });
+  }
+  const unitText = str(r.unit_text, "unit_text");
+  if ([...segmentText].slice(unitStart, unitEnd).join("") !== unitText) {
+    throw new ApiError("parse", null, { message: "Invalid lookup unit" });
+  }
+  if (r.unit_kind !== "word" && r.unit_kind !== "phrase") {
+    throw new ApiError("parse", null, { message: "Invalid lookup unit kind" });
+  }
+  if (typeof r.selection_is_part !== "boolean") {
+    throw new ApiError("parse", null, { message: "Invalid lookup flag" });
+  }
+  const provenance = r.meaning_provenance;
+  if (typeof provenance !== "string" || !(LOOKUP_PROVENANCE as readonly string[]).includes(provenance)) {
+    throw new ApiError("parse", null, { message: "Invalid lookup provenance" });
+  }
+  const meaning = nullableString(r.meaning, "meaning");
+  if ((provenance === "translated_from_sense" || provenance === "ai_unverified") && meaning === null) {
+    throw new ApiError("parse", null, { message: "Lookup meaning missing" });
+  }
+  const gloss = nullableString(r.dictionary_gloss, "dictionary_gloss");
+  let source: LookupSourceView | null = null;
+  if (r.source != null) {
+    const s = object(r.source, "Invalid lookup source");
+    source = {
+      name: str(s.name, "source.name"),
+      license_name: str(s.license_name, "source.license_name"),
+      license_url: httpsUrl(s.license_url, "source.license_url"),
+      entry_url: httpsUrl(s.entry_url, "source.entry_url"),
+    };
+  }
+  // A dictionary credit always comes with the dictionary text it credits.
+  if ((source === null) !== (gloss === null)) {
+    throw new ApiError("parse", null, { message: "Invalid lookup source" });
+  }
+  return {
+    segment_id: uuid(r.segment_id),
+    selection_start: selectionStart,
+    selection_end: selectionEnd,
+    unit_start: unitStart,
+    unit_end: unitEnd,
+    unit_text: unitText,
+    unit_kind: r.unit_kind,
+    selection_is_part: r.selection_is_part,
+    headword: nullableString(r.headword, "headword"),
+    reading: nullableString(r.reading, "reading"),
+    part_of_speech: nullableString(r.part_of_speech, "part_of_speech"),
+    dictionary_gloss: gloss,
+    sense_id: nullableString(r.sense_id, "sense_id"),
+    meaning,
+    note: nullableString(r.note, "note"),
+    meaning_provenance: provenance as LookupProvenance,
+    level: nullableString(r.level, "level"),
+    source,
+  };
 }

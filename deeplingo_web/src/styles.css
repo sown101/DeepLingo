@@ -638,6 +638,30 @@ label {
   background: var(--accent-soft);
 }
 
+/* Any other word can be tapped (or selected) for a lookup. */
+.segment-text .word {
+  cursor: help;
+  border-radius: 3px;
+  transition: background var(--dur-fast) ease;
+}
+
+.segment-text .word:hover {
+  background: var(--primary-soft);
+}
+
+.lookup-part {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+.level-badge {
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--primary);
+}
+
 .romanization {
   margin: 4px 0 0;
   color: var(--muted);

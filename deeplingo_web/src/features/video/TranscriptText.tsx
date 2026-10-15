@@ -2,18 +2,33 @@ import { useMemo } from "react";
 import { partitionText } from "../../lib/unicode/codePoints";
 import type { LearningObjectOccurrenceView } from "../../lib/api/dto";
 
+const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+
+export interface CodePointSpan {
+  start: number;
+  end: number;
+}
+
 // Renders segment text with trusted occurrence emphasis. Boundaries are
 // Unicode CODE POINT indexes converted to UTF-16 offsets; overlapping
 // occurrences are never silently collapsed — a tap on a piece covered by
 // multiple occurrences receives every covering LearningObject ID.
+//
+// Every other word (every character in unspaced languages such as Chinese) is
+// tappable for a lookup. Each rendered run carries its code-point start in
+// `data-cp` so a text selection can be mapped back to code points.
 export function TranscriptText({
   text,
   occurrences,
+  unspaced = false,
   onOccurrenceTap,
+  onWordTap,
 }: {
   text: string;
   occurrences: LearningObjectOccurrenceView[];
+  unspaced?: boolean;
   onOccurrenceTap: (learningObjectIds: string[]) => void;
+  onWordTap?: (span: CodePointSpan) => void;
 }) {
   const pieces = useMemo(
     () =>
@@ -28,20 +43,20 @@ export function TranscriptText({
     [text, occurrences],
   );
 
-  if (occurrences.length === 0) return <p className="segment-text">{text}</p>;
-
   return (
-    <p className="segment-text">
+    <p className="segment-text" data-segment-text="">
       {pieces.map((piece, index) =>
         piece.covering.length === 0 ? (
-          <span key={index}>{piece.text}</span>
+          <PlainRun key={index} text={piece.text} start={piece.startCodepoint} unspaced={unspaced} onWordTap={onWordTap} />
         ) : (
           <span
             key={index}
             className="occurrence"
             role="button"
             tabIndex={0}
+            data-cp={piece.startCodepoint}
             onClick={(e) => {
+              if (hasSelection()) return;
               e.stopPropagation();
               onOccurrenceTap(piece.covering);
             }}
@@ -59,4 +74,89 @@ export function TranscriptText({
       )}
     </p>
   );
+}
+
+function PlainRun({
+  text,
+  start,
+  unspaced,
+  onWordTap,
+}: {
+  text: string;
+  start: number;
+  unspaced: boolean;
+  onWordTap?: (span: CodePointSpan) => void;
+}) {
+  if (!onWordTap) return <span data-cp={start}>{text}</span>;
+  const parts: { text: string; start: number; word: boolean }[] = [];
+  const chars = [...text];
+  if (unspaced) {
+    chars.forEach((ch, i) => parts.push({ text: ch, start: start + i, word: /[\p{L}\p{N}]/u.test(ch) }));
+  } else {
+    let cursor = 0; // UTF-16 offset in `text`
+    let cp = start;
+    for (const match of text.matchAll(WORD)) {
+      const index = match.index ?? 0;
+      if (index > cursor) {
+        const gap = text.slice(cursor, index);
+        parts.push({ text: gap, start: cp, word: false });
+        cp += [...gap].length;
+      }
+      parts.push({ text: match[0], start: cp, word: true });
+      cp += [...match[0]].length;
+      cursor = index + match[0].length;
+    }
+    if (cursor < text.length) parts.push({ text: text.slice(cursor), start: cp, word: false });
+  }
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.word ? (
+          <span
+            key={i}
+            className="word"
+            data-cp={part.start}
+            onClick={(e) => {
+              if (hasSelection()) return;
+              e.stopPropagation();
+              onWordTap({ start: part.start, end: part.start + [...part.text].length });
+            }}
+          >
+            {part.text}
+          </span>
+        ) : (
+          <span key={i} data-cp={part.start}>
+            {part.text}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+function hasSelection(): boolean {
+  const selection = window.getSelection();
+  return selection !== null && !selection.isCollapsed && selection.toString().trim().length > 0;
+}
+
+// Maps the current text selection inside `container` to code points, or null when the
+// selection is empty or leaves the segment text.
+export function selectionSpan(container: HTMLElement): CodePointSpan | null {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  const start = pointToCodePoint(container, range.startContainer, range.startOffset);
+  const end = pointToCodePoint(container, range.endContainer, range.endOffset);
+  if (start === null || end === null || end <= start) return null;
+  return { start, end };
+}
+
+function pointToCodePoint(container: HTMLElement, node: Node, offset: number): number | null {
+  if (!container.contains(node)) return null;
+  const run = (node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element))?.closest("[data-cp]");
+  if (!run || !container.contains(run)) return null;
+  const base = Number(run.getAttribute("data-cp"));
+  if (!Number.isSafeInteger(base)) return null;
+  if (node.nodeType !== Node.TEXT_NODE) return base;
+  return base + [...(node.textContent ?? "").slice(0, offset)].length;
 }
