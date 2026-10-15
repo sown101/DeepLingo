@@ -33,8 +33,24 @@ Implementation status (2026-10-15): phase 1 has started.
   10 units and 19 grammar points; English has 96 words and Chinese 94. Both pass the dry
   run against the development dictionary and their inventories; the only warning is
   "country", which is A2 in CEFR-J. They await the owner's review and are not loaded.
-- Still to do: the extraction prompt that selects grammar keys
-  ([runbook](../../runbooks/curriculum-loading.md)).
+- Both levels are loaded on the development project (2026-10-15; owner approved the drafts
+  as written): en/A1 has 10 units, 96 words and 19 grammar points; zh/HSK1 has 10 units,
+  94 words and 19 grammar points.
+- Extraction prompt `candidate_extraction_v6_grammar_catalogue` offers the language's
+  catalogue.
+  - `grammar_key` is required and nullable.
+  - A grammar candidate must name an offered key. An uncatalogued one (null key) is skipped
+    and counted; an invented key is rejected; other types may not carry a key.
+  - With no catalogue, no grammar is returned.
+  - A keyed grammar Concept is identified by its key (`grammar-key-v1`), so one grammar
+    point is one Concept across videos.
+- In-memory trial (`gemini-3.5-flash-lite`, first 12 segments of one English and one
+  Chinese video, three runs): no contract failures. Grammar recall is low and unstable:
+  0–2 English items per run (`en.there_is_are` correct, `en.be_questions` partly right
+  for "Are you enjoying…"), and 0–1 Chinese items (`zh.degree_adverbs` for 非常忙), while
+  clear uses such as 是 and 吗 sentences were missed. The combined prompt prefers
+  vocabulary. A focused grammar pass is the proposed next step; grammar units can stay
+  `insufficient_examples` until then (decision 5).
 
 ## Context
 

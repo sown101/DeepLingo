@@ -530,3 +530,22 @@ def test_resolution_endpoint_accepts_only_segment_and_context_request_fields():
         "next_context": "After.",
     }
     app.dependency_overrides.clear()
+
+
+def test_a_catalogue_grammar_point_is_one_concept_across_glosses_and_videos():
+    from app.modules.content.application.knowledge_resolution import ConceptResolver
+    concepts = FakeConcepts()
+    resolver = ConceptResolver(concepts=concepts)
+    first = make_candidate(surface_form="我是学生", normalized_form="A 是 B", sense_gloss="identity statement",
+                           sense_evidence="我是学生", candidate_type=CandidateType.GRAMMAR_PATTERN)
+    other_wording = make_candidate(surface_form="他是老师", normalized_form="S 是 N", sense_gloss="classification",
+                                   sense_evidence="他是老师", candidate_type=CandidateType.GRAMMAR_PATTERN,
+                                   segment_id=SEGMENT_B_ID)
+    keyed = [item.model_copy(update={"grammar_key": "zh.shi_sentence", "grammar_label": "Câu với 是"})
+             for item in (first, other_wording)]
+    (concept, outcome), (again, second_outcome) = (resolver.resolve(language_code="zh", candidate=item)
+                                                    for item in keyed)
+    assert (outcome, second_outcome) == ("created", "reused") and again.id == concept.id
+    assert (concept.type, concept.normalized_text, concept.sense_key, concept.canonical_text) == (
+        ConceptType.GRAMMAR, "zh.shi_sentence", "zh.shi_sentence", "Câu với 是")
+    assert concept.metadata["sense_identity_version"] == "grammar-key-v1"

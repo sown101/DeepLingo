@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
+from app.modules.content.domain.extraction import GrammarCatalogueItem
 from app.modules.content.domain.catalog import (
     Channel,
     Language,
@@ -73,6 +74,12 @@ class DictionaryEntryStore(Protocol):
     ) -> DictionaryEntry | None: ...
 
     def upsert_by_lookup(self, data: dict) -> DictionaryEntry: ...
+
+
+class GrammarCatalogueStore(Protocol):
+    """Curriculum grammar points offered to extraction (ADR-019)."""
+
+    def catalogue_for_language(self, language_code: str) -> list[GrammarCatalogueItem]: ...
 
 
 class LanguageStore(Protocol):

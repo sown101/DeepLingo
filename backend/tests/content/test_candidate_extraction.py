@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.content import get_v3_candidate_extraction_service
 from app.modules.identity.contracts import CurrentUser
-from app.modules.content.domain.extraction import CandidateType, LLMCandidateResponse
+from app.modules.content.domain.extraction import CandidateType, GrammarCatalogueItem, LLMCandidateResponse
 from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
 from app.modules.content.application.candidate_extraction import (
     CandidateExtractionService,
@@ -62,16 +62,19 @@ def valid_response(**overrides):
         "rationale": "Useful conversational phrasal verb.",
         "context": "I kept putting it off for weeks.",
         "learning_unit": "reusable",
+        "grammar_key": None,
     }
     candidate.update(overrides)
     return {"candidates": [candidate]}
 
 
-def extract(response, *, text: str = "I kept putting it off for weeks.", max_candidates=8, language="en"):
+def extract(response, *, text: str = "I kept putting it off for weeks.", max_candidates=8, language="en",
+            catalogue=None):
     service = CandidateExtractionService(
         provider=FakeProvider(responses=[response]),
         max_candidates_per_segment=max_candidates,
         max_retries=0,
+        grammar_catalogue=catalogue,
     )
     return service.extract_segment(segment=make_segment(text=text), source_language=language)
 
@@ -433,14 +436,73 @@ def test_segment_with_only_low_value_candidates_is_an_empty_success():
     assert result.extraction_metadata.get("failed_closed") is not True
 
 
-def test_extraction_prompt_v5_names_value_rules_and_grammar_patterns():
+def test_extraction_prompt_v6_offers_the_grammar_catalogue_by_key():
     from app.modules.content.application.prompts import (
         CANDIDATE_EXTRACTION_PROMPT_VERSION, build_candidate_extraction_prompt,
     )
-    prompt = build_candidate_extraction_prompt(source_language="zh", transcript_text="我是李明。", max_candidates=2)
-    assert CANDIDATE_EXTRACTION_PROMPT_VERSION == "candidate_extraction_v5_learner_value"
-    for rule in ("learning_unit is required", "names of people", "free combinations", "GRAMMAR_PATTERN"):
+    prompt = build_candidate_extraction_prompt(source_language="zh", transcript_text="我是李明。", max_candidates=2,
+                                               grammar_catalogue=[SHI])
+    assert CANDIDATE_EXTRACTION_PROMPT_VERSION == "candidate_extraction_v6_grammar_catalogue"
+    for rule in ("learning_unit is required", "names of people", "free combinations", "GRAMMAR_PATTERN",
+                 "grammar_key is required", "Never invent a key", "<grammar_catalogue>",
+                 "  - zh.shi_sentence: A + 是 + B — Câu với 是"):
         assert rule in prompt
+    without = build_candidate_extraction_prompt(source_language="ja", transcript_text="x", max_candidates=2)
+    assert "Do not return GRAMMAR_PATTERN candidates" in without and "<grammar_catalogue>" not in without
+
+
+SHI = GrammarCatalogueItem(key="zh.shi_sentence", title="Câu với 是", pattern="A + 是 + B")
+
+
+class FakeCatalogue:
+    def __init__(self, *items):
+        self.items, self.calls = list(items), 0
+
+    def catalogue_for_language(self, language_code):
+        self.calls += 1
+        return self.items if language_code == "zh" else []
+
+
+def grammar(**overrides):
+    return valid_response(surface_form="我是学生", normalized_form="A 是 B", sense_gloss="identity statement",
+                          sense_evidence="我是学生", candidate_type="GRAMMAR_PATTERN", **overrides)["candidates"][0]
+
+
+def test_grammar_candidates_take_an_offered_key_and_its_catalogue_title():
+    word = valid_response(surface_form="学生", normalized_form="学生", sense_gloss="student",
+                          sense_evidence="学生", candidate_type="WORD")["candidates"][0]
+    catalogue = FakeCatalogue(SHI)
+    result = extract({"candidates": [grammar(grammar_key="zh.shi_sentence"), word]}, text="我是学生。",
+                     language="zh", catalogue=catalogue)
+    shi, student = result.candidates
+    assert (shi.grammar_key, shi.grammar_label) == ("zh.shi_sentence", "Câu với 是")
+    assert student.grammar_key is None and result.errors == []
+
+
+def test_grammar_outside_the_catalogue_is_skipped_and_invented_keys_are_rejected():
+    skipped = extract({"candidates": [grammar(grammar_key=None)]}, text="我是学生。", language="zh",
+                      catalogue=FakeCatalogue(SHI))
+    assert skipped.candidates == [] and skipped.errors == []
+    assert skipped.extraction_metadata["uncatalogued_grammar_skipped_count"] == 1
+    invented = extract({"candidates": [grammar(grammar_key="zh.made_up")]}, text="我是学生。", language="zh",
+                       catalogue=FakeCatalogue(SHI))
+    assert invented.candidates == [] and invented.errors == ["Grammar candidate names a grammar key that was not offered"]
+    keyed_word = extract(valid_response(grammar_key="zh.shi_sentence"), catalogue=FakeCatalogue(SHI))
+    assert keyed_word.errors == ["Only grammar candidates may carry a grammar key"]
+    with pytest.raises(ValidationError):  # required, even when null
+        data = valid_response()
+        del data["candidates"][0]["grammar_key"]
+        LLMCandidateResponse.model_validate(data)
+
+
+def test_the_catalogue_is_read_once_per_language():
+    catalogue = FakeCatalogue(SHI)
+    service = CandidateExtractionService(
+        provider=FakeProvider(responses=[{"candidates": []}, {"candidates": []}]), max_retries=0,
+        grammar_catalogue=catalogue)
+    for _ in range(2):
+        service.extract_segment(segment=make_segment(text="我是学生。"), source_language="zh")
+    assert catalogue.calls == 1
 
 
 def test_context_segments_cannot_become_source_evidence():

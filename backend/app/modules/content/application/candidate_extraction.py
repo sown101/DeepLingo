@@ -7,6 +7,8 @@ from pydantic import ValidationError
 from app.modules.content.domain.extraction import (
     Candidate,
     CandidateExtractionResult,
+    CandidateType,
+    GrammarCatalogueItem,
     LearningUnit,
     LLMCandidate,
     LLMCandidateResponse,
@@ -18,7 +20,11 @@ from app.modules.content.application.prompts import (
     build_candidate_extraction_prompt,
 )
 from app.platform.llm.port import LLMProvider, LLMProviderError
-from app.modules.content.application.store_ports import TranscriptSegmentStore, VideoTranscriptStore
+from app.modules.content.application.store_ports import (
+    GrammarCatalogueStore,
+    TranscriptSegmentStore,
+    VideoTranscriptStore,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +47,11 @@ class CandidateExtractionService:
         max_candidates_per_segment: int | None = None,
         max_retries: int | None = None,
         propagate_failures: bool = False,
+        grammar_catalogue: GrammarCatalogueStore | None = None,
     ):
         self.provider = provider
+        self.grammar_catalogue = grammar_catalogue
+        self._catalogues: dict[str, list[GrammarCatalogueItem]] = {}
         self.max_candidates_per_segment = max_candidates_per_segment or DEFAULT_MAX_CANDIDATES_PER_SEGMENT
         self.max_retries = max_retries if max_retries is not None else DEFAULT_EXTRACTION_MAX_RETRIES
         self.propagate_failures = propagate_failures
@@ -56,12 +65,14 @@ class CandidateExtractionService:
         next_context: str | None = None,
     ) -> CandidateExtractionResult:
         original_text = segment.text
+        catalogue = self._catalogue(source_language)
         prompt = build_candidate_extraction_prompt(
             source_language=source_language,
             transcript_text=original_text,
             max_candidates=self.max_candidates_per_segment,
             previous_context=previous_context,
             next_context=next_context,
+            grammar_catalogue=catalogue,
         )
         errors: list[str] = []
         response = None
@@ -88,12 +99,14 @@ class CandidateExtractionService:
         # Output validation is permanent for this segment only. It never propagates,
         # so one ungrounded candidate cannot fail a whole claimed preparation.
         skipped = sum(1 for item in response.candidates if item.learning_unit != LearningUnit.REUSABLE)
+        grammar_skipped = sum(1 for item in response.candidates if _uncatalogued_grammar(item))
         try:
             candidates, rejected = self._validate_and_normalize(
                 response=response,
                 source_text=original_text,
                 source_segment_id=segment.id,
                 word_delimited=_is_word_delimited(source_language),
+                catalogue={item.key: item for item in catalogue},
             )
         except CandidateValidationError as exc:
             return self._failure_result(segment.id, [*errors, str(exc)], attempts)
@@ -114,6 +127,7 @@ class CandidateExtractionService:
                 "candidate_count": len(candidates),
                 "rejected_candidate_count": len(rejected),
                 "low_value_skipped_count": skipped,
+                "uncatalogued_grammar_skipped_count": grammar_skipped,
             },
             errors=[*errors, *rejected],
         )
@@ -129,6 +143,14 @@ class CandidateExtractionService:
             for segment in segments
         ]
 
+    def _catalogue(self, language_code: str) -> list[GrammarCatalogueItem]:
+        """Read once per language for this service instance; no catalogue means no grammar candidates."""
+        if self.grammar_catalogue is None:
+            return []
+        if language_code not in self._catalogues:
+            self._catalogues[language_code] = list(self.grammar_catalogue.catalogue_for_language(language_code))
+        return self._catalogues[language_code]
+
     def _validate_and_normalize(
         self,
         *,
@@ -136,6 +158,7 @@ class CandidateExtractionService:
         source_text: str,
         source_segment_id: UUID,
         word_delimited: bool = False,
+        catalogue: dict[str, GrammarCatalogueItem] | None = None,
     ) -> tuple[list[Candidate], list[str]]:
         """Return grounded candidates and the reasons for individually rejected ones."""
         if len(response.candidates) > self.max_candidates_per_segment:
@@ -148,10 +171,16 @@ class CandidateExtractionService:
             if item.learning_unit != LearningUnit.REUSABLE:
                 # Names, titles, free combinations and filler are not learning targets (DEBT A20).
                 continue
+            if _uncatalogued_grammar(item):
+                # Grammar outside the curriculum catalogue is not named freely (ADR-019).
+                continue
             try:
+                grammar = _offered_grammar(item, catalogue or {})
                 candidate = self._candidate_from_llm(
                     item, source_text, source_segment_id, word_delimited=word_delimited,
                 )
+                if grammar is not None:
+                    candidate = candidate.model_copy(update={"grammar_key": grammar.key, "grammar_label": grammar.title})
             except CandidateValidationError as exc:
                 rejected.append(str(exc))
                 continue
@@ -271,6 +300,22 @@ class V3CandidateExtractionService:
             previous_context=previous_context,
             next_context=next_context,
         )
+
+
+def _uncatalogued_grammar(item: LLMCandidate) -> bool:
+    return item.candidate_type == CandidateType.GRAMMAR_PATTERN and item.grammar_key is None
+
+
+def _offered_grammar(item: LLMCandidate, catalogue: dict[str, GrammarCatalogueItem]) -> GrammarCatalogueItem | None:
+    """ADR-019: grammar comes only from the offered catalogue; other types never carry a key."""
+    if item.candidate_type != CandidateType.GRAMMAR_PATTERN:
+        if item.grammar_key is not None:
+            raise CandidateValidationError("Only grammar candidates may carry a grammar key")
+        return None
+    grammar = catalogue.get(item.grammar_key or "")
+    if grammar is None:
+        raise CandidateValidationError("Grammar candidate names a grammar key that was not offered")
+    return grammar
 
 
 def _mechanical_normalize(value: str) -> str:

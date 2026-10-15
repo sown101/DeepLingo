@@ -112,6 +112,8 @@ class ConceptResolver:
         self.concepts = concepts
 
     def resolve(self, *, language_code: str, candidate: Candidate) -> tuple[Concept, str]:
+        if candidate.grammar_key:
+            return self._resolve_grammar(language_code=language_code, candidate=candidate)
         concept_type = concept_type_for_candidate(candidate)
         normalized_text = normalize_concept_text(candidate.normalized_form, language_code=language_code)
         sense_key = normalize_sense_key(candidate.sense_gloss)
@@ -136,6 +138,31 @@ class ConceptResolver:
                     "candidate_type": candidate.candidate_type.value,
                     "sense_gloss": normalize_display_text(candidate.sense_gloss),
                     "sense_identity_version": "sense-key-v1",
+                },
+            }
+        )
+        return concept, "created"
+
+    def _resolve_grammar(self, *, language_code: str, candidate: Candidate) -> tuple[Concept, str]:
+        """A catalogue grammar point is one Concept identified by its key in every video (ADR-019)."""
+        key = candidate.grammar_key
+        existing = self.concepts.find_by_identity(
+            language_code=language_code, concept_type=ConceptType.GRAMMAR.value,
+            normalized_text=key, sense_key=key,
+        )
+        if existing:
+            return existing, "reused"
+        concept = self.concepts.upsert_by_identity(
+            {
+                "language_code": language_code,
+                "type": ConceptType.GRAMMAR.value,
+                "canonical_text": normalize_display_text(candidate.grammar_label or candidate.normalized_form),
+                "normalized_text": key,
+                "sense_key": key,
+                "metadata": {
+                    "source": "grammar_catalogue",
+                    "grammar_key": key,
+                    "sense_identity_version": "grammar-key-v1",
                 },
             }
         )
@@ -189,6 +216,7 @@ class LearningObjectFactory:
                 "candidate_sense_gloss": candidate.sense_gloss,
                 "candidate_sense_evidence": candidate.sense_evidence,
                 "concept_sense_key": concept.sense_key,
+                "grammar_key": candidate.grammar_key,
                 "evidence_start": candidate.evidence_start,
                 "evidence_end": candidate.evidence_end,
                 "rationale": candidate.rationale,

@@ -25,6 +25,16 @@ class LearningUnit(str, Enum):
     FILLER = "filler"
 
 
+class GrammarCatalogueItem(BaseModel):
+    """One curriculum grammar point offered to extraction by key (ADR-019)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: str
+    title: str
+    pattern: str
+
+
 class Candidate(BaseModel):
     surface_form: str
     normalized_form: str
@@ -38,6 +48,9 @@ class Candidate(BaseModel):
     confidence: float = Field(ge=0, le=1)
     rationale: str | None = None
     context: str | None = None
+    # Set by the server from the grammar catalogue, never by the model (ADR-019).
+    grammar_key: str | None = None
+    grammar_label: str | None = None
 
     @field_validator("surface_form")
     @classmethod
@@ -79,6 +92,8 @@ class LLMCandidate(BaseModel):
     sense_evidence: str
     candidate_type: CandidateType
     learning_unit: LearningUnit
+    # Required and nullable: an offered grammar catalogue key for GRAMMAR_PATTERN, else null.
+    grammar_key: str | None = Field(max_length=80)
     surface_occurrence_index: int | None = Field(default=None, ge=1)
     confidence: float = Field(ge=0, le=1)
     rationale: str | None = None

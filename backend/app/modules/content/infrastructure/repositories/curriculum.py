@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.modules.content.domain.extraction import GrammarCatalogueItem
 from app.platform.persistence import V3Repository
 
 
@@ -23,3 +24,20 @@ class CurriculumRepository(V3Repository):
 
     def load_level(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self.client.schema(self.schema).rpc("load_curriculum_level", {"p_level": payload}).execute().data
+
+
+class GrammarPointRepository(V3Repository):
+    """Grammar catalogue offered to extraction (ADR-019): every loaded point of the language."""
+
+    table_name = "grammar_points"
+
+    def catalogue_for_language(self, language_code: str) -> list[GrammarCatalogueItem]:
+        result = (
+            self.table()
+            .select("key,title,pattern")
+            .eq("language_code", language_code)
+            .order("key")
+            .limit(500)
+            .execute()
+        )
+        return [GrammarCatalogueItem(**row) for row in (result.data or [])]

@@ -24,6 +24,7 @@ from app.modules.content.infrastructure.repositories.concept_dictionary_links im
     ConceptDictionaryLinkRepository,
 )
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
+from app.modules.content.infrastructure.repositories.curriculum import GrammarPointRepository
 from app.modules.content.infrastructure.repositories.dictionary_entries import (
     DictionaryEntryRepository,
 )
@@ -90,11 +91,12 @@ def get_content_read_service() -> ContentIngestionService:
     return build_content_ingestion_service(supabase)
 
 
-def _request_candidate_extraction() -> CandidateExtractionService:
+def _request_candidate_extraction(client) -> CandidateExtractionService:
     return CandidateExtractionService(
         provider=OpenAICompatibleLLMProvider(),
         max_candidates_per_segment=settings.AI_EXTRACTION_MAX_CANDIDATES_PER_SEGMENT,
         max_retries=settings.AI_EXTRACTION_MAX_RETRIES,
+        grammar_catalogue=GrammarPointRepository(client),
     )
 
 
@@ -107,7 +109,7 @@ def get_v3_candidate_extraction_service() -> V3CandidateExtractionService:
     return V3CandidateExtractionService(
         segments=TranscriptSegmentRepository(supabase),
         transcripts=VideoTranscriptRepository(supabase),
-        extraction=_request_candidate_extraction(),
+        extraction=_request_candidate_extraction(supabase),
     )
 
 
@@ -123,7 +125,7 @@ def get_v3_candidate_resolution_service() -> V3CandidateResolutionService:
         extraction=V3CandidateExtractionService(
             segments=TranscriptSegmentRepository(supabase_service),
             transcripts=VideoTranscriptRepository(supabase_service),
-            extraction=_request_candidate_extraction(),
+            extraction=_request_candidate_extraction(supabase_service),
         ),
         resolution=CandidateResolutionService(
             concepts=ConceptRepository(supabase_service),
@@ -263,6 +265,7 @@ def build_learning_content_preparation_service(supabase_client, *, claim=None) -
             max_candidates_per_segment=settings.AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT,
             max_retries=0 if claim else settings.AI_EXTRACTION_MAX_RETRIES,
             propagate_failures=claim is not None,
+            grammar_catalogue=GrammarPointRepository(supabase_client),
         ),
     )
     resolution = V3CandidateResolutionService(
