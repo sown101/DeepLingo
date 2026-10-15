@@ -70,6 +70,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/activity-calendar"),
     ("GET", "/learner/me/review-forecast"),
     ("GET", "/learner/me/mastery-summary"),
+    # Read-only meaning of any selected word or phrase in an owned transcript.
+    ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -115,6 +117,8 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/activity-calendar"),
     ("GET", "/learner/me/review-forecast"),
     ("GET", "/learner/me/mastery-summary"),
+    # Read-only meaning of any selected word or phrase in an owned transcript.
+    ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"

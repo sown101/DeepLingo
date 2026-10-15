@@ -31,6 +31,11 @@ class DictionaryEntryRepository(V3Repository):
         rows = result.data or []
         return DictionaryEntry(**rows[0]) if rows else None
 
+    def list_by_headwords(self, *, language_code: str, normalized_headwords: list[str]) -> list[DictionaryEntry]:
+        """One round trip for every candidate unit of a word lookup."""
+        return [DictionaryEntry(**row) for row in self.list_rows_by_headwords(
+            language_code=language_code, normalized_headwords=normalized_headwords)]
+
     def list_rows_by_headwords(self, *, language_code: str, normalized_headwords: list[str]) -> list[dict]:
         """Full rows for re-upserting enriched metadata (word-level imports, ADR-019)."""
         if not normalized_headwords:

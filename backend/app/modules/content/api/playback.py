@@ -13,7 +13,14 @@ from app.modules.content.application.concept_interaction import (
 )
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.playback import VideoPlaybackService
-from app.bootstrap.wiring.content import get_concept_interaction_service, get_video_playback_service
+from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
+from app.platform.rate_limit import SlidingWindowLimiter
+from app.bootstrap.wiring.content import (
+    get_concept_interaction_service,
+    get_video_playback_service,
+    get_word_lookup_limiter,
+    get_word_lookup_service,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -59,3 +66,25 @@ def get_concept_for_occurrence(
         logger.exception("Concept interaction read failed")
         raise HTTPException(503, {"code": "concept_service_unavailable",
                                   "message": "Concept is temporarily unavailable."}) from exc
+
+
+@router.post("/learner/me/library/videos/{library_item_id}/lookup", response_model=WordLookupView)
+def lookup_word(
+    library_item_id: UUID,
+    request: WordLookupRequest,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordLookupService = Depends(get_word_lookup_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Meaning of any word or phrase the learner selects in the transcript (read-only)."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "lookup_rate_limited",
+                                  "message": "Too many lookups. Please wait a moment."})
+    try:
+        return service.lookup(user, library_item_id, request)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception as exc:
+        logger.exception("Word lookup failed")
+        raise HTTPException(503, {"code": "lookup_unavailable",
+                                  "message": "Lookup is temporarily unavailable."}) from exc

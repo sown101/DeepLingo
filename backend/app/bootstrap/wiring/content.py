@@ -1,4 +1,6 @@
 """Content module object graph, worker factories and FastAPI dependency providers."""
+from functools import lru_cache
+
 from app.modules.content.application.language_catalog import LanguageCatalogService
 from app.platform.supabase import supabase, supabase_service
 from app.modules.content.infrastructure.repositories.languages import LanguageRepository
@@ -16,6 +18,8 @@ from app.modules.content.application.candidate_extraction import (
     V3CandidateExtractionService,
 )
 from app.modules.content.application.grammar_selection import GrammarSelectionService
+from app.modules.content.application.word_lookup import WordLookupService
+from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.content.application.knowledge_resolution import (
     CandidateResolutionService,
@@ -183,6 +187,26 @@ def get_video_playback_service():
         library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service), aggregate=PlaybackTranscriptRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
+    )
+
+
+# Lookups call the model once each; generous for reading, bounded against loops.
+WORD_LOOKUP_LIMITS = {"lookup": (120, 3600.0)}
+
+
+@lru_cache(maxsize=1)
+def get_word_lookup_limiter() -> SlidingWindowLimiter:
+    return SlidingWindowLimiter(WORD_LOOKUP_LIMITS)
+
+
+def get_word_lookup_service():
+    if supabase_service is None:
+        raise HTTPException(503, "Lookup is temporarily unavailable.")
+    return WordLookupService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+        dictionary=DictionaryEntryRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
     )
 
 

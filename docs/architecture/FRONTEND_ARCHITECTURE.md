@@ -79,7 +79,7 @@ Paths below are relative to /api/v1/v3. IDs are selectors the server re-authoriz
 |---|---|---|
 | onboarding | GET /languages, GET/PUT /learner/me/language-profile, POST /learner/me/initialize | requested supported learning/support languages, profile initialization |
 | Home/Library | GET/POST /learner/me/library/videos, GET .../{id}, POST .../{id}/retry and .../{id}/learning/retry | URL, owned item selector, explicit retry |
-| Watch/Concept | GET .../{id}/playback, .../{id}/transcript, .../{id}/learning-objects/{lo}/concept | item/occurrence selectors, local media interaction |
+| Watch/Concept | GET .../{id}/playback, .../{id}/transcript, .../{id}/learning-objects/{lo}/concept; POST .../{id}/lookup (any selected span) | item/occurrence selectors, local media interaction |
 | Practice | POST .../{id}/learning-sessions, GET /learner/me/video-learning-sessions/{id}/next | start/resume/next request; no selection payload |
 | shared activities | POST /learner/me/session-activities/{id}/attempts, POST /learner/me/attempts/{id}/assess | raw_response + durable UUID submission_id; assessment uses returned Attempt receipt |
 | Review | GET /learner/me/review-queue, POST /learner/me/review-sessions, GET .../{id} and .../{id}/next | bounded max_items, session selector |
