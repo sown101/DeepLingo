@@ -16,6 +16,9 @@ DB qua script dưới đây. Không sửa giáo trình trên dashboard.
       cho `en`, hoặc `deeplingo` khi danh sách không có điểm đó;
     - `source_ref` là số mục trong danh sách (cột `No` của `hsk30-grammar.csv`);
     - `explanation` và `examples` do DeepLingo viết;
+    - `forms` (không bắt buộc): các từ cố định mà một lần dùng phải chứa, ví dụ đại từ, 是,
+      am/is/are. Lượt nhận ngữ pháp chỉ giữ chỗ được chọn có chứa một trong các dạng này,
+      nhờ vậy tên người không bị nhận nhầm là đại từ. Để trống với mẫu câu mở như thì hiện tại đơn;
   - `[[units]]`: theo thứ tự học. Mỗi bài có `key` (`en.a1.u01-greetings`), `title`,
     `topic`, 1–3 `can_do`, 0–2 `grammar` và 1–12 `words`.
 - Mỗi từ có `headword`, `sense_id` và `gloss`:

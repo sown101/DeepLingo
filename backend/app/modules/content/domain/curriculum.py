@@ -42,6 +42,8 @@ class GrammarPointSpec(_Strict):
     pattern: str = Field(min_length=1, max_length=160)
     explanation: str = Field(min_length=1, max_length=1200)
     examples: list[GrammarExample] = Field(min_length=2, max_length=6)
+    # Closed-class words a use must contain (pronouns, 是, am/is/are ...); empty for open patterns.
+    forms: list[str] = Field(default_factory=list, max_length=40)
     source: str = Field(min_length=1, max_length=40)
     source_ref: str | None = Field(default=None, min_length=1, max_length=40)
 
@@ -51,6 +53,14 @@ class GrammarPointSpec(_Strict):
         if not _GRAMMAR_KEY.match(value):
             raise ValueError("grammar key must look like 'en.be_present'")
         return value
+
+    @field_validator("forms")
+    @classmethod
+    def _forms(cls, value: list[str]) -> list[str]:
+        cleaned = [" ".join(item.split()) for item in value]
+        if any(not item or len(item) > 40 for item in cleaned) or len(set(cleaned)) != len(cleaned):
+            raise ValueError("forms must be distinct, non-empty and at most 40 characters")
+        return cleaned
 
 
 class WordTarget(_Strict):

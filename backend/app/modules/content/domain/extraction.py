@@ -33,6 +33,7 @@ class GrammarCatalogueItem(BaseModel):
     key: str
     title: str
     pattern: str
+    forms: tuple[str, ...] = ()
 
 
 class Candidate(BaseModel):
@@ -92,8 +93,6 @@ class LLMCandidate(BaseModel):
     sense_evidence: str
     candidate_type: CandidateType
     learning_unit: LearningUnit
-    # Required and nullable: an offered grammar catalogue key for GRAMMAR_PATTERN, else null.
-    grammar_key: str | None = Field(max_length=80)
     surface_occurrence_index: int | None = Field(default=None, ge=1)
     confidence: float = Field(ge=0, le=1)
     rationale: str | None = None
@@ -121,3 +120,28 @@ class LLMCandidateResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     candidates: list[LLMCandidate] = Field(default_factory=list)
+
+
+class GrammarSpanStatus(str, Enum):
+    """Whether a grammar use is fully inside the target segment (subtitles split sentences)."""
+
+    COMPLETE = "complete"
+    SPLIT = "split"
+
+
+class LLMGrammarUse(BaseModel):
+    """One catalogue grammar point the model sees in the target segment (`grammar_selection_v1`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    grammar_key: str = Field(min_length=1, max_length=80)
+    surface_form: str = Field(min_length=1, max_length=200)
+    sense_evidence: str = Field(min_length=1, max_length=500)
+    span_status: GrammarSpanStatus
+    confidence: float = Field(ge=0, le=1)
+
+
+class LLMGrammarResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    uses: list[LLMGrammarUse] = Field(default_factory=list)

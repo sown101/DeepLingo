@@ -296,3 +296,21 @@ def test_migration_is_public_read_and_service_only_write():
     assert "provenance = 'deeplingo_authored'" in sql
     assert "(inventory_source = 'gf0025-2021' and language_code = 'zh' and inventory_ref is not null)" in sql
     assert "references v3.dictionary_entries(id) on delete restrict" in sql
+
+
+def test_forms_migration_is_additive_and_keeps_the_load_contract():
+    sql = (ROOT / "supabase/migrations/20261015120000_grammar_point_forms_adr019.sql").read_text(encoding="utf-8")
+    assert "add column if not exists forms jsonb not null default '[]'::jsonb" in sql
+    assert "jsonb_array_length(forms) <= 40" in sql and "drop " not in sql.lower()
+    assert "coalesce(v_grammar->'forms', '[]'::jsonb)" in sql and "forms = excluded.forms" in sql
+    assert "returns jsonb language plpgsql security invoker\nset search_path = ''" in sql
+    assert "grant execute on function v3.load_curriculum_level(jsonb) to service_role" in sql
+
+
+def test_grammar_forms_are_part_of_the_payload_and_must_be_distinct():
+    text = curriculum(grammar=GRAMMAR.replace('pattern = "I am … / You are … / He is …"',
+                                              'pattern = "I am … / You are … / He is …"\nforms = ["am", "is", "are"]'))
+    plan = loader().plan(text, source_path="x.toml", grammar_inventory={"12": "A1"})
+    assert plan.payload["grammar"][0]["forms"] == ["am", "is", "are"]
+    duplicate = text.replace('forms = ["am", "is", "are"]', 'forms = ["am", "am"]')
+    assert any("forms must be distinct" in problem for problem in problems(duplicate))

@@ -15,6 +15,7 @@ from app.modules.content.application.candidate_extraction import (
     CandidateExtractionService,
     V3CandidateExtractionService,
 )
+from app.modules.content.application.grammar_selection import GrammarSelectionService
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.content.application.knowledge_resolution import (
     CandidateResolutionService,
@@ -96,7 +97,10 @@ def _request_candidate_extraction(client) -> CandidateExtractionService:
         provider=OpenAICompatibleLLMProvider(),
         max_candidates_per_segment=settings.AI_EXTRACTION_MAX_CANDIDATES_PER_SEGMENT,
         max_retries=settings.AI_EXTRACTION_MAX_RETRIES,
-        grammar_catalogue=GrammarPointRepository(client),
+        grammar_selection=GrammarSelectionService(
+            provider=OpenAICompatibleLLMProvider(), catalogue=GrammarPointRepository(client),
+            max_retries=settings.AI_EXTRACTION_MAX_RETRIES,
+        ),
     )
 
 
@@ -265,7 +269,11 @@ def build_learning_content_preparation_service(supabase_client, *, claim=None) -
             max_candidates_per_segment=settings.AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT,
             max_retries=0 if claim else settings.AI_EXTRACTION_MAX_RETRIES,
             propagate_failures=claim is not None,
-            grammar_catalogue=GrammarPointRepository(supabase_client),
+            grammar_selection=GrammarSelectionService(
+                provider=OpenAICompatibleLLMProvider(), catalogue=GrammarPointRepository(supabase_client),
+                max_retries=0 if claim else settings.AI_EXTRACTION_MAX_RETRIES,
+                propagate_failures=claim is not None,
+            ),
         ),
     )
     resolution = V3CandidateResolutionService(

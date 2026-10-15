@@ -14,6 +14,7 @@ title = "Tiếng Anh A1: Người mới bắt đầu"
 key = "en.be_present"
 title = "Động từ to be: am / is / are"
 pattern = "I am … / You are … / He/She is …"
+forms = ["am", "is", "are", "'m", "'re", "'s"]
 explanation = "To be nghĩa là \"là\" hoặc \"ở\". Dùng am với I, is với he, she, it và một người hay vật, are với you, we, they. Khi nói thường rút gọn: I'm, you're, she's."
 examples = [
   { text = "I am Lan.", translation = "Tôi là Lan." },
@@ -27,6 +28,7 @@ source_ref = "58"
 key = "en.possessive_adjectives"
 title = "Từ chỉ sở hữu: my, your, his, her"
 pattern = "my / your / his / her / our / their + danh từ"
+forms = ["my", "your", "his", "her", "its", "our", "their"]
 explanation = "Đặt trước danh từ để nói vật hay người đó thuộc về ai: my (của tôi), your (của bạn), his (của anh ấy), her (của cô ấy). Không thêm \"the\" phía trước."
 examples = [
   { text = "My name is Minh.", translation = "Tên tôi là Minh." },
@@ -39,6 +41,7 @@ source_ref = "6"
 key = "en.where_question"
 title = "Hỏi nơi chốn với Where"
 pattern = "Where + be/do + chủ ngữ …?"
+forms = ["where"]
 explanation = "Where nghĩa là \"ở đâu\". Đặt Where ở đầu câu, rồi đến be hoặc do, rồi chủ ngữ. Câu hỏi quen thuộc nhất là Where are you from? (Bạn đến từ đâu?)."
 examples = [
   { text = "Where are you from?", translation = "Bạn đến từ đâu?" },
@@ -51,6 +54,7 @@ source_ref = "245"
 key = "en.be_questions"
 title = "Câu hỏi có/không với to be"
 pattern = "Am I / Are you / Is he … ?"
+forms = ["am", "is", "are"]
 explanation = "Muốn hỏi có/không, đưa am, is, are lên trước chủ ngữ. Trả lời ngắn: Yes, I am. / No, I'm not."
 examples = [
   { text = "Are you a student?", translation = "Bạn là học sinh phải không?" },
@@ -63,6 +67,7 @@ source_ref = "58-2"
 key = "en.this_that"
 title = "This is / That is"
 pattern = "This is … / That is …"
+forms = ["this", "that"]
 explanation = "This dùng cho người hoặc vật ở gần, that cho người hoặc vật ở xa. This is … rất hay dùng để giới thiệu người khác."
 examples = [
   { text = "This is my mother.", translation = "Đây là mẹ tôi." },
@@ -75,6 +80,7 @@ source_ref = "8"
 key = "en.articles_a_an"
 title = "Mạo từ a / an"
 pattern = "a + phụ âm / an + nguyên âm"
+forms = ["a", "an"]
 explanation = "A hoặc an đứng trước một danh từ số ít đếm được, nghĩa là \"một\". Dùng an khi từ sau bắt đầu bằng âm nguyên âm (a, e, i, o, u): an apple, an hour."
 examples = [
   { text = "I have a brother.", translation = "Tôi có một anh trai." },
@@ -87,6 +93,7 @@ source_ref = "13"
 key = "en.how_old"
 title = "Hỏi tuổi với How old"
 pattern = "How old + be + chủ ngữ? — chủ ngữ + be + số (years old)."
+forms = ["how old"]
 explanation = "How old nghĩa là \"bao nhiêu tuổi\". Trả lời bằng số tuổi, có thể thêm years old ở cuối."
 examples = [
   { text = "How old are you?", translation = "Bạn bao nhiêu tuổi?" },
@@ -111,6 +118,7 @@ source_ref = "59"
 key = "en.frequency_adverbs"
 title = "Trạng từ tần suất: always, usually, sometimes"
 pattern = "chủ ngữ + always/usually/often/sometimes + động từ"
+forms = ["always", "usually", "often", "sometimes", "never"]
 explanation = "Cho biết bạn làm việc gì thường xuyên đến mức nào: always (luôn luôn), usually (thường), often (hay), sometimes (thỉnh thoảng). Đặt trước động từ chính."
 examples = [
   { text = "I usually go to work early.", translation = "Tôi thường đi làm sớm." },
@@ -123,6 +131,7 @@ source_ref = "32"
 key = "en.do_questions"
 title = "Câu hỏi với Do"
 pattern = "Do + you/they + động từ …? — Yes, I do. / No, I don't."
+forms = ["do", "does"]
 explanation = "Với thì hiện tại đơn, muốn hỏi có/không thì thêm Do ở đầu câu và giữ nguyên động từ. Trả lời ngắn bằng do hoặc don't."
 examples = [
   { text = "Do you like coffee?", translation = "Bạn có thích cà phê không?" },
@@ -135,6 +144,7 @@ source_ref = "59-2"
 key = "en.like_ing"
 title = "Like + V-ing: thích làm gì"
 pattern = "like + động từ thêm -ing"
+forms = ["like", "likes"]
 explanation = "Sau like (thích) có thể dùng một danh từ, hoặc một động từ thêm -ing để nói thích làm việc gì."
 examples = [
   { text = "I like drinking tea.", translation = "Tôi thích uống trà." },
@@ -147,6 +157,7 @@ source_ref = "112"
 key = "en.there_is_are"
 title = "There is / There are"
 pattern = "There is + danh từ số ít / There are + danh từ số nhiều"
+forms = ["there"]
 explanation = "Dùng để nói ở đâu đó \"có\" cái gì. There is cho một thứ, there are cho nhiều thứ."
 examples = [
   { text = "There is a bed in my room.", translation = "Trong phòng tôi có một cái giường." },
@@ -159,6 +170,7 @@ source_ref = "146"
 key = "en.place_prepositions"
 title = "Giới từ chỉ nơi chốn: in, on, under, next to"
 pattern = "in / on / under / next to + nơi chốn"
+forms = ["in", "on", "under", "next to", "behind", "between"]
 explanation = "In là ở trong, on là ở trên (chạm mặt), under là ở dưới, next to là ở cạnh. Đặt trước danh từ chỉ nơi chốn."
 examples = [
   { text = "The book is on the table.", translation = "Quyển sách ở trên bàn." },
@@ -171,6 +183,7 @@ source_ref = "21"
 key = "en.when_question"
 title = "Hỏi thời gian với When / What time"
 pattern = "When/What time + do/does + chủ ngữ + động từ?"
+forms = ["when", "what time"]
 explanation = "When nghĩa là \"khi nào\", What time nghĩa là \"mấy giờ\". Trả lời với at + giờ (at seven) hoặc on + thứ (on Monday)."
 examples = [
   { text = "What time do you get up?", translation = "Bạn dậy lúc mấy giờ?" },
@@ -195,6 +208,7 @@ source_ref = "60"
 key = "en.these_those"
 title = "These / Those"
 pattern = "These are … / Those are …"
+forms = ["these", "those"]
 explanation = "These là số nhiều của this (những cái này, ở gần), those là số nhiều của that (những cái kia, ở xa). Đi với are."
 examples = [
   { text = "These shoes are expensive.", translation = "Đôi giày này đắt." },
@@ -207,6 +221,7 @@ source_ref = "9"
 key = "en.can_i"
 title = "Xin phép, nhờ vả với Can I …?"
 pattern = "Can I + động từ …?"
+forms = ["can i"]
 explanation = "Can I …? dùng để xin phép hoặc nhờ một cách lịch sự, rất hay gặp khi đi mua sắm. Thêm please cho lịch sự hơn."
 examples = [
   { text = "Can I pay by card?", translation = "Tôi trả bằng thẻ được không?" },
@@ -219,6 +234,7 @@ source_ref = "253"
 key = "en.can_ability"
 title = "Can: có thể, biết làm gì"
 pattern = "chủ ngữ + can / can't + động từ nguyên mẫu"
+forms = ["can", "can't", "cannot"]
 explanation = "Can nói về khả năng: biết hoặc có thể làm gì. Động từ sau can giữ nguyên, không thêm -s. Phủ định là can't."
 examples = [
   { text = "I can swim.", translation = "Tôi biết bơi." },
@@ -231,6 +247,7 @@ source_ref = "123"
 key = "en.lets"
 title = "Let's: rủ cùng làm"
 pattern = "Let's + động từ nguyên mẫu"
+forms = ["let's", "let us"]
 explanation = "Let's (= let us) dùng để rủ người khác cùng làm một việc, giống \"Mình cùng … nhé\"."
 examples = [
   { text = "Let's watch a film.", translation = "Mình cùng xem phim nhé." },

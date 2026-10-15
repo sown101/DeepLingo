@@ -34,10 +34,11 @@ class GrammarPointRepository(V3Repository):
     def catalogue_for_language(self, language_code: str) -> list[GrammarCatalogueItem]:
         result = (
             self.table()
-            .select("key,title,pattern")
+            .select("key,title,pattern,forms")
             .eq("language_code", language_code)
             .order("key")
             .limit(500)
             .execute()
         )
-        return [GrammarCatalogueItem(**row) for row in (result.data or [])]
+        return [GrammarCatalogueItem(**{**row, "forms": tuple(row.get("forms") or ())})
+                for row in (result.data or [])]

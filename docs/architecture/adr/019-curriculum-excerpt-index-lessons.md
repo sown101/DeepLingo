@@ -36,21 +36,36 @@ Implementation status (2026-10-15): phase 1 has started.
 - Both levels are loaded on the development project (2026-10-15; owner approved the drafts
   as written): en/A1 has 10 units, 96 words and 19 grammar points; zh/HSK1 has 10 units,
   94 words and 19 grammar points.
-- Extraction prompt `candidate_extraction_v6_grammar_catalogue` offers the language's
-  catalogue.
-  - `grammar_key` is required and nullable.
-  - A grammar candidate must name an offered key. An uncatalogued one (null key) is skipped
-    and counted; an invented key is rejected; other types may not carry a key.
-  - With no catalogue, no grammar is returned.
-  - A keyed grammar Concept is identified by its key (`grammar-key-v1`), so one grammar
-    point is one Concept across videos.
-- In-memory trial (`gemini-3.5-flash-lite`, first 12 segments of one English and one
-  Chinese video, three runs): no contract failures. Grammar recall is low and unstable:
-  0–2 English items per run (`en.there_is_are` correct, `en.be_questions` partly right
-  for "Are you enjoying…"), and 0–1 Chinese items (`zh.degree_adverbs` for 非常忙), while
-  clear uses such as 是 and 吗 sentences were missed. The combined prompt prefers
-  vocabulary. A focused grammar pass is the proposed next step; grammar units can stay
-  `insufficient_examples` until then (decision 5).
+- Grammar selection pass (`grammar_selection_v1`, owner-approved 2026-10-15). Vocabulary
+  extraction is now `candidate_extraction_v7_vocabulary`, and any grammar it still returns
+  is skipped. After it, each segment gets one narrow question: which catalogue grammar points
+  does the TARGET segment use? The checks:
+  - **Split sentences** (the owner's concern: subtitles can cut a sentence). There are two
+    guards. First, the model reads PREVIOUS, TARGET and NEXT, rebuilds the sentence, and must
+    mark a use `split` when the sentence or construction continues outside TARGET; split
+    uses are skipped. Second, the server refuses a span that touches a segment edge that is
+    not a sentence end (`. ! ? 。！？…`), whatever the model says.
+  - **Grounding.** The surface and its evidence must be exact, unique spans of TARGET.
+  - **Keys.** An unoffered key is rejected. Each grammar point is kept at most once per
+    segment, at most 3 uses per segment. Failures fail closed.
+  - **Forms.** Grammar points list closed-class `forms` (pronouns, 是, am/is/are …;
+    migration `20261015120000_grammar_point_forms_adr019.sql`). A use must contain one of
+    them, as a whole word in spaced languages, so a name is never taken for a pronoun. Open
+    patterns such as the present simple have no forms.
+  - **Identity.** A keyed grammar Concept is identified by its key (`grammar-key-v1`), so one
+    grammar point is one Concept across videos.
+- Trial of the pass (in memory, `gemini-3.5-flash-lite`, first 24 segments of an English
+  and a Chinese video, forms from the repository files):
+  - **Before the pass** (one combined prompt): 0–2 grammar uses per run.
+  - **With the pass:** 30 Chinese uses, about 93% correct. The forms check removed 4 names
+    taken for pronouns. The remaining errors are 是啊 taken as a 是 sentence and 那 meaning
+    "then". 23 English uses, about 88% correct. The remaining errors are "Are you
+    enjoying…" taken as a be question and "like milk" taken as like + -ing.
+  - **Five deliberately split sentence pairs** (是……的 cut in two, "there is" at a cut, a
+    question cut from its subject …): every one was marked split and skipped. Nothing was
+    kept wrongly.
+  - Confidence was 0.85–1.0 even on errors, so it is not used as a filter.
+  - Cost is one extra short call per segment, about $0.005 per video.
 
 ## Context
 
