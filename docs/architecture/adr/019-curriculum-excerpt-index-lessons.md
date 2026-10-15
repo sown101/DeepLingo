@@ -25,9 +25,16 @@ Implementation status (2026-10-15): phase 1 has started.
   at commit `4ff9e39`) matches on headword and reading, and wrote `provider_metadata.hsk`
   on 10,915 of 10,960 HSK words on the development project. The HSK1 gap is 车上, which
   is not in CC-CEDICT. Levels 7–9 are stored as HSK7.
-- Grammar inventory reader for GF 0025-2021 (48 HSK1 items) is done.
-- Still to do: the CEFR-J Grammar Profile reader, the grammar catalogue, the extraction
-  prompt, and the A1 and HSK1 units ([runbook](../../runbooks/curriculum-loading.md)).
+- Grammar inventory readers are done:
+  - GF 0025-2021: 48 HSK1 items.
+  - CEFR-J Grammar Profile 20180315: only its own `CEFR-J Level` and `FREQ*DISP` columns
+    are read. The Core Inventory, EGP and GSELO columns in the same file are ignored.
+- Draft levels `content/curriculum/en/a1.toml` and `zh/hsk1.toml` are written. Each has
+  10 units and 19 grammar points; English has 96 words and Chinese 94. Both pass the dry
+  run against the development dictionary and their inventories; the only warning is
+  "country", which is A2 in CEFR-J. They await the owner's review and are not loaded.
+- Still to do: the extraction prompt that selects grammar keys
+  ([runbook](../../runbooks/curriculum-loading.md)).
 
 ## Context
 

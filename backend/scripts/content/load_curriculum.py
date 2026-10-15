@@ -26,7 +26,8 @@ def main(argv: list[str] | None = None, *, dictionary=None, store=None, settings
     parser.add_argument("--apply", action="store_true", help="write to the configured database")
     parser.add_argument("--confirm-project", default="", help="Supabase project ref that must match configuration")
     parser.add_argument("--grammar-inventory", default=None,
-                        help="inventory CSV for the file's language (zh: hsk30-grammar.csv)")
+                        help="inventory CSV for the file's language (zh: hsk30-grammar.csv, "
+                             "en: cefrj-grammar-profile-20180315.csv)")
     args = parser.parse_args(argv)
 
     path = Path(args.file).resolve()
@@ -80,6 +81,8 @@ def load_inventory(inventory_path: str, curriculum_path: Path) -> dict[str, str]
     language = parse_curriculum(curriculum_path.read_text(encoding="utf-8")).language
     if language == "zh":
         return grammar_inventories.load_gf0025_grammar(inventory_path)
+    if language == "en":
+        return grammar_inventories.load_cefrj_grammar(inventory_path)
     raise CurriculumFileError([f"no grammar inventory reader for language {language!r} yet"])
 
 

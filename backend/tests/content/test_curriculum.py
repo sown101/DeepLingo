@@ -205,6 +205,20 @@ def test_gf0025_grammar_inventory_reads_only_item_numbers_and_levels(tmp_path):
         load_gf0025_grammar(str(path))
 
 
+def test_cefrj_grammar_inventory_uses_only_cefrj_levels(tmp_path):
+    from app.modules.content.infrastructure.dictionaries.grammar_inventories import load_cefrj_grammar
+    path = tmp_path / "cefrj-grammar-profile-20180315.csv"
+    path.write_text(
+        "﻿ID,Shorthand Code,Grammatical Item,Sentence Type,CEFR-J Level,FREQ*DISP,Core Inventory,EGP,GSELO,Notes\n"
+        "1,PP.I_am,I am,AFF. DEC.,A1.1,A1,A1,A1,A1,\n"
+        "2,PP.you_are,You are,AFF. DEC.,,A2-B1,A1,A1,A1,\n"
+        "1-2,PP.am_I,Am I ...?,AFF. INT.,,,A1,A1-A2,A1,\n", encoding="utf-8")
+    # Item 1-2 has levels only from Core Inventory / EGP / GSELO, which are not CEFR-J's to use.
+    assert load_cefrj_grammar(str(path)) == {"1": "A1", "2": "A2", "1-2": None}
+    unlevelled = loader().plan(curriculum(), source_path="x.toml", grammar_inventory={"12": None})
+    assert unlevelled.warnings == ["grammar en.be_present: cefrj-grammar-profile-20180315 item 12 has no level"]
+
+
 def test_a_word_above_the_level_is_a_warning_not_an_error():
     unit = UNIT.replace('{ headword = "name", sense_id = "enwikt:name1", gloss = "Any nounal word" }',
                         '{ headword = "negotiate", sense_id = "enwikt:neg1", gloss = "To confer" }')

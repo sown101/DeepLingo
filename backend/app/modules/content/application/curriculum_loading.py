@@ -74,8 +74,9 @@ class CurriculumLoader:
         self.store = store
 
     def plan(self, text: str, *, source_path: str,
-             grammar_inventory: dict[str, str] | None = None) -> CurriculumPlan:
-        """`grammar_inventory` maps the language's inventory item references to framework levels."""
+             grammar_inventory: dict[str, str | None] | None = None) -> CurriculumPlan:
+        """`grammar_inventory` maps the language's inventory item references to framework levels
+        (None when the inventory lists the item without a level)."""
         curriculum = parse_curriculum(text)
         problems: list[str] = []
         warnings: list[str] = []
@@ -114,16 +115,19 @@ class CurriculumLoader:
     def apply(self, plan: CurriculumPlan) -> dict[str, Any]:
         return self.store.load_level(plan.payload)
 
-    def _check_grammar(self, curriculum: CurriculumFile, inventory: dict[str, str] | None,
+    def _check_grammar(self, curriculum: CurriculumFile, inventory: dict[str, str | None] | None,
                        problems: list[str], warnings: list[str]) -> None:
         listed = [point for point in curriculum.grammar if point.source != DEEPLINGO_GRAMMAR]
         if listed and inventory is None:
             warnings.append(f"grammar inventory not checked ({len(listed)} point(s)); pass --grammar-inventory")
             return
         for point in listed:
-            level = inventory.get(point.source_ref)
-            if level is None:
+            if point.source_ref not in inventory:
                 problems.append(f"grammar {point.key}: {point.source} item {point.source_ref} not found")
+                continue
+            level = inventory[point.source_ref]
+            if level is None:
+                warnings.append(f"grammar {point.key}: {point.source} item {point.source_ref} has no level")
             elif _rank(curriculum, level) > _rank(curriculum, curriculum.level):
                 warnings.append(f"grammar {point.key}: {point.source} item {point.source_ref} is {level}")
 
