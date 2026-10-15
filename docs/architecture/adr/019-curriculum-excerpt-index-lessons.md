@@ -2,10 +2,18 @@
 
 ## Status
 
-PROPOSED, 2026-10-14, for owner review. Implements phase P2 of the
+ACCEPTED by the project owner, 2026-10-15. Implements phase P2 of the
 [product vision](../../product/PRODUCT_VISION.md#9-lộ-trình) for English and Chinese,
 starting at the first target level (CEFR A1 / HSK1, as decided for
-[ADR-018](018-voice-companion-conversation.md)). Nothing here is implemented.
+[ADR-018](018-voice-companion-conversation.md)). Owner decisions of 2026-10-15:
+
+- Chinese levels use the HSK 3.0 national standard GF 0025-2021 (decision 3);
+- a unit without enough real excerpts stays closed rather than using generated text
+  (decision 5);
+- about 10 units per level;
+- the video catalogue (decision 6) is chosen later; phase 1 does not depend on it.
+
+Nothing here is implemented.
 
 ## Context
 
@@ -30,7 +38,11 @@ Facts that shape the design (development project, 2026-10-14):
   pass the value filter (debt A20);
 - licences: CEFR-J Wordlist can be used commercially with attribution; English
   Vocabulary/Grammar Profile forbid commercial use; the Core Inventory needs permission;
-  the HSK 3.0 standard (GF 0025-2021) does not state a licence;
+  the HSK 3.0 standard (GF 0025-2021, Ministry of Education and State Language Commission
+  of the PRC, in force since 2021-07-01) is public but states no licence; its official PDF is
+  a scan, and community CSV extractions exist (for example `ivankra/hsk30`, whose author
+  notes the data derives from a PRC government document and may be public domain). The
+  later HSK examination syllabus differs from GF 0025-2021 in about 40% of shared words;
 - copyright rules in the vision: teach the same points as any course, but never copy or
   closely paraphrase a commercial course's explanations, examples, exercises or unit order.
 
@@ -58,9 +70,14 @@ Facts that shape the design (development project, 2026-10-14):
 3. **Levels come from usable lists only.**
    - **English:** vocabulary levels come from CEFR-J and Octanove, which are already used
      by the dictionary import, with attribution.
-   - **Chinese:** no HSK word list is imported until its licence is confirmed at source.
-     Until then, each HSK1 unit's target words are chosen by the owner during review, and
-     a level shown to the learner is marked `deeplingo_assigned`.
+   - **Chinese:** vocabulary levels come from the HSK 3.0 national standard
+     GF 0025-2021 (not the later examination syllabus). Only the word-to-level mapping
+     (with pinyin, as an identity check) is imported, from a community text extraction
+     checked against the official PDF; meanings still come from CC-CEDICT. Each row
+     records the source and the licence status "public PRC government standard, licence
+     not stated". The standard's descriptors and grammar syllabus text are not copied.
+     Attribution "HSK 3.0 (GF 0025-2021), Ministry of Education of the PRC" is shown with
+     the level. Legal advice is required before commercial launch.
    - **Grammar:** levels in both languages are DeepLingo's own assignment.
 
 4. **A deterministic excerpt index finds candidates, not meanings.** For each prepared
@@ -151,7 +168,8 @@ Facts that shape the design (development project, 2026-10-14):
       - `catalogue` flag;
       - index task;
       - lesson pack preparation and readiness;
-      - a first catalogue of 20–30 videos per language chosen by the owner.
+      - a first catalogue of 20–30 videos per language chosen by the owner (timing is
+        the owner's; phase 2 waits for it).
     - **Phase 3, lessons:**
       - lesson session type and planner;
       - web and Flutter lesson screens with a unit list;
@@ -190,7 +208,7 @@ Facts that shape the design (development project, 2026-10-14):
   - learner-level placement;
   - levels beyond A1/HSK1;
   - Japanese and Korean;
-  - the HSK list licence;
+  - legal confirmation of the HSK list for commercial use;
   - generated examples;
   - counting companion speech as Evidence, which is P4 and needs an ADR replacing
     ADR-014's non-evidential rule.

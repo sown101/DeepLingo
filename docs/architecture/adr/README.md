@@ -21,7 +21,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-016 — Gemini YouTube-URL Transcription as a Content Transcript Source (accepted; English and Chinese, development)](016-gemini-youtube-transcription-source.md)
 - [ADR-017 — Dictionary-Grounded Meanings (accepted; implemented for English and Chinese on development)](017-dictionary-grounded-meanings.md)
 - [ADR-018 — Voice Companion with Learner Memory (accepted; phases 1–2 implemented on development)](018-voice-companion-conversation.md)
-- [ADR-019 — Curriculum, Excerpt Index and Five-Minute Lessons (proposed)](019-curriculum-excerpt-index-lessons.md)
+- [ADR-019 — Curriculum, Excerpt Index and Five-Minute Lessons (accepted; not implemented)](019-curriculum-excerpt-index-lessons.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.

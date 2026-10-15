@@ -73,7 +73,7 @@ thương mại; ghi nguồn đầy đủ trong app):
 | Ngôn ngữ | Từ điển | Khung trình độ / danh sách | Ghi chú giấy phép |
 |---|---|---|---|
 | Anh | Wiktionary (qua kaikki.org) | CEFR-J, NGSL | CC BY-SA/GFDL; CEFR-J dùng thương mại kèm ghi nguồn; NGSL CC (có ShareAlike) |
-| Trung | CC-CEDICT (đã có file trong repo) | HSK 3.0 (GF 0025-2021) | CC-CEDICT CC BY-SA; văn bản HSK gốc không ghi giấy phép rõ |
+| Trung | CC-CEDICT (đã có file trong repo) | HSK 3.0 (GF 0025-2021) | CC-CEDICT CC BY-SA; văn bản HSK gốc công khai nhưng không ghi giấy phép: chỉ dùng bảng từ–cấp, ghi nguồn, hỏi luật sư trước khi thương mại hóa ([ADR-019](../architecture/adr/019-curriculum-excerpt-index-lessons.md)) |
 | Nhật | JMdict (EDRDG, dùng file cục bộ) | JLPT (không có danh sách chính thức; danh sách Tanos) | EDRDG: ghi nguồn + ShareAlike; Tanos cần xác nhận |
 | Hàn | 한국어기초사전 (NIKL) | TOPIK, 한국어 학습용 어휘 목록 (NIKL) | Cần đọc điều khoản NIKL; được cho là 공공누리 loại 1 |
 
