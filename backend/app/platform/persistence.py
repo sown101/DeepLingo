@@ -1,4 +1,49 @@
-from typing import Any
+import copy
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
+from typing import Any, Callable, Iterator, TypeVar
+
+# Request-scoped read cache for shared content (videos, transcripts, segments, Concepts ...).
+# One learner request re-reads the same rows through several services; within a request
+# they are a snapshot. The cache exists only inside `request_read_cache()` (the API
+# middleware), so workers and scripts always read through. Any other query on a table
+# (a write, or an uncached read) drops that table's cached entries.
+_request_cache: ContextVar[dict | None] = ContextVar("v3_request_read_cache", default=None)
+_inside_cached_read: ContextVar[bool] = ContextVar("v3_inside_cached_read", default=False)
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+@contextmanager
+def request_read_cache() -> Iterator[dict]:
+    token = _request_cache.set({})
+    try:
+        yield _request_cache.get()
+    finally:
+        _request_cache.reset(token)
+
+
+def cached_read(method: F) -> F:
+    """Memoize a pure read of shared content for the current request (deep copies out)."""
+
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        cache = _request_cache.get()
+        if cache is None:
+            return method(self, *args, **kwargs)
+        key = (self.table_name, method.__name__, repr(args), repr(sorted(kwargs.items())))
+        if key in cache:
+            return copy.deepcopy(cache[key])
+        token = _inside_cached_read.set(True)
+        try:
+            value = method(self, *args, **kwargs)
+        finally:
+            _inside_cached_read.reset(token)
+        cache[key] = copy.deepcopy(value)
+        return value
+
+    return wrapper  # type: ignore[return-value]
 
 
 class V3Repository:
@@ -13,6 +58,10 @@ class V3Repository:
         return f"{self.schema}.{self.table_name}"
 
     def table(self) -> Any:
+        cache = _request_cache.get()
+        if cache is not None and not _inside_cached_read.get():
+            for key in [key for key in cache if key[0] == self.table_name]:
+                del cache[key]
         if hasattr(self.client, "schema"):
             return self.client.schema(self.schema).table(self.table_name)
         return self.client.table(self.qualified_table_name)

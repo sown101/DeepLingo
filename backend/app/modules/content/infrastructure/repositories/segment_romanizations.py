@@ -1,10 +1,11 @@
 from app.modules.content.domain.catalog import SegmentRomanization
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, cached_read
 
 
 class SegmentRomanizationRepository(V3Repository):
     table_name = "segment_romanizations"
 
+    @cached_read
     def list_for_segment(self, transcript_segment_id) -> list[SegmentRomanization]:
         result = self.table().select("*").eq("transcript_segment_id", str(transcript_segment_id)).execute()
         return [SegmentRomanization(**row) for row in (result.data or [])]

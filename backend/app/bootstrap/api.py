@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.platform.config import settings
 from app.platform.logging import setup_logging
+from app.platform.persistence import request_read_cache
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,9 @@ def create_app() -> FastAPI:
         started = time.perf_counter()
         logger.info("HTTP start %s %s", request.method, request.url.path)
         try:
-            response = await call_next(request)
+            # Shared-content reads are memoized for this request only (app.platform.persistence).
+            with request_read_cache():
+                response = await call_next(request)
         except Exception:
             elapsed_ms = (time.perf_counter() - started) * 1000
             logger.exception(

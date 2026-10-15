@@ -1,16 +1,18 @@
 from app.modules.content.domain.knowledge import Concept
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, cached_read
 
 
 class ConceptRepository(V3Repository):
     table_name = "concepts"
 
+    @cached_read
     def list_by_ids(self, concept_ids: list) -> list[Concept]:
         if not concept_ids:
             return []
         result = self.table().select("*").in_("id", [str(item) for item in concept_ids]).execute()
         return [Concept(**row) for row in (result.data or [])]
 
+    @cached_read
     def get_by_id(self, concept_id) -> Concept | None:
         result = self.table().select("*").eq("id", str(concept_id)).limit(1).execute()
         rows = result.data or []

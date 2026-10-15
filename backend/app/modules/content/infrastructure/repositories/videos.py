@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.modules.content.domain.catalog import Video
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, cached_read
 
 
 class VideoRepository(V3Repository):
@@ -38,6 +38,7 @@ class VideoRepository(V3Repository):
                 return existing, False
             raise
 
+    @cached_read
     def get_by_id(self, video_id: UUID) -> Video | None:
         result = self.table().select("*").eq("id", str(video_id)).limit(1).execute()
         rows = result.data or []

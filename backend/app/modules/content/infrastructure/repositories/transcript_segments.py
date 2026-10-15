@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.modules.content.domain.catalog import TranscriptSegment
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, cached_read
 
 
 class TranscriptSegmentRepository(V3Repository):
@@ -21,6 +21,7 @@ class TranscriptSegmentRepository(V3Repository):
             key=lambda item: item.sequence_number,
         )
 
+    @cached_read
     def list_for_transcript(self, transcript_id: UUID) -> list[TranscriptSegment]:
         result = (
             self.table()
@@ -31,6 +32,7 @@ class TranscriptSegmentRepository(V3Repository):
         )
         return [TranscriptSegment(**row) for row in (result.data or [])]
 
+    @cached_read
     def get_by_id(self, segment_id: UUID) -> TranscriptSegment | None:
         result = self.table().select("*").eq("id", str(segment_id)).limit(1).execute()
         rows = result.data or []

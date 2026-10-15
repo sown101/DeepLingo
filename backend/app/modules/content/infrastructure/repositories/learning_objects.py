@@ -1,16 +1,18 @@
 from uuid import UUID
 
 from app.modules.content.domain.knowledge import LearningObject
-from app.platform.persistence import V3Repository
+from app.platform.persistence import V3Repository, cached_read
 
 
 class LearningObjectRepository(V3Repository):
     table_name = "learning_objects"
 
+    @cached_read
     def list_for_video(self, video_id: UUID) -> list[LearningObject]:
         result = self.table().select("*").eq("video_id", str(video_id)).execute()
         return [LearningObject(**row) for row in (result.data or [])]
 
+    @cached_read
     def get_by_id(self, learning_object_id: UUID) -> LearningObject | None:
         result = self.table().select("*").eq("id", str(learning_object_id)).limit(1).execute()
         rows = result.data or []
