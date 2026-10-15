@@ -13,7 +13,16 @@ starting at the first target level (CEFR A1 / HSK1, as decided for
 - about 10 units per level;
 - the video catalogue (decision 6) is chosen later; phase 1 does not depend on it.
 
-Nothing here is implemented.
+Implementation status (2026-10-15): phase 1 has started.
+
+- The curriculum file contract `deeplingo-curriculum-v1` (TOML) and its validator are done.
+- The dry-run-first loader (`scripts/content/load_curriculum.py`) is done; it resolves every
+  word to a dictionary sense.
+- Migration `20261015090000_curriculum_adr019.sql` defines the tables and the atomic
+  `v3.load_curriculum_level`. It was compiled and exercised on the development project
+  inside a rolled-back transaction, and is not applied yet.
+- Still to do: the HSK 3.0 list, the grammar catalogue, the extraction prompt, and the
+  A1 and HSK1 units ([runbook](../../runbooks/curriculum-loading.md)).
 
 ## Context
 
@@ -53,7 +62,7 @@ Facts that shape the design (development project, 2026-10-14):
    one or two can-do statements in Vietnamese and its target items. Target items are
    vocabulary (dictionary entry plus `sense_id`, ADR-017) and grammar points (decision 2).
    The curriculum is authored as versioned data files in the repository
-   (`backend/content/curriculum/<language>/<level>.yaml`). The AI drafts the files and the
+   (`backend/content/curriculum/<language>/<level>.toml`, read with the standard library, no new dependency). The AI drafts the files and the
    owner reviews them in a pull request. A loader script writes them to tables with a
    forward-only migration. Nothing is edited in the dashboard.
 

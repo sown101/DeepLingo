@@ -38,6 +38,7 @@ therefore controlled by grants and RLS, not by assuming schema obscurity.
 | V3 review state, review events, assessment applications, review materializations | Authenticated own-row read | FastAPI/service only |
 | V3 saved concepts, word groups, word-group items | Authenticated own-row read/write | Learner organizational data |
 | V3 companion settings and companion memory (ADR-018) | Authenticated own-row read | FastAPI/service only |
+| V3 curriculum levels, grammar points, units and unit targets (ADR-019) | Public read | Service only, through `v3.load_curriculum_level(jsonb)` |
 | Legacy public content tables and public content views | Public read | Service/server only |
 | Legacy public learner tables and learner views | Authenticated own-row read | Service/server only |
 | `public.mv_video_stats` | Public read-only aggregate | Service maintenance only |
@@ -89,6 +90,7 @@ not by `anon` or `authenticated`:
 - `v3.reserve_review_materialization(jsonb)`
 - `v3.start_or_resume_review_session(uuid, text, jsonb, integer)`
 - the related materialization transition/result functions
+- `v3.load_curriculum_level(jsonb)` (ADR-019; empty search path, global reference content only)
 
 Their input identities remain checked by the existing transactional contracts.
 5L-1 reasserts their grants without creating a second authority path.
