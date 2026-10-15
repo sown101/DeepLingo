@@ -58,7 +58,8 @@ void main() {
         tester.widget<Material>(find.byKey(const ValueKey('segment-0'))).color,
         isNot(initial),
       );
-      await tester.tap(find.text('Original sentence 1'));
+      // Words are tappable for lookups; the row's timestamp seeks the video.
+      await tester.tap(find.text('0:02'));
       expect(media.sought, const Duration(seconds: 2));
       await tester.tap(find.text('Translation'));
       await tester.pump();

@@ -11,6 +11,8 @@ class OccurrenceText extends StatefulWidget {
     required this.style,
     required this.accent,
     this.onOccurrenceTap,
+    this.onWordTap,
+    this.unspaced = false,
     super.key,
   });
 
@@ -19,6 +21,11 @@ class OccurrenceText extends StatefulWidget {
   final TextStyle style;
   final Color accent;
   final ValueChanged<List<TranscriptOccurrence>>? onOccurrenceTap;
+
+  /// Any other word (every character in Chinese) can be tapped for a lookup; the
+  /// callback receives its code-point span.
+  final void Function(int start, int end)? onWordTap;
+  final bool unspaced;
 
   @override
   State<OccurrenceText> createState() => _OccurrenceTextState();
@@ -49,7 +56,9 @@ class _OccurrenceTextState extends State<OccurrenceText> {
               item.endCodepoint < utf16Offsets.length,
         )
         .toList();
-    if (valid.isEmpty) return Text(widget.text, style: widget.style);
+    if (valid.isEmpty && widget.onWordTap == null) {
+      return Text(widget.text, style: widget.style);
+    }
 
     final boundaries = <int>{0, utf16Offsets.length - 1};
     for (final item in valid) {
@@ -67,6 +76,10 @@ class _OccurrenceTextState extends State<OccurrenceText> {
           )
           .toList(growable: false);
       final emphasized = covering.isNotEmpty;
+      if (!emphasized && widget.onWordTap != null) {
+        spans.addAll(_wordSpans(utf16Offsets, start, end));
+        continue;
+      }
       TapGestureRecognizer? recognizer;
       if (emphasized && widget.onOccurrenceTap != null) {
         final key =
@@ -89,5 +102,63 @@ class _OccurrenceTextState extends State<OccurrenceText> {
       );
     }
     return Text.rich(TextSpan(style: widget.style, children: spans));
+  }
+
+  static final _word = RegExp(
+    r"[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*",
+    unicode: true,
+  );
+  static final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+  /// Plain text between occurrences, split into tappable words (or characters).
+  List<TextSpan> _wordSpans(List<int> utf16Offsets, int start, int end) {
+    final spans = <TextSpan>[];
+    var cursor = start;
+    void plain(int to) {
+      if (to > cursor) {
+        spans.add(
+          TextSpan(
+            text: widget.text.substring(utf16Offsets[cursor], utf16Offsets[to]),
+          ),
+        );
+      }
+    }
+
+    void word(int from, int to) {
+      plain(from);
+      final recognizer = _recognizers.putIfAbsent(
+        'word:$from:$to',
+        TapGestureRecognizer.new,
+      );
+      recognizer.onTap = () => widget.onWordTap?.call(from, to);
+      spans.add(
+        TextSpan(
+          text: widget.text.substring(utf16Offsets[from], utf16Offsets[to]),
+          recognizer: recognizer,
+        ),
+      );
+      cursor = to;
+    }
+
+    if (widget.unspaced) {
+      for (var i = start; i < end; i++) {
+        final character = widget.text.substring(
+          utf16Offsets[i],
+          utf16Offsets[i + 1],
+        );
+        if (_letter.hasMatch(character)) word(i, i + 1);
+      }
+    } else {
+      final piece = widget.text.substring(
+        utf16Offsets[start],
+        utf16Offsets[end],
+      );
+      for (final match in _word.allMatches(piece)) {
+        final from = start + piece.substring(0, match.start).runes.length;
+        word(from, from + match.group(0)!.runes.length);
+      }
+    }
+    plain(end);
+    return spans;
   }
 }

@@ -18,8 +18,9 @@ import '../application/video_cubit.dart';
 import '../application/video_media_controller.dart';
 import '../data/youtube_video_controller.dart';
 import '../domain/video_models.dart';
-import '../domain/video_repository.dart';
 import 'occurrence_text.dart';
+import 'word_lookup_sheet.dart';
+import '../domain/video_repository.dart';
 
 class VideoPlayerScreen extends StatelessWidget {
   const VideoPlayerScreen({required this.libraryItemId, super.key});
@@ -47,6 +48,42 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   final _items = ItemScrollController();
   VideoCubit? _video;
   bool _openingConcept = false;
+
+  /// Any tapped word: the server finds the dictionary word or phrase containing it.
+  Future<void> _lookupWord(
+    TranscriptSegmentView segment,
+    int start,
+    int end,
+  ) async {
+    if (_openingConcept) return;
+    final video = _video;
+    if (video == null) return;
+    _openingConcept = true;
+    try {
+      await video.pause();
+      if (!mounted) return;
+      final repository = video.repository;
+      final runes = segment.text.runes.toList();
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: context.appTheme.surface,
+        showDragHandle: true,
+        builder: (_) => WordLookupSheet(
+          selected: String.fromCharCodes(runes.sublist(start, end)),
+          load: () => repository.lookupWord(
+            video.libraryItemId,
+            segment,
+            start: start,
+            end: end,
+          ),
+        ),
+      );
+      // As with a Concept, closing the sheet never resumes audio automatically.
+    } finally {
+      _openingConcept = false;
+    }
+  }
 
   Future<void> _inspectOccurrence(
     TranscriptSegmentView segment,
@@ -339,6 +376,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                           occurrences: segment.learningObjects,
                           onOccurrenceTap: (covering) =>
                               _inspectOccurrence(segment, covering),
+                          onWordTap: (start, end) =>
+                              _lookupWord(segment, start, end),
+                          unspaced: state.transcript?.isUnspaced ?? false,
                           accent: theme.primary,
                           style: AppTypography.bodyLarge.copyWith(
                             color: theme.textPrimary,

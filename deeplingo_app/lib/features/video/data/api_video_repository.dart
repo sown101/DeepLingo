@@ -1,6 +1,7 @@
 import '../../../core/api/api_client.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
+import '../domain/word_lookup.dart';
 
 class ApiVideoRepository implements VideoRepository {
   const ApiVideoRepository(this.api);
@@ -32,5 +33,25 @@ class ApiVideoRepository implements VideoRepository {
       }
       return transcript;
     });
+  }
+
+  @override
+  Future<WordLookup> lookupWord(
+    String libraryItemId,
+    TranscriptSegmentView segment, {
+    required int start,
+    required int end,
+  }) async {
+    final value = await api.post(
+      '/learner/me/library/videos/${Uri.encodeComponent(libraryItemId)}/lookup',
+      body: {
+        'segment_id': segment.id,
+        'start_codepoint': start,
+        'end_codepoint': end,
+      },
+    );
+    return decodeVideo(
+      () => WordLookup.fromJson(videoObject(value), segment.text),
+    );
   }
 }

@@ -1,0 +1,215 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/errors/app_failure.dart';
+import '../../../design_system/components/app_buttons.dart';
+import '../../../design_system/components/app_loading.dart';
+import '../../../design_system/theme/app_theme_extension.dart';
+import '../../../design_system/tokens/app_radius.dart';
+import '../../../design_system/tokens/app_spacing.dart';
+import '../../../design_system/tokens/app_typography.dart';
+import '../domain/word_lookup.dart';
+
+/// Meaning of a tapped word. Read-only; says when the tap was only part of a word or
+/// phrase and credits the dictionary text it shows (ADR-017 decision 6).
+class WordLookupSheet extends StatefulWidget {
+  const WordLookupSheet({
+    required this.selected,
+    required this.load,
+    super.key,
+  });
+
+  /// The tapped text, shown while the lookup runs.
+  final String selected;
+  final Future<WordLookup> Function() load;
+
+  @override
+  State<WordLookupSheet> createState() => _WordLookupSheetState();
+}
+
+class _WordLookupSheetState extends State<WordLookupSheet> {
+  late Future<WordLookup> _future = widget.load();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math.max(240, MediaQuery.sizeOf(context).height * .7),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          child: FutureBuilder<WordLookup>(
+            future: _future,
+            builder: (context, snapshot) {
+              final data = snapshot.data;
+              return SingleChildScrollView(
+                child: Column(
+                  key: const Key('word-lookup-sheet'),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      data?.unitText ?? widget.selected,
+                      style: AppTypography.titleLarge.copyWith(
+                        color: theme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (snapshot.connectionState != ConnectionState.done)
+                      const AppLoading(message: 'Looking up…')
+                    else if (snapshot.hasError)
+                      _ErrorBody(
+                        message: _message(snapshot.error),
+                        onRetry: () => setState(() => _future = widget.load()),
+                      )
+                    else if (data != null)
+                      _LookupBody(data: data),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _message(Object? error) {
+    if (error is AppFailure && error.statusCode == 429) {
+      return 'Too many lookups. Please wait a moment.';
+    }
+    return 'This word could not be looked up. Please try again.';
+  }
+}
+
+class _LookupBody extends StatelessWidget {
+  const _LookupBody({required this.data});
+  final WordLookup data;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final selected = data.selectionIsPart
+        ? String.fromCharCodes(
+            data.unitText.runes.toList().sublist(
+              data.selectionStart - data.unitStart,
+              data.selectionEnd - data.unitStart,
+            ),
+          )
+        : null;
+    final label = AppTypography.caption.copyWith(color: theme.textTertiary);
+    final body = AppTypography.bodyLarge.copyWith(color: theme.textPrimary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (selected != null)
+          Container(
+            key: const Key('word-lookup-part'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            decoration: BoxDecoration(
+              color: theme.surfaceSubtle,
+              borderRadius: AppRadius.borderMd,
+            ),
+            child: Text(
+              '“$selected” is part of the ${data.isPhrase ? 'phrase' : 'word'} '
+              '“${data.unitText}”'
+              '${data.headword != null && data.headword != data.unitText ? ' (${data.headword})' : ''}.',
+              style: AppTypography.bodyMedium.copyWith(
+                color: theme.textPrimary,
+              ),
+            ),
+          ),
+        if (data.meaning case final meaning?) ...[
+          Text('Meaning here', style: label),
+          const SizedBox(height: AppSpacing.xs),
+          Text(meaning, key: const Key('word-lookup-meaning'), style: body),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            data.fromDictionary
+                ? 'From the dictionary'
+                : 'AI explanation, not checked against a dictionary',
+            style: AppTypography.caption.copyWith(
+              color: data.fromDictionary ? theme.primary : theme.textTertiary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (data.note case final note?) ...[
+          Text('How it is used', style: label),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            note,
+            style: AppTypography.bodyMedium.copyWith(color: theme.textPrimary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (data.dictionaryGloss case final gloss?)
+          if (data.source case final source?) ...[
+            Text('Dictionary', style: label),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              [
+                data.headword ?? data.unitText,
+                if (data.reading != null) '[${data.reading}]',
+                if (data.partOfSpeech != null) '(${data.partOfSpeech})',
+                if (data.level != null) data.level!,
+              ].join(' '),
+              style: AppTypography.bodyMedium.copyWith(
+                color: theme.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              gloss,
+              style: AppTypography.bodyMedium.copyWith(
+                color: theme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Source: ${source.name} (${source.entryUrl}), '
+              '${source.licenseName} (${source.licenseUrl})',
+              key: const Key('word-lookup-credit'),
+              style: AppTypography.caption.copyWith(color: theme.textTertiary),
+            ),
+          ],
+        if (data.provenance == 'unavailable')
+          Text(
+            'No meaning is available for this right now.',
+            style: AppTypography.bodyMedium.copyWith(
+              color: theme.textSecondary,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ErrorBody extends StatelessWidget {
+  const _ErrorBody({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        message,
+        style: AppTypography.bodyMedium.copyWith(color: context.appTheme.error),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      AppSecondaryButton(label: 'Retry', onPressed: onRetry),
+    ],
+  );
+}
