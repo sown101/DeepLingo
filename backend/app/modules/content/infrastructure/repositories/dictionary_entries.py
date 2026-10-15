@@ -31,6 +31,21 @@ class DictionaryEntryRepository(V3Repository):
         rows = result.data or []
         return DictionaryEntry(**rows[0]) if rows else None
 
+    def list_rows_by_headwords(self, *, language_code: str, normalized_headwords: list[str]) -> list[dict]:
+        """Full rows for re-upserting enriched metadata (word-level imports, ADR-019)."""
+        if not normalized_headwords:
+            return []
+        result = (
+            self.table()
+            .select("*")
+            .eq("language_code", language_code)
+            .eq("part_of_speech", "")
+            .in_("normalized_headword", normalized_headwords)
+            .limit(len(normalized_headwords))
+            .execute()
+        )
+        return list(result.data or [])
+
     def upsert_many(self, rows: list[dict]) -> int:
         """Bulk upsert on the reference key; used by dictionary imports (ADR-017)."""
         if not rows:

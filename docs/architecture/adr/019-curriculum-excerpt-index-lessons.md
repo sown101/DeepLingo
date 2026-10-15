@@ -19,10 +19,15 @@ Implementation status (2026-10-15): phase 1 has started.
 - The dry-run-first loader (`scripts/content/load_curriculum.py`) is done; it resolves every
   word to a dictionary sense.
 - Migration `20261015090000_curriculum_adr019.sql` defines the tables and the atomic
-  `v3.load_curriculum_level`. It was compiled and exercised on the development project
-  inside a rolled-back transaction, and is not applied yet.
-- Still to do: the HSK 3.0 list, the grammar catalogue, the extraction prompt, and the
-  A1 and HSK1 units ([runbook](../../runbooks/curriculum-loading.md)).
+  `v3.load_curriculum_level`. It was exercised inside a rolled-back transaction, then
+  applied to the development project on 2026-10-15; the grants were checked.
+- HSK 3.0 word levels: `scripts/content/import_word_levels.py` (from `ivankra/hsk30`
+  at commit `4ff9e39`) matches on headword and reading, and wrote `provider_metadata.hsk`
+  on 10,915 of 10,960 HSK words on the development project. The HSK1 gap is 车上, which
+  is not in CC-CEDICT. Levels 7–9 are stored as HSK7.
+- Grammar inventory reader for GF 0025-2021 (48 HSK1 items) is done.
+- Still to do: the CEFR-J Grammar Profile reader, the grammar catalogue, the extraction
+  prompt, and the A1 and HSK1 units ([runbook](../../runbooks/curriculum-loading.md)).
 
 ## Context
 
@@ -66,12 +71,18 @@ Facts that shape the design (development project, 2026-10-14):
    owner reviews them in a pull request. A loader script writes them to tables with a
    forward-only migration. Nothing is edited in the dashboard.
 
-2. **Grammar points are DeepLingo-authored Concepts.** Each grammar point is a Concept
-   of type `grammar` with a stable key (for example `en.present_simple.be`,
-   `zh.shi_de`), a short Vietnamese explanation written by DeepLingo, a few self-written
-   examples and provenance `deeplingo_authored`. Points are chosen as general knowledge,
-   so they are never copied from a commercial course or the English Grammar Profile.
-   Preparation stops letting the model name grammar freely. The extraction prompt is
+2. **What grammar is taught comes from an inventory; how it is explained is DeepLingo's.**
+   (Amended by the owner, 2026-10-15.)
+   - **Chinese:** the grammar syllabus of HSK 3.0 GF 0025-2021 (item number and level).
+   - **English:** the CEFR-J Grammar Profile, which can be used commercially at no charge
+     with citation, under the same terms as the CEFR-J Wordlist.
+   - **`deeplingo`:** marks a point no inventory lists. It is used only for a gap.
+
+   Each grammar point records its inventory and item reference. The inventory's own
+   descriptions are not imported. Each grammar point is a Concept of type `grammar` with a
+   stable key (for example `en.be_present`, `zh.shi_de`), a short Vietnamese explanation
+   and self-written examples (provenance `deeplingo_authored`). Explanations are never
+   copied from a commercial course or the English Grammar Profile. Preparation stops letting the model name grammar freely. The extraction prompt is
    given the grammar catalogue for the video's language and selects a catalogue key or
    none, the same select-not-define rule as ADR-017 (new prompt version with contract
    tests).
@@ -87,7 +98,8 @@ Facts that shape the design (development project, 2026-10-14):
      not stated". The standard's descriptors and grammar syllabus text are not copied.
      Attribution "HSK 3.0 (GF 0025-2021), Ministry of Education of the PRC" is shown with
      the level. Legal advice is required before commercial launch.
-   - **Grammar:** levels in both languages are DeepLingo's own assignment.
+   - **Grammar:** levels come from the inventory item (decision 2). The loader checks the
+     item exists and warns when it is above the file's level.
 
 4. **A deterministic excerpt index finds candidates, not meanings.** For each prepared
    transcript of a catalogue video (decision 6), a worker task matches the text against

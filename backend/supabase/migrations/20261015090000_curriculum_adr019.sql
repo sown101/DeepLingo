@@ -1,4 +1,8 @@
--- ADR-019 phase 1: curriculum levels, DeepLingo-authored grammar points, units and targets.
+-- ADR-019 phase 1: curriculum levels, grammar points, units and targets.
+--
+-- Grammar points come from an inventory (HSK 3.0 GF 0025-2021 grammar syllabus for Chinese,
+-- CEFR-J Grammar Profile for English; `deeplingo` only for a gap) recorded with its item
+-- reference; the explanation and examples are written by DeepLingo.
 --
 -- Global reference content, like dictionaries: readable by everyone, written only by the
 -- service role through v3.load_curriculum_level, which replaces one level atomically from a
@@ -37,6 +41,8 @@ create table if not exists v3.grammar_points (
   pattern text not null,
   explanation text not null,
   examples jsonb not null,
+  inventory_source text not null,
+  inventory_ref text,
   provenance text not null default 'deeplingo_authored',
   concept_id uuid references v3.concepts(id) on delete set null,
   updated_at timestamptz not null default now(),
@@ -47,12 +53,17 @@ create table if not exists v3.grammar_points (
   constraint grammar_points_explanation_check check (char_length(explanation) between 1 and 1200),
   constraint grammar_points_examples_check check (
     jsonb_typeof(examples) = 'array' and jsonb_array_length(examples) between 1 and 6),
-  constraint grammar_points_provenance_check check (provenance = 'deeplingo_authored')
+  constraint grammar_points_provenance_check check (provenance = 'deeplingo_authored'),
+  constraint grammar_points_inventory_check check (
+    (inventory_source = 'gf0025-2021' and language_code = 'zh' and inventory_ref is not null)
+    or (inventory_source = 'cefrj-grammar-profile-20180315' and language_code = 'en' and inventory_ref is not null)
+    or (inventory_source = 'deeplingo' and inventory_ref is null)),
+  constraint grammar_points_inventory_ref_check check (inventory_ref is null or char_length(inventory_ref) between 1 and 40)
 );
 
 comment on table v3.grammar_points is
-  'ADR-019: grammar points written by DeepLingo (never copied from a course); concept_id links '
-  'the grammar Concept that preparation selects by key.';
+  'ADR-019: grammar points from a recorded inventory item; explanation and examples written by '
+  'DeepLingo (never copied from a course); concept_id links the grammar Concept preparation selects.';
 
 create table if not exists v3.curriculum_units (
   id uuid primary key default gen_random_uuid(),
@@ -158,12 +169,14 @@ begin
   returning id into v_level_id;
 
   for v_grammar in select value from jsonb_array_elements(p_level->'grammar') loop
-    insert into v3.grammar_points (level_id, language_code, key, title, pattern, explanation, examples)
+    insert into v3.grammar_points (level_id, language_code, key, title, pattern, explanation, examples,
+                                   inventory_source, inventory_ref)
     values (v_level_id, v_language, v_grammar->>'key', v_grammar->>'title', v_grammar->>'pattern',
-            v_grammar->>'explanation', v_grammar->'examples')
+            v_grammar->>'explanation', v_grammar->'examples', v_grammar->>'source', v_grammar->>'source_ref')
     on conflict (key) do update
       set level_id = excluded.level_id, title = excluded.title, pattern = excluded.pattern,
-          explanation = excluded.explanation, examples = excluded.examples, updated_at = now()
+          explanation = excluded.explanation, examples = excluded.examples,
+          inventory_source = excluded.inventory_source, inventory_ref = excluded.inventory_ref, updated_at = now()
       where v3.grammar_points.language_code = excluded.language_code;
     if not found then
       raise exception 'grammar_key_owned_by_other_language' using errcode = '23505';

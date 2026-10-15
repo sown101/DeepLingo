@@ -17,7 +17,12 @@ from pydantic import ValidationError
 
 from app.modules.content.application.knowledge_resolution import normalize_reference_text
 from app.modules.content.application.store_ports import DictionaryEntryStore
-from app.modules.content.domain.curriculum import FRAMEWORK_LEVELS, CurriculumFile, gloss_matches
+from app.modules.content.domain.curriculum import (
+    DEEPLINGO_GRAMMAR,
+    FRAMEWORK_LEVELS,
+    CurriculumFile,
+    gloss_matches,
+)
 
 
 class CurriculumFileError(ValueError):
@@ -68,10 +73,13 @@ class CurriculumLoader:
         self.dictionary = dictionary
         self.store = store
 
-    def plan(self, text: str, *, source_path: str) -> CurriculumPlan:
+    def plan(self, text: str, *, source_path: str,
+             grammar_inventory: dict[str, str] | None = None) -> CurriculumPlan:
+        """`grammar_inventory` maps the language's inventory item references to framework levels."""
         curriculum = parse_curriculum(text)
         problems: list[str] = []
         warnings: list[str] = []
+        self._check_grammar(curriculum, grammar_inventory, problems, warnings)
         units = []
         for position, unit in enumerate(curriculum.units, start=1):
             targets = []
@@ -105,6 +113,19 @@ class CurriculumLoader:
 
     def apply(self, plan: CurriculumPlan) -> dict[str, Any]:
         return self.store.load_level(plan.payload)
+
+    def _check_grammar(self, curriculum: CurriculumFile, inventory: dict[str, str] | None,
+                       problems: list[str], warnings: list[str]) -> None:
+        listed = [point for point in curriculum.grammar if point.source != DEEPLINGO_GRAMMAR]
+        if listed and inventory is None:
+            warnings.append(f"grammar inventory not checked ({len(listed)} point(s)); pass --grammar-inventory")
+            return
+        for point in listed:
+            level = inventory.get(point.source_ref)
+            if level is None:
+                problems.append(f"grammar {point.key}: {point.source} item {point.source_ref} not found")
+            elif _rank(curriculum, level) > _rank(curriculum, curriculum.level):
+                warnings.append(f"grammar {point.key}: {point.source} item {point.source_ref} is {level}")
 
     def _resolve(self, curriculum: CurriculumFile, unit_key: str, word, problems: list[str],
                  warnings: list[str]) -> dict[str, str] | None:

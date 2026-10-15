@@ -55,6 +55,8 @@ examples = [
   { text = "I am Lan.", translation = "Tôi là Lan." },
   { text = "She is a teacher.", translation = "Cô ấy là giáo viên." },
 ]
+source = "cefrj-grammar-profile-20180315"
+source_ref = "12"
 """
 
 UNIT = """
@@ -110,7 +112,7 @@ def problems(text, *entries) -> list[str]:
 # --- File contract --------------------------------------------------------------------
 
 def test_a_valid_file_becomes_an_ordered_dictionary_grounded_payload():
-    plan = loader().plan(curriculum(), source_path="content/curriculum/en/a1.toml")
+    plan = loader().plan(curriculum(), source_path="content/curriculum/en/a1.toml", grammar_inventory={"12": "A1"})
     payload = plan.payload
     assert (payload["language_code"], payload["framework"], payload["level"]) == ("en", "CEFR", "A1")
     unit = payload["units"][0]
@@ -121,6 +123,8 @@ def test_a_valid_file_becomes_an_ordered_dictionary_grounded_payload():
         {"position": 3, "kind": "grammar", "grammar_key": "en.be_present"},
     ]
     assert payload["grammar"][0]["examples"][0] == {"text": "I am Lan.", "translation": "Tôi là Lan."}
+    assert (payload["grammar"][0]["source"], payload["grammar"][0]["source_ref"]) == (
+        "cefrj-grammar-profile-20180315", "12")
     assert plan.summary["words"] == 2 and plan.summary["grammar_points"] == 1 and plan.warnings == []
 
 
@@ -141,6 +145,10 @@ def test_a_valid_file_becomes_an_ordered_dictionary_grounded_payload():
     (curriculum(units=UNIT.replace('topic =', 'score = 1\ntopic =')), "Extra inputs"),
     (curriculum(grammar=GRAMMAR.replace('key = "en.be_present"', 'key = "zh.be_present"')), "must start with 'en.'"),
     ("not = [toml", "TOML"),
+    (curriculum(grammar=GRAMMAR.replace("cefrj-grammar-profile-20180315", "gf0025-2021")), "source must be one of"),
+    (curriculum(grammar=GRAMMAR.replace('source = "cefrj-grammar-profile-20180315"', 'source = "deeplingo"')),
+     "source_ref is required for an inventory source only"),
+    (curriculum(grammar=GRAMMAR.replace('source_ref = "12"\n', '')), "source_ref is required"),
 ])
 def test_invalid_files_are_rejected_before_any_lookup(text, expected):
     assert any(expected in problem for problem in problems(text))
@@ -168,10 +176,39 @@ def test_every_dictionary_problem_is_reported_and_nothing_is_planned():
     assert any("'zzz': not in the dictionary" in problem for problem in found)
 
 
+def test_grammar_points_are_checked_against_their_inventory():
+    assert any("cefrj-grammar-profile-20180315 item 12 not found" in problem
+               for problem in problems_with_inventory(curriculum(), {"99": "A1"}))
+    above = loader().plan(curriculum(), source_path="x.toml", grammar_inventory={"12": "B1"})
+    assert above.warnings == ["grammar en.be_present: cefrj-grammar-profile-20180315 item 12 is B1"]
+    unchecked = loader().plan(curriculum(), source_path="x.toml")
+    assert unchecked.warnings == ["grammar inventory not checked (1 point(s)); pass --grammar-inventory"]
+    own = curriculum(grammar=GRAMMAR.replace('source = "cefrj-grammar-profile-20180315"\nsource_ref = "12"\n',
+                                             'source = "deeplingo"\n'))
+    assert loader().plan(own, source_path="x.toml").warnings == []
+
+
+def problems_with_inventory(text, inventory) -> list[str]:
+    with pytest.raises(CurriculumFileError) as raised:
+        loader().plan(text, source_path="x.toml", grammar_inventory=inventory)
+    return raised.value.problems
+
+
+def test_gf0025_grammar_inventory_reads_only_item_numbers_and_levels(tmp_path):
+    from app.modules.content.infrastructure.dictionaries.grammar_inventories import load_gf0025_grammar
+    path = tmp_path / "hsk30-grammar.csv"
+    path.write_text("No,Level,Group,Category,Details,Content\n36,1,句子的类型,特殊句型,“是”字句,（1）…\n"
+                    "500,7-9,词类,副词,x,y\n", encoding="utf-8")
+    assert load_gf0025_grammar(str(path)) == {"36": "HSK1", "500": "HSK7"}
+    path.write_text("Word,Level\n爱,1\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_gf0025_grammar(str(path))
+
+
 def test_a_word_above_the_level_is_a_warning_not_an_error():
     unit = UNIT.replace('{ headword = "name", sense_id = "enwikt:name1", gloss = "Any nounal word" }',
                         '{ headword = "negotiate", sense_id = "enwikt:neg1", gloss = "To confer" }')
-    plan = loader(HELLO, NEGOTIATE).plan(curriculum(units=unit), source_path="x.toml")
+    plan = loader(HELLO, NEGOTIATE).plan(curriculum(units=unit), source_path="x.toml", grammar_inventory={"12": "A1"})
     assert plan.warnings == ["en.a1.u01-greetings 'negotiate': dictionary level is above A1"]
 
 
@@ -243,4 +280,5 @@ def test_migration_is_public_read_and_service_only_write():
     assert "revoke all on function v3.load_curriculum_level(jsonb) from public, anon, authenticated" in sql
     assert "grant execute on function v3.load_curriculum_level(jsonb) to service_role" in sql
     assert "provenance = 'deeplingo_authored'" in sql
+    assert "(inventory_source = 'gf0025-2021' and language_code = 'zh' and inventory_ref is not null)" in sql
     assert "references v3.dictionary_entries(id) on delete restrict" in sql

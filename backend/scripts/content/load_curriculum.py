@@ -25,6 +25,8 @@ def main(argv: list[str] | None = None, *, dictionary=None, store=None, settings
     parser.add_argument("file")
     parser.add_argument("--apply", action="store_true", help="write to the configured database")
     parser.add_argument("--confirm-project", default="", help="Supabase project ref that must match configuration")
+    parser.add_argument("--grammar-inventory", default=None,
+                        help="inventory CSV for the file's language (zh: hsk30-grammar.csv)")
     args = parser.parse_args(argv)
 
     path = Path(args.file).resolve()
@@ -41,7 +43,8 @@ def main(argv: list[str] | None = None, *, dictionary=None, store=None, settings
         store = store or CurriculumRepository(supabase_service)
     loader = CurriculumLoader(dictionary=dictionary, store=store)
     try:
-        plan = loader.plan(path.read_text(encoding="utf-8"), source_path=source_path)
+        inventory = load_inventory(args.grammar_inventory, path) if args.grammar_inventory else None
+        plan = loader.plan(path.read_text(encoding="utf-8"), source_path=source_path, grammar_inventory=inventory)
     except CurriculumFileError as exc:
         print(f"invalid: {len(exc.problems)} problem(s)")
         for problem in exc.problems:
@@ -69,6 +72,15 @@ def main(argv: list[str] | None = None, *, dictionary=None, store=None, settings
         return 0
     print(json.dumps({"loaded": loader.apply(plan), "project": configured_ref}, ensure_ascii=False))
     return 0
+
+
+def load_inventory(inventory_path: str, curriculum_path: Path) -> dict[str, str]:
+    from app.modules.content.application.curriculum_loading import parse_curriculum
+    from app.modules.content.infrastructure.dictionaries import grammar_inventories
+    language = parse_curriculum(curriculum_path.read_text(encoding="utf-8")).language
+    if language == "zh":
+        return grammar_inventories.load_gf0025_grammar(inventory_path)
+    raise CurriculumFileError([f"no grammar inventory reader for language {language!r} yet"])
 
 
 if __name__ == "__main__":

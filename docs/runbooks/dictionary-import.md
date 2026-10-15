@@ -47,6 +47,9 @@ Từ `backend/`, dry run trước:
 venv/Scripts/python.exe -m scripts.content.import_dictionary --source cc-cedict --file scripts/content/data/cedict_ts.u8
 ```
 
+Sau khi nhập lại CC-CEDICT, phải chạy lại phần nhập cấp HSK
+([curriculum-loading.md](curriculum-loading.md#cấp-hsk-của-từ-gf-0025-2021)), vì lệnh trên ghi đè `provider_metadata`.
+
 ```bash
 venv/Scripts/python.exe -m scripts.content.import_dictionary --source en-wiktionary --file D:/deeplingo-dictionaries/en/kaikki-en.jsonl.gz --word-list D:/deeplingo-dictionaries/en/cefrj-vocabulary-profile-1.5.csv --word-list D:/deeplingo-dictionaries/en/octanove-vocabulary-profile-c1c2-1.0.csv --ngsl D:/deeplingo-dictionaries/en/NGSL_12_stats.csv --frequency-list D:/deeplingo-dictionaries/en/NGSLwithSFI-31K.csv --max-rank 30000 --source-date 2026-10-03
 ```

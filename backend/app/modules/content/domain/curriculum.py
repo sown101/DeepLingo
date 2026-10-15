@@ -17,6 +17,10 @@ FRAMEWORK_LEVELS = {
     ("en", "CEFR"): ("A1", "A2", "B1", "B2", "C1", "C2"),
     ("zh", "HSK"): tuple(f"HSK{number}" for number in range(1, 10)),
 }
+# Grammar inventories by language (ADR-019): what is taught comes from the inventory; the
+# explanation and examples are DeepLingo's. "deeplingo" marks a point no inventory lists.
+GRAMMAR_INVENTORIES = {"zh": "gf0025-2021", "en": "cefrj-grammar-profile-20180315"}
+DEEPLINGO_GRAMMAR = "deeplingo"
 MAX_UNIT_WORDS = 12
 MAX_UNIT_GRAMMAR = 2
 _GRAMMAR_KEY = re.compile(r"^[a-z]{2,3}(\.[a-z0-9_]+)+$")
@@ -38,6 +42,8 @@ class GrammarPointSpec(_Strict):
     pattern: str = Field(min_length=1, max_length=160)
     explanation: str = Field(min_length=1, max_length=1200)
     examples: list[GrammarExample] = Field(min_length=2, max_length=6)
+    source: str = Field(min_length=1, max_length=40)
+    source_ref: str | None = Field(default=None, min_length=1, max_length=40)
 
     @field_validator("key")
     @classmethod
@@ -101,9 +107,14 @@ class CurriculumFile(_Strict):
         grammar_keys = [point.key for point in self.grammar]
         _no_duplicates(grammar_keys, "grammar key")
         _no_duplicates([unit.key for unit in self.units], "unit key")
-        for key in grammar_keys:
-            if not key.startswith(prefix):
-                raise ValueError(f"grammar key {key!r} must start with {prefix!r}")
+        allowed_sources = {GRAMMAR_INVENTORIES[self.language], DEEPLINGO_GRAMMAR}
+        for point in self.grammar:
+            if not point.key.startswith(prefix):
+                raise ValueError(f"grammar key {point.key!r} must start with {prefix!r}")
+            if point.source not in allowed_sources:
+                raise ValueError(f"grammar {point.key!r}: source must be one of {sorted(allowed_sources)}")
+            if (point.source == DEEPLINGO_GRAMMAR) != (point.source_ref is None):
+                raise ValueError(f"grammar {point.key!r}: source_ref is required for an inventory source only")
         known = set(grammar_keys)
         used: set[str] = set()
         for unit in self.units:
