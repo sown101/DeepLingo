@@ -208,6 +208,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
           }
         },
         onReplay: () => _playback?.replay(),
+        playerHost: _playback?.buildHost(),
       ),
       translationRenderer: TranslationActivityRenderer(
         controller: _textController,
@@ -270,22 +271,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
         ),
       ),
     );
-    if (_playback == null) return shell;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        shell,
-        Positioned(
-          left: -160,
-          bottom: 0,
-          width: 160,
-          height: 90,
-          child: IgnorePointer(
-            child: Opacity(opacity: 0.01, child: _playback!.buildHost()),
-          ),
-        ),
-      ],
-    );
+    return shell;
   }
 
   Widget _buildUnsupportedActivity(

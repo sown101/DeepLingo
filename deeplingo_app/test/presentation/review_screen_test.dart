@@ -221,8 +221,12 @@ void main() {
         playbackFactory: factory,
       );
 
+      // The visible player sits above the controls in the card.
+      expect(find.byKey(const Key('dictation-player-host')), findsOneWidget);
+      await tester.ensureVisible(find.byIcon(Icons.play_arrow_rounded));
       await tester.tap(find.byIcon(Icons.play_arrow_rounded));
       await tester.pump();
+      await tester.ensureVisible(find.byIcon(Icons.replay_rounded));
       await tester.tap(find.byIcon(Icons.replay_rounded));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();

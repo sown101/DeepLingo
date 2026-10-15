@@ -250,6 +250,7 @@ class _ReviewScreenState extends State<ReviewScreen>
           }
         },
         onReplay: () => _playback?.replay(),
+        playerHost: _playback?.buildHost(),
       ),
       translationRenderer: TranslationActivityRenderer(
         controller: _textController,
@@ -287,22 +288,7 @@ class _ReviewScreenState extends State<ReviewScreen>
       onNext: () =>
           context.read<ReviewBloc>().add(const ReviewContinueRequested()),
     );
-    if (_playback == null) return shell;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        shell,
-        Positioned(
-          left: -160,
-          bottom: 0,
-          width: 160,
-          height: 90,
-          child: IgnorePointer(
-            child: Opacity(opacity: 0.01, child: _playback!.buildHost()),
-          ),
-        ),
-      ],
-    );
+    return shell;
   }
 
   bool _hasAnswer(ActivityExecution activity) => switch (activity) {

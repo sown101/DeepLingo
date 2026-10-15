@@ -26,6 +26,7 @@ class DictationActivityRenderer implements ActivityRenderer {
     this.onReplay,
     this.onSubmitted,
     this.onTextChanged,
+    this.playerHost,
   });
 
   final DictationPlaybackStatus playbackState;
@@ -38,6 +39,10 @@ class DictationActivityRenderer implements ActivityRenderer {
   final VoidCallback? onReplay;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onTextChanged;
+
+  /// The bounded player itself. YouTube needs a visible player of at least 200 px, and an
+  /// off-screen or near-transparent WebView may never start, so it is shown in the card.
+  final Widget? playerHost;
 
   @override
   Widget build(BuildContext context, ActivityExecution activity) {
@@ -54,6 +59,7 @@ class DictationActivityRenderer implements ActivityRenderer {
       onReplay: onReplay,
       onSubmitted: onSubmitted,
       onTextChanged: onTextChanged,
+      playerHost: playerHost,
     );
   }
 }
@@ -71,6 +77,7 @@ class DictationActivityWidget extends StatelessWidget {
     this.onReplay,
     this.onSubmitted,
     this.onTextChanged,
+    this.playerHost,
     super.key,
   });
 
@@ -85,6 +92,7 @@ class DictationActivityWidget extends StatelessWidget {
   final VoidCallback? onReplay;
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onTextChanged;
+  final Widget? playerHost;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +125,18 @@ class DictationActivityWidget extends StatelessWidget {
           backgroundColor: theme.surfaceSubtle,
           child: Column(
             children: [
+              if (playerHost case final host?) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: SizedBox(
+                    key: const Key('dictation-player-host'),
+                    height: 200,
+                    width: double.infinity,
+                    child: IgnorePointer(child: host),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
