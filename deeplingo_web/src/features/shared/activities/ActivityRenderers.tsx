@@ -1,5 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import type { ActivityAnswer, ParsedActivity } from "./activityModels";
+import {
+  playerIsPlaying,
+  playerPositionMs,
+  postPlayerCommand,
+  postPlayerListening,
+  readPlayerMessage,
+  youTubeEmbedSrc,
+} from "../../../lib/media";
 
 export interface ActivityRendererProps {
   activity: ParsedActivity;
@@ -93,70 +101,63 @@ function renderCloze(clozeText: string): React.ReactNode {
 export function DictationRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
   const [text, setText] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [played, setPlayed] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const replayRef = useRef(0);
   const isDictation = activity.payload.kind === "dictation";
+  const endMs = activity.payload.kind === "dictation" ? activity.payload.execution.audio.end_ms : 0;
 
-  // Pause on unmount. Declared before the early return so hook order stays
-  // stable regardless of the rendered activity payload kind. The frame is
-  // captured at effect time so the cleanup pauses the mounted iframe.
+  // Player state and the clip end come from the trusted embed; playback stops at the clip
+  // end so the learner hears only the sentence. Hooks precede the early return so their
+  // order is stable for every activity kind.
   useEffect(() => {
     if (!isDictation) return;
+    function onMessage(event: MessageEvent) {
+      const message = readPlayerMessage(event, iframeRef.current?.contentWindow ?? null);
+      if (!message) return;
+      const state = playerIsPlaying(message);
+      if (state !== null) setPlaying(state);
+      const position = playerPositionMs(message);
+      if (position !== null && position >= endMs) {
+        postPlayerCommand(iframeRef.current, { func: "pauseVideo" });
+        setPlaying(false);
+      }
+    }
+    window.addEventListener("message", onMessage);
     const frame = iframeRef.current;
     return () => {
-      try {
-        frame?.contentWindow?.postMessage(
-          JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
-          "*",
-        );
-      } catch {
-        // ignore
-      }
+      window.removeEventListener("message", onMessage);
+      postPlayerCommand(frame, { func: "pauseVideo" });
     };
-  }, [isDictation]);
+  }, [isDictation, endMs]);
 
   if (activity.payload.kind !== "dictation") return null;
   const { audio, prompt } = activity.payload.execution;
 
   // Learner-triggered playback only: the iframe loads with autoplay disabled
   // so browser autoplay policy is respected.
-  const src = `https://www.youtube-nocookie.com/embed/${audio.external_video_id}?enablejsapi=1&origin=${window.location.origin}&playsinline=1&start=${Math.floor(audio.start_ms / 1000)}`;
-
-  function command(func: string, args: unknown[] = []) {
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: "command", func, args }),
-        "*",
-      );
-    } catch {
-      // ignore
-    }
-  }
+  const src = `${youTubeEmbedSrc(audio.external_video_id, window.location.origin)}&start=${Math.floor(audio.start_ms / 1000)}`;
 
   function play() {
-    command("seekTo", [audio.start_ms / 1000, true]);
-    command("playVideo");
+    postPlayerCommand(iframeRef.current, { func: "seekTo", args: [audio.start_ms / 1000, true] });
+    postPlayerCommand(iframeRef.current, { func: "playVideo" });
     setPlaying(true);
-  }
-
-  function replay() {
-    replayRef.current += 1;
-    command("seekTo", [audio.start_ms / 1000, true]);
-    command("playVideo");
-    setPlaying(true);
+    setPlayed(true);
   }
 
   return (
     <div className="stack">
       <h2>{prompt}</h2>
       <div className="dictation-audio">
-        <iframe ref={iframeRef} title="Dictation audio" src={src} allow="encrypted-media; picture-in-picture" />
+        <iframe
+          ref={iframeRef}
+          title="Dictation audio"
+          src={src}
+          allow="encrypted-media; picture-in-picture"
+          onLoad={() => postPlayerListening(iframeRef.current)}
+        />
         <div className="row">
           <button type="button" className="btn secondary" onClick={play} disabled={playing}>
-            {playing ? "Playing…" : "Play"}
-          </button>
-          <button type="button" className="btn ghost" onClick={replay} disabled={!playing && replayRef.current === 0}>
-            Replay
+            {playing ? "Playing…" : played ? "Play again" : "Play"}
           </button>
         </div>
       </div>

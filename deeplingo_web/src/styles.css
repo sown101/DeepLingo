@@ -729,8 +729,14 @@ label {
   gap: 12px;
 }
 
+/* A hidden (display: none) embed does not start playing. YouTube requires a visible
+   player of at least 200 px in each dimension, so the clip player stays small but visible. */
 .dictation-audio iframe {
-  display: none;
+  width: min(100%, 356px);
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  border: 0;
+  border-radius: var(--radius-sm);
 }
 
 .feedback.correct {

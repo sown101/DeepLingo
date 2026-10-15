@@ -7,7 +7,13 @@ import { partitionText } from "../../lib/unicode/codePoints";
 import { TranscriptText } from "./TranscriptText";
 import { ConceptSheet } from "../concept/ConceptSheet";
 import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
-import { isTrustedPlayerMessage, postPlayerCommand, youTubeEmbedSrc } from "../../lib/media";
+import {
+  playerPositionMs,
+  postPlayerCommand,
+  postPlayerListening,
+  readPlayerMessage,
+  youTubeEmbedSrc,
+} from "../../lib/media";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 
 export function WatchScreen() {
@@ -47,44 +53,20 @@ export function WatchScreen() {
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const suspendResumeTimer = useRef<number | null>(null);
 
-  // Player -> React position sync via YouTube IFrame Player API postMessage.
-  // Messages are applied only from the trusted embed origin and only from the
-  // trusted iframe; commands are addressed only to the embed origin.
+  // Player -> React position sync via the YouTube widget protocol. The embed only streams
+  // `infoDelivery` (currentTime) after the page says it is listening, so the handshake is
+  // sent on load. Messages arrive as JSON strings and are applied only from the trusted
+  // embed origin and iframe; commands are addressed only to the embed origin.
   useEffect(() => {
-    let interval: number | null = null;
     function handleMessage(event: MessageEvent) {
-      if (!isTrustedPlayerMessage(event, iframeRef.current?.contentWindow ?? null)) return;
-      const data = event.data as { event?: string; info?: number | Record<string, unknown> } | string;
-      if (typeof data !== "object" || data === null) return;
-      if (data.event === "infoDelivery" && typeof data.info === "object" && data.info !== null) {
-        const info = data.info as { currentTime?: number };
-        if (typeof info.currentTime === "number") {
-          setPositionMs(Math.round(info.currentTime * 1000));
-        }
-      }
-      if (data.event === "onStateChange" && typeof data.info === "number") {
-        if (data.info === 0) setPositionMs(0);
-      }
+      const message = readPlayerMessage(event, iframeRef.current?.contentWindow ?? null);
+      if (!message) return;
+      const position = playerPositionMs(message);
+      if (position !== null) setPositionMs(position);
+      if (message.event === "onStateChange" && message.info === 0) setPositionMs(0);
     }
     window.addEventListener("message", handleMessage);
-    // Poll the YouTube IFrame API when it is available (same-origin failure of
-    // contentWindow access means we rely on postMessage events instead).
-    interval = window.setInterval(() => {
-      const frame = iframeRef.current;
-      if (!frame) return;
-      try {
-        const player = (frame.contentWindow as unknown as { getCurrentTime?: () => number }) ?? null;
-        if (player && typeof player.getCurrentTime === "function") {
-          setPositionMs(Math.round(player.getCurrentTime() * 1000));
-        }
-      } catch {
-        // cross-origin: rely on postMessage infoDelivery events
-      }
-    }, 500);
-    return () => {
-      window.removeEventListener("message", handleMessage);
-      if (interval !== null) window.clearInterval(interval);
-    };
+    return () => window.removeEventListener("message", handleMessage);
   }, []);
 
   const activeSegment = resolver?.resolve(positionMs) ?? null;
@@ -166,6 +148,7 @@ export function WatchScreen() {
               src={youTubeEmbedSrc(video.external_video_id, window.location.origin)}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
+              onLoad={() => postPlayerListening(iframeRef.current)}
             />
           </div>
         ) : null}

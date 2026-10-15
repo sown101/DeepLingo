@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DictationRenderer, McqRenderer } from "./ActivityRenderers";
 import type { ParsedActivity } from "./activityModels";
@@ -82,6 +82,37 @@ describe("DictationRenderer hooks safety", () => {
     unmount();
     const pause = posted.find((p) => p.message.includes('"pauseVideo"'));
     expect(pause).toBeDefined();
+  });
+
+  it("plays the clip through the trusted origin and stops at the clip end", () => {
+    const posted: Array<{ message: string; target: string }> = [];
+    const contentWindow = { postMessage: vi.fn((message: string, target: string) => posted.push({ message, target })) };
+    render(<DictationRenderer activity={dictationActivity()} busy={false} onSubmit={vi.fn()} />);
+    const frame = document.querySelector(".dictation-audio iframe") as HTMLIFrameElement;
+    Object.defineProperty(frame, "contentWindow", { configurable: true, value: contentWindow });
+    fireEvent.load(frame);
+    expect(posted[0].message).toContain('"listening"');
+
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(screen.getByRole("button", { name: "Playing…" })).toBeDisabled();
+    expect(posted.some((p) => p.message.includes('"seekTo"') && p.message.includes("1.2"))).toBe(true);
+    expect(posted.every((p) => p.target === "https://www.youtube-nocookie.com")).toBe(true);
+
+    const deliver = (info: unknown) => {
+      const event = new MessageEvent("message", {
+        data: JSON.stringify({ event: "infoDelivery", info }),
+        origin: "https://www.youtube-nocookie.com",
+      });
+      Object.defineProperty(event, "source", { value: contentWindow });
+      act(() => {
+        window.dispatchEvent(event);
+      });
+    };
+    deliver({ currentTime: 5 });
+    expect(posted.some((p) => p.message.includes('"pauseVideo"'))).toBe(false);
+    deliver({ currentTime: 8 });
+    expect(posted.some((p) => p.message.includes('"pauseVideo"'))).toBe(true);
+    expect(screen.getByRole("button", { name: "Play again" })).toBeEnabled();
   });
 
   it("renders an mcq activity through the shared renderer", () => {
