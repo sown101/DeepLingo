@@ -66,6 +66,10 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
+    # Read-only learner statistics (practice calendar, review forecast, mastery summary).
+    ("GET", "/learner/me/activity-calendar"),
+    ("GET", "/learner/me/review-forecast"),
+    ("GET", "/learner/me/mastery-summary"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -107,6 +111,10 @@ CLIENT_CONTRACT = {
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
+    # Read-only learner statistics (practice calendar, review forecast, mastery summary).
+    ("GET", "/learner/me/activity-calendar"),
+    ("GET", "/learner/me/review-forecast"),
+    ("GET", "/learner/me/mastery-summary"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"

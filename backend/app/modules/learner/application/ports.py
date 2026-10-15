@@ -50,6 +50,14 @@ class ConceptMasteryReader(Protocol):
 
 # --- Content reads ------------------------------------------------------------
 
+class ConceptMasteryListReader(Protocol):
+    def list_for_user(self, *, user_id: UUID) -> list[ConceptMastery]: ...
+
+
+class ConceptListReader(Protocol):
+    def list_by_ids(self, concept_ids: list) -> list[Concept]: ...
+
+
 class ConceptReader(Protocol):
     def get_by_id(self, concept_id) -> Concept | None: ...
 

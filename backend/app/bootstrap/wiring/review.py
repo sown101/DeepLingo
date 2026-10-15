@@ -173,3 +173,9 @@ def get_review_session_orchestration_service(
         assessment_applications=AssessmentApplicationRepository(supabase_service),
         language_preferences=UserLanguagePreferenceRepository(supabase_service),
     )
+
+
+def get_review_forecast_service():
+    """Read-only due-date forecast over the learner's own ReviewStates."""
+    from app.modules.review.application.forecast import ReviewForecastService
+    return ReviewForecastService(review_states=ReviewStateRepository(service_client()))

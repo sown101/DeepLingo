@@ -5,6 +5,7 @@ passes the concrete repositories/services, which satisfy them structurally.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -36,6 +37,12 @@ class AssessmentApplicationConflict(ValueError):
 class AuthoritativeAssessmentWrite(BaseModel):
     assessment: Assessment
     created: bool
+
+
+class AttemptActivityReader(Protocol):
+    """Submission timestamps of one learner's own Attempts (practice calendar)."""
+
+    def list_submitted_at_since(self, *, user_id: UUID, since: datetime) -> list[datetime]: ...
 
 
 class AttemptStore(Protocol):

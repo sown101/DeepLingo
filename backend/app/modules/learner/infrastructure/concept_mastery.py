@@ -7,6 +7,11 @@ from app.platform.persistence import V3Repository
 class ConceptMasteryRepository(V3Repository):
     table_name = "concept_mastery"
 
+    def list_for_user(self, *, user_id: UUID) -> list[ConceptMastery]:
+        """All mastery rows owned by one learner (summary projection)."""
+        result = self.table().select("*").eq("user_id", str(user_id)).limit(20000).execute()
+        return [ConceptMastery(**row) for row in (result.data or [])]
+
     def list_for_user_concepts(self, *, user_id: UUID, concept_ids: list[UUID]) -> list[ConceptMastery]:
         if not concept_ids:
             return []

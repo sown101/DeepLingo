@@ -58,3 +58,9 @@ def get_activity_attempt_service(
         execution_service=execution_service,
         attempts=AttemptRepository(supabase_service),
     )
+
+
+def get_activity_calendar_service():
+    """Read-only practice calendar over the learner's own submitted Attempts."""
+    from app.modules.assessment.application.activity_calendar import ActivityCalendarService
+    return ActivityCalendarService(attempts=AttemptRepository(service_client()))

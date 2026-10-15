@@ -9,6 +9,7 @@ from app.bootstrap.wiring.learner import (
     get_learner_data_export_service,
     get_learner_model_service,
     get_learner_profile_query_service,
+    get_mastery_summary_service,
 )
 from app.modules.identity.api.dependencies import (
     get_current_user,
@@ -18,6 +19,12 @@ from app.modules.identity.api.dependencies import (
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.companion_memory import CompanionMemoryService, CompanionMemoryView
 from app.modules.learner.application.data_export import LearnerDataExportService
+from app.modules.learner.application.mastery_summary import (
+    MAX_STRONGEST,
+    MasterySummaryError,
+    MasterySummaryService,
+    MasterySummaryView,
+)
 from app.modules.learner.application.commands import (
     LanguagePreferenceUpsertRequest,
     LearnerInitializationRequest,
@@ -209,3 +216,17 @@ def export_learner_data(
         headers={"Content-Disposition": 'attachment; filename="deeplingo-my-data.json"',
                  "Cache-Control": "no-store"},
     )
+
+
+@router.get("/learner/me/mastery-summary", response_model=MasterySummaryView)
+def get_learner_mastery_summary(
+    strongest: int = Query(default=5, ge=0, le=MAX_STRONGEST),
+    language_code: str | None = Query(default=None, min_length=2, max_length=16),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MasterySummaryService = Depends(get_mastery_summary_service),
+) -> MasterySummaryView:
+    """Stored mastery states for the signed-in learner. Read-only projection."""
+    try:
+        return service.summary(current_user, strongest_limit=strongest, language_code=language_code)
+    except MasterySummaryError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc

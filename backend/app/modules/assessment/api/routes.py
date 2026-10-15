@@ -1,9 +1,20 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.bootstrap.wiring.assessment import get_activity_attempt_service, get_mastery_evidence_service
+from app.bootstrap.wiring.assessment import (
+    get_activity_attempt_service,
+    get_activity_calendar_service,
+    get_mastery_evidence_service,
+)
 from app.modules.assessment.api.feedback import LearnerAssessmentFeedback, learner_assessment_feedback
+from app.modules.assessment.application.activity_calendar import (
+    MAX_CALENDAR_DAYS,
+    MAX_UTC_OFFSET_MINUTES,
+    ActivityCalendarError,
+    ActivityCalendarService,
+    ActivityCalendarView,
+)
 from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
 from app.modules.assessment.application.evidence_application import MasteryEvidenceService, MasteryUpdateError
 from app.modules.assessment.domain.attempt_submission import AttemptSubmission, AttemptSubmissionResult
@@ -27,6 +38,20 @@ def submit_activity_attempt(
         return service.submit_attempt(current_user, session_activity_id, request)
     except ActivityAttemptError as exc:
         raise HTTPException(status_code=_activity_attempt_status_code(str(exc)), detail=str(exc)) from exc
+
+
+@router.get("/learner/me/activity-calendar", response_model=ActivityCalendarView)
+def get_learner_activity_calendar(
+    days: int = Query(default=84, ge=1, le=MAX_CALENDAR_DAYS),
+    utc_offset_minutes: int = Query(default=0, ge=-MAX_UTC_OFFSET_MINUTES, le=MAX_UTC_OFFSET_MINUTES),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: ActivityCalendarService = Depends(get_activity_calendar_service),
+) -> ActivityCalendarView:
+    """Practice days for the signed-in learner. The offset only buckets days for display."""
+    try:
+        return service.calendar(current_user, days=days, utc_offset_minutes=utc_offset_minutes)
+    except ActivityCalendarError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 def _activity_attempt_status_code(detail: str) -> int:

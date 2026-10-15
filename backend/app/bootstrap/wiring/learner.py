@@ -59,3 +59,13 @@ def get_learner_data_export_service():
                   AssessmentDataSection(client), ReviewDataSection(client)],
         concept_labels=ConceptLabels(client),
     )
+
+
+def get_mastery_summary_service():
+    """Read-only distribution of the learner's own ConceptMastery states."""
+    from app.modules.learner.application.mastery_summary import MasterySummaryService
+    client = service_client()
+    return MasterySummaryService(
+        concept_mastery=ConceptMasteryRepository(client),
+        concepts=ConceptRepository(client),
+    )

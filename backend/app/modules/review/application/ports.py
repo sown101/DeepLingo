@@ -62,6 +62,12 @@ class ReviewStateStore(Protocol):
     def update_scheduling_state(self, review_state: ReviewState) -> ReviewState: ...
 
 
+class ReviewScheduleReader(Protocol):
+    """Due dates and modes of one learner's ReviewStates due before ``until``."""
+
+    def list_due_schedule_for_user(self, *, user_id: UUID, until: datetime) -> list[tuple[datetime, ReviewMode]]: ...
+
+
 class ReviewEventStore(Protocol):
     def get_for_assessment(self, *, assessment_id: UUID) -> ReviewEvent | None: ...
 

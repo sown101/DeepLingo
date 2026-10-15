@@ -33,6 +33,21 @@ class ReviewStateRepository(V3Repository):
         rows = result.data or []
         return ReviewState(**rows[0]) if rows else None
 
+    def list_due_schedule_for_user(self, *, user_id: UUID, until: datetime) -> list[tuple[datetime, ReviewMode]]:
+        """Owner-scoped due dates and modes only (no FSRS parameters)."""
+        result = (
+            self.table()
+            .select("due_at,review_mode")
+            .eq("user_id", str(user_id))
+            .lte("due_at", until.isoformat())
+            .limit(20000)
+            .execute()
+        )
+        return [
+            (datetime.fromisoformat(row["due_at"]), ReviewMode(row["review_mode"]))
+            for row in (result.data or [])
+        ]
+
     def list_due_for_user(
         self,
         *,

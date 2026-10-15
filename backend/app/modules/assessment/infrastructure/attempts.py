@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from app.modules.assessment.application.ports import AttemptOwnershipError, AttemptReconciliationConflict
@@ -7,6 +8,24 @@ from app.platform.persistence import V3Repository
 
 class AttemptRepository(V3Repository):
     table_name = "attempts"
+
+    def list_submitted_at_since(self, *, user_id: UUID, since: datetime) -> list[datetime]:
+        """Owner-scoped read of submission timestamps only (no responses)."""
+        result = (
+            self.table()
+            .select("submitted_at")
+            .eq("user_id", str(user_id))
+            .eq("status", "submitted")
+            .gte("submitted_at", since.isoformat())
+            .order("submitted_at")
+            .limit(20000)
+            .execute()
+        )
+        return [
+            datetime.fromisoformat(row["submitted_at"])
+            for row in (result.data or [])
+            if row.get("submitted_at")
+        ]
 
     def get_for_user(self, *, attempt_id: UUID, user_id: UUID) -> Attempt | None:
         result = (
