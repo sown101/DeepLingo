@@ -57,6 +57,11 @@ export function AppShell() {
             ))}
           </nav>
         </div>
+        <NavLink to="/account" className="account-chip" aria-label="Profile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0" />
+          </svg>
+        </NavLink>
         <button
           type="button"
           className="btn ghost"

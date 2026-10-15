@@ -213,6 +213,23 @@ export function ShadowingScreen() {
               />
             </div>
             <p className="small muted">Listen to the sentence, then repeat it out loud — copy the rhythm and intonation, not just the words.</p>
+            <ol className="sentence-list" aria-label="Sentences">
+              {segments.map((item, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    className={i === index ? "sentence-item active" : i < index ? "sentence-item done" : "sentence-item"}
+                    aria-current={i === index ? "true" : undefined}
+                    disabled={phase !== "idle"}
+                    onClick={() => go(i)}
+                    lang={transcriptQuery.data?.language_code}
+                  >
+                    <span className="sentence-num" aria-hidden="true">{i + 1}</span>
+                    <span>{item.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           </div>
 
           <div className="card stack shadowing-panel">

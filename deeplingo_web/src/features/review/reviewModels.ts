@@ -106,3 +106,47 @@ function nonNegative(value: unknown): number {
   }
   return value;
 }
+
+// --- Review forecast (read-only projection of scheduled due dates) ---
+
+const REVIEW_MODES = [
+  "concept_to_meaning",
+  "meaning_to_concept",
+  "audio_to_text",
+  "text_to_meaning",
+  "production_prompt",
+  "shadowing_prompt",
+] as const;
+export type ReviewModeName = (typeof REVIEW_MODES)[number];
+
+export interface ReviewForecast {
+  due_now: number;
+  days: { date: string; due: number }[];
+  due_now_by_mode: { review_mode: ReviewModeName; due: number }[];
+}
+
+export function parseReviewForecast(raw: unknown): ReviewForecast {
+  const r = object(raw, "Invalid review forecast");
+  if (!Array.isArray(r.days) || !Array.isArray(r.due_now_by_mode)) {
+    throw new ApiError("parse", null, { message: "Invalid review forecast lists" });
+  }
+  const days = r.days.map((item) => {
+    const d = object(item, "Invalid forecast day");
+    if (typeof d.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) {
+      throw new ApiError("parse", null, { message: "Invalid forecast day date" });
+    }
+    return { date: d.date, due: nonNegative(d.due) };
+  });
+  const byMode = r.due_now_by_mode.map((item) => {
+    const m = object(item, "Invalid forecast mode count");
+    if (typeof m.review_mode !== "string" || !(REVIEW_MODES as readonly string[]).includes(m.review_mode)) {
+      throw new ApiError("parse", null, { message: "Unsupported review mode" });
+    }
+    return { review_mode: m.review_mode as ReviewModeName, due: nonNegative(m.due) };
+  });
+  const dueNow = nonNegative(r.due_now);
+  if (byMode.reduce((sum, m) => sum + m.due, 0) !== dueNow) {
+    throw new ApiError("parse", null, { message: "Inconsistent review forecast" });
+  }
+  return { due_now: dueNow, days, due_now_by_mode: byMode };
+}

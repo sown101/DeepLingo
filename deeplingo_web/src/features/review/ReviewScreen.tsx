@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import type { ReviewForecast, ReviewModeName } from "./reviewModels";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { initialReviewState, reviewReducer } from "./reviewReducer";
@@ -15,6 +17,12 @@ import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activi
 
 export function ReviewScreen() {
   const { review } = useContainer();
+  // Read-only schedule overview; never drives the review session itself.
+  const forecastQuery = useQuery({
+    queryKey: ["review", "forecast"],
+    queryFn: () => review.loadForecast(7),
+    retry: false,
+  });
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const inFlight = useRef(false);
   // Presentation-only distinction between the available/start card and the
@@ -245,6 +253,10 @@ export function ReviewScreen() {
         </div>
       ) : null}
 
+      {(state.phase === "starting" || state.phase === "nothingDue") && forecastQuery.data ? (
+        <ForecastPanel forecast={forecastQuery.data} />
+      ) : null}
+
       {state.phase === "ready" && state.activity ? (
         <div className="card activity-card">
           <ReviewSwitch
@@ -368,4 +380,53 @@ function feedbackHeadline(outcome: string): string {
     default:
       return "Unable to assess confidently — try again.";
   }
+}
+
+const MODE_LABELS: Record<ReviewModeName, [string, string]> = {
+  concept_to_meaning: ["Meaning", "See the word, recall its meaning"],
+  meaning_to_concept: ["Recall", "See the meaning, recall the word"],
+  audio_to_text: ["Listening", "Hear it, recognise it"],
+  text_to_meaning: ["Reading", "Read it in context"],
+  production_prompt: ["Production", "Use it in your own words"],
+  shadowing_prompt: ["Shadowing", "Say it after the audio"],
+};
+
+function ForecastPanel({ forecast }: { forecast: ReviewForecast }) {
+  const peak = Math.max(1, ...forecast.days.map((day) => day.due));
+  return (
+    <div className="forecast">
+      <section className="card forecast-week" aria-labelledby="forecast-week">
+        <h2 id="forecast-week">Coming up this week</h2>
+        <ol className="forecast-bars">
+          {forecast.days.map((day, index) => {
+            const label = index === 0 ? "Today" : new Date(`${day.date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
+            return (
+              <li key={day.date} aria-label={`${label}: ${day.due} due`}>
+                <span className="forecast-count">{day.due}</span>
+                <span
+                  className={index === 0 ? "forecast-bar today" : "forecast-bar"}
+                  style={{ height: `${Math.max(4, (day.due / peak) * 100)}%`, animationDelay: `${index * 60}ms` }}
+                />
+                <span className="forecast-day">{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      {forecast.due_now_by_mode.length > 0 ? (
+        <section className="forecast-modes" aria-label="Due now by review type">
+          {forecast.due_now_by_mode.map((item) => (
+            <div key={item.review_mode} className={`forecast-mode ${item.review_mode}`}>
+              <span className="forecast-mode-icon" aria-hidden="true" />
+              <span className="forecast-mode-text">
+                <strong>{MODE_LABELS[item.review_mode][0]}</strong>
+                <span>{MODE_LABELS[item.review_mode][1]}</span>
+              </span>
+              <span className="forecast-mode-count">{item.due}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+    </div>
+  );
 }

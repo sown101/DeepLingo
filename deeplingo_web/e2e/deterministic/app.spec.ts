@@ -106,6 +106,38 @@ async function mockBackend(page: Page): Promise<string[]> {
           { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
         ]);
       }
+      if (url.pathname === `${API}/learner/me/activity-calendar`) {
+        const days = Number(url.searchParams.get("days") ?? "84");
+        const series = Array.from({ length: days }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 9, 14) - (days - 1 - i) * 86400000).toISOString().slice(0, 10),
+          attempts: i >= days - 3 ? 2 : i % 4 === 0 ? 1 : 0,
+        }));
+        return json(route, {
+          days: series,
+          active_days: series.filter((d) => d.attempts > 0).length,
+          current_streak_days: 3,
+          utc_offset_minutes: 0,
+        });
+      }
+      if (url.pathname === `${API}/learner/me/mastery-summary`) {
+        return json(route, {
+          total_concepts: 4,
+          assessed_concepts: 3,
+          by_state: [{ state: "introduced", count: 1 }, { state: "familiar", count: 2 }, { state: "mastered", count: 1 }],
+          strongest: [{ concept_id: CONCEPT_ID, text: "Elephants", language_code: "en", overall: 0.82 }],
+        });
+      }
+      if (url.pathname === `${API}/learner/me/review-forecast`) {
+        return json(route, {
+          due_now: 2,
+          days: Array.from({ length: 7 }, (_, i) => ({
+            date: new Date(Date.UTC(2026, 9, 14) + i * 86400000).toISOString().slice(0, 10),
+            due: [2, 1, 0, 3, 0, 1, 0][i],
+          })),
+          due_now_by_mode: [{ review_mode: "meaning_to_concept", due: 1 }, { review_mode: "audio_to_text", due: 1 }],
+          utc_offset_minutes: 0,
+        });
+      }
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}`) {
         return json(route, { ...readyVideo, description: null, transcript_available: true });
       }
@@ -329,6 +361,19 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add video" })).toBeFocused();
+  });
+
+  test("learner statistics render from read-only server projections", async ({ page }) => {
+    await page.goto("/home");
+    await expect(page.getByRole("heading", { name: "Your streak" })).toBeVisible();
+    await expect(page.getByText("3 days")).toBeVisible();
+    await page.goto("/progress");
+    await expect(page.getByRole("heading", { name: "Words you’re learning" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Strongest words" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Practice days" })).toBeVisible();
+    await page.goto("/review");
+    await expect(page.getByRole("heading", { name: "Coming up this week" })).toBeVisible();
+    await expect(page.getByLabel("Today: 2 due")).toBeVisible();
   });
 
   test("Progress shows only skills with server evidence", async ({ page }) => {

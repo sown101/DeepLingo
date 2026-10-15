@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
@@ -31,6 +32,7 @@ export function JamScreen() {
   const [error, setError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(3);
   const [secondsLeft, setSecondsLeft] = useState(60);
+  const [pendingTopic, setPendingTopic] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
   const [live, setLive] = useState<LiveState>(EMPTY_LIVE);
 
@@ -53,6 +55,7 @@ export function JamScreen() {
 
   async function start(topicId: string | null) {
     setError(null);
+    setPendingTopic(topicId ?? "surprise");
     setPhase("starting");
     const generation = ++generationRef.current;
     try {
@@ -220,7 +223,13 @@ export function JamScreen() {
           <p className="eyebrow">Speaking · Just a minute</p>
           <h1>{session && phase !== "pick" ? session.topic.title : "Speak for one minute"}</h1>
         </div>
-        {phase !== "pick" && phase !== "live" && phase !== "countdown" && phase !== "finishing" ? (
+        {phase === "pick" || phase === "starting" ? (
+          <Link className="companion-pill" to="/companion?entry=home">
+            <span className="companion-pill-icon" aria-hidden="true" />
+            Talk with your companion
+          </Link>
+        ) : null}
+        {phase !== "pick" && phase !== "starting" && phase !== "live" && phase !== "countdown" && phase !== "finishing" ? (
           <button type="button" className="btn ghost" onClick={() => reset(true)}>Choose another topic</button>
         ) : null}
       </div>
@@ -246,14 +255,31 @@ export function JamScreen() {
               <button type="button" className="btn secondary" onClick={() => void topicsQuery.refetch()}>Retry</button>
             </div>
           ) : null}
-          <div className="topic-grid">
-            {(topicsQuery.data ?? []).map((topic) => (
-              <button key={topic.id} type="button" className="topic-card" disabled={phase === "starting"}
-                onClick={() => void start(topic.id)}>
-                <span className="small muted capitalize">{topic.category.replace("_", " ")}</span>
-                <strong>{topic.title}</strong>
-              </button>
-            ))}
+          <div className="jam-topics">
+            {phase === "starting" ? (
+              <div className="jam-preparing" role="status">
+                <span className="jam-preparing-spinner" aria-hidden="true" />
+                <span>
+                  <strong>Preparing your topic…</strong>
+                  <span className="muted small">Picking a prompt and the words you already know. This takes a few seconds.</span>
+                </span>
+              </div>
+            ) : null}
+            <div className="topic-grid">
+              {(topicsQuery.data ?? []).map((topic) => (
+                <button
+                  key={topic.id}
+                  type="button"
+                  className={phase === "starting" && pendingTopic === topic.id ? "topic-card preparing" : "topic-card"}
+                  disabled={phase === "starting"}
+                  aria-busy={phase === "starting" && pendingTopic === topic.id}
+                  onClick={() => void start(topic.id)}
+                >
+                  <span className="small muted capitalize">{topic.category.replace("_", " ")}</span>
+                  <strong>{topic.title}</strong>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}

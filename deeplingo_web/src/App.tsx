@@ -52,6 +52,9 @@ const PrivacyScreen = lazy(() =>
 const CompanionMemoryScreen = lazy(() =>
   import("./features/companion/CompanionMemoryScreen").then((m) => ({ default: m.CompanionMemoryScreen })),
 );
+const AccountScreen = lazy(() =>
+  import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
+);
 const ProgressScreen = lazy(() =>
   import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })),
 );
@@ -115,6 +118,7 @@ function AppRoutesWithContainer() {
                 <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
                 <Route path="/review" element={<ReviewScreen />} />
                 <Route path="/progress" element={<ProgressScreen />} />
+                <Route path="/account" element={<AccountScreen />} />
               </Route>
             </Route>
           </Route>

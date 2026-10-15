@@ -77,7 +77,8 @@ describe("ShadowingScreen", () => {
     const deps = container();
     renderWithContainer(deps, `/library/videos/${LIB}/shadowing`, "/library/videos/:libraryItemId/shadowing", <ShadowingScreen />);
 
-    expect(await screen.findByText("Before the leaves fall.")).toBeInTheDocument();
+    // The sentence shows in the practice panel and in the sentence list.
+    expect((await screen.findAllByText("Before the leaves fall.")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: /Stop/ }));
 
