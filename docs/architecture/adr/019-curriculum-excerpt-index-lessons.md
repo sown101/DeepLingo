@@ -1,0 +1,199 @@
+# ADR-019 — Curriculum, Excerpt Index and Five-Minute Lessons
+
+## Status
+
+PROPOSED, 2026-10-14, for owner review. Implements phase P2 of the
+[product vision](../../product/PRODUCT_VISION.md#9-lộ-trình) for English and Chinese,
+starting at the first target level (CEFR A1 / HSK1, as decided for
+[ADR-018](018-voice-companion-conversation.md)). Nothing here is implemented.
+
+## Context
+
+Learning today starts only from a video the learner adds. Preparation turns that video into
+LearningObjects (exact occurrences, [ADR-005](005-learning-object-occurrence-identity.md))
+with dictionary-grounded meanings ([ADR-017](017-dictionary-grounded-meanings.md)), and
+the planner builds a practice session from them. There is no order of what to learn, no way
+to see the same word or pattern in several real videos, and nothing the companion can use
+to plan what to teach next.
+
+The product vision asks for a second content stream: a DeepLingo curriculum by level, where
+each lesson of about five minutes has a short self-written explanation, a chain of real video
+excerpts that contain the same item, and practice using the existing activity ladder.
+
+Facts that shape the design (development project, 2026-10-14):
+
+- the database is 375 of the 500 MB Free plan; `dictionary_entries` takes 290 MB, and
+  all other content is under 3 MB (9 videos, 757 transcript segments, 259 Concepts, 115
+  LearningObjects);
+- `learning_sessions` already has `type` and `time_budget_seconds`; Concepts already
+  have the `grammar` type; extraction already asks for grammar patterns, but only a few
+  pass the value filter (debt A20);
+- licences: CEFR-J Wordlist can be used commercially with attribution; English
+  Vocabulary/Grammar Profile forbid commercial use; the Core Inventory needs permission;
+  the HSK 3.0 standard (GF 0025-2021) does not state a licence;
+- copyright rules in the vision: teach the same points as any course, but never copy or
+  closely paraphrase a commercial course's explanations, examples, exercises or unit order.
+
+## Decision
+
+1. **Content owns the curriculum as reference data.** The curriculum is global content,
+   like dictionaries: language, level, an ordered list of units, and for each unit a topic,
+   one or two can-do statements in Vietnamese and its target items. Target items are
+   vocabulary (dictionary entry plus `sense_id`, ADR-017) and grammar points (decision 2).
+   The curriculum is authored as versioned data files in the repository
+   (`backend/content/curriculum/<language>/<level>.yaml`). The AI drafts the files and the
+   owner reviews them in a pull request. A loader script writes them to tables with a
+   forward-only migration. Nothing is edited in the dashboard.
+
+2. **Grammar points are DeepLingo-authored Concepts.** Each grammar point is a Concept
+   of type `grammar` with a stable key (for example `en.present_simple.be`,
+   `zh.shi_de`), a short Vietnamese explanation written by DeepLingo, a few self-written
+   examples and provenance `deeplingo_authored`. Points are chosen as general knowledge,
+   so they are never copied from a commercial course or the English Grammar Profile.
+   Preparation stops letting the model name grammar freely. The extraction prompt is
+   given the grammar catalogue for the video's language and selects a catalogue key or
+   none, the same select-not-define rule as ADR-017 (new prompt version with contract
+   tests).
+
+3. **Levels come from usable lists only.**
+   - **English:** vocabulary levels come from CEFR-J and Octanove, which are already used
+     by the dictionary import, with attribution.
+   - **Chinese:** no HSK word list is imported until its licence is confirmed at source.
+     Until then, each HSK1 unit's target words are chosen by the owner during review, and
+     a level shown to the learner is marked `deeplingo_assigned`.
+   - **Grammar:** levels in both languages are DeepLingo's own assignment.
+
+4. **A deterministic excerpt index finds candidates, not meanings.** For each prepared
+   transcript of a catalogue video (decision 6), a worker task matches the text against
+   the curriculum's target items, without an LLM.
+   - **English:** word tokens are reduced to lemmas through the dictionary's `form_of`
+     rows. Contiguous multiword items, such as phrasal verbs and expressions, are matched
+     on lemma sequences.
+   - **Chinese:** text is segmented by longest match over CC-CEDICT headwords.
+   - **Grammar:** points are not matched by rules. They come only from preparation's
+     catalogue selection (decision 2).
+
+   Each match stores the target item, video, segment and code-point span. Only curriculum
+   targets are indexed, never every word, which keeps the index small (decision 9).
+
+   A match is only a candidate because the index cannot tell senses apart. It becomes
+   lesson material only after it is prepared as a LearningObject with an enrichment-chosen
+   `sense_id` equal to the unit's target sense. A mismatch is excluded, as in ADR-017.
+
+5. **A lesson pack is prepared ahead of time.** For each unit a worker prepares a lesson
+   pack.
+   - **Content:** the explanation, the target items, and up to five verified excerpts per
+     target. Excerpts are 3–12 s, come from at least two videos where possible, and do not
+     reuse the same segment.
+   - **Who uses it:** packs are global and are shared by every learner.
+   - **Readiness:** a unit is `ready` only when each target has at least two verified
+     excerpts. Otherwise it is `insufficient_examples` and is not offered. This fails closed.
+     In particular, the first version does not fill gaps with AI-written sentences or videos
+     (see consequences).
+
+6. **Lesson excerpts come only from a curated catalogue.** A video is used for other
+   learners' lessons only when a trusted ingestor marks it `catalogue`. Such a video must
+   be an embeddable YouTube video with a prepared transcript in a supported language.
+   Videos that learners add stay private to their library as today. This prevents one
+   learner's choice from appearing in another learner's lesson, and lets the owner check
+   suitability. Playback stays the YouTube embed. DeepLingo does not copy or host video.
+
+7. **A lesson is a learning session.** The learning module adds session type `lesson`,
+   bound to one unit, with a five-minute time budget. The planner builds it from the
+   unit's pack in this order:
+   1. explanation;
+   2. excerpt chain, played clip by clip;
+   3. practice;
+   4. an optional companion turn-based conversation on the unit topic.
+
+   Practice uses the existing activities on the verified LearningObjects (cloze,
+   dictation, `sentence_build`), so Attempts, Assessment, Evidence, mastery and FSRS follow
+   the current path without change. Watching excerpts is exposure and never mastery.
+   The companion gets a new entry point `lesson`, with the unit's targets as its items and
+   the explanation as context. Its speech stays non-evidential (ADR-014).
+
+8. **Unit progress is derived, not stored as new authority.** A unit is
+   - *done* when a lesson session for it is completed;
+   - *learned* when every target's ConceptMastery state is `mastered`, as the
+     learner module already computes it.
+
+   Both are read through existing learner and learning contracts. Neither adds a
+   threshold, weight or score. "Next unit" is the first unit in order that is not done.
+   Placement tests and skipping levels are out of scope.
+
+9. **Storage has a hard budget.**
+   - **Index:** at most one row per target item per segment. It is expected to be
+     under 10 MB for 100 catalogue videos (about 85 segments each, a few target matches
+     per segment), with a 30 MB cap measured before each batch.
+   - **Curriculum and packs:** expected under 1 MB per level.
+   - **Database ceiling:** if the database passes 450 MB, indexing stops and reports.
+     The response then is to trim `dictionary_entries` or move to a paid plan, both owner
+     decisions. `VACUUM FULL` is still not run on the Free plan.
+
+10. **Knowledge base for the companion is structured lookup, not search.** Through ports
+    in the learning module, the companion can read:
+    - the unit's explanation;
+    - target senses from the dictionary;
+    - verified excerpts;
+    - the learner's own items and memory (ADR-018).
+
+    There is no vector store, no web search and no new runtime dependency. Answers that
+    use these sources can cite them by their IDs.
+
+11. **Phasing.** Each phase needs a qualification on the development project before it
+    is enabled.
+    - **Phase 1, curriculum:**
+      - file format, loader, migration;
+      - grammar catalogue and prompt;
+      - an A1 English and an HSK1 Chinese level of about 10 units each, drafted by the AI
+        and reviewed by the owner.
+    - **Phase 2, index and packs:**
+      - `catalogue` flag;
+      - index task;
+      - lesson pack preparation and readiness;
+      - a first catalogue of 20–30 videos per language chosen by the owner.
+    - **Phase 3, lessons:**
+      - lesson session type and planner;
+      - web and Flutter lesson screens with a unit list;
+      - companion entry `lesson`.
+
+## Consequences
+
+- Learners get an ordered path from day one without choosing a video. The same item is
+  met in several real contexts, which matches the spacing and varied-context principles
+  in the vision.
+- **Practice is on real occurrences only.** No new kind of activity or assessment is
+  introduced. Cloze on new sentences (P1) becomes possible across the catalogue, because
+  a target's other excerpts are new sentences to the learner.
+- **The curriculum's quality depends on the owner.** Units do not ship without the
+  owner's review, and an AI draft alone is never published.
+- **Thin catalogues block units.** Some units, especially grammar and Chinese, may stay
+  `insufficient_examples` until enough catalogue videos exist.
+  Generating new dialogues or sentences to fill gaps is a separate decision. It needs its
+  own provenance, a review rule and an answer to whether generated text can carry
+  Evidence, so it is not part of this ADR.
+- **New global content needs migrations:**
+  - curriculum, units and targets;
+  - grammar provenance on Concepts;
+  - the excerpt index;
+  - lesson packs;
+  - the `catalogue` flag.
+
+  Session type `lesson` and companion entry `lesson` extend existing enums, with client
+  decoders updated together (debt A22).
+- **Preparation cost:**
+  - Indexing has no AI cost.
+  - Each pack prepares only the new excerpts not yet prepared as LearningObjects. This
+    costs about $0.0003 per item at the measured enrichment price, well under $0.10 per
+    level.
+- **Not decided here:**
+  - learner-level placement;
+  - levels beyond A1/HSK1;
+  - Japanese and Korean;
+  - the HSK list licence;
+  - generated examples;
+  - counting companion speech as Evidence, which is P4 and needs an ADR replacing
+    ADR-014's non-evidential rule.
+
+See [domain model](../DOMAIN_MODEL.md), [data authority](../DATA_AUTHORITY.md) and
+[backend boundaries](../BACKEND_BOUNDARIES.md).
