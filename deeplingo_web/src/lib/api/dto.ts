@@ -208,6 +208,8 @@ export interface VideoLearningSessionNext {
   activity_count: number;
   completed_count: number;
   current_activity: ActivityExecutionResult | null;
+  // Known checks only (ADR-020): whether the finished check marked the word known.
+  known?: boolean | null;
 }
 
 export interface AttemptRecord {

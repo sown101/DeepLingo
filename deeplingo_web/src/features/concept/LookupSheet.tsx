@@ -3,10 +3,11 @@ import { useModalDialog } from "../../lib/modalA11y";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
+import { WordActions } from "../words/WordActions";
 
-// Meaning of any word or phrase the learner tapped or selected. Read-only: the server
-// derives the text from the segment, finds the longest dictionary unit containing the
-// selection and says whether the selection is only part of it.
+// Meaning of any word or phrase the learner tapped or selected: the server derives the
+// text from the segment, finds the longest dictionary unit containing the selection and
+// says whether the selection is only part of it. "Add to my words" saves that sense.
 export function LookupSheet({
   libraryItemId,
   segment,
@@ -107,6 +108,18 @@ export function LookupSheet({
                 <dd className="muted">No meaning is available for this right now.</dd>
               ) : null}
             </dl>
+            {data.headword ? (
+              <WordActions
+                save={{
+                  source: "lookup",
+                  library_item_id: libraryItemId,
+                  segment_id: segment.segment_id,
+                  start_codepoint: data.selection_start,
+                  end_codepoint: data.selection_end,
+                  sense_id: data.sense_id,
+                }}
+              />
+            ) : null}
           </>
         ) : null}
       </div>

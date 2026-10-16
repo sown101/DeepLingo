@@ -7,6 +7,7 @@ import { RouteContentLoading } from "./RouteSuspense";
 const NAV_ITEMS = [
   { to: "/home", label: "Home", icon: "M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z" },
   { to: "/library", label: "Library", icon: "M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM10 9.5v5l4.5-2.5z" },
+  { to: "/words", label: "Words", icon: "M5 4.5h11A2.5 2.5 0 0 1 18.5 7v12.5H7.5A2.5 2.5 0 0 1 5 17zM5 17a2.5 2.5 0 0 1 2.5-2.5h11M9 8.5h6" },
   { to: "/review", label: "Review", icon: "M7 3.5h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM8 20h8" },
   { to: "/speaking", label: "Speaking", icon: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" },
   { to: "/progress", label: "Progress", icon: "M4 20v-8h4v8zM10 20V4h4v16zM16 20v-5h4v5z" },

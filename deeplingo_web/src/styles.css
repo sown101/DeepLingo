@@ -3812,3 +3812,68 @@ input[type="radio"] {
   display: inline-block;
   margin-right: 0.15em;
 }
+
+/* ADR-020 My words */
+.word-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.word-row p {
+  margin: 4px 0 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.badge.saved {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.badge.known {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.add-word form {
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.add-word input[type="search"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.sense-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.sense-list li {
+  gap: 8px;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+
+.dictionary-result + .dictionary-result {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.word-actions {
+  margin-top: 12px;
+}

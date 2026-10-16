@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useModalDialog } from "../../lib/modalA11y";
 import { useContainer } from "../../app/container";
+import { WordActions } from "../words/WordActions";
 
 // Modal Concept sheet. Semantics (shared useModalDialog): focus moves into
 // the dialog on open, Tab cycles inside, Escape closes, focus returns to the
-// element that opened it. The sheet never mutates learner state.
+// element that opened it. The sheet never mutates learner state; "I know this" opens a
+// server-graded check and "Add to my words" is only a practice-priority request.
 export function ConceptSheet({
   libraryItemId,
   learningObjectId,
@@ -100,6 +102,12 @@ export function ConceptSheet({
               </>
             ) : null}
           </dl>
+        ) : null}
+        {conceptQuery.data ? (
+          <WordActions
+            save={{ source: "occurrence", library_item_id: libraryItemId, learning_object_id: learningObjectId }}
+            knownCheckPath={`/library/videos/${libraryItemId}/known-check/${learningObjectId}`}
+          />
         ) : null}
       </div>
     </div>

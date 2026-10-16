@@ -1,0 +1,200 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
+import type { DictionaryEntryResult, MyWord, WordList } from "./wordsModels";
+
+type Filter = "all" | WordList;
+
+// ADR-020 My words: words the learner saved (practised first) and words they proved they
+// know (left out of new practice). Adding by hand picks one dictionary sense; the server
+// resolves the Concept. Removing a known word offers it in practice again.
+export function MyWordsScreen() {
+  const { words, onboarding } = useContainer();
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<Filter>("all");
+  const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
+  const language = profileQuery.data?.learning_language ?? null;
+  const wordsQuery = useQuery({
+    queryKey: ["my-words", language],
+    queryFn: () => words.list(language ?? undefined),
+    enabled: profileQuery.isSuccess,
+  });
+  const remove = useMutation({
+    mutationFn: (conceptId: string) => words.remove(conceptId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-words"] }),
+  });
+
+  const all = wordsQuery.data ?? [];
+  const shown = filter === "all" ? all : all.filter((word) => word.list === filter);
+  const counts = { all: all.length, saved: all.filter((w) => w.list === "saved").length, known: all.filter((w) => w.list === "known").length };
+
+  return (
+    <section className="stack my-words">
+      <div className="row between">
+        <h1>My words</h1>
+      </div>
+      <p className="muted">
+        Saved words come first in your practice. Words you proved you know in a quick check are left out of new
+        practice and only come back in spaced reviews.
+      </p>
+
+      {language ? <AddWord languageCode={language} /> : null}
+
+      <div className="mode-tabs" role="tablist" aria-label="Filter words">
+        {(["all", "saved", "known"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={filter === value}
+            className={filter === value ? "choice active" : "choice"}
+            onClick={() => setFilter(value)}
+          >
+            {value === "all" ? "All" : value === "saved" ? "Saved" : "Known"} · {counts[value]}
+          </button>
+        ))}
+      </div>
+
+      {wordsQuery.isLoading || profileQuery.isLoading ? <p role="status">Loading your words…</p> : null}
+      {wordsQuery.isError || profileQuery.isError ? (
+        <div role="alert">
+          <p className="error">Your words could not be loaded.</p>
+          <button type="button" className="btn secondary" onClick={() => void wordsQuery.refetch()}>Retry</button>
+        </div>
+      ) : null}
+      {wordsQuery.isSuccess && shown.length === 0 ? (
+        <p className="muted">
+          {filter === "known"
+            ? "No known words yet. Tap a highlighted word while watching and choose “I know this”."
+            : "No saved words yet. Tap any word in a transcript and choose “Add to my words”, or add one above."}
+        </p>
+      ) : null}
+
+      <ul className="word-list">
+        {shown.map((word) => (
+          <WordRow key={word.conceptId} word={word} busy={remove.isPending}
+                   onRemove={() => remove.mutate(word.conceptId)} />
+        ))}
+      </ul>
+      {remove.isError ? <p className="error" role="alert">That word could not be removed. Please try again.</p> : null}
+    </section>
+  );
+}
+
+function WordRow({ word, busy, onRemove }: { word: MyWord; busy: boolean; onRemove: () => void }) {
+  return (
+    <li className="card word-row">
+      <div className="row between">
+        <div>
+          <span className="expression">{word.text}</span>{" "}
+          <span className={word.list === "known" ? "badge known" : "badge saved"}>
+            {word.list === "known" ? "Known" : "Saved"}
+          </span>
+        </div>
+        <button type="button" className="btn ghost small" onClick={onRemove} disabled={busy}
+                aria-label={`Remove ${word.text}`}>
+          Remove
+        </button>
+      </div>
+      {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
+      <p className="small muted">
+        {word.masteryOverall !== null ? `Mastery ${Math.round(word.masteryOverall * 100)}%` : "Not practised yet"}
+        {word.nextReviewAt ? ` · next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : ""}
+      </p>
+    </li>
+  );
+}
+
+function AddWord({ languageCode }: { languageCode: string }) {
+  const { words } = useContainer();
+  const queryClient = useQueryClient();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<DictionaryEntryResult[] | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+  const search = useMutation({
+    mutationFn: (text: string) => words.search(languageCode, text),
+    onSuccess: (found) => setResults(found),
+  });
+  const save = useMutation({
+    mutationFn: (pick: { entryId: string; senseId: string }) =>
+      words.save({ source: "dictionary", language_code: languageCode, entry_id: pick.entryId, sense_id: pick.senseId }),
+    onSuccess: (word) => {
+      setAdded(word.text);
+      void queryClient.invalidateQueries({ queryKey: ["my-words"] });
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const text = query.trim();
+    if (!text) return;
+    setAdded(null);
+    search.mutate(text);
+  }
+
+  return (
+    <div className="card stack add-word">
+      <form className="row" onSubmit={submit} role="search">
+        <label htmlFor="add-word-query" className="sr-only">Add a word</label>
+        <input
+          id="add-word-query"
+          type="search"
+          placeholder="Add a word, e.g. “take off”"
+          value={query}
+          maxLength={80}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <button type="submit" className="btn secondary" disabled={!query.trim() || search.isPending}>
+          {search.isPending ? "Searching…" : "Search"}
+        </button>
+      </form>
+      {search.isError ? <p className="error" role="alert">{searchError(search.error)}</p> : null}
+      {added ? <p role="status" className="feedback correct">“{added}” was added to your words.</p> : null}
+      {results !== null && results.length === 0 ? (
+        <p className="muted">This word is not in the dictionary yet.</p>
+      ) : null}
+      {results?.map((entry) => (
+        <div key={entry.entryId} className="dictionary-result">
+          <p>
+            <span className="expression">{entry.headword}</span>
+            {entry.level ? <span className="level-badge"> {entry.level}</span> : null}
+          </p>
+          <p className="small muted">Choose the meaning you want to learn:</p>
+          <ul className="sense-list">
+            {entry.senses.map((sense) => (
+              <li key={sense.senseId} className="row between">
+                <span>
+                  {sense.partOfSpeech ? <span className="muted">({sense.partOfSpeech}) </span> : null}
+                  {sense.reading ? <span className="muted">[{sense.reading}] </span> : null}
+                  {sense.text}
+                  {sense.example ? <em className="muted small"> — {sense.example}</em> : null}
+                </span>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate({ entryId: entry.entryId, senseId: sense.senseId })}
+                >
+                  Add
+                </button>
+              </li>
+            ))}
+          </ul>
+          {entry.sourceName ? (
+            <small className="dictionary-credit muted">
+              Source: {entry.sourceUrl ? <a href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{entry.sourceName}</a> : entry.sourceName}
+              {entry.sourceLicense ? `, ${entry.sourceLicense}` : ""}
+            </small>
+          ) : null}
+        </div>
+      ))}
+      {save.isError ? <p className="error" role="alert">That word could not be added. Please try again.</p> : null}
+    </div>
+  );
+}
+
+function searchError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 429) return "Too many lookups. Please wait a moment.";
+  return "The dictionary could not be searched. Please try again.";
+}

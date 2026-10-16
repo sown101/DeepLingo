@@ -1,0 +1,146 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { ContainerProvider, type AppContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
+import { LookupSheet } from "../concept/LookupSheet";
+import { LearningSessionScreen } from "../learningSession/LearningSessionScreen";
+import { parseVideoSessionNext } from "../learningSession/learningSessionModels";
+import { ids } from "../../contracts/backendV1Fixtures";
+import { MyWordsScreen } from "./MyWordsScreen";
+import { parseMyWords, type MyWord } from "./wordsModels";
+
+const CONCEPT = "33333333-3333-3333-3333-333333333333";
+const LIB = "11111111-1111-1111-1111-111111111111";
+const LO = "44444444-4444-4444-4444-444444444444";
+
+const rawWord = {
+  concept_id: CONCEPT, language_code: "en", text: "give up", kind: "expression", gloss: "To stop trying.",
+  list: "saved", saved: true, save_source: "lookup", added_at: "2026-10-16T00:00:00Z",
+  mastery_state: null, mastery_overall: null, next_review_at: null,
+};
+
+function word(overrides: Partial<MyWord> = {}): MyWord {
+  return { ...parseMyWords({ words: [rawWord] })[0], ...overrides };
+}
+
+function mount(ui: React.ReactNode, container: unknown, path = "/", route = "/") {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <QueryClientProvider client={queryClient}>
+        <ContainerProvider container={container as AppContainer}>
+          <Routes><Route path={route} element={ui} /></Routes>
+        </ContainerProvider>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe("My words models", () => {
+  it("parses the server view and rejects an unknown list", () => {
+    expect(parseMyWords({ words: [rawWord] })[0]).toMatchObject({ conceptId: CONCEPT, list: "saved", saveSource: "lookup" });
+    expect(() => parseMyWords({ words: [{ ...rawWord, list: "mastered" }] })).toThrow(ApiError);
+    expect(() => parseMyWords({ words: [{ ...rawWord, saved: "yes" }] })).toThrow(ApiError);
+  });
+});
+
+describe("My words screen", () => {
+  function words() {
+    return {
+      list: vi.fn(async () => [word(), word({ conceptId: "c2", text: "airport", list: "known", masteryOverall: 0.8 })]),
+      remove: vi.fn(async () => undefined),
+      search: vi.fn(async () => [{
+        entryId: "e1", headword: "take off", level: "A2", sourceName: "Wiktionary", sourceLicense: "CC BY-SA 4.0",
+        sourceUrl: "https://en.wiktionary.org/wiki/take_off",
+        senses: [{ senseId: "s1", text: "To leave the ground.", partOfSpeech: "verb", reading: null, example: null }],
+      }]),
+      save: vi.fn(async () => word({ text: "take off" })),
+    };
+  }
+  const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi" })) };
+
+  it("lists saved and known words, filters and removes", async () => {
+    const api = words();
+    mount(<MyWordsScreen />, { words: api, onboarding });
+    expect(await screen.findByText("give up")).toBeInTheDocument();
+    expect(api.list).toHaveBeenCalledWith("en");
+    expect(screen.getByText("Mastery 80%", { exact: false })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("tab", { name: /Known/ }));
+    expect(screen.queryByText("give up")).not.toBeInTheDocument();
+    expect(screen.getByText("airport")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove airport" }));
+    await waitFor(() => expect(api.remove).toHaveBeenCalledWith("c2"));
+  });
+
+  it("adds a word by hand by choosing one dictionary sense", async () => {
+    const api = words();
+    mount(<MyWordsScreen />, { words: api, onboarding });
+    await userEvent.type(await screen.findByLabelText("Add a word"), "take off");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    const result = await screen.findByText("To leave the ground.");
+    await userEvent.click(within(result.closest("li")!).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith({
+      source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1",
+    }));
+    expect(await screen.findByText(/was added to your words/)).toBeInTheDocument();
+  });
+});
+
+describe("Saving from a lookup", () => {
+  it("sends only the span and the offered sense, never a Concept or a list", async () => {
+    const save = vi.fn(async () => word());
+    const segment = {
+      segment_id: "22222222-2222-2222-2222-222222222222", sequence: 1, text: "She finally gave up smoking.",
+      start_ms: 0, end_ms: 2000, translation: null, romanizations: [], learning_objects: [],
+    };
+    const lookup = vi.fn(async () => ({
+      segment_id: segment.segment_id, selection_start: 17, selection_end: 19, unit_start: 12, unit_end: 19,
+      unit_text: "gave up", unit_kind: "phrase", selection_is_part: true, headword: "give up", reading: null,
+      part_of_speech: "verb", dictionary_gloss: "To stop.", sense_id: "enwikt:giveup1", meaning: "từ bỏ", note: null,
+      meaning_provenance: "translated_from_sense", level: null,
+      source: { name: "Wiktionary", license_name: "CC BY-SA 4.0", license_url: "x", entry_url: "y" },
+    }));
+    mount(<LookupSheet libraryItemId={LIB} segment={segment} span={{ start: 17, end: 19 }} onClose={vi.fn()} />,
+          { playback: { lookup }, words: { save } });
+    await userEvent.click(await screen.findByRole("button", { name: "Add to my words" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({
+      source: "lookup", library_item_id: LIB, segment_id: segment.segment_id,
+      start_codepoint: 17, end_codepoint: 19, sense_id: "enwikt:giveup1",
+    }));
+    expect(await screen.findByRole("button", { name: "Saved to my words" })).toBeDisabled();
+  });
+});
+
+describe("I know this", () => {
+  it("runs the server's known check and shows its decision", async () => {
+    const api = {
+      startOrResume: vi.fn(),
+      startKnownCheck: vi.fn(async () => ({
+        session_id: ids.session, session_type: "practice", status: "completed", activity_count: 1, created: false,
+        next_session_activity_id: null,
+      })),
+      next: vi.fn(async () => ({
+        state: parseVideoSessionNext({ session_id: ids.session, status: "completed", activity_count: 1, completed_count: 1,
+                                       current_activity: null, known: true }),
+        activity: null,
+      })),
+      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+    };
+    mount(<LearningSessionScreen knownCheck />, { learningSession: api },
+          `/library/videos/${LIB}/known-check/${LO}`, "/library/videos/:libraryItemId/known-check/:learningObjectId");
+    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    expect(api.startKnownCheck).toHaveBeenCalledWith(LIB, LO);
+    expect(api.startOrResume).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Quick check" })).toBeInTheDocument();
+  });
+
+  it("rejects a non-boolean known flag from the server", () => {
+    expect(() => parseVideoSessionNext({ session_id: ids.session, status: "completed", activity_count: 1,
+                                         completed_count: 1, current_activity: null, known: "yes" })).toThrow(ApiError);
+  });
+});

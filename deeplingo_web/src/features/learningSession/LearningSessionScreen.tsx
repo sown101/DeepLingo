@@ -17,8 +17,10 @@ import {
 } from "../shared/activities/ActivityRenderers";
 import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
 
-export function LearningSessionScreen() {
-  const { libraryItemId = "" } = useParams();
+// Video practice, or (knownCheck) the ADR-020 "I know this" check on one occurrence. Both
+// run the same server-graded session; only the server decides whether a word is known.
+export function LearningSessionScreen({ knownCheck = false }: { knownCheck?: boolean } = {}) {
+  const { libraryItemId = "", learningObjectId = "" } = useParams();
   const { learningSession } = useContainer();
   const [state, dispatch] = useReducer(learningSessionReducer, {
     ...initialLearningSessionState,
@@ -34,8 +36,9 @@ export function LearningSessionScreen() {
     if (state.phase !== "starting") return;
     const generation = ++startGenerationRef.current;
     inFlight.current = true;
-    learningSession
-      .startOrResume(libraryItemId)
+    (knownCheck
+      ? learningSession.startKnownCheck(libraryItemId, learningObjectId)
+      : learningSession.startOrResume(libraryItemId))
       .then(async (start) => {
         if (generation !== startGenerationRef.current) return;
         dispatch({
@@ -64,7 +67,7 @@ export function LearningSessionScreen() {
       .finally(() => {
         inFlight.current = false;
       });
-  }, [state.phase, libraryItemId, learningSession]);
+  }, [state.phase, libraryItemId, learningObjectId, knownCheck, learningSession]);
 
 
   async function recoverAndAssess() {
@@ -168,7 +171,7 @@ export function LearningSessionScreen() {
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>Practice</h1>
+        <h1>{knownCheck ? "Quick check" : "Practice"}</h1>
         <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
           Leave practice
         </Link>
@@ -219,7 +222,26 @@ export function LearningSessionScreen() {
         />
       ) : null}
 
-      {state.phase === "completed" ? (
+      {state.phase === "completed" && knownCheck ? (
+        <div className="card complete-card" aria-live="polite">
+          <h2>{state.known ? "Marked as known" : "Keep practising this word"}</h2>
+          <p>
+            {state.known
+              ? "You got every question right, so this word will not come up in new practice. It stays in your reviews, spaced far apart."
+              : "Not every answer was right, so this word stays in your practice. Your answers were saved."}
+          </p>
+          <div className="row">
+            <Link className="btn primary" to={`/library/videos/${libraryItemId}/watch`}>
+              Back to video
+            </Link>
+            <Link className="btn secondary" to="/words">
+              My words
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {state.phase === "completed" && !knownCheck ? (
         <div className="card complete-card">
           <h2>Practice complete</h2>
           <p>Your progress has been saved.</p>

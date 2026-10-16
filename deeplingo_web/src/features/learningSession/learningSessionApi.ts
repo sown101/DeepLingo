@@ -34,6 +34,18 @@ export class LearningSessionApi {
     }
   }
 
+  // ADR-020 "I know this": a short check on one occurrence, run like video practice.
+  async startKnownCheck(libraryItemId: string, learningObjectId: string): Promise<VideoLearningSessionStart> {
+    this.attempts.setContext("known:" + learningObjectId);
+    const raw = await this.client.post<unknown>(
+      `/learner/me/library/videos/${libraryItemId}/known-checks`,
+      { learning_object_id: learningObjectId },
+    );
+    const result = parseVideoSessionStart(raw);
+    this.attempts.setContext("known:" + learningObjectId, result.session_id);
+    return result;
+  }
+
   async next(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
     const raw = await this.client.get<unknown>(
       `/learner/me/video-learning-sessions/${sessionId}/next`,

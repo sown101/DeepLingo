@@ -46,6 +46,9 @@ const JamScreen = lazy(() =>
 const CompanionScreen = lazy(() =>
   import("./features/companion/CompanionScreen").then((m) => ({ default: m.CompanionScreen })),
 );
+const MyWordsScreen = lazy(() =>
+  import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
+);
 const PrivacyScreen = lazy(() =>
   import("./features/privacy/PrivacyScreen").then((m) => ({ default: m.PrivacyScreen })),
 );
@@ -112,6 +115,11 @@ function AppRoutesWithContainer() {
                 <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
                 <Route path="/library/videos/:libraryItemId/practice" element={<LearningSessionScreen />} />
+                <Route
+                  path="/library/videos/:libraryItemId/known-check/:learningObjectId"
+                  element={<LearningSessionScreen knownCheck />}
+                />
+                <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
                 <Route path="/speaking" element={<JamScreen />} />
                 <Route path="/companion" element={<CompanionScreen />} />

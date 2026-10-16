@@ -45,6 +45,10 @@ export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
   const activityCount = r.activity_count;
   const completedCount = r.completed_count;
   const currentActivity = r.current_activity;
+  const known = r.known;
+  if (known !== undefined && known !== null && typeof known !== "boolean") {
+    throw new ApiError("parse", null, { message: "Invalid learning session progression response" });
+  }
   if (
     !UUID_RE.test(sessionId) ||
     typeof activityCount !== "number" || !Number.isSafeInteger(activityCount) || activityCount < 1 || activityCount > 3 ||
@@ -76,6 +80,7 @@ export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
     activity_count: activityCount,
     completed_count: completedCount,
     current_activity: (currentActivity ?? null) as VideoLearningSessionNext["current_activity"],
+    known: typeof known === "boolean" ? known : null,
   };
 }
 

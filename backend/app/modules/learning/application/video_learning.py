@@ -226,8 +226,13 @@ class VideoLearningSessionService:
                 "Practice is temporarily unavailable.", status_code=503, code="practice_start_unavailable",
             )
         next_id = next((row.id for row in activities if not self._completed(user, row.id)), None)
+        status = session.status
+        if next_id is None:
+            # Every answer is in (an interrupted finish): let the database decide now.
+            self.sessions.mark_concept_known(user_id=user.id, session_id=session.id)
+            status = "completed"
         return VideoLearningSessionStart(
-            session_id=session.id, status=session.status, created=created,
+            session_id=session.id, status=status, created=created,
             activity_count=len(activities), next_session_activity_id=next_id,
         )
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { ConceptSheet } from "./ConceptSheet";
 import { ContainerProvider } from "../../app/container";
 import type { AppContainer } from "../../app/container";
@@ -38,7 +39,7 @@ function renderHarness(ui: React.ReactElement): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  render(<MemoryRouter><QueryClientProvider client={queryClient}>{ui}</QueryClientProvider></MemoryRouter>);
 }
 
 function SheetHarness(): React.ReactElement {
