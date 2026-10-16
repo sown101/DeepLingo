@@ -1,8 +1,8 @@
 # Kế hoạch G5: nhắc học qua thông báo của app và web
 
 Trạng thái: **bản nháp để chủ dự án quyết định (2026-10-17).** Đã chốt (chủ dự án, 2026-10-17):
-trước mắt **chỉ gửi qua thông báo của app và của trình duyệt (web)**, không gửi email. Các mục khác
-còn mở. Chưa có mã, schema hay cấu hình nào thay đổi. G5 là giai đoạn tiếp theo của
+trước mắt **chỉ gửi qua thông báo của app và của trình duyệt (web)**, không gửi email; D1 và D3–D9
+theo khuyến nghị ở mục 3. Việc tiếp theo: chủ dự án chuẩn bị mục 8, rồi G5.0 (ADR-022). Chưa có mã, schema hay cấu hình nào thay đổi. G5 là giai đoạn tiếp theo của
 [kế hoạch người đồng hành](COMPANION_AGENT_PLAN.md) và [ADR-021](../architecture/adr/021-bounded-companion-agent.md)
 mục 6, nơi đã ghi rằng việc chủ động theo lịch "cần tác vụ độ tin cậy riêng".
 
