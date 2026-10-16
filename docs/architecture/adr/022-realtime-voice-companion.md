@@ -151,7 +151,14 @@ Implemented in code and tests; the switch stays off on the VM until the owner en
 
 Live check (development, in-process route, real Vertex adapter, owner's account): corrections and
 lookups shown; `show_hint` was first rejected over a word outside the item list and works after unknown
-words are dropped. The web screen against the VM is not yet checked.
+words are dropped.
+
+Deployed 2026-10-17 as backend image `rev20` (commit `41abdb5`) on the cloud VM and on Firebase Hosting,
+with realtime switched on for the owner only (`ENVIRONMENT=development`). The VM's service account got
+`roles/aiplatform.user` and the `cloud-platform` scope (VM stopped and restarted for the scope change).
+Checks: ADC token obtained inside the api container, health OK, no errors in api or worker logs, and
+the WebSocket route through Caddy refuses a bad token with 4401. A spoken session from the web screen
+is still to be checked by the owner.
 
 ## Consequences
 
