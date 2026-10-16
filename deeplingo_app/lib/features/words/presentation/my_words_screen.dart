@@ -269,6 +269,7 @@ class _WordCard extends StatelessWidget {
                     color: theme.textTertiary,
                   ),
                 ),
+                if (word.saved) _WordExamples(word: word),
               ],
             ),
           ),
@@ -469,6 +470,168 @@ class _AddWordState extends State<_AddWord> {
                 ),
             ],
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// ADR-020 section 4: the dictionary's example when it has one, otherwise a sentence the
+/// server has AI write and check. The learner sends no content; AI sentences are labelled.
+class _WordExamples extends StatefulWidget {
+  const _WordExamples({required this.word});
+  final MyWord word;
+
+  @override
+  State<_WordExamples> createState() => _WordExamplesState();
+}
+
+class _WordExamplesState extends State<_WordExamples> {
+  bool _open = false;
+  bool _loading = false;
+  bool _writing = false;
+  String? _error;
+  List<ExampleSentence>? _items;
+
+  Future<void> _toggle() async {
+    setState(() => _open = !_open);
+    if (!_open || _items != null || _loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await context.read<WordsRepository>().examples(
+        widget.word.conceptId,
+      );
+      if (mounted) setState(() => _items = items);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Examples could not be loaded.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _write() async {
+    setState(() {
+      _writing = true;
+      _error = null;
+    });
+    try {
+      final items = await context.read<WordsRepository>().writeExample(
+        widget.word.conceptId,
+      );
+      if (mounted) setState(() => _items = items);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'An example could not be written right now.');
+      }
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final items = _items;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextButton(
+          key: Key('examples-toggle-${widget.word.conceptId}'),
+          onPressed: _toggle,
+          child: Text(_open ? 'Hide examples' : 'Examples'),
+        ),
+        if (_open && _loading)
+          Text(
+            'Loading examples…',
+            style: AppTypography.caption.copyWith(color: theme.textTertiary),
+          ),
+        if (_open && _error != null)
+          Text(
+            _error!,
+            key: const Key('examples-error'),
+            style: AppTypography.bodySmall.copyWith(color: theme.error),
+          ),
+        if (_open && items != null) ...[
+          for (final item in items) _ExampleView(example: item),
+          if (items.isEmpty) ...[
+            Text(
+              'This word has no example yet.',
+              style: AppTypography.bodySmall.copyWith(
+                color: theme.textSecondary,
+              ),
+            ),
+            TextButton(
+              key: const Key('examples-write'),
+              onPressed: _writing ? null : _write,
+              child: Text(_writing ? 'Writing…' : 'Write an example'),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _ExampleView extends StatelessWidget {
+  const _ExampleView({required this.example});
+  final ExampleSentence example;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final chars = example.text.runes.toList();
+    final start = example.startCodepoint;
+    final end = example.endCodepoint;
+    final marked =
+        start != null && end != null && start < end && end <= chars.length;
+    final base = AppTypography.bodyMedium.copyWith(color: theme.textPrimary);
+    String part(int from, int to) =>
+        String.fromCharCodes(chars.sublist(from, to));
+    final credit = example.aiGenerated
+        ? 'Example written by AI'
+        : [
+            if (example.sourceName case final name?) 'Source: $name',
+            ?example.licenseName,
+          ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          marked
+              ? Text.rich(
+                  TextSpan(
+                    style: base,
+                    children: [
+                      TextSpan(text: part(0, start)),
+                      TextSpan(
+                        text: part(start, end),
+                        style: base.copyWith(
+                          fontWeight: FontWeight.w700,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                      TextSpan(text: part(end, chars.length)),
+                    ],
+                  ),
+                )
+              : Text(example.text, style: base),
+          if (example.translation case final translation?)
+            Text(
+              translation,
+              style: AppTypography.bodySmall.copyWith(
+                color: theme.textSecondary,
+              ),
+            ),
+          if (credit.isNotEmpty)
+            Text(
+              credit,
+              key: Key('example-credit-${example.id}'),
+              style: AppTypography.caption.copyWith(color: theme.textTertiary),
+            ),
         ],
       ),
     );

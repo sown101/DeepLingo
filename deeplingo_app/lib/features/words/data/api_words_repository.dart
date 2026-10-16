@@ -23,6 +23,34 @@ class ApiWordsRepository implements WordsRepository {
   }
 
   @override
+  Future<List<ExampleSentence>> examples(String conceptId) async => _examples(
+    await api.get(
+      '/learner/me/words/${Uri.encodeComponent(conceptId)}/examples',
+    ),
+  );
+
+  @override
+  Future<List<ExampleSentence>> writeExample(String conceptId) async =>
+      _examples(
+        await api.post(
+          '/learner/me/words/${Uri.encodeComponent(conceptId)}/examples',
+          body: const <String, Object?>{},
+        ),
+      );
+
+  List<ExampleSentence> _examples(Object? value) {
+    final items = value is Map ? value['examples'] : null;
+    if (items is! List) throw const FormatException('Invalid examples');
+    return [
+      for (final item in items)
+        if (item is Map)
+          ExampleSentence.fromJson(Map<String, Object?>.from(item))
+        else
+          throw const FormatException('Invalid example'),
+    ];
+  }
+
+  @override
   Future<MyWord> save(SaveWordRequest request) async {
     final value = await api.post('/learner/me/words', body: request.toJson());
     if (value is! Map) throw const FormatException('Invalid word');

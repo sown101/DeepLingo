@@ -196,8 +196,77 @@ final class SaveFromOccurrence extends SaveWordRequest {
   };
 }
 
+/// ADR-020 section 4: an example for a saved word. A dictionary example carries its source
+/// and licence; an AI-written one is always labelled as such.
+class ExampleSentence {
+  const ExampleSentence({
+    required this.id,
+    required this.text,
+    required this.sourceKind,
+    required this.aiGenerated,
+    this.startCodepoint,
+    this.endCodepoint,
+    this.translation,
+    this.sourceName,
+    this.licenseName,
+    this.licenseUrl,
+    this.sourceUrl,
+  });
+
+  final String id;
+  final String text;
+  final int? startCodepoint;
+  final int? endCodepoint;
+  final String? translation;
+  final String sourceKind;
+  final bool aiGenerated;
+  final String? sourceName;
+  final String? licenseName;
+  final String? licenseUrl;
+  final String? sourceUrl;
+
+  factory ExampleSentence.fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    final text = json['text'];
+    final kind = json['source_kind'];
+    final ai = json['ai_generated'];
+    if (id is! String || text is! String || kind is! String || ai is! bool) {
+      throw const FormatException('Invalid example');
+    }
+    if (kind != 'dictionary' &&
+        kind != 'generated' &&
+        kind != 'occurrence' &&
+        kind != 'corpus') {
+      throw const FormatException('Invalid example source');
+    }
+    int? number(Object? value) {
+      if (value == null) return null;
+      if (value is int) return value;
+      throw const FormatException('Expected a number');
+    }
+
+    return ExampleSentence(
+      id: id,
+      text: text,
+      sourceKind: kind,
+      aiGenerated: ai,
+      startCodepoint: number(json['start_codepoint']),
+      endCodepoint: number(json['end_codepoint']),
+      translation: _optional(json['translation']),
+      sourceName: _optional(json['source_name']),
+      licenseName: _optional(json['license_name']),
+      licenseUrl: _optional(json['license_url']),
+      sourceUrl: _optional(json['source_url']),
+    );
+  }
+}
+
 abstract interface class WordsRepository {
   Future<List<MyWord>> list({String? languageCode});
+  Future<List<ExampleSentence>> examples(String conceptId);
+
+  /// Asks the server to write an example for a word that has none. No content is sent.
+  Future<List<ExampleSentence>> writeExample(String conceptId);
   Future<MyWord> save(SaveWordRequest request);
   Future<void> remove(String conceptId);
   Future<List<DictionaryEntryResult>> search(String languageCode, String query);

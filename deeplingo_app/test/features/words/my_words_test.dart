@@ -1,3 +1,4 @@
+import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/onboarding/domain/language_selection.dart';
 import 'package:deeplingo_app/features/onboarding/domain/onboarding_repository.dart';
@@ -42,6 +43,20 @@ class _Words implements WordsRepository {
   final List<SaveWordRequest> saved = [];
   final List<String> removed = [];
   final List<(String, String)> searches = [];
+  List<ExampleSentence> stored = [];
+  List<ExampleSentence> written = [];
+  final List<String> writes = [];
+  bool writeFails = false;
+
+  @override
+  Future<List<ExampleSentence>> examples(String conceptId) async => stored;
+
+  @override
+  Future<List<ExampleSentence>> writeExample(String conceptId) async {
+    writes.add(conceptId);
+    if (writeFails) throw const ServerFailure();
+    return stored = written;
+  }
 
   @override
   Future<List<MyWord>> list({String? languageCode}) async => words;
@@ -203,5 +218,88 @@ void main() {
     expect(words.saved, hasLength(1));
     await tester.tap(find.byKey(const Key('known-check')));
     expect(checks, 1);
+  });
+
+  test('examples reject an unknown source and keep the AI label flag', () {
+    final json = {
+      'id': 'x1',
+      'text': 'I give up.',
+      'source_kind': 'generated',
+      'ai_generated': true,
+    };
+    expect(ExampleSentence.fromJson(json).aiGenerated, isTrue);
+    expect(
+      () => ExampleSentence.fromJson({...json, 'source_kind': 'web'}),
+      throwsFormatException,
+    );
+    expect(
+      () => ExampleSentence.fromJson({...json, 'ai_generated': 'no'}),
+      throwsFormatException,
+    );
+  });
+
+  testWidgets('a dictionary example shows its credit; none is written', (
+    tester,
+  ) async {
+    final words = _Words([_word()])
+      ..stored = [
+        ExampleSentence.fromJson({
+          'id': 'x1',
+          'text': 'She will give up smoking.',
+          'start_codepoint': 9,
+          'end_codepoint': 16,
+          'source_kind': 'dictionary',
+          'ai_generated': false,
+          'source_name': 'Wiktionary',
+          'license_name': 'CC BY-SA 4.0',
+        }),
+      ];
+    await tester.pumpWidget(_app(words, const MyWordsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examples-toggle-c1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('She will give up smoking.'), findsOneWidget);
+    expect(find.text('Source: Wiktionary, CC BY-SA 4.0'), findsOneWidget);
+    expect(find.text('Example written by AI'), findsNothing);
+    expect(find.byKey(const Key('examples-write')), findsNothing);
+    expect(words.writes, isEmpty);
+  });
+
+  testWidgets('asks the server to write an example and labels it as AI', (
+    tester,
+  ) async {
+    final words = _Words([_word()])
+      ..written = [
+        ExampleSentence.fromJson({
+          'id': 'x2',
+          'text': 'I give up, it is too hard.',
+          'start_codepoint': 2,
+          'end_codepoint': 9,
+          'translation': 'Tôi bỏ cuộc.',
+          'source_kind': 'generated',
+          'ai_generated': true,
+        }),
+      ];
+    await tester.pumpWidget(_app(words, const MyWordsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examples-toggle-c1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examples-write')));
+    await tester.pumpAndSettle();
+    expect(words.writes, ['c1']);
+    expect(find.text('Example written by AI'), findsOneWidget);
+    expect(find.text('Tôi bỏ cuộc.'), findsOneWidget);
+  });
+
+  testWidgets('says so when an example cannot be written', (tester) async {
+    final words = _Words([_word()])..writeFails = true;
+    await tester.pumpWidget(_app(words, const MyWordsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examples-toggle-c1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examples-write')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('examples-error')), findsOneWidget);
+    expect(find.byKey(const Key('examples-write')), findsOneWidget);
   });
 }
