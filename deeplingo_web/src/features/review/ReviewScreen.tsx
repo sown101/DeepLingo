@@ -5,6 +5,7 @@ import type { ReviewForecast, ReviewModeName } from "./reviewModels";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { initialReviewState, reviewReducer } from "./reviewReducer";
+import { REVIEW_COUNT_CAP, reviewCountText } from "./reviewCount";
 import {
   McqRenderer,
   ClozeRenderer,
@@ -35,7 +36,7 @@ export function ReviewScreen() {
     inFlight.current = true;
     Promise.resolve().then(async () => {
       if (await recoverAndAssess()) return null;
-      return review.previewQueue(1);
+      return review.previewQueue(REVIEW_COUNT_CAP);
     })
       .then((preview) => {
         if (!preview) return;
@@ -237,8 +238,7 @@ export function ReviewScreen() {
             <h2>{startPending ? "Starting review" : "Review is available"}</h2>
             {state.queuePreview.available_count > 0 ? (
               <p className="review-hero-count">
-                {state.queuePreview.available_count}{" "}
-                {state.queuePreview.available_count === 1 ? "item" : "items"} ready
+                {reviewCountText(state.queuePreview.available_count, "item")} ready
               </p>
             ) : null}
             {startPending ? (

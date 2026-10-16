@@ -42,7 +42,9 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
   void initState() {
     super.initState();
     // Last known values render immediately; the load below revalidates them.
-    _review = context.read<ReviewRepository>().cachedPreview(maxItems: 1);
+    _review = context.read<ReviewRepository>().cachedPreview(
+      maxItems: reviewCountCap,
+    );
     final cachedLibrary = context.read<LibraryRepository>().cachedLibrary;
     _libraryCount = cachedLibrary?.length;
     _videos = cachedLibrary ?? const [];
@@ -86,7 +88,9 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
 
     await Future.wait([
       part(
-        context.read<ReviewRepository>().previewQueue(maxItems: 1),
+        context.read<ReviewRepository>().previewQueue(
+          maxItems: reviewCountCap,
+        ),
         (value) => _review = value,
       ),
       part(context.read<LibraryRepository>().loadLibrary(), (value) {
@@ -420,7 +424,8 @@ class _TodayPlan extends StatelessWidget {
       title = 'Checking review…';
       subtitle = null;
     } else if (available > 0) {
-      title = '$available ${available == 1 ? 'word' : 'words'} to review';
+      final noun = available == 1 ? 'word' : 'words';
+      title = '${reviewCountText(available)} $noun to review';
       subtitle = 'Review is available now.';
     } else {
       title = 'You are all caught up';

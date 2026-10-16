@@ -3,6 +3,7 @@ import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { StudyPlanCard } from "../plan/StudyPlanCard";
+import { REVIEW_COUNT_CAP, reviewCountText } from "../review/reviewCount";
 import type { LibraryVideoSummary, ReviewQueuePreview, LearnerSkillState } from "../../lib/api/dto";
 
 export function HomeScreen() {
@@ -12,7 +13,7 @@ export function HomeScreen() {
     queries: [
       {
         queryKey: ["home", "review-queue"],
-        queryFn: () => review.previewQueue(1),
+        queryFn: () => review.previewQueue(REVIEW_COUNT_CAP),
       },
       {
         queryKey: ["home", "library"],
@@ -55,7 +56,7 @@ export function HomeScreen() {
       ? "Review status is unavailable"
       : "Checking your review queue…"
     : reviewReady
-      ? `${preview.available_count} ${preview.available_count === 1 ? "item" : "items"} ready to review`
+      ? `${reviewCountText(preview.available_count, "item")} ready to review`
       : "You're all caught up";
 
   const readyVideos = videos

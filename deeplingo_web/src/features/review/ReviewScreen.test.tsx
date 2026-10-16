@@ -53,6 +53,8 @@ describe("Review presentation state boundaries", () => {
     expect(screen.queryByRole("heading", { name: "Review is available" })).not.toBeInTheDocument();
 
     await waitFor(() => expect(review.previewQueue).toHaveBeenCalledOnce());
+    // A preview of one item could never count more than one (capped by max_items).
+    expect(review.previewQueue).toHaveBeenCalledWith(20);
     await act(async () => resolveQueue(reviewQueue));
     expect(await screen.findByRole("heading", { name: "Review is available" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Start review" })).toBeVisible();

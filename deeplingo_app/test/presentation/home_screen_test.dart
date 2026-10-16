@@ -24,11 +24,13 @@ class _FakeReviewRepo extends Fake implements ReviewRepository {
   _FakeReviewRepo({this.available = 0});
   int available;
   int calls = 0;
+  int? lastMaxItems;
   Completer<void>? gate;
 
   @override
   Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async {
     calls++;
+    lastMaxItems = maxItems;
     await gate?.future;
     return ReviewQueuePreview(
       availableCount: available,
@@ -154,6 +156,21 @@ void main() {
     expect(planPos < watchPos, isTrue, reason: 'Today plan appears before Continue watching');
     expect(watchPos < practicePos, isTrue, reason: 'Continue watching appears before practice tiles');
     expect(practicePos < progressPos, isTrue, reason: 'Practice tiles appear before Progress');
+  });
+
+  testWidgets('The review count is not capped at one and shows a plus at the cap', (tester) async {
+    final repo = _FakeReviewRepo(available: 20);
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: repo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repo.lastMaxItems, 20);
+    expect(find.text('20+ words to review'), findsOneWidget);
   });
 
   testWidgets('Today plan shows the server review count and Open Review', (tester) async {

@@ -1,5 +1,13 @@
 import 'review_models.dart';
 
+/// The queue preview counts at most `maxItems` selected items, so a preview of
+/// one item can never say more than one. Screens that show a count ask for this
+/// cap and show "20+" at it; the backend study plan uses the same cap.
+const reviewCountCap = 20;
+
+String reviewCountText(int count) =>
+    count >= reviewCountCap ? '$reviewCountCap+' : '$count';
+
 abstract interface class ReviewRepository {
   Future<ReviewQueuePreview> previewQueue({int maxItems = 10});
 
