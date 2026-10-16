@@ -55,8 +55,11 @@ class _PendingAssessment {
 
 class LearningSessionBloc
     extends Bloc<LearningSessionEvent, LearningSessionState> {
-  LearningSessionBloc({required this.repository, this.session})
-    : super(const LearningSessionState.idle()) {
+  LearningSessionBloc({
+    required this.repository,
+    this.session,
+    this.knownCheckLearningObjectId,
+  }) : super(const LearningSessionState.idle()) {
     on<LearningSessionStarted>(_onStart);
     on<LearningSessionAttemptSubmitted>(_onSubmit);
     on<LearningSessionContinued>(_onContinue);
@@ -68,6 +71,9 @@ class LearningSessionBloc
 
   final LearningSessionRepository repository;
   final SessionManager? session;
+
+  /// Set for an ADR-020 known check: this bloc then runs that check, not video practice.
+  final String? knownCheckLearningObjectId;
   final Map<String, _PendingAssessment> _pendingAssessments = {};
   final Set<String> _ambiguousAttemptKeys = {};
   bool _startInFlight = false;
@@ -136,9 +142,10 @@ class LearningSessionBloc
       ),
     );
     try {
-      final summary = await repository.startOrResumeVideoSession(
-        event.libraryItemId,
-      );
+      final knownCheck = knownCheckLearningObjectId;
+      final summary = knownCheck == null
+          ? await repository.startOrResumeVideoSession(event.libraryItemId)
+          : await repository.startKnownCheck(event.libraryItemId, knownCheck);
       if (generation != _generation) return;
       final recovery = repository;
       if (recovery is PendingAttemptRecovery) {
@@ -160,7 +167,8 @@ class LearningSessionBloc
           return;
         }
       }
-      if (summary.status == LearningSessionStatus.completed) {
+      if (summary.status == LearningSessionStatus.completed &&
+          knownCheck == null) {
         _clearAmbiguousForSession(summary.sessionId);
         emit(
           LearningSessionState(
@@ -239,6 +247,7 @@ class LearningSessionBloc
             sessionId: sessionId,
             activityCount: next.activityCount,
             completedCount: next.completedCount,
+            known: next.known,
           ),
         );
         return;

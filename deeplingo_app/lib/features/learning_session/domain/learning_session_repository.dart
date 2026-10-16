@@ -7,5 +7,11 @@ abstract interface class LearningSessionRepository
     String libraryItemId,
   );
 
+  /// ADR-020 "I know this": a short server-graded check on one occurrence.
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  );
+
   Future<LearningSessionNext> loadNext(String sessionId);
 }

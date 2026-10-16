@@ -84,7 +84,17 @@ class _ProgressScreenState extends State<ProgressScreen>
     final theme = context.appTheme;
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: const Text('Progress')),
+      appBar: AppBar(
+        title: const Text('Progress'),
+        actions: [
+          IconButton(
+            key: const Key('open-my-words'),
+            tooltip: 'My words',
+            icon: const Icon(Icons.bookmarks_outlined),
+            onPressed: () => context.push(AppRoutes.myWords),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<LearnerSkillState>>(
         future: _skills,
         initialData: _cached,

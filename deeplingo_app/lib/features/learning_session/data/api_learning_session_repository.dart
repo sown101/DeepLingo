@@ -55,6 +55,23 @@ class ApiLearningSessionRepository
   }
 
   @override
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  ) async {
+    _attempts.setContext('known:$learningObjectId');
+    final summary = _decode(
+      await _api.post(
+        '/learner/me/library/videos/$libraryItemId/known-checks',
+        body: {'learning_object_id': learningObjectId},
+      ),
+      LearningSessionSummary.fromJson,
+    );
+    _attempts.setContext('known:$learningObjectId', summary.sessionId);
+    return summary;
+  }
+
+  @override
   Future<LearningSessionNext> loadNext(String sessionId) async => _decode(
     await _api.get('/learner/me/video-learning-sessions/$sessionId/next'),
     LearningSessionNext.fromJson,

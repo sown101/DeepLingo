@@ -20,6 +20,7 @@ import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/progress/presentation/progress_screen.dart';
 import '../features/review/presentation/screens/review_screen.dart';
 import '../features/speaking/presentation/jam_screen.dart';
+import '../features/words/presentation/my_words_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
 import 'app_shell.dart';
 
@@ -36,6 +37,9 @@ abstract final class AppRoutes {
   static const libraryVideoDetail = '/library/videos/:libraryItemId';
   static const libraryVideoWatch = '/library/videos/:libraryItemId/watch';
   static const libraryVideoPractice = '/library/videos/:libraryItemId/practice';
+  static const knownCheck =
+      '/library/videos/:libraryItemId/known-check/:learningObjectId';
+  static const myWords = '/words';
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
   static const companionMemory = '/companion/memory';
@@ -46,6 +50,8 @@ abstract final class AppRoutes {
       '/library/videos/${Uri.encodeComponent(libraryItemId)}';
   static String libraryWatchPath(String libraryItemId, {String? mode}) =>
       '${libraryVideoPath(libraryItemId)}/watch${mode == null ? '' : '?mode=$mode'}';
+  static String knownCheckPath(String libraryItemId, String learningObjectId) =>
+      '${libraryVideoPath(libraryItemId)}/known-check/${Uri.encodeComponent(learningObjectId)}';
   static String libraryPracticePath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/practice';
   static String companionPath(CompanionEntry entry, {String? libraryItemId}) =>
@@ -129,6 +135,17 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
               libraryItemId: entry == CompanionEntry.video ? item : null,
             );
           },
+        ),
+        GoRoute(
+          path: AppRoutes.knownCheck,
+          builder: (context, state) => KnownCheckScreen(
+            libraryItemId: state.pathParameters['libraryItemId']!,
+            learningObjectId: state.pathParameters['learningObjectId']!,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.myWords,
+          builder: (context, state) => const MyWordsScreen(),
         ),
         GoRoute(
           path: AppRoutes.libraryVideoPractice,

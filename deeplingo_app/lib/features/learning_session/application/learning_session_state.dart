@@ -30,6 +30,7 @@ class LearningSessionState {
     this.failure,
     this.retryAction,
     this.attemptOutcomeUnknown = false,
+    this.known,
   });
 
   const LearningSessionState.idle() : this(stage: LearningSessionStage.idle);
@@ -45,6 +46,9 @@ class LearningSessionState {
   final AppFailure? failure;
   final LearningSessionRetryAction? retryAction;
   final bool attemptOutcomeUnknown;
+
+  /// Known checks only: whether the finished check marked the word known.
+  final bool? known;
 
   bool get canSubmit =>
       stage == LearningSessionStage.ready &&

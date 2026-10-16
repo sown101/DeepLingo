@@ -24,6 +24,44 @@ import '../../shared/activity/presentation/renderers/translation_activity_render
 import '../../learning_session/application/learning_session_bloc.dart';
 import '../../learning_session/application/learning_session_state.dart';
 import '../../learning_session/domain/learning_session_models.dart';
+import '../../learning_session/domain/learning_session_repository.dart';
+import '../../../core/auth/session_manager.dart';
+
+/// ADR-020 "I know this": the same server-graded runner on its own bloc, so the check
+/// never mixes with the video's practice session. Only the server decides "known".
+class KnownCheckScreen extends StatelessWidget {
+  const KnownCheckScreen({
+    required this.libraryItemId,
+    required this.learningObjectId,
+    this.playbackFactory = const ProductionDictationPlaybackControllerFactory(),
+    super.key,
+  });
+
+  final String libraryItemId;
+  final String learningObjectId;
+  final DictationPlaybackControllerFactory playbackFactory;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (context) => LearningSessionBloc(
+      repository: context.read<LearningSessionRepository>(),
+      session: _sessionOf(context),
+      knownCheckLearningObjectId: learningObjectId,
+    ),
+    child: LearningSessionScreen(
+      libraryItemId: libraryItemId,
+      playbackFactory: playbackFactory,
+    ),
+  );
+}
+
+SessionManager? _sessionOf(BuildContext context) {
+  try {
+    return context.read<SessionManager>();
+  } catch (_) {
+    return null; // tests and previews without an auth session
+  }
+}
 
 class LearningSessionScreen extends StatefulWidget {
   const LearningSessionScreen({
@@ -139,7 +177,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
         context,
         'Loading your next activity…',
       ),
-      LearningSessionStage.completed => _buildCompletion(context),
+      LearningSessionStage.completed => _buildCompletion(context, state),
       LearningSessionStage.error => _buildFailure(context, state),
       LearningSessionStage.unsupportedActivity => _buildUnsupportedActivity(
         context,
@@ -152,7 +190,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
   Widget _buildLoading(BuildContext context, String message) => Scaffold(
     backgroundColor: context.appTheme.bg,
     appBar: AppBar(
-      title: const Text('Practice'),
+      title: Text(_title),
       leading: IconButton(
         icon: const Icon(Icons.close_rounded),
         tooltip: 'Leave practice',
@@ -226,7 +264,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     final shell = Scaffold(
       backgroundColor: context.appTheme.bg,
       appBar: AppBar(
-        title: const Text('Practice'),
+        title: Text(_title),
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           tooltip: 'Leave practice',
@@ -282,7 +320,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     if (activity == null) return _buildFailure(context, state);
     return Scaffold(
       backgroundColor: context.appTheme.bg,
-      appBar: AppBar(title: const Text('Practice')),
+      appBar: AppBar(title: Text(_title)),
       body: SafeArea(
         child: Padding(
           padding: AppSpacing.screenPadding,
@@ -336,7 +374,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
           };
     return Scaffold(
       backgroundColor: context.appTheme.bg,
-      appBar: AppBar(title: const Text('Practice')),
+      appBar: AppBar(title: Text(_title)),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -367,11 +405,12 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     );
   }
 
-  Widget _buildCompletion(BuildContext context) {
+  Widget _buildCompletion(BuildContext context, LearningSessionState state) {
+    final known = state.known == true;
     final theme = context.appTheme;
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: const Text('Practice')),
+      appBar: AppBar(title: Text(_title)),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -384,13 +423,22 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.check_circle_outline_rounded,
+                      _knownCheck && !known
+                          ? Icons.replay_rounded
+                          : Icons.check_circle_outline_rounded,
                       size: 52,
-                      color: theme.success,
+                      color: _knownCheck && !known
+                          ? theme.warning
+                          : theme.success,
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(
-                      'Practice complete',
+                      !_knownCheck
+                          ? 'Practice complete'
+                          : known
+                          ? 'Marked as known'
+                          : 'Keep practising this word',
+                      key: const Key('session-complete-title'),
                       style: AppTypography.displayMedium.copyWith(
                         color: theme.textPrimary,
                       ),
@@ -398,7 +446,14 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Your progress has been saved.',
+                      !_knownCheck
+                          ? 'Your progress has been saved.'
+                          : known
+                          ? 'You got every answer right, so this word will '
+                                'not come up in new practice. It stays in your '
+                                'reviews, spaced far apart.'
+                          : 'Not every answer was right, so this word stays '
+                                'in your practice. Your answers were saved.',
                       style: AppTypography.bodyMedium.copyWith(
                         color: theme.textSecondary,
                       ),
@@ -440,6 +495,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
       });
     }
   }
+
+  bool get _knownCheck =>
+      context.read<LearningSessionBloc>().knownCheckLearningObjectId != null;
+
+  String get _title => _knownCheck ? 'Quick check' : 'Practice';
 
   void _returnToVideo() {
     _playback?.pause();

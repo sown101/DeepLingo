@@ -23,6 +23,8 @@ import '../features/learning_session/domain/learning_session_repository.dart';
 import '../features/review/application/review_bloc.dart';
 import '../features/review/domain/review_repository.dart';
 import '../features/companion/data/api_companion_repository.dart';
+import '../features/words/data/api_words_repository.dart';
+import '../features/words/domain/words.dart';
 import '../features/companion/domain/companion_repository.dart';
 import '../features/privacy/data/account_data_repository.dart';
 import '../features/speaking/data/api_speaking_repository.dart';
@@ -85,6 +87,9 @@ class DeepLingoV2App extends StatelessWidget {
       ),
       RepositoryProvider<CompanionRepository>(
         create: (_) => ApiCompanionRepository(api),
+      ),
+      RepositoryProvider<WordsRepository>(
+        create: (_) => ApiWordsRepository(api),
       ),
       RepositoryProvider<AccountDataRepository>(
         create: (_) => ApiAccountDataRepository(api),

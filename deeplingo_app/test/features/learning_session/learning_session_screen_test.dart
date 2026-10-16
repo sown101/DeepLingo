@@ -67,6 +67,23 @@ class _Repository implements LearningSessionRepository {
     );
   }
 
+  final List<(String, String)> knownChecks = [];
+
+  @override
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  ) async {
+    knownChecks.add((libraryItemId, learningObjectId));
+    return const LearningSessionSummary(
+      sessionId: 'session-1',
+      sessionType: 'practice',
+      status: LearningSessionStatus.completed,
+      created: false,
+      activityCount: 1,
+    );
+  }
+
   @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
     nextCalls++;
@@ -346,5 +363,57 @@ void main() {
     expect(find.text('Check'), findsNothing);
     expect(repository.attemptCalls, 0);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'known check runs on its own bloc and shows the server decision',
+    (tester) async {
+      final repository = _Repository();
+      repository.nextResults.add(
+        const LearningSessionNext(
+          sessionId: 'session-1',
+          status: LearningSessionStatus.completed,
+          activityCount: 1,
+          completedCount: 1,
+          known: true,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: RepositoryProvider<LearningSessionRepository>.value(
+            value: repository,
+            child: KnownCheckScreen(
+              libraryItemId: 'library-1',
+              learningObjectId: 'lo-1',
+              playbackFactory: _PlaybackFactory(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.knownChecks, [('library-1', 'lo-1')]);
+      expect(repository.startCalls, 0);
+      // A completed start still asks the server for its decision.
+      expect(repository.nextCalls, 1);
+      expect(find.text('Quick check'), findsOneWidget);
+      expect(find.text('Marked as known'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  test('a non-boolean known flag is rejected', () {
+    expect(
+      () => LearningSessionNext.fromJson({
+        'session_id': 's',
+        'status': 'completed',
+        'activity_count': 1,
+        'completed_count': 1,
+        'current_activity': null,
+        'known': 'yes',
+      }),
+      throwsFormatException,
+    );
   });
 }

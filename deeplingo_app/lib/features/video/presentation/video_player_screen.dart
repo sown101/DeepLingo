@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../design_system/components/app_buttons.dart';
@@ -23,6 +24,8 @@ import '../application/video_cubit.dart';
 import '../application/video_media_controller.dart';
 import '../data/youtube_video_controller.dart';
 import '../domain/video_models.dart';
+import '../../../app/router.dart';
+import '../../words/domain/words.dart';
 import '../domain/video_repository.dart';
 import 'dictation_panel.dart';
 import 'occurrence_text.dart';
@@ -132,6 +135,13 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
             start: start,
             end: end,
           ),
+          saveRequest: (lookup) => SaveFromLookup(
+            libraryItemId: video.libraryItemId,
+            segmentId: segment.id,
+            start: lookup.selectionStart,
+            end: lookup.selectionEnd,
+            senseId: lookup.senseId,
+          ),
         ),
       );
       // As with a Concept, closing the sheet never resumes audio automatically.
@@ -202,10 +212,19 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         isScrollControlled: true,
         backgroundColor: context.appTheme.surface,
         showDragHandle: false,
-        builder: (_) => ConceptSheet(
+        builder: (sheetContext) => ConceptSheet(
           libraryItemId: video.libraryItemId,
           learningObjectId: selected!.learningObjectId,
           wasPlayingOnOpen: wasPlaying,
+          onKnownCheck: () {
+            Navigator.of(sheetContext).pop();
+            context.push(
+              AppRoutes.knownCheckPath(
+                video.libraryItemId,
+                selected!.learningObjectId,
+              ),
+            );
+          },
         ),
       );
       // Explicit policy: closing a Concept never resumes audio automatically.

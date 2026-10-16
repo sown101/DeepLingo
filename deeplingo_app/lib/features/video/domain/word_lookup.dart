@@ -23,6 +23,7 @@ class WordLookup {
     this.note,
     this.level,
     this.source,
+    this.senseId,
   });
 
   final int selectionStart;
@@ -41,6 +42,9 @@ class WordLookup {
   final String? note;
   final String? level;
   final LookupSource? source;
+
+  /// The dictionary sense the server chose; sent back as-is to save the word (ADR-020).
+  final String? senseId;
 
   bool get fromDictionary => provenance == 'translated_from_sense';
 
@@ -115,6 +119,7 @@ class WordLookup {
       note: _optional(json, 'note'),
       level: _optional(json, 'level'),
       source: source,
+      senseId: _optional(json, 'sense_id'),
     );
   }
 }

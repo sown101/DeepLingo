@@ -9,6 +9,8 @@ import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
+import '../../words/domain/words.dart';
+import '../../words/presentation/word_actions.dart';
 import '../domain/word_lookup.dart';
 
 /// Meaning of a tapped word. Read-only; says when the tap was only part of a word or
@@ -17,12 +19,16 @@ class WordLookupSheet extends StatefulWidget {
   const WordLookupSheet({
     required this.selected,
     required this.load,
+    this.saveRequest,
     super.key,
   });
 
   /// The tapped text, shown while the lookup runs.
   final String selected;
   final Future<WordLookup> Function() load;
+
+  /// How to save the looked-up sense to My words (ADR-020); null hides the button.
+  final SaveWordRequest Function(WordLookup lookup)? saveRequest;
 
   @override
   State<WordLookupSheet> createState() => _WordLookupSheetState();
@@ -72,7 +78,7 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                         onRetry: () => setState(() => _future = widget.load()),
                       )
                     else if (data != null)
-                      _LookupBody(data: data),
+                      _LookupBody(data: data, saveRequest: widget.saveRequest),
                   ],
                 ),
               );
@@ -92,7 +98,8 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
 }
 
 class _LookupBody extends StatelessWidget {
-  const _LookupBody({required this.data});
+  const _LookupBody({required this.data, this.saveRequest});
+  final SaveWordRequest Function(WordLookup lookup)? saveRequest;
   final WordLookup data;
 
   @override
@@ -190,6 +197,10 @@ class _LookupBody extends StatelessWidget {
               color: theme.textSecondary,
             ),
           ),
+        if (saveRequest != null && data.headword != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          WordActions(request: saveRequest!(data)),
+        ],
       ],
     );
   }

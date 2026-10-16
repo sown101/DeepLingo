@@ -86,6 +86,12 @@ class _PracticeRepository implements LearningSessionRepository {
   }
 
   @override
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  ) => throw UnimplementedError();
+
+  @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
     nextCalls++;
     return const LearningSessionNext(

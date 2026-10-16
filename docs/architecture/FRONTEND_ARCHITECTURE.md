@@ -195,6 +195,23 @@ word-length hint (hard), and the client shows a word diff against the transcript
 displays. Nothing is submitted: it is not an Attempt, Assessment or Evidence and never
 changes mastery or review. Graded dictation remains the server's `dictation` activity.
 
+My words ([ADR-020](adr/020-known-and-saved-words.md)) is in both clients:
+- Web: `/words`.
+- Flutter: `/words`, opened from Progress.
+
+**Saving a word.** The lookup and concept sheets offer "Add to my words". Saving sends
+selectors only:
+- a lookup span and the offered `sense_id`;
+- a dictionary entry and sense, when the learner adds a word by hand;
+- or an occurrence.
+
+The server resolves the Concept.
+
+**"I know this".** On the concept sheet, this opens
+`/library/videos/:id/known-check/:learningObjectId`. That route runs the existing practice
+runner against `POST .../known-checks`; Flutter gives it its own bloc. The client shows
+the server's `known` decision. It never sends a known claim, a score or a list name.
+
 The voice companion ([ADR-018](adr/018-voice-companion-conversation.md), phase 1) exists in
 both clients at `/companion?entry=video|review|home[&item=<library item>]`, opened from Home,
 a prepared video and Review. Each turn reuses the same capture path, uploads WAV with the
