@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
@@ -13,11 +13,13 @@ from app.modules.content.application.concept_interaction import (
 )
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.playback import VideoPlaybackService
+from app.modules.content.application.word_concepts import DictionarySearchEntryView, WordConceptService
 from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
     get_concept_interaction_service,
     get_video_playback_service,
+    get_word_concept_service,
     get_word_lookup_limiter,
     get_word_lookup_service,
 )
@@ -88,3 +90,18 @@ def lookup_word(
         logger.exception("Word lookup failed")
         raise HTTPException(503, {"code": "lookup_unavailable",
                                   "message": "Lookup is temporarily unavailable."}) from exc
+
+
+@router.get("/learner/me/dictionary/search", response_model=list[DictionarySearchEntryView])
+def search_dictionary(
+    language_code: str = Query(min_length=2, max_length=16),
+    q: str = Query(min_length=1, max_length=80),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordConceptService = Depends(get_word_concept_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Dictionary senses for adding a word by hand (ADR-020). Read-only reference data."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "lookup_rate_limited",
+                                  "message": "Too many lookups. Please wait a moment."})
+    return service.search(language_code=language_code.strip().casefold(), query=q)

@@ -1,0 +1,244 @@
+# ADR-020 — Known Words, My Words and Example Sentences
+
+## Status
+
+ACCEPTED (2026-10-16, project owner). Phase 1 backend implemented. Migration
+`20261016090000_known_words_adr020.sql` is written but not yet applied to development.
+Generated-example Evidence (section 4) was accepted as recommended.
+
+## Context
+
+Learners asked for three things while watching:
+
+1. **"I know this."** Skip a word they already know, so practice stops offering it.
+2. **"Add to my words."** Keep any word or phrase they look up, or type in, and practise
+   it later. This is the base of a vocabulary notebook.
+3. **Examples for words that don't come from a video.** A word typed in by hand has no
+   trusted occurrence, so practice has no sentence to use.
+
+Here is what exists today:
+
+- Video practice is built by `VideoLearningSessionService`. It ranks the video's
+  LearningObjects with the planner, using ConceptMastery and relevance. Nothing the
+  learner says can exclude or prioritise a Concept.
+- Word lookup (`POST /learner/me/library/videos/{id}/lookup`, prompt
+  `word_lookup_sense_v1`) works like this:
+  - it grounds any selection in a trusted transcript span;
+  - the dictionary supplies the entry;
+  - the LLM only picks the sense (ADR-017).
+  - Nothing is persisted.
+- English Wiktionary senses carry at most one example (CC BY-SA). CC-CEDICT has none.
+- The root invariants still apply:
+  - viewing alone cannot fabricate assessed mastery;
+  - LearningObject is one exact trusted occurrence;
+  - clients cannot assert learner state.
+
+The owner made these choices on 2026-10-16:
+
+- "I know this" uses a **quick check**, not a blind hide.
+- Hand-added words get examples in this order:
+  1. a dictionary example that fits the sense;
+  2. otherwise a real sentence from the web;
+  3. otherwise an AI sentence. It must sound like natural, everyday speech, not
+     textbook prose.
+
+## Decision
+
+### 1. My words: saved and known
+
+**Saved** reuses the existing `v3.saved_concepts`, the learner's own Concept save, which
+DATA_AUTHORITY assigns to content (learner organization). A new nullable column,
+`save_source` (`lookup`, `manual` or `occurrence`), records where the save came from.
+A save is a learner request:
+- it raises selection priority;
+- it never changes ConceptMastery, LearnerSkillState or ReviewState.
+
+**Known** is a new learner-owned table, `v3.learner_known_concepts`, with these columns:
+- `user_id`
+- `concept_id`
+- `language_code`
+- `known_check_session_id` (required)
+- `assessment_id`
+- timestamps
+
+Only the `v3.mark_concept_known` RPC writes it (section 3). Learners can read their own
+rows, but have no write grant.
+
+The learner can remove a word. Removing it deletes the saved row and the known row, so
+the word is offered in practice again. Attempts, Evidence, mastery and review history
+are never deleted.
+
+### 2. Saving a word
+
+**From lookup.** The lookup span is already an exact trusted occurrence in a trusted
+segment:
+- saving it resolves the Concept through `ConceptResolver`, using the dictionary entry
+  plus the chosen sense (`sense-key-v1`);
+- it creates (or reuses) a LearningObject for that span through the content module's
+  existing occurrence contract;
+- so the saved word can be practised right away, on the existing activity pipeline.
+
+The client sends only:
+- the library item;
+- the segment;
+- the code-point span;
+- the dictionary entry and sense the server returned for that lookup.
+
+The server re-runs grounding and rechecks ownership. It rejects any entry or sense that
+the dictionary didn't offer for that span.
+
+**Manual add.** The learner types a word. The server searches the dictionary for the
+learner's target language and returns entries and senses. The learner picks the sense they
+mean, which is a request and not grading. The Concept is resolved the same way.
+
+A manual word has no occurrence until section 4 supplies an example.
+
+### 3. "I know this": quick check
+
+1. The learner taps "I know this" on a word that has a prepared occurrence in an owned
+   Library video. The request is `POST .../library/videos/{id}/known-checks` with
+   `learning_object_id` and nothing else.
+2. The server checks:
+   - the library item belongs to the learner;
+   - the occurrence is in that video;
+   - the occurrence is prepared and executable.
+
+   It then starts a known-check session, a practice session with origin `known_check` that
+   reuses `learning_sessions` and `session_activities`. The session has:
+   - a typed **cloze**, which is required;
+   - a **dictation**, when the clip is playable.
+
+   Both are existing deterministic types. A typed answer, unlike a recognition choice,
+   is not guessable about one time in four.
+3. The client runs the session through the existing `/video-learning-sessions/{id}/next`.
+   Both items are normal Attempts. They go through the normal Assessment, Evidence and
+   first-ReviewState path, with the existing policy weights (`apply_first_video_learning_assessment`
+   now accepts this origin).
+4. When every activity is complete, `next` calls `v3.mark_concept_known`. That RPC writes
+   the known row only if every activity's latest applied Assessment has
+   `overall_score = 1`, then completes the session. The response carries `known`.
+5. One wrong answer leaves the word in practice, and that answer is ordinary negative
+   Evidence. Provider failure or an uncertain judgement changes nothing (fail closed).
+
+A known Concept:
+- is excluded from new video practice;
+- keeps its ReviewState from that Evidence, so FSRS spaces it out instead of dropping it.
+
+A word saved without any prepared occurrence cannot be checked yet.
+
+### 4. Example sentences for words without an occurrence
+
+Add a content-module `ExampleSentence` with these fields:
+
+- `concept_id`
+- `text`
+- target-form span
+- `translation`
+- `source_kind`:
+  - `occurrence` (a real video segment);
+  - `dictionary`;
+  - `corpus`;
+  - `generated`
+- `source_ref`
+- `license`
+- `prompt_version` (generated sentences only)
+- validation result
+
+It is **not a LearningObject**. A LearningObject stays an exact video occurrence.
+
+The server picks examples in this order:
+
+1. **Real video occurrence.** An existing trusted LearningObject of the same Concept in
+   content the learner may read.
+2. **Dictionary example.** Use the dictionary's own example for that sense (Wiktionary
+   today, English only), with attribution.
+3. **Licensed real-sentence corpus.** Use **Tatoeba** (CC BY 2.0 FR). It has human-written
+   everyday sentences for English and Chinese, often with translations. An LLM structured
+   judgement must confirm that the sentence uses *this* sense; otherwise it is skipped.
+   This replaces "from the web such as Cambridge": Cambridge Dictionary content is
+   copyrighted and its terms forbid copying it, so DeepLingo will not scrape or store it.
+4. **Generated sentence.** A versioned prompt asks for short, natural, spoken-register
+   sentences at the learner's level (A1 / HSK1 vocabulary where possible): no textbook
+   phrasing and no names of real people.
+   - Validation fails closed:
+     - the exact target form must be present;
+     - a separate sense check must pass;
+     - length bounds apply;
+     - leakage and injection checks apply.
+   - Generated sentences are labelled "example written by AI" in both clients.
+
+**Evidence policy (needs owner confirmation).**
+- Sources 1–3 are human-written trusted text. Activities on them count as Evidence, with
+  the existing weights.
+- Sources marked `generated` also count, but only for activities whose answer key comes
+  from the dictionary sense and not from the generated sentence. `source_kind` is
+  recorded in the Attempt context, so it can be audited and re-weighted later through
+  a separate ADR.
+
+### 5. Selection
+
+Video practice:
+1. excludes known Concepts. If every word is known, the response is
+   `409 practice_all_known`;
+2. plans saved Concepts in the video first;
+3. fills the activity types that saved words did not use from the rest of the video
+   (the session RPC allows one activity per type);
+4. otherwise ranks as today.
+
+ADR-019 lessons will apply the same rules when they are built.
+
+Policy weights, thresholds and FSRS parameters do not change.
+
+### 6. Clients
+
+The lookup sheet (web and Flutter) gains two buttons: "Add to my words" and "I know
+this".
+
+A **My words** screen does these things:
+- lists saved and known words, with a status and the next review date;
+- lets the learner add a word by hand;
+- lets the learner remove a word.
+
+Clients only present the server's view and submit learner interaction.
+
+## Phasing
+
+1. **Phase 1.**
+   - My words table and API;
+   - saving from lookup, which creates the occurrence;
+   - manual add with a sense pick;
+   - quick check;
+   - selection exclusion and priority;
+   - lookup buttons and a minimal My words screen on web and Flutter.
+
+   Examples come from sources 1–2 only. A manual word with neither stays saved, marked
+   "waiting for an example".
+
+   Implemented in phase 1:
+   - `GET`, `POST` and `DELETE /learner/me/words`;
+   - `GET /learner/me/dictionary/search`, which shares the lookup rate limit;
+   - `POST .../known-checks`.
+
+   Debt: manual-search glosses are the dictionary's own language (English for both
+   dictionaries). They are not yet translated into the support language.
+2. **Phase 2.** Import Tatoeba. This needs separate approval for the download and the
+   attribution UI.
+3. **Phase 3.** Generated examples (source 4), with prompt contract tests and live
+   qualification on development.
+
+## Consequences
+
+- Learners control what they study without asserting learner state. `known` is always
+  backed by an authoritative Assessment.
+- New tables `learner_concept_lists` and `example_sentences` require migrations, RLS and
+  grants. Deleting learner test data removes list rows but never shared examples.
+- Lookup gains a write path, so it needs its own rate limit and wrong-owner tests.
+- Generated examples add LLM cost, and a quality risk that the validation gates bound.
+- Cambridge and other proprietary dictionaries stay out. Only licensed or owned text is
+  stored.
+
+## Not decided here
+
+- Karaoke word highlighting and the full easy→hard exercise ladder: separate tasks.
+- Spaced review of `saved` words that have never been practised. They enter review only
+  after Evidence, as today.

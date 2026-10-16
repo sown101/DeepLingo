@@ -138,10 +138,14 @@ def normalize_language(language_code: str) -> str:
     return (language_code or "").strip().casefold()
 
 
+# Sessions practising one trusted video occurrence: video learning and the ADR-020 known check.
+VIDEO_PRACTICE_ORIGINS = frozenset({"video_learning", "known_check"})
+
+
 def is_video_learning_request(request: ActivityGenerationRequest) -> bool:
     session = request.context.session
     return (session.type == "practice" and isinstance(session.goal, dict)
-            and session.goal.get("origin") == "video_learning")
+            and session.goal.get("origin") in VIDEO_PRACTICE_ORIGINS)
 
 
 def generated_result(

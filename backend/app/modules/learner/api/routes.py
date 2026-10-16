@@ -10,6 +10,7 @@ from app.bootstrap.wiring.learner import (
     get_learner_model_service,
     get_learner_profile_query_service,
     get_mastery_summary_service,
+    get_my_words_service,
 )
 from app.modules.identity.api.dependencies import (
     get_current_user,
@@ -19,6 +20,13 @@ from app.modules.identity.api.dependencies import (
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.companion_memory import CompanionMemoryService, CompanionMemoryView
 from app.modules.learner.application.data_export import LearnerDataExportService
+from app.modules.learner.application.my_words import (
+    MyWordsError,
+    MyWordsService,
+    MyWordsView,
+    MyWordView,
+    SaveWordRequest,
+)
 from app.modules.learner.application.mastery_summary import (
     MAX_STRONGEST,
     MasterySummaryError,
@@ -230,3 +238,40 @@ def get_learner_mastery_summary(
         return service.summary(current_user, strongest_limit=strongest, language_code=language_code)
     except MasterySummaryError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+def _words_call(operation, *args):
+    try:
+        return operation(*args)
+    except MyWordsError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.get("/learner/me/words", response_model=MyWordsView)
+def list_my_words(
+    language_code: str | None = Query(default=None, min_length=2, max_length=16),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MyWordsService = Depends(get_my_words_service),
+) -> MyWordsView:
+    """ADR-020: the learner's saved and known words."""
+    return _words_call(service.list, current_user, language_code)
+
+
+@router.post("/learner/me/words", response_model=MyWordView)
+def save_my_word(
+    request: SaveWordRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MyWordsService = Depends(get_my_words_service),
+) -> MyWordView:
+    """Saves a word the server resolves from a lookup, a dictionary sense or an occurrence.
+    Saving never marks a word known and never changes mastery or review."""
+    return _words_call(service.save, current_user, request)
+
+
+@router.delete("/learner/me/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_my_word(
+    concept_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MyWordsService = Depends(get_my_words_service),
+) -> None:
+    _words_call(service.remove, current_user, concept_id)

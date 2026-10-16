@@ -99,17 +99,17 @@ class WordLookupService:
         self.provider = provider
 
     def lookup(self, user, library_item_id: UUID, request: WordLookupRequest) -> WordLookupView:
-        video, segment, language = self._owned_segment(user, library_item_id, request.segment_id)
+        video, segment, language = self.owned_segment(user, library_item_id, request.segment_id)
         try:
             start, end = snap_selection(segment.text, request.start_codepoint, request.end_codepoint, language)
         except LookupSpanError as exc:
             raise LearnerLibraryError("Select a word in this sentence.", status_code=422, code=str(exc)) from exc
-        window, entries = self._best_unit(segment.text, start, end, language)
+        window, entries = self.best_unit(segment.text, start, end, language)
         profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=language)
         support = profile.support_language_code if profile else "vi"
         offered: dict[str, tuple[dict, DictionaryEntry]] = {}
         for item in entries:
-            for sense in _real_senses(item):
+            for sense in real_senses(item):
                 offered.setdefault(sense["sense_id"], (sense, item))
         pairs = list(offered.values())[:MAX_OFFERED_SENSES]
         senses = [sense for sense, _ in pairs]
@@ -146,7 +146,7 @@ class WordLookupService:
             if source else None,
         )
 
-    def _owned_segment(self, user, library_item_id: UUID, segment_id: UUID):
+    def owned_segment(self, user, library_item_id: UUID, segment_id: UUID):
         association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
         video = self.videos.get_by_id(association.video_id) if association else None
         segment = self.segments.get_by_id(segment_id) if video else None
@@ -156,7 +156,7 @@ class WordLookupService:
             raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
         return video, segment, transcript.language_code
 
-    def _best_unit(self, text: str, start: int, end: int, language: str) -> tuple[Window, list[DictionaryEntry]]:
+    def best_unit(self, text: str, start: int, end: int, language: str) -> tuple[Window, list[DictionaryEntry]]:
         """The longest window with a dictionary meaning, with its entries.
 
         A phrase has one entry. A single word has its own entry and, when it is an inflected
@@ -193,7 +193,7 @@ class WordLookupService:
             entries = []
             for key in [keys[window], *lemma_keys.get(window, [])]:
                 entry = found.get(key)
-                if entry is None or not _real_senses(entry) or entry in entries:
+                if entry is None or not real_senses(entry) or entry in entries:
                     continue
                 if window.size > 1 and _is_sum_of_parts(entry):
                     continue  # "cup of coffee": the words carry the meaning
@@ -234,7 +234,7 @@ class WordLookupService:
         return None
 
 
-def _real_senses(entry: DictionaryEntry | None) -> list[dict]:
+def real_senses(entry: DictionaryEntry | None) -> list[dict]:
     if entry is None:
         return []
     return [sense for sense in entry.definitions

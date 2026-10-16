@@ -210,6 +210,21 @@ def get_word_lookup_service():
     )
 
 
+def get_word_concept_service():
+    """ADR-020: Concepts for saved words, from a trusted lookup, a dictionary sense or an occurrence."""
+    from app.modules.content.application.word_concepts import WordConceptService
+    from app.modules.content.infrastructure.repositories.concept_dictionary_links import (
+        ConceptDictionaryLinkRepository,
+    )
+    if supabase_service is None:
+        raise HTTPException(503, "Words are temporarily unavailable.")
+    return WordConceptService(
+        lookup=get_word_lookup_service(), learning_objects=LearningObjectRepository(supabase_service),
+        concepts=ConceptRepository(supabase_service), dictionary=DictionaryEntryRepository(supabase_service),
+        links=ConceptDictionaryLinkRepository(supabase_service),
+    )
+
+
 def get_concept_interaction_service():
     if supabase_service is None:
         raise HTTPException(503, "Concept service is temporarily unavailable.")

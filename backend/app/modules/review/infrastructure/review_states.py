@@ -33,6 +33,25 @@ class ReviewStateRepository(V3Repository):
         rows = result.data or []
         return ReviewState(**rows[0]) if rows else None
 
+    def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, datetime]:
+        """The earliest due time over every review mode, per Concept (ADR-020 My words)."""
+        if not concept_ids:
+            return {}
+        rows = (
+            self.table().select("concept_id,due_at").eq("user_id", str(user_id))
+            .in_("concept_id", [str(item) for item in dict.fromkeys(concept_ids)])
+            .execute().data or []
+        )
+        due: dict[UUID, datetime] = {}
+        for row in rows:
+            if not row.get("due_at"):
+                continue
+            concept_id = UUID(str(row["concept_id"]))
+            value = datetime.fromisoformat(str(row["due_at"]).replace("Z", "+00:00"))
+            if concept_id not in due or value < due[concept_id]:
+                due[concept_id] = value
+        return due
+
     def list_due_schedule_for_user(self, *, user_id: UUID, until: datetime) -> list[tuple[datetime, ReviewMode]]:
         """Owner-scoped due dates and modes only (no FSRS parameters)."""
         result = (

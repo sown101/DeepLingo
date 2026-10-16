@@ -71,6 +71,39 @@ class LearningSessionRepository(V3Repository):
             row = row[0] if row else {}
         return LearningSession(**row["session"]), bool(row["created"])
 
+    def start_or_resume_known_check_session(
+        self, *, user_id: UUID, library_item_id: UUID, video_id: UUID, learning_object_id: UUID,
+        concept_id: UUID, language_code: str, support_language_code: str, policy_version: str,
+        activity_types: list[str],
+    ) -> tuple[LearningSession, bool]:
+        result = self.client.rpc(
+            "start_or_resume_known_check_session",
+            {
+                "p_user_id": str(user_id),
+                "p_library_item_id": str(library_item_id),
+                "p_video_id": str(video_id),
+                "p_learning_object_id": str(learning_object_id),
+                "p_concept_id": str(concept_id),
+                "p_language_code": language_code,
+                "p_support_language_code": support_language_code,
+                "p_policy_version": policy_version,
+                "p_activity_types": activity_types,
+            },
+        ).execute()
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        return LearningSession(**row["session"]), bool(row["created"])
+
+    def mark_concept_known(self, *, user_id: UUID, session_id: UUID) -> bool:
+        result = self.client.rpc(
+            "mark_concept_known", {"p_user_id": str(user_id), "p_session_id": str(session_id)},
+        ).execute()
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        return bool((row or {}).get("known"))
+
     def list_active_review_for_user_language(self, *, user_id: UUID, language_code: str) -> list[LearningSession]:
         result = (
             self.table()

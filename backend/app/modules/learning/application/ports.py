@@ -96,3 +96,9 @@ class ConceptMasteryReader(Protocol):
 
 class SkillStateReader(Protocol):
     def list_for_user(self, user_id: UUID, language_code: str | None = None) -> list[LearnerSkillState]: ...
+
+
+class ConceptMarksReader(Protocol):
+    """ADR-020: the learner's saved or known Concepts among the given ones."""
+
+    def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...

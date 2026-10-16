@@ -33,7 +33,8 @@ class LearnerOwnDataSection:
                 "concept_mastery",
                 "concept_id,recognition,comprehension,listening,recall,production,speaking,overall,confidence,"
                 "state,sample_count,last_seen_at,last_assessed_at"),
-            "saved_concepts": rows("saved_concepts", "id,concept_id,note,created_at"),
+            "saved_concepts": rows("saved_concepts", "id,concept_id,note,save_source,created_at"),
+            "known_concepts": rows("learner_known_concepts", "concept_id,language_code,created_at"),
             "word_groups": [{**group, "items": [item for item in group_items if item["group_id"] == group["id"]]}
                             for group in groups],
             "companion_memory_settings": (rows("learner_companion_settings", "memory_enabled,decided_at") or [None])[0],

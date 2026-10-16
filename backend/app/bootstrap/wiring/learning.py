@@ -50,6 +50,8 @@ from app.modules.assessment.infrastructure.assessment_applications import Assess
 from app.modules.assessment.infrastructure.assessments import AssessmentRepository
 from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learning.application.video_learning import VideoLearningSessionService
+from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 
 
@@ -149,4 +151,6 @@ def get_video_learning_service(
         execution=execution, attempts=AttemptRepository(supabase_service),
         assessments=AssessmentRepository(supabase_service),
         assessment_applications=AssessmentApplicationRepository(supabase_service),
+        saved_concepts=SavedConceptRepository(supabase_service),
+        known_concepts=KnownConceptRepository(supabase_service),
     )

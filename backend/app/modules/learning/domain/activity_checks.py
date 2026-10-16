@@ -14,7 +14,7 @@ from app.modules.learning.domain.activity import (
 )
 from app.kernel.activity_types import ActivityType
 from app.modules.learner.contracts import MasteryDimension
-from app.modules.learning.domain.activity_builders import VIDEO_CLOZE_GENERATION_VERSION
+from app.modules.learning.domain.activity_builders import VIDEO_CLOZE_GENERATION_VERSION, VIDEO_PRACTICE_ORIGINS
 from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
@@ -418,7 +418,7 @@ def _validate_cloze_grounding(
         session = request.context.session
         if (generated.generation_version != VIDEO_CLOZE_GENERATION_VERSION
                 or session.type != "practice" or not isinstance(session.goal, dict)
-                or session.goal.get("origin") != "video_learning"):
+                or session.goal.get("origin") not in VIDEO_PRACTICE_ORIGINS):
             reasons.append("cloze_deterministic_origin_mismatch")
             return
         span = video_cloze_span(request.context.learning_object, request.context.transcript_segment)

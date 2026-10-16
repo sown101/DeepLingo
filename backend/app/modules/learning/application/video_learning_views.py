@@ -9,6 +9,12 @@ class VideoLearningStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class KnownCheckStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    learning_object_id: UUID
+
+
 class VideoLearningSessionStart(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -26,3 +32,5 @@ class VideoLearningSessionNext(BaseModel):
     activity_count: int = Field(ge=1)
     completed_count: int = Field(ge=0)
     current_activity: ActivityExecutionResult | None = None
+    # Known checks only (ADR-020): whether the finished check marked the word known.
+    known: bool | None = None

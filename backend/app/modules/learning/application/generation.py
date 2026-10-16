@@ -26,6 +26,7 @@ from app.modules.learning.application.prompts import (
 from app.platform.llm.port import LLMProvider, LLMProviderError
 from app.modules.learning.domain.activity_builders import (
     AI_ACTIVITY_TYPES,
+    VIDEO_PRACTICE_ORIGINS,
     ActivityCapabilityRegistry,
     ActivityGenerationError,
     ActivityGenerator,
@@ -193,7 +194,7 @@ class ActivityGenerationService:
             activity.activity_type,
             video_learning=(
                 session.type == "practice" and isinstance(session.goal, dict)
-                and session.goal.get("origin") == "video_learning"
+                and session.goal.get("origin") in VIDEO_PRACTICE_ORIGINS
             ),
         )
         support_language_code = None

@@ -45,6 +45,22 @@ def get_companion_memory_service():
     )
 
 
+def get_my_words_service():
+    """ADR-020: the learner's saved and known words."""
+    from app.bootstrap.wiring.content import get_word_concept_service
+    from app.modules.learner.application.my_words import MyWordsService
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
+    from app.modules.review.infrastructure.review_states import ReviewStateRepository
+    client = service_client()
+    return MyWordsService(
+        saved=SavedConceptRepository(client), known=KnownConceptRepository(client),
+        resolver=get_word_concept_service(),
+        concepts=ConceptRepository(client), mastery=ConceptMasteryRepository(client),
+        reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
+    )
+
+
 def get_learner_data_export_service():
     """The learner's own data from every module as one document (privacy: right to access)."""
     from app.modules.assessment.infrastructure.data_export import AssessmentDataSection

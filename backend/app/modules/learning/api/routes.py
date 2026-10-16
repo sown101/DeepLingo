@@ -12,6 +12,7 @@ from app.modules.learning.application.video_learning import (
     VideoLearningSessionService,
 )
 from app.modules.learning.application.video_learning_views import (
+    KnownCheckStartRequest,
     VideoLearningSessionNext,
     VideoLearningSessionStart,
     VideoLearningStartRequest,
@@ -67,6 +68,29 @@ def next_video_learning_activity(
 ) -> VideoLearningSessionNext:
     try:
         return service.next_activity(current_user, session_id)
+    except VideoLearningSessionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
+    except httpx.TransportError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "practice_temporarily_unavailable",
+            "message": "Practice is temporarily unavailable. Please retry.",
+        }) from exc
+
+
+@router.post(
+    "/learner/me/library/videos/{library_item_id}/known-checks",
+    response_model=VideoLearningSessionStart,
+)
+def start_known_check(
+    library_item_id: UUID,
+    request: KnownCheckStartRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: VideoLearningSessionService = Depends(get_video_learning_service),
+) -> VideoLearningSessionStart:
+    """ADR-020 "I know this": a short check on one owned occurrence, run through
+    /video-learning-sessions/{id}/next. Only the server marks the word known."""
+    try:
+        return service.start_known_check(current_user, library_item_id, request.learning_object_id)
     except VideoLearningSessionError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
     except httpx.TransportError as exc:

@@ -72,6 +72,13 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/mastery-summary"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
+    # ADR-020: My words (server-resolved Concepts; saved = priority request only) and the
+    # "I know this" check, which runs as a video-learning session the server grades.
+    ("GET", "/learner/me/words"),
+    ("POST", "/learner/me/words"),
+    ("DELETE", "/learner/me/words/{concept_id}"),
+    ("GET", "/learner/me/dictionary/search"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -119,6 +126,13 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/mastery-summary"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
+    # ADR-020: My words (server-resolved Concepts; saved = priority request only) and the
+    # "I know this" check, which runs as a video-learning session the server grades.
+    ("GET", "/learner/me/words"),
+    ("POST", "/learner/me/words"),
+    ("DELETE", "/learner/me/words/{concept_id}"),
+    ("GET", "/learner/me/dictionary/search"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"
