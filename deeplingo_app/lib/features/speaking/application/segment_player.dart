@@ -1,12 +1,6 @@
-import 'package:flutter/widgets.dart';
-
-/// Plays one trusted source-video window for shadowing.
+/// Plays one trusted source-video window for shadowing (the watch screen's player).
 abstract interface class SegmentPlayer {
-  Widget buildHost();
   Stream<bool> get playing;
   Future<void> play(int startMs, int endMs);
   Future<void> pause();
-  Future<void> dispose();
 }
-
-typedef SegmentPlayerFactory = SegmentPlayer Function(String externalVideoId);

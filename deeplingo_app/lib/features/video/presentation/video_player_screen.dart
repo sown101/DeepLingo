@@ -13,18 +13,41 @@ import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
+import '../../../core/audio/speech_recorder.dart';
 import '../../concept/presentation/concept_sheet.dart';
+import '../../speaking/application/segment_player.dart';
+import '../../speaking/application/shadowing_cubit.dart';
+import '../../speaking/domain/speaking_repository.dart';
+import '../../speaking/presentation/shadowing_panel.dart';
 import '../application/video_cubit.dart';
 import '../application/video_media_controller.dart';
 import '../data/youtube_video_controller.dart';
 import '../domain/video_models.dart';
+import '../domain/video_repository.dart';
+import 'dictation_panel.dart';
 import 'occurrence_text.dart';
 import 'word_lookup_sheet.dart';
-import '../domain/video_repository.dart';
+
+/// What sits under the video: the transcript or one practice mode on the same player.
+enum WatchMode {
+  transcript,
+  dictation,
+  shadowing;
+
+  static WatchMode parse(String? value) => WatchMode.values.firstWhere(
+    (mode) => mode.name == value,
+    orElse: () => WatchMode.transcript,
+  );
+}
 
 class VideoPlayerScreen extends StatelessWidget {
-  const VideoPlayerScreen({required this.libraryItemId, super.key});
+  const VideoPlayerScreen({
+    required this.libraryItemId,
+    this.initialMode = WatchMode.transcript,
+    super.key,
+  });
   final String libraryItemId;
+  final WatchMode initialMode;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -33,12 +56,18 @@ class VideoPlayerScreen extends StatelessWidget {
       libraryItemId: libraryItemId,
       mediaFactory: YouTubeVideoController.new,
     )..load(),
-    child: const VideoPlayerView(),
+    child: VideoPlayerView(initialMode: initialMode),
   );
 }
 
 class VideoPlayerView extends StatefulWidget {
-  const VideoPlayerView({super.key});
+  const VideoPlayerView({
+    this.initialMode = WatchMode.transcript,
+    this.recorders = RecordSpeechRecorder.new,
+    super.key,
+  });
+  final WatchMode initialMode;
+  final SpeechRecorderFactory recorders;
   @override
   State<VideoPlayerView> createState() => _VideoPlayerViewState();
 }
@@ -48,6 +77,32 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   final _items = ItemScrollController();
   VideoCubit? _video;
   bool _openingConcept = false;
+  late WatchMode _mode = widget.initialMode;
+  ShadowingCubit? _shadowing;
+  _ClipPlayer? _clipPlayer;
+
+  void _setMode(WatchMode mode) {
+    if (mode == _mode) return;
+    unawaited(_video?.stopClip());
+    unawaited(_video?.setRate(1));
+    setState(() => _mode = mode);
+  }
+
+  ShadowingCubit _shadowingCubit() => _shadowing ??= ShadowingCubit(
+    videos: context.read<VideoRepository>(),
+    speaking: context.read<SpeakingRepository>(),
+    recorders: widget.recorders,
+    libraryItemId: _video!.libraryItemId,
+  )..load(startSegmentId: _activeSegmentId());
+
+  String? _activeSegmentId() {
+    final state = _video!.state;
+    final index = state.activeIndex;
+    final segments = state.transcript?.segments;
+    return index == null || segments == null || index >= segments.length
+        ? null
+        : segments[index].id;
+  }
 
   /// Any tapped word: the server finds the dictionary word or phrase containing it.
   Future<void> _lookupWord(
@@ -169,6 +224,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _video = context.read<VideoCubit>();
+    _clipPlayer ??= _ClipPlayer(_video!);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _video!.setForeground(
       lifecycle == null || lifecycle == AppLifecycleState.resumed,
@@ -184,6 +240,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     WidgetsBinding.instance.removeObserver(this);
     // Pause immediately; the route's BlocProvider closes the media owner.
     _video?.setForeground(false);
+    unawaited(_shadowing?.close());
     super.dispose();
   }
 
@@ -240,58 +297,85 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                 Expanded(
                   child: Column(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Transcript',
-                                style: AppTypography.titleMedium.copyWith(
-                                  color: theme.textPrimary,
+                      SizedBox(
+                        height: 48,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Row(
+                            children: [
+                              for (final mode in WatchMode.values) ...[
+                                AppChip(
+                                  key: Key('watch-mode-${mode.name}'),
+                                  label: switch (mode) {
+                                    WatchMode.transcript => 'Transcript',
+                                    WatchMode.dictation => 'Dictation',
+                                    WatchMode.shadowing => 'Shadowing',
+                                  },
+                                  isSelected: _mode == mode,
+                                  onTap: () => _setMode(mode),
                                 ),
-                              ),
-                            ),
-                            AppTextButton(
-                              label: state.follow ? 'Following' : 'Follow',
-                              icon: Icons.my_location_rounded,
-                              onPressed: () => cubit.setFollow(!state.follow),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (state.transcript?.hasTranslation == true ||
-                          state.transcript?.hasRomanization == true)
-                        SizedBox(
-                          height: 48,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
-                            ),
-                            child: Row(
-                              children: [
-                                if (state.transcript!.hasTranslation)
-                                  AppChip(
-                                    label: 'Translation',
-                                    isSelected: state.showTranslation,
-                                    onTap: cubit.toggleTranslation,
-                                  ),
-                                if (state.transcript!.hasRomanization) ...[
-                                  const SizedBox(width: AppSpacing.sm),
-                                  AppChip(
-                                    label: 'Romanization',
-                                    isSelected: state.showRomanization,
-                                    onTap: cubit.toggleRomanization,
-                                  ),
-                                ],
+                                const SizedBox(width: AppSpacing.sm),
                               ],
-                            ),
+                            ],
                           ),
                         ),
-                      Expanded(child: _transcript(context, state)),
+                      ),
+                      if (_mode == WatchMode.transcript)
+                        Padding(
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.lg,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (state.transcript?.hasTranslation ==
+                                          true)
+                                        AppChip(
+                                          label: 'Translation',
+                                          isSelected: state.showTranslation,
+                                          onTap: cubit.toggleTranslation,
+                                        ),
+                                      if (state.transcript?.hasRomanization ==
+                                          true) ...[
+                                        const SizedBox(width: AppSpacing.sm),
+                                        AppChip(
+                                          label: 'Romanization',
+                                          isSelected: state.showRomanization,
+                                          onTap: cubit.toggleRomanization,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                key: const Key('transcript-follow'),
+                                tooltip: state.follow
+                                    ? 'Following the video'
+                                    : 'Follow the video',
+                                isSelected: state.follow,
+                                color: theme.textSecondary,
+                                selectedIcon: Icon(
+                                  Icons.my_location_rounded,
+                                  color: theme.primary,
+                                ),
+                                icon: const Icon(
+                                  Icons.location_searching_rounded,
+                                ),
+                                onPressed: () => cubit.setFollow(!state.follow),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Expanded(child: _modeBody(context, state)),
                     ],
                   ),
                 ),
@@ -302,6 +386,29 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       );
     },
   );
+
+  Widget _modeBody(BuildContext context, VideoState state) {
+    final transcript = state.transcript;
+    if (_mode == WatchMode.transcript || transcript == null) {
+      return _transcript(context, state);
+    }
+    if (_mode == WatchMode.dictation) {
+      return DictationPanel(
+        key: const Key('watch-dictation'),
+        segments: transcript.segments,
+        unspaced: transcript.isUnspaced,
+        startIndex: state.activeIndex ?? 0,
+        player: _clipPlayer!,
+      );
+    }
+    return BlocProvider.value(
+      value: _shadowingCubit(),
+      child: ShadowingPanel(
+        key: const Key('watch-shadowing'),
+        player: _clipPlayer!,
+      ),
+    );
+  }
 
   Widget _transcript(BuildContext context, VideoState state) {
     final cubit = context.read<VideoCubit>();
@@ -477,4 +584,32 @@ class _MediaPane extends StatelessWidget {
 String _timestamp(int milliseconds) {
   final duration = Duration(milliseconds: milliseconds);
   return '${duration.inMinutes}:${duration.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+}
+
+/// The watch screen's one player as the practice panels see it: a sentence plays and pauses
+/// at its end.
+class _ClipPlayer implements DictationPlayer, SegmentPlayer {
+  _ClipPlayer(this.video);
+  final VideoCubit video;
+
+  @override
+  Future<void> playClip(int startMs, int endMs, {void Function()? onEnd}) =>
+      video.playClip(startMs, endMs, onEnd: onEnd);
+
+  @override
+  Future<void> stopClip() => video.stopClip();
+
+  @override
+  Future<void> setRate(double rate) => video.setRate(rate);
+
+  @override
+  Future<void> play(int startMs, int endMs) => video.playClip(startMs, endMs);
+
+  @override
+  Future<void> pause() => video.stopClip();
+
+  @override
+  Stream<bool> get playing => video.stream
+      .map((state) => state.media.status == VideoMediaStatus.playing)
+      .distinct();
 }

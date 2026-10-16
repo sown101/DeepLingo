@@ -70,6 +70,57 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'dictation mode plays one sentence on the same player and checks it',
+    (tester) async {
+      await mount(tester);
+      await tester.tap(find.byKey(const Key('watch-mode-dictation')));
+      await tester.pump();
+      expect(find.byKey(const Key('transcript-follow')), findsNothing);
+      await tester.tap(find.text('0.75×'));
+      await tester.tap(find.byKey(const Key('dictation-start')));
+      await tester.pump();
+      expect(media.rate, .75);
+      expect(media.sought, Duration.zero);
+      expect(media.plays, 1);
+      expect(find.text('Listening…'), findsOneWidget);
+
+      // The clip pauses just before the sentence end and the answer opens.
+      final pauses = media.pauses;
+      media.update(1900);
+      await tester.pump();
+      expect(media.pauses, pauses + 1);
+      expect(find.text('Listen again'), findsOneWidget);
+
+      for (final word in ['Original', 'sentence', '0']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('dictation-pool')),
+            matching: find.text(word),
+          ),
+        );
+        await tester.pump();
+      }
+      await tester.tap(find.byKey(const Key('dictation-check')));
+      await tester.pump();
+      expect(find.text('Perfect!'), findsOneWidget);
+      expect(find.text('Translation 0'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('watch-mode-transcript')));
+      await tester.pump();
+      expect(media.rate, 1);
+      expect(find.byKey(const ValueKey('segment-0')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('watch mode comes from the route query', () {
+    expect(WatchMode.parse('dictation'), WatchMode.dictation);
+    expect(WatchMode.parse('shadowing'), WatchMode.shadowing);
+    expect(WatchMode.parse('anything'), WatchMode.transcript);
+    expect(WatchMode.parse(null), WatchMode.transcript);
+  });
+
   testWidgets('active segment and trusted occurrence emphasis coexist', (
     tester,
   ) async {
@@ -124,7 +175,7 @@ void main() {
     media.update(40000);
     await tester.pumpAndSettle();
     expect(find.text('Original sentence 20'), findsNothing);
-    await tester.tap(find.text('Follow'));
+    await tester.tap(find.byKey(const Key('transcript-follow')));
     await tester.pumpAndSettle();
     expect(find.text('Original sentence 20'), findsOneWidget);
     expect(cubit.state.follow, isTrue);

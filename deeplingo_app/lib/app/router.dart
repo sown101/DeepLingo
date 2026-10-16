@@ -20,7 +20,6 @@ import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/progress/presentation/progress_screen.dart';
 import '../features/review/presentation/screens/review_screen.dart';
 import '../features/speaking/presentation/jam_screen.dart';
-import '../features/speaking/presentation/shadowing_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
 import 'app_shell.dart';
 
@@ -37,8 +36,6 @@ abstract final class AppRoutes {
   static const libraryVideoDetail = '/library/videos/:libraryItemId';
   static const libraryVideoWatch = '/library/videos/:libraryItemId/watch';
   static const libraryVideoPractice = '/library/videos/:libraryItemId/practice';
-  static const libraryVideoShadowing =
-      '/library/videos/:libraryItemId/shadowing';
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
   static const companionMemory = '/companion/memory';
@@ -47,12 +44,10 @@ abstract final class AppRoutes {
 
   static String libraryVideoPath(String libraryItemId) =>
       '/library/videos/${Uri.encodeComponent(libraryItemId)}';
-  static String libraryWatchPath(String libraryItemId) =>
-      '${libraryVideoPath(libraryItemId)}/watch';
+  static String libraryWatchPath(String libraryItemId, {String? mode}) =>
+      '${libraryVideoPath(libraryItemId)}/watch${mode == null ? '' : '?mode=$mode'}';
   static String libraryPracticePath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/practice';
-  static String libraryShadowingPath(String libraryItemId) =>
-      '${libraryVideoPath(libraryItemId)}/shadowing';
   static String companionPath(CompanionEntry entry, {String? libraryItemId}) =>
       Uri(
         path: companion,
@@ -103,12 +98,7 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           path: AppRoutes.libraryVideoWatch,
           builder: (context, state) => VideoPlayerScreen(
             libraryItemId: state.pathParameters['libraryItemId']!,
-          ),
-        ),
-        GoRoute(
-          path: AppRoutes.libraryVideoShadowing,
-          builder: (context, state) => ShadowingScreen(
-            libraryItemId: state.pathParameters['libraryItemId']!,
+            initialMode: WatchMode.parse(state.uri.queryParameters['mode']),
           ),
         ),
         GoRoute(

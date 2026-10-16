@@ -98,7 +98,8 @@ class ShadowingCubit extends Cubit<ShadowingState> {
 
   static const _minimumAttempt = Duration(milliseconds: 400);
 
-  Future<void> load() async {
+  /// Loads the sentences; [startSegmentId] starts at the sentence the learner was watching.
+  Future<void> load({String? startSegmentId}) async {
     emit(const ShadowingState());
     try {
       final results = await Future.wait([
@@ -107,13 +108,18 @@ class ShadowingCubit extends Cubit<ShadowingState> {
       ]);
       if (isClosed) return;
       final transcript = results[1] as VideoTranscript;
+      final segments = transcript.segments
+          .where((segment) => segment.endMs - segment.startMs <= 30000)
+          .toList(growable: false);
+      final start = segments.indexWhere(
+        (segment) => segment.id == startSegmentId,
+      );
       emit(
         state.copyWith(
           loading: false,
           video: results[0] as PlayableVideo,
-          segments: transcript.segments
-              .where((segment) => segment.endMs - segment.startMs <= 30000)
-              .toList(growable: false),
+          segments: segments,
+          index: start < 0 ? 0 : start,
         ),
       );
     } catch (error) {
@@ -154,7 +160,8 @@ class ShadowingCubit extends Cubit<ShadowingState> {
     } catch (error) {
       _recorder = null;
       await recorder.dispose();
-      if (!isClosed) emit(state.copyWith(message: speakingFailureMessage(error)));
+      if (!isClosed)
+        emit(state.copyWith(message: speakingFailureMessage(error)));
       return;
     }
     if (isClosed) {

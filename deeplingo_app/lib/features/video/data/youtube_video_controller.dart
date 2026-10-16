@@ -90,6 +90,9 @@ class YouTubeVideoController extends ChangeNotifier
   );
 
   @override
+  Future<void> setRate(double rate) => _controller.setPlaybackRate(rate);
+
+  @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;

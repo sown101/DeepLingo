@@ -163,6 +163,15 @@ class VideoCubit extends Cubit<VideoState> {
   void _onMedia() {
     if (_closing || isClosed || player == null) return;
     final snapshot = player!.snapshot;
+    final clip = _clip;
+    // Positions arrive about every 250 ms; stop a little early rather than run on.
+    if (clip != null &&
+        snapshot.status == VideoMediaStatus.playing &&
+        snapshot.position.inMilliseconds >= clip.endMs - 120) {
+      _clip = null;
+      unawaited(pause());
+      clip.onEnd?.call();
+    }
     emit(
       state.copyWith(
         media: snapshot,
@@ -201,7 +210,30 @@ class VideoCubit extends Cubit<VideoState> {
   }
 
   Future<void> pause() => _command((player) => player.pause());
+
+  _Clip? _clip;
+
+  /// Plays one sentence and pauses at its end (dictation and shadowing practice).
+  Future<void> playClip(int startMs, int endMs, {void Function()? onEnd}) async {
+    _clip = _Clip(endMs, onEnd);
+    await _command(
+      (player) async {
+        await player.seek(Duration(milliseconds: startMs));
+        if (!_background) await player.play();
+      },
+    );
+  }
+
+  /// Stops a clip without its end callback (switching mode, leaving practice).
+  Future<void> stopClip() {
+    _clip = null;
+    return pause();
+  }
+
+  Future<void> setRate(double rate) =>
+      _command((player) => player.setRate(rate));
   Future<void> seekSegment(int index) async {
+    _clip = null;
     final segments = state.transcript?.segments;
     if (segments == null || index < 0 || index >= segments.length) return;
     await _command(
@@ -242,4 +274,10 @@ class VideoCubit extends Cubit<VideoState> {
       await super.close();
     }
   }
+}
+
+class _Clip {
+  const _Clip(this.endMs, this.onEnd);
+  final int endMs;
+  final void Function()? onEnd;
 }

@@ -104,6 +104,12 @@ class FakeVideoMedia extends ChangeNotifier implements VideoMediaController {
     sought = position;
   }
 
+  double? rate;
+  @override
+  Future<void> setRate(double rate) async {
+    this.rate = rate;
+  }
+
   @override
   Future<void> close() async {
     closes++;

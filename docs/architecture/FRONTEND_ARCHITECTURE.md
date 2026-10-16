@@ -179,16 +179,16 @@ localization and component organization may differ. Shared semantics do not requ
 shared source code, runtime dependencies or a shared frontend domain package.
 
 Speaking practice ([ADR-014](adr/014-speaking-practice.md)) exists in both clients:
-Shadowing and JAM at `/speaking` (web) or `/speaking/jam` (Flutter). On the web, Shadowing
-is a mode of the watch page (`/library/videos/:id/watch?mode=shadowing`; the old
-`/shadowing` route redirects there) sharing the page's single player; Flutter still has
-its own Shadowing route. Each client captures microphone audio only after a learner
+Shadowing and JAM at `/speaking` (web) or `/speaking/jam` (Flutter). In both clients
+Shadowing is a mode of the watch screen (`/library/videos/:id/watch?mode=shadowing`)
+sharing the screen's single player; the web's old `/shadowing` route redirects there and
+Flutter's was removed. Each client captures microphone audio only after a learner
 action, converts it to 16 kHz mono PCM WAV in memory (web AudioWorklet + downsampler;
 Flutter `record` PCM stream), uploads it with selectors through its ApiClient multipart
 method, and renders server feedback. Neither client grades, persists audio or treats
 speaking feedback as learner state; live JAM hints come only from server chunk results.
 
-Dictation on the web watch page (`?mode=dictation`) is local, sentence-by-sentence
+Dictation on the watch screen of both clients (`?mode=dictation`) is local, sentence-by-sentence
 practice in the legacy mobile style: the shared player plays one transcript sentence and
 pauses, the learner arranges shuffled words (easy) or types the sentence with a
 word-length hint (hard), and the client shows a word diff against the transcript it already

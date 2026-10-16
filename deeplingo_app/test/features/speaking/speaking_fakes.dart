@@ -5,7 +5,6 @@ import 'package:deeplingo_app/core/audio/speech_recorder.dart';
 import 'package:deeplingo_app/features/speaking/application/segment_player.dart';
 import 'package:deeplingo_app/features/speaking/domain/speaking_models.dart';
 import 'package:deeplingo_app/features/speaking/domain/speaking_repository.dart';
-import 'package:flutter/widgets.dart';
 
 Map<String, Object?> shadowingJson(String segmentId) => {
   'library_item_id': 'item',
@@ -132,7 +131,12 @@ const reportJson = <String, Object?>{
 };
 
 class FakeRecorder implements SpeechRecorder {
-  FakeRecorder({this.permission = true, this.startError, this.bytes = 32000, this.permissionGate});
+  FakeRecorder({
+    this.permission = true,
+    this.startError,
+    this.bytes = 32000,
+    this.permissionGate,
+  });
   final bool permission;
   final Completer<bool>? permissionGate;
   final Object? startError;
@@ -146,7 +150,8 @@ class FakeRecorder implements SpeechRecorder {
   Stream<double> get levels => _levels.stream;
 
   @override
-  Future<bool> ensurePermission() => permissionGate?.future ?? Future.value(permission);
+  Future<bool> ensurePermission() =>
+      permissionGate?.future ?? Future.value(permission);
 
   @override
   Future<void> start() async {
@@ -193,7 +198,11 @@ class FakeSpeakingRepository implements SpeakingRepository {
 
   @override
   Future<List<JamTopic>> loadJamTopics() async => const [
-    JamTopic(id: 'nature-season', category: 'nature', title: 'Mùa bạn thích nhất'),
+    JamTopic(
+      id: 'nature-season',
+      category: 'nature',
+      title: 'Mùa bạn thích nhất',
+    ),
   ];
 
   @override
@@ -203,7 +212,11 @@ class FakeSpeakingRepository implements SpeakingRepository {
   }
 
   @override
-  Future<JamLiveResult> sendJamChunk(JamSession session, int sequence, Uint8List pcm16) async {
+  Future<JamLiveResult> sendJamChunk(
+    JamSession session,
+    int sequence,
+    Uint8List pcm16,
+  ) async {
     liveSequences.add(sequence);
     return JamLiveResult(
       sequence: sequence,
@@ -225,17 +238,12 @@ class FakeSegmentPlayer implements SegmentPlayer {
   int pauses = 0;
 
   @override
-  Widget buildHost() => const SizedBox.expand();
-
-  @override
   Stream<bool> get playing => const Stream.empty();
 
   @override
-  Future<void> play(int startMs, int endMs) async => played.add((startMs, endMs));
+  Future<void> play(int startMs, int endMs) async =>
+      played.add((startMs, endMs));
 
   @override
   Future<void> pause() async => pauses++;
-
-  @override
-  Future<void> dispose() async {}
 }

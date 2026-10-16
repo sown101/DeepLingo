@@ -189,12 +189,31 @@ class _DetailContent extends StatelessWidget {
                 AppEntrance(
                   index: 2,
                   child: _ActionTile(
+                    title: 'Dictation',
+                    subtitle: 'Write each sentence you hear',
+                    icon: Icons.edit_note_rounded,
+                    iconColor: theme.accent,
+                    onTap: () => context.push(
+                      AppRoutes.libraryWatchPath(
+                        detail.libraryItemId,
+                        mode: 'dictation',
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppEntrance(
+                  index: 2,
+                  child: _ActionTile(
                     title: 'Shadowing',
                     subtitle: 'Repeat sentences after the video',
                     icon: Icons.graphic_eq_rounded,
                     iconColor: theme.warning,
                     onTap: () => context.push(
-                      AppRoutes.libraryShadowingPath(detail.libraryItemId),
+                      AppRoutes.libraryWatchPath(
+                        detail.libraryItemId,
+                        mode: 'shadowing',
+                      ),
                     ),
                   ),
                 ),
