@@ -40,7 +40,8 @@ idempotent, dismiss after accept was refused (409), another learner got 404 on t
 learner without a language profile got 409 and a far day 422. RLS let the owner read their rows and
 another authenticated learner none; `anon` and `authenticated` have no write grant and no RPC execute.
 The Supabase security advisor reported nothing for the new tables. The test plan was deleted afterwards.
-Not yet deployed to the cloud VM.
+Deployed 2026-10-16: backend image `rev16` (commit `281004c`) on the cloud VM (health OK, plan routes
+return 401 without a token, no errors in API or worker logs) and the web build on Firebase Hosting.
 
 ## Context
 
