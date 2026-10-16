@@ -3877,3 +3877,8 @@ input[type="radio"] {
 .word-actions {
   margin-top: 12px;
 }
+
+.word-examples { margin-top: 0.5rem; }
+.example-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.example-item p { margin: 0; }
+.example-item mark { background: transparent; font-weight: 600; text-decoration: underline; }

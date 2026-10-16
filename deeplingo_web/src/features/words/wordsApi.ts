@@ -1,9 +1,11 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import {
   parseDictionarySearch,
+  parseExamples,
   parseMyWord,
   parseMyWords,
   type DictionaryEntryResult,
+  type ExampleSentence,
   type MyWord,
 } from "./wordsModels";
 
@@ -33,5 +35,15 @@ export class WordsApi {
   async search(languageCode: string, query: string): Promise<DictionaryEntryResult[]> {
     const params = `language_code=${encodeURIComponent(languageCode)}&q=${encodeURIComponent(query)}`;
     return parseDictionarySearch(await this.client.get<unknown>(`/learner/me/dictionary/search?${params}`));
+  }
+
+  // Stored examples for one saved word; the server adds the dictionary example on first read.
+  async examples(conceptId: string): Promise<ExampleSentence[]> {
+    return parseExamples(await this.client.get<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/examples`));
+  }
+
+  // Asks the server to write an example for a word that has none. No content is sent.
+  async writeExample(conceptId: string): Promise<ExampleSentence[]> {
+    return parseExamples(await this.client.post<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/examples`, {}));
   }
 }

@@ -10,7 +10,7 @@ import { LearningSessionScreen } from "../learningSession/LearningSessionScreen"
 import { parseVideoSessionNext } from "../learningSession/learningSessionModels";
 import { ids } from "../../contracts/backendV1Fixtures";
 import { MyWordsScreen } from "./MyWordsScreen";
-import { parseMyWords, type MyWord } from "./wordsModels";
+import { parseExamples, parseMyWords, type MyWord } from "./wordsModels";
 
 const CONCEPT = "33333333-3333-3333-3333-333333333333";
 const LIB = "11111111-1111-1111-1111-111111111111";
@@ -88,6 +88,67 @@ describe("My words screen", () => {
       source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1",
     }));
     expect(await screen.findByText(/was added to your words/)).toBeInTheDocument();
+  });
+});
+
+describe("Examples for a saved word", () => {
+  const dictionary = {
+    id: "x1", text: "She will give up smoking.", start_codepoint: 9, end_codepoint: 16, translation: null,
+    source_kind: "dictionary", ai_generated: false, source_name: "Wiktionary", license_name: "CC BY-SA 4.0",
+    license_url: "https://creativecommons.org/licenses/by-sa/4.0/", source_url: "https://en.wiktionary.org/wiki/give_up",
+  };
+  const generated = {
+    id: "x2", text: "I give up, it is too hard.", start_codepoint: 2, end_codepoint: 9, translation: "Tôi bỏ cuộc.",
+    source_kind: "generated", ai_generated: true, source_name: null, license_name: null, license_url: null,
+    source_url: null,
+  };
+  const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi" })) };
+
+  it("rejects an unknown source kind", () => {
+    expect(parseExamples({ examples: [dictionary, generated] })).toHaveLength(2);
+    expect(() => parseExamples({ examples: [{ ...dictionary, source_kind: "web" }] })).toThrow(ApiError);
+    expect(() => parseExamples({ examples: [{ ...dictionary, ai_generated: "no" }] })).toThrow(ApiError);
+  });
+
+  it("shows a dictionary example with its credit and licence", async () => {
+    const api = {
+      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      examples: vi.fn(async () => parseExamples({ examples: [dictionary] })), writeExample: vi.fn(),
+    };
+    mount(<MyWordsScreen />, { words: api, onboarding });
+    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    expect(await screen.findByText("give up", { selector: "mark" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Wiktionary" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toBeInTheDocument();
+    expect(screen.queryByText("Example written by AI")).not.toBeInTheDocument();
+    expect(api.examples).toHaveBeenCalledWith(CONCEPT);
+    expect(api.writeExample).not.toHaveBeenCalled();
+  });
+
+  it("asks the server to write an example and labels it as written by AI", async () => {
+    const api = {
+      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      examples: vi.fn(async () => []),
+      writeExample: vi.fn(async () => parseExamples({ examples: [generated] })),
+    };
+    mount(<MyWordsScreen />, { words: api, onboarding });
+    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Write an example" }));
+    expect(await screen.findByText("Example written by AI")).toBeInTheDocument();
+    expect(screen.getByText("Tôi bỏ cuộc.")).toBeInTheDocument();
+    expect(api.writeExample).toHaveBeenCalledWith(CONCEPT);
+  });
+
+  it("says so when the server cannot write an example", async () => {
+    const api = {
+      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      examples: vi.fn(async () => []),
+      writeExample: vi.fn(async () => { throw new ApiError("server", 503, { message: "x" }); }),
+    };
+    mount(<MyWordsScreen />, { words: api, onboarding });
+    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Write an example" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be written");
   });
 });
 

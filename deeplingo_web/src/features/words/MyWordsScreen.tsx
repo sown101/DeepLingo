@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import type { DictionaryEntryResult, MyWord, WordList } from "./wordsModels";
+import type { DictionaryEntryResult, ExampleSentence, MyWord, WordList } from "./wordsModels";
 
 type Filter = "all" | WordList;
 
@@ -102,8 +102,87 @@ function WordRow({ word, busy, onRemove }: { word: MyWord; busy: boolean; onRemo
         {word.masteryOverall !== null ? `Mastery ${Math.round(word.masteryOverall * 100)}%` : "Not practised yet"}
         {word.nextReviewAt ? ` · next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : ""}
       </p>
+      {word.saved ? <WordExamples word={word} /> : null}
     </li>
   );
+}
+
+// ADR-020 section 4: the dictionary's example when it has one, otherwise a sentence the server
+// has AI write and check. The learner sends no content; AI sentences are always labelled.
+function WordExamples({ word }: { word: MyWord }) {
+  const { words } = useContainer();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const key = ["word-examples", word.conceptId];
+  const examples = useQuery({ queryKey: key, queryFn: () => words.examples(word.conceptId), enabled: open });
+  const write = useMutation({
+    mutationFn: () => words.writeExample(word.conceptId),
+    onSuccess: (found) => queryClient.setQueryData(key, found),
+  });
+  const items = examples.data ?? [];
+  return (
+    <div className="word-examples">
+      <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}
+              aria-label={`Examples for ${word.text}`}>
+        {open ? "Hide examples" : "Examples"}
+      </button>
+      {open && examples.isLoading ? <p role="status" className="small muted">Loading examples…</p> : null}
+      {open && examples.isError ? <p role="alert" className="error small">Examples could not be loaded.</p> : null}
+      {open && examples.isSuccess ? (
+        <>
+          <ul className="example-list">
+            {items.map((item) => <ExampleItem key={item.id} example={item} />)}
+          </ul>
+          {items.length === 0 ? (
+            <div>
+              <p className="small muted">This word has no example yet.</p>
+              <button type="button" className="btn secondary small" disabled={write.isPending}
+                      onClick={() => write.mutate()}>
+                {write.isPending ? "Writing…" : "Write an example"}
+              </button>
+              {write.isError ? <p role="alert" className="error small">{writeError(write.error)}</p> : null}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function ExampleItem({ example }: { example: ExampleSentence }) {
+  const { text, startCodepoint: start, endCodepoint: end } = example;
+  const chars = Array.from(text);
+  const marked = start !== null && end !== null && end <= chars.length;
+  return (
+    <li className="example-item">
+      <p>
+        {marked ? (
+          <>
+            {chars.slice(0, start).join("")}
+            <mark>{chars.slice(start, end).join("")}</mark>
+            {chars.slice(end).join("")}
+          </>
+        ) : text}
+      </p>
+      {example.translation ? <p className="small muted">{example.translation}</p> : null}
+      {example.aiGenerated ? (
+        <small className="muted">Example written by AI</small>
+      ) : example.sourceName ? (
+        <small className="dictionary-credit muted">
+          Source: {example.sourceUrl ? <a href={example.sourceUrl} target="_blank" rel="noopener noreferrer">{example.sourceName}</a> : example.sourceName}
+          {example.licenseName ? (
+            <>, {example.licenseUrl ? <a href={example.licenseUrl} target="_blank" rel="noopener noreferrer">{example.licenseName}</a> : example.licenseName}</>
+          ) : null}
+        </small>
+      ) : null}
+    </li>
+  );
+}
+
+function writeError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 429) return "Too many requests. Please wait a moment.";
+  if (error instanceof ApiError && error.status === 422) return "This word has no dictionary meaning to write an example for.";
+  return "An example could not be written right now. Please try again later.";
 }
 
 function AddWord({ languageCode }: { languageCode: string }) {

@@ -112,3 +112,49 @@ export function parseDictionarySearch(raw: unknown): DictionaryEntryResult[] {
     };
   });
 }
+
+// ADR-020 section 4: examples for a saved word. A dictionary example carries its source and
+// licence; an AI-written one is always labelled as such.
+export interface ExampleSentence {
+  id: string;
+  text: string;
+  startCodepoint: number | null;
+  endCodepoint: number | null;
+  translation: string | null;
+  sourceKind: "dictionary" | "generated" | "occurrence" | "corpus";
+  aiGenerated: boolean;
+  sourceName: string | null;
+  licenseName: string | null;
+  licenseUrl: string | null;
+  sourceUrl: string | null;
+}
+
+function optionalNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number") fail();
+  return value;
+}
+
+export function parseExamples(raw: unknown): ExampleSentence[] {
+  const examples = record(raw).examples;
+  if (!Array.isArray(examples)) fail();
+  return examples.map((item) => {
+    const r = record(item);
+    const kind = r.source_kind;
+    if (kind !== "dictionary" && kind !== "generated" && kind !== "occurrence" && kind !== "corpus") fail();
+    if (typeof r.ai_generated !== "boolean") fail();
+    return {
+      id: text(r.id),
+      text: text(r.text),
+      startCodepoint: optionalNumber(r.start_codepoint),
+      endCodepoint: optionalNumber(r.end_codepoint),
+      translation: optionalText(r.translation),
+      sourceKind: kind,
+      aiGenerated: r.ai_generated,
+      sourceName: optionalText(r.source_name),
+      licenseName: optionalText(r.license_name),
+      licenseUrl: optionalText(r.license_url),
+      sourceUrl: optionalText(r.source_url),
+    };
+  });
+}
