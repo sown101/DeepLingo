@@ -266,6 +266,34 @@ void main() {
     expect(words.writes, isEmpty);
   });
 
+  testWidgets('credits a Tatoeba sentence with its author and licence', (
+    tester,
+  ) async {
+    final words = _Words([_word()])
+      ..stored = [
+        ExampleSentence.fromJson({
+          'id': 'x3',
+          'text': 'How far away is the airport?',
+          'start_codepoint': 20,
+          'end_codepoint': 27,
+          'source_kind': 'corpus',
+          'ai_generated': false,
+          'source_name': 'Tatoeba',
+          'license_name': 'CC BY 2.0 FR',
+          'author': 'langulo',
+        }),
+      ];
+    await tester.pumpWidget(_app(words, const MyWordsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('examples-toggle-c1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Source: Tatoeba, CC BY 2.0 FR, sentence by langulo'),
+      findsOneWidget,
+    );
+    expect(find.text('Example written by AI'), findsNothing);
+  });
+
   testWidgets('asks the server to write an example and labels it as AI', (
     tester,
   ) async {

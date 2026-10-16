@@ -211,6 +211,7 @@ class ExampleSentence {
     this.licenseName,
     this.licenseUrl,
     this.sourceUrl,
+    this.author,
   });
 
   final String id;
@@ -224,6 +225,7 @@ class ExampleSentence {
   final String? licenseName;
   final String? licenseUrl;
   final String? sourceUrl;
+  final String? author;
 
   factory ExampleSentence.fromJson(Map<String, Object?> json) {
     final id = json['id'];
@@ -257,6 +259,7 @@ class ExampleSentence {
       licenseName: _optional(json['license_name']),
       licenseUrl: _optional(json['license_url']),
       sourceUrl: _optional(json['source_url']),
+      author: _optional(json['author']),
     );
   }
 }

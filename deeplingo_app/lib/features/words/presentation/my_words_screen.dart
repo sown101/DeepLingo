@@ -526,7 +526,7 @@ class _WordExamplesState extends State<_WordExamples> {
       if (mounted) setState(() => _items = items);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'An example could not be written right now.');
+        setState(() => _error = 'An example could not be found right now.');
       }
     } finally {
       if (mounted) setState(() => _writing = false);
@@ -576,7 +576,7 @@ class _WordExamplesState extends State<_WordExamples> {
             TextButton(
               key: const Key('examples-write'),
               onPressed: _writing ? null : _write,
-              child: Text(_writing ? 'Writing…' : 'Write an example'),
+              child: Text(_writing ? 'Looking…' : 'Find an example'),
             ),
           ],
         ],
@@ -605,6 +605,8 @@ class _ExampleView extends StatelessWidget {
         : [
             if (example.sourceName case final name?) 'Source: $name',
             ?example.licenseName,
+            if (example.sourceKind == 'corpus')
+              'sentence by ${example.author ?? 'Tatoeba contributors'}',
           ].join(', ');
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
