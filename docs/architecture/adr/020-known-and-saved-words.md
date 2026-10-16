@@ -6,7 +6,8 @@ ACCEPTED (2026-10-16, project owner). Phase 1 backend implemented. Migration
 `20261016090000_known_words_adr020.sql` applied to development (`sqlcckgdfxyrepqawahn`)
 on 2026-10-16. Phase 3 (dictionary and AI-written examples, section 4 sources 2 and 4)
 implemented; migration `20261016130000_example_sentences_adr020.sql` applied to development
-on 2026-10-16 and the live gate below passed there. Phase 2 (Tatoeba) is not started.
+on 2026-10-16 and the live gate below passed there. Phase 2 (Tatoeba corpus examples) implemented; migration
+`20261016180000_corpus_sentences_adr020.sql` applied to development on 2026-10-16.
 Generated-example Evidence (section 4) was accepted as recommended.
 
 ## Context
@@ -248,6 +249,34 @@ Clients only present the server's view and submit learner interaction.
    Concepts got two natural spoken-register sentences with Vietnamese translations; the
    fourth ("link") failed closed with nothing stored. Test rows were deleted afterwards.
    Qualification is for this model and task only (AI provider policy).
+
+   Phase 2 (Tatoeba), implemented 2026-10-16 with the owner's approval of the download:
+   - Source: `https://downloads.tatoeba.org/exports/per_language/` export of 2026-10-10:
+     `eng_sentences_detailed.tsv.bz2` (34.9 MB), `cmn_sentences_detailed.tsv.bz2` (1.7 MB),
+     `vie_sentences.tsv.bz2` (0.4 MB), `eng-vie_links.tsv.bz2` (0.14 MB),
+     `cmn-vie_links.tsv.bz2` (4 KB). Text is CC BY 2.0 FR; the author is kept per sentence.
+   - `backend/scripts/content/import_tatoeba.py` (dry run by default; `--apply` needs
+     `--confirm-project`, refuses production) loads a bounded subset into
+     `v3.corpus_sentences`: English 4-10 plain words, Chinese 5-24 Simplified characters, no
+     digits or odd symbols; sentences with a Vietnamese translation first, then the shortest;
+     45,000 English and 25,000 Chinese by default (70,000 rows, 23 MB with indexes on
+     development, 14,618 with a Vietnamese translation). The export labels no script for
+     Chinese, so Traditional text is only filtered by a list of common Traditional-only
+     characters; some may remain.
+   - `v3.find_corpus_sentences` narrows candidates (English whole-word or phrase match, Chinese
+     substring). The service then checks the exact form and asks the structured sense check
+     (confidence at least 0.8; the real-person flag is not applied to human-written text), and
+     stores the accepted sentence as an `example_sentences` row of kind `corpus`.
+   - Order of sources for "Find an example": dictionary, corpus, AI. Practice prefers the
+     same order. Both clients show "Source: Tatoeba, CC BY 2.0 FR, sentence by <author>"
+     with links to the sentence and the licence.
+   - Live check on development: "airport" got two Tatoeba sentences with Vietnamese
+     translations and authors; "quiz" and "link" found candidates that the sense check
+     rejected (a different sense), and fell back to AI sentences. Chinese search was checked
+     in SQL only (no Chinese dictionary-sense Concept exists on development to run it end
+     to end).
+   - Removal: `delete from v3.corpus_sentences` (stored `example_sentences` rows of kind
+     `corpus` can be deleted by kind). The raw export files stay outside the repository.
 
    Not done: practice activities built on an ExampleSentence (the Evidence rule of
    section 4 has no consumer yet) and source 1 (real occurrence) in the examples view. These
