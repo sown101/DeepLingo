@@ -1,0 +1,59 @@
+"""The learner's daily study plan (ADR-021 G1).
+
+Learners send only their local date and the choice for a proposal; the server composes the plan
+from its own data and rechecks ownership when a proposal is accepted.
+"""
+from datetime import date
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.bootstrap.wiring.study_plan import get_study_plan_service
+from app.modules.identity.api.dependencies import require_authenticated_user
+from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.study_plan import (
+    StudyPlanError,
+    StudyPlanItemView,
+    StudyPlanService,
+    StudyPlanView,
+)
+from app.modules.learning.domain.study_plan import PlanItemStatus
+
+router = APIRouter()
+
+_STATUS = {"not_found": 404, "conflict": 409, "invalid_input": 422, "unavailable": 503}
+
+
+def _call(action):
+    try:
+        return action()
+    except StudyPlanError as exc:
+        raise HTTPException(status_code=_STATUS.get(exc.kind, 503),
+                            detail={"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.get("/learner/me/plan", response_model=StudyPlanView)
+def get_study_plan(
+    day: date = Query(..., description="The learner's local date"),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: StudyPlanService = Depends(get_study_plan_service),
+):
+    return _call(lambda: service.today(user, day))
+
+
+@router.post("/learner/me/plan/items/{item_id}/accept", response_model=StudyPlanItemView)
+def accept_plan_item(
+    item_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: StudyPlanService = Depends(get_study_plan_service),
+):
+    return _call(lambda: service.decide(user, item_id, PlanItemStatus.ACCEPTED))
+
+
+@router.post("/learner/me/plan/items/{item_id}/dismiss", response_model=StudyPlanItemView)
+def dismiss_plan_item(
+    item_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: StudyPlanService = Depends(get_study_plan_service),
+):
+    return _call(lambda: service.decide(user, item_id, PlanItemStatus.DISMISSED))

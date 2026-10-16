@@ -97,6 +97,24 @@ async function mockBackend(page: Page): Promise<string[]> {
           metadata: {},
         });
       }
+      if (url.pathname === `${API}/learner/me/plan`) {
+        // ADR-021 G1: the server composes the plan; the client only names its local date.
+        expect.soft(url.searchParams.get("day")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        return json(route, {
+          plan_id: "99999999-9999-4999-8999-999999999999",
+          day: url.searchParams.get("day"),
+          language_code: "en",
+          intro: "Chào bạn! Hôm nay mình có hai gợi ý nhỏ.",
+          items: [
+            { id: "99999999-9999-4999-8999-999999999991", kind: "review", status: "open", minutes: 2,
+              reason: "Ôn 2 mục để nhớ lâu hơn.", item_count: 2, library_item_id: null, video_title: null,
+              companion_entry: null },
+            { id: "99999999-9999-4999-8999-999999999992", kind: "conversation", status: "open", minutes: 5,
+              reason: "Nói về video Me at the zoo nhé.", item_count: null, library_item_id: LIB_ID,
+              video_title: "Me at the zoo", companion_entry: "video" },
+          ],
+        });
+      }
       if (url.pathname === `${API}/learner/me/library/videos` && route.request().method() === "GET") {
         return json(route, [readyVideo, failedVideo]);
       }
@@ -264,6 +282,9 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("Practice evidence is available for 1 skill.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Review" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Today's plan" })).toBeVisible();
+    await expect(page.getByText("Chào bạn! Hôm nay mình có hai gợi ý nhỏ.")).toBeVisible();
+    await expect(page.getByText("Nói về video Me at the zoo nhé.")).toBeVisible();
   });
 
   test("Library shows ready navigation and retry only for retryable failures", async ({ page }) => {

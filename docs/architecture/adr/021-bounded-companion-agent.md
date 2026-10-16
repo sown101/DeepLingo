@@ -22,6 +22,26 @@ the developer machine's network path. G0b cut sequential reads (turn 4 to 1, sta
 5); measured from the GCP VM after G0b, context is p50 52 ms and a whole call p50 2.1 s, p95 3.1 s.
 The model call (about 1.7 s) is now most of a turn, so a tool step costs roughly one more model call.
 
+G1 (daily study plan, section 5) is implemented in code and tests, 2026-10-17: migration
+`20261017090000_companion_study_plan_adr021.sql` (applied to the development project
+`sqlcckgdfxyrepqawahn` only, 2026-10-16, with the owner's approval),
+`GET /learner/me/plan?day=`, `POST /learner/me/plan/items/{id}/accept|dismiss`, prompt
+`companion-plan-v1` (wording only, template fallback), and a "Today's plan" card on web and Flutter
+Home. Scope decisions for G1: the plan window is one day named by the learner's local date (within one
+day of UTC today); the weekly goal is not built yet (plan section 8, decision 3, is still open);
+proposals are review, a conversation about the newest ready video, practice on that video, saved
+words, or adding a first video, at most three within 15 minutes.
+
+Live check on development (2026-10-16, through the real routes and wiring with only authentication
+replaced, `gemini-3.5-flash-lite`): the first open composed review (3 items), a conversation about the
+newest ready video and practice on that video, with a model-written Vietnamese intro and reasons; one
+reason the checks rejected kept its template. A second open returned the same stored plan; accept was
+idempotent, dismiss after accept was refused (409), another learner got 404 on the owner's proposal, a
+learner without a language profile got 409 and a far day 422. RLS let the owner read their rows and
+another authenticated learner none; `anon` and `authenticated` have no write grant and no RPC execute.
+The Supabase security advisor reported nothing for the new tables. The test plan was deleted afterwards.
+Not yet deployed to the cloud VM.
+
 ## Context
 
 Analysis of the code on 2026-10-16 (`CompanionService`, `companion-turn-v1`,

@@ -3882,3 +3882,68 @@ input[type="radio"] {
 .example-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
 .example-item p { margin: 0; }
 .example-item mark { background: transparent; font-weight: 600; text-decoration: underline; }
+
+/* Today's plan (ADR-021 G1): the companion's suggestions for today, above the review hero. */
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  animation: rise var(--dur-slow) var(--ease-out) both;
+}
+
+.plan-card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.plan-intro {
+  margin: 0;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.plan-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plan-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.plan-item.done {
+  background: var(--success-soft);
+}
+
+.plan-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.plan-reason {
+  overflow-wrap: anywhere;
+}
+
+.plan-item-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

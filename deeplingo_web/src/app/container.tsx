@@ -12,6 +12,7 @@ import { OnboardingApi } from "../features/onboarding/onboardingApi";
 import { SpeakingApi } from "../features/speaking/speakingApi";
 import { CompanionApi } from "../features/companion/companionApi";
 import { WordsApi } from "../features/words/wordsApi";
+import { PlanApi } from "../features/plan/planApi";
 
 export interface AppContainer {
   config: AppConfig;
@@ -26,6 +27,7 @@ export interface AppContainer {
   speaking: SpeakingApi;
   companion: CompanionApi;
   words: WordsApi;
+  plan: PlanApi;
 }
 
 export function buildContainer(
@@ -48,6 +50,7 @@ export function buildContainer(
     speaking: new SpeakingApi(client),
     companion: new CompanionApi(client),
     words: new WordsApi(client),
+    plan: new PlanApi(client),
   };
 }
 

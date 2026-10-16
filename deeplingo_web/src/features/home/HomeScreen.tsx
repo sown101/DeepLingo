@@ -2,6 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
+import { StudyPlanCard } from "../plan/StudyPlanCard";
 import type { LibraryVideoSummary, ReviewQueuePreview, LearnerSkillState } from "../../lib/api/dto";
 
 export function HomeScreen() {
@@ -84,6 +85,8 @@ export function HomeScreen() {
           onRetry={refresh}
         />
       ) : null}
+
+      <StudyPlanCard />
 
       <div className="home-top">
       <div className="home-hero">

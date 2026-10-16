@@ -16,6 +16,7 @@ import '../../../../design_system/tokens/app_typography.dart';
 import '../../../companion/domain/companion_models.dart';
 import '../../../library/domain/library_models.dart';
 import '../../../library/domain/library_repository.dart';
+import '../../../plan/presentation/study_plan_card.dart';
 import '../../../progress/domain/learner_skill.dart';
 import '../../../progress/domain/learner_stats.dart';
 import '../../../review/domain/review_models.dart';
@@ -145,6 +146,8 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                         _StreakCard(calendar: calendar),
                         const SizedBox(height: AppSpacing.md),
                       ],
+                      const StudyPlanCard(),
+                      const SizedBox(height: AppSpacing.md),
                       _TodayPlan(
                         review: _review,
                         onOpen: () => context.go(AppRoutes.review),

@@ -66,6 +66,10 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
+    # ADR-021 G1: daily study plan (local date and a choice per proposal only).
+    ("GET", "/learner/me/plan"),
+    ("POST", "/learner/me/plan/items/{item_id}/accept"),
+    ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
     # Read-only learner statistics (practice calendar, review forecast, mastery summary).
     ("GET", "/learner/me/activity-calendar"),
     ("GET", "/learner/me/review-forecast"),
@@ -123,6 +127,9 @@ CLIENT_CONTRACT = {
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
+    ("GET", "/learner/me/plan"),
+    ("POST", "/learner/me/plan/items/{item_id}/accept"),
+    ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
     # Read-only learner statistics (practice calendar, review forecast, mastery summary).
     ("GET", "/learner/me/activity-calendar"),
     ("GET", "/learner/me/review-forecast"),
