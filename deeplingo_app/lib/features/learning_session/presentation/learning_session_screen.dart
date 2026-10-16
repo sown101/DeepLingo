@@ -55,6 +55,32 @@ class KnownCheckScreen extends StatelessWidget {
   );
 }
 
+/// ADR-020 section 7: practise a saved word from its example sentence. Same runner on its
+/// own bloc; the app sends the word id only and never claims the word is known.
+class ExamplePracticeScreen extends StatelessWidget {
+  const ExamplePracticeScreen({
+    required this.conceptId,
+    this.playbackFactory = const ProductionDictationPlaybackControllerFactory(),
+    super.key,
+  });
+
+  final String conceptId;
+  final DictationPlaybackControllerFactory playbackFactory;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (context) => LearningSessionBloc(
+      repository: context.read<LearningSessionRepository>(),
+      session: _sessionOf(context),
+      examplePracticeConceptId: conceptId,
+    ),
+    child: LearningSessionScreen(
+      libraryItemId: '',
+      playbackFactory: playbackFactory,
+    ),
+  );
+}
+
 SessionManager? _sessionOf(BuildContext context) {
   try {
     return context.read<SessionManager>();
@@ -360,6 +386,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
         'Practice is not ready yet',
       _ when learningSessionErrorCode(failure) == 'practice_unavailable' =>
         'No practice items available',
+      _
+          when _wordPracticeMessages.containsKey(
+            learningSessionErrorCode(failure),
+          ) =>
+        'This word cannot be practised yet',
       _ when state.attemptOutcomeUnknown => 'Practice paused safely',
       ActivityUnavailable() => 'Activity temporarily unavailable',
       _ => 'Practice paused',
@@ -370,6 +401,8 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
             'learning_not_ready' || 'learning_language_not_ready' => 'Learning material is still being prepared. Return to the video and check again soon.',
             'practice_unavailable' =>
               'No practice items are available for this video yet.',
+            final String code when _wordPracticeMessages.containsKey(code) =>
+              _wordPracticeMessages[code]!,
             _ => failure.message,
           };
     return Scaffold(
@@ -461,7 +494,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     AppPrimaryButton(
-                      label: 'Back to video',
+                      label: _examplePractice
+                          ? 'Back to my words'
+                          : 'Back to video',
                       onPressed: _returnToVideo,
                     ),
                   ],
@@ -499,7 +534,14 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
   bool get _knownCheck =>
       context.read<LearningSessionBloc>().knownCheckLearningObjectId != null;
 
-  String get _title => _knownCheck ? 'Quick check' : 'Practice';
+  bool get _examplePractice =>
+      context.read<LearningSessionBloc>().examplePracticeConceptId != null;
+
+  String get _title => _examplePractice
+      ? 'Practise a word'
+      : _knownCheck
+      ? 'Quick check'
+      : 'Practice';
 
   void _returnToVideo() {
     _playback?.pause();
@@ -641,3 +683,12 @@ class _FailureCard extends StatelessWidget {
     );
   }
 }
+
+/// Why a saved word cannot be practised from its example (server error codes, ADR-020).
+const _wordPracticeMessages = <String, String>{
+  'practice_needs_more_words': 'Save a few more words to practise this one.',
+  'word_known': 'You already know this word.',
+  'example_unavailable':
+      'This word has no example to practise yet. Open its examples first.',
+  'word_not_found': 'This word is no longer in your words.',
+};

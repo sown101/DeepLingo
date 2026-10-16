@@ -77,6 +77,10 @@ class _Repository implements LearningSessionRepository {
   ) => throw UnimplementedError();
 
   @override
+  Future<LearningSessionSummary> startExamplePractice(String conceptId) =>
+      throw UnimplementedError();
+
+  @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
     nextCalls++;
     if (nextFailures.isNotEmpty) throw nextFailures.removeFirst();

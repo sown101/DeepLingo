@@ -40,6 +40,7 @@ abstract final class AppRoutes {
   static const knownCheck =
       '/library/videos/:libraryItemId/known-check/:learningObjectId';
   static const myWords = '/words';
+  static const examplePractice = '/words/:conceptId/practice';
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
   static const companionMemory = '/companion/memory';
@@ -52,6 +53,8 @@ abstract final class AppRoutes {
       '${libraryVideoPath(libraryItemId)}/watch${mode == null ? '' : '?mode=$mode'}';
   static String knownCheckPath(String libraryItemId, String learningObjectId) =>
       '${libraryVideoPath(libraryItemId)}/known-check/${Uri.encodeComponent(learningObjectId)}';
+  static String examplePracticePath(String conceptId) =>
+      '/words/${Uri.encodeComponent(conceptId)}/practice';
   static String libraryPracticePath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/practice';
   static String companionPath(CompanionEntry entry, {String? libraryItemId}) =>
@@ -141,6 +144,12 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           builder: (context, state) => KnownCheckScreen(
             libraryItemId: state.pathParameters['libraryItemId']!,
             learningObjectId: state.pathParameters['learningObjectId']!,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.examplePractice,
+          builder: (context, state) => ExamplePracticeScreen(
+            conceptId: state.pathParameters['conceptId']!,
           ),
         ),
         GoRoute(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../app/router.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
@@ -556,6 +558,14 @@ class _WordExamplesState extends State<_WordExamples> {
           ),
         if (_open && items != null) ...[
           for (final item in items) _ExampleView(example: item),
+          if (items.isNotEmpty)
+            TextButton(
+              key: Key('practise-${widget.word.conceptId}'),
+              onPressed: () => context.push(
+                AppRoutes.examplePracticePath(widget.word.conceptId),
+              ),
+              child: const Text('Practise this word'),
+            ),
           if (items.isEmpty) ...[
             Text(
               'This word has no example yet.',

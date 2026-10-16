@@ -262,6 +262,7 @@ void main() {
     expect(find.text('Source: Wiktionary, CC BY-SA 4.0'), findsOneWidget);
     expect(find.text('Example written by AI'), findsNothing);
     expect(find.byKey(const Key('examples-write')), findsNothing);
+    expect(find.byKey(const Key('practise-c1')), findsOneWidget);
     expect(words.writes, isEmpty);
   });
 
@@ -284,6 +285,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('examples-toggle-c1')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('practise-c1')), findsNothing);
     await tester.tap(find.byKey(const Key('examples-write')));
     await tester.pumpAndSettle();
     expect(words.writes, ['c1']);

@@ -59,6 +59,7 @@ class LearningSessionBloc
     required this.repository,
     this.session,
     this.knownCheckLearningObjectId,
+    this.examplePracticeConceptId,
   }) : super(const LearningSessionState.idle()) {
     on<LearningSessionStarted>(_onStart);
     on<LearningSessionAttemptSubmitted>(_onSubmit);
@@ -74,6 +75,9 @@ class LearningSessionBloc
 
   /// Set for an ADR-020 known check: this bloc then runs that check, not video practice.
   final String? knownCheckLearningObjectId;
+
+  /// Set for ADR-020 section 7: this bloc then practises that saved word from its example.
+  final String? examplePracticeConceptId;
   final Map<String, _PendingAssessment> _pendingAssessments = {};
   final Set<String> _ambiguousAttemptKeys = {};
   bool _startInFlight = false;
@@ -143,7 +147,10 @@ class LearningSessionBloc
     );
     try {
       final knownCheck = knownCheckLearningObjectId;
-      final summary = knownCheck == null
+      final exampleWord = examplePracticeConceptId;
+      final summary = exampleWord != null
+          ? await repository.startExamplePractice(exampleWord)
+          : knownCheck == null
           ? await repository.startOrResumeVideoSession(event.libraryItemId)
           : await repository.startKnownCheck(event.libraryItemId, knownCheck);
       if (generation != _generation) return;
@@ -197,7 +204,11 @@ class LearningSessionBloc
         failure is SubmissionConflictFailure ||
                 errorCode == 'learning_not_ready' ||
                 errorCode == 'learning_language_not_ready' ||
-                errorCode == 'practice_unavailable'
+                errorCode == 'practice_unavailable' ||
+                errorCode == 'practice_needs_more_words' ||
+                errorCode == 'word_known' ||
+                errorCode == 'example_unavailable' ||
+                errorCode == 'word_not_found'
             ? null
             : LearningSessionRetryAction.start,
         libraryItemId: event.libraryItemId,

@@ -92,6 +92,10 @@ class _PracticeRepository implements LearningSessionRepository {
   ) => throw UnimplementedError();
 
   @override
+  Future<LearningSessionSummary> startExamplePractice(String conceptId) =>
+      throw UnimplementedError();
+
+  @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
     nextCalls++;
     return const LearningSessionNext(
