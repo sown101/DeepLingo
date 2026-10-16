@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import type { ActivityAnswer, ParsedActivity } from "./activityModels";
 import {
   playerIsPlaying,
@@ -103,19 +103,40 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
   const [playing, setPlaying] = useState(false);
   const [played, setPlayed] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const readyRef = useRef(false);
+  const pendingPlayRef = useRef(false);
+  const confirmTimerRef = useRef<number | null>(null);
   const isDictation = activity.payload.kind === "dictation";
+  const startMs = activity.payload.kind === "dictation" ? activity.payload.execution.audio.start_ms : 0;
   const endMs = activity.payload.kind === "dictation" ? activity.payload.execution.audio.end_ms : 0;
 
+  const startClip = useCallback(() => {
+    postPlayerCommand(iframeRef.current, { func: "seekTo", args: [startMs / 1000, true] });
+    postPlayerCommand(iframeRef.current, { func: "playVideo" });
+  }, [startMs]);
+
   // Player state and the clip end come from the trusted embed; playback stops at the clip
-  // end so the learner hears only the sentence. Hooks precede the early return so their
-  // order is stable for every activity kind.
+  // end so the learner hears only the sentence. A Play pressed before the player is ready
+  // waits for `onReady`. Hooks precede the early return so their order is stable for every
+  // activity kind.
   useEffect(() => {
     if (!isDictation) return;
     function onMessage(event: MessageEvent) {
       const message = readPlayerMessage(event, iframeRef.current?.contentWindow ?? null);
       if (!message) return;
+      if (message.event === "onReady" || message.event === "initialDelivery") {
+        readyRef.current = true;
+        if (pendingPlayRef.current) {
+          pendingPlayRef.current = false;
+          startClip();
+        }
+      }
       const state = playerIsPlaying(message);
       if (state !== null) setPlaying(state);
+      if (state === true && confirmTimerRef.current !== null) {
+        window.clearTimeout(confirmTimerRef.current);
+        confirmTimerRef.current = null;
+      }
       const position = playerPositionMs(message);
       if (position !== null && position >= endMs) {
         postPlayerCommand(iframeRef.current, { func: "pauseVideo" });
@@ -126,9 +147,10 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
     const frame = iframeRef.current;
     return () => {
       window.removeEventListener("message", onMessage);
+      if (confirmTimerRef.current !== null) window.clearTimeout(confirmTimerRef.current);
       postPlayerCommand(frame, { func: "pauseVideo" });
     };
-  }, [isDictation, endMs]);
+  }, [isDictation, endMs, startClip]);
 
   if (activity.payload.kind !== "dictation") return null;
   const { audio, prompt } = activity.payload.execution;
@@ -138,10 +160,16 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
   const src = `${youTubeEmbedSrc(audio.external_video_id, window.location.origin)}&start=${Math.floor(audio.start_ms / 1000)}`;
 
   function play() {
-    postPlayerCommand(iframeRef.current, { func: "seekTo", args: [audio.start_ms / 1000, true] });
-    postPlayerCommand(iframeRef.current, { func: "playVideo" });
+    if (readyRef.current) startClip();
+    else pendingPlayRef.current = true;
     setPlaying(true);
     setPlayed(true);
+    // If the embed never reports playing (still loading or blocked), re-enable the button.
+    if (confirmTimerRef.current !== null) window.clearTimeout(confirmTimerRef.current);
+    confirmTimerRef.current = window.setTimeout(() => {
+      confirmTimerRef.current = null;
+      setPlaying(false);
+    }, 4000);
   }
 
   return (
@@ -152,7 +180,9 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
           ref={iframeRef}
           title="Dictation audio"
           src={src}
-          allow="encrypted-media; picture-in-picture"
+          // `autoplay` lets the learner's click on Play start this cross-origin player;
+          // without it the browser waited for a click inside the video itself.
+          allow="autoplay; encrypted-media; picture-in-picture"
           onLoad={() => postPlayerListening(iframeRef.current)}
         />
         <div className="row">
