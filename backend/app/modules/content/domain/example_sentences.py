@@ -28,6 +28,13 @@ _LEAKAGE = ("as an ai", "language model", "the target word", "target form", "thi
             "example sentence", "sense_id", "json")
 
 
+# ADR-020 phase 2: Tatoeba sentences are CC BY 2.0 FR and shown with their author.
+TATOEBA_NAME = "Tatoeba"
+TATOEBA_LICENSE = "CC BY 2.0 FR"
+TATOEBA_LICENSE_URL = "https://creativecommons.org/licenses/by/2.0/fr/"
+TATOEBA_SENTENCE_URL = "https://tatoeba.org/en/sentences/show/{}"
+
+
 class ExampleSourceKind(StrEnum):
     OCCURRENCE = "occurrence"
     DICTIONARY = "dictionary"

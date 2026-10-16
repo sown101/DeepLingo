@@ -228,6 +228,7 @@ def get_word_concept_service():
 def get_example_sentence_service():
     """ADR-020 section 4: dictionary and AI-written examples for a learner's saved word."""
     from app.modules.content.application.example_sentences import ExampleSentenceService
+    from app.modules.content.infrastructure.repositories.corpus_sentences import CorpusSentenceRepository
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     if supabase_service is None:
@@ -237,6 +238,7 @@ def get_example_sentence_service():
         dictionary=DictionaryEntryRepository(supabase_service),
         examples=ExampleSentenceRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
+        corpus=CorpusSentenceRepository(supabase_service),
     )
 
 

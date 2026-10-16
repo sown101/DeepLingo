@@ -23,6 +23,10 @@ from app.modules.content.application.prompts import (
 from app.modules.content.application.word_lookup import LANGUAGE_NAMES, real_senses
 from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
 from app.modules.content.domain.example_sentences import (
+    TATOEBA_LICENSE,
+    TATOEBA_LICENSE_URL,
+    TATOEBA_NAME,
+    TATOEBA_SENTENCE_URL,
     ExampleSentence,
     ExampleSourceKind,
     clean_text,
@@ -36,6 +40,7 @@ from app.platform.llm.port import LLMProvider, LLMProviderError
 logger = logging.getLogger(__name__)
 
 GENERATED_COUNT = 3
+CORPUS_CANDIDATES = 9
 MAX_STORED_GENERATED = 2
 # A sense check below this confidence is not a pass (fail closed).
 SENSE_CHECK_MIN_CONFIDENCE = 0.8
@@ -90,6 +95,7 @@ class ExampleSentenceView(BaseModel):
     license_name: str | None
     license_url: str | None
     source_url: str | None
+    author: str | None
 
 
 class ExampleSentencesView(BaseModel):
@@ -108,9 +114,15 @@ class ExampleStore(Protocol):
     def add(self, sentence: ExampleSentence) -> ExampleSentence: ...
 
 
+class CorpusSearch(Protocol):
+    def find_candidates(self, *, language_code: str, form: str, translation_language: str,
+                        limit: int = 20) -> list[dict]: ...
+
+
 class ExampleSentenceService:
     def __init__(self, *, saved: SavedWords, concepts, dictionary, examples: ExampleStore, preferences,
-                 provider: LLMProvider):
+                 provider: LLMProvider, corpus: CorpusSearch | None = None):
+        self.corpus = corpus
         self.saved = saved
         self.concepts = concepts
         self.dictionary = dictionary
@@ -143,7 +155,7 @@ class ExampleSentenceService:
                                        status_code=422, code="no_dictionary_sense")
         profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=concept.language_code)
         support = (profile.support_language_code if profile else None) or DEFAULT_SUPPORT_LANGUAGE
-        accepted = self._generate(concept, gloss, support)
+        accepted = self._corpus(concept, gloss, support) or self._generate(concept, gloss, support)
         if not accepted:
             raise ExampleSentenceError("An example could not be written right now.",
                                        status_code=503, code="example_unavailable")
@@ -189,6 +201,63 @@ class ExampleSentenceService:
             source_kind=ExampleSourceKind.DICTIONARY, source_ref=source.entry_url(entry.headword),
             license=source.license_name, validation={"provider": source.provider},
         ))
+
+    def _corpus(self, concept: Concept, gloss: str, support: str) -> list[ExampleSentence]:
+        """Real sentences from the licensed corpus that use this word in this sense (ADR-020 source 3)."""
+        if self.corpus is None:
+            return []
+        language, form = concept.language_code, concept.canonical_text
+        try:
+            rows = self.corpus.find_candidates(language_code=language, form=form, translation_language=support,
+                                               limit=CORPUS_CANDIDATES * 2)
+        except Exception as exc:  # a search failure falls through to the next source
+            logger.warning("corpus search unavailable error=%s", type(exc).__name__)
+            return []
+        candidates = []
+        for row in rows:
+            text = clean_text(str(row.get("text") or ""))
+            span = find_form_span(text, form, language)
+            if span is None or not text or len(text) > 240 or row.get("source") != "tatoeba":
+                continue
+            candidates.append((text, span, row))
+            if len(candidates) == CORPUS_CANDIDATES:
+                break
+        accepted: list[ExampleSentence] = []
+        for start in range(0, len(candidates), GENERATED_COUNT):
+            batch = candidates[start:start + GENERATED_COUNT]
+            prompt = build_example_sense_check_prompt(
+                source_language=LANGUAGE_NAMES.get(language, language), target_form=form, sense_gloss=gloss,
+                sentences=[text for text, _, _ in batch],
+            )
+            try:
+                verdicts = self.provider.generate_structured(prompt, SenseCheckOutput, temperature=0.0)
+            except (LLMProviderError, ValidationError) as exc:
+                logger.warning("corpus sense check unavailable prompt=%s error=%s",
+                               EXAMPLE_SENSE_CHECK_PROMPT_VERSION, type(exc).__name__)
+                return accepted
+            passed = {item.index: item for item in verdicts.verdicts}
+            for index, (text, span, row) in enumerate(batch):
+                verdict = passed.get(index)
+                # Human-written text: the real-person flag is for AI sentences, so names such as Tom are fine.
+                if verdict is None or not (verdict.uses_sense and verdict.natural
+                                           and verdict.confidence >= SENSE_CHECK_MIN_CONFIDENCE):
+                    continue
+                translation = row.get("translation")
+                has_translation = isinstance(translation, str) and bool(translation.strip())
+                accepted.append(ExampleSentence(
+                    concept_id=concept.id, language_code=language, text=text, text_key=text_key(text),
+                    target_form=form, start_codepoint=span[0], end_codepoint=span[1],
+                    translation=clean_text(translation) if has_translation else None,
+                    translation_language_code=support if has_translation else None,
+                    source_kind=ExampleSourceKind.CORPUS,
+                    source_ref=TATOEBA_SENTENCE_URL.format(row["source_id"]), license=TATOEBA_LICENSE,
+                    prompt_version=EXAMPLE_SENSE_CHECK_PROMPT_VERSION, model_name=self.provider.model_name,
+                    validation={"provider": "tatoeba", "tatoeba_id": row["source_id"], "author": row.get("author"),
+                                "checks": ["deterministic", "sense_check"], "confidence": verdict.confidence},
+                ))
+                if len(accepted) >= MAX_STORED_GENERATED:
+                    return accepted
+        return accepted
 
     def _generate(self, concept: Concept, gloss: str, support: str) -> list[ExampleSentence]:
         language = concept.language_code
@@ -247,13 +316,23 @@ class ExampleSentenceService:
         return accepted
 
     def _view(self, concept_id: UUID, stored: list[ExampleSentence]) -> ExampleSentencesView:
-        # Dictionary examples first: they are human-written and carry their licence.
-        ordered = sorted(stored, key=lambda item: item.source_kind != ExampleSourceKind.DICTIONARY)
+        # Human-written examples first (dictionary, then corpus), AI-written ones last.
+        order = {ExampleSourceKind.DICTIONARY: 0, ExampleSourceKind.CORPUS: 1}
+        ordered = sorted(stored, key=lambda item: order.get(item.source_kind, 2))
         return ExampleSentencesView(concept_id=concept_id, examples=[self._example_view(item) for item in ordered
                                                                       if item.id is not None])
 
     def _example_view(self, item: ExampleSentence) -> ExampleSentenceView:
         credit = None
+        if item.source_kind == ExampleSourceKind.CORPUS:
+            author = item.validation.get("author")
+            return ExampleSentenceView(
+                id=item.id, text=item.text, start_codepoint=item.start_codepoint, end_codepoint=item.end_codepoint,
+                translation=item.translation, translation_language_code=item.translation_language_code,
+                source_kind=item.source_kind, ai_generated=False, source_name=TATOEBA_NAME,
+                license_name=TATOEBA_LICENSE, license_url=TATOEBA_LICENSE_URL, source_url=item.source_ref,
+                author=author if isinstance(author, str) else None,
+            )
         if item.source_kind == ExampleSourceKind.DICTIONARY:
             credit = DICTIONARY_SOURCES.get(str(item.validation.get("provider")))
         return ExampleSentenceView(
@@ -263,4 +342,5 @@ class ExampleSentenceService:
             source_name=credit.name if credit else None, license_name=item.license,
             license_url=credit.license_url if credit else None,
             source_url=item.source_ref if item.source_kind == ExampleSourceKind.DICTIONARY else None,
+            author=None,
         )

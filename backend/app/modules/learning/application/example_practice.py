@@ -33,8 +33,8 @@ from app.modules.learning.domain.example_practice import (
 logger = logging.getLogger(__name__)
 
 MAX_GLOSS_CANDIDATES = 200
-# Human-written dictionary text first, then AI-written sentences that passed the content checks.
-_SOURCE_ORDER = {ExampleSourceKind.DICTIONARY: 0, ExampleSourceKind.GENERATED: 1}
+# Human-written text first (dictionary, then corpus), then AI-written sentences that passed the checks.
+_SOURCE_ORDER = {ExampleSourceKind.DICTIONARY: 0, ExampleSourceKind.CORPUS: 1, ExampleSourceKind.GENERATED: 2}
 
 
 class ExamplePracticeError(ValueError):
