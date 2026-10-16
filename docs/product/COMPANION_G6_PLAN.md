@@ -1,6 +1,7 @@
 # Kế hoạch G6: trò chuyện giọng nói thời gian thực
 
-Trạng thái: **bản nháp để chủ dự án quyết định (2026-10-17).** Chưa có mã, schema hay cấu hình nào
+Trạng thái: **chủ dự án chấp nhận các khuyến nghị D1–D10 (2026-10-17)** với ngân sách tối đa 10 USD cho G6.1;
+quyết định được ghi trong [ADR-022](../architecture/adr/022-realtime-voice-companion.md). Chưa có mã, schema hay cấu hình nào
 thay đổi. G6 là [ADR-018](../architecture/adr/018-voice-companion-conversation.md) giai đoạn 3 (quyết
 định 17–19) trong [kế hoạch người đồng hành](COMPANION_AGENT_PLAN.md). Giá trong tài liệu lấy từ các
 nguồn bên thứ ba và trang mô hình của nhà cung cấp tháng 10/2026; phải kiểm tra lại trên trang giá
@@ -84,7 +85,7 @@ phí lớn nhất: gửi micro liên tục (kể cả lúc im lặng) và phần
 | Bước | Nội dung | Điều kiện |
 |---|---|---|
 | G6.0 | Chốt D1–D10; viết ADR thời gian thực; kiểm tra giá chính thức | Duyệt ADR |
-| G6.1 | Thử kỹ thuật ngoài app: script nối Gemini Live, đo độ trễ, số token/phút thật và chất lượng tiếng Anh/Trung với giọng tổng hợp | Ngân sách thử nhỏ (vài USD) |
+| G6.1 (**XONG 2026-10-17**, kết quả trong [ADR-022](../architecture/adr/022-realtime-voice-companion.md)) | Thử kỹ thuật ngoài app: script nối Gemini Live, đo độ trễ, số token/phút thật và chất lượng tiếng Anh/Trung với giọng tổng hợp | Ngân sách thử nhỏ (vài USD); đã dùng khoảng 0,05 USD |
 | G6.2 | Backend chuyển tiếp WebSocket với giới hạn, bối cảnh, hàm gợi ý/sửa lỗi có kiểm tra, kiểm tra bản ghi | Bằng chứng G6.1 đạt |
 | G6.3 | Web: màn hình "Luyện phản xạ", chỉ cho chủ dự án | Eval đạt; trần chi tiêu đặt xong |
 | G6.4 | Flutter | G6.3 dùng ổn |

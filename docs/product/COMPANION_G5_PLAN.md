@@ -3,7 +3,7 @@
 Trạng thái: **bản nháp để chủ dự án quyết định (2026-10-17).** Đã chốt (chủ dự án, 2026-10-17):
 trước mắt **chỉ gửi qua thông báo của app và của trình duyệt (web)**, không gửi email; D1 và D3–D9
 theo khuyến nghị ở mục 3. **Tạm hoãn theo quyết định của chủ dự án (2026-10-17)**; khi làm lại, bắt đầu từ
-mục 8 (chuẩn bị Firebase) rồi G5.0 (ADR-022). Chưa có mã, schema hay cấu hình nào thay đổi. G5 là giai đoạn tiếp theo của
+mục 8 (chuẩn bị Firebase) rồi G5.0 (ADR mới). Chưa có mã, schema hay cấu hình nào thay đổi. G5 là giai đoạn tiếp theo của
 [kế hoạch người đồng hành](COMPANION_AGENT_PLAN.md) và [ADR-021](../architecture/adr/021-bounded-companion-agent.md)
 mục 6, nơi đã ghi rằng việc chủ động theo lịch "cần tác vụ độ tin cậy riêng".
 
@@ -98,7 +98,7 @@ duyệt riêng. Phạm vi tối thiểu:
 
 | Bước | Nội dung | Điều kiện |
 |---|---|---|
-| G5.0 | Chốt D1, D3–D9; viết ADR-022 (nhắc học qua push) và sửa ADR-013 cho hàng đợi mới | Duyệt ADR |
+| G5.0 | Chốt D1, D3–D9; viết ADR mới (nhắc học qua push) và sửa ADR-013 cho hàng đợi mới | Duyệt ADR |
 | G5.1 | Múi giờ, cài đặt nhắc, đăng ký thiết bị trên web và Android (xin quyền, lưu token); **chưa gửi gì** | Migration được duyệt; FCM bật trong project |
 | G5.2 | Tác vụ độ tin cậy R-G5 với bộ gửi "chạy thử" chỉ ghi log | Bằng chứng mục 5.7 |
 | G5.3 | Gửi thật qua FCM, chỉ tới thiết bị của chủ dự án | Service account của VM có quyền gửi FCM |
