@@ -19,8 +19,10 @@ import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activi
 
 // Video practice, or (knownCheck) the ADR-020 "I know this" check on one occurrence. Both
 // run the same server-graded session; only the server decides whether a word is known.
-export function LearningSessionScreen({ knownCheck = false }: { knownCheck?: boolean } = {}) {
-  const { libraryItemId = "", learningObjectId = "" } = useParams();
+export function LearningSessionScreen(
+  { knownCheck = false, examplePractice = false }: { knownCheck?: boolean; examplePractice?: boolean } = {},
+) {
+  const { libraryItemId = "", learningObjectId = "", conceptId = "" } = useParams();
   const { learningSession } = useContainer();
   const [state, dispatch] = useReducer(learningSessionReducer, {
     ...initialLearningSessionState,
@@ -36,9 +38,11 @@ export function LearningSessionScreen({ knownCheck = false }: { knownCheck?: boo
     if (state.phase !== "starting") return;
     const generation = ++startGenerationRef.current;
     inFlight.current = true;
-    (knownCheck
-      ? learningSession.startKnownCheck(libraryItemId, learningObjectId)
-      : learningSession.startOrResume(libraryItemId))
+    (examplePractice
+      ? learningSession.startExamplePractice(conceptId)
+      : knownCheck
+        ? learningSession.startKnownCheck(libraryItemId, learningObjectId)
+        : learningSession.startOrResume(libraryItemId))
       .then(async (start) => {
         if (generation !== startGenerationRef.current) return;
         dispatch({
@@ -67,7 +71,7 @@ export function LearningSessionScreen({ knownCheck = false }: { knownCheck?: boo
       .finally(() => {
         inFlight.current = false;
       });
-  }, [state.phase, libraryItemId, learningObjectId, knownCheck, learningSession]);
+  }, [state.phase, libraryItemId, learningObjectId, conceptId, knownCheck, examplePractice, learningSession]);
 
 
   async function recoverAndAssess() {
@@ -171,8 +175,8 @@ export function LearningSessionScreen({ knownCheck = false }: { knownCheck?: boo
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>{knownCheck ? "Quick check" : "Practice"}</h1>
-        <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
+        <h1>{examplePractice ? "Practise a word" : knownCheck ? "Quick check" : "Practice"}</h1>
+        <Link className="btn ghost" to={examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
           Leave practice
         </Link>
       </div>
@@ -241,7 +245,19 @@ export function LearningSessionScreen({ knownCheck = false }: { knownCheck?: boo
         </div>
       ) : null}
 
-      {state.phase === "completed" && !knownCheck ? (
+      {state.phase === "completed" && examplePractice ? (
+        <div className="card complete-card" aria-live="polite">
+          <h2>Practice complete</h2>
+          <p>Your answer was saved. This word comes back in your reviews.</p>
+          <div className="row">
+            <Link className="btn primary" to="/words">
+              My words
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {state.phase === "completed" && !knownCheck && !examplePractice ? (
         <div className="card complete-card">
           <h2>Practice complete</h2>
           <p>Your progress has been saved.</p>
@@ -382,6 +398,14 @@ function isAmbiguous(error: unknown): boolean {
   return error instanceof ApiError && (error.kind === "network" || error.kind === "timeout");
 }
 
+// ADR-020 section 7: why a saved word cannot be practised from its example (server codes).
+const WORD_PRACTICE_MESSAGES: Record<string, string> = {
+  practice_needs_more_words: "Save a few more words to practise this one.",
+  word_known: "You already know this word.",
+  example_unavailable: "This word has no example to practise yet. Open its examples first.",
+  word_not_found: "This word is no longer in your words.",
+};
+
 function startError(error: unknown) {
   const api = error instanceof ApiError ? error : null;
   if (api?.detail.code === "practice_temporarily_unavailable") {
@@ -389,6 +413,10 @@ function startError(error: unknown) {
   }
   if (api?.kind === "conflict" && api.detail.message === "submission_conflict") {
     return { scope: "start" as const, message: "The original submission conflicts with the stored response. It has not been replaced.", retryable: false };
+  }
+  const wordMessage = api ? WORD_PRACTICE_MESSAGES[api.detail.code ?? ""] : undefined;
+  if (wordMessage) {
+    return { scope: "start" as const, message: wordMessage, retryable: false, code: api?.detail.code };
   }
   if (api?.kind === "conflict") {
     return {

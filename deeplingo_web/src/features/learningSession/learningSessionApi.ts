@@ -46,6 +46,19 @@ export class LearningSessionApi {
     return result;
   }
 
+  // ADR-020 section 7: one "choose the meaning" question on a saved word's example sentence.
+  // The learner sends no content; the server picks the example and the options.
+  async startExamplePractice(conceptId: string): Promise<VideoLearningSessionStart> {
+    this.attempts.setContext("example:" + conceptId);
+    const raw = await this.client.post<unknown>(
+      `/learner/me/words/${encodeURIComponent(conceptId)}/practice`,
+      {},
+    );
+    const result = parseVideoSessionStart(raw);
+    this.attempts.setContext("example:" + conceptId, result.session_id);
+    return result;
+  }
+
   async next(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
     const raw = await this.client.get<unknown>(
       `/learner/me/video-learning-sessions/${sessionId}/next`,

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -133,6 +134,11 @@ function WordExamples({ word }: { word: MyWord }) {
           <ul className="example-list">
             {items.map((item) => <ExampleItem key={item.id} example={item} />)}
           </ul>
+          {items.length > 0 ? (
+            <Link className="btn secondary small" to={`/words/${encodeURIComponent(word.conceptId)}/practice`}>
+              Practise this word
+            </Link>
+          ) : null}
           {items.length === 0 ? (
             <div>
               <p className="small muted">This word has no example yet.</p>
