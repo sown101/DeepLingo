@@ -227,7 +227,8 @@ export function CompanionScreen() {
       {latest ? <p className="muted">Topic: {latest.topic}</p> : null}
       <p className="muted small">
         Practice only: nothing here changes your scores or reviews.{" "}
-        <Link to="/companion/memory">What your companion remembers</Link>
+        <Link to="/companion/memory">What your companion remembers</Link>{" · "}
+        <Link to={`/companion/realtime?${params.toString()}`}>Reflex practice (trial)</Link>
       </p>
 
       <div className="companion-layout">

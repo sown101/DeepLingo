@@ -125,6 +125,34 @@ learner's `end`. Two tuning items for G6.3: the output transcript can contain ma
 (`**went**`), and the companion held to the video's topic even when the learner talked about something
 else.
 
+## G6.3 web screen, functions and tuning (2026-10-17)
+
+Implemented in code and tests; the switch stays off on the VM until the owner enables it. No schema change.
+
+- **Functions (decision 5).** The model may call `show_correction`, `show_hint` and `lookup_word`; the
+  server validates every call before the learner sees anything. A correction's quote must be grounded in
+  what the learner just said (`is_grounded_quote`). A hint needs a frame with `___` and a reason, a model
+  sentence that passes `transcript_breach`, and words from the session's own items (unknown words are
+  dropped, at most three). `lookup_word` uses the dictionary path from ADR-021 G2. Valid calls become
+  `hint`, `correction` and `looked_up` events; rejected calls get a function error, are counted in the
+  trace and show nothing. Unknown function names are refused.
+- **Help button.** The client may send `{"type": "help"}` (at most 20 per session); the server sends the
+  model a fixed cue to call `show_hint`. Client text never reaches the model.
+- **Audio format.** The server sends `audio_format` (`sample_rate`, `pcm_s16le`, mono) before the first
+  audio frame and whenever the provider's rate changes.
+- **Tuning.** Prompt `companion-realtime-v2`: follow the learner's lead off topic, plain spoken words
+  only. Companion transcripts are cleaned of markdown markers before display and checks.
+- **Web.** `/companion/realtime` ("Reflex practice (trial)", lazy route, linked from the companion
+  screen): microphone streaming every 100 ms, gapless playback that flushes on `interrupted`,
+  transcripts, hint/correction/dictionary cards, a timer from `max_seconds`, follow-ups at the end and
+  plain messages for each refusal. The link is visible to everyone; the server still refuses anyone not
+  in `COMPANION_REALTIME_ALLOWED_USERS` (4403). Headphones are recommended because browser echo
+  cancellation is not perfect.
+
+Live check (development, in-process route, real Vertex adapter, owner's account): corrections and
+lookups shown; `show_hint` was first rejected over a word outside the item list and works after unknown
+words are dropped. The web screen against the VM is not yet checked.
+
 ## Consequences
 
 - A second provider path to maintain and qualify (WebSocket, native audio, its own pricing).

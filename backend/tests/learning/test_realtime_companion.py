@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.realtime import get_realtime_companion_service
 from app.main import app
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
 from app.modules.learning.application.realtime import (
     AudioOut,
     Interrupted,
@@ -18,10 +19,20 @@ from app.modules.learning.application.realtime import (
     RealtimeGate,
     RealtimePolicy,
     RealtimeUnavailable,
+    ToolCall,
     TranscriptPiece,
     TurnComplete,
 )
-from app.modules.learning.domain.realtime import RealtimeLimits, transcript_breach, valid_audio_frame
+from app.modules.learning.domain.companion import CompanionEntry
+from app.modules.learning.domain.realtime import (
+    RealtimeLimits,
+    clean_transcript,
+    hint_items,
+    transcript_breach,
+    valid_audio_frame,
+    valid_correction,
+    valid_hint,
+)
 from app.modules.learning.infrastructure.speech.gemini_live import parse_server_message
 from tests.learning.test_companion import ITEM_ID, OWNER, make_service
 
@@ -105,9 +116,16 @@ class FakeChannel:
 class FakeConnection:
     def __init__(self):
         self.sent, self.events_queue, self.closed = [], asyncio.Queue(), False
+        self.tool_responses, self.texts = [], []
 
     async def send_audio(self, pcm):
         self.sent.append(pcm)
+
+    async def send_tool_response(self, call_id, name, response):
+        self.tool_responses.append((call_id, name, response))
+
+    async def send_text(self, text):
+        self.texts.append(text)
 
     async def events(self):
         while True:
@@ -235,6 +253,7 @@ def test_a_conversation_relays_audio_and_transcripts_and_ends_with_memory_and_fo
 
     run(scenario())
     assert voice.connection.sent == [FRAME] and channel.audio == [b"\x05\x06"]
+    assert {"type": "audio_format", "sample_rate": 24000, "encoding": "pcm_s16le", "channels": 1} in channel.json
     assert [m for m in channel.json if m["type"] == "transcript"][-1]["text"] == "Flying is fun! Where do you fly?"
     assert channel.types()[-1] == "ended" and channel.json[-1]["reason"] == "learner_ended"
     assert channel.json[-1]["remembered"] is True and channel.closed == 1000 and voice.connection.closed
@@ -305,3 +324,95 @@ def test_websocket_route_speaks_the_protocol():
             assert socket.receive_json()["code"] == "authentication_required"
     finally:
         app.dependency_overrides.clear()
+
+
+# --- G6.3: functions, help, clean transcripts ------------------------------------------------
+
+def test_transcripts_lose_markdown_and_function_arguments_follow_the_turn_contract():
+    assert clean_transcript("Yesterday, I **went** to the `market`.") == "Yesterday, I went to the market."
+    items = make_service().prepare(CurrentUser(id=OWNER), CompanionEntry.VIDEO, ITEM_ID).ticket.items
+    assert [item.text for item in hint_items(["Fly", "airport"], items)] == ["fly", "airport"]
+    assert hint_items(["helicopter", "fly"], items) == [items[0]]  # unknown words are dropped
+    assert valid_hint(question="Bạn thích đi đâu?", frame="I like ___.", frame_reason="Dùng like.",
+                      model_sentence="I like flying.", language_code="en")
+    assert not valid_hint(question=None, frame=None, frame_reason=None, model_sentence=None, language_code="en")
+    assert not valid_hint(question=None, frame="I like flying.", frame_reason="x", model_sentence=None,
+                          language_code="en")  # a frame needs a blank
+    assert not valid_hint(question=None, frame=None, frame_reason=None, model_sentence="Bay là fly.",
+                          language_code="en")  # Vietnamese in the model sentence
+    assert valid_correction(quote="I go", suggestion="I went", note="Thử lại nhé.", learner_said="Yesterday I go there")
+    assert not valid_correction(quote="I goes", suggestion="I went", note="x", learner_said="Yesterday I go there")
+
+
+def test_provider_tool_calls_are_parsed():
+    events = parse_server_message({"toolCall": {"functionCalls": [
+        {"id": "c1", "name": "show_hint", "args": {"words": ["fly"]}}, {"name": "missing id"}]}})
+    assert events == [ToolCall(id="c1", name="show_hint", args={"words": ["fly"]})]
+
+
+class FakeLookup:
+    def __init__(self):
+        self.calls = []
+
+    def lookup(self, word, *, language_code):
+        self.calls.append((word, language_code))
+        return [DictionaryWord(headword="market", senses=(DictionarySense(text="A place to buy food.", part_of_speech="noun"),),
+                               source_name="Wiktionary", source_license="CC BY-SA 4.0")]
+
+
+def test_functions_are_validated_before_the_learner_sees_them():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    relay.companion.word_lookup = FakeLookup()
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for event in (
+            TranscriptPiece("learner", "Yesterday I go to the market. What does market mean?"),
+            ToolCall("1", "show_correction", {"quote": "I go", "suggestion": "I went", "note": "Thử nói lại nhé."}),
+            ToolCall("2", "show_correction", {"quote": "I goes", "suggestion": "x", "note": "y"}),
+            ToolCall("3", "show_hint", {"words": ["fly", "airport"], "frame": "I like ___.", "frame_reason": "Dùng like.",
+                                         "question": "Bạn thích gì?", "model_sentence": "I like flying."}),
+            ToolCall("4", "show_hint", {"words": ["helicopter"], "frame": "I like flying."}),  # no blank
+            ToolCall("5", "lookup_word", {"word": "market"}),
+            ToolCall("6", "lookup_word", {"word": "fly"}),  # an offered item: not looked up
+            ToolCall("7", "delete_account", {}),
+        ):
+            await voice.connection.events_queue.put(event)
+        await asyncio.sleep(0.1)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    shown = {call_id: response for call_id, _, response in voice.connection.tool_responses}
+    assert shown["1"] == {"shown": True} and shown["2"] == {"shown": False}
+    assert shown["3"] == {"shown": True, "words_shown": ["fly", "airport"]} and shown["4"] == {"shown": False}
+    assert shown["5"]["found"] is True and shown["5"]["entries"][0]["headword"] == "market"
+    assert shown["6"] == {"found": False} and shown["7"] == {"error": "unknown function"}
+    events = [message for message in channel.json if message["type"] in ("correction", "hint", "looked_up")]
+    assert [message["type"] for message in events] == ["correction", "hint", "looked_up"]
+    assert events[0]["quote"] == "I go" and [item["text"] for item in events[1]["items"]] == ["fly", "airport"]
+    assert events[2]["entries"][0]["source_license"] == "CC BY-SA 4.0"
+    assert relay.companion.word_lookup.calls == [("market", "en")]
+
+
+def test_help_asks_the_model_for_a_hint_and_markdown_never_reaches_the_learner():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "help"}'))
+        await channel.inbound.put(("text", '{"type": "something else"}'))
+        await voice.connection.events_queue.put(TranscriptPiece("companion", "I **went** too."))
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    assert len(voice.connection.texts) == 1 and "show_hint" in voice.connection.texts[0]
+    assert [m["text"] for m in channel.json if m["type"] == "transcript"] == ["I went too."]

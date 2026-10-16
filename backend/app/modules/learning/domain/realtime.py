@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from app.modules.learning.domain.companion import reply_in_learning_script
-from app.modules.learning.domain.speaking import primary_language
+from app.modules.learning.domain.companion import CompanionItem, reply_in_learning_script
+from app.modules.learning.domain.speaking import is_grounded_quote, normalize_for_matching, primary_language
 
 INPUT_SAMPLE_RATE = 16_000
 MAX_FRAME_BYTES = INPUT_SAMPLE_RATE * 2  # at most one second of 16-bit mono audio per client frame
@@ -28,6 +28,50 @@ _CJK = re.compile(r"[一-鿿㐀-䶿]")
 _GRADING = re.compile(
     r"\b(score|scores|grade|graded|points?|mastery|mastered|level up)\b|\b\d+\s*/\s*10\b|\bout of (10|ten)\b"
     r"|满分|分数|得分|打分", re.IGNORECASE)
+
+
+_MARKUP = re.compile(r"\*+|`+|^#+\s*", re.MULTILINE)
+
+
+def clean_transcript(text: str) -> str:
+    """Spoken text only: the model's transcript can carry markdown emphasis ("**went**")."""
+    return _MARKUP.sub("", text)
+
+
+# --- Hints and corrections arrive as functions; their arguments are validated like the
+# --- turn-based contract (companion-turn-v1) before the client shows them (ADR-022 decision 5).
+
+MAX_HINT_WORDS = 3
+
+
+def hint_items(words: list[str], items: tuple[CompanionItem, ...] | list) -> list[CompanionItem]:
+    """Offered items named by the hint; words outside the offered items are dropped (as in JAM, ADR-014)."""
+    by_text = {normalize_for_matching(item.text): item for item in items}
+    chosen: list[CompanionItem] = []
+    for word in words[:12]:
+        item = by_text.get(normalize_for_matching(word))
+        if item is not None and item not in chosen:
+            chosen.append(item)
+    return chosen[:MAX_HINT_WORDS]
+
+
+def valid_hint(*, question: str | None, frame: str | None, frame_reason: str | None, model_sentence: str | None,
+               language_code: str) -> bool:
+    parts = [question, frame, model_sentence]
+    if not any(part and part.strip() for part in parts):
+        return False
+    if any(part is not None and len(part) > 300 for part in (*parts, frame_reason)):
+        return False
+    if frame is not None and ("___" not in frame or not (frame_reason or "").strip()):
+        return False
+    if model_sentence is not None and transcript_breach(model_sentence, language_code) is not None:
+        return False
+    return True
+
+
+def valid_correction(*, quote: str, suggestion: str, note: str, learner_said: str) -> bool:
+    return (bool(learner_said.strip()) and is_grounded_quote(quote, learner_said)
+            and 0 < len(suggestion.strip()) <= 200 and 0 < len(note.strip()) <= 300)
 
 
 def transcript_breach(reply: str, language_code: str) -> str | None:

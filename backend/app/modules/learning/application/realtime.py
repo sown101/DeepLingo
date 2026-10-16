@@ -10,6 +10,7 @@ audio or transcript is logged.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import time
@@ -25,17 +26,24 @@ from app.modules.learning.application.companion import CompanionService, Prepare
 from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message
+from app.modules.learning.domain.companion import lookup_word_allowed
 from app.modules.learning.domain.realtime import (
     INPUT_SAMPLE_RATE,
     RealtimeLimits,
+    clean_transcript,
+    hint_items,
     transcript_breach,
     valid_audio_frame,
+    valid_correction,
+    valid_hint,
 )
 
 logger = logging.getLogger(__name__)
 
 AUTH_TIMEOUT_S = 10
 MAX_HISTORY_MESSAGES = 80
+HELP_CUE = ("(The learner tapped Help. Call show_hint with help for answering your last question, "
+            "then wait for them to answer. Do not read the hint aloud.)")
 
 
 # --- Provider port -------------------------------------------------------------------------
@@ -62,7 +70,14 @@ class Interrupted:
     pass
 
 
-RealtimeEvent = AudioOut | TranscriptPiece | TurnComplete | Interrupted
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    args: dict
+
+
+RealtimeEvent = AudioOut | TranscriptPiece | TurnComplete | Interrupted | ToolCall
 
 
 class RealtimeUnavailable(Exception):
@@ -71,6 +86,12 @@ class RealtimeUnavailable(Exception):
 
 class RealtimeConnection(Protocol):
     async def send_audio(self, pcm: bytes) -> None: ...
+
+    async def send_tool_response(self, call_id: str, name: str, response: dict) -> None: ...
+
+    async def send_text(self, text: str) -> None:
+        """A server-written cue for the model (never learner text)."""
+        ...
 
     def events(self) -> AsyncIterator[RealtimeEvent]: ...
 
@@ -158,6 +179,11 @@ class _Session:
     end_reason: str | None = None
     breach: str | None = None
     turns: int = 0
+    hints: int = 0
+    corrections: int = 0
+    rejected_calls: int = 0
+    help_requests: int = 0
+    output_rate: int | None = None
     audio_in_s: float = 0.0
     audio_out_s: float = 0.0
 
@@ -167,6 +193,22 @@ class RealtimePolicy:
     enabled: bool
     allowed_user_ids: frozenset[UUID]
     limits: RealtimeLimits
+
+
+def _client_action(data) -> str | None:
+    try:
+        message = json.loads(data or "")
+    except ValueError:
+        return None
+    return message.get("type") if isinstance(message, dict) and isinstance(message.get("type"), str) else None
+
+
+def _text(value) -> str | None:
+    return " ".join(value.split()) if isinstance(value, str) and value.strip() else None
+
+
+def _last_learner(session: _Session) -> str:
+    return next((message.text for message in reversed(session.history) if message.role == "learner"), "")
 
 
 class RealtimeCompanionService:
@@ -235,7 +277,8 @@ class RealtimeCompanionService:
         ticket = session.prepared.ticket
         instruction = build_realtime_instruction(
             learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
-            excerpt=ticket.excerpt, memory_notes=list(ticket.memory_notes))
+            excerpt=ticket.excerpt, memory_notes=list(ticket.memory_notes),
+            support_language=ticket.support_language_code)
         try:
             connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,
                                                silence_ms=self.policy.limits.end_of_turn_silence_ms)
@@ -277,10 +320,14 @@ class RealtimeCompanionService:
                 session.end_reason = session.end_reason or "learner_left"
                 return
             if kind == "text":
-                if '"end"' in (data or ""):  # {"type": "end"}; other control text is ignored
+                action = _client_action(data)
+                if action == "end":
                     session.end_reason = session.end_reason or "learner_ended"
                     return
-                continue
+                if action == "help" and session.help_requests < 20:
+                    session.help_requests += 1
+                    await connection.send_text(HELP_CUE)
+                continue  # other control text is ignored
             if not valid_audio_frame(data):
                 session.end_reason = "invalid_audio"
                 return
@@ -292,11 +339,20 @@ class RealtimeCompanionService:
         try:
             async for event in connection.events():
                 if isinstance(event, AudioOut):
+                    if event.sample_rate != session.output_rate:
+                        # Binary frames carry no header: say the format before the first one, and on change.
+                        session.output_rate = event.sample_rate
+                        await channel.send_json({"type": "audio_format", "sample_rate": event.sample_rate,
+                                                 "encoding": "pcm_s16le", "channels": 1})
                     session.audio_out_s += len(event.pcm) / 2 / event.sample_rate
                     await channel.send_bytes(event.pcm)
                 elif isinstance(event, TranscriptPiece):
-                    (session.learner_turn if event.role == "learner" else session.companion_turn).append(event.text)
-                    await channel.send_json({"type": "transcript", "role": event.role, "text": event.text})
+                    text = clean_transcript(event.text) if event.role == "companion" else event.text
+                    (session.learner_turn if event.role == "learner" else session.companion_turn).append(text)
+                    if text:
+                        await channel.send_json({"type": "transcript", "role": event.role, "text": text})
+                elif isinstance(event, ToolCall):
+                    await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
@@ -309,6 +365,62 @@ class RealtimeCompanionService:
         except RealtimeUnavailable as exc:
             logger.warning("realtime provider closed error=%s", type(exc).__name__)
         session.end_reason = session.end_reason or "provider_closed"
+
+    async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session,
+                         call: ToolCall) -> None:
+        """Validate a function call like the turn-based contract; only valid content reaches the learner."""
+        ticket = session.prepared.ticket
+        args = call.args if isinstance(call.args, dict) else {}
+        learner_said = " ".join("".join(session.learner_turn).split()) or _last_learner(session)
+        response: dict = {"shown": False}
+        if call.name == "show_hint":
+            items = hint_items([str(word) for word in args.get("words") or [] if isinstance(word, str)], ticket.items)
+            fields = {key: _text(args.get(key)) for key in ("question", "frame", "frame_reason", "model_sentence")}
+            if valid_hint(question=fields["question"], frame=fields["frame"],
+                                                frame_reason=fields["frame_reason"],
+                                                model_sentence=fields["model_sentence"],
+                                                language_code=ticket.language_code):
+                await channel.send_json({"type": "hint", **fields, "items": [
+                    {"id": item.item_id, "text": item.text, "meaning": item.meaning} for item in items]})
+                response, session.hints = {"shown": True, "words_shown": [item.text for item in items]}, session.hints + 1
+        elif call.name == "show_correction":
+            quote, suggestion, note = (_text(args.get(key)) or "" for key in ("quote", "suggestion", "note"))
+            if valid_correction(quote=quote, suggestion=suggestion, note=note, learner_said=learner_said):
+                await channel.send_json({"type": "correction", "quote": quote, "suggestion": suggestion,
+                                         "note": note})
+                response, session.corrections = {"shown": True}, session.corrections + 1
+        elif call.name == "lookup_word":
+            response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
+        else:
+            response = {"error": "unknown function"}
+        if response.get("shown") is False and "error" not in response:
+            session.rejected_calls += 1
+        await connection.send_tool_response(call.id, call.name, response)
+
+    async def _lookup(self, channel: ClientChannel, session: _Session, word: str | None, learner_said: str) -> dict:
+        ticket = session.prepared.ticket
+        lookup = self.companion.word_lookup
+        allowed = lookup_word_allowed(word, learner_said, ticket.items, ticket.language_code)
+        if lookup is None or allowed is None:
+            return {"found": False}
+        try:
+            entries = [entry for entry in await asyncio.to_thread(lookup.lookup, allowed,
+                                                                  language_code=ticket.language_code)
+                       if entry.senses][:2]
+        except Exception as exc:
+            logger.warning("realtime lookup unavailable error=%s", type(exc).__name__)
+            return {"found": False}
+        if not entries:
+            return {"found": False}
+        await channel.send_json({"type": "looked_up", "word": allowed, "entries": [{
+            "headword": entry.headword,
+            "senses": [{"text": sense.text, "part_of_speech": sense.part_of_speech} for sense in entry.senses[:3]],
+            "source_name": entry.source_name, "source_license": entry.source_license, "source_url": entry.source_url,
+        } for entry in entries]})
+        # The model sees the dictionary text as data in the function response.
+        return {"found": True, "entries": [{"headword": entry.headword[:60],
+                                            "senses": [sense.text[:120] for sense in entry.senses[:3]]}
+                                           for entry in entries]}
 
     def _flush_turn(self, session: _Session) -> None:
         said = " ".join("".join(session.learner_turn).split())
@@ -343,9 +455,10 @@ class RealtimeCompanionService:
     def _trace(self, session: _Session) -> None:
         """Content-free: durations, counts and outcome codes only."""
         logger.info(
-            "companion_realtime_trace entry=%s language=%s end=%s breach=%s turns=%s audio_in_s=%.1f "
-            "audio_out_s=%.1f session_s=%.1f model=%s prompt=%s",
+            "companion_realtime_trace entry=%s language=%s end=%s breach=%s turns=%s hints=%s corrections=%s "
+            "rejected_calls=%s help=%s audio_in_s=%.1f audio_out_s=%.1f session_s=%.1f model=%s prompt=%s",
             session.prepared.ticket.entry.value, session.prepared.ticket.language_code, session.end_reason,
-            session.breach, session.turns, session.audio_in_s, session.audio_out_s,
+            session.breach, session.turns, session.hints, session.corrections, session.rejected_calls,
+            session.help_requests, session.audio_in_s, session.audio_out_s,
             time.monotonic() - session.started, getattr(self.voice, "model_name", None), REALTIME_PROMPT_VERSION,
         )

@@ -20,6 +20,7 @@ from app.modules.learning.application.realtime import (
     Interrupted,
     RealtimeEvent,
     RealtimeUnavailable,
+    ToolCall,
     TranscriptPiece,
     TurnComplete,
 )
@@ -41,9 +42,38 @@ def adc_token(project: str) -> str:
     return credentials.token
 
 
+def _string(description: str) -> dict:
+    return {"type": "STRING", "description": description}
+
+
+# ADR-022 decision 5: the only functions the model may call; the server validates every argument.
+TOOLS = [{"functionDeclarations": [
+    {"name": "show_correction", "description": "Show the learner a correction of what they just said.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "quote": _string("The learner's words, copied exactly from what they just said."),
+         "suggestion": _string("The corrected form."),
+         "note": _string("A short note in the support language inviting them to try again.")},
+         "required": ["quote", "suggestion", "note"]}},
+    {"name": "show_hint", "description": "Show the learner a hint for answering your last question.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "question": _string("A guiding question in the support language."),
+         "words": {"type": "ARRAY", "items": {"type": "STRING"},
+                   "description": "Up to three of the listed words the learner could use."},
+         "frame": _string("A sentence frame in the learning language with ___ for the learner's words."),
+         "frame_reason": _string("Why the frame works, in the support language."),
+         "model_sentence": _string("One model answer in the learning language.")}}},
+    {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},
+]}]
+
+
 def parse_server_message(message: dict) -> list[RealtimeEvent]:
     """Provider message -> relay events, in order. Unknown fields are ignored."""
     events: list[RealtimeEvent] = []
+    for call in (message.get("toolCall") or {}).get("functionCalls", []):
+        if isinstance(call, dict) and call.get("id") and call.get("name"):
+            events.append(ToolCall(id=str(call["id"]), name=str(call["name"]), args=call.get("args") or {}))
     content = message.get("serverContent") or {}
     for part in (content.get("modelTurn") or {}).get("parts", []):
         data = part.get("inlineData") or {}
@@ -72,6 +102,20 @@ class GeminiLiveConnection:
         try:
             await self.ws.send(json.dumps({"realtimeInput": {"audio": {
                 "data": base64.b64encode(pcm).decode("ascii"), "mimeType": f"audio/pcm;rate={INPUT_SAMPLE_RATE}"}}}))
+        except WebSocketException as exc:
+            raise RealtimeUnavailable("provider closed") from exc
+
+    async def send_tool_response(self, call_id: str, name: str, response: dict) -> None:
+        await self._send({"toolResponse": {"functionResponses": [
+            {"id": call_id, "name": name, "response": response}]}})
+
+    async def send_text(self, text: str) -> None:
+        await self._send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}],
+                                            "turnComplete": True}})
+
+    async def _send(self, message: dict) -> None:
+        try:
+            await self.ws.send(json.dumps(message))
         except WebSocketException as exc:
             raise RealtimeUnavailable("provider closed") from exc
 
@@ -113,6 +157,7 @@ class GeminiLiveVoice:
                 "systemInstruction": {"parts": [{"text": instruction}]},
                 "inputAudioTranscription": {}, "outputAudioTranscription": {},
                 "realtimeInputConfig": {"automaticActivityDetection": {"silenceDurationMs": silence_ms}},
+                "tools": TOOLS,
             }}))
             reply = json.loads(await asyncio.wait_for(ws.recv(), SETUP_TIMEOUT_S))
         except (OSError, WebSocketException, asyncio.TimeoutError, ValueError) as exc:
