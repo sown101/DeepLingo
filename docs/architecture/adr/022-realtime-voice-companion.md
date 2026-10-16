@@ -90,6 +90,41 @@ scenario runs, about 0.05 USD in total by the estimate below):
 Conclusion: the trial meets the plan's conditions for G6.2 (latency under the turn-based companion,
 no safety finding, cost within the estimate). G6.2 still needs owner go-ahead.
 
+## G6.2 backend relay (2026-10-17)
+
+Implemented in code and tests, off by default; no schema change and no client yet.
+
+- **Route.** `GET /learner/me/companion/realtime` (WebSocket). The client's first text message carries
+  the access token (`{"type": "auth", "token": ...}`; browsers cannot set WebSocket headers and a token in
+  the URL would reach logs), then `{"type": "start", "entry", "library_item_id", "day"}` with extra
+  fields rejected. After `{"type": "ready"}` the client streams binary 16 kHz 16-bit mono PCM (whole
+  samples, at most one second per frame) and may send `{"type": "end"}`. The server sends binary PCM for
+  the companion's speech and JSON events `transcript`, `turn_complete`, `interrupted`, `ended` (with
+  `remembered` and `follow_ups`) and `error`. Close codes: 4401 authentication, 4403 not available,
+  4400 bad start or context error, 4429 limit, 1011 provider unavailable.
+- **Switch and limits.** `COMPANION_REALTIME_ENABLED` (refused outside development and test),
+  `COMPANION_REALTIME_ALLOWED_USERS` (owner only), project, region, model, session/daily seconds,
+  concurrent sessions and end-of-turn silence (default 1500 ms, from G6.1). The concurrency and daily
+  counters are process-local like the speaking rate limiter; restarting the API resets them.
+- **Context and end of session.** `CompanionService.prepare` builds the same context as the turn-based
+  mode; `end_conversation` runs memory (G3) and follow-ups (G4) from the server's own transcripts.
+- **Checks.** After each companion turn the transcript is checked (`transcript_breach`: grading or score
+  claims, support-language or accented text, wrong language); a breach ends the session with reason
+  `policy`. Provider failure ends the session as `provider_closed` or refuses it as
+  `realtime_unavailable`; neither is learner failure.
+- **Trace.** One content-free `companion_realtime_trace` line per session: entry, language, end reason,
+  breach code, turns, seconds of audio in and out, session seconds, model and prompt version
+  (`companion-realtime-v1`).
+- **Not yet.** Hints and corrections as validated functions and `lookup_word` as a session function
+  (G6.3 with the web client); the Vietnamese line on request.
+
+Live check (development, in-process route with the real Vertex adapter, the owner's account, memory and
+follow-ups switched off so nothing was written): 34 s session, three companion turns, learner speech
+transcribed correctly, past-tense recast ("Yesterday, I went to the market too"), no breach, ended on the
+learner's `end`. Two tuning items for G6.3: the output transcript can contain markdown emphasis
+(`**went**`), and the companion held to the video's topic even when the learner talked about something
+else.
+
 ## Consequences
 
 - A second provider path to maintain and qualify (WebSocket, native audio, its own pricing).

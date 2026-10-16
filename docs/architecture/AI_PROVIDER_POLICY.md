@@ -124,6 +124,10 @@ Settings
   -> SemanticAssessmentService
 ```
 
+A second documented exception: the realtime voice companion ([ADR-022](adr/022-realtime-voice-companion.md)) uses
+a learning-owned Gemini Live adapter on Vertex AI (bidirectional WebSocket, ADC only), off by default,
+refused outside development and test, and limited to listed learners.
+
 One documented exception to this single path: content transcription
 ([ADR-016](adr/016-gemini-youtube-transcription-source.md)) uses a content-owned
 native Gemini adapter because the OpenAI-compatible endpoint cannot carry a YouTube

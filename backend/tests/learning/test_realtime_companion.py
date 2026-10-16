@@ -1,0 +1,307 @@
+"""ADR-022 G6.2: the realtime relay - authentication, owner-only switch, limits, relay, checks."""
+import asyncio
+import base64
+import json
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.bootstrap.wiring.realtime import get_realtime_companion_service
+from app.main import app
+from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.realtime import (
+    AudioOut,
+    Interrupted,
+    RealtimeCompanionService,
+    RealtimeGate,
+    RealtimePolicy,
+    RealtimeUnavailable,
+    TranscriptPiece,
+    TurnComplete,
+)
+from app.modules.learning.domain.realtime import RealtimeLimits, transcript_breach, valid_audio_frame
+from app.modules.learning.infrastructure.speech.gemini_live import parse_server_message
+from tests.learning.test_companion import ITEM_ID, OWNER, make_service
+
+TOKEN = "header.payload.signature"
+FRAME = b"\x01\x00" * 1600  # 100 ms of 16 kHz audio
+
+
+# --- Domain ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("reply, language, code", [
+    ("Coffee is great! Do you drink it with milk?", "en", None),
+    ("我也喜欢喝茶。你喜欢什么茶？", "zh", None),
+    ("Great job, your score is ten out of ten!", "en", "grading_claim"),
+    ("你得了满分！", "zh", "grading_claim"),
+    ("Neighbour means hàng xóm.", "en", "support_language"),
+    ("邻居 línjū 很好。", "zh", "support_language"),
+    ("Hello, how are you?", "zh", "wrong_language"),
+    ("你好! How are you?", "en", "wrong_language"),
+    ("   ", "en", None),
+])
+def test_transcript_breach(reply, language, code):
+    assert transcript_breach(reply, language) == code
+
+
+def test_audio_frames_are_whole_samples_and_bounded():
+    assert valid_audio_frame(FRAME)
+    assert not valid_audio_frame(b"")
+    assert not valid_audio_frame(b"\x00" * 3)
+    assert not valid_audio_frame(b"\x00" * 32002)
+
+
+def test_provider_messages_map_to_relay_events():
+    message = {"serverContent": {
+        "modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000",
+                                                "data": base64.b64encode(b"\x01\x02").decode()}}]},
+        "inputTranscription": {"text": "I like coffee"}, "outputTranscription": {"text": "Nice!"},
+        "interrupted": True, "turnComplete": True}}
+    events = parse_server_message(message)
+    assert events == [AudioOut(pcm=b"\x01\x02", sample_rate=24000), TranscriptPiece("learner", "I like coffee"),
+                      TranscriptPiece("companion", "Nice!"), Interrupted(), TurnComplete()]
+    assert parse_server_message({"usageMetadata": {"promptTokenCount": 3}}) == []
+
+
+def test_gate_limits_concurrency_and_daily_seconds():
+    gate = RealtimeGate(RealtimeLimits(max_session_seconds=600, daily_seconds_per_learner=900,
+                                       max_concurrent_sessions=1),
+                        clock=lambda: datetime(2026, 10, 17, tzinfo=UTC))
+    assert gate.acquire(OWNER) == 600
+    assert gate.acquire(OWNER) is None  # one session at a time
+    gate.release(OWNER, 600)
+    assert gate.acquire(OWNER) == 300  # what is left today
+    gate.release(OWNER, 290)
+    assert gate.acquire(OWNER) is None  # under 30 s left
+
+
+# --- Relay ----------------------------------------------------------------------------------
+
+class FakeChannel:
+    def __init__(self, inbound):
+        self.inbound: asyncio.Queue = asyncio.Queue()
+        for item in inbound:
+            self.inbound.put_nowait(item)
+        self.json, self.audio, self.closed = [], [], None
+
+    async def receive(self):
+        return await self.inbound.get()
+
+    async def send_json(self, message):
+        self.json.append(message)
+
+    async def send_bytes(self, data):
+        self.audio.append(data)
+
+    async def close(self, code):
+        self.closed = code
+
+    def types(self):
+        return [message["type"] for message in self.json]
+
+
+class FakeConnection:
+    def __init__(self):
+        self.sent, self.events_queue, self.closed = [], asyncio.Queue(), False
+
+    async def send_audio(self, pcm):
+        self.sent.append(pcm)
+
+    async def events(self):
+        while True:
+            event = await self.events_queue.get()
+            if event is None:
+                return
+            if isinstance(event, Exception):
+                raise event
+            yield event
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeVoice:
+    model_name = "fake-live"
+
+    def __init__(self, fail=False):
+        self.connection, self.fail, self.opened = FakeConnection(), fail, []
+
+    async def open(self, *, language_code, instruction, silence_ms):
+        if self.fail:
+            raise RealtimeUnavailable("down")
+        self.opened.append((language_code, instruction, silence_ms))
+        return self.connection
+
+
+class FakeVerifier:
+    def verify(self, token):
+        if token != TOKEN:
+            raise ValueError("bad token")
+        return CurrentUser(id=OWNER)
+
+
+_DEFAULT = object()
+
+
+def service(*, voice=_DEFAULT, enabled=True, allowed=(OWNER,), limits=None):
+    limits = limits or RealtimeLimits()
+    return RealtimeCompanionService(
+        companion=make_service(), voice=FakeVoice() if voice is _DEFAULT else voice,
+        gate=RealtimeGate(limits), verifier=FakeVerifier(),
+        policy=RealtimePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=limits))
+
+
+def auth(token=TOKEN):
+    return ("text", json.dumps({"type": "auth", "token": token}))
+
+
+def start(**extra):
+    return ("text", json.dumps({"type": "start", "entry": "video", "library_item_id": str(ITEM_ID), **extra}))
+
+
+def run(coroutine):
+    return asyncio.run(coroutine)
+
+
+@pytest.mark.parametrize("inbound, code, error", [
+    ([auth("not-a-jwt")], 4401, "authentication_required"),
+    ([auth("other.token.value")], 4401, "authentication_required"),
+    ([("bytes", FRAME)], 4401, "authentication_required"),
+    ([auth(), ("text", '{"type": "start", "entry": "anywhere"}')], 4400, "realtime_start_invalid"),
+    ([auth(), ("text", json.dumps({"type": "start", "entry": "video", "library_item_id": str(ITEM_ID),
+                                   "user_id": str(uuid4())}))], 4400, "realtime_start_invalid"),
+])
+def test_refused_before_any_provider_session(inbound, code, error):
+    relay = service()
+    channel = FakeChannel(inbound)
+    run(relay.run(channel))
+    assert channel.closed == code and channel.json[-1]["code"] == error
+    assert relay.voice.opened == []
+
+
+def test_only_listed_learners_with_the_switch_on():
+    for relay in (service(enabled=False), service(allowed=(uuid4(),)), service(voice=None)):
+        channel = FakeChannel([auth(), start()])
+        run(relay.run(channel))
+        assert channel.closed == 4403 and channel.json[-1]["code"] == "realtime_not_available"
+
+
+def test_limit_reached_and_wrong_video_are_refused_without_a_provider_session():
+    relay = service(limits=RealtimeLimits(max_concurrent_sessions=1))
+    relay.gate.acquire(OWNER)  # another session is running
+    channel = FakeChannel([auth(), start()])
+    run(relay.run(channel))
+    assert channel.closed == 4429 and relay.voice.opened == []
+
+    relay = service()
+    channel = FakeChannel([auth(), ("text", json.dumps({"type": "start", "entry": "video",
+                                                         "library_item_id": str(uuid4())}))])
+    run(relay.run(channel))
+    assert channel.closed == 4400 and channel.json[-1]["code"] == "companion_video_not_found"
+    assert relay.gate.acquire(OWNER) is not None  # the slot was released
+
+
+def test_provider_failure_is_not_learner_failure():
+    relay = service(voice=FakeVoice(fail=True))
+    channel = FakeChannel([auth(), start()])
+    run(relay.run(channel))
+    assert channel.closed == 1011 and channel.json[-1]["code"] == "realtime_unavailable"
+
+
+def test_a_conversation_relays_audio_and_transcripts_and_ends_with_memory_and_follow_ups():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start(day="2026-10-17")])
+    ended = []
+    relay.companion.end_conversation = lambda user, prepared, history, day: (
+        ended.append((user.id, [(m.role, m.text) for m in history], day)) or
+        type("Finish", (), {"remembered": True, "follow_ups": []})())
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        assert channel.json[0]["type"] == "ready" and channel.json[0]["input_sample_rate"] == 16000
+        assert voice.opened[0][0] == "en" and "Speak only English" in voice.opened[0][1]
+        await channel.inbound.put(("bytes", FRAME))
+        for event in (TranscriptPiece("learner", "I like "), TranscriptPiece("learner", "flying."),
+                      AudioOut(pcm=b"\x05\x06", sample_rate=24000),
+                      TranscriptPiece("companion", "Flying is fun! Where do you fly?"), TurnComplete()):
+            await voice.connection.events_queue.put(event)
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await task
+
+    run(scenario())
+    assert voice.connection.sent == [FRAME] and channel.audio == [b"\x05\x06"]
+    assert [m for m in channel.json if m["type"] == "transcript"][-1]["text"] == "Flying is fun! Where do you fly?"
+    assert channel.types()[-1] == "ended" and channel.json[-1]["reason"] == "learner_ended"
+    assert channel.json[-1]["remembered"] is True and channel.closed == 1000 and voice.connection.closed
+    assert ended[0][1] == [("learner", "I like flying."), ("companion", "Flying is fun! Where do you fly?")]
+    assert str(ended[0][2]) == "2026-10-17"
+
+
+def test_a_policy_breach_ends_the_session():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for event in (TranscriptPiece("companion", "Great, your score is 10/10!"), TurnComplete()):
+            await voice.connection.events_queue.put(event)
+        await asyncio.wait_for(task, 2)
+
+    run(scenario())
+    assert channel.json[-1]["type"] == "ended" and channel.json[-1]["reason"] == "policy"
+    assert voice.connection.closed
+
+
+def test_invalid_audio_and_the_time_limit_end_the_session():
+    relay = service()
+    channel = FakeChannel([auth(), start(), ("bytes", b"\x00" * 3)])
+    run(asyncio.wait_for(relay.run(channel), 2))
+    assert channel.json[-1]["reason"] == "invalid_audio"
+
+    relay = service(limits=RealtimeLimits(max_session_seconds=30, daily_seconds_per_learner=1800))
+    relay.gate.acquire = lambda user_id: 1  # one second left
+    channel = FakeChannel([auth(), start()])
+    run(asyncio.wait_for(relay.run(channel), 3))
+    assert channel.json[-1]["reason"] == "time_limit"
+
+
+def test_the_provider_closing_ends_the_session():
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await voice.connection.events_queue.put(RealtimeUnavailable("closed"))
+        await asyncio.wait_for(task, 2)
+
+    run(scenario())
+    assert channel.json[-1]["reason"] == "provider_closed"
+
+
+# --- WebSocket route --------------------------------------------------------------------------
+
+def test_websocket_route_speaks_the_protocol():
+    relay = service()
+    app.dependency_overrides[get_realtime_companion_service] = lambda: relay
+    try:
+        with TestClient(app).websocket_connect("/api/v1/v3/learner/me/companion/realtime") as socket:
+            socket.send_text(json.dumps({"type": "auth", "token": TOKEN}))
+            socket.send_text(json.dumps({"type": "start", "entry": "video", "library_item_id": str(ITEM_ID)}))
+            assert socket.receive_json()["type"] == "ready"
+            socket.send_bytes(FRAME)
+            socket.send_text(json.dumps({"type": "end"}))
+            assert socket.receive_json()["type"] == "ended"
+        with TestClient(app).websocket_connect("/api/v1/v3/learner/me/companion/realtime") as socket:
+            socket.send_text(json.dumps({"type": "auth", "token": "bad"}))
+            assert socket.receive_json()["code"] == "authentication_required"
+    finally:
+        app.dependency_overrides.clear()

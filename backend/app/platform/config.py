@@ -112,6 +112,17 @@ class Settings(BaseSettings):
     COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
     # ADR-021 G2: one read-only dictionary lookup per turn (`lookup_word`). Off by default.
     COMPANION_AGENT_TOOLS: bool = False
+    # ADR-022: realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
+    # listed learner IDs (comma-separated UUIDs). Refused outside development and test.
+    COMPANION_REALTIME_ENABLED: bool = False
+    COMPANION_REALTIME_ALLOWED_USERS: str = ""
+    COMPANION_REALTIME_PROJECT: str = ""
+    COMPANION_REALTIME_REGION: str = Field(default="us-central1", pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    COMPANION_REALTIME_MODEL: str = Field(default="gemini-3.8-live", pattern=r"^[a-z0-9][a-z0-9.\-]{1,62}$")
+    COMPANION_REALTIME_MAX_SESSION_SECONDS: int = Field(default=600, ge=30, le=1800)
+    COMPANION_REALTIME_DAILY_SECONDS: int = Field(default=1800, ge=60, le=14400)
+    COMPANION_REALTIME_MAX_CONCURRENT: int = Field(default=3, ge=1, le=50)
+    COMPANION_REALTIME_SILENCE_MS: int = Field(default=1500, ge=200, le=5000)
 
     @property
     def ai_runtime_api_key(self) -> str:

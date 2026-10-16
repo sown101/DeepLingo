@@ -96,6 +96,15 @@ _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has
 
 
 @dataclass(frozen=True)
+class PreparedConversation:
+    """A new conversation's context before any model call (ADR-018 decision 4)."""
+
+    ticket: CompanionTicket
+    memory_status: str
+    notes: tuple[CompanionMemoryNote, ...]
+
+
+@dataclass(frozen=True)
 class _Lookup:
     """The learner's word the companion looked up this turn and the dictionary entries found."""
 
@@ -132,24 +141,45 @@ class CompanionService:
 
     # --- Start -----------------------------------------------------------------
 
+    def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> PreparedConversation:
+        """Server-built context for a new conversation (ADR-018 decision 4), shared by the turn-based and
+        the realtime mode (ADR-022): languages, topic, offered items and consented memory notes."""
+        language, support = self._languages(user)
+        topic, excerpt, items = self._context(user, entry, library_item_id, language, support)
+        memory_status = self.memory.status(user.id) if self.memory is not None else "off"
+        notes = (self.memory.notes_for_session(user.id, language_code=language)
+                 if self.memory is not None and memory_status == "on" else [])
+        ticket = CompanionTicket(
+            user_id=user.id, language_code=language, support_language_code=support, entry=entry,
+            library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
+            topic=topic, items=tuple(items), history=(), turn=0,
+            memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
+            excerpt=excerpt,
+        )
+        return PreparedConversation(ticket=ticket, memory_status=memory_status, notes=tuple(notes))
+
+    def end_conversation(self, user, prepared: PreparedConversation, history: list[CompanionMessage],
+                         day: date | None) -> CompanionFinishView:
+        """ADR-022: a conversation held outside the ticket flow (realtime) ended. Memory and follow-ups
+        follow the same rules as the turn-based mode; the history is the server's own transcripts."""
+        ticket = prepared.ticket
+        if ticket.user_id != user.id:
+            raise SpeakingPracticeError(*_EXPIRED)
+        learner_text = " ".join(message.text for message in history if message.role == "learner")
+        matchers = [JamHintMatcher(hint_id=item.item_id, forms=item.forms or (item.text,)) for item in ticket.items]
+        used = tuple(used_hint_ids(learner_text, matchers, ticket.language_code)) if learner_text else ()
+        remembered = self._remember(ticket, history, used)
+        return CompanionFinishView(remembered=remembered, follow_ups=self._follow_ups(user, ticket, history, day))
+
     def start(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> CompanionTurnView:
         with traced("start", entry=entry.value) as trace:
             if self.model is None or self.tickets is None or self.transcriber is None:
                 raise SpeakingPracticeError(*_UNAVAILABLE)
-            language, support = self._languages(user)
-            trace.language = language
             with trace.timed("context"):
-                topic, excerpt, items = self._context(user, entry, library_item_id, language, support)
-                memory_status = self.memory.status(user.id) if self.memory is not None else "off"
-                notes = (self.memory.notes_for_session(user.id, language_code=language)
-                         if self.memory is not None and memory_status == "on" else [])
-            ticket = CompanionTicket(
-                user_id=user.id, language_code=language, support_language_code=support, entry=entry,
-                library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-                topic=topic, items=tuple(items), history=(), turn=0,
-                memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
-                excerpt=excerpt,
-            )
+                prepared = self.prepare(user, entry, library_item_id)
+            ticket, memory_status, notes = prepared.ticket, prepared.memory_status, prepared.notes
+            language = ticket.language_code
+            trace.language = language
             output, _ = self._model_turn(ticket, learner_said=None, trace=trace)
             view = self._respond(ticket, output, learner_said=None, memory_status=memory_status, trace=trace)
             view.memory_used = [CompanionMemoryUsedView(id=note.id, kind=note.kind.value, text=note.text)
