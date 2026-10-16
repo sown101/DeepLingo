@@ -4,7 +4,9 @@
 
 ACCEPTED (2026-10-16, project owner). Phase 1 backend implemented. Migration
 `20261016090000_known_words_adr020.sql` applied to development (`sqlcckgdfxyrepqawahn`)
-on 2026-10-16.
+on 2026-10-16. Phase 3 (dictionary and AI-written examples, section 4 sources 2 and 4)
+implemented; migration `20261016130000_example_sentences_adr020.sql` applied to development
+on 2026-10-16 and the live gate below passed there. Phase 2 (Tatoeba) is not started.
 Generated-example Evidence (section 4) was accepted as recommended.
 
 ## Context
@@ -226,6 +228,30 @@ Clients only present the server's view and submit learner interaction.
    attribution UI.
 3. **Phase 3.** Generated examples (source 4), with prompt contract tests and live
    qualification on development.
+
+   Implemented in phase 3:
+   - `GET` and `POST /learner/me/words/{concept_id}/examples`. Only the owner of a saved
+     word can read or request them (another learner and a missing word both get
+     `404 word_not_found`); `POST` is rate limited and sends no content.
+   - `v3.example_sentences` (service role only). A dictionary example is stored on first
+     read with its licence. A generated sentence is stored only after deterministic checks
+     (exact target form, script, length, no links or markup, no prompt leakage, no gloss
+     copy) and a separate model sense check (`uses_sense`, `natural`, no real person,
+     confidence at least 0.8). Prompts `example_sentence_v1` and `example_sense_check_v1`.
+   - Provider failure, a failed check or a word without a dictionary meaning stores
+     nothing and changes no learner state (`503 example_unavailable`,
+     `422 no_dictionary_sense`).
+   - Both clients show examples under each saved word, with the dictionary credit and
+     licence, or "Example written by AI".
+
+   Live gate (development, `gemini-3.5-flash-lite`, 2026-10-16): 3 of 4 saved-sense
+   Concepts got two natural spoken-register sentences with Vietnamese translations; the
+   fourth ("link") failed closed with nothing stored. Test rows were deleted afterwards.
+   Qualification is for this model and task only (AI provider policy).
+
+   Not done: practice activities built on an ExampleSentence (the Evidence rule of
+   section 4 has no consumer yet) and source 1 (real occurrence) in the examples view. These
+   need their own scoped task; a LearningObject is still required for graded activities.
 
 ## Consequences
 

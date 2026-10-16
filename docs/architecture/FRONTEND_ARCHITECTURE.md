@@ -212,6 +212,11 @@ The server resolves the Concept.
 runner against `POST .../known-checks`; Flutter gives it its own bloc. The client shows
 the server's `known` decision. It never sends a known claim, a score or a list name.
 
+**Examples.** Each saved word on My words has an "Examples" toggle. It reads
+`GET /learner/me/words/:conceptId/examples`. When the word has none, "Write an example"
+posts an empty body and the server writes and checks one. The client labels AI sentences
+"Example written by AI" and shows a dictionary example with its source and licence.
+
 The voice companion ([ADR-018](adr/018-voice-companion-conversation.md), phase 1) exists in
 both clients at `/companion?entry=video|review|home[&item=<library item>]`, opened from Home,
 a prepared video and Review. Each turn reuses the same capture path, uploads WAV with the
