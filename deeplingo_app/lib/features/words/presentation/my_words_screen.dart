@@ -446,7 +446,10 @@ class _AddWordState extends State<_AddWord> {
                           if (sense.partOfSpeech != null)
                             '(${sense.partOfSpeech})',
                           if (sense.reading != null) '[${sense.reading}]',
-                          sense.text,
+                          if (sense.meaning case final meaning?)
+                            '$meaning (${sense.text})'
+                          else
+                            sense.text,
                         ].join(' '),
                         style: AppTypography.bodyMedium.copyWith(
                           color: theme.textPrimary,

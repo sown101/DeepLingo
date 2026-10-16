@@ -106,7 +106,7 @@ def search_dictionary(
     if not limiter.allow(str(user.id), "lookup"):
         raise HTTPException(429, {"code": "lookup_rate_limited",
                                   "message": "Too many lookups. Please wait a moment."})
-    return service.search(language_code=language_code.strip().casefold(), query=q)
+    return service.search(language_code=language_code.strip().casefold(), query=q, user=user)
 
 
 def _example_call(operation, user, concept_id):

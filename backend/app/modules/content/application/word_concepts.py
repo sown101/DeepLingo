@@ -11,10 +11,11 @@ Nothing here writes learner state; the learner module stores the list.
 """
 from __future__ import annotations
 
+import logging
 from typing import Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.content.application.knowledge_resolution import (
     normalize_concept_text,
@@ -23,12 +24,20 @@ from app.modules.content.application.knowledge_resolution import (
     normalize_sense_key,
 )
 from app.modules.content.application.library import LearnerLibraryError
-from app.modules.content.application.word_lookup import WordLookupService, real_senses
+from app.modules.content.application.prompts import (
+    SENSE_TRANSLATION_PROMPT_VERSION,
+    build_sense_translation_prompt,
+)
+from app.modules.content.application.word_lookup import LANGUAGE_NAMES, WordLookupService, real_senses
 from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
 from app.modules.content.domain.knowledge import Concept, ConceptType, DictionaryEntry
 from app.modules.content.domain.word_lookup import LookupSpanError, is_unspaced, snap_selection
+from app.platform.llm.port import LLMProviderError
+
+logger = logging.getLogger(__name__)
 
 MAX_SEARCH_ENTRIES = 5
+MAX_TRANSLATED_SENSES = 20
 MAX_QUERY_CHARS = 80
 DICTIONARY_SENSE_IDENTITY = "sense-key-v1"
 
@@ -62,6 +71,22 @@ class DictionarySenseView(BaseModel):
     part_of_speech: str | None
     reading: str | None
     example: str | None
+    # The dictionary's own text is English; this is the same sense in the learner's support
+    # language (ADR-017: the model only renders an offered sense, it never adds one).
+    meaning: str | None = None
+
+
+class SenseTranslation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sense_id: str = Field(max_length=80)
+    meaning: str = Field(min_length=1, max_length=160)
+
+
+class SenseTranslationsOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    translations: list[SenseTranslation] = Field(max_length=MAX_TRANSLATED_SENSES)
 
 
 class DictionarySearchEntryView(BaseModel):
@@ -130,7 +155,7 @@ class WordConceptService:
             raise WordConceptError("Library item not found.", status_code=404, code="library_item_not_found")
         return concept
 
-    def search(self, *, language_code: str, query: str) -> list[DictionarySearchEntryView]:
+    def search(self, *, language_code: str, query: str, user=None) -> list[DictionarySearchEntryView]:
         text = " ".join(query.split())[:MAX_QUERY_CHARS]
         if not text:
             return []
@@ -165,7 +190,39 @@ class WordConceptService:
             ))
             if len(views) >= MAX_SEARCH_ENTRIES:
                 break
-        return views
+        return self._with_meanings(views, language_code, user)
+
+    def _with_meanings(self, views: list[DictionarySearchEntryView], language_code: str,
+                       user) -> list[DictionarySearchEntryView]:
+        """Fills `meaning` in the support language; on any failure the English gloss still shows."""
+        if user is None or not views:
+            return views
+        profile = self.lookup.preferences.get_by_language_for_user(user_id=user.id, language_code=language_code)
+        support = ((profile.support_language_code or "") if profile else "").strip().casefold()
+        if not support or support == "en":
+            return views
+        offered = [(sense.sense_id, sense.text) for entry in views for sense in entry.senses][:MAX_TRANSLATED_SENSES]
+        if not offered:
+            return views
+        prompt = build_sense_translation_prompt(
+            headword=views[0].headword, source_language=LANGUAGE_NAMES.get(language_code, language_code),
+            support_language=LANGUAGE_NAMES.get(support, support), senses=offered,
+        )
+        try:
+            output = self.lookup.provider.generate_structured(prompt, SenseTranslationsOutput)
+        except (LLMProviderError, ValidationError) as exc:
+            logger.warning("sense translation unavailable prompt=%s error=%s",
+                           SENSE_TRANSLATION_PROMPT_VERSION, type(exc).__name__)
+            return views
+        allowed = {sense_id for sense_id, _ in offered}
+        meanings: dict[str, str] = {}
+        for item in output.translations:
+            text = " ".join(item.meaning.split())
+            if item.sense_id in allowed and item.sense_id not in meanings and text:
+                meanings[item.sense_id] = text
+        return [entry.model_copy(update={"senses": [
+            sense.model_copy(update={"meaning": meanings.get(sense.sense_id)}) for sense in entry.senses]})
+            for entry in views]
 
     def _video_concept(self, video_id, segment_id, start: int, end: int, entry: DictionaryEntry,
                        language: str) -> Concept | None:

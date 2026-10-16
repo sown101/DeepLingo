@@ -55,7 +55,7 @@ describe("My words screen", () => {
       search: vi.fn(async () => [{
         entryId: "e1", headword: "take off", level: "A2", sourceName: "Wiktionary", sourceLicense: "CC BY-SA 4.0",
         sourceUrl: "https://en.wiktionary.org/wiki/take_off",
-        senses: [{ senseId: "s1", text: "To leave the ground.", partOfSpeech: "verb", reading: null, example: null }],
+        senses: [{ senseId: "s1", text: "To leave the ground.", partOfSpeech: "verb", reading: null, example: null, meaning: "cất cánh" }],
       }]),
       save: vi.fn(async () => word({ text: "take off" })),
     };
@@ -82,7 +82,8 @@ describe("My words screen", () => {
     mount(<MyWordsScreen />, { words: api, onboarding });
     await userEvent.type(await screen.findByLabelText("Add a word"), "take off");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    const result = await screen.findByText("To leave the ground.");
+    const result = await screen.findByText("(To leave the ground.)");
+    expect(screen.getByText("cất cánh", { exact: false })).toBeInTheDocument();
     await userEvent.click(within(result.closest("li")!).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith({
       source: "dictionary", language_code: "en", entry_id: "e1", sense_id: "s1",

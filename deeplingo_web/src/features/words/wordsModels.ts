@@ -25,6 +25,8 @@ export interface DictionarySense {
   partOfSpeech: string | null;
   reading: string | null;
   example: string | null;
+  // The same sense in the support language; null when the server could not translate it.
+  meaning: string | null;
 }
 
 export interface DictionaryEntryResult {
@@ -104,6 +106,7 @@ export function parseDictionarySearch(raw: unknown): DictionaryEntryResult[] {
           partOfSpeech: optionalText(s.part_of_speech),
           reading: optionalText(s.reading),
           example: optionalText(s.example),
+          meaning: optionalText(s.meaning),
         };
       }),
       sourceName: optionalText(r.source_name),

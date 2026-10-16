@@ -223,8 +223,12 @@ Clients only present the server's view and submit learner interaction.
    - `GET /learner/me/dictionary/search`, which shares the lookup rate limit;
    - `POST .../known-checks`.
 
-   Debt: manual-search glosses are the dictionary's own language (English for both
-   dictionaries). They are not yet translated into the support language.
+   Manual-search glosses are the dictionary's own language (English for both dictionaries).
+   Closed 2026-10-16: the search also returns `meaning`, each offered sense rendered in the
+   learner's support language by one structured call (`sense_translation_v1`, ADR-017: only
+   offered `sense_id`s are accepted, extra or duplicate ones are dropped). On any failure
+   the English gloss still shows alone; the clients show the translation first and the
+   dictionary text beside it.
 2. **Phase 2.** Import Tatoeba. This needs separate approval for the download and the
    attribution UI.
 3. **Phase 3.** Generated examples (source 4), with prompt contract tests and live

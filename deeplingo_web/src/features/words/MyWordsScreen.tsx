@@ -253,7 +253,8 @@ function AddWord({ languageCode }: { languageCode: string }) {
                 <span>
                   {sense.partOfSpeech ? <span className="muted">({sense.partOfSpeech}) </span> : null}
                   {sense.reading ? <span className="muted">[{sense.reading}] </span> : null}
-                  {sense.text}
+                  {sense.meaning ? <strong>{sense.meaning} </strong> : null}
+                  {sense.meaning ? <span className="muted">({sense.text})</span> : sense.text}
                   {sense.example ? <em className="muted small"> — {sense.example}</em> : null}
                 </span>
                 <button

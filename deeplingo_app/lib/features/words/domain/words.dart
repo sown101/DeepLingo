@@ -74,6 +74,7 @@ class DictionarySense {
     this.partOfSpeech,
     this.reading,
     this.example,
+    this.meaning,
   });
 
   final String senseId;
@@ -81,6 +82,9 @@ class DictionarySense {
   final String? partOfSpeech;
   final String? reading;
   final String? example;
+
+  /// The same sense in the support language; null when the server could not translate it.
+  final String? meaning;
 }
 
 class DictionaryEntryResult {
@@ -122,6 +126,7 @@ class DictionaryEntryResult {
               partOfSpeech: _optional(raw['part_of_speech']),
               reading: _optional(raw['reading']),
               example: _optional(raw['example']),
+              meaning: _optional(raw['meaning']),
             )
           else
             throw const FormatException('Invalid dictionary sense'),

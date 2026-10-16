@@ -88,6 +88,7 @@ class _Words implements WordsRepository {
             'sense_id': 's1',
             'text': 'To leave the ground.',
             'part_of_speech': 'verb',
+            'meaning': 'cất cánh',
           },
         ],
       }),
@@ -180,6 +181,10 @@ void main() {
     await tester.tap(find.byKey(const Key('add-word-search')));
     await tester.pumpAndSettle();
     expect(words.searches, [('en', 'take off')]);
+    expect(
+      find.textContaining('cất cánh (To leave the ground.)'),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('add-sense-s1')));
     await tester.pumpAndSettle();
     final request = words.saved.single as SaveFromDictionary;
