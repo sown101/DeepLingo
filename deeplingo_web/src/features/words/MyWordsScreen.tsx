@@ -144,7 +144,7 @@ function WordExamples({ word }: { word: MyWord }) {
               <p className="small muted">This word has no example yet.</p>
               <button type="button" className="btn secondary small" disabled={write.isPending}
                       onClick={() => write.mutate()}>
-                {write.isPending ? "Writing…" : "Write an example"}
+                {write.isPending ? "Looking…" : "Find an example"}
               </button>
               {write.isError ? <p role="alert" className="error small">{writeError(write.error)}</p> : null}
             </div>
@@ -179,6 +179,7 @@ function ExampleItem({ example }: { example: ExampleSentence }) {
           {example.licenseName ? (
             <>, {example.licenseUrl ? <a href={example.licenseUrl} target="_blank" rel="noopener noreferrer">{example.licenseName}</a> : example.licenseName}</>
           ) : null}
+          {example.sourceKind === "corpus" ? `, sentence by ${example.author ?? "Tatoeba contributors"}` : ""}
         </small>
       ) : null}
     </li>
@@ -188,7 +189,7 @@ function ExampleItem({ example }: { example: ExampleSentence }) {
 function writeError(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) return "Too many requests. Please wait a moment.";
   if (error instanceof ApiError && error.status === 422) return "This word has no dictionary meaning to write an example for.";
-  return "An example could not be written right now. Please try again later.";
+  return "An example could not be found right now. Please try again later.";
 }
 
 function AddWord({ languageCode }: { languageCode: string }) {

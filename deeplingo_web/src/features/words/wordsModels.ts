@@ -109,6 +109,7 @@ export function parseDictionarySearch(raw: unknown): DictionaryEntryResult[] {
       sourceName: optionalText(r.source_name),
       sourceLicense: optionalText(r.source_license),
       sourceUrl: optionalText(r.source_url),
+      author: optionalText(r.author),
     };
   });
 }
@@ -127,6 +128,7 @@ export interface ExampleSentence {
   licenseName: string | null;
   licenseUrl: string | null;
   sourceUrl: string | null;
+  author: string | null;
 }
 
 function optionalNumber(value: unknown): number | null {
@@ -155,6 +157,7 @@ export function parseExamples(raw: unknown): ExampleSentence[] {
       licenseName: optionalText(r.license_name),
       licenseUrl: optionalText(r.license_url),
       sourceUrl: optionalText(r.source_url),
+      author: optionalText(r.author),
     };
   });
 }

@@ -125,6 +125,26 @@ describe("Examples for a saved word", () => {
     expect(api.writeExample).not.toHaveBeenCalled();
   });
 
+  it("credits a Tatoeba sentence with its author and licence", async () => {
+    const corpus = {
+      id: "x3", text: "How far away is the airport?", start_codepoint: 20, end_codepoint: 27,
+      translation: "Sân bay cách đây bao xa?", source_kind: "corpus", ai_generated: false, source_name: "Tatoeba",
+      license_name: "CC BY 2.0 FR", license_url: "https://creativecommons.org/licenses/by/2.0/fr/",
+      source_url: "https://tatoeba.org/en/sentences/show/1", author: "langulo",
+    };
+    const api = {
+      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      examples: vi.fn(async () => parseExamples({ examples: [corpus] })), writeExample: vi.fn(),
+    };
+    mount(<MyWordsScreen />, { words: api, onboarding });
+    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    expect(await screen.findByRole("link", { name: "Tatoeba" })).toHaveAttribute(
+      "href", "https://tatoeba.org/en/sentences/show/1");
+    expect(screen.getByRole("link", { name: "CC BY 2.0 FR" })).toBeInTheDocument();
+    expect(screen.getByText(/sentence by langulo/)).toBeInTheDocument();
+    expect(screen.queryByText("Example written by AI")).not.toBeInTheDocument();
+  });
+
   it("asks the server to write an example and labels it as written by AI", async () => {
     const api = {
       list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
@@ -133,7 +153,7 @@ describe("Examples for a saved word", () => {
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
     await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Write an example" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Find an example" }));
     expect(await screen.findByText("Example written by AI")).toBeInTheDocument();
     expect(screen.getByText("Tôi bỏ cuộc.")).toBeInTheDocument();
     expect(api.writeExample).toHaveBeenCalledWith(CONCEPT);
@@ -147,8 +167,8 @@ describe("Examples for a saved word", () => {
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
     await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Write an example" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("could not be written");
+    await userEvent.click(await screen.findByRole("button", { name: "Find an example" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not be found");
   });
 });
 
