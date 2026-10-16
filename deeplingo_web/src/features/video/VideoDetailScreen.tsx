@@ -100,7 +100,14 @@ export function VideoDetailScreen() {
                 </span>
               </Link>
             ) : null}
-            <Link className="action-card" aria-describedby={`${libraryItemId}-shadowing-desc`} to={`/library/videos/${libraryItemId}/shadowing`}>
+            <Link className="action-card" aria-describedby={`${libraryItemId}-dictation-desc`} to={`/library/videos/${libraryItemId}/watch?mode=dictation`}>
+              <span className="action-icon dictation" aria-hidden="true" />
+              <span className="action-text">
+                <strong>Dictation</strong>
+                <span id={`${libraryItemId}-dictation-desc`} aria-hidden="true">Listen to each sentence and write it</span>
+              </span>
+            </Link>
+            <Link className="action-card" aria-describedby={`${libraryItemId}-shadowing-desc`} to={`/library/videos/${libraryItemId}/watch?mode=shadowing`}>
               <span className="action-icon shadowing" aria-hidden="true" />
               <span className="action-text">
                 <strong>Shadowing</strong>

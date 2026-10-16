@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { ShadowingScreen } from "./ShadowingScreen";
+import { WatchScreen } from "../video/WatchScreen";
+
+const WATCH = "/library/videos/:libraryItemId/watch";
 import { JamScreen } from "./JamScreen";
 import { parseJamReport, parseJamSession, parseShadowingAssessment } from "./speakingModels";
 import { reportPayload, sessionPayload, shadowingPayload } from "../../test/speakingFixtures";
@@ -51,7 +54,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("ShadowingScreen", () => {
+describe("Shadowing on the watch page", () => {
   function container(assess = vi.fn().mockResolvedValue(parseShadowingAssessment(shadowingPayload, SEGMENT))) {
     return {
       playback: {
@@ -75,7 +78,7 @@ describe("ShadowingScreen", () => {
     const rec = fakeRecorder();
     recorder.startPcmRecorder.mockResolvedValue(rec);
     const deps = container();
-    renderWithContainer(deps, `/library/videos/${LIB}/shadowing`, "/library/videos/:libraryItemId/shadowing", <ShadowingScreen />);
+    renderWithContainer(deps, `/library/videos/${LIB}/watch?mode=shadowing`, WATCH, <WatchScreen />);
 
     // The sentence shows in the practice panel and in the sentence list.
     expect((await screen.findAllByText("Before the leaves fall.")).length).toBeGreaterThan(0);
@@ -94,7 +97,7 @@ describe("ShadowingScreen", () => {
     const { MicrophoneError } = await import("../../lib/audio/pcmRecorder");
     recorder.startPcmRecorder.mockRejectedValue(new MicrophoneError("denied"));
     const deps = container();
-    renderWithContainer(deps, `/library/videos/${LIB}/shadowing`, "/library/videos/:libraryItemId/shadowing", <ShadowingScreen />);
+    renderWithContainer(deps, `/library/videos/${LIB}/watch?mode=shadowing`, WATCH, <WatchScreen />);
     fireEvent.click(await screen.findByRole("button", { name: "Record" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Microphone access was blocked");
     const speaking = deps.speaking as unknown as { assessShadowing: ReturnType<typeof vi.fn> };
@@ -105,7 +108,7 @@ describe("ShadowingScreen", () => {
     const rec = fakeRecorder();
     let grant!: (value: ReturnType<typeof fakeRecorder>) => void;
     recorder.startPcmRecorder.mockReturnValue(new Promise((resolve) => { grant = resolve; }));
-    const view = renderWithContainer(container(), `/library/videos/${LIB}/shadowing`, "/library/videos/:libraryItemId/shadowing", <ShadowingScreen />);
+    const view = renderWithContainer(container(), `/library/videos/${LIB}/watch?mode=shadowing`, WATCH, <WatchScreen />);
     const record = await screen.findByRole("button", { name: "Record" });
     fireEvent.click(record);
     fireEvent.click(record);
@@ -116,10 +119,28 @@ describe("ShadowingScreen", () => {
     expect(rec.dispose).toHaveBeenCalled();
   });
 
+  it("sends old shadowing links to the watch page in shadowing mode", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ContainerProvider container={container() as AppContainer}>
+          <MemoryRouter initialEntries={[`/library/videos/${LIB}/shadowing`]}>
+            <Routes>
+              <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
+              <Route path={WATCH} element={<WatchScreen />} />
+            </Routes>
+          </MemoryRouter>
+        </ContainerProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("tab", { name: "Shadowing", selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Record" })).toBeInTheDocument();
+  });
+
   it("maps no-speech errors to actionable copy", async () => {
     recorder.startPcmRecorder.mockResolvedValue(fakeRecorder());
     const deps = container(vi.fn().mockRejectedValue(new ApiError("validation", 422, { code: "no_speech_detected" })));
-    renderWithContainer(deps, `/library/videos/${LIB}/shadowing`, "/library/videos/:libraryItemId/shadowing", <ShadowingScreen />);
+    renderWithContainer(deps, `/library/videos/${LIB}/watch?mode=shadowing`, WATCH, <WatchScreen />);
     fireEvent.click(await screen.findByRole("button", { name: "Record" }));
     fireEvent.click(await screen.findByRole("button", { name: /Stop/ }));
     expect(await screen.findByText(/could not hear any speech/)).toBeInTheDocument();

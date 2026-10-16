@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { SegmentResolver } from "./segmentResolver";
@@ -8,16 +8,23 @@ import { TranscriptText, selectionSpan, type CodePointSpan } from "./TranscriptT
 import { ConceptSheet } from "../concept/ConceptSheet";
 import { LookupSheet } from "../concept/LookupSheet";
 import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
-import {
-  playerPositionMs,
-  postPlayerCommand,
-  postPlayerListening,
-  readPlayerMessage,
-  youTubeEmbedSrc,
-} from "../../lib/media";
+import { youTubeEmbedSrc } from "../../lib/media";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
+import { useWatchPlayer } from "./useWatchPlayer";
+import { DictationPanel } from "./dictation/DictationPanel";
+import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
+const MODES = [
+  { id: "transcript", label: "Transcript" },
+  { id: "dictation", label: "Dictation" },
+  { id: "shadowing", label: "Shadowing" },
+] as const;
+type Mode = (typeof MODES)[number]["id"];
+
+function modeOf(value: string | null): Mode {
+  return MODES.some((mode) => mode.id === value) ? (value as Mode) : "transcript";
+}
 
 export function WatchScreen() {
   const { libraryItemId = "" } = useParams();
@@ -44,7 +51,10 @@ export function WatchScreen() {
     [transcript],
   );
 
-  const [positionMs, setPositionMs] = useState(0);
+  const player = useWatchPlayer();
+  const { positionMs } = player;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode = modeOf(searchParams.get("mode"));
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
   const [following, setFollowing] = useState(true);
@@ -52,26 +62,9 @@ export function WatchScreen() {
   const [conceptFor, setConceptFor] = useState<{ segment: TranscriptSegmentView; learningObjectId: string } | null>(null);
   const [lookupFor, setLookupFor] = useState<{ segment: TranscriptSegmentView; span: CodePointSpan } | null>(null);
 
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const segmentRefs = useRef(new Map<string, HTMLDivElement>());
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const suspendResumeTimer = useRef<number | null>(null);
-
-  // Player -> React position sync via the YouTube widget protocol. The embed only streams
-  // `infoDelivery` (currentTime) after the page says it is listening, so the handshake is
-  // sent on load. Messages arrive as JSON strings and are applied only from the trusted
-  // embed origin and iframe; commands are addressed only to the embed origin.
-  useEffect(() => {
-    function handleMessage(event: MessageEvent) {
-      const message = readPlayerMessage(event, iframeRef.current?.contentWindow ?? null);
-      if (!message) return;
-      const position = playerPositionMs(message);
-      if (position !== null) setPositionMs(position);
-      if (message.event === "onStateChange" && message.info === 0) setPositionMs(0);
-    }
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, []);
 
   const activeSegment = resolver?.resolve(positionMs) ?? null;
 
@@ -90,18 +83,26 @@ export function WatchScreen() {
     }
   }, [activeSegment, following, manualScroll]);
 
-  const pause = useCallback(() => {
-    postPlayerCommand(iframeRef.current, { func: "pauseVideo" });
-  }, []);
-
-  const seekTo = useCallback((ms: number) => {
-    postPlayerCommand(iframeRef.current, { func: "seekTo", args: [ms / 1000, true] });
-  }, []);
+  const { pause } = player;
 
   function handleSegmentTap(segment: TranscriptSegmentView) {
-    seekTo(segment.start_ms);
-    setPositionMs(segment.start_ms);
+    player.seek(segment.start_ms);
   }
+
+  function selectMode(next: Mode) {
+    pause();
+    setSearchParams(next === "transcript" ? {} : { mode: next }, { replace: true });
+  }
+
+  const unspaced = transcript ? UNSPACED.has(transcript.language_code) : false;
+  const practiceSegments = useMemo(
+    () => (transcript ? transcript.segments.filter((segment) => segment.text.trim()) : []),
+    [transcript],
+  );
+  const shadowable = useMemo(() => (transcript ? shadowingSegments(transcript.segments) : []), [transcript]);
+  // Practice starts at the sentence being watched.
+  const startAt = (list: TranscriptSegmentView[]) =>
+    Math.max(0, list.findIndex((segment) => segment.end_ms > positionMs));
 
   function handleSuspension() {
     setManualScroll(true);
@@ -153,12 +154,12 @@ export function WatchScreen() {
         {video ? (
           <div className="player-frame">
             <iframe
-              ref={iframeRef}
+              ref={player.iframeRef}
               title={video.title}
               src={youTubeEmbedSrc(video.external_video_id, window.location.origin)}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
-              onLoad={() => postPlayerListening(iframeRef.current)}
+              onLoad={player.onLoad}
             />
           </div>
         ) : null}
@@ -201,6 +202,43 @@ export function WatchScreen() {
 
       {transcript ? (
         <div className="watch-right">
+          <div className="mode-tabs" role="tablist" aria-label="Practice mode">
+            {MODES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`mode-${item.id}`}
+                aria-selected={mode === item.id}
+                aria-controls="mode-panel"
+                className={mode === item.id ? "mode-tab active" : "mode-tab"}
+                onClick={() => selectMode(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${mode}`} className="mode-panel">
+          {mode === "dictation" ? (
+            <DictationPanel
+              key={`dictation-${libraryItemId}`}
+              segments={practiceSegments}
+              languageCode={transcript.language_code}
+              unspaced={unspaced}
+              startIndex={startAt(practiceSegments)}
+              player={player}
+            />
+          ) : mode === "shadowing" ? (
+            <ShadowingPanel
+              key={`shadowing-${libraryItemId}`}
+              libraryItemId={libraryItemId}
+              segments={shadowable}
+              languageCode={transcript.language_code}
+              startIndex={startAt(shadowable)}
+              player={player}
+            />
+          ) : (
+          <>
           <div className="row between">
             <span className="muted small">Transcript</span>
             {!following ? (
@@ -228,12 +266,15 @@ export function WatchScreen() {
                   if (node) segmentRefs.current.set(segment.segment_id, node);
                   else segmentRefs.current.delete(segment.segment_id);
                 }}
-                unspaced={UNSPACED.has(transcript.language_code)}
+                unspaced={unspaced}
                 onTap={() => handleSegmentTap(segment)}
                 onOccurrenceTap={(ids) => handleOccurrenceTap(segment, ids)}
                 onLookup={(span) => handleLookup(segment, span)}
               />
             ))}
+          </div>
+          </>
+          )}
           </div>
         </div>
       ) : null}

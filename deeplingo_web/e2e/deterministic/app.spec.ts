@@ -305,6 +305,24 @@ test.describe("deterministic browser gate — signed in", () => {
     await rows.nth(1).click();
   });
 
+  test("Watch hosts dictation and shadowing beside the same player", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/library/videos/${LIB_ID}/watch?mode=dictation`);
+    await expect(page.getByRole("tab", { name: "Dictation", selected: true })).toBeVisible();
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+    await page.getByRole("button", { name: "Hard · type it" }).click();
+    await page.getByRole("button", { name: "Start dictation" }).click();
+    await page.getByRole("button", { name: "Show hint" }).click();
+    await expect(page.locator(".dictation-hint .hint-word")).not.toHaveCount(0);
+    await page.screenshot({ path: "test-results/watch-dictation.png" });
+    await page.getByRole("tab", { name: "Shadowing" }).click();
+    await expect(page).toHaveURL(/mode=shadowing/);
+    await expect(page.getByRole("button", { name: "Record" })).toBeVisible();
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    await expect(page.locator(".transcript-row")).toHaveCount(2);
+  });
+
   test("desktop Watch columns align bottom edges (density)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/library/videos/${LIB_ID}/watch`);
@@ -422,6 +440,17 @@ test.describe("narrow viewport (mobile web)", () => {
     await page.goto(`/library/videos/${LIB_ID}/watch`);
     await expect(page.locator(".player-frame iframe")).toBeVisible();
     await expect(page.locator(".transcript-row").first()).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("Dictation on a phone has no horizontal overflow", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch?mode=dictation`);
+    await page.getByRole("button", { name: "Start dictation" }).click();
+    await expect(page.getByLabel("Words")).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-dictation-phone.png", fullPage: true });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
