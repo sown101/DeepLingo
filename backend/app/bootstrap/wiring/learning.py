@@ -154,3 +154,20 @@ def get_video_learning_service(
         saved_concepts=SavedConceptRepository(supabase_service),
         known_concepts=KnownConceptRepository(supabase_service),
     )
+
+
+def get_example_practice_service():
+    """ADR-020 section 7: practise a saved word from an example sentence."""
+    from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
+    from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
+    from app.modules.learning.application.example_practice import ExamplePracticeService
+    if supabase_service is None:
+        raise HTTPException(status_code=503, detail="Practice service is unavailable")
+    concepts = ConceptRepository(supabase_service)
+    return ExamplePracticeService(
+        saved=SavedConceptRepository(supabase_service), known=KnownConceptRepository(supabase_service),
+        concepts=concepts, examples=ExampleSentenceRepository(supabase_service),
+        dictionary=DictionaryEntryRepository(supabase_service), glosses=concepts,
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+        sessions=LearningSessionRepository(supabase_service), activities=SessionActivityRepository(supabase_service),
+    )

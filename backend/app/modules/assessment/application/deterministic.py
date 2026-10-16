@@ -181,6 +181,14 @@ class DeterministicAssessmentService:
         return activity
 
     def _ground_activity(self, activity: SessionActivity) -> "_AssessmentGrounding":
+        if activity.learning_object_id is None and activity.example_sentence_id is not None:
+            # ADR-020 section 7: an example practice is grounded to a Concept and an
+            # ExampleSentence; there is no LearningObject.
+            if activity.concept_id is None:
+                raise DeterministicAssessmentError("Activity is not grounded to a Concept")
+            if self.concepts is not None and self.concepts.get_by_id(activity.concept_id) is None:
+                raise DeterministicAssessmentError("Concept not found for activity")
+            return _AssessmentGrounding(concept_id=activity.concept_id, learning_object_id=None)
         if activity.learning_object_id is None:
             raise DeterministicAssessmentError("Activity is not grounded to a LearningObject")
         learning_object = self.learning_objects.get_by_id(activity.learning_object_id)

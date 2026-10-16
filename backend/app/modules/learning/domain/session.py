@@ -26,6 +26,7 @@ class SessionActivity(BaseModel):
     session_id: UUID
     concept_id: UUID | None = None
     learning_object_id: UUID | None = None
+    example_sentence_id: UUID | None = None
     activity_type: ActivityType
     position: int = Field(gt=0)
     review_origin: bool = False

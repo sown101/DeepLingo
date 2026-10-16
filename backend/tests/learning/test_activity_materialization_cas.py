@@ -177,7 +177,8 @@ def test_practice_next_uses_real_generation_validation_cas_and_cached_execution(
 
     ai = Mock()
     generator = CompositeActivityGenerator(deterministic=DeterministicActivityGenerator(), ai=ai)
-    generation = SimpleNamespace(build_request=build, generate=Mock(side_effect=lambda u, aid: generator.generate(build(u, aid))))
+    generation = SimpleNamespace(build_request=build, authorized_activity=lambda u, aid: build(u, aid).context.session_activity,
+                                 generate=Mock(side_effect=lambda u, aid: generator.generate(build(u, aid))))
     sessions = SimpleNamespace(get_for_user=lambda **kwargs: request.context.session
         if kwargs["user_id"] == request.user_id and kwargs["session_id"] == request.context.session.id else None)
     association = SimpleNamespace(id=library_id, video_id=request.context.learning_object.video_id)

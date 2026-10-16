@@ -274,6 +274,10 @@ class ActivityGenerationService:
         request = self.build_request(current_user, session_activity_id)
         return self.generator.generate(request)
 
+    def authorized_activity(self, current_user: CurrentUser, session_activity_id: UUID) -> SessionActivity:
+        """The activity when it belongs to a session of the authenticated user."""
+        return self._get_authorized_activity(current_user, session_activity_id)
+
     def _get_authorized_activity(self, current_user: CurrentUser, session_activity_id: UUID) -> SessionActivity:
         activity = self.activities.get_by_id(session_activity_id)
         if activity is None:

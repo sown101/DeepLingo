@@ -11,6 +11,8 @@ from uuid import UUID
 
 from app.modules.content.contracts import (
     Concept,
+    DictionaryEntry,
+    ExampleSentence,
     Language,
     LearningObject,
     SegmentRomanization,
@@ -102,3 +104,23 @@ class ConceptMarksReader(Protocol):
     """ADR-020: the learner's saved or known Concepts among the given ones."""
 
     def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
+
+
+class SavedConceptLister(ConceptMarksReader, Protocol):
+    """ADR-020: the learner's saved Concepts, newest first (rows carry `concept_id`)."""
+
+    def list_for_user(self, user_id: UUID) -> list[dict]: ...
+
+
+class ExampleSentenceReader(Protocol):
+    def list_for_concept(self, concept_id: UUID) -> list[ExampleSentence]: ...
+
+
+class DictionaryEntryReader(Protocol):
+    def get_by_id(self, dictionary_entry_id: UUID) -> DictionaryEntry | None: ...
+
+
+class SenseGlossSource(Protocol):
+    """Meanings of other words in the language, used only as wrong answer options."""
+
+    def sample_sense_glosses(self, *, language_code: str, limit: int = 200) -> list[tuple[str, str]]: ...

@@ -310,7 +310,7 @@ class MasteryEvidenceService:
                     allow_initial=(
                         learning_session.type == "practice"
                         and isinstance(learning_session.goal, dict)
-                        and learning_session.goal.get("origin") in {"video_learning", "known_check"}
+                        and learning_session.goal.get("origin") in {"video_learning", "known_check", "example_practice"}
                     ),
                 )
 

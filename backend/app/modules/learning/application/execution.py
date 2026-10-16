@@ -48,6 +48,12 @@ class ExecutionDeliveryService:
 
     def get_execution(self, current_user: CurrentUser, session_activity_id: UUID) -> ActivityExecutionResult:
         try:
+            owned = self.generation_service.authorized_activity(current_user, session_activity_id)
+        except ActivityGenerationError as exc:
+            raise ActivityExecutionError(str(exc)) from exc
+        if owned.example_sentence_id is not None:
+            return self._example_execution(owned)
+        try:
             request = self.generation_service.build_request(current_user, session_activity_id)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
@@ -70,6 +76,31 @@ class ExecutionDeliveryService:
                 "execution_version": ACTIVITY_EXECUTION_VERSION,
                 "read_only": True,
             },
+        )
+
+
+    def _example_execution(self, activity: SessionActivity) -> ActivityExecutionResult:
+        """ADR-020 section 7: a stored, deterministic meaning choice on an ExampleSentence."""
+        if activity.activity_type != ActivityType.MCQ or activity.learning_object_id is not None:
+            raise ActivityExecutionError("inconsistent_persisted_activity_type")
+        payload = activity.prompt_payload or {}
+        provenance = (payload.get("_materialization") or {}).get("provenance")
+        if (not _is_materialized(activity) or payload.get("activity_kind") != ActivityType.MCQ.value
+                or not isinstance(provenance, dict)
+                or provenance.get("source_example_sentence_id") != str(activity.example_sentence_id)
+                or provenance.get("source_concept_id") != str(activity.concept_id)):
+            raise ActivityExecutionError("malformed_persisted_payload")
+        return ActivityExecutionResult(
+            status="ready",
+            activity=ActivityExecution(
+                session_activity_id=activity.id,
+                activity_type=activity.activity_type,
+                learning_object_id=None,
+                language_code=str(provenance.get("language_code") or ""),
+                execution=_mcq_execution(payload),
+            ),
+            metadata={"round": "adr020-example-practice", "execution_version": ACTIVITY_EXECUTION_VERSION,
+                      "read_only": True},
         )
 
 

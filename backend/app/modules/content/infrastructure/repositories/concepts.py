@@ -46,3 +46,14 @@ class ConceptRepository(V3Repository):
             .execute()
         )
         return Concept(**result.data[0])
+
+    def sample_sense_glosses(self, *, language_code: str, limit: int = 200) -> list[tuple[str, str]]:
+        """(normalized_text, sense gloss) of dictionary-sense Concepts, for wrong answer options."""
+        rows = (
+            self.table().select("normalized_text,metadata").eq("language_code", language_code)
+            .in_("type", ["vocabulary", "expression"]).limit(limit).execute().data or []
+        )
+        return [
+            (row["normalized_text"], row["metadata"]["sense_gloss"]) for row in rows
+            if isinstance(row.get("metadata"), dict) and isinstance(row["metadata"].get("sense_gloss"), str)
+        ]
