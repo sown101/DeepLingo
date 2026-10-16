@@ -234,6 +234,8 @@ Live check (development, real wiring and RPC): on a test plan that already held 
 for the video, no duplicates were added; a new kind was appended at the next position and a repeat was
 skipped; another learner could not append to the plan; no day or no plan meant no follow-ups. The test
 plan was deleted afterwards; the owner's own plan was not touched.
+Deployed 2026-10-17 as backend image `rev19` (commit `0c633ff`) on the cloud VM (health OK, routes
+return 401 without a token, no errors in api or worker logs) and on Firebase Hosting.
 
 ## G3 — memory v2 (2026-10-16)
 
