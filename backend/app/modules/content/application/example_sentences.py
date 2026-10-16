@@ -1,0 +1,266 @@
+"""Example sentences for My words (ADR-020 section 4).
+
+Order of sources for a saved word: the dictionary's own example for the chosen sense, then a
+generated sentence (written in the learner's target language, at beginner level). Generated
+sentences pass deterministic checks and a separate model sense check, and they are always
+labelled as written by AI. Nothing here changes learner state; examples are shared content.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Protocol
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from app.modules.content.application.library import LearnerLibraryError
+from app.modules.content.application.prompts import (
+    EXAMPLE_SENSE_CHECK_PROMPT_VERSION,
+    EXAMPLE_SENTENCE_PROMPT_VERSION,
+    build_example_sense_check_prompt,
+    build_example_sentence_prompt,
+)
+from app.modules.content.application.word_lookup import LANGUAGE_NAMES, real_senses
+from app.modules.content.domain.dictionary_sources import DICTIONARY_SOURCES
+from app.modules.content.domain.example_sentences import (
+    ExampleSentence,
+    ExampleSourceKind,
+    clean_text,
+    find_form_span,
+    rejection_reason,
+    text_key,
+)
+from app.modules.content.domain.knowledge import Concept, DictionaryEntry
+from app.platform.llm.port import LLMProvider, LLMProviderError
+
+logger = logging.getLogger(__name__)
+
+GENERATED_COUNT = 3
+MAX_STORED_GENERATED = 2
+# A sense check below this confidence is not a pass (fail closed).
+SENSE_CHECK_MIN_CONFIDENCE = 0.8
+DEFAULT_SUPPORT_LANGUAGE = "vi"
+
+
+class ExampleSentenceError(LearnerLibraryError):
+    pass
+
+
+class GeneratedSentence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=240)
+    translation: str = Field(min_length=1, max_length=300)
+
+
+class GeneratedSentencesOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sentences: list[GeneratedSentence] = Field(min_length=1, max_length=GENERATED_COUNT)
+
+
+class SenseVerdict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    index: int = Field(ge=0, le=GENERATED_COUNT - 1)
+    uses_sense: bool
+    natural: bool
+    names_real_person: bool
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class SenseCheckOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verdicts: list[SenseVerdict] = Field(min_length=1, max_length=GENERATED_COUNT)
+
+
+class ExampleSentenceView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    text: str
+    start_codepoint: int | None
+    end_codepoint: int | None
+    translation: str | None
+    translation_language_code: str | None
+    source_kind: ExampleSourceKind
+    ai_generated: bool
+    source_name: str | None
+    license_name: str | None
+    license_url: str | None
+    source_url: str | None
+
+
+class ExampleSentencesView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    concept_id: UUID
+    examples: list[ExampleSentenceView]
+
+
+class SavedWords(Protocol):
+    def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
+
+
+class ExampleStore(Protocol):
+    def list_for_concept(self, concept_id: UUID) -> list[ExampleSentence]: ...
+    def add(self, sentence: ExampleSentence) -> ExampleSentence: ...
+
+
+class ExampleSentenceService:
+    def __init__(self, *, saved: SavedWords, concepts, dictionary, examples: ExampleStore, preferences,
+                 provider: LLMProvider):
+        self.saved = saved
+        self.concepts = concepts
+        self.dictionary = dictionary
+        self.examples = examples
+        self.preferences = preferences
+        self.provider = provider
+
+    def list(self, user, concept_id: UUID) -> ExampleSentencesView:
+        """Stored examples; a dictionary example is added the first time it is asked for."""
+        concept = self._saved_concept(user, concept_id)
+        stored = self.examples.list_for_concept(concept_id)
+        if not any(item.source_kind == ExampleSourceKind.DICTIONARY for item in stored):
+            added = self._dictionary_example(concept)
+            if added is not None:
+                stored = self.examples.list_for_concept(concept_id)
+        return self._view(concept_id, stored)
+
+    def generate(self, user, concept_id: UUID) -> ExampleSentencesView:
+        """Writes AI examples when the word has none yet. Fails closed; learner state is untouched."""
+        concept = self._saved_concept(user, concept_id)
+        stored = self.examples.list_for_concept(concept_id)
+        if not stored:
+            self._dictionary_example(concept)
+            stored = self.examples.list_for_concept(concept_id)
+        if stored:
+            return self._view(concept_id, stored)
+        gloss = (concept.metadata or {}).get("sense_gloss")
+        if not isinstance(gloss, str) or not gloss.strip():
+            raise ExampleSentenceError("This word has no dictionary meaning to write an example for.",
+                                       status_code=422, code="no_dictionary_sense")
+        profile = self.preferences.get_by_language_for_user(user_id=user.id, language_code=concept.language_code)
+        support = (profile.support_language_code if profile else None) or DEFAULT_SUPPORT_LANGUAGE
+        accepted = self._generate(concept, gloss, support)
+        if not accepted:
+            raise ExampleSentenceError("An example could not be written right now.",
+                                       status_code=503, code="example_unavailable")
+        for sentence in accepted[:MAX_STORED_GENERATED]:
+            self.examples.add(sentence)
+        return self._view(concept_id, self.examples.list_for_concept(concept_id))
+
+    # -- internals ---------------------------------------------------------------------------
+
+    def _saved_concept(self, user, concept_id: UUID) -> Concept:
+        concept = self.concepts.get_by_id(concept_id) if concept_id in self.saved.concept_ids_for(
+            user.id, [concept_id]) else None
+        if concept is None:
+            # The same answer for another learner's word and for a missing one.
+            raise ExampleSentenceError("Word not found.", status_code=404, code="word_not_found")
+        return concept
+
+    def _dictionary_example(self, concept: Concept) -> ExampleSentence | None:
+        metadata = concept.metadata or {}
+        entry_id, sense_id = metadata.get("dictionary_entry_id"), metadata.get("dictionary_sense_id")
+        if not entry_id or not sense_id:
+            return None
+        try:
+            entry: DictionaryEntry | None = self.dictionary.get_by_id(UUID(str(entry_id)))
+        except ValueError:
+            return None
+        sense = next((item for item in real_senses(entry) if item["sense_id"] == sense_id), None)
+        example = sense.get("example") if sense else None
+        if entry is None or not isinstance(example, str) or not clean_text(example):
+            return None
+        text = clean_text(example)
+        if len(text) > 240:
+            return None
+        span = find_form_span(text, concept.canonical_text, concept.language_code) or \
+            find_form_span(text, entry.headword, concept.language_code)
+        source = DICTIONARY_SOURCES.get(entry.provider or "")
+        if source is None:
+            return None  # a source that cannot be credited is never shown
+        return self.examples.add(ExampleSentence(
+            concept_id=concept.id, language_code=concept.language_code, text=text, text_key=text_key(text),
+            target_form=concept.canonical_text,
+            start_codepoint=span[0] if span else None, end_codepoint=span[1] if span else None,
+            source_kind=ExampleSourceKind.DICTIONARY, source_ref=source.entry_url(entry.headword),
+            license=source.license_name, validation={"provider": source.provider},
+        ))
+
+    def _generate(self, concept: Concept, gloss: str, support: str) -> list[ExampleSentence]:
+        language = concept.language_code
+        form = concept.canonical_text
+        prompt = build_example_sentence_prompt(
+            source_language=LANGUAGE_NAMES.get(language, language),
+            support_language=LANGUAGE_NAMES.get(support, support),
+            target_form=form, part_of_speech=None, sense_gloss=gloss, count=GENERATED_COUNT,
+        )
+        try:
+            written = self.provider.generate_structured(prompt, GeneratedSentencesOutput, temperature=0.7)
+        except (LLMProviderError, ValidationError) as exc:
+            logger.warning("example generation unavailable prompt=%s error=%s",
+                           EXAMPLE_SENTENCE_PROMPT_VERSION, type(exc).__name__)
+            return []
+        candidates: list[tuple[str, str, tuple[int, int]]] = []
+        seen: set[str] = set()
+        for item in written.sentences:
+            text = clean_text(item.text)
+            reason = rejection_reason(text, form, language, gloss=gloss)
+            span = find_form_span(text, form, language)
+            if reason is not None or span is None or text_key(text) in seen:
+                logger.info("example rejected prompt=%s reason=%s", EXAMPLE_SENTENCE_PROMPT_VERSION,
+                            reason or "duplicate")
+                continue
+            seen.add(text_key(text))
+            candidates.append((text, clean_text(item.translation), span))
+        if not candidates:
+            return []
+        check_prompt = build_example_sense_check_prompt(
+            source_language=LANGUAGE_NAMES.get(language, language), target_form=form, sense_gloss=gloss,
+            sentences=[text for text, _, _ in candidates],
+        )
+        try:
+            verdicts = self.provider.generate_structured(check_prompt, SenseCheckOutput, temperature=0.0)
+        except (LLMProviderError, ValidationError) as exc:
+            logger.warning("example sense check unavailable prompt=%s error=%s",
+                           EXAMPLE_SENSE_CHECK_PROMPT_VERSION, type(exc).__name__)
+            return []
+        passed = {item.index: item for item in verdicts.verdicts}
+        accepted = []
+        for index, (text, translation, span) in enumerate(candidates):
+            verdict = passed.get(index)
+            if verdict is None or not (verdict.uses_sense and verdict.natural and not verdict.names_real_person
+                                       and verdict.confidence >= SENSE_CHECK_MIN_CONFIDENCE):
+                continue
+            accepted.append(ExampleSentence(
+                concept_id=concept.id, language_code=language, text=text, text_key=text_key(text),
+                target_form=form, start_codepoint=span[0], end_codepoint=span[1],
+                translation=translation, translation_language_code=support,
+                source_kind=ExampleSourceKind.GENERATED,
+                prompt_version=f"{EXAMPLE_SENTENCE_PROMPT_VERSION}+{EXAMPLE_SENSE_CHECK_PROMPT_VERSION}",
+                model_name=self.provider.model_name,
+                validation={"checks": ["deterministic", "sense_check"], "confidence": verdict.confidence},
+            ))
+        return accepted
+
+    def _view(self, concept_id: UUID, stored: list[ExampleSentence]) -> ExampleSentencesView:
+        # Dictionary examples first: they are human-written and carry their licence.
+        ordered = sorted(stored, key=lambda item: item.source_kind != ExampleSourceKind.DICTIONARY)
+        return ExampleSentencesView(concept_id=concept_id, examples=[self._example_view(item) for item in ordered
+                                                                      if item.id is not None])
+
+    def _example_view(self, item: ExampleSentence) -> ExampleSentenceView:
+        credit = None
+        if item.source_kind == ExampleSourceKind.DICTIONARY:
+            credit = DICTIONARY_SOURCES.get(str(item.validation.get("provider")))
+        return ExampleSentenceView(
+            id=item.id, text=item.text, start_codepoint=item.start_codepoint, end_codepoint=item.end_codepoint,
+            translation=item.translation, translation_language_code=item.translation_language_code,
+            source_kind=item.source_kind, ai_generated=item.source_kind == ExampleSourceKind.GENERATED,
+            source_name=credit.name if credit else None, license_name=item.license,
+            license_url=credit.license_url if credit else None,
+            source_url=item.source_ref if item.source_kind == ExampleSourceKind.DICTIONARY else None,
+        )

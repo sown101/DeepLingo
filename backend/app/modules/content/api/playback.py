@@ -13,11 +13,13 @@ from app.modules.content.application.concept_interaction import (
 )
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.playback import VideoPlaybackService
+from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
 from app.modules.content.application.word_concepts import DictionarySearchEntryView, WordConceptService
 from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
     get_concept_interaction_service,
+    get_example_sentence_service,
     get_video_playback_service,
     get_word_concept_service,
     get_word_lookup_limiter,
@@ -105,3 +107,38 @@ def search_dictionary(
         raise HTTPException(429, {"code": "lookup_rate_limited",
                                   "message": "Too many lookups. Please wait a moment."})
     return service.search(language_code=language_code.strip().casefold(), query=q)
+
+
+def _example_call(operation, user, concept_id):
+    try:
+        return operation(user, concept_id)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception as exc:
+        logger.exception("Example sentences failed")
+        raise HTTPException(503, {"code": "example_unavailable",
+                                  "message": "Examples are temporarily unavailable."}) from exc
+
+
+@router.get("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)
+def list_word_examples(
+    concept_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: ExampleSentenceService = Depends(get_example_sentence_service),
+):
+    """Examples already stored for one of the learner's saved words (ADR-020)."""
+    return _example_call(service.list, user, concept_id)
+
+
+@router.post("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)
+def write_word_examples(
+    concept_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: ExampleSentenceService = Depends(get_example_sentence_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Writes an example for a saved word that has none. The learner sends no content."""
+    if not limiter.allow(str(user.id), "example"):
+        raise HTTPException(429, {"code": "example_rate_limited",
+                                  "message": "Too many examples requested. Please wait a moment."})
+    return _example_call(service.generate, user, concept_id)

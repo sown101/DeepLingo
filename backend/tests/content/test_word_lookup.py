@@ -46,7 +46,7 @@ class FakeProvider:
     def __init__(self, *outputs):
         self.outputs, self.prompts = list(outputs), []
 
-    def generate_structured(self, prompt, schema):
+    def generate_structured(self, prompt, schema, **_options):
         self.prompts.append(prompt)
         output = self.outputs.pop(0)
         if isinstance(output, Exception):

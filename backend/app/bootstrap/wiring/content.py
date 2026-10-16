@@ -191,7 +191,7 @@ def get_video_playback_service():
 
 
 # Lookups call the model once each; generous for reading, bounded against loops.
-WORD_LOOKUP_LIMITS = {"lookup": (120, 3600.0)}
+WORD_LOOKUP_LIMITS = {"lookup": (120, 3600.0), "example": (20, 3600.0)}
 
 
 @lru_cache(maxsize=1)
@@ -222,6 +222,21 @@ def get_word_concept_service():
         lookup=get_word_lookup_service(), learning_objects=LearningObjectRepository(supabase_service),
         concepts=ConceptRepository(supabase_service), dictionary=DictionaryEntryRepository(supabase_service),
         links=ConceptDictionaryLinkRepository(supabase_service),
+    )
+
+
+def get_example_sentence_service():
+    """ADR-020 section 4: dictionary and AI-written examples for a learner's saved word."""
+    from app.modules.content.application.example_sentences import ExampleSentenceService
+    from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    if supabase_service is None:
+        raise HTTPException(503, "Examples are temporarily unavailable.")
+    return ExampleSentenceService(
+        saved=SavedConceptRepository(supabase_service), concepts=ConceptRepository(supabase_service),
+        dictionary=DictionaryEntryRepository(supabase_service),
+        examples=ExampleSentenceRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
     )
 
 

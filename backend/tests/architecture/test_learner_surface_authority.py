@@ -79,6 +79,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/words/{concept_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
+    ("GET", "/learner/me/words/{concept_id}/examples"),
+    ("POST", "/learner/me/words/{concept_id}/examples"),
 }
 
 # Backend calls made by the active clients' API adapters
@@ -133,6 +135,8 @@ CLIENT_CONTRACT = {
     ("DELETE", "/learner/me/words/{concept_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
+    ("GET", "/learner/me/words/{concept_id}/examples"),
+    ("POST", "/learner/me/words/{concept_id}/examples"),
 }
 
 _ID = "00000000-0000-0000-0000-000000000001"
