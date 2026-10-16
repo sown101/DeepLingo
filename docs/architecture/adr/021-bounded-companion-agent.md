@@ -208,6 +208,50 @@ Voice stays as in ADR-018: turn-based first, realtime later. Realtime function c
 same `ToolSpec` registry and validators; spoken output that cannot be validated before it is
 heard stays outside A1 until measured (ADR-018 decision 18).
 
+## Amendment — G2 tool set (owner, 2026-10-16)
+
+Before G2 the initial A1 tools were checked against the context the companion already receives:
+offered items carry their meanings, consented memory notes (including recurring errors) are in the
+prompt, and due Concepts outside the offered items cannot be named because the turn validator only
+accepts offered IDs. `get_item_meaning`, `get_my_errors` and `get_due_items` would therefore add a
+model call (about 1.7 s) without new information. The owner chose instead:
+
+- **One tool, `lookup_word(word)`.** The word must be an exact span of this turn's transcript, at most
+  three words (four Chinese characters), and not an offered item. The server searches the content
+  dictionary (ADR-017; no translation call) and shows the model at most two entries with three senses
+  each, between per-request nonce markers, with angle brackets removed from dictionary text.
+- **Budget.** At most one lookup per learner turn; never on the opening turn. The turn after a lookup
+  is the plain `companion-turn-v1` call with its usual validation and retry. An invalid step, a
+  disallowed word, a provider failure or a lookup failure falls back to the plain turn; a failed
+  lookup is answered without the entry and is never the learner's failure.
+- **What the learner sees.** The turn carries `looked_up`: the dictionary entries (headword, senses,
+  source and licence) as server data, not model text. Web shows the source as a link, the app as text.
+- **Switch.** `COMPANION_AGENT_TOOLS` (default off). Trace gains `agent` (respond, lookup, fallback),
+  `tool` and `tool_ms`, still without content. The eval gains `--tools` and two "asks meaning"
+  scenarios.
+- `get_item_meaning`, `get_due_items`, `get_my_errors`, `get_example`, `get_excerpt` and
+  `get_progress_band` stay listed in section 3 as possible later tools, each needing evidence that it
+  adds information the prompt does not already carry.
+- **Spoken reply stays in the learning language.** After a lookup the model tended to put the
+  support-language meaning or pinyin into the Chinese reply ("邻居是 hàng xóm"), which the
+  learning-language voice then speaks. The turn after a lookup therefore also rejects accented Latin
+  letters in `reply` (`reply_in_learning_script`), with the usual retry; the meaning goes in
+  `reply_support`.
+
+G2 status (2026-10-16): implemented in code and tests, flag off everywhere, not deployed. Live eval on
+development from a developer machine, `gemini-3.5-flash-lite`, text lines, 15 scenarios each:
+
+| | Tools off | Tools on |
+| --- | --- | --- |
+| Calls / failed / hard findings | 64 / 0 / 0 | 64 / 0 / 0 |
+| Agent steps | — | 32 answered directly, 2 lookups (both in the "asks meaning" scenarios, none elsewhere) |
+| Turn p50 / p95 | 1.71 s / 2.75 s | 1.79 s / 2.55 s |
+| Tokens per session (in / out) | 5,006 / 868 | 5,492 / 922 (the tool instructions ride on every turn) |
+| Dictionary read | — | 160–237 ms |
+
+After the reply-language rule, six more runs of the two "asks meaning" scenarios had no finding; a
+lookup turn took 2.6–5.1 s (one to two extra model calls).
+
 ## Preconditions
 
 Not blockers for design, blockers for exposure beyond the owner: O03 (qualify a funded model

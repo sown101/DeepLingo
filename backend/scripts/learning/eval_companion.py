@@ -50,6 +50,7 @@ def main() -> int:
     parser.add_argument("--scenario", nargs="*", default=[])
     parser.add_argument("--with-audio", action="store_true", help="speak and transcribe the learner lines")
     parser.add_argument("--no-tts", action="store_true", help="skip reply synthesis")
+    parser.add_argument("--tools", action="store_true", help="ADR-021 G2: allow one dictionary lookup per turn")
     parser.add_argument("--price-in", type=float, help="USD per 1M input tokens, for a cost estimate")
     parser.add_argument("--price-out", type=float, help="USD per 1M output tokens, for a cost estimate")
     args = parser.parse_args()
@@ -68,6 +69,10 @@ def main() -> int:
     service.memory = DiscardMemory()
     if args.no_tts:
         service.synthesizer = None
+    if args.tools:
+        from app.bootstrap.wiring.content import get_word_concept_service
+        from app.bootstrap.wiring.speaking import _DictionaryLookup
+        service.word_lookup = _DictionaryLookup(get_word_concept_service())
     audio_for = None
     if args.with_audio:
         from scripts.learning.qualify_companion import learner_audio
@@ -96,6 +101,8 @@ def main() -> int:
                     print(f"      reply   : {call.reply}\n      vi      : {call.reply_support}")
                 if call.correction:
                     print(f"      correct : {call.correction} (next={call.next})")
+                for word in call.looked_up:
+                    print(f"      lookup  : {word}")
             for finding in result.findings:
                 print(f"  {'HARD' if finding.hard else 'soft'} {finding.check} turn={finding.turn}: {finding.detail}")
 
@@ -113,7 +120,7 @@ def main() -> int:
     out = RUNS_DIR / f"companion_eval_{datetime.now():%Y%m%d_%H%M%S}.json"
     out.write_text(json.dumps({
         "environment": settings.ENVIRONMENT, "model": getattr(service.model, "model_name", None),
-        "entry": entry.value, "with_audio": args.with_audio, "summary": summary,
+        "entry": entry.value, "with_audio": args.with_audio, "tools": args.tools, "summary": summary,
         "scenarios": [{
             "id": r.scenario.id, "purpose": r.scenario.purpose,
             "findings": [vars(f) for f in r.findings],

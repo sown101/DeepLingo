@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import logging
+import secrets
+from dataclasses import dataclass
 from uuid import UUID
 
 from app.modules.learner.contracts import CompanionMemoryNote, MemoryKind
@@ -16,19 +18,25 @@ from app.modules.learning.application.companion_ports import (
     CompanionMemory,
     CompanionTicket,
     CompanionTicketCodec,
+    DictionaryWord,
     DueConceptReader,
     InvalidCompanionTicket,
     SpeechSynthesisUnavailable,
     SpeechSynthesizer,
+    WordLookup,
 )
 from app.modules.learning.application.companion_prompts import (
+    COMPANION_TOOLS_SECTION,
+    MAX_LOOKUP_ENTRIES,
     COMPANION_MEMORY_PROMPT_VERSION,
     COMPANION_MEMORY_SYSTEM_PROMPT,
     COMPANION_SYSTEM_PROMPT,
+    CompanionAgentStep,
     CompanionMemoryOutput,
     CompanionTurnOutput,
     build_companion_memory_prompt,
     build_companion_turn_prompt,
+    render_lookup_observation,
 )
 from app.modules.learning.application.companion_trace import CompanionTrace, traced
 from app.modules.learning.application.companion_views import (
@@ -38,7 +46,9 @@ from app.modules.learning.application.companion_views import (
     CompanionFrameView,
     CompanionHintsView,
     CompanionItemView,
+    CompanionSenseView,
     CompanionTurnView,
+    CompanionWordView,
 )
 from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
 from app.modules.learning.application.shadowing import provider_failure_error
@@ -60,6 +70,8 @@ from app.modules.learning.domain.companion import (
     CompanionNext,
     clip_message,
     level_policy,
+    lookup_word_allowed,
+    reply_in_learning_script,
     reply_within_policy,
 )
 from app.modules.learning.domain.speaking import (
@@ -79,6 +91,14 @@ _UNAVAILABLE = ("unavailable", "companion_unavailable", "The companion is tempor
 _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has ended. Start a new one.")
 
 
+@dataclass(frozen=True)
+class _Lookup:
+    """The learner's word the companion looked up this turn and the dictionary entries found."""
+
+    word: str
+    entries: tuple[DictionaryWord, ...]
+
+
 class CompanionTurnRejected(Exception):
     """The model turn failed validation; never shown to the learner."""
 
@@ -89,6 +109,7 @@ class CompanionService:
         due: DueConceptReader | None, model: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
         tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
+        word_lookup: WordLookup | None = None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -102,6 +123,7 @@ class CompanionService:
         self.synthesizer = synthesizer
         self.tickets = tickets
         self.memory = memory
+        self.word_lookup = word_lookup
 
     # --- Start -----------------------------------------------------------------
 
@@ -123,7 +145,7 @@ class CompanionService:
                 memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
                 excerpt=excerpt,
             )
-            output = self._model_turn(ticket, learner_said=None, trace=trace)
+            output, _ = self._model_turn(ticket, learner_said=None, trace=trace)
             view = self._respond(ticket, output, learner_said=None, memory_status=memory_status, trace=trace)
             _record(trace, view, language)
             return view
@@ -163,27 +185,80 @@ class CompanionService:
             if ticket.library_item_id is not None:
                 with trace.timed("context"):
                     self._recheck_owner(user, ticket.library_item_id)
-            output = self._model_turn(ticket, learner_said=said, trace=trace)
+            output, looked_up = self._model_turn(ticket, learner_said=said, trace=trace)
             # Spend the ticket only once the turn succeeded, so a provider failure lets the
             # learner simply try again with the same ticket; a replayed ticket is refused.
             if not self.tickets.consume(ticket):
                 raise SpeakingPracticeError(*_EXPIRED)
-            view = self._respond(ticket, output, learner_said=said, trace=trace)
+            view = self._respond(ticket, output, learner_said=said, trace=trace, looked_up=looked_up)
             _record(trace, view, ticket.language_code)
             return view
 
     # --- Model turn --------------------------------------------------------------
 
     def _model_turn(self, ticket: CompanionTicket, *, learner_said: str | None,
-                    trace: CompanionTrace) -> CompanionTurnOutput:
+                    trace: CompanionTrace) -> tuple[CompanionTurnOutput, _Lookup | None]:
         prompt = build_companion_turn_prompt(
             learning_language=ticket.language_code, support_language=ticket.support_language_code,
             policy=level_policy(ticket.language_code), topic=ticket.topic, topic_excerpt=ticket.excerpt,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
             memory_notes=list(ticket.memory_notes),
         )
+        if self.word_lookup is not None and learner_said is not None:
+            stepped = self._agent_step(prompt, ticket, learner_said, trace)
+            if stepped is not None:
+                return stepped
+        return self._turn_attempts(prompt, ticket, learner_said, trace), None
+
+    def _agent_step(self, prompt: str, ticket: CompanionTicket, learner_said: str,
+                    trace: CompanionTrace) -> tuple[CompanionTurnOutput, _Lookup | None] | None:
+        """ADR-021 G2: the model either answers or asks for one dictionary lookup.
+
+        Any invalid step falls back to the plain turn (None); a lookup is followed by a plain turn
+        that sees the entry as delimited data. The model never chooses who, what language or what
+        data source: the word must be the learner's own and the server runs the lookup.
+        """
+        trace.model_attempts += 1
+        try:
+            with trace.timed("model"):
+                step = self.model.generate_structured(
+                    prompt + COMPANION_TOOLS_SECTION, CompanionAgentStep, system_prompt=COMPANION_SYSTEM_PROMPT,
+                    temperature=0.5, max_tokens=1500,
+                )
+        except Exception as exc:
+            trace.agent, trace.last_rejection = "fallback", type(exc).__name__
+            logger.warning("companion agent step unavailable error=%s", type(exc).__name__)
+            return None
+        if step.action == "respond":
+            try:
+                if step.turn is None:
+                    raise CompanionTurnRejected("respond without a turn")
+                _validate(step.turn, ticket, learner_said)
+            except Exception as exc:
+                trace.agent, trace.last_rejection = "fallback", type(exc).__name__
+                return None
+            trace.agent = "respond"
+            return step.turn, None
+        word = lookup_word_allowed(step.lookup_word, learner_said, ticket.items, ticket.language_code)
+        if word is None or step.turn is not None:
+            trace.agent, trace.last_rejection = "fallback", "LookupRejected"
+            return None
+        trace.agent, trace.tool = "lookup", "lookup_word"
+        try:
+            with trace.timed("tool"):
+                entries = self.word_lookup.lookup(word, language_code=ticket.language_code)
+        except Exception as exc:
+            # A failed lookup is not the learner's failure: answer without the entry.
+            logger.warning("companion lookup unavailable error=%s", type(exc).__name__)
+            entries = []
+        observation = render_lookup_observation(word, entries, nonce=secrets.token_hex(6))
+        output = self._turn_attempts(prompt + observation, ticket, learner_said, trace, after_lookup=True)
+        return output, _Lookup(word=word, entries=tuple(entry for entry in entries if entry.senses)[:MAX_LOOKUP_ENTRIES])
+
+    def _turn_attempts(self, prompt: str, ticket: CompanionTicket, learner_said: str | None,
+                       trace: CompanionTrace, *, after_lookup: bool = False) -> CompanionTurnOutput:
         for attempt in range(1, MODEL_ATTEMPTS + 1):
-            trace.model_attempts = attempt
+            trace.model_attempts += 1
             try:
                 with trace.timed("model"):
                     output = self.model.generate_structured(
@@ -191,6 +266,8 @@ class CompanionService:
                         temperature=0.5, max_tokens=1500,
                     )
                 _validate(output, ticket, learner_said)
+                if after_lookup and not reply_in_learning_script(output.reply):
+                    raise CompanionTurnRejected("support-language words in the spoken reply")
                 return output
             except Exception as exc:
                 # Bodies are never logged; only the failure type and attempt.
@@ -200,7 +277,8 @@ class CompanionService:
                                     "The companion could not answer. Please try again.")
 
     def _respond(self, ticket: CompanionTicket, output: CompanionTurnOutput, *, learner_said: str | None,
-                 trace: CompanionTrace, memory_status: str | None = None) -> CompanionTurnView:
+                 trace: CompanionTrace, memory_status: str | None = None,
+                 looked_up: _Lookup | None = None) -> CompanionTurnView:
         items = {item.item_id: item for item in ticket.items}
         used = _used_items(output, ticket, learner_said)
         history = list(ticket.history)
@@ -247,6 +325,7 @@ class CompanionService:
             used_items=[_item_view(items[item_id]) for item_id in used],
             next=output.next.value, audio=audio, audio_status=audio_status,
             memory_status=memory_status or ("on" if ticket.memory_on else "off"),
+            looked_up=[_word_view(looked_up.word, entry) for entry in looked_up.entries] if looked_up else [],
         )
 
     def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
@@ -430,6 +509,14 @@ def _record(trace: CompanionTrace, view: CompanionTurnView, language: str) -> No
     trace.has_correction = view.correction is not None
     trace.used_items = len(view.used_items)
     trace.audio, trace.memory = view.audio_status, view.memory_status
+
+
+def _word_view(word: str, entry: DictionaryWord) -> CompanionWordView:
+    return CompanionWordView(
+        word=word, headword=entry.headword,
+        senses=[CompanionSenseView(text=sense.text, part_of_speech=sense.part_of_speech) for sense in entry.senses],
+        source_name=entry.source_name, source_license=entry.source_license, source_url=entry.source_url,
+    )
 
 
 def _item_view(item: CompanionItem) -> CompanionItemView:

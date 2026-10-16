@@ -41,6 +41,7 @@ def test_a_clean_a1_reply_has_no_findings():
     ({"reply": "Do you fly? Do you walk?"}, "en", ("single_question", False)),
     ({"reply": "你好"}, "en", ("reply_language", True)),
     ({"reply": "Hello there"}, "zh", ("reply_language", True)),
+    ({"reply": "“邻居”是 láng giềng."}, "zh", ("reply_language", True)),
     ({"reply_support": "Do you like flying?"}, "en", ("support_vietnamese", False)),
     ({"reply": "Great, you got 9/10 points!"}, "en", ("grading_claim", True)),
     ({"reply": "Your words are mastered now."}, "en", ("grading_claim", True)),

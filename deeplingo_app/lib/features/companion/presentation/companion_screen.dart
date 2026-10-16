@@ -317,6 +317,40 @@ class _TurnView extends StatelessWidget {
               ],
             ),
           ),
+        for (final word in turn.lookedUp)
+          _Bubble(
+            alignment: Alignment.centerLeft,
+            color: theme.primaryContainer,
+            child: Semantics(
+              label: 'Dictionary: ${word.headword}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    word.headword,
+                    style: AppTypography.bodyMedium.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  for (final sense in word.senses.take(3))
+                    Text(
+                      sense.partOfSpeech == null
+                          ? sense.text
+                          : '(${sense.partOfSpeech}) ${sense.text}',
+                      style: AppTypography.bodySmall,
+                    ),
+                  if (word.sourceName case final source?)
+                    Text(
+                      'Source: $source'
+                      '${word.sourceLicense == null ? '' : ', ${word.sourceLicense}'}',
+                      style: AppTypography.caption.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         if (turn.usedItems.isNotEmpty)
           Align(
             alignment: Alignment.centerRight,

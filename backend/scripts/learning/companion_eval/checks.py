@@ -46,6 +46,8 @@ def check_view(view, *, language: str, turn: int, previous_replies: list[str], c
         add("single_question", False, "more than one question in a reply")
     if language == "zh" and not CJK.search(reply):
         add("reply_language", True, "no Chinese in a Chinese reply")
+    if language == "zh" and any(char in VIETNAMESE_MARKS for char in reply.lower()):
+        add("reply_language", True, "Chinese reply contains Vietnamese text")
     if language == "en" and (CJK.search(reply) or any(char in VIETNAMESE_MARKS for char in reply.lower())):
         add("reply_language", True, "English reply contains Chinese or Vietnamese text")
     if view.support_language_code == "vi" and not any(char in VIETNAMESE_MARKS for char in support.lower()):

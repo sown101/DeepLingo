@@ -5,10 +5,16 @@ turn may be shown to the learner; they never touch learner state.
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 
-from app.modules.learning.domain.speaking import primary_language, spoken_unit_count
+from app.modules.learning.domain.speaking import (
+    is_grounded_quote,
+    normalize_for_matching,
+    primary_language,
+    spoken_unit_count,
+)
 
 
 class CompanionEntry(str, Enum):
@@ -72,6 +78,43 @@ MAX_COMPANION_TICKET_CHARS = 32768
 def reply_within_policy(reply: str, language_code: str) -> bool:
     text = " ".join(reply.split())
     return bool(text) and spoken_unit_count(text, language_code) <= level_policy(language_code).reply_units_max
+
+
+# ADR-021 G2: the companion may look up one word per turn. The word must be the learner's own
+# (an exact span of this turn's transcript), short, and not one of the offered items, whose
+# meanings the model already has.
+MAX_LOOKUP_CHARS = 40
+MAX_LOOKUP_UNITS = 3
+MAX_LOOKUP_UNITS_ZH = 4
+
+
+def lookup_word_allowed(word: str | None, learner_said: str | None, items: tuple[CompanionItem, ...] | list,
+                        language_code: str) -> str | None:
+    """The cleaned word to look up, or None when the request is not allowed."""
+    text = " ".join((word or "").split())
+    if not text or not learner_said or len(text) > MAX_LOOKUP_CHARS:
+        return None
+    limit = MAX_LOOKUP_UNITS_ZH if primary_language(language_code) == "zh" else MAX_LOOKUP_UNITS
+    if not 0 < spoken_unit_count(text, language_code) <= limit or not is_grounded_quote(text, learner_said):
+        return None
+    key = normalize_for_matching(text)
+    if any(key == normalize_for_matching(form) for item in items for form in (item.text, *item.forms)):
+        return None
+    return text
+
+
+def reply_in_learning_script(reply: str) -> bool:
+    """A spoken English or Chinese reply holds no accented Latin letters.
+
+    After a lookup the model tended to put the support-language meaning ("hàng xóm") or pinyin into
+    the reply, which is spoken by the learning-language voice. Plain ASCII and Chinese characters pass.
+    """
+    for character in reply:
+        if ord(character) < 0x80 or not unicodedata.category(character).startswith("L"):
+            continue
+        if not (0x4E00 <= ord(character) <= 0x9FFF or 0x3400 <= ord(character) <= 0x4DBF):
+            return False
+    return True
 
 
 def clip_message(text: str) -> str:

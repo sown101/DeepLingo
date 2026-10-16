@@ -267,6 +267,27 @@ export function CompanionScreen() {
                     <span className="small">{turn.correction.note}</span>
                   </div>
                 ) : null}
+                {turn.looked_up.map((word) => (
+                  <div key={word.headword} className="bubble lookup" aria-label={`Dictionary: ${word.headword}`}>
+                    <strong>{word.headword}</strong>
+                    <ul className="small">
+                      {word.senses.slice(0, 3).map((sense, i) => (
+                        <li key={i}>{sense.part_of_speech ? <em>{sense.part_of_speech} </em> : null}{sense.text}</li>
+                      ))}
+                    </ul>
+                    {word.source_name ? (
+                      <span className="small muted">
+                        Source:{" "}
+                        {word.source_url ? (
+                          <a href={word.source_url} target="_blank" rel="noopener noreferrer">{word.source_name}</a>
+                        ) : (
+                          word.source_name
+                        )}
+                        {word.source_license ? `, ${word.source_license}` : ""}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
                 {turn.used_items.length > 0 ? (
                   <p className="small used-items">Nice! You used: {turn.used_items.map((item) => item.text).join(", ")}</p>
                 ) : null}

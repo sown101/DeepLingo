@@ -66,6 +66,43 @@ class CompanionAudio {
   final Uint8List bytes;
 }
 
+/// A word the companion looked up (ADR-021 G2): dictionary text with its
+/// source, never model-written.
+class LookedUpWord {
+  const LookedUpWord({
+    required this.word,
+    required this.headword,
+    required this.senses,
+    this.sourceName,
+    this.sourceLicense,
+  });
+  final String word;
+  final String headword;
+  final List<({String text, String? partOfSpeech})> senses;
+  final String? sourceName;
+  final String? sourceLicense;
+
+  factory LookedUpWord.fromJson(Map<String, Object?> json) {
+    final senses = json['senses'];
+    if (senses is! List || senses.isEmpty) {
+      throw const FormatException('Invalid senses');
+    }
+    return LookedUpWord(
+      word: _text(json, 'word'),
+      headword: _text(json, 'headword'),
+      senses: [
+        for (final raw in senses)
+          (
+            text: _text(_object(raw), 'text'),
+            partOfSpeech: _optionalText(_object(raw), 'part_of_speech'),
+          ),
+      ],
+      sourceName: _optionalText(json, 'source_name'),
+      sourceLicense: _optionalText(json, 'source_license'),
+    );
+  }
+}
+
 class CompanionTurn {
   const CompanionTurn({
     required this.sessionTicket,
@@ -86,6 +123,7 @@ class CompanionTurn {
     this.correction,
     this.audio,
     this.memoryStatus = MemoryStatus.off,
+    this.lookedUp = const [],
   });
 
   final String? sessionTicket;
@@ -106,6 +144,7 @@ class CompanionTurn {
   final CompanionNext next;
   final CompanionAudio? audio;
   final MemoryStatus memoryStatus;
+  final List<LookedUpWord> lookedUp;
 
   factory CompanionTurn.fromJson(Map<String, Object?> json) {
     final finished = json['finished'];
@@ -191,6 +230,10 @@ class CompanionTurn {
       memoryStatus: json['memory_status'] == null
           ? MemoryStatus.off
           : _memoryStatus(json['memory_status']),
+      // Older backends omit looked_up (before ADR-021 G2): no lookups.
+      lookedUp: json['looked_up'] == null
+          ? const []
+          : _lookedUp(json['looked_up']),
     );
   }
 }
@@ -297,6 +340,11 @@ const _audioTypes = {'audio/mpeg', 'audio/wav', 'audio/ogg'};
 Map<String, Object?> _object(Object? value) {
   if (value is! Map) throw const FormatException('Expected object');
   return Map<String, Object?>.from(value);
+}
+
+List<LookedUpWord> _lookedUp(Object? value) {
+  if (value is! List) throw const FormatException('Expected list');
+  return [for (final item in value) LookedUpWord.fromJson(_object(item))];
 }
 
 List<CompanionItem> _items(Object? value) {

@@ -39,11 +39,33 @@ export const companionTurn = {
   audio_status: "ready",
 };
 
+const lookedUpFarm = {
+  word: "farm",
+  headword: "farm",
+  senses: [{ text: "A place where crops are grown or animals are raised.", part_of_speech: "noun" }],
+  source_name: "Wiktionary",
+  source_license: "CC BY-SA 4.0",
+  source_url: "https://en.wiktionary.org/wiki/farm",
+};
+
 describe("companion turn parsing", () => {
   it("accepts the backend shape", () => {
     const turn = parseCompanionTurn(companionTurn);
     expect(turn.hints.items[0].text).toBe("difficult");
     expect(turn.audio?.mime_type).toBe("audio/mpeg");
+  });
+
+  it("accepts looked-up dictionary words and treats a missing field as none (ADR-021 G2)", () => {
+    expect(parseCompanionTurn(companionTurn).looked_up).toEqual([]);
+    const turn = parseCompanionTurn({ ...companionTurn, looked_up: [lookedUpFarm] });
+    expect(turn.looked_up[0].senses[0].part_of_speech).toBe("noun");
+    for (const broken of [
+      { ...lookedUpFarm, senses: [] },
+      { ...lookedUpFarm, source_url: "javascript:alert(1)" },
+      { ...lookedUpFarm, headword: " " },
+    ]) {
+      expect(() => parseCompanionTurn({ ...companionTurn, looked_up: [broken] })).toThrow(ApiError);
+    }
   });
 
   it("accepts a finished turn without ticket and a text-only turn", () => {
@@ -100,6 +122,15 @@ describe("CompanionScreen", () => {
     expect(screen.getByText("Turn 0 of 20")).toBeInTheDocument();
     expect(screen.getByText(/Practice only/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tap to speak" })).toBeInTheDocument();
+  });
+
+  it("shows a looked-up word with its dictionary source", async () => {
+    const start = vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn, looked_up: [lookedUpFarm] }));
+    renderAt(`/companion?entry=video&item=${ITEM}`, { start, turn: vi.fn() });
+    expect(await screen.findByLabelText("Dictionary: farm")).toBeInTheDocument();
+    expect(screen.getByText("A place where crops are grown or animals are raised.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Wiktionary" })).toHaveAttribute("href", "https://en.wiktionary.org/wiki/farm");
+    expect(screen.getByText(/CC BY-SA 4.0/)).toBeInTheDocument();
   });
 
   it("shows the Vietnamese line on request and opens hints one level at a time", async () => {

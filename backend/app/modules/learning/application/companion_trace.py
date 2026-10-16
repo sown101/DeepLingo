@@ -15,7 +15,7 @@ from time import perf_counter
 
 logger = logging.getLogger(__name__)
 
-PHASES = ("context", "transcribe", "model", "synth", "memory")
+PHASES = ("context", "transcribe", "model", "tool", "synth", "memory")
 
 
 @dataclass
@@ -27,6 +27,8 @@ class CompanionTrace:
     turn: int | None = None
     model_attempts: int = 0
     last_rejection: str | None = None
+    agent: str | None = None  # ADR-021 G2: respond, lookup or fallback; None when tools are off
+    tool: str | None = None
     reply_units: int | None = None
     has_correction: bool | None = None
     next: str | None = None
@@ -49,6 +51,7 @@ class CompanionTrace:
                  f"outcome={self.outcome}", f"turn={self.turn}", f"total_ms={self.total_ms}"]
         parts += [f"{name}_ms={self.phase_ms[name]}" for name in PHASES if name in self.phase_ms]
         parts += [f"model_attempts={self.model_attempts}", f"last_rejection={self.last_rejection}",
+                  f"agent={self.agent}", f"tool={self.tool}",
                   f"reply_units={self.reply_units}", f"correction={self.has_correction}",
                   f"next={self.next}", f"used_items={self.used_items}", f"audio={self.audio}",
                   f"memory={self.memory}"]

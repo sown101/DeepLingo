@@ -19,7 +19,9 @@ from fastapi import HTTPException, status
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
+from app.bootstrap.wiring.content import get_word_concept_service
 from app.bootstrap.wiring.learner import get_companion_memory_service
+from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
 from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
@@ -164,6 +166,21 @@ def _speech_synthesizer() -> AzureSpeechSynthesizer | None:
     )
 
 
+class _DictionaryLookup:
+    """ADR-021 G2 adapter: the content module's dictionary search (no translation call)."""
+
+    def __init__(self, words):
+        self.words = words
+
+    def lookup(self, word: str, *, language_code: str) -> list[DictionaryWord]:
+        return [DictionaryWord(
+            headword=entry.headword,
+            senses=tuple(DictionarySense(text=sense.text, part_of_speech=sense.part_of_speech)
+                         for sense in entry.senses),
+            source_name=entry.source_name, source_license=entry.source_license, source_url=entry.source_url,
+        ) for entry in self.words.search(language_code=language_code, query=word)]
+
+
 class _DueConcepts:
     """Read-only adapter over review data for the companion's review entry point."""
 
@@ -197,4 +214,5 @@ def get_companion_service() -> CompanionService:
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(),
         memory=get_companion_memory_service(),
+        word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
     )

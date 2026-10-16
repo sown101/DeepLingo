@@ -29,6 +29,29 @@ class SpeechSynthesizer(Protocol):
     def synthesize(self, text: str, *, language_code: str) -> SynthesizedSpeech: ...
 
 
+@dataclass(frozen=True)
+class DictionarySense:
+    text: str
+    part_of_speech: str | None = None
+
+
+@dataclass(frozen=True)
+class DictionaryWord:
+    """A dictionary entry (ADR-017 source of truth) with its attribution."""
+
+    headword: str
+    senses: tuple[DictionarySense, ...]
+    source_name: str | None = None
+    source_license: str | None = None
+    source_url: str | None = None
+
+
+class WordLookup(Protocol):
+    """ADR-021 G2: read-only dictionary search for one word (content module data)."""
+
+    def lookup(self, word: str, *, language_code: str) -> list[DictionaryWord]: ...
+
+
 class CompanionMemory(Protocol):
     """Learner-owned memory (learner module), read and written only with consent."""
 

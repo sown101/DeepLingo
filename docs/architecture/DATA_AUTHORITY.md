@@ -26,7 +26,7 @@ SQL access. Service role is a technical capability, not the business owner.
 | `transcript_segments` | content | content/learning/assessment/review | content normalization/ingestion | TranscriptSegmentRepository; trusted immutable text once linked to LOs |
 | `segment_translations` | content | content/learning/review | trusted ingestion | source-track mapping; translation remains separate from original occurrence |
 | `segment_romanizations` | content | content/learning/review | trusted ingestion | validated system/language romanization adapter |
-| `dictionary_entries` | content | content/resolution/enrichment | trusted resolver/reference maintenance | DictionaryEntryRepository, never learner mastery input |
+| `dictionary_entries` | content | content/resolution/enrichment; learning companion (read-only `lookup_word`, ADR-021 G2, through a learning-owned port) | trusted resolver/reference maintenance | DictionaryEntryRepository, never learner mastery input |
 | `concepts` | content | learner/learning/assessment/review/content | trusted resolution | ConceptRepository semantic-identity upsert with sense_key |
 | `concept_dictionary_links` | content | content/enrichment | trusted resolution | resolver/repository links canonical reference and sense |
 | `learning_objects` | content | learning/assessment/review/content | grounded resolver + enrichment | exact-span resolution/upsert and per-language prepared enrichment; trigger validates occurrence |

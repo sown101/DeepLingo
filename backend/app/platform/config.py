@@ -110,6 +110,8 @@ class Settings(BaseSettings):
     COMPANION_MODEL: str = ""
     COMPANION_TTS_PROVIDER: Literal["", "azure"] = "azure"
     COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
+    # ADR-021 G2: one read-only dictionary lookup per turn (`lookup_word`). Off by default.
+    COMPANION_AGENT_TOOLS: bool = False
 
     @property
     def ai_runtime_api_key(self) -> str:

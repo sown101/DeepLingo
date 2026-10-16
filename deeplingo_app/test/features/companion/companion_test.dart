@@ -152,6 +152,38 @@ void main() {
       expect(turn.next, CompanionNext.continueTalk);
     });
 
+    test('decodes looked-up dictionary words (ADR-021 G2)', () {
+      expect(decodeCompanionTurn(turnJson()).lookedUp, isEmpty);
+      final word = {
+        'word': 'farm',
+        'headword': 'farm',
+        'senses': [
+          {'text': 'A place where crops are grown.', 'part_of_speech': 'noun'},
+        ],
+        'source_name': 'Wiktionary',
+        'source_license': 'CC BY-SA 4.0',
+        'source_url': 'https://en.wiktionary.org/wiki/farm',
+      };
+      final turn = decodeCompanionTurn({
+        ...turnJson(),
+        'looked_up': [word],
+      });
+      expect(turn.lookedUp.single.senses.single.partOfSpeech, 'noun');
+      expect(turn.lookedUp.single.sourceLicense, 'CC BY-SA 4.0');
+      for (final broken in [
+        {...word, 'senses': <Object?>[]},
+        {...word, 'headword': ' '},
+      ]) {
+        expect(
+          () => decodeCompanionTurn({
+            ...turnJson(),
+            'looked_up': [broken],
+          }),
+          throwsA(isA<UnknownFailure>()),
+        );
+      }
+    });
+
     test('accepts a finished, text-only turn', () {
       final turn = decodeCompanionTurn(
         turnJson(ticket: null, finished: true, audio: false, next: 'close'),
@@ -322,6 +354,48 @@ void main() {
       expect(find.text('Tap to speak'), findsOneWidget);
     },
   );
+
+  testWidgets('screen shows a looked-up word with its source', (
+    tester,
+  ) async {
+    final repository = FakeCompanionRepository([
+      {
+        ...turnJson(),
+        'looked_up': [
+          {
+            'word': 'farm',
+            'headword': 'farm',
+            'senses': [
+              {
+                'text': 'A place where crops are grown.',
+                'part_of_speech': 'noun',
+              },
+            ],
+            'source_name': 'Wiktionary',
+            'source_license': 'CC BY-SA 4.0',
+            'source_url': null,
+          },
+        ],
+      },
+    ]);
+    await tester.pumpWidget(
+      RepositoryProvider<CompanionRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: CompanionScreen(
+            entry: CompanionEntry.video,
+            libraryItemId: _item,
+            recorders: () => FakeRecorder(),
+            player: FakePlayer(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('(noun) A place where crops are grown.'), findsOneWidget);
+    expect(find.text('Source: Wiktionary, CC BY-SA 4.0'), findsOneWidget);
+  });
 
   group('companion memory (ADR-018 phase 2)', () {
     test('decodes memory and refuses notes without consent', () {

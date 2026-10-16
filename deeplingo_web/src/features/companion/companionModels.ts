@@ -27,6 +27,16 @@ export interface CompanionCorrection {
   note: string;
 }
 
+/** A word the companion looked up (ADR-021 G2): dictionary text with its source, not model text. */
+export interface LookedUpWord {
+  word: string;
+  headword: string;
+  senses: { text: string; part_of_speech: string | null }[];
+  source_name: string | null;
+  source_license: string | null;
+  source_url: string | null;
+}
+
 export interface CompanionTurn {
   session_ticket: string | null;
   turn: number;
@@ -46,6 +56,7 @@ export interface CompanionTurn {
   next: CompanionNext;
   audio: { mime_type: string; base64: string } | null;
   memory_status: MemoryStatus;
+  looked_up: LookedUpWord[];
 }
 
 export type MemoryKind = "interest" | "recurring_error" | "practised_item" | "preference" | "session_summary";
@@ -155,7 +166,31 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     audio,
     // Older backends omit memory (ADR-018 phase 1): treat it as off.
     memory_status: r.memory_status == null ? "off" : oneOf(r.memory_status, MEMORY_STATUSES, "memory status"),
+    // Older backends omit looked_up (before ADR-021 G2): no lookups.
+    looked_up: r.looked_up == null ? [] : lookedUp(r.looked_up),
   };
+}
+
+function lookedUp(value: unknown): LookedUpWord[] {
+  if (!Array.isArray(value)) fail("Invalid looked up words");
+  return value.map((raw) => {
+    const w = obj(raw, "looked up word");
+    if (!Array.isArray(w.senses) || w.senses.length === 0) fail("Invalid looked up senses");
+    const url = nullableText(w.source_url, "source url");
+    // Only a plain https link is rendered as a link.
+    if (url !== null && !/^https:\/\/[^\s"'<>]+$/.test(url)) fail("Invalid source url");
+    return {
+      word: text(w.word, "looked up word"),
+      headword: text(w.headword, "headword"),
+      senses: w.senses.map((s) => {
+        const sense = obj(s, "sense");
+        return { text: text(sense.text, "sense"), part_of_speech: nullableText(sense.part_of_speech, "part of speech") };
+      }),
+      source_name: nullableText(w.source_name, "source name"),
+      source_license: nullableText(w.source_license, "source license"),
+      source_url: url,
+    };
+  });
 }
 
 const MEMORY_STATUSES = ["ask", "on", "off"] as const;

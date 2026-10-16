@@ -114,6 +114,7 @@ class CallResult:
     reply_support: str | None = None
     next: str | None = None
     correction: str | None = None
+    looked_up: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -141,6 +142,8 @@ def run_scenario(service, user: CurrentUser, scenario: Scenario, *, entry: Compa
             view = call()
         except SpeakingPracticeError as exc:
             error = f"{exc.kind}/{exc.code}"
+        except Exception as exc:  # e.g. a dropped database connection: a failed call, not the end of the run
+            error = f"unexpected/{type(exc).__name__}"
         wall_ms = round((time.perf_counter() - started) * 1000)
         trace, usage = capture.drain()
         turn_view = view if hasattr(view, "reply") else None  # finish returns no turn
@@ -151,6 +154,8 @@ def run_scenario(service, user: CurrentUser, scenario: Scenario, *, entry: Compa
             next=turn_view.next if turn_view else None,
             correction=(f"{turn_view.correction.quote} -> {turn_view.correction.suggestion}"
                         if turn_view and turn_view.correction else None),
+            looked_up=[f"{word.word} -> {word.senses[0].text}" for word in getattr(turn_view, "looked_up", [])
+                       if word.senses],
         ))
         return view, error
 
@@ -194,7 +199,7 @@ def percentile(values: list[int], q: float) -> int | None:
 def summarize(results: list[ScenarioResult]) -> dict:
     calls = [call for result in results for call in result.calls]
     latency: dict[str, dict[str, int | None]] = {}
-    for name in ("total_ms", "context_ms", "transcribe_ms", "model_ms", "synth_ms", "memory_ms"):
+    for name in ("total_ms", "context_ms", "transcribe_ms", "model_ms", "tool_ms", "synth_ms", "memory_ms"):
         values = [int(call.trace[name]) for call in calls if call.trace and name in call.trace]
         latency[name] = {"n": len(values), "p50": int(median(values)) if values else None,
                          "p95": percentile(values, 0.95), "max": max(values) if values else None}
@@ -207,6 +212,10 @@ def summarize(results: list[ScenarioResult]) -> dict:
             for key in ("prompt", "completion", "reasoning"):
                 bucket[key] += usage[key] or 0
     sessions = len(results)
+    agent: dict[str, int] = {}
+    for call in calls:
+        if call.trace and call.trace.get("agent") not in (None, "None"):
+            agent[call.trace["agent"]] = agent.get(call.trace["agent"], 0) + 1
     findings = [finding for result in results for finding in result.findings]
     by_check: dict[str, int] = {}
     for finding in findings:
@@ -218,6 +227,7 @@ def summarize(results: list[ScenarioResult]) -> dict:
         "hard_findings": sum(1 for finding in findings if finding.hard),
         "soft_findings": sum(1 for finding in findings if not finding.hard),
         "findings_by_check": by_check, "latency_ms": latency, "tokens_by_model": tokens,
+        "agent_steps": agent,
         "tokens_per_session": {
             key: round(sum(bucket[key] for bucket in tokens.values()) / sessions) if sessions else 0
             for key in ("prompt", "completion", "reasoning")},

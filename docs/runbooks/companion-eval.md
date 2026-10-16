@@ -35,8 +35,11 @@ cd backend
 venv/Scripts/python.exe -m scripts.learning.eval_companion --user <uuid> \
     --video-en <library-item-uuid> --video-zh <library-item-uuid> \
     [--language en|zh] [--scenario en-mistakes ...] [--with-audio] [--no-tts] \
-    [--price-in <usd per 1M>] [--price-out <usd per 1M>]
+    [--price-in <usd per 1M>] [--price-out <usd per 1M>] [--tools]
 ```
+
+`--tools` turns on the ADR-021 G2 dictionary lookup for the run (as `COMPANION_AGENT_TOOLS` would) and
+the summary then counts `agent_steps` (respond, lookup, fallback) and reports `tool_ms`.
 
 The user needs a ready English and a ready Chinese video in their Library on the development project.
 Offline checks of the harness itself run in the normal suite

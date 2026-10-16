@@ -1363,6 +1363,17 @@ label {
   border-color: var(--danger);
 }
 
+/* ADR-021 G2: a dictionary entry the companion looked up, with its source. */
+.bubble.lookup {
+  background: var(--primary-soft);
+  border-color: var(--primary-soft);
+}
+
+.bubble.lookup ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
 .bubble .support {
   color: var(--muted);
 }

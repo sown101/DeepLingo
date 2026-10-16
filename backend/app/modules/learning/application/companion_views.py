@@ -38,6 +38,22 @@ class CompanionCorrectionView(_View):
     note: str
 
 
+class CompanionSenseView(_View):
+    text: str
+    part_of_speech: str | None
+
+
+class CompanionWordView(_View):
+    """A word the companion looked up (ADR-021 G2): dictionary text with its source, not model text."""
+
+    word: str
+    headword: str
+    senses: list[CompanionSenseView]
+    source_name: str | None
+    source_license: str | None
+    source_url: str | None
+
+
 class CompanionAudioView(_View):
     mime_type: str
     base64: str
@@ -65,6 +81,8 @@ class CompanionTurnView(_View):
     audio_status: Literal["ready", "unavailable"]
     memory_status: Literal["ask", "on", "off"] = Field(
         description="ask: the learner has not decided about memory yet (show the consent prompt).")
+    looked_up: list[CompanionWordView] = Field(
+        default_factory=list, description="Dictionary entries for a word the learner used (ADR-021 G2).")
 
 
 class CompanionFinishView(_View):
