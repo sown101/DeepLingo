@@ -264,6 +264,49 @@ Clients only present the server's view and submit learner interaction.
 - Cambridge and other proprietary dictionaries stay out. Only licensed or owned text is
   stored.
 
+## 7. Practice from examples (PROPOSED, needs owner approval)
+
+Phase 3 stores and shows examples. A hand-added word still cannot be *practised* from them,
+because the whole practice pipeline is keyed on a LearningObject (video, transcript segment,
+code-point span, clip timing): `session_activities.learning_object_id`, the session RPCs,
+`ActivityGenerationService`, the cloze capability and the first-assessment application all
+read it. Section 4 says an ExampleSentence is not a LearningObject, so this is a new vertical
+slice, not a reuse. The Evidence rule also limits what a *generated* sentence can back: only
+an activity whose answer key is the dictionary sense, not the sentence. A cloze fails that
+test, because its answer is the word taken from the sentence.
+
+**Proposal.**
+
+1. **Activity: "choose the meaning".** The example sentence is shown with the target form
+   marked; the learner picks the dictionary sense from options. The answer key is the sense,
+   so it is valid for every `source_kind`, generated included.
+   - Options: the chosen sense plus other senses of the same entry and the glosses of other
+     words in the learner's language, built deterministically on the server (no model
+     grading and no model-written answer key).
+   - Existing MCQ grading, Evidence weights, thresholds and FSRS parameters are unchanged.
+2. **Session.** A new practice origin `example_practice` on `learning_sessions` and
+   `session_activities`. `session_activities` gets a nullable `example_sentence_id`; a check
+   requires exactly one of `learning_object_id` and `example_sentence_id` for this origin.
+   A new RPC, `start_or_resume_example_practice_session`, mirrors the known-check RPC.
+   `apply_first_video_learning_assessment` accepts the new origin (as it did for
+   `known_check`).
+3. **Audit.** The Attempt context records `example_sentence_id` and `source_kind`, so the
+   weight of generated examples can be re-examined later by a separate ADR.
+4. **Selection.** Saved words with no occurrence in a prepared video are offered through
+   this session. Known words are excluded as in section 5. This session never marks a word
+   known: a choice among four is guessable, and "known" stays the typed known check on a
+   video occurrence.
+5. **Clients.** My words gets "Practise" for saved words that have an example. The runner is
+   the existing practice runner; the client shows the server's feedback only.
+
+**Alternative: no practice from examples.** Examples stay display-only, and a hand-added word
+enters practice when it appears in one of the learner's prepared videos (the Concept already
+matches). This costs nothing but leaves a hand-added word unpractised until then.
+
+**Risks.** New RPC and migration; a deterministic option builder that needs enough distractor
+senses (few for rare words, in which case the word is not offered); recognition evidence is
+weaker than typed answers, so mastery from this path grows slowly by design.
+
 ## Not decided here
 
 - Karaoke word highlighting and the full easy→hard exercise ladder: separate tasks.
