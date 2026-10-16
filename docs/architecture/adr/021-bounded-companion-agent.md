@@ -252,6 +252,12 @@ development from a developer machine, `gemini-3.5-flash-lite`, text lines, 15 sc
 After the reply-language rule, six more runs of the two "asks meaning" scenarios had no finding; a
 lookup turn took 2.6–5.1 s (one to two extra model calls).
 
+Deployed 2026-10-16 as backend image `rev17` (commit `e93baff`) with the flag off, and on Firebase
+Hosting. Eval from the GCP VM with the lookup enabled only inside a throw-away container: 15 sessions,
+64 calls, 0 failed, 0 hard findings, 4 soft (three over the length guidance, one double question);
+32 direct answers and 2 lookups (the "asks meaning" scenarios); whole call p50 1.70 s, p95 2.53 s,
+slowest 2.88 s; dictionary read 112–170 ms. (`model_retries` counts the extra call after a lookup.)
+
 ## Preconditions
 
 Not blockers for design, blockers for exposure beyond the owner: O03 (qualify a funded model
