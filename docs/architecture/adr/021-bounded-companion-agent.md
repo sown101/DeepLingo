@@ -233,6 +233,9 @@ with the evidence:
 Live check (development, `gemini-3.5-flash-lite`, model only, no database): a conversation repeating a
 stored interest and a stored mistake reinforced both by reference and kept a new interest as a new
 note in two of two runs; a conversation with nothing repeated reinforced nothing in two of two runs.
+Deployed 2026-10-16 as backend image `rev18` (commit `365f5d6`) on the cloud VM (health OK; the new
+`PATCH` route is mounted and returns 401 without a token; no errors in api or worker logs) and on
+Firebase Hosting; `COMPANION_AGENT_TOOLS` stays on.
 
 ## Amendment — G2 tool set (owner, 2026-10-16)
 
