@@ -257,6 +257,10 @@ Hosting. Eval from the GCP VM with the lookup enabled only inside a throw-away c
 64 calls, 0 failed, 0 hard findings, 4 soft (three over the length guidance, one double question);
 32 direct answers and 2 lookups (the "asks meaning" scenarios); whole call p50 1.70 s, p95 2.53 s,
 slowest 2.88 s; dictionary read 112–170 ms. (`model_retries` counts the extra call after a lookup.)
+`COMPANION_AGENT_TOOLS=true` was set in the cloud VM's development environment on 2026-10-16 with the
+owner's approval (api recreated; health OK, no errors in the api log). Lesson from that change: append
+to a runtime env file in a way that does not depend on a trailing newline, because the first attempt
+joined the new line onto `AZURE_SPEECH_REGION` and stopped settings from loading until it was split.
 
 ## Preconditions
 
