@@ -264,7 +264,7 @@ Clients only present the server's view and submit learner interaction.
 - Cambridge and other proprietary dictionaries stay out. Only licensed or owned text is
   stored.
 
-## 7. Practice from examples (PROPOSED, needs owner approval)
+## 7. Practice from examples (ACCEPTED 2026-10-16; implemented on development)
 
 Phase 3 stores and shows examples. A hand-added word still cannot be *practised* from them,
 because the whole practice pipeline is keyed on a LearningObject (video, transcript segment,
@@ -290,8 +290,10 @@ test, because its answer is the word taken from the sentence.
    A new RPC, `start_or_resume_example_practice_session`, mirrors the known-check RPC.
    `apply_first_video_learning_assessment` accepts the new origin (as it did for
    `known_check`).
-3. **Audit.** The Attempt context records `example_sentence_id` and `source_kind`, so the
-   weight of generated examples can be re-examined later by a separate ADR.
+3. **Audit.** The activity row carries `example_sentence_id`, and its stored payload
+   records `example_source_kind` in the materialization provenance. Every Attempt reaches
+   them through its activity, so the weight of generated examples can be re-examined later by
+   a separate ADR.
 4. **Selection.** Saved words with no occurrence in a prepared video are offered through
    this session. Known words are excluded as in section 5. This session never marks a word
    known: a choice among four is guessable, and "known" stays the typed known check on a
@@ -302,6 +304,24 @@ test, because its answer is the word taken from the sentence.
 **Alternative: no practice from examples.** Examples stay display-only, and a hand-added word
 enters practice when it appears in one of the learner's prepared videos (the Concept already
 matches). This costs nothing but leaves a hand-added word unpractised until then.
+
+**Implemented.**
+- Migration `20261016160000_example_practice_adr020.sql` (applied to development
+  2026-10-16): `session_activities.example_sentence_id` (never together with a
+  LearningObject), `start_or_resume_example_practice_session`, and
+  `apply_first_video_learning_assessment` widened to the new origin.
+- `POST /learner/me/words/{concept_id}/practice` returns the usual session start; the
+  session then runs through `/video-learning-sessions/{id}/next` and the normal attempt and
+  assessment routes. The payload is built and stored at start, so no model is called.
+- Wrong answers: the options are the word's other dictionary senses first, then meanings of
+  the learner's other saved words, then meanings of other words in the language. A word with
+  fewer than three distinct wrong meanings is not offered (`practice_needs_more_words`).
+- Failure codes: `word_not_found` (also for another learner's word), `word_known`,
+  `example_unavailable`, `practice_needs_more_words`.
+- Verified on development inside a rolled-back transaction: the RPC rejects an unsaved word
+  and a wrong answer key, resumes the same session, and the activity identity is immutable.
+  Not run: a full attempt and assessment application for a real learner account on
+  development (no test account was created); that path is covered by unit tests with fakes.
 
 **Risks.** New RPC and migration; a deterministic option builder that needs enough distractor
 senses (few for rare words, in which case the word is not offered); recognition evidence is

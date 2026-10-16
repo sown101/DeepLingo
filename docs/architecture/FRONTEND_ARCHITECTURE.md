@@ -214,7 +214,10 @@ the server's `known` decision. It never sends a known claim, a score or a list n
 
 **Examples.** Each saved word on My words has an "Examples" toggle. It reads
 `GET /learner/me/words/:conceptId/examples`. When the word has none, "Write an example"
-posts an empty body and the server writes and checks one. The client labels AI sentences
+posts an empty body and the server writes and checks one. "Practise this word" opens
+`/words/:conceptId/practice` (`POST /learner/me/words/:conceptId/practice`), which runs the
+existing practice runner on one server-built "choose the meaning" question; the client never
+sends options, answers or a known claim. The client labels AI sentences
 "Example written by AI" and shows a dictionary example with its source and licence.
 
 The voice companion ([ADR-018](adr/018-voice-companion-conversation.md), phase 1) exists in
