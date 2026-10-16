@@ -1,4 +1,7 @@
 import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Protocol
 from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
@@ -36,10 +39,26 @@ _FAILURE_MESSAGES = {
 
 
 class LearnerLibraryError(ValueError):
-    def __init__(self, message: str, *, status_code: int, code: str):
+    def __init__(self, message: str, *, status_code: int, code: str, retry_after_seconds: int | None = None):
         self.status_code = status_code
         self.code = code
+        self.retry_after_seconds = retry_after_seconds
         super().__init__(message)
+
+
+@dataclass(frozen=True)
+class ImportBudgetDecision:
+    allowed: bool
+    charged: bool
+    used: int
+    limit: int
+    reset_at: datetime | None
+
+
+class NewVideoImportBudget(Protocol):
+    """O12: charges a learner one slot for a video that still needs AI work (idempotent per video)."""
+
+    def charge(self, *, user_id: UUID, video_id: UUID) -> ImportBudgetDecision: ...
 
 
 class LearnerLibraryService:
@@ -52,7 +71,9 @@ class LearnerLibraryService:
         ingestion: ContentIngestionService,
         work_intents: VideoWorkIntentStore,
         dispatcher,
+        import_budget: NewVideoImportBudget,
     ):
+        self.import_budget = import_budget
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
@@ -68,6 +89,7 @@ class LearnerLibraryService:
                 status_code=503,
                 code="video_identity_unavailable",
             )
+        self._charge_import(current_user, video)
         admitted = self._admit(
             user_id=current_user.id, video_id=video.id, action="import",
         )
@@ -146,6 +168,22 @@ class LearnerLibraryService:
         return LearnerVideoImportResponse(
             command_status=admitted.command_status,
             item=self._detail(admitted.association, admitted.video),
+        )
+
+    def _charge_import(self, current_user: CurrentUser, video: Video) -> None:
+        """O12: a video nobody has prepared yet costs AI work, so it spends the learner's budget."""
+        if video.learning_status == "ready":
+            return
+        decision = self.import_budget.charge(user_id=current_user.id, video_id=video.id)
+        if decision.allowed:
+            return
+        wait = None
+        if decision.reset_at is not None:
+            wait = max(1, int((decision.reset_at - datetime.now(UTC)).total_seconds()))
+        raise LearnerLibraryError(
+            f"You have imported {decision.used} new videos recently, which is the limit for now. "
+            "Videos that are already prepared are not counted. Please try again later.",
+            status_code=429, code="new_video_budget_exhausted", retry_after_seconds=wait,
         )
 
     def _admit(self, **parameters):

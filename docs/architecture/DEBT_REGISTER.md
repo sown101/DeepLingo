@@ -1,7 +1,7 @@
 # Known debt register
 
 Current status of every architecture (A), operations (O) and async-reliability (B2)
-debt item, as of 2026-10-11 (first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
+debt item, as of 2026-10-16 (O12 updated; other rows as of the 2026-10-11 first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
 [frontend architecture](FRONTEND_ARCHITECTURE.md#react-debt-register).
 
 "CLOSED (dev)" means closed with real evidence **only** on the authorized Supabase
@@ -56,7 +56,7 @@ measured trigger appears.
 | O09 | DEFER | One configured support language per prepared Video. | Explicit additional-language preparation policy when needed. |
 | O10 | SCALE | No cache/sharding/extraction need demonstrated. | Benchmark first. |
 | O11 | CLOSED | Shared sync HTTP/2 Supabase connections failed concurrent reads (`ReadError [Errno 11]`, 36–46% in a 16-thread probe). supabase 2.29 + an explicit HTTP/1.1 pool and per-schema PostgREST clients; unqualified RPCs default to `v3`. | Re-run the probe after future supabase upgrades. |
-| O12 | MUST | Any authenticated user can import new videos with no per-user budget, and each new video costs AI transcription and preparation. | Fair-use per-user new-video budget before public ingress. |
+| O12 | CLOSED (dev) | Per-learner new-video budget (2026-10-16): importing a video that is not yet fully prepared spends one slot of `NEW_VIDEO_IMPORT_LIMIT` (default 5) per rolling `NEW_VIDEO_IMPORT_WINDOW_HOURS` (default 24). The ledger `v3.learner_new_video_imports` and `v3.charge_new_video_import` count under a per-learner advisory lock; a learner pays once per video (re-import and retry are free) and prepared videos are never charged. Over the limit: `429 new_video_budget_exhausted` with `Retry-After`, nothing admitted. Import requests are also limited to 30 per hour per learner (`import_rate_limited`; in-process, not shared across workers). Verified on the development database in a rolled-back transaction. | Choose the production numbers with the cost data from O03; a trusted-ingestor bypass is not built; the request limiter is per process. |
 | O13 | SHOULD | A transcription retry re-transcribes every clip, so clips that already succeeded are billed again. | Persist or reuse successful clip results within a generation. |
 | O14 | SHOULD | Two backend tests pass only because pydantic-settings reads `GEMINI_API_KEY` from a local `.env`; a clean container fails them. | Inject explicit test settings. |
 | O15 | SHOULD | Transcription via YouTube captions is blocked from cloud egress; Gemini transcription is accepted only for English and Chinese (Japanese/Korean need a benchmark) and has no caption-first path. Using YouTube content at scale carries terms-of-service risk. | Caption-first with explicit Gemini fallback (ADR-016 revision); owner ToS review. |

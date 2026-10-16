@@ -12,7 +12,8 @@ from app.modules.content.domain.library import (
 )
 from app.modules.content.application.ingestion import ContentIngestionError
 from app.modules.content.application.library import LearnerLibraryError, LearnerLibraryService
-from app.bootstrap.wiring.content import get_learner_library_service
+from app.bootstrap.wiring.content import get_learner_library_service, get_library_import_limiter
+from app.platform.rate_limit import SlidingWindowLimiter
 
 
 router = APIRouter()
@@ -27,7 +28,13 @@ def import_library_video(
     request: LearnerVideoImportRequest,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: LearnerLibraryService = Depends(get_learner_library_service),
+    limiter: SlidingWindowLimiter = Depends(get_library_import_limiter),
 ) -> LearnerVideoImportResponse:
+    if not limiter.allow(str(current_user.id), "import"):
+        raise HTTPException(
+            status_code=429, headers={"Retry-After": "60"},
+            detail={"code": "import_rate_limited", "message": "Too many import requests. Please wait a moment."},
+        )
     try:
         return service.import_video(current_user, request.url)
     except ContentIngestionError as exc:
@@ -39,6 +46,7 @@ def import_library_video(
         raise HTTPException(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": str(exc)},
+            headers={"Retry-After": str(exc.retry_after_seconds)} if exc.retry_after_seconds else None,
         ) from exc
 
 

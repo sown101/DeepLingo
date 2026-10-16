@@ -190,6 +190,31 @@ class LibraryView extends StatelessWidget {
   }
 }
 
+/// O12: why an import was refused for budget or rate reasons (server error codes), else null.
+(String title, String message, IconData icon)? importLimitPresentation(
+  AppFailure failure,
+) {
+  final detail = failure.detail;
+  final nested = detail is Map ? detail['detail'] : null;
+  final code = nested is Map
+      ? nested['code']
+      : (detail is Map ? detail['code'] : null);
+  return switch (code) {
+    'new_video_budget_exhausted' => (
+      'Import limit reached',
+      'You have reached the limit for importing new videos for now. '
+          'Videos that are already prepared do not count. Please try again later.',
+      Icons.hourglass_bottom_rounded,
+    ),
+    'import_rate_limited' => (
+      'Slow down a little',
+      'Too many import requests. Please wait a moment and try again.',
+      Icons.speed_rounded,
+    ),
+    _ => null,
+  };
+}
+
 class _ActionFailureBanner extends StatelessWidget {
   const _ActionFailureBanner({required this.failure});
 
@@ -197,7 +222,8 @@ class _ActionFailureBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final presentation = FailurePresenter.present(failure);
+    final presentation =
+        importLimitPresentation(failure) ?? FailurePresenter.present(failure);
     return AppBanner(
       title: presentation.$1,
       message: presentation.$2,

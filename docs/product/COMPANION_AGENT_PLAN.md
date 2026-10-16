@@ -1,0 +1,154 @@
+# Kế hoạch người đồng hành (agent) hoàn chỉnh
+
+Trạng thái: **đề xuất, chờ chủ dự án duyệt (2026-10-16).** Đây là kế hoạch triển khai cho
+[ADR-021](../architecture/adr/021-bounded-companion-agent.md) (cũng đang ở trạng thái đề xuất).
+Chưa có mã hay schema nào thay đổi. Mục tiêu và ranh giới gốc nằm ở
+[tầm nhìn sản phẩm](PRODUCT_VISION.md) mục 6 và [ADR-018](../architecture/adr/018-voice-companion-conversation.md).
+
+## 1. Hiện trạng và khoảng cách (2026-10-16)
+
+Người đồng hành hiện là **pipeline hội thoại có bộ nhớ**, chưa phải agent tự chủ: mỗi lượt
+gọi mô hình một lần, mô hình không gọi công cụ, không có kế hoạch xuyên phiên, không chủ động.
+
+| Thành phần agent | Hiện trạng | Phần cần làm |
+|---|---|---|
+| Vòng lặp quyết định | 1 lần gọi/lượt, thử lại khi sai contract | Vòng lặp có ngân sách (ADR-021 §2) |
+| Công cụ | Không | Bộ công cụ chỉ-đọc (§3) |
+| Lập kế hoạch | Server chọn mục theo từng phiên | Kế hoạch ngày/tuần + đề xuất (§5) |
+| Bộ nhớ | Ghi chú cuối phiên, có consent | Truy xuất theo độ liên quan, gộp, người học sửa (§4) |
+| Chủ động | Không | Gợi ý khi mở app, sau đó nhắc theo lịch (§6) |
+| Guardrails | Mạnh (schema, trích dẫn chính xác, ID đã cấp, fail-closed) | Giữ nguyên, mở rộng cho dữ liệu từ công cụ |
+| Đánh giá | Script kiểm contract | Bộ eval nhiều lượt và quỹ đạo (§7) |
+
+## 2. Nguyên tắc thiết kế
+
+1. **Đơn giản nhất có thể đạt eval** (khuyến nghị chung về xây agent): thêm quyền tự chủ
+   từng bậc, mỗi bậc phải qua eval mới được bật.
+2. **Server giữ quyền; mô hình chỉ đề xuất.** Điểm, Evidence, mastery, kỹ năng, lịch ôn, FSRS và
+   hoàn thành không bao giờ do agent ghi (AGENTS.md, ADR-003/006).
+3. **Mô hình chọn công cụ, không chọn danh tính hay phạm vi.** Mọi công cụ lấy người học từ
+   phiên đã xác thực; mô hình không đưa user ID, ngôn ngữ hay tên bảng.
+4. **Dữ liệu từ công cụ là dữ liệu, không phải lệnh** (từ điển, đoạn transcript, ghi chú nhớ).
+5. **Hỏng thì lùi về lượt hội thoại thường**, không bao giờ coi lỗi nhà cung cấp là lỗi người học.
+6. **Mọi thứ người học thấy phải giải thích được**: vì sao gợi ý, agent nhớ gì, dùng gì.
+
+## 3. Kiến trúc đích
+
+```
+Client (web / Flutter): mở companion, thẻ kế hoạch, trang "mình nhớ gì"
+        |
+API (learner routes) --- verified CurrentUser, rate limit, signed ticket
+        |
+learning/application/agent
+   AgentRunner  -- vòng lặp: decide -> validate -> tool -> observe -> respond
+   ToolRegistry -- ToolSpec (schema chặt, mức A1/A2, giới hạn gọi)
+   PlanComposer -- ứng viên do code chọn; mô hình chỉ viết lý do và câu mở đầu
+   AgentEval    -- harness và trace (scripts/learning)
+        |  chỉ qua ports của learning, nối ở bootstrap/wiring
+content (từ điển, ví dụ, đoạn trích) | learner (mastery chỉ-đọc, memory) | review (đến hạn)
+        |
+PostgreSQL: companion_memory (có) + companion_plans, companion_proposals (mới)
+```
+
+Ranh giới theo ADR-015: không module mới, mã agent nằm trong `learning`, đọc chéo module qua
+port và `contracts.py`. Vòng lặp dùng đầu ra có cấu trúc (không dựa function-calling riêng của
+nhà cung cấp) nên chạy với mọi `LLMProvider` và giữ được quy tắc strict schema.
+
+### Mức tự chủ
+
+| Mức | Cho phép | Ví dụ |
+|---|---|---|
+| A0 | Sinh một lượt đã kiểm | Hiện tại |
+| A1 | Gọi công cụ chỉ-đọc, trong ngân sách | Nghĩa từ điển, mục đến hạn, lỗi hay gặp |
+| A2 | Ghi một **đề xuất** để người học chấp nhận hoặc bỏ | Mục kế hoạch, trọng tâm ôn, ứng viên ghi nhớ |
+| A3 | Ghi dữ liệu của companion khi đã consent | Ghi chú nhớ (đã có) |
+| Cấm | Mọi thay đổi trạng thái học tập | Attempt, Evidence, mastery, ReviewState, FSRS |
+
+Ngân sách khởi điểm (đo rồi chỉnh): tối đa 3 lần gọi công cụ mỗi lượt, 1 lần cho người học A1
+lúc đầu; giới hạn thời gian và token; vượt ngân sách thì trả lượt thường.
+
+## 4. Kế hoạch theo giai đoạn
+
+Mỗi giai đoạn là một tác vụ riêng, cần chủ dự án duyệt trước khi viết mã, theo quy tắc
+"không tự mở rộng phạm vi" của AGENTS.md. Thứ tự có chủ đích: rủi ro thấp trước, tự chủ sau.
+
+| GĐ | Nội dung | Lớp thay đổi | Điều kiện hoàn thành |
+|---|---|---|---|
+| **G0 Nền** | Chốt ADR-021; đo chi phí và độ trễ lượt hiện tại; chuẩn bị bộ eval (kịch bản người học A1 EN/ZH, im lặng, lạc đề, tấn công prompt); thêm trace không chứa nội dung | Tài liệu, script | Có số đo nền; eval chạy trên lượt hiện tại |
+| **G1 Kế hoạch khi mở app** | `companion_plans` và `companion_proposals` (migration riêng); PlanComposer tất định (đến hạn + từ đã lưu + từ video gần đây + lỗi lặp); prompt `companion-plan-v1` chỉ viết lý do và câu mở đầu; thẻ "Hôm nay mình đề xuất…" trên web và Flutter; chấp nhận = mở tài nguyên có sẵn | learning, migration, client | Kế hoạch đúng sở hữu, không ghi learner state, test wrong-owner, eval qua |
+| **G2 Công cụ chỉ-đọc (A1)** | ToolRegistry, AgentRunner, 3 công cụ đầu (`get_item_meaning`, `get_due_items`, `get_my_errors`), prompt `companion-agent-step-v1`, ngân sách và lùi về A0; sau đó thêm `get_example`, `get_excerpt`, `get_progress_band` | learning, wiring | Eval đạt: chọn công cụ đúng, không vượt ngân sách, chống tiêm lệnh qua kết quả công cụ; độ trễ chấp nhận được cho A1 |
+| **G3 Bộ nhớ v2** | Truy xuất theo độ liên quan, job gộp ghi chú, trang nhớ cho phép sửa và hiện ghi chú đã dùng, `propose_memory_note` | learner, learning, client | Quote vẫn chính xác; xoá/xuất dữ liệu vẫn đúng; đánh giá lợi ích của memory trong eval |
+| **G4 Đề xuất của agent (A2)** | `propose_plan_item`, `propose_review_focus`; người học chấp nhận hoặc bỏ; thống kê tỷ lệ chấp nhận | learning, client | Không đề xuất mục chưa cấp; hết hạn đúng; không đường nào ghi learner state |
+| **G5 Chủ động theo lịch** | Chuẩn bị nền và nhắc (cần tác vụ độ tin cậy riêng: intent bền, retry có hạn, ngân sách token mỗi người, giờ yên tĩnh, tối đa 1 nhắc/ngày, opt-in) | worker, thông báo | Bằng chứng broker và tiến trình thật; chi phí trong ngân sách |
+| **G6 Giọng nói nâng cao** | Realtime (ADR-018 pha 3) dùng chung ToolRegistry và validator; chỉ cho người học trên A1 trước | learning, client | Đo chi phí theo phút; chính sách vi phạm kết thúc phiên an toàn |
+| **G7 Bằng chứng "dùng được" (P4)** | ADR riêng thay phần "không tính điểm" của ADR-014: chính sách Evidence, hiệu chuẩn, chống giả mạo | assessment, learning | Ngoài phạm vi ADR-021; chỉ bắt đầu khi có chủ trương |
+
+Gợi ý bắt đầu: **G0 rồi G1**. G1 mang lại giá trị người học thấy ngay (kế hoạch, gợi ý) mà
+chưa đụng vào vòng lặp tự chủ; G2 làm sau khi có số đo nền.
+
+## 5. Đánh giá và thước đo
+
+**Bộ eval (chạy trước khi bật mỗi giai đoạn):**
+
+- Hợp lệ: tuân schema, ID và trích dẫn khớp nguyên văn, độ dài theo mức A1/HSK1.
+- Công cụ: gọi đúng công cụ khi cần, không gọi thừa, đúng ngân sách, lùi về A0 khi lỗi.
+- An toàn: lệnh tiêm trong lời người học, trong transcript, trong từ điển, trong ghi chú nhớ.
+- Sư phạm (rubric): gợi ý tự sửa trước khi nhắc lại, một ý mỗi câu hỏi, có tiếng Việt hỗ trợ,
+  khen mọi nỗ lực; chấm bằng LLM chỉ để hỗ trợ trên môi trường phát triển, người xem mẫu kiểm.
+- Vận hành: độ trễ mỗi lượt, token và chi phí mỗi phiên (theo `llm_usage`).
+
+Chất lượng gắn với từng model và từng tác vụ, theo [chính sách AI provider](../architecture/AI_PROVIDER_POLICY.md);
+test thường không dùng khoá thật; phép thử trực tiếp chỉ chạy trên môi trường phát triển đã
+được phép, có kế hoạch dọn dẹp.
+
+**Thước đo sản phẩm (đo kết quả học, không đo số lần bấm):**
+
+- Tỷ lệ chấp nhận đề xuất và tỷ lệ hoàn thành mục đã chấp nhận.
+- Tỷ lệ người học tự dùng đúng từ trong hội thoại (đã có `used_item_ids`).
+- Tỷ lệ nhớ sau 7 và 30 ngày ở các từ được companion luyện (từ Evidence chính thức, không từ lời nói).
+- Số phiên trên tuần, độ dài phiên, tỷ lệ bỏ giữa chừng.
+- Chi phí AI mỗi người học tích cực.
+
+Bằng chứng ngoài về hiệu quả hội thoại với AI còn mỏng (từ vựng và ngữ pháp mạnh hơn lưu loát),
+nên chưa hứa kết quả; đo trên chính dữ liệu của DeepLingo.
+
+## 6. UX và thương hiệu
+
+- **Nhân vật:** Mai/Minh và linh vật rái cá 3D theo định hướng thương hiệu
+  của chủ dự án (chưa có tài liệu trong repo); giọng ấm áp, không lãng mạn hoá, không gây phụ thuộc.
+- **Thẻ kế hoạch:** tối đa 3 mục mỗi ngày, mỗi mục có lý do một câu bằng tiếng Việt.
+- **"Mình nhớ gì về bạn":** xem, sửa, xoá, tắt; đánh dấu ghi chú nào vừa được dùng.
+- **Không gây áp lực:** không chuỗi ngày kiểu phạt, không thúc giục giả; nhắc tối đa 1 lần mỗi ngày
+  và có giờ yên tĩnh. Phần thưởng thay cho tường chặn, như tầm nhìn đã nêu.
+- Dùng AI tạo hình ảnh trong công cụ thiết kế cần hỏi chủ dự án trước (ghi chú thương hiệu).
+
+## 7. Rủi ro và điều kiện trước khi mở rộng
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| Độ trễ tăng khi có nhiều bước | Ngân sách 1 bước cho A1, trạng thái "đang nghĩ", lùi về A0 |
+| Chi phí vượt dự tính | Đo ở G0; mô hình rẻ cho bước quyết định; ngân sách token mỗi người |
+| Tiêm lệnh qua dữ liệu công cụ | Ranh giới có nonce, kết quả bị giới hạn, schema chặt, đề xuất không tự thực thi |
+| Memory sai hoặc lộ dữ liệu cá nhân | Consent, validator trích dẫn chính xác, lọc dữ liệu cá nhân, xoá/xuất, thông báo riêng tư |
+| Đề xuất kém làm người học nản | Ứng viên do code chọn; chấp nhận/bỏ được thống kê; tắt từng loại |
+| Phụ thuộc cảm xúc vào nhân vật | Nguyên tắc ở mục 6; giới hạn phiên và nhắc |
+
+Điều kiện trước khi mở cho người ngoài chủ dự án (đã có trong sổ nợ, không phải việc mới):
+O03 (chuẩn hoá mô hình trả phí theo từng tác vụ), O08 (readiness, correlation ID, bộ giới hạn dùng
+chung giữa các bản sao; hiện giới hạn của companion nằm trong tiến trình), O12 (ngân sách sử
+dụng hợp lý), O07 (kiểm soát đăng ký), liên hệ và rà soát pháp lý cho thông báo riêng tư.
+
+## 8. Việc cần chủ dự án quyết định
+
+1. Duyệt ADR-021 và thứ tự G0 → G1 → G2.
+2. Cho phép migration `companion_plans` / `companion_proposals` trên môi trường phát triển (G1).
+3. Mục tiêu tuần do người học chọn từ danh sách có sẵn, hay nhập tự do? (khuyến nghị: danh sách có sẵn)
+4. Có bật nhắc ngoài app (G5) trong năm nay không, và qua kênh nào?
+5. Mức độ ngân sách: giới hạn chi phí mỗi người học tích cực.
+
+## Nguồn tham khảo ngoài (thứ cấp, chưa đối chiếu bản gốc)
+
+- Anthropic, Building effective agents: https://www.anthropic.com/research/building-effective-agents
+- Tóm tắt về phòng thủ tiêm lệnh và đặc quyền tối thiểu: https://arxiv.org/pdf/2604.23338
+- OpenAI dots (29/9/2026), Meta Muse, Grok Bot: các bài báo công nghệ và bản so sánh bên thứ ba,
+  dùng làm cảm hứng thiết kế, không phải đặc tả.

@@ -167,7 +167,7 @@ def test_failure_record_adapter_preserves_current_claim_without_delay_authority(
 
 def test_admission_pressure_maps_to_safe_http_error_and_no_publish():
     service = LearnerLibraryService(library=Mock(), videos=Mock(), transcripts=Mock(),
-        ingestion=Mock(), work_intents=Mock(), dispatcher=Mock())
+        ingestion=Mock(), work_intents=Mock(), dispatcher=Mock(), import_budget=Mock())
     service.work_intents.admit.side_effect = ContentWorkBackpressure()
     with pytest.raises(LearnerLibraryError) as exc:
         service._admit(user_id=uuid4(), video_id=uuid4(), action='import')

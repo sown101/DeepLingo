@@ -366,6 +366,13 @@ export function importErrorMessage(error: unknown): string {
     if (error.detail.code === "invalid_video_url") {
       return "That link is not a valid YouTube URL.";
     }
+    // O12: importing a video that still needs AI work spends a per-learner budget.
+    if (error.detail.code === "new_video_budget_exhausted") {
+      return "You have reached the limit for importing new videos for now. Videos that are already prepared do not count. Please try again later.";
+    }
+    if (error.detail.code === "import_rate_limited") {
+      return "Too many import requests. Please wait a moment and try again.";
+    }
     if (error.kind === "network" || error.kind === "timeout") {
       return "We could not reach the server. Please try again.";
     }

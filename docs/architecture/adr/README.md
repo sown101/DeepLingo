@@ -23,6 +23,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-018 — Voice Companion with Learner Memory (accepted; phases 1–2 implemented on development)](018-voice-companion-conversation.md)
 - [ADR-019 — Curriculum, Excerpt Index and Five-Minute Lessons (accepted; not implemented)](019-curriculum-excerpt-index-lessons.md)
 - [ADR-020 — Known Words, My Words and Example Sentences (accepted; phases 1 and 3 implemented on development)](020-known-and-saved-words.md)
+- [ADR-021 — Bounded Companion Agent: Read-Only Tools, Study Plan and Proposals (proposed; awaiting owner approval)](021-bounded-companion-agent.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.

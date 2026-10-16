@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     AI_EXTRACTION_MAX_RETRIES: int = 2
     AI_PREPARATION_SUPPORT_LANGUAGE: str = "vi"
     AI_PREPARATION_MAX_SEGMENTS: int = Field(default=20, ge=1, le=100)
+    # O12: videos a learner may import per rolling window when they still need AI work.
+    NEW_VIDEO_IMPORT_LIMIT: int = Field(default=5, ge=1, le=1000)
+    NEW_VIDEO_IMPORT_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
     AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT: int = Field(default=2, ge=1, le=8)
     AI_ACTIVITY_GENERATION_MODEL: str = ""
     AI_ACTIVITY_GENERATION_MAX_RETRIES: int = 2

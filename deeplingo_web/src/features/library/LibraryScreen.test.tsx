@@ -150,3 +150,17 @@ describe("Progress", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
+
+describe("Import limits", () => {
+  it("explains the new-video budget and the request rate limit without echoing server text", async () => {
+    const { importErrorMessage } = await import("./LibraryScreen");
+    const { ApiError } = await import("../../lib/api/errors");
+    const budget = importErrorMessage(new ApiError("unknown" as never, 429, { code: "new_video_budget_exhausted", message: "internal" }));
+    expect(budget).toContain("limit for importing new videos");
+    expect(budget).not.toContain("internal");
+    expect(importErrorMessage(new ApiError("unknown" as never, 429, { code: "import_rate_limited", message: "x" })))
+      .toContain("Too many import requests");
+    expect(importErrorMessage(new ApiError("unknown" as never, 400, { code: "other", message: "x" })))
+      .toContain("could not be imported");
+  });
+});

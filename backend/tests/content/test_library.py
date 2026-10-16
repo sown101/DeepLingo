@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -10,7 +11,11 @@ from app.bootstrap.wiring.content import get_learner_library_service
 from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.library import LearnerVideo
 from app.modules.content.domain.catalog import Video, VideoTranscript
-from app.modules.content.application.library import LearnerLibraryError, LearnerLibraryService
+from app.modules.content.application.library import (
+    ImportBudgetDecision,
+    LearnerLibraryError,
+    LearnerLibraryService,
+)
 from app.modules.content.domain.work_intents import AdmittedVideoWork, VideoWorkIntent
 from app.main import app
 from app.modules.content.infrastructure.youtube import YouTubeService
@@ -238,6 +243,7 @@ def make_service():
         ingestion=FakeIngestion(videos),
         work_intents=intents,
         dispatcher=dispatcher,
+        import_budget=Mock(charge=Mock(return_value=ImportBudgetDecision(True, False, 0, 5, None))),
     )
     return service, videos, library, transcripts, dispatcher
 

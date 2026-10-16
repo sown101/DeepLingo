@@ -49,6 +49,7 @@ from app.modules.content.infrastructure.repositories.video_work_intents import (
     VideoWorkIntentRepository,
 )
 from app.modules.content.worker.dispatch import ContentWorkDispatcher
+from app.modules.content.infrastructure.repositories.new_video_import_budget import NewVideoImportBudgetRepository
 from app.modules.content.application.concept_interaction import ConceptInteractionService
 from app.modules.content.application.playback import VideoPlaybackService
 from app.modules.content.infrastructure.repositories.playback_transcripts import (
@@ -177,6 +178,9 @@ def get_learner_library_service() -> LearnerLibraryService:
         ingestion=ingestion,
         work_intents=intents,
         dispatcher=ContentWorkDispatcher(intents),
+        import_budget=NewVideoImportBudgetRepository(
+            supabase_service, limit=settings.NEW_VIDEO_IMPORT_LIMIT,
+            window_seconds=settings.NEW_VIDEO_IMPORT_WINDOW_HOURS * 3600),
     )
 
 
@@ -188,6 +192,15 @@ def get_video_playback_service():
         transcripts=VideoTranscriptRepository(supabase_service), aggregate=PlaybackTranscriptRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
     )
+
+
+# Importing a video fetches YouTube metadata even when it is refused later; bound the request rate.
+LIBRARY_IMPORT_LIMITS = {"import": (30, 3600.0)}
+
+
+@lru_cache(maxsize=1)
+def get_library_import_limiter() -> SlidingWindowLimiter:
+    return SlidingWindowLimiter(LIBRARY_IMPORT_LIMITS)
 
 
 # Lookups call the model once each; generous for reading, bounded against loops.
