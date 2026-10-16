@@ -3,7 +3,8 @@
 ## Status
 
 ACCEPTED (2026-10-16, project owner). Phase 1 backend implemented. Migration
-`20261016090000_known_words_adr020.sql` is written but not yet applied to development.
+`20261016090000_known_words_adr020.sql` applied to development (`sqlcckgdfxyrepqawahn`)
+on 2026-10-16.
 Generated-example Evidence (section 4) was accepted as recommended.
 
 ## Context
