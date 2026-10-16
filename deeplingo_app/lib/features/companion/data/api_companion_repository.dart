@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/audio/speech_recorder.dart';
+import '../../plan/domain/plan_models.dart';
 import '../domain/companion_models.dart';
 import '../domain/companion_repository.dart';
 
@@ -32,7 +33,7 @@ class ApiCompanionRepository implements CompanionRepository {
   Future<CompanionTurn> turn(String sessionTicket, Uint8List pcm16) async {
     final value = await api.postMultipart(
       '/learner/me/companion/turns',
-      fields: {'session_ticket': sessionTicket},
+      fields: {'session_ticket': sessionTicket, 'day': localDay()},
       files: [
         MultipartBytes(
           field: 'audio',
@@ -49,7 +50,7 @@ class ApiCompanionRepository implements CompanionRepository {
   Future<void> finish(String sessionTicket) async {
     await api.postMultipart(
       '/learner/me/companion/finish',
-      fields: {'session_ticket': sessionTicket},
+      fields: {'session_ticket': sessionTicket, 'day': localDay()},
       files: const [],
       timeout: _turnTimeout,
     );

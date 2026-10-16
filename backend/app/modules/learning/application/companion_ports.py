@@ -52,6 +52,12 @@ class WordLookup(Protocol):
     def lookup(self, word: str, *, language_code: str) -> list[DictionaryWord]: ...
 
 
+class ConversationFollowUps(Protocol):
+    """ADR-021 G4: next steps added to the learner's plan for ``day`` when a conversation ends."""
+
+    def after_conversation(self, user, day, *, library_item_id: UUID | None) -> list: ...
+
+
 class CompanionMemory(Protocol):
     """Learner-owned memory (learner module), read and written only with consent."""
 

@@ -24,6 +24,15 @@ def _item(row: dict, plan_day: date) -> StoredPlanItem:
     )
 
 
+def _draft_payload(item: PlanItemDraft) -> dict:
+    return {
+        "kind": item.kind.value, "minutes": item.minutes, "reason": item.reason,
+        "library_item_id": str(item.library_item_id) if item.library_item_id else None,
+        "video_title": item.video_title, "companion_entry": item.companion_entry,
+        "item_count": item.item_count,
+    }
+
+
 class StudyPlanRepository(V3Repository):
     table_name = "companion_plans"
 
@@ -50,17 +59,20 @@ class StudyPlanRepository(V3Repository):
         result = self.client.schema(self.schema).rpc("create_companion_plan", {
             "p_user_id": str(user_id), "p_language_code": language_code, "p_plan_day": plan_day.isoformat(),
             "p_intro": intro, "p_text_source": text_source, "p_model": model, "p_prompt_version": prompt_version,
-            "p_items": [{
-                "kind": item.kind.value, "minutes": item.minutes, "reason": item.reason,
-                "library_item_id": str(item.library_item_id) if item.library_item_id else None,
-                "video_title": item.video_title, "companion_entry": item.companion_entry,
-                "item_count": item.item_count,
-            } for item in items],
+            "p_items": [_draft_payload(item) for item in items],
         }).execute()
         value = result.data[0] if isinstance(result.data, list) and result.data else result.data
         if not isinstance(value, str):
             raise RuntimeError("Study plan creation returned no plan id")
         return UUID(value)
+
+    def append_items(self, user_id: UUID, plan_id: UUID, items: list[PlanItemDraft]) -> list[UUID]:
+        result = self.client.schema(self.schema).rpc("append_companion_proposals", {
+            "p_user_id": str(user_id), "p_plan_id": str(plan_id),
+            "p_items": [_draft_payload(item) for item in items],
+        }).execute()
+        rows = result.data if isinstance(result.data, list) else ([result.data] if result.data else [])
+        return [UUID(row if isinstance(row, str) else next(iter(row.values()))) for row in rows]
 
     def get_item(self, user_id: UUID, item_id: UUID) -> StoredPlanItem | None:
         rows = (

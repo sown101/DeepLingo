@@ -16,6 +16,7 @@ import '../../../design_system/tokens/app_typography.dart';
 import '../application/companion_cubit.dart';
 import '../domain/companion_models.dart';
 import '../domain/companion_repository.dart';
+import '../../plan/presentation/follow_up_list.dart';
 import '../../../design_system/components/app_voice_orb.dart';
 
 /// Voice companion conversation (ADR-018), opened from a video, Review or Home.
@@ -162,6 +163,10 @@ class CompanionView extends StatelessWidget {
                     level: state.hintLevel,
                     onNext: cubit.nextHint,
                   ),
+                if (latest != null &&
+                    latest.finished &&
+                    latest.followUps.isNotEmpty)
+                  FollowUpList(items: latest.followUps),
                 Center(
                   child: AppVoiceOrb(
                     size: 64,

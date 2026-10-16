@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { pcmDurationMs } from "../../lib/audio/wav";
 import type { CompanionEntry, CompanionTurn } from "./companionModels";
+import { FollowUpList } from "../plan/FollowUpList";
 
 type Phase = "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -375,6 +376,9 @@ export function CompanionScreen() {
               <button type="button" className="btn primary recording" onClick={() => void stopRecording()}>
                 Tap to send ({Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}s)
               </button>
+            ) : null}
+            {phase === "finished" && latest && latest.follow_ups.length > 0 ? (
+              <FollowUpList items={latest.follow_ups} />
             ) : null}
             {phase === "finished" || phase === "failed" ? (
               <button type="button" className="btn primary" onClick={() => void begin()}>

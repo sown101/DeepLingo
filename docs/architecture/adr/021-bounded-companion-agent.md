@@ -208,6 +208,33 @@ Voice stays as in ADR-018: turn-based first, realtime later. Realtime function c
 same `ToolSpec` registry and validators; spoken output that cannot be validated before it is
 heard stays outside A1 until measured (ADR-018 decision 18).
 
+## G4 — next steps when a conversation ends (2026-10-17)
+
+Implemented in code and tests; migration `20261017120000_companion_follow_ups_adr021.sql` (one
+service-role function, no table change) applied to the development project only, with the owner's
+approval. Decisions, consistent with section 5 ("composition is deterministic first"):
+
+- **Server-composed, not a model tool.** When a conversation ends (the companion closes it, the turn
+  limit is reached, or the learner leaves) and the learner spoke, the server proposes at most two next
+  steps: review the items due now in the learning language, then practise the video the conversation
+  was about (only while it is still in the learner's Library and ready). Reasons are fixed Vietnamese
+  templates, so ending a conversation adds no model call.
+- **They join today's plan.** The learner's client sends its local date (`day`) with turns and finish;
+  the proposals are appended to that day's existing plan by `v3.append_companion_proposals` (plan
+  ownership checked and locked, the same kind and target never added twice, at most ten proposals per
+  plan). If the learner has no plan for that day yet, nothing is added and no plan is composed. The
+  closing turn and the finish response carry `follow_ups`; web and Flutter show them as "Gợi ý tiếp
+  theo", and Home shows them in "Today's plan". Accept and dismiss use the G1 endpoints.
+- **Cheap review count.** Review items due now are counted from review states and the Concepts'
+  language (two reads), instead of the review-queue preview, so a companion turn does not build the
+  review selection pipeline. It counts due items only, not new ones.
+- **Failure never touches the conversation.** Any problem returns no follow-ups.
+
+Live check (development, real wiring and RPC): on a test plan that already held review and practice
+for the video, no duplicates were added; a new kind was appended at the next position and a repeat was
+skipped; another learner could not append to the plan; no day or no plan meant no follow-ups. The test
+plan was deleted afterwards; the owner's own plan was not touched.
+
 ## G3 — memory v2 (2026-10-16)
 
 Implemented in code and tests; no migration (it uses existing columns). Decisions taken while building,

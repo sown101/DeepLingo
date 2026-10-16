@@ -32,6 +32,7 @@ from app.modules.learning.domain.study_plan import (
     PlanSignals,
     PlanVideo,
     acceptable_text,
+    compose_follow_ups,
     compose_plan,
     template_intro,
     with_reasons,
@@ -92,6 +93,10 @@ class StudyPlanStore(Protocol):
                     model: str | None, prompt_version: str | None, items: list[PlanItemDraft]) -> UUID: ...
 
     def get_item(self, user_id: UUID, item_id: UUID) -> StoredPlanItem | None: ...
+
+    def append_items(self, user_id: UUID, plan_id: UUID, items: list[PlanItemDraft]) -> list[UUID]:
+        """ADR-021 G4: add proposals to an existing plan; items it already holds are skipped."""
+        ...
 
     def decide(self, user_id: UUID, item_id: UUID, *, status: PlanItemStatus) -> bool:
         """Compare-and-swap from ``open``; False when the item was no longer open."""
@@ -255,3 +260,50 @@ class StudyPlanService:
         if profile is None or not profile.language_code:
             raise StudyPlanError("conflict", "language_profile_required", "Choose your learning language first.")
         return profile.language_code, profile.support_language_code or "vi"
+
+
+class ConversationFollowUpService:
+    """ADR-021 G4: next steps added to the learner's plan for a day when a conversation ends.
+
+    Best effort and cheap: it needs the day's plan to exist already (it never composes one, so no
+    model call), counts review items due now in the learning language, and uses the conversation's
+    video only while it is still in the learner's Library and ready. Any problem means no follow-ups.
+    """
+
+    def __init__(self, *, preferences, library, videos, reviews: ReviewReadiness, store: StudyPlanStore,
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+        self.preferences = preferences
+        self.library = library
+        self.videos = videos
+        self.reviews = reviews
+        self.store = store
+        self.clock = clock
+
+    def after_conversation(self, user, day: date | None, *, library_item_id: UUID | None) -> list[StudyPlanItemView]:
+        if day is None or abs((day - self.clock().date()).days) > 1:
+            return []
+        try:
+            profile = self.preferences.get_profile_for_user(user.id)
+            language = profile.language_code if profile is not None else None
+            plan = self.store.get_plan(user.id, language_code=language, plan_day=day) if language else None
+            if plan is None:
+                return []
+            video = self._owned_video(user, library_item_id, language) if library_item_id else None
+            drafts = compose_follow_ups(reviews_ready=self.reviews.ready_count(user, language_code=language),
+                                        video=video)
+            if not drafts:
+                return []
+            added = set(self.store.append_items(user.id, plan.id, drafts))
+            stored = self.store.get_plan(user.id, language_code=language, plan_day=day)
+        except Exception as exc:
+            logger.warning("companion follow-ups unavailable error=%s", type(exc).__name__)
+            return []
+        return [_item_view(item) for item in (stored.items if stored else ()) if item.id in added]
+
+    def _owned_video(self, user, library_item_id: UUID, language: str) -> PlanVideo | None:
+        association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
+        video = self.videos.get_by_id(association.video_id) if association is not None else None
+        if (video is None or video.original_language_code != language or video.learning_status != "ready"
+                or not (video.title or "").strip()):
+            return None
+        return PlanVideo(library_item_id=library_item_id, title=" ".join(video.title.split())[:300])

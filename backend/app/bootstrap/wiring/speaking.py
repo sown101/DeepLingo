@@ -23,6 +23,8 @@ from app.bootstrap.wiring.content import get_word_concept_service
 from app.bootstrap.wiring.learner import get_companion_memory_service
 from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
 from app.modules.learning.application.companion import CompanionService
+from app.modules.learning.application.study_plan import ConversationFollowUpService
+from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
@@ -181,6 +183,22 @@ class _DictionaryLookup:
         ) for entry in self.words.search(language_code=language_code, query=word)]
 
 
+class _DueInLanguage:
+    """ADR-021 G4: review items due now whose Concept is in the learning language (two reads)."""
+
+    def __init__(self, states: ReviewStateRepository, concepts: ConceptRepository):
+        self.states = states
+        self.concepts = concepts
+
+    def ready_count(self, user, *, language_code: str) -> int:
+        rows = self.states.list_due_for_user(user_id=user.id, due_at=datetime.now(UTC), limit=50)
+        ids = list(dict.fromkeys(row.concept_id for row in rows))
+        if not ids:
+            return 0
+        in_language = {concept.id for concept in self.concepts.list_by_ids(ids) if concept.language_code == language_code}
+        return sum(1 for row in rows if row.concept_id in in_language)
+
+
 class _DueConcepts:
     """Read-only adapter over review data for the companion's review entry point."""
 
@@ -215,4 +233,10 @@ def get_companion_service() -> CompanionService:
         tickets=_companion_ticket_codec(),
         memory=get_companion_memory_service(),
         word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
+        follow_ups=ConversationFollowUpService(
+            preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
+            videos=VideoRepository(client),
+            reviews=_DueInLanguage(ReviewStateRepository(client), ConceptRepository(client)),
+            store=StudyPlanRepository(client),
+        ),
     )

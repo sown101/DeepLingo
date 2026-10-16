@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.learning.application.study_plan import StudyPlanItemView
+
 
 class _View(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -91,9 +93,12 @@ class CompanionTurnView(_View):
         description="ask: the learner has not decided about memory yet (show the consent prompt).")
     memory_used: list[CompanionMemoryUsedView] = Field(
         default_factory=list, description="Notes the companion read for this conversation (opening turn only).")
+    follow_ups: list[StudyPlanItemView] = Field(
+        default_factory=list, description="Next steps added to today's plan when the conversation ends (ADR-021 G4).")
     looked_up: list[CompanionWordView] = Field(
         default_factory=list, description="Dictionary entries for a word the learner used (ADR-021 G2).")
 
 
 class CompanionFinishView(_View):
     remembered: bool
+    follow_ups: list[StudyPlanItemView] = Field(default_factory=list)

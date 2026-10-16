@@ -151,7 +151,7 @@ def test_finish_route_requires_auth_and_a_valid_ticket(api):
     bad = api.client.post(f"{url}/finish", headers=api.headers, data={"session_ticket": "forged"})
     assert bad.status_code == 422 and bad.json()["detail"]["code"] == "companion_session_invalid"
     done = api.client.post(f"{url}/finish", headers=api.headers, data={"session_ticket": started["session_ticket"]})
-    assert done.status_code == 200 and done.json() == {"remembered": False}  # no learner speech yet
+    assert done.status_code == 200 and done.json() == {"remembered": False, "follow_ups": []}  # no learner speech yet
 
 
 def test_a_recurring_error_without_the_learners_words_and_extra_summaries_are_dropped():

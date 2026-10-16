@@ -1,4 +1,5 @@
 import { ApiError } from "../../lib/api/errors";
+import { parsePlanItem, type PlanItem } from "../plan/planModels";
 
 // Voice companion turn (ADR-018). Practice only: the backend builds the context,
 // validates the model turn and returns text, hints and reply audio. Nothing here
@@ -59,6 +60,8 @@ export interface CompanionTurn {
   looked_up: LookedUpWord[];
   /** Notes the companion read for this conversation (ADR-021 G3); opening turn only. */
   memory_used: { id: string; kind: MemoryKind; text: string }[];
+  /** Next steps added to today's plan when the conversation ended (ADR-021 G4). */
+  follow_ups: PlanItem[];
 }
 
 export type MemoryKind = "interest" | "recurring_error" | "practised_item" | "preference" | "session_summary";
@@ -171,7 +174,13 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     // Older backends omit looked_up (before ADR-021 G2): no lookups.
     looked_up: r.looked_up == null ? [] : lookedUp(r.looked_up),
     memory_used: r.memory_used == null ? [] : memoryUsed(r.memory_used),
+    follow_ups: r.follow_ups == null ? [] : followUps(r.follow_ups),
   };
+}
+
+function followUps(value: unknown): PlanItem[] {
+  if (!Array.isArray(value)) fail("Invalid follow-ups");
+  return value.map(parsePlanItem);
 }
 
 function memoryUsed(value: unknown): { id: string; kind: MemoryKind; text: string }[] {

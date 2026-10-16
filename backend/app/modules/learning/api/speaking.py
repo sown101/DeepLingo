@@ -4,6 +4,7 @@ Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.
 """
 import logging
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -162,21 +163,23 @@ def start_companion_session(
 def take_companion_turn(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
     audio: UploadFile = File(...),
+    day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups"),
     user: CurrentUser = Depends(require_authenticated_user),
     service: CompanionService = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_turn")
     parsed = _read_audio(audio, max_duration_ms=COMPANION_TURN_MAX_MS, min_duration_ms=300)
-    return _call(lambda: service.turn(user, session_ticket, parsed))
+    return _call(lambda: service.turn(user, session_ticket, parsed, day=day))
 
 
 @router.post("/learner/me/companion/finish", response_model=CompanionFinishView)
 def finish_companion_session(
     session_ticket: str = Form(..., min_length=1, max_length=MAX_COMPANION_TICKET_CHARS),
+    day: date | None = Form(None, description="The learner's local date; names the plan for follow-ups"),
     user: CurrentUser = Depends(require_authenticated_user),
     service: CompanionService = Depends(get_companion_service),
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_start")
-    return _call(lambda: service.finish(user, session_ticket))
+    return _call(lambda: service.finish(user, session_ticket, day=day))

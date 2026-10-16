@@ -7,6 +7,7 @@ import {
   type CompanionMemory,
   type CompanionTurn,
 } from "./companionModels";
+import { localDay } from "../plan/planModels";
 
 // Transcription, the model turn and speech synthesis run in one request.
 const TURN_TIMEOUT_MS = 45_000;
@@ -27,6 +28,8 @@ export class CompanionApi {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);
     form.append("audio", encodeWav(samples), "turn.wav");
+    // Names today's plan, so a closing turn can add next steps to it (ADR-021 G4).
+    form.append("day", localDay());
     return parseCompanionTurn(
       await this.client.postForm<unknown>("/learner/me/companion/turns", form, { timeoutMs: TURN_TIMEOUT_MS }),
     );
@@ -36,6 +39,7 @@ export class CompanionApi {
   async finish(sessionTicket: string): Promise<void> {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);
+    form.append("day", localDay());
     await this.client.postForm<unknown>("/learner/me/companion/finish", form, { timeoutMs: TURN_TIMEOUT_MS });
   }
 

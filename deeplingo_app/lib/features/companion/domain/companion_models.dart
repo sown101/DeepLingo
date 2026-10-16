@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../core/errors/app_failure.dart';
+import '../../plan/domain/plan_models.dart';
 
 /// Voice companion turn (ADR-018). Practice only: the backend builds the
 /// context, validates the model turn and returns text, hints and reply audio.
@@ -125,6 +126,7 @@ class CompanionTurn {
     this.memoryStatus = MemoryStatus.off,
     this.lookedUp = const [],
     this.memoryUsed = const [],
+    this.followUps = const [],
   });
 
   final String? sessionTicket;
@@ -150,6 +152,10 @@ class CompanionTurn {
   /// Notes the companion read for this conversation (ADR-021 G3); opening
   /// turn only.
   final List<({String id, MemoryKind kind, String text})> memoryUsed;
+
+  /// Next steps added to today's plan when the conversation ended
+  /// (ADR-021 G4).
+  final List<PlanItem> followUps;
 
   factory CompanionTurn.fromJson(Map<String, Object?> json) {
     final finished = json['finished'];
@@ -242,6 +248,12 @@ class CompanionTurn {
       memoryUsed: json['memory_used'] == null
           ? const []
           : _memoryUsed(json['memory_used']),
+      followUps: json['follow_ups'] == null
+          ? const []
+          : [
+              for (final item in json['follow_ups']! as List)
+                PlanItem.fromJson(_object(item)),
+            ],
     );
   }
 }

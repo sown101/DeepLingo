@@ -102,6 +102,29 @@ def compose_plan(signals: PlanSignals) -> list[PlanItemDraft]:
     return chosen
 
 
+MAX_FOLLOW_UPS = 2
+
+
+def compose_follow_ups(*, reviews_ready: int, video: PlanVideo | None) -> list[PlanItemDraft]:
+    """ADR-021 G4: at most two next steps when a conversation ends, chosen by the server.
+
+    Review comes first (it is time-sensitive); practising the video the learner just talked about
+    comes second. The wording is a fixed template, so ending a conversation adds no model call.
+    """
+    items: list[PlanItemDraft] = []
+    if reviews_ready > 0:
+        items.append(PlanItemDraft(
+            kind=PlanItemKind.REVIEW, minutes=min(10, max(2, math.ceil(reviews_ready / 2))),
+            item_count=reviews_ready,
+            reason=f"Sau cuộc trò chuyện, ôn {reviews_ready} mục đã đến hạn để giữ chắc những gì bạn vừa dùng."))
+    if video is not None:
+        items.append(PlanItemDraft(
+            kind=PlanItemKind.VIDEO_PRACTICE, minutes=5, library_item_id=video.library_item_id,
+            video_title=video.title,
+            reason=f"Luyện tiếp các từ của video “{_short(video.title)}” mà bạn vừa nói chuyện."))
+    return items[:MAX_FOLLOW_UPS]
+
+
 def template_intro(signals: PlanSignals) -> str:
     return NEW_LEARNER_INTRO if signals.latest_video is None else TEMPLATE_INTRO
 

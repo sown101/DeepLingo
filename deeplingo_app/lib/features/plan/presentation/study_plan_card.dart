@@ -20,6 +20,8 @@ const _kindLabel = {
   PlanItemKind.addVideo: 'Add a video',
 };
 
+String planKindLabel(PlanItemKind kind) => _kindLabel[kind]!;
+
 /// Where an accepted proposal leads: existing screens only.
 String planItemPath(PlanItem item) => switch (item.kind) {
   PlanItemKind.review => AppRoutes.review,

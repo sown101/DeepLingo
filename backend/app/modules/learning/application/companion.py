@@ -11,6 +11,7 @@ import base64
 import logging
 import secrets
 from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
 from app.modules.learner.contracts import CompanionMemoryNote, MemoryKind
@@ -18,6 +19,7 @@ from app.modules.learning.application.companion_ports import (
     CompanionMemory,
     CompanionTicket,
     CompanionTicketCodec,
+    ConversationFollowUps,
     DictionaryWord,
     DueConceptReader,
     InvalidCompanionTicket,
@@ -111,7 +113,7 @@ class CompanionService:
         due: DueConceptReader | None, model: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
         tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
-        word_lookup: WordLookup | None = None,
+        word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -126,6 +128,7 @@ class CompanionService:
         self.tickets = tickets
         self.memory = memory
         self.word_lookup = word_lookup
+        self.follow_ups = follow_ups
 
     # --- Start -----------------------------------------------------------------
 
@@ -156,7 +159,7 @@ class CompanionService:
 
     # --- Finish ------------------------------------------------------------------
 
-    def finish(self, user, token: str) -> CompanionFinishView:
+    def finish(self, user, token: str, *, day: date | None = None) -> CompanionFinishView:
         """The learner left: keep memory notes from this conversation if they allowed it."""
         with traced("finish") as trace:
             ticket = self._ticket(user, token)
@@ -165,11 +168,12 @@ class CompanionService:
                 raise SpeakingPracticeError(*_EXPIRED)
             with trace.timed("memory"):
                 remembered = self._remember(ticket, list(ticket.history), ticket.used_item_ids)
-            return CompanionFinishView(remembered=remembered)
+            return CompanionFinishView(remembered=remembered,
+                                       follow_ups=self._follow_ups(user, ticket, list(ticket.history), day))
 
     # --- Turn ------------------------------------------------------------------
 
-    def turn(self, user, token: str, audio: SpeechAudio) -> CompanionTurnView:
+    def turn(self, user, token: str, audio: SpeechAudio, *, day: date | None = None) -> CompanionTurnView:
         with traced("turn") as trace:
             ticket = self._ticket(user, token)
             trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, ticket.turn
@@ -195,8 +199,21 @@ class CompanionService:
             if not self.tickets.consume(ticket):
                 raise SpeakingPracticeError(*_EXPIRED)
             view = self._respond(ticket, output, learner_said=said, trace=trace, looked_up=looked_up)
+            if view.finished:
+                view.follow_ups = self._follow_ups(user, ticket, [*ticket.history, CompanionMessage(
+                    role="learner", text=said)], day)
             _record(trace, view, ticket.language_code)
             return view
+
+    def _follow_ups(self, user, ticket: CompanionTicket, history: list[CompanionMessage], day: date | None) -> list:
+        """ADR-021 G4: only after the learner spoke; any failure means none."""
+        if self.follow_ups is None or day is None or not any(message.role == "learner" for message in history):
+            return []
+        try:
+            return self.follow_ups.after_conversation(user, day, library_item_id=ticket.library_item_id)
+        except Exception as exc:
+            logger.warning("companion follow-ups unavailable error=%s", type(exc).__name__)
+            return []
 
     # --- Model turn --------------------------------------------------------------
 
