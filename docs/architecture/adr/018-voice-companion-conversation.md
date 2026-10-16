@@ -177,6 +177,10 @@ Voice loop options:
 15. **Session state.** Turn history (the whole session, at most 30 turns), entry point, offered items, level
     band and a turn counter travel in an HMAC-signed, learner-bound, short-lived ticket
     with a nonce, so an old ticket cannot replay a turn. Same key rules as JAM tickets.
+    Since 2026-10-16 (ADR-021 G0b) the server-built video excerpt (at most 600 characters) travels
+    in the same ticket, so a turn no longer re-reads the transcript; the Library row that proves
+    ownership is still read on every turn. Tickets issued before that change carry no excerpt and
+    continue without one until they expire.
 
 ### Phase 2 — memory
 

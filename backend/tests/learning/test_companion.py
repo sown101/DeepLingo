@@ -122,8 +122,8 @@ def make_service(*, outputs=(turn_output(),), texts=(), synthesizer=None, video_
     transcripts = Mock()
     transcripts.list_for_video.return_value = [SimpleNamespace(id=transcript_id, is_original=True, language_code="en")]
     segments = Mock()
-    segments.list_for_transcript.return_value = [SimpleNamespace(text="I love flying."),
-                                                 SimpleNamespace(text="Airports are stressful.")]
+    segments.list_head_for_transcript.return_value = [SimpleNamespace(text="I love flying."),
+                                                      SimpleNamespace(text="Airports are stressful.")]
     due_reader = Mock()
     due_reader.due_concept_ids.return_value = list(due)
     service = CompanionService(
@@ -155,7 +155,7 @@ def test_video_entry_uses_only_that_owned_video_and_returns_a_spoken_opening():
 
     view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
 
-    assert service.catalog.calls[0]["video_ids"] == {VIDEO_ID}
+    assert [video.id for video in service.catalog.calls[0]["owned_videos"]] == [VIDEO_ID]
     prompt = service.model.prompts[0]
     assert "<topic>I enjoy flying but airports are stressful</topic>" in prompt
     assert "I love flying. Airports are stressful." in prompt
@@ -220,6 +220,32 @@ def test_turn_transcribes_validates_and_carries_history_in_a_new_ticket():
     assert "companion: Do you like flying?" in service.model.prompts[1]
     history = service.tickets.read(view.session_ticket).history
     assert [message.role for message in history] == ["companion", "learner", "companion"]
+
+
+def test_a_turn_rechecks_ownership_with_one_read_and_reuses_the_signed_excerpt():
+    service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
+    ticket = started(service)
+    assert service.tickets.read(ticket).excerpt == "I love flying. Airports are stressful."
+    service.transcripts.reset_mock()
+    service.segments.reset_mock()
+    service.videos.reset_mock()
+    service.library.get_for_user.reset_mock()
+
+    service.turn(USER, ticket, speech())
+
+    assert "I love flying. Airports are stressful." in service.model.prompts[1]
+    service.library.get_for_user.assert_called_once_with(library_item_id=ITEM_ID, user_id=OWNER)
+    service.transcripts.list_for_video.assert_not_called()
+    service.segments.list_head_for_transcript.assert_not_called()
+    service.videos.get_by_id.assert_not_called()
+
+
+def test_a_video_removed_from_the_library_ends_the_conversation_on_the_next_turn():
+    service = make_service(outputs=(turn_output(), turn_output()), texts=["I like flying"])
+    ticket = started(service)
+    service.library.get_for_user.side_effect = lambda library_item_id, user_id: None
+
+    assert error_of(lambda: service.turn(USER, ticket, speech())) == ("not_found", "companion_video_not_found")
 
 
 def test_the_whole_session_stays_in_the_history_the_model_sees():
@@ -425,15 +451,30 @@ def test_learned_item_catalog_can_be_limited_to_one_video():
     library = Mock()
     library.list_for_user.return_value = [SimpleNamespace(video_id=skip), SimpleNamespace(video_id=keep)]
     videos = Mock()
-    videos.get_by_id.side_effect = lambda video_id: SimpleNamespace(
-        id=video_id, original_language_code="en", learning_status="ready")
+    videos.get_many_by_ids.side_effect = lambda ids: {video_id: SimpleNamespace(
+        id=video_id, original_language_code="en", learning_status="ready") for video_id in ids}
     objects = Mock()
-    objects.list_for_video.return_value = []
+    objects.list_for_videos.return_value = []
     catalog = LearnedItemCatalog(library=library, videos=videos, learning_objects=objects,
                                  concepts=Mock(), mastery=Mock())
 
     assert catalog.for_learner(OWNER, language_code="en", support_language_code="vi", video_ids={keep}) == []
-    assert [call.args[0] for call in videos.get_by_id.call_args_list] == [keep]
+    assert videos.get_many_by_ids.call_args.args[0] == [keep]  # one batched read, the selected video only
+    assert objects.list_for_videos.call_args.args[0] == [keep]
+
+
+def test_learned_item_catalog_uses_caller_resolved_videos_without_listing_the_library():
+    from app.modules.learning.application.learned_items import LearnedItemCatalog
+    video = SimpleNamespace(id=uuid4(), original_language_code="en", learning_status="ready")
+    library, videos, objects = Mock(), Mock(), Mock()
+    objects.list_for_videos.return_value = []
+    catalog = LearnedItemCatalog(library=library, videos=videos, learning_objects=objects,
+                                 concepts=Mock(), mastery=Mock())
+
+    assert catalog.for_learner(OWNER, language_code="en", support_language_code="vi", owned_videos=[video]) == []
+    library.list_for_user.assert_not_called()
+    videos.get_many_by_ids.assert_not_called()
+    assert objects.list_for_videos.call_args.args[0] == [video.id]
 
 
 def test_items_with_the_same_text_are_offered_once():

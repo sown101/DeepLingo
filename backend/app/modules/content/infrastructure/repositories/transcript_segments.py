@@ -33,6 +33,19 @@ class TranscriptSegmentRepository(V3Repository):
         return [TranscriptSegment(**row) for row in (result.data or [])]
 
     @cached_read
+    def list_head_for_transcript(self, transcript_id: UUID, *, limit: int) -> list[TranscriptSegment]:
+        """The first ``limit`` segments in order, without reading the whole transcript."""
+        result = (
+            self.table()
+            .select("*")
+            .eq("transcript_id", str(transcript_id))
+            .order("sequence_number")
+            .limit(limit)
+            .execute()
+        )
+        return [TranscriptSegment(**row) for row in (result.data or [])]
+
+    @cached_read
     def get_by_id(self, segment_id: UUID) -> TranscriptSegment | None:
         result = self.table().select("*").eq("id", str(segment_id)).limit(1).execute()
         rows = result.data or []

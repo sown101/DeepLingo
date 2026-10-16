@@ -357,17 +357,17 @@ def test_learned_items_use_only_ready_same_language_library_videos_and_rank_prac
     library = Mock()
     library.list_for_user.return_value = [SimpleNamespace(video_id=value) for value in (ready, other_language, not_ready)]
     videos = Mock()
-    videos.get_by_id.side_effect = lambda value: SimpleNamespace(
+    videos.get_many_by_ids.side_effect = lambda ids: {value: SimpleNamespace(
         id=value, original_language_code="ja" if value == other_language else "en",
-        learning_status="processing" if value == not_ready else "ready")
+        learning_status="processing" if value == not_ready else "ready") for value in ids}
     meaning = {"concept_id": str(second_concept), "concept_sense_key": "sense", "source_language_code": "en",
                "target_language_code": "vi", "contextual_meaning": "thường xuyên"}
     learning_objects = Mock()
-    learning_objects.list_for_video.side_effect = lambda value: [
-        SimpleNamespace(concept_id=first_concept, evidence_text="prefers", raw_ai_diagnostics=None),
-        SimpleNamespace(concept_id=second_concept, evidence_text="usually",
+    learning_objects.list_for_videos.side_effect = lambda values: [
+        SimpleNamespace(video_id=ready, concept_id=first_concept, evidence_text="prefers", raw_ai_diagnostics=None),
+        SimpleNamespace(video_id=ready, concept_id=second_concept, evidence_text="usually",
                         raw_ai_diagnostics={"enrichments": {"vi": meaning}}),
-    ] if value == ready else pytest.fail("only ready same-language videos are read")
+    ] if values == [ready] else pytest.fail("only ready same-language videos are read")
     concepts = Mock()
     concepts.list_by_ids.return_value = [
         Concept(id=first_concept, language_code="en", type=ConceptType.VOCABULARY, canonical_text="prefer",

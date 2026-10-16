@@ -2,8 +2,12 @@
 
 ## Status
 
-PROPOSED, 2026-10-16. Not accepted, not implemented. Drafted on a request to analyse the
-companion against a complete agent architecture and to plan the missing parts. It extends
+ACCEPTED by the project owner, 2026-10-16. Drafted the same day on a request to analyse the
+companion against a complete agent architecture and to plan the missing parts. Phase G0 of the
+[companion agent plan](../../product/COMPANION_AGENT_PLAN.md) is implemented (content-free trace,
+eval harness and a development baseline, see the
+[runbook](../../runbooks/companion-eval.md)); nothing else is implemented, and each later phase is
+its own task needing owner approval. It extends
 [ADR-018](018-voice-companion-conversation.md) (decision 5 reserved "tool use … limited to
 server-defined, read-only functions" and "a later planner ADR") and never weakens
 [ADR-003](003-server-owned-learner-authority.md), [ADR-006](006-assessment-learner-review-separation.md)
@@ -11,6 +15,12 @@ or [ADR-014](014-speaking-practice.md). Anything that would make the companion p
 Evidence needs a separate ADR (product vision phase P4). The delivery plan, evaluation
 method, UX and metrics are in the
 [companion agent plan](../../product/COMPANION_AGENT_PLAN.md).
+
+G0 baseline finding that shapes the order of work (development, `gemini-3.5-flash-lite`, 2026-10-16):
+one model call is about 1.6 s, while the opening call is dominated by database context assembly
+(median 7.3 s, up to 34 s from a developer machine). Reducing context-loading latency comes before
+adding tool steps; a tool step adds about one more model call to a turn that takes about 3.4 s
+without audio and about 5 s with it.
 
 ## Context
 

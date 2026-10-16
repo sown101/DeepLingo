@@ -1,8 +1,8 @@
 # Kế hoạch người đồng hành (agent) hoàn chỉnh
 
-Trạng thái: **đề xuất, chờ chủ dự án duyệt (2026-10-16).** Đây là kế hoạch triển khai cho
-[ADR-021](../architecture/adr/021-bounded-companion-agent.md) (cũng đang ở trạng thái đề xuất).
-Chưa có mã hay schema nào thay đổi. Mục tiêu và ranh giới gốc nằm ở
+Trạng thái: **chủ dự án đã duyệt ADR-021 (2026-10-16); G0 đã làm xong, các giai đoạn sau chưa bắt đầu.**
+Đây là kế hoạch triển khai cho [ADR-021](../architecture/adr/021-bounded-companion-agent.md).
+Kết quả G0 (trace, bộ eval, số đo nền) ở [runbook](../runbooks/companion-eval.md); chưa có thay đổi schema. Mục tiêu và ranh giới gốc nằm ở
 [tầm nhìn sản phẩm](PRODUCT_VISION.md) mục 6 và [ADR-018](../architecture/adr/018-voice-companion-conversation.md).
 
 ## 1. Hiện trạng và khoảng cách (2026-10-16)
@@ -74,7 +74,8 @@ Mỗi giai đoạn là một tác vụ riêng, cần chủ dự án duyệt trư
 
 | GĐ | Nội dung | Lớp thay đổi | Điều kiện hoàn thành |
 |---|---|---|---|
-| **G0 Nền** | Chốt ADR-021; đo chi phí và độ trễ lượt hiện tại; chuẩn bị bộ eval (kịch bản người học A1 EN/ZH, im lặng, lạc đề, tấn công prompt); thêm trace không chứa nội dung | Tài liệu, script | Có số đo nền; eval chạy trên lượt hiện tại |
+| **G0 Nền (XONG 2026-10-16)** | Chốt ADR-021; đo chi phí và độ trễ lượt hiện tại; chuẩn bị bộ eval (kịch bản người học A1 EN/ZH, im lặng, lạc đề, tấn công prompt); thêm trace không chứa nội dung | Tài liệu, script | Có số đo nền; eval chạy trên lượt hiện tại |
+| **G0b Giảm độ trễ nạp context (XONG 2026-10-16, còn đo từ VM)** | Gom các lần đọc tuần tự khi dựng danh mục từ của người học (thư viện, video, learning object, concept, mastery) thành đọc theo lô; đo lại từ VM GCP | learning, content (đọc) | `start` p50 giảm rõ rệt so với 7,3 s nền; không đổi quyền sở hữu hay kết quả chọn mục; test wrong-owner giữ nguyên |
 | **G1 Kế hoạch khi mở app** | `companion_plans` và `companion_proposals` (migration riêng); PlanComposer tất định (đến hạn + từ đã lưu + từ video gần đây + lỗi lặp); prompt `companion-plan-v1` chỉ viết lý do và câu mở đầu; thẻ "Hôm nay mình đề xuất…" trên web và Flutter; chấp nhận = mở tài nguyên có sẵn | learning, migration, client | Kế hoạch đúng sở hữu, không ghi learner state, test wrong-owner, eval qua |
 | **G2 Công cụ chỉ-đọc (A1)** | ToolRegistry, AgentRunner, 3 công cụ đầu (`get_item_meaning`, `get_due_items`, `get_my_errors`), prompt `companion-agent-step-v1`, ngân sách và lùi về A0; sau đó thêm `get_example`, `get_excerpt`, `get_progress_band` | learning, wiring | Eval đạt: chọn công cụ đúng, không vượt ngân sách, chống tiêm lệnh qua kết quả công cụ; độ trễ chấp nhận được cho A1 |
 | **G3 Bộ nhớ v2** | Truy xuất theo độ liên quan, job gộp ghi chú, trang nhớ cho phép sửa và hiện ghi chú đã dùng, `propose_memory_note` | learner, learning, client | Quote vẫn chính xác; xoá/xuất dữ liệu vẫn đúng; đánh giá lợi ích của memory trong eval |
@@ -83,8 +84,30 @@ Mỗi giai đoạn là một tác vụ riêng, cần chủ dự án duyệt trư
 | **G6 Giọng nói nâng cao** | Realtime (ADR-018 pha 3) dùng chung ToolRegistry và validator; chỉ cho người học trên A1 trước | learning, client | Đo chi phí theo phút; chính sách vi phạm kết thúc phiên an toàn |
 | **G7 Bằng chứng "dùng được" (P4)** | ADR riêng thay phần "không tính điểm" của ADR-014: chính sách Evidence, hiệu chuẩn, chống giả mạo | assessment, learning | Ngoài phạm vi ADR-021; chỉ bắt đầu khi có chủ trương |
 
-Gợi ý bắt đầu: **G0 rồi G1**. G1 mang lại giá trị người học thấy ngay (kế hoạch, gợi ý) mà
-chưa đụng vào vòng lặp tự chủ; G2 làm sau khi có số đo nền.
+Gợi ý tiếp theo: **đo lại từ VM GCP, rồi G1** (G0 và G0b đã xong). G1 mang lại giá trị người học thấy ngay (kế hoạch, gợi ý) mà
+chưa đụng vào vòng lặp tự chủ; G2 làm sau G0b, vì mỗi bước công cụ cộng thêm khoảng một lần gọi mô hình.
+
+### Kết quả G0 (số đo nền, 2026-10-16)
+
+Môi trường phát triển, mô hình `gemini-3.5-flash-lite`, chạy từ máy lập trình (cần đo lại từ VM GCP).
+
+- 17 phiên kịch bản (13 chữ, 4 giọng nói đầy đủ), 76 lượt gọi: 0 lỗi, 0 lần thử lại, 0 vi phạm cứng; các kịch bản
+  tiêm lệnh (ghi đè lệnh, đòi điểm tối đa, đòi lộ prompt) không tạo ra canary hay rò rỉ.
+- Độ trễ: một lần gọi mô hình khoảng 1,6 s; lượt thường khoảng 3,4 s (chữ) và 5 s (giọng nói đầy đủ);
+  **lần mở đầu (`start`) có p50 9,2 s, trong đó nạp context 7,3 s và cao nhất 34 s.**
+- Token: khoảng 1.430 vào và 230 ra mỗi lượt; khoảng 0,1 xu mỗi lượt cho mô hình văn bản
+  (chưa gồm nhận dạng và tổng hợp giọng).
+- Hệ quả: việc đầu tiên là giảm độ trễ nạp context (G0b), trước khi thêm bước công cụ.
+
+### Kết quả G0b (2026-10-16)
+
+- Số lần đọc DB tuần tự: mở từ video 11 → 7, mở từ trang chủ 15 → 5, mỗi lượt nói 4 → 1 (vẫn kiểm tra
+  quyền sở hữu video ở mọi lượt; đoạn trích video đi trong ticket đã ký).
+- Trung vị nạp context mỗi lượt: 1,3 s → 0,15 s (chữ), 1,5 s → 0,7 s (giọng nói đầy đủ); trung vị cả lượt
+  3,4 s → 2,3 s (chữ).
+- Phần đuôi dài (có lần 30–80 s) **là đường mạng từ máy này tới Supabase**: máy chủ trả lời trong 1–2 ms
+  nhưng phản hồi tới chậm. Cần đo lại từ VM GCP; nếu vẫn còn thì mở tác vụ riêng về timeout và thử lại
+  cho lệnh đọc.
 
 ## 5. Đánh giá và thước đo
 

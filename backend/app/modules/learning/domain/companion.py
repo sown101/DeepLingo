@@ -65,6 +65,7 @@ MAX_TURNS = 30
 # forgets what the learner already said; the ticket codec trims oldest-first only if too large.
 MAX_HISTORY_MESSAGES = 2 * MAX_TURNS + 1
 MAX_MESSAGE_CHARS = 300
+MAX_EXCERPT_CHARS = 600
 MAX_COMPANION_TICKET_CHARS = 32768
 
 

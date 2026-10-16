@@ -30,6 +30,7 @@ from app.modules.learning.application.companion_prompts import (
     build_companion_memory_prompt,
     build_companion_turn_prompt,
 )
+from app.modules.learning.application.companion_trace import CompanionTrace, traced
 from app.modules.learning.application.companion_views import (
     CompanionAudioView,
     CompanionFinishView,
@@ -49,6 +50,7 @@ from app.modules.learning.application.speaking_ports import (
 )
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learning.domain.companion import (
+    MAX_EXCERPT_CHARS,
     MAX_HISTORY_MESSAGES,
     MAX_ITEMS,
     MAX_TURNS,
@@ -64,6 +66,7 @@ from app.modules.learning.domain.speaking import (
     JamHintMatcher,
     is_grounded_quote,
     normalize_for_matching,
+    spoken_unit_count,
     used_hint_ids,
 )
 from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
@@ -72,7 +75,6 @@ logger = logging.getLogger(__name__)
 
 MODEL_ATTEMPTS = 2
 EXCERPT_SEGMENTS = 6
-EXCERPT_CHARS = 600
 _UNAVAILABLE = ("unavailable", "companion_unavailable", "The companion is temporarily unavailable.")
 _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has ended. Start a new one.")
 
@@ -104,80 +106,101 @@ class CompanionService:
     # --- Start -----------------------------------------------------------------
 
     def start(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> CompanionTurnView:
-        if self.model is None or self.tickets is None or self.transcriber is None:
-            raise SpeakingPracticeError(*_UNAVAILABLE)
-        language, support = self._languages(user)
-        topic, excerpt, items = self._context(user, entry, library_item_id, language, support)
-        memory_status = self.memory.status(user.id) if self.memory is not None else "off"
-        notes = (self.memory.notes_for_session(user.id, language_code=language)
-                 if self.memory is not None and memory_status == "on" else [])
-        ticket = CompanionTicket(
-            user_id=user.id, language_code=language, support_language_code=support, entry=entry,
-            library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-            topic=topic, items=tuple(items), history=(), turn=0,
-            memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
-        )
-        output = self._model_turn(ticket, excerpt, learner_said=None)
-        return self._respond(ticket, output, learner_said=None, memory_status=memory_status)
+        with traced("start", entry=entry.value) as trace:
+            if self.model is None or self.tickets is None or self.transcriber is None:
+                raise SpeakingPracticeError(*_UNAVAILABLE)
+            language, support = self._languages(user)
+            trace.language = language
+            with trace.timed("context"):
+                topic, excerpt, items = self._context(user, entry, library_item_id, language, support)
+                memory_status = self.memory.status(user.id) if self.memory is not None else "off"
+                notes = (self.memory.notes_for_session(user.id, language_code=language)
+                         if self.memory is not None and memory_status == "on" else [])
+            ticket = CompanionTicket(
+                user_id=user.id, language_code=language, support_language_code=support, entry=entry,
+                library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
+                topic=topic, items=tuple(items), history=(), turn=0,
+                memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
+                excerpt=excerpt,
+            )
+            output = self._model_turn(ticket, learner_said=None, trace=trace)
+            view = self._respond(ticket, output, learner_said=None, memory_status=memory_status, trace=trace)
+            _record(trace, view, language)
+            return view
 
     # --- Finish ------------------------------------------------------------------
 
     def finish(self, user, token: str) -> CompanionFinishView:
         """The learner left: keep memory notes from this conversation if they allowed it."""
-        ticket = self._ticket(user, token)
-        if not self.tickets.consume(ticket):
-            raise SpeakingPracticeError(*_EXPIRED)
-        return CompanionFinishView(remembered=self._remember(ticket, list(ticket.history), ticket.used_item_ids))
+        with traced("finish") as trace:
+            ticket = self._ticket(user, token)
+            trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, ticket.turn
+            if not self.tickets.consume(ticket):
+                raise SpeakingPracticeError(*_EXPIRED)
+            with trace.timed("memory"):
+                remembered = self._remember(ticket, list(ticket.history), ticket.used_item_ids)
+            return CompanionFinishView(remembered=remembered)
 
     # --- Turn ------------------------------------------------------------------
 
     def turn(self, user, token: str, audio: SpeechAudio) -> CompanionTurnView:
-        ticket = self._ticket(user, token)
-        if self.model is None or self.transcriber is None:
-            raise SpeakingPracticeError(*_UNAVAILABLE)
-        if ticket.turn >= MAX_TURNS:
-            raise SpeakingPracticeError(*_EXPIRED)
-        if voice_activity(audio).speech_ms < 300:
-            raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.")
-        try:
-            said = self.transcriber.transcribe(audio, language_code=ticket.language_code).text
-        except NoSpeechDetected as exc:
-            raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.") from exc
-        except SpeechProviderFailure as exc:
-            raise provider_failure_error(exc) from exc
-        excerpt = self._excerpt(user, ticket.library_item_id) if ticket.library_item_id else None
-        output = self._model_turn(ticket, excerpt, learner_said=said)
-        # Spend the ticket only once the turn succeeded, so a provider failure lets the
-        # learner simply try again with the same ticket; a replayed ticket is refused.
-        if not self.tickets.consume(ticket):
-            raise SpeakingPracticeError(*_EXPIRED)
-        return self._respond(ticket, output, learner_said=said)
+        with traced("turn") as trace:
+            ticket = self._ticket(user, token)
+            trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, ticket.turn
+            if self.model is None or self.transcriber is None:
+                raise SpeakingPracticeError(*_UNAVAILABLE)
+            if ticket.turn >= MAX_TURNS:
+                raise SpeakingPracticeError(*_EXPIRED)
+            if voice_activity(audio).speech_ms < 300:
+                raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.")
+            try:
+                with trace.timed("transcribe"):
+                    said = self.transcriber.transcribe(audio, language_code=ticket.language_code).text
+            except NoSpeechDetected as exc:
+                raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.") from exc
+            except SpeechProviderFailure as exc:
+                raise provider_failure_error(exc) from exc
+            if ticket.library_item_id is not None:
+                with trace.timed("context"):
+                    self._recheck_owner(user, ticket.library_item_id)
+            output = self._model_turn(ticket, learner_said=said, trace=trace)
+            # Spend the ticket only once the turn succeeded, so a provider failure lets the
+            # learner simply try again with the same ticket; a replayed ticket is refused.
+            if not self.tickets.consume(ticket):
+                raise SpeakingPracticeError(*_EXPIRED)
+            view = self._respond(ticket, output, learner_said=said, trace=trace)
+            _record(trace, view, ticket.language_code)
+            return view
 
     # --- Model turn --------------------------------------------------------------
 
-    def _model_turn(self, ticket: CompanionTicket, excerpt: str | None, *, learner_said: str | None) -> CompanionTurnOutput:
+    def _model_turn(self, ticket: CompanionTicket, *, learner_said: str | None,
+                    trace: CompanionTrace) -> CompanionTurnOutput:
         prompt = build_companion_turn_prompt(
             learning_language=ticket.language_code, support_language=ticket.support_language_code,
-            policy=level_policy(ticket.language_code), topic=ticket.topic, topic_excerpt=excerpt,
+            policy=level_policy(ticket.language_code), topic=ticket.topic, topic_excerpt=ticket.excerpt,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
             memory_notes=list(ticket.memory_notes),
         )
         for attempt in range(1, MODEL_ATTEMPTS + 1):
+            trace.model_attempts = attempt
             try:
-                output = self.model.generate_structured(
-                    prompt, CompanionTurnOutput, system_prompt=COMPANION_SYSTEM_PROMPT,
-                    temperature=0.5, max_tokens=1500,
-                )
+                with trace.timed("model"):
+                    output = self.model.generate_structured(
+                        prompt, CompanionTurnOutput, system_prompt=COMPANION_SYSTEM_PROMPT,
+                        temperature=0.5, max_tokens=1500,
+                    )
                 _validate(output, ticket, learner_said)
                 return output
             except Exception as exc:
                 # Bodies are never logged; only the failure type and attempt.
+                trace.last_rejection = type(exc).__name__
                 logger.warning("companion turn rejected attempt=%s error=%s", attempt, type(exc).__name__)
         raise SpeakingPracticeError("unavailable", "companion_turn_unavailable",
                                     "The companion could not answer. Please try again.")
 
     def _respond(self, ticket: CompanionTicket, output: CompanionTurnOutput, *, learner_said: str | None,
-                 memory_status: str | None = None) -> CompanionTurnView:
+                 trace: CompanionTrace, memory_status: str | None = None) -> CompanionTurnView:
         items = {item.item_id: item for item in ticket.items}
         used = _used_items(output, ticket, learner_said)
         history = list(ticket.history)
@@ -195,10 +218,13 @@ class CompanionService:
                 library_item_id=ticket.library_item_id, topic=ticket.topic, items=ticket.items,
                 history=tuple(history[-MAX_HISTORY_MESSAGES:]), turn=turn,
                 memory_on=ticket.memory_on, memory_notes=ticket.memory_notes, used_item_ids=all_used,
+                excerpt=ticket.excerpt,
             ))
         else:
-            self._remember(ticket, history, all_used)
-        audio, audio_status = self._speak(output.reply, ticket.language_code)
+            with trace.timed("memory"):
+                self._remember(ticket, history, all_used)
+        with trace.timed("synth"):
+            audio, audio_status = self._speak(output.reply, ticket.language_code)
         correction = output.correction
         return CompanionTurnView(
             session_ticket=token, expires_at=expires_at, turn=turn, max_turns=MAX_TURNS, finished=finished,
@@ -300,8 +326,8 @@ class CompanionService:
                 raise SpeakingPracticeError("conflict", "companion_video_not_ready",
                                             "This video is not ready for conversation yet.")
             learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support,
-                                               video_ids={video.id})
-            return video.title, self._excerpt(user, library_item_id), self._offered(learned)
+                                               owned_videos=[video])
+            return video.title, self._excerpt(video), self._offered(learned)
         if library_item_id is not None:
             raise SpeakingPracticeError("invalid_input", "companion_selector_unexpected",
                                         "A video can only be chosen for a video conversation.")
@@ -335,15 +361,19 @@ class CompanionService:
             raise SpeakingPracticeError("not_found", "companion_video_not_found", "Video not found.")
         return video
 
-    def _excerpt(self, user, library_item_id: UUID) -> str | None:
-        video = self._owned_video(user, library_item_id)  # ownership rechecked on every turn
+    def _recheck_owner(self, user, library_item_id: UUID) -> None:
+        """Every turn: the video must still be in this learner's Library (one read)."""
+        if self.library.get_for_user(library_item_id=library_item_id, user_id=user.id) is None:
+            raise SpeakingPracticeError("not_found", "companion_video_not_found", "Video not found.")
+
+    def _excerpt(self, video) -> str | None:
         transcript = next((row for row in self.transcripts.list_for_video(video.id)
                            if row.is_original and row.language_code == video.original_language_code), None)
         if transcript is None or transcript.id is None:
             return None
-        text = " ".join(segment.text for segment in self.segments.list_for_transcript(transcript.id)[:EXCERPT_SEGMENTS])
-        text = " ".join(text.split())
-        return text[:EXCERPT_CHARS] or None
+        segments = self.segments.list_head_for_transcript(transcript.id, limit=EXCERPT_SEGMENTS)
+        text = " ".join(" ".join(segment.text for segment in segments).split())
+        return text[:MAX_EXCERPT_CHARS] or None
 
     # --- Helpers ---------------------------------------------------------------------
 
@@ -392,6 +422,14 @@ def _used_items(output: CompanionTurnOutput, ticket: CompanionTicket, learner_sa
     matchers = [JamHintMatcher(hint_id=item.item_id, forms=item.forms or (item.text,)) for item in ticket.items]
     detected = used_hint_ids(learner_said, matchers, ticket.language_code)
     return list(dict.fromkeys([*detected, *output.used_item_ids]))
+
+
+def _record(trace: CompanionTrace, view: CompanionTurnView, language: str) -> None:
+    trace.language, trace.turn, trace.next = language, view.turn, view.next
+    trace.reply_units = spoken_unit_count(view.reply, language)
+    trace.has_correction = view.correction is not None
+    trace.used_items = len(view.used_items)
+    trace.audio, trace.memory = view.audio_status, view.memory_status
 
 
 def _item_view(item: CompanionItem) -> CompanionItemView:

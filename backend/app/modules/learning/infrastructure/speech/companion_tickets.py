@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.modules.learning.application.companion_ports import CompanionTicket, InvalidCompanionTicket
 from app.modules.learning.domain.companion import (
     MAX_COMPANION_TICKET_CHARS,
+    MAX_EXCERPT_CHARS,
     MAX_HISTORY_MESSAGES,
     MAX_ITEMS,
     MAX_MESSAGE_CHARS,
@@ -67,6 +68,7 @@ class _Payload(BaseModel):
     mem: bool = False
     notes: list[str] = Field(default_factory=list, max_length=8)
     used: list[str] = Field(default_factory=list, max_length=MAX_ITEMS)
+    ex: str | None = Field(default=None, max_length=MAX_EXCERPT_CHARS)
 
 
 class SignedCompanionTicketCodec:
@@ -97,6 +99,7 @@ class SignedCompanionTicketCodec:
             "mem": ticket.memory_on,
             "notes": [note[:200] for note in ticket.memory_notes][:8],
             "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
+            "ex": ticket.excerpt[:MAX_EXCERPT_CHARS] if ticket.excerpt else None,
         }
         token = jwt.encode(payload, self._secret, algorithm="HS256")
         while len(token) > MAX_TOKEN_CHARS and len(payload["hist"]) > 2:
@@ -133,6 +136,7 @@ class SignedCompanionTicketCodec:
                           for message in payload.hist),
             turn=payload.turn, ticket_id=f"{payload.jti}:{payload.exp}",
             memory_on=payload.mem, memory_notes=tuple(payload.notes), used_item_ids=tuple(payload.used),
+            excerpt=payload.ex,
         )
 
     def consume(self, ticket: CompanionTicket) -> bool:

@@ -63,6 +63,9 @@ class CompanionTicket:
     memory_on: bool = False
     memory_notes: tuple[str, ...] = ()
     used_item_ids: tuple[str, ...] = ()
+    # Server-built excerpt of the learner's own video, signed with the rest so a turn does
+    # not re-read the transcript; ownership of the video is still rechecked every turn.
+    excerpt: str | None = None
 
 
 class InvalidCompanionTicket(Exception):

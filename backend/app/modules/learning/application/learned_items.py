@@ -33,24 +33,30 @@ class LearnedItemCatalog:
     def for_learner(
         self, user_id: UUID, *, language_code: str, support_language_code: str | None,
         limit: int = 40, max_videos: int = 8, video_ids: set[UUID] | None = None,
+        owned_videos: list | None = None,
     ) -> list[LearnedItem]:
-        videos = []
-        for association in self.library.list_for_user(user_id, limit=50):
-            if video_ids is not None and association.video_id not in video_ids:
-                continue
-            video = self.videos.get_by_id(association.video_id)
-            if (video is not None and video.original_language_code == language_code
-                    and video.learning_status == "ready"):
-                videos.append(video)
-            if len(videos) >= max_videos:
-                break
+        """``owned_videos``: videos the caller already resolved through the learner's Library.
+
+        Without it the Library is listed here. Either way only ready videos in the learning
+        language are read, and reads are batched (one query per table) to keep latency flat.
+        """
+        if owned_videos is None:
+            candidates = [association.video_id for association in self.library.list_for_user(user_id, limit=50)
+                          if video_ids is None or association.video_id in video_ids]
+            by_id = self.videos.get_many_by_ids(list(dict.fromkeys(candidates)))
+            owned_videos = [by_id[video_id] for video_id in dict.fromkeys(candidates) if video_id in by_id]
+        videos = [video for video in owned_videos
+                  if video.original_language_code == language_code and video.learning_status == "ready"][:max_videos]
 
         forms: dict[str, list[str]] = {}
         meanings: dict[str, str] = {}
         recency: dict[str, int] = {}
         diagnostics: dict[str, list[dict | None]] = {}
+        occurrences: dict[UUID, list] = {}
+        for occurrence in self.learning_objects.list_for_videos([video.id for video in videos]):
+            occurrences.setdefault(occurrence.video_id, []).append(occurrence)
         for rank, video in enumerate(videos):
-            for occurrence in self.learning_objects.list_for_video(video.id):
+            for occurrence in occurrences.get(video.id, []):
                 concept_id = str(occurrence.concept_id)
                 recency.setdefault(concept_id, rank)
                 text = (occurrence.evidence_text or "").strip()
