@@ -97,6 +97,27 @@ class FakeCompanionRepository implements CompanionRepository {
   }
 
   @override
+  Future<void> editMemoryNote(String noteId, String text) async {
+    memoryCalls.add('edit=$noteId:$text');
+    memory = CompanionMemory(
+      status: memory.status,
+      notes: [
+        for (final note in memory.notes)
+          note.id == noteId
+              ? MemoryNote(
+                  id: note.id,
+                  languageCode: note.languageCode,
+                  kind: note.kind,
+                  text: text,
+                  usageCount: note.usageCount,
+                  exampleQuote: note.exampleQuote,
+                )
+              : note,
+      ],
+    );
+  }
+
+  @override
   Future<void> deleteMemoryNote(String noteId) async {
     memoryCalls.add('delete=$noteId');
     memory = CompanionMemory(
@@ -355,9 +376,7 @@ void main() {
     },
   );
 
-  testWidgets('screen shows a looked-up word with its source', (
-    tester,
-  ) async {
+  testWidgets('screen shows a looked-up word with its source', (tester) async {
     final repository = FakeCompanionRepository([
       {
         ...turnJson(),
@@ -474,6 +493,113 @@ void main() {
       await cubit.close();
       expect(spoken.finished, ['signed.ticket.2']);
     });
+  });
+
+  test('decodes the notes the companion read (ADR-021 G3)', () {
+    final turn = decodeCompanionTurn({
+      ...turnJson(),
+      'memory_used': [
+        {
+          'id': '22222222-2222-2222-2222-222222222222',
+          'kind': 'interest',
+          'text': 'Thích bóng đá',
+        },
+      ],
+    });
+    expect(turn.memoryUsed.single.kind, MemoryKind.interest);
+    expect(
+      () => decodeCompanionTurn({
+        ...turnJson(),
+        'memory_used': [
+          {'id': 'x', 'kind': 'interest', 'text': 'a'},
+        ],
+      }),
+      throwsA(isA<UnknownFailure>()),
+    );
+  });
+
+  testWidgets('screen lists what the companion remembers', (tester) async {
+    final repository = FakeCompanionRepository([
+      {
+        ...turnJson(),
+        'memory_used': [
+          {
+            'id': '22222222-2222-2222-2222-222222222222',
+            'kind': 'interest',
+            'text': 'Thích bóng đá',
+          },
+        ],
+      },
+    ]);
+    await tester.pumpWidget(
+      RepositoryProvider<CompanionRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: CompanionScreen(
+            entry: CompanionEntry.video,
+            libraryItemId: _item,
+            recorders: () => FakeRecorder(),
+            player: FakePlayer(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn đồng hành đang nhớ 1 điều về bạn'), findsOneWidget);
+    await tester.tap(find.text('Bạn đồng hành đang nhớ 1 điều về bạn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thích bóng đá'), findsOneWidget);
+  });
+
+  testWidgets('memory screen lets the learner correct a note', (tester) async {
+    final repository = FakeCompanionRepository([])
+      ..memory = const CompanionMemory(
+        status: MemoryStatus.on,
+        notes: [
+          MemoryNote(
+            id: '22222222-2222-2222-2222-222222222222',
+            languageCode: 'en',
+            kind: MemoryKind.interest,
+            text: 'Thích bóng đá',
+            usageCount: 3,
+          ),
+          MemoryNote(
+            id: '33333333-3333-3333-3333-333333333333',
+            languageCode: 'en',
+            kind: MemoryKind.practisedItem,
+            text: 'fly',
+            usageCount: 2,
+          ),
+        ],
+      );
+    await tester.pumpWidget(
+      RepositoryProvider<CompanionRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const CompanionMemoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Noticed 3 times'), findsOneWidget);
+    expect(
+      find.byTooltip('Edit note'),
+      findsOneWidget,
+    ); // practised words are not editable
+    await tester.tap(find.byTooltip('Edit note'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('memory-note-field')),
+      'Thích xem bóng đá',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(repository.memoryCalls, [
+      'edit=22222222-2222-2222-2222-222222222222:Thích xem bóng đá',
+    ]);
+    expect(find.text('Thích xem bóng đá'), findsOneWidget);
   });
 
   testWidgets('memory screen deletes notes and turns memory off', (

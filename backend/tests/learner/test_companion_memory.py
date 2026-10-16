@@ -53,6 +53,19 @@ class FakeNotes:
     def record_practised_items(self, user_id, *, language_code, items, source_entry):
         self.practised.append((user_id, language_code, items, source_entry))
 
+    def reinforce(self, user_id, note_ids):
+        self.reinforced = getattr(self, "reinforced", []) + [(user_id, list(note_ids))]
+        for note in self.notes:
+            if note.user_id == user_id and note.id in note_ids:
+                note.usage_count += 1
+
+    def update_text(self, user_id, note_id, text):
+        for note in self.notes:
+            if note.user_id == user_id and note.id == note_id:
+                note.text = text
+                return note
+        return None
+
     def prune(self, user_id, *, language_code):
         self.pruned += 1
 

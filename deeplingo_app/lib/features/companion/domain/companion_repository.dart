@@ -17,6 +17,9 @@ abstract interface class CompanionRepository {
   /// Turning memory off deletes every note on the server.
   Future<CompanionMemory> setMemoryEnabled(bool enabled);
 
+  /// The learner corrects a note (ADR-021 G3); the server cleans the text.
+  Future<void> editMemoryNote(String noteId, String text);
+
   Future<void> deleteMemoryNote(String noteId);
 
   Future<void> deleteAllMemory();

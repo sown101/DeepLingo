@@ -56,6 +56,17 @@ class _CompanionMemoryScreenState extends State<CompanionMemoryScreen> {
     }
   }
 
+  Future<void> _edit(MemoryNote note) async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => _EditNoteDialog(initial: note.text),
+    );
+    if (text == null || text.isEmpty || text == note.text) return;
+    await _run(
+      () => _deleteThenReload(() => _repository.editMemoryNote(note.id, text)),
+    );
+  }
+
   Future<CompanionMemory> _deleteThenReload(
     Future<void> Function() delete,
   ) async {
@@ -117,19 +128,33 @@ class _CompanionMemoryScreenState extends State<CompanionMemoryScreen> {
                   subtitle: Text(
                     [
                       '${_kindLabels[note.kind]} · ${note.languageCode}',
+                      if (note.kind != MemoryKind.practisedItem &&
+                          note.usageCount > 1)
+                        'Noticed ${note.usageCount} times',
                       if (note.exampleQuote case final quote?) '“$quote”',
                     ].join('\n'),
                   ),
-                  trailing: IconButton(
-                    tooltip: 'Delete note',
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: _busy
-                        ? null
-                        : () => _run(
-                            () => _deleteThenReload(
-                              () => _repository.deleteMemoryNote(note.id),
-                            ),
-                          ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (note.kind != MemoryKind.practisedItem)
+                        IconButton(
+                          tooltip: 'Edit note',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: _busy ? null : () => _edit(note),
+                        ),
+                      IconButton(
+                        tooltip: 'Delete note',
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: _busy
+                            ? null
+                            : () => _run(
+                                () => _deleteThenReload(
+                                  () => _repository.deleteMemoryNote(note.id),
+                                ),
+                              ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -147,4 +172,44 @@ class _CompanionMemoryScreenState extends State<CompanionMemoryScreen> {
       ),
     );
   }
+}
+
+/// Owns its text controller, so it is disposed only after the dialog is gone.
+class _EditNoteDialog extends StatefulWidget {
+  const _EditNoteDialog({required this.initial});
+  final String initial;
+
+  @override
+  State<_EditNoteDialog> createState() => _EditNoteDialogState();
+}
+
+class _EditNoteDialogState extends State<_EditNoteDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Edit note'),
+    content: TextField(
+      key: const Key('memory-note-field'),
+      controller: _controller,
+      maxLength: 200,
+      autofocus: true,
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

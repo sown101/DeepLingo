@@ -37,11 +37,12 @@ class FakeMemory:
     def notes_for_session(self, user_id, *, language_code):
         return list(self.notes)
 
-    def remember(self, user_id, *, language_code, notes, practised_items, source_entry):
+    def remember(self, user_id, *, language_code, notes, practised_items, source_entry, reinforced=()):
         if self.fail:
             raise RuntimeError("database down")
         self.remembered.append(SimpleNamespace(user_id=user_id, language=language_code, notes=notes,
-                                               practised=practised_items, entry=source_entry))
+                                               practised=practised_items, entry=source_entry,
+                                               reinforced=list(reinforced)))
         return True
 
 
@@ -75,10 +76,10 @@ def test_start_shows_consent_state_and_uses_notes_only_when_memory_is_on():
 
 def test_a_closing_turn_stores_validated_notes_and_practised_items():
     proposals = memory_output(
-        {"kind": "interest", "text": "Thích kể về công việc ở nông trại", "example_quote": None},
-        {"kind": "recurring_error", "text": "Quên thì quá khứ", "example_quote": "I work in farm"},
-        {"kind": "recurring_error", "text": "Invented quote", "example_quote": "I am a pilot"},
-        {"kind": "session_summary", "text": "Luyện kể về công việc.", "example_quote": None},
+        {"kind": "interest", "text": "Thích kể về công việc ở nông trại", "example_quote": None, "same_as": None},
+        {"kind": "recurring_error", "text": "Quên thì quá khứ", "example_quote": "I work in farm", "same_as": None},
+        {"kind": "recurring_error", "text": "Invented quote", "example_quote": "I am a pilot", "same_as": None},
+        {"kind": "session_summary", "text": "Luyện kể về công việc.", "example_quote": None, "same_as": None},
     )
     service = with_memory(make_service(outputs=(turn_output(), turn_output(next="close"), proposals),
                                        texts=["I work in farm and I fly to the airport"]), FakeMemory())
@@ -88,7 +89,7 @@ def test_a_closing_turn_stores_validated_notes_and_practised_items():
     stored = service.memory.remembered[0]
     assert [(note.kind.value, note.example_quote) for note in stored.notes] == [
         ("interest", None), ("recurring_error", "I work in farm"), ("session_summary", None)]
-    assert all(note.prompt_version == "companion-memory-v1" for note in stored.notes)
+    assert all(note.prompt_version == "companion-memory-v2" for note in stored.notes)
     assert {text for _, text in stored.practised} == {"fly", "airport"} and stored.entry == "video"
     assert "<conversation>" in service.model.prompts[-1]
 
@@ -155,9 +156,9 @@ def test_finish_route_requires_auth_and_a_valid_ticket(api):
 
 def test_a_recurring_error_without_the_learners_words_and_extra_summaries_are_dropped():
     proposals = memory_output(
-        {"kind": "recurring_error", "text": "No quote", "example_quote": None},
-        {"kind": "session_summary", "text": "One", "example_quote": None},
-        {"kind": "session_summary", "text": "Two", "example_quote": None},
+        {"kind": "recurring_error", "text": "No quote", "example_quote": None, "same_as": None},
+        {"kind": "session_summary", "text": "One", "example_quote": None, "same_as": None},
+        {"kind": "session_summary", "text": "Two", "example_quote": None, "same_as": None},
     )
     service = with_memory(make_service(outputs=(turn_output(), turn_output(next="close"), proposals),
                                        texts=["Bye"]), FakeMemory())

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.bootstrap.wiring.learner import (
     get_companion_memory_service,
@@ -18,7 +18,12 @@ from app.modules.identity.api.dependencies import (
     require_self_scoped_user,
 )
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learner.application.companion_memory import CompanionMemoryService, CompanionMemoryView
+from app.modules.learner.application.companion_memory import (
+    CompanionMemoryNoteView,
+    CompanionMemoryService,
+    CompanionMemoryView,
+    MemoryEditError,
+)
 from app.modules.learner.application.data_export import LearnerDataExportService
 from app.modules.learner.application.my_words import (
     MyWordsError,
@@ -175,6 +180,11 @@ class CompanionMemorySettingsUpdate(BaseModel):
     enabled: bool
 
 
+class CompanionMemoryNoteEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=400)
+
+
 @router.get("/learner/me/companion/memory", response_model=CompanionMemoryView)
 def read_companion_memory(
     current_user: CurrentUser = Depends(require_authenticated_user),
@@ -191,6 +201,21 @@ def update_companion_memory_settings(
 ) -> CompanionMemoryView:
     # Turning memory off deletes every stored note.
     return service.set_enabled(current_user.id, update.enabled)
+
+
+@router.patch("/learner/me/companion/memory/{note_id}", response_model=CompanionMemoryNoteView)
+def edit_companion_memory_note(
+    note_id: UUID,
+    update: CompanionMemoryNoteEdit,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionMemoryService = Depends(get_companion_memory_service),
+) -> CompanionMemoryNoteView:
+    # ADR-021 G3: the learner corrects a note; the server cleans and bounds the text.
+    try:
+        return service.edit(current_user.id, note_id, update.text)
+    except MemoryEditError as exc:
+        raise HTTPException(status_code=exc.status_code,
+                            detail={"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.delete("/learner/me/companion/memory/{note_id}", status_code=status.HTTP_204_NO_CONTENT)

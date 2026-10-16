@@ -109,6 +109,29 @@ class CompanionMemoryRepository(V3Repository):
         if rows:
             self.table().delete().eq("user_id", str(user_id)).in_("id", [row["id"] for row in rows]).execute()
 
+    def reinforce(self, user_id: UUID, note_ids: list[UUID]) -> None:
+        """Count one more sighting of each of the learner's own notes and keep them longer."""
+        if not note_ids:
+            return
+        rows = (
+            self.table().select("id,usage_count").eq("user_id", str(user_id))
+            .in_("id", [str(note_id) for note_id in note_ids]).execute().data or []
+        )
+        now = _now()
+        for row in rows:
+            self.table().update({
+                "usage_count": int(row["usage_count"]) + 1, "updated_at": now.isoformat(),
+                "expires_at": (now + RETENTION).isoformat(),
+            }).eq("id", row["id"]).eq("user_id", str(user_id)).execute()
+
+    def update_text(self, user_id: UUID, note_id: UUID, text: str) -> CompanionMemoryNote | None:
+        result = (
+            self.table().update({"text": text, "updated_at": _now().isoformat()})
+            .eq("id", str(note_id)).eq("user_id", str(user_id)).execute()
+        )
+        rows = result.data or []
+        return CompanionMemoryNote(**rows[0]) if rows else None
+
     def delete_one(self, user_id: UUID, note_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("id", str(note_id)).execute()
         return bool(result.data)

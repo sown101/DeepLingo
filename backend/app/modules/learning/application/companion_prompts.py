@@ -14,7 +14,7 @@ from app.modules.learning.domain.companion import (
 )
 
 COMPANION_TURN_PROMPT_VERSION = "companion-turn-v1"
-COMPANION_MEMORY_PROMPT_VERSION = "companion-memory-v1"
+COMPANION_MEMORY_PROMPT_VERSION = "companion-memory-v2"
 COMPANION_AGENT_PROMPT_VERSION = "companion-agent-step-v1"
 
 
@@ -182,6 +182,8 @@ class CompanionMemoryProposal(_Strict):
     kind: str = Field(pattern="^(interest|recurring_error|preference|session_summary)$")
     text: str = Field(min_length=1, max_length=200)
     example_quote: str | None = Field(max_length=200)
+    # ADR-021 G3: the reference (n1, n2, ...) of a note in <known> this conversation shows again.
+    same_as: str | None = Field(max_length=4, pattern="^n[0-9]{1,2}$")
 
 
 class CompanionMemoryOutput(_Strict):
@@ -194,8 +196,11 @@ personal data such as names, places of residence, contacts, health or money deta
 
 
 def build_companion_memory_prompt(*, learning_language: str, support_language: str, topic: str,
-                                  history: list[CompanionMessage]) -> str:
+                                  history: list[CompanionMessage],
+                                  known: list[tuple[str, str, str]] | None = None) -> str:
+    """``known``: (reference, kind, text) of notes already stored, so a repeat is not stored twice."""
     conversation = "\n".join(f"{message.role}: {message.text}" for message in history)
+    known_lines = "\n".join(f"- {ref} | {kind} | {text}" for ref, kind, text in known or []) or "- (none)"
     support = language_name(support_language)
     return f"""The learner (an absolute beginner in {language_name(learning_language)}) just finished a
 conversation about: {topic}
@@ -210,6 +215,14 @@ for the companion to read next time. Base every note only on what the learner ac
 - "session_summary": one or two sentences about what was practised (at most one of these).
 example_quote is null unless it is an exact copy of a learner line. Skip anything uncertain; an empty
 list is fine.
+<known> lists notes already kept about this learner. When this conversation shows the same thing
+again (the same interest, the same kind of mistake, the same preference), return that note with
+same_as set to its reference and the same kind, instead of writing a new note. Otherwise same_as is
+null. Never use same_as for session_summary.
+
+<known>
+{known_lines}
+</known>
 
 <conversation>
 {conversation}

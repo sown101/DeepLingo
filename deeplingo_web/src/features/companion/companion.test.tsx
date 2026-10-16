@@ -250,6 +250,36 @@ describe("companion memory (ADR-018 phase 2)", () => {
     expect(await screen.findByText("off")).toBeInTheDocument();
   });
 
+  it("lets the learner correct a note and shows how often it was noticed (ADR-021 G3)", async () => {
+    const user = userEvent.setup();
+    const repeated = { ...note, usage_count: 3 };
+    const companion = {
+      getMemory: vi.fn().mockResolvedValue(parseCompanionMemory({ status: "on", notes: [repeated] })),
+      editMemoryNote: vi.fn().mockResolvedValue(undefined),
+      deleteMemoryNote: vi.fn(), deleteAllMemory: vi.fn(), setMemoryEnabled: vi.fn(),
+    };
+    renderAt("/companion/memory", companion);
+    expect(await screen.findByText("Noticed 3 times")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit note: Quên thì quá khứ" }));
+    const field = screen.getByRole("textbox", { name: "Note text" });
+    await user.clear(field);
+    await user.type(field, "Hay quên thì quá khứ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(companion.editMemoryNote).toHaveBeenCalledWith(note.id, "Hay quên thì quá khứ");
+  });
+
+  it("shows which notes the companion read for this conversation", async () => {
+    const start = vi.fn().mockResolvedValue(parseCompanionTurn({
+      ...companionTurn, memory_status: "on",
+      memory_used: [{ id: note.id, kind: "recurring_error", text: "Quên thì quá khứ" }],
+    }));
+    renderAt(`/companion?entry=video&item=${ITEM}`, { start, turn: vi.fn() });
+    expect(await screen.findByText("Bạn đồng hành đang nhớ 1 điều về bạn")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Xem hoặc sửa ghi nhớ" })).toHaveAttribute("href", "/companion/memory");
+    expect(() => parseCompanionTurn({ ...companionTurn, memory_used: [{ id: "x", kind: "interest", text: "a" }] }))
+      .toThrow(ApiError);
+  });
+
   it("shows an undecided learner the choice instead of 'off'", async () => {
     const user = userEvent.setup();
     const setMemoryEnabled = vi.fn().mockResolvedValue({ status: "on", notes: [] });

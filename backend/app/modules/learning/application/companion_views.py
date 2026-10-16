@@ -54,6 +54,14 @@ class CompanionWordView(_View):
     source_url: str | None
 
 
+class CompanionMemoryUsedView(_View):
+    """A note the companion read for this conversation (ADR-021 G3), shown so the learner knows."""
+
+    id: UUID
+    kind: Literal["interest", "recurring_error", "practised_item", "preference", "session_summary"]
+    text: str
+
+
 class CompanionAudioView(_View):
     mime_type: str
     base64: str
@@ -81,6 +89,8 @@ class CompanionTurnView(_View):
     audio_status: Literal["ready", "unavailable"]
     memory_status: Literal["ask", "on", "off"] = Field(
         description="ask: the learner has not decided about memory yet (show the consent prompt).")
+    memory_used: list[CompanionMemoryUsedView] = Field(
+        default_factory=list, description="Notes the companion read for this conversation (opening turn only).")
     looked_up: list[CompanionWordView] = Field(
         default_factory=list, description="Dictionary entries for a word the learner used (ADR-021 G2).")
 

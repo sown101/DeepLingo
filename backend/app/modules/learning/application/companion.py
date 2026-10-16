@@ -46,6 +46,7 @@ from app.modules.learning.application.companion_views import (
     CompanionFrameView,
     CompanionHintsView,
     CompanionItemView,
+    CompanionMemoryUsedView,
     CompanionSenseView,
     CompanionTurnView,
     CompanionWordView,
@@ -86,6 +87,7 @@ from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
 logger = logging.getLogger(__name__)
 
 MODEL_ATTEMPTS = 2
+MAX_KNOWN_NOTES = 8  # stored notes shown to the end-of-session memory call (ADR-021 G3)
 EXCERPT_SEGMENTS = 6
 _UNAVAILABLE = ("unavailable", "companion_unavailable", "The companion is temporarily unavailable.")
 _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has ended. Start a new one.")
@@ -147,6 +149,8 @@ class CompanionService:
             )
             output, _ = self._model_turn(ticket, learner_said=None, trace=trace)
             view = self._respond(ticket, output, learner_said=None, memory_status=memory_status, trace=trace)
+            view.memory_used = [CompanionMemoryUsedView(id=note.id, kind=note.kind.value, text=note.text)
+                                for note in notes if note.id is not None]
             _record(trace, view, language)
             return view
 
@@ -349,31 +353,43 @@ class CompanionService:
                 return False
             items = {item.item_id: item for item in ticket.items}
             practised = [(UUID(item_id), items[item_id].text) for item_id in used if item_id in items]
-            notes = self._memory_notes(ticket, history)
+            known = [note for note in self.memory.notes_for_session(ticket.user_id, language_code=ticket.language_code)
+                     if note.id is not None and note.kind != MemoryKind.PRACTISED_ITEM]
+            notes, reinforced = self._memory_notes(ticket, history, known)
             return self.memory.remember(ticket.user_id, language_code=ticket.language_code, notes=notes,
-                                        practised_items=practised, source_entry=ticket.entry.value)
+                                        practised_items=practised, source_entry=ticket.entry.value,
+                                        reinforced=reinforced)
         except Exception as exc:
             logger.warning("companion memory not stored error=%s", type(exc).__name__)
             return False
 
-    def _memory_notes(self, ticket: CompanionTicket, history: list[CompanionMessage]) -> list[CompanionMemoryNote]:
+    def _memory_notes(self, ticket: CompanionTicket, history: list[CompanionMessage],
+                      known: list[CompanionMemoryNote]) -> tuple[list[CompanionMemoryNote], list[UUID]]:
         if self.model is None:
-            return []
+            return [], []
+        refs = {f"n{index}": note for index, note in enumerate(known[:MAX_KNOWN_NOTES], start=1)}
         try:
             output = self.model.generate_structured(
                 build_companion_memory_prompt(
                     learning_language=ticket.language_code, support_language=ticket.support_language_code,
                     topic=ticket.topic, history=history,
+                    known=[(ref, note.kind.value, note.text) for ref, note in refs.items()],
                 ),
                 CompanionMemoryOutput, system_prompt=COMPANION_MEMORY_SYSTEM_PROMPT, temperature=0.2, max_tokens=800,
             )
         except Exception as exc:
             logger.warning("companion memory proposal unavailable error=%s", type(exc).__name__)
-            return []
+            return [], []
         learner_lines = [message.text for message in history if message.role == "learner"]
-        notes, summaries = [], 0
+        notes, reinforced, summaries = [], [], 0
         for proposal in output.notes:
             kind = MemoryKind(proposal.kind)
+            if proposal.same_as is not None:
+                # Only a reference this prompt offered, with the same kind, raises a stored note's count.
+                same = refs.get(proposal.same_as)
+                if same is not None and same.kind == kind and kind != MemoryKind.SESSION_SUMMARY:
+                    reinforced.append(same.id)
+                continue
             quote = " ".join(proposal.example_quote.split()) if proposal.example_quote else None
             if quote and not any(is_grounded_quote(quote, line) for line in learner_lines):
                 continue  # never keep words the learner did not say
@@ -391,7 +407,7 @@ class CompanionService:
                 example_quote=quote, source_entry=ticket.entry.value, model=self.model.model_name,
                 prompt_version=COMPANION_MEMORY_PROMPT_VERSION,
             ))
-        return notes
+        return notes, list(dict.fromkeys(reinforced))
 
     # --- Context -------------------------------------------------------------------
 

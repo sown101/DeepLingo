@@ -64,6 +64,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/companion/memory"),
     ("PUT", "/learner/me/companion/memory/settings"),
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
+    ("PATCH", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
     # ADR-021 G1: daily study plan (local date and a choice per proposal only).
@@ -125,6 +126,7 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/companion/memory"),
     ("PUT", "/learner/me/companion/memory/settings"),
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
+    ("PATCH", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
     ("GET", "/learner/me/plan"),

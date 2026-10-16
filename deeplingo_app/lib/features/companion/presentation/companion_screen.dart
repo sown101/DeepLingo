@@ -105,6 +105,24 @@ class CompanionView extends StatelessWidget {
                     saving: state.consent == ConsentPhase.saving,
                     onDecide: cubit.decideMemory,
                   ),
+                if (state.turns.firstOrNull?.memoryUsed case final used?
+                    when used.isNotEmpty)
+                  ExpansionTile(
+                    key: const Key('companion-remembers'),
+                    title: Text(
+                      'Bạn đồng hành đang nhớ ${used.length} điều về bạn',
+                      style: AppTypography.bodySmall,
+                    ),
+                    children: [
+                      for (final note in used)
+                        ListTile(dense: true, title: Text(note.text)),
+                      TextButton(
+                        onPressed: () =>
+                            context.push(AppRoutes.companionMemory),
+                        child: const Text('Xem hoặc sửa ghi nhớ'),
+                      ),
+                    ],
+                  ),
                 Expanded(
                   child: ListView(
                     key: const Key('companion-log'),

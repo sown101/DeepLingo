@@ -52,8 +52,9 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 
 - **Xem và tải dữ liệu:** dùng nút "Tải dữ liệu của tôi" trên web (file JSON), hoặc "Sao chép
   dữ liệu của tôi" trong ứng dụng.
-- **Trí nhớ của bạn đồng hành:** xem, xoá từng ghi chú, xoá hết hoặc tắt bất cứ lúc nào tại
-  trang "What your companion remembers"; tắt là xoá toàn bộ ghi chú.
+- **Trí nhớ của bạn đồng hành:** xem, sửa lại cho đúng, xoá từng ghi chú, xoá hết hoặc tắt bất cứ
+  lúc nào tại trang "What your companion remembers"; tắt là xoá toàn bộ ghi chú. Mỗi cuộc trò chuyện
+  cho bạn biết bạn đồng hành đang dựa vào những ghi chú nào.
 - **Rút lại sự đồng ý, sửa hoặc xoá dữ liệu, xoá tài khoản:** gửi yêu cầu tới
   `[email liên hệ]` từ email bạn dùng để đăng nhập. Chúng tôi phản hồi trong thời hạn pháp luật
   quy định.

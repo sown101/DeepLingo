@@ -69,6 +69,15 @@ class ApiCompanionRepository implements CompanionRepository {
       );
 
   @override
+  Future<void> editMemoryNote(String noteId, String text) async {
+    await api.request(
+      'PATCH',
+      '/learner/me/companion/memory/${Uri.encodeComponent(noteId)}',
+      body: {'text': text},
+    );
+  }
+
+  @override
   Future<void> deleteMemoryNote(String noteId) async {
     await api.request(
       'DELETE',

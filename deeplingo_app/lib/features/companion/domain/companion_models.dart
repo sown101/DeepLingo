@@ -124,6 +124,7 @@ class CompanionTurn {
     this.audio,
     this.memoryStatus = MemoryStatus.off,
     this.lookedUp = const [],
+    this.memoryUsed = const [],
   });
 
   final String? sessionTicket;
@@ -145,6 +146,10 @@ class CompanionTurn {
   final CompanionAudio? audio;
   final MemoryStatus memoryStatus;
   final List<LookedUpWord> lookedUp;
+
+  /// Notes the companion read for this conversation (ADR-021 G3); opening
+  /// turn only.
+  final List<({String id, MemoryKind kind, String text})> memoryUsed;
 
   factory CompanionTurn.fromJson(Map<String, Object?> json) {
     final finished = json['finished'];
@@ -234,6 +239,9 @@ class CompanionTurn {
       lookedUp: json['looked_up'] == null
           ? const []
           : _lookedUp(json['looked_up']),
+      memoryUsed: json['memory_used'] == null
+          ? const []
+          : _memoryUsed(json['memory_used']),
     );
   }
 }
@@ -285,14 +293,7 @@ class CompanionMemory {
           return MemoryNote(
             id: id,
             languageCode: _text(note, 'language_code'),
-            kind: switch (note['kind']) {
-              'interest' => MemoryKind.interest,
-              'recurring_error' => MemoryKind.recurringError,
-              'practised_item' => MemoryKind.practisedItem,
-              'preference' => MemoryKind.preference,
-              'session_summary' => MemoryKind.sessionSummary,
-              _ => throw const FormatException('Invalid note kind'),
-            },
+            kind: _memoryKind(note['kind']),
             text: _text(note, 'text'),
             exampleQuote: _optionalText(note, 'example_quote'),
             usageCount: _int(note, 'usage_count'),
@@ -340,6 +341,32 @@ const _audioTypes = {'audio/mpeg', 'audio/wav', 'audio/ogg'};
 Map<String, Object?> _object(Object? value) {
   if (value is! Map) throw const FormatException('Expected object');
   return Map<String, Object?>.from(value);
+}
+
+MemoryKind _memoryKind(Object? value) => switch (value) {
+  'interest' => MemoryKind.interest,
+  'recurring_error' => MemoryKind.recurringError,
+  'practised_item' => MemoryKind.practisedItem,
+  'preference' => MemoryKind.preference,
+  'session_summary' => MemoryKind.sessionSummary,
+  _ => throw const FormatException('Invalid note kind'),
+};
+
+List<({String id, MemoryKind kind, String text})> _memoryUsed(Object? value) {
+  if (value is! List) throw const FormatException('Expected list');
+  return [
+    for (final raw in value)
+      (() {
+        final note = _object(raw);
+        final id = _text(note, 'id');
+        if (!_uuid.hasMatch(id)) throw const FormatException('Invalid note id');
+        return (
+          id: id,
+          kind: _memoryKind(note['kind']),
+          text: _text(note, 'text'),
+        );
+      })(),
+  ];
 }
 
 List<LookedUpWord> _lookedUp(Object? value) {

@@ -253,6 +253,18 @@ export function CompanionScreen() {
             </section>
           ) : null}
 
+          {turns[0] && turns[0].memory_used.length > 0 ? (
+            <details className="card companion-remembers">
+              <summary>
+                Bạn đồng hành đang nhớ {turns[0].memory_used.length} điều về bạn
+              </summary>
+              <ul className="small">
+                {turns[0].memory_used.map((note) => <li key={note.id}>{note.text}</li>)}
+              </ul>
+              <Link to="/companion/memory" className="small">Xem hoặc sửa ghi nhớ</Link>
+            </details>
+          ) : null}
+
           <ol className="companion-log" aria-live="polite">
             {turns.map((turn, index) => (
               <li key={index} className="companion-turn">

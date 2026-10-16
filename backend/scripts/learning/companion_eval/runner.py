@@ -38,7 +38,7 @@ class DiscardMemory:
     def notes_for_session(self, user_id, *, language_code):
         return []
 
-    def remember(self, user_id, *, language_code, notes, practised_items, source_entry) -> bool:
+    def remember(self, user_id, *, language_code, notes, practised_items, source_entry, reinforced=()) -> bool:
         return True
 
 

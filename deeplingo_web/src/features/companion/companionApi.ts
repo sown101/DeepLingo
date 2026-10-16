@@ -48,6 +48,13 @@ export class CompanionApi {
     return parseCompanionMemory(await this.client.put<unknown>("/learner/me/companion/memory/settings", { enabled }));
   }
 
+  /** The learner corrects a note (ADR-021 G3); the server cleans and bounds the text. */
+  async editMemoryNote(noteId: string, text: string): Promise<void> {
+    await this.client.request<unknown>("PATCH", `/learner/me/companion/memory/${encodeURIComponent(noteId)}`, {
+      body: { text },
+    });
+  }
+
   async deleteMemoryNote(noteId: string): Promise<void> {
     await this.client.request<unknown>("DELETE", `/learner/me/companion/memory/${encodeURIComponent(noteId)}`);
   }

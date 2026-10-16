@@ -60,7 +60,8 @@ class CompanionMemory(Protocol):
     def notes_for_session(self, user_id: UUID, *, language_code: str) -> list[CompanionMemoryNote]: ...
 
     def remember(self, user_id: UUID, *, language_code: str, notes: list[CompanionMemoryNote],
-                 practised_items: list[tuple[UUID, str]], source_entry: str | None) -> bool: ...
+                 practised_items: list[tuple[UUID, str]], source_entry: str | None,
+                 reinforced: list[UUID] | tuple[UUID, ...] = ()) -> bool: ...
 
 
 class DueConceptReader(Protocol):

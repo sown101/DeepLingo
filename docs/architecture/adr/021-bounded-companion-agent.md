@@ -208,6 +208,32 @@ Voice stays as in ADR-018: turn-based first, realtime later. Realtime function c
 same `ToolSpec` registry and validators; spoken output that cannot be validated before it is
 heard stays outside A1 until measured (ADR-018 decision 18).
 
+## G3 — memory v2 (2026-10-16)
+
+Implemented in code and tests; no migration (it uses existing columns). Decisions taken while building,
+with the evidence:
+
+- **Consolidation at write time, not a job.** The development database held four notes in total, so a
+  scheduled consolidation job had nothing to work on, and a job would change worker topology, which
+  needs its own reliability task. Instead `companion-memory-v2` shows the end-of-session call up to
+  eight stored notes as references (`n1`, `n2`, ...); a proposal may say `same_as` a reference of the
+  same kind, and the server then raises that note's `usage_count` and extends its expiry. A new note
+  with the same kind and normalized text as a stored one is merged the same way. Only references the
+  prompt offered, belonging to the learner and language, can be reinforced; never a session summary.
+- **Ranking.** Within each kind, notes seen more often come first, then the newest.
+- **Learner control.** `PATCH /learner/me/companion/memory/{id}` lets the learner correct a note's
+  text (one line, at most 200 characters, control characters and angle brackets removed). Practised
+  words are counted by the server and cannot be edited. The memory page shows "Noticed N times".
+- **Transparency.** The opening turn carries `memory_used` (the notes the companion read), shown on
+  web and in the app with a link to the memory page.
+- **Not done.** Relevance of notes to the offered items (notes are in the support language, items in
+  the learning language, so text overlap is not a useful signal); `propose_memory_note` during the
+  conversation (the end-of-session call already proposes notes).
+
+Live check (development, `gemini-3.5-flash-lite`, model only, no database): a conversation repeating a
+stored interest and a stored mistake reinforced both by reference and kept a new interest as a new
+note in two of two runs; a conversation with nothing repeated reinforced nothing in two of two runs.
+
 ## Amendment — G2 tool set (owner, 2026-10-16)
 
 Before G2 the initial A1 tools were checked against the context the companion already receives:

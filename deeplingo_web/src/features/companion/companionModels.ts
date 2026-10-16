@@ -57,6 +57,8 @@ export interface CompanionTurn {
   audio: { mime_type: string; base64: string } | null;
   memory_status: MemoryStatus;
   looked_up: LookedUpWord[];
+  /** Notes the companion read for this conversation (ADR-021 G3); opening turn only. */
+  memory_used: { id: string; kind: MemoryKind; text: string }[];
 }
 
 export type MemoryKind = "interest" | "recurring_error" | "practised_item" | "preference" | "session_summary";
@@ -168,7 +170,18 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     memory_status: r.memory_status == null ? "off" : oneOf(r.memory_status, MEMORY_STATUSES, "memory status"),
     // Older backends omit looked_up (before ADR-021 G2): no lookups.
     looked_up: r.looked_up == null ? [] : lookedUp(r.looked_up),
+    memory_used: r.memory_used == null ? [] : memoryUsed(r.memory_used),
   };
+}
+
+function memoryUsed(value: unknown): { id: string; kind: MemoryKind; text: string }[] {
+  if (!Array.isArray(value)) fail("Invalid memory used");
+  return value.map((raw) => {
+    const n = obj(raw, "memory used");
+    const id = text(n.id, "memory note id");
+    if (!UUID_RE.test(id)) fail("Invalid memory note id");
+    return { id, kind: oneOf(n.kind, MEMORY_KINDS, "memory note kind"), text: text(n.text, "memory note text") };
+  });
 }
 
 function lookedUp(value: unknown): LookedUpWord[] {
