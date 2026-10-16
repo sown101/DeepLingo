@@ -131,9 +131,29 @@ connection. Fewer reads lower the median and the chance of meeting a stall, but 
 up to the client's 120 s timeout. The `start` medians above are therefore noisy, and the large maxima
 in the G0b text run are stalls, not slower queries.
 
-Next: repeat the eval and the latency probe from the GCP VM. If stalls also appear there, a separately
-scoped transport task (shorter read timeout with a bounded retry for idempotent reads, or concurrent
-independent reads) is the remaining lever; this round did not change the HTTP client or timeouts.
+### From the GCP VM (2026-10-16, image `rev15`, commit `f9d2db4`)
+
+The owner deployed `f9d2db4` to the cloud VM (`asia-southeast1`, `ENVIRONMENT=development`, same
+Supabase development project) and ran the text eval in a throw-away container of the new image
+(service untouched, no database writes). Milliseconds p50 / p95 / max over 13 sessions, 56 calls:
+
+| Phase | Developer machine, G0b | GCP VM, G0b |
+| --- | --- | --- |
+| Whole call | 2,307 (turn) / 67,147 (start p95) / 83,290 | 2,073 / 3,145 / 3,644 |
+| Context (database reads) | 148 (turn) / 64,821 (start p95) / 81,473 | 52 / 409 / 726 |
+| Model (one call) | 1,771 | 1,730 / 2,345 / 3,089 |
+| Reply synthesis | | 259 / 493 / 520 |
+| Memory proposal at close | | 1,381 / 2,013 / 2,013 |
+
+No failed call, no model retry, no hard finding; soft findings: one single-question, two repeated
+replies. Tokens per session were the same as on the developer machine (about 5,070 input and 840
+output).
+
+Conclusion: the multi-second stalls were on the path from the developer machine, not in the
+deployment. From the VM the context is a few tens of milliseconds and every call finished within
+3.7 s, so the model call (about 1.7 s) is now most of a turn. No transport change (timeouts, retries)
+is needed for the companion now. Use the VM for latency baselines; developer-machine runs remain fine
+for checks and tokens.
 
 ## Not covered yet
 

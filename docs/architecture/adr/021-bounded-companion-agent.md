@@ -16,11 +16,11 @@ Evidence needs a separate ADR (product vision phase P4). The delivery plan, eval
 method, UX and metrics are in the
 [companion agent plan](../../product/COMPANION_AGENT_PLAN.md).
 
-G0 baseline finding that shapes the order of work (development, `gemini-3.5-flash-lite`, 2026-10-16):
-one model call is about 1.6 s, while the opening call is dominated by database context assembly
-(median 7.3 s, up to 34 s from a developer machine). Reducing context-loading latency comes before
-adding tool steps; a tool step adds about one more model call to a turn that takes about 3.4 s
-without audio and about 5 s with it.
+G0 and G0b findings (development, `gemini-3.5-flash-lite`, 2026-10-16): from a developer machine the
+opening call looked dominated by database context (median 7.3 s, up to 34 s), but those stalls were
+the developer machine's network path. G0b cut sequential reads (turn 4 to 1, start 11 to 7 or 15 to
+5); measured from the GCP VM after G0b, context is p50 52 ms and a whole call p50 2.1 s, p95 3.1 s.
+The model call (about 1.7 s) is now most of a turn, so a tool step costs roughly one more model call.
 
 ## Context
 
