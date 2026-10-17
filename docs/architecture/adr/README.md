@@ -25,6 +25,7 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-020 — Known Words, My Words and Example Sentences (accepted; phases 1 and 3 implemented on development)](020-known-and-saved-words.md)
 - [ADR-021 — Bounded Companion Agent: Read-Only Tools, Study Plan and Proposals (accepted; G0 baseline and eval harness implemented on development)](021-bounded-companion-agent.md)
 - [ADR-022 — Realtime Voice Companion (accepted for an owner-only trial; G6.1 technical trial)](022-realtime-voice-companion.md)
+- [ADR-023 — Spoken Production Evidence (proposed; not accepted)](023-spoken-production-evidence.md)
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.
