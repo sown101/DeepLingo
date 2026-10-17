@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "supabase" / "migrations" / "20260920155040_v5l1_supabase_security_hardening.sql"
 ANSWER_READS = ROOT / "supabase" / "migrations" / "20261017150000_revoke_direct_answer_reads_sec01.sql"
+PROFILE_LIFECYCLE = ROOT / "supabase" / "migrations" / "20261017170000_profile_lifecycle_server_only_sec03.sql"
 SMOKE = ROOT / "scripts" / "platform" / "smoke_supabase_security.py"
 
 
@@ -80,3 +81,12 @@ def test_learners_cannot_read_grading_truth_through_the_data_api() -> None:
     assert "v3.assessments" in statement
     assert "from anon, authenticated;" in statement
 
+
+
+def test_learners_cannot_delete_and_recreate_their_profile() -> None:
+    """SEC-03: profile deletion cascades to the import budget ledger and learner state."""
+    sql = PROFILE_LIFECYCLE.read_text(encoding="utf-8").casefold()
+    assert "revoke insert, delete on v3.profiles from anon, authenticated;" in sql
+    assert 'drop policy if exists "users can insert own profile" on v3.profiles;' in sql
+    assert 'drop policy if exists "users can delete own profile" on v3.profiles;' in sql
+    assert "update" not in sql.split("revoke", 1)[1].split(";", 1)[0]

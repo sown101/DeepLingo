@@ -16,7 +16,7 @@ SQL access. Service role is a technical capability, not the business owner.
 | Data / table | Canonical owner | Readers | Writers | Authoritative mutation path |
 |---|---|---|---|---|
 | `auth.users`, verified principal | identity (Supabase owns auth persistence) | identity; modules receive CurrentUser | Supabase Auth | Auth sign-up/session verification; never arbitrary client user_id |
-| `profiles` | learner; identity ID projection | learner, authorized profile API | learner init; own non-pedagogical profile fields under existing RLS | ProfileRepository/initialization; allowed display fields only |
+| `profiles` | learner; identity ID projection | learner, authorized profile API | learner init (service role); own-row UPDATE of non-pedagogical profile fields under RLS; no direct INSERT/DELETE (SEC-03) | ProfileRepository/initialization; allowed display fields only |
 | `user_language_preferences` | learner | learner/content/learning/review | learner application | validated JWT-owned language-profile/preference service; not direct pedagogical client mutation |
 | `languages` | content reference catalog | all modules; public catalog | trusted maintenance/content authority | LanguageRepository/approved catalog migration |
 | `romanization_systems` | content | content/learning | trusted maintenance | catalog migration; language-compatible provider integration |
