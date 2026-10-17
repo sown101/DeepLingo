@@ -51,7 +51,7 @@ measured trigger appears.
 | O04 | SHOULD | Async routes call synchronous auth/PostgREST/LLM code; some flows issue serial reads and can exceed client budgets. | Measured batching and bounded offloading (see [scaling](SCALING_STRATEGY.md)). |
 | O05 | SCALE | One Celery queue for transcript and AI preparation; same as B2-07. | Split only on measured contention. |
 | O06 | MUST | Hosted migration ledger does not contain local migrations 001–029; duplicate `030` prefix. | Audited baseline/forward procedure; see [runbook](../runbooks/supabase-security-and-migration-ledger.md). Never replay. |
-| O07 | MUST | The cloud deployment keeps Redis on the internal Compose network (no public port), but open Supabase sign-up, Auth protection settings and account recovery/deep links are not verified for a public deployment; port 443 is restricted to owner IPs. | Disable or gate sign-up, verify Auth and recovery, then open ingress. |
+| O07 | MUST | Security review 2026-10-17: Redis and the API port stay on the internal Compose network; port 443 is open to `0.0.0.0/0` (not owner IPs) and Supabase sign-up is disabled (`disable_signup=true`, no anonymous sign-in). Supabase leaked-password protection is off (SEC-08), account recovery/deep links are not verified end to end, and an unused RDP (3389) firewall rule open to the Internet remains. Caddy now caps bodies at 4 MB and sends HSTS/nosniff; containers have `pids_limit` but no memory limit. | Enable leaked-password protection; verify recovery; drop the RDP rule; set memory limits from measured usage. |
 | O08 | SHOULD | Request lifecycle logs and provider failure categories exist; no tracing/metrics/SLOs; rate limiting only on speaking endpoints; `/health` is not a readiness check. | Correlation IDs, metrics, per-use-case limits, real readiness. |
 | O09 | DEFER | One configured support language per prepared Video. | Explicit additional-language preparation policy when needed. |
 | O10 | SCALE | No cache/sharding/extraction need demonstrated. | Benchmark first. |
@@ -60,6 +60,7 @@ measured trigger appears.
 | O13 | SHOULD | A transcription retry re-transcribes every clip, so clips that already succeeded are billed again. | Persist or reuse successful clip results within a generation. |
 | O14 | SHOULD | Two backend tests pass only because pydantic-settings reads `GEMINI_API_KEY` from a local `.env`; a clean container fails them. | Inject explicit test settings. |
 | O15 | SHOULD | Transcription via YouTube captions is blocked from cloud egress; Gemini transcription is accepted only for English and Chinese (Japanese/Korean need a benchmark) and has no caption-first path. Using YouTube content at scale carries terms-of-service risk. | Caption-first with explicit Gemini fallback (ADR-016 revision); owner ToS review. |
+| O16 | SHOULD | Web dev toolchain advisories (2026-10-17 `npm audit`): vitest 2 / tinypool (critical), vite 5 / esbuild (high/moderate), react-router 6 (moderate, SSR-only paths). The deployed site is a static bundle and none of these run in it; fixes need major upgrades (vite 8, vitest 5, react-router 7). | Upgrade the toolchain in its own task with web tests, build and browser gates. |
 
 ## Async reliability (Content worker)
 
