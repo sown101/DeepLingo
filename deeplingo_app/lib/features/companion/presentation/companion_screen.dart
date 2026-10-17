@@ -63,6 +63,18 @@ class CompanionView extends StatelessWidget {
             title: const Text('Talk with your companion'),
             actions: [
               IconButton(
+                key: const Key('companion-realtime'),
+                tooltip: 'Reflex practice (trial)',
+                icon: const Icon(Icons.bolt_rounded),
+                onPressed: () => context.push(
+                  AppRoutes.companionPath(
+                    cubit.entry,
+                    libraryItemId: cubit.libraryItemId,
+                    realtime: true,
+                  ),
+                ),
+              ),
+              IconButton(
                 tooltip: 'What your companion remembers',
                 icon: const Icon(Icons.psychology_alt_rounded),
                 onPressed: () => context.push(AppRoutes.companionMemory),

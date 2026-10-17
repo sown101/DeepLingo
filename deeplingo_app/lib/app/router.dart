@@ -9,6 +9,7 @@ import '../features/auth/application/auth_bloc.dart';
 import '../features/companion/domain/companion_models.dart';
 import '../features/companion/presentation/companion_memory_screen.dart';
 import '../features/companion/presentation/companion_screen.dart';
+import '../features/companion/presentation/realtime_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/privacy/presentation/privacy_screen.dart';
 import '../features/privacy/presentation/profile_screen.dart';
@@ -44,6 +45,7 @@ abstract final class AppRoutes {
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
   static const companionMemory = '/companion/memory';
+  static const companionRealtime = '/companion/realtime';
   static const privacy = '/privacy';
   static const profile = '/profile';
 
@@ -57,9 +59,13 @@ abstract final class AppRoutes {
       '/words/${Uri.encodeComponent(conceptId)}/practice';
   static String libraryPracticePath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/practice';
-  static String companionPath(CompanionEntry entry, {String? libraryItemId}) =>
+  static String companionPath(
+    CompanionEntry entry, {
+    String? libraryItemId,
+    bool realtime = false,
+  }) =>
       Uri(
-        path: companion,
+        path: realtime ? companionRealtime : companion,
         queryParameters: {
           'entry': entry.name,
           if (entry == CompanionEntry.video && libraryItemId != null)
@@ -121,6 +127,13 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
         GoRoute(
           path: AppRoutes.companionMemory,
           builder: (context, state) => const CompanionMemoryScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.companionRealtime,
+          builder: (context, state) {
+            final (entry, item) = _companionEntry(state.uri.queryParameters);
+            return RealtimeScreen(entry: entry, libraryItemId: item);
+          },
         ),
         GoRoute(
           path: AppRoutes.companion,
@@ -233,3 +246,15 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
         ),
       ],
     );
+
+(CompanionEntry, String?) _companionEntry(Map<String, String> query) {
+  final entry = CompanionEntry.values.firstWhere(
+    (value) => value.name == query['entry'],
+    orElse: () => CompanionEntry.home,
+  );
+  final item = query['item'];
+  if (entry == CompanionEntry.video && item == null) {
+    return (CompanionEntry.home, null);
+  }
+  return (entry, entry == CompanionEntry.video ? item : null);
+}

@@ -34,6 +34,9 @@ class ApiClient {
   }) : _baseUrl = Uri.parse(baseUrl.replaceFirst(RegExp(r'/$'), '')),
        _http = httpClient;
   final Uri _baseUrl;
+
+  /// Base URL of the V3 API, for clients that are not HTTP (realtime WebSocket).
+  Uri get baseUrl => _baseUrl;
   final SessionManager session;
   final http.Client _http;
   final Duration timeout;

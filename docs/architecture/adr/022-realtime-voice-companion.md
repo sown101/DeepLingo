@@ -160,6 +160,26 @@ Checks: ADC token obtained inside the api container, health OK, no errors in api
 the WebSocket route through Caddy refuses a bad token with 4401. A spoken session from the web screen
 is still to be checked by the owner.
 
+## G6.4 Flutter screen (2026-10-17)
+
+Started at the owner's request before the G6.3 web trial with real speech, so both clients are tried
+together. The client contract is the same; no backend or schema change.
+
+- **Route.** `/companion/realtime?entry=…&item=…` ("Reflex practice (trial)"), opened from a button in
+  the companion screen's app bar. The server still refuses anyone not on the allow list (4403).
+- **Transport.** `dart:io` WebSocket to `ApiClient.baseUrl` (`https` -> `wss`); the first message
+  carries the fresh access token, never the URL. No new dependency.
+- **Audio.** The existing `record` stream (16 kHz, echo cancellation) is sent every 100 ms in frames of
+  at most one second. Companion speech plays through `just_audio` as 0.3 s in-memory WAV segments on
+  one playlist, flushed on `interrupted`; nothing is written to disk.
+- **Cubit.** `RealtimeCubit` keeps the conversation state (phase, transcript lines, hint, correction
+  and dictionary cards, clock, end reason with follow-ups) and fails closed without a session or
+  microphone before connecting. A dropped connection shows "unavailable", never a learner failure.
+
+Verified with unit and widget tests (`flutter analyze`, `flutter test`). Not yet checked on a device:
+segment playback latency and gaps on Android and iOS, echo with the phone speaker, and the app
+backgrounding mid-session.
+
 ## Consequences
 
 - A second provider path to maintain and qualify (WebSocket, native audio, its own pricing).
