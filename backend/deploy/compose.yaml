@@ -11,6 +11,8 @@ x-backend: &backend
     # The broker is always the internal Redis below, whatever the env file says.
     REDIS_URL: redis://redis:6379/0
   restart: unless-stopped
+  # SEC-02: bound runaway process/thread creation. Memory limits wait for measured usage.
+  pids_limit: 512
   logging:
     driver: json-file
     options:

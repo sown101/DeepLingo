@@ -7,6 +7,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.platform.body_limit import BodySizeLimitMiddleware
 from app.platform.config import settings
 from app.platform.logging import setup_logging
 from app.platform.persistence import request_read_cache
@@ -93,6 +94,9 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
         lifespan=lifespan,
     )
+    # Innermost of the user middleware: oversized bodies are refused before any route parses
+    # them, and the 413 still passes through CORS so browsers can read it.
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(CORSMiddleware, **cors_middleware_kwargs(settings.BACKEND_CORS_ORIGINS))
 
     @app.middleware("http")
