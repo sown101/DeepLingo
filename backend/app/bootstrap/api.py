@@ -155,7 +155,8 @@ def create_app() -> FastAPI:
     async def global_exception_handler(request: Request, exc: Exception):
         # Details go to server logs only; exception text can carry table names, paths
         # or provider bodies, so no environment returns it to callers.
-        logger.error(f"Unhandled error: {exc}", exc_info=True)
+        # The message names the type only; the traceback goes through the SEC-07 safe rendering.
+        logger.error("Unhandled error %s", type(exc).__name__, exc_info=exc)
 
         return JSONResponse(
             status_code=500,

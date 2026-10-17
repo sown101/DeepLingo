@@ -1,6 +1,7 @@
 import logging
 import re
 import sys
+import traceback
 from logging.handlers import RotatingFileHandler
 
 # SEC-07: log records and exception chains can carry provider bodies, validation inputs or
@@ -50,12 +51,67 @@ def redact(text: str) -> str:
     )
 
 
+_SAFE_EXCEPTION_ATTRS = ("status_code", "http_status", "code", "category")
+
+
+def _message_is_ours(exc: BaseException) -> bool:
+    module = type(exc).__module__
+    return module == "builtins" or module == "app" or module.startswith("app.")
+
+
+def _exception_line(exc: BaseException) -> str:
+    cls = type(exc)
+    name = cls.__qualname__ if cls.__module__ == "builtins" else f"{cls.__module__}.{cls.__qualname__}"
+    if _message_is_ours(exc):
+        message = str(exc)
+        return f"{name}: {message}" if message else name
+    # Third-party messages can echo provider bodies, SQL rows or learner text: keep the type and
+    # a few scalar diagnostics only.
+    details = []
+    for attr in _SAFE_EXCEPTION_ATTRS:
+        value = getattr(exc, attr, None)
+        value = getattr(value, "value", value)
+        if isinstance(value, (int, str)) and not isinstance(value, bool) and len(str(value)) <= 64:
+            details.append(f"{attr}={value}")
+    return f"{name}: <message withheld{' ' + ' '.join(details) if details else ''}>"
+
+
+def format_exception_safely(exc: BaseException) -> str:
+    """Like traceback.format_exception, but only app and builtin exceptions keep their message."""
+    chain: list[tuple[BaseException, str]] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    link = ""
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append((current, link))
+        if current.__cause__ is not None:
+            current, link = current.__cause__, "\nThe above exception was the direct cause of the following exception:\n\n"
+        elif current.__context__ is not None and not current.__suppress_context__:
+            current, link = current.__context__, "\nDuring handling of the above exception, another exception occurred:\n\n"
+        else:
+            current = None
+    parts: list[str] = []
+    for index, (item, _) in enumerate(reversed(chain)):
+        if index:
+            parts.append(chain[len(chain) - index][1])
+        if item.__traceback__ is not None:
+            parts.append("Traceback (most recent call last):\n")
+            parts.extend(traceback.format_tb(item.__traceback__))
+        parts.append(_exception_line(item) + "\n")
+    return "".join(parts).rstrip("\n")
+
+
 class RedactingFormatter(logging.Formatter):
     def __init__(self, inner: logging.Formatter | None = None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._inner = inner
 
     def format(self, record: logging.LogRecord) -> str:
+        if record.exc_info and record.exc_info[1] is not None:
+            # Formatter.format() reuses exc_text when set, so any wrapped formatter (Celery's too)
+            # prints this safe rendering instead of the raw exception chain.
+            record.exc_text = format_exception_safely(record.exc_info[1])
         formatted = self._inner.format(record) if self._inner else super().format(record)
         return redact(formatted)
 
