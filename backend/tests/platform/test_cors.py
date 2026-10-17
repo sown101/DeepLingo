@@ -7,7 +7,9 @@ Proves, without exercising the wider backend architecture:
 - the local development default keeps the Vite dev server workflow working;
 - Authorization is an allowed preflight header (Bearer remains the
   authentication authority; no cookie/credentials CORS is enabled);
-- wildcard origins are never produced by default or by explicit configuration.
+- wildcard origins are never produced by default or by explicit configuration;
+- every method the Web client sends (including PATCH/DELETE for Companion
+  memory and saved words) passes preflight from a configured origin (SEC-05).
 """
 
 from __future__ import annotations
@@ -104,3 +106,28 @@ def test_simple_get_from_configured_origin_is_allowed(method):
     response = client.get("/ping", headers={"Origin": "https://app.example.com"})
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "https://app.example.com"
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
+def test_web_client_methods_pass_preflight_from_configured_origin(method):
+    client = _app_for("https://app.example.com")
+    response = client.options(
+        "/ping",
+        headers={**PREFLIGHT, "Access-Control-Request-Method": method},
+    )
+    assert response.status_code == 200
+    assert method in response.headers["access-control-allow-methods"]
+    assert response.headers["access-control-allow-origin"] == "https://app.example.com"
+
+
+def test_delete_preflight_from_unconfigured_origin_is_still_rejected():
+    client = _app_for("https://app.example.com")
+    response = client.options(
+        "/ping",
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "DELETE",
+        },
+    )
+    assert response.status_code in {400, 403}
+    assert "access-control-allow-origin" not in response.headers

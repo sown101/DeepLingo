@@ -30,7 +30,7 @@ def cors_middleware_kwargs(origin_setting: str) -> dict:
     return {
         "allow_origins": configured or ["http://localhost:5173", "http://127.0.0.1:5173"],
         "allow_credentials": False,
-        "allow_methods": ["GET", "POST", "PUT", "OPTIONS"],
+        "allow_methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         "allow_headers": ["Accept", "Content-Type", "Authorization"],
     }
 
