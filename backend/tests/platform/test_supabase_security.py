@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "supabase" / "migrations" / "20260920155040_v5l1_supabase_security_hardening.sql"
+ANSWER_READS = ROOT / "supabase" / "migrations" / "20261017150000_revoke_direct_answer_reads_sec01.sql"
 SMOKE = ROOT / "scripts" / "platform" / "smoke_supabase_security.py"
 
 
@@ -69,3 +70,13 @@ def test_security_smoke_has_production_and_project_guards() -> None:
     assert "ALLOW_TEST_SEEDING" in source
     assert "SMOKE_EXPECTED_SUPABASE_PROJECT_REF" in source
     assert "secrets.compare_digest" in source
+
+
+def test_learners_cannot_read_grading_truth_through_the_data_api() -> None:
+    """SEC-01: expected answers and AI diagnostics are server-only columns."""
+    sql = ANSWER_READS.read_text(encoding="utf-8").casefold()
+    statement = sql[sql.index("revoke select on"):]
+    assert "v3.session_activities" in statement
+    assert "v3.assessments" in statement
+    assert "from anon, authenticated;" in statement
+
