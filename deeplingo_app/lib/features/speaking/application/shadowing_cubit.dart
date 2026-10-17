@@ -160,8 +160,9 @@ class ShadowingCubit extends Cubit<ShadowingState> {
     } catch (error) {
       _recorder = null;
       await recorder.dispose();
-      if (!isClosed)
+      if (!isClosed) {
         emit(state.copyWith(message: speakingFailureMessage(error)));
+      }
       return;
     }
     if (isClosed) {
