@@ -4,6 +4,8 @@ Inherit [root governance](../AGENTS.md).
 Read [data authority](../docs/architecture/DATA_AUTHORITY.md) before contract edits.
 This frontend is production Flutter V2; `../mobile_app` is read-only reference.
 This file does not redesign the app or authorize a feature.
+Feature freeze from 2026-10-19 to the end of M2 ([STATUS](../docs/product/STATUS.md)):
+only fixes for breakage, security and backend compatibility.
 
 ## Ownership
 

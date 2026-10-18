@@ -1,0 +1,48 @@
+# DeepLingo — trạng thái hiện tại
+
+Nơi duy nhất ghi **đang làm gì, cái gì bị hoãn**. Mỗi dòng có ngày; trạng thái triển khai ghi rõ là
+code xong, đã deploy, đã bật hay đã qualified, và ở môi trường nào. Lý do và lịch sử để trong ADR,
+debt register hoặc git; file này chỉ trỏ tới.
+
+Cập nhật lần cuối: 2026-10-19.
+
+## Hướng hiện tại
+
+Video + companion là vòng học cốt lõi; ghi nhớ từ vựng chạy bằng Ôn nhanh MCQ theo FSRS; Dictation và
+Shadowing là công cụ luyện nghe–nói riêng. Tiếng Anh trước, tiếng Trung kiểm chứng ngay trong M1. Web là
+client pilot. Nguồn: [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md), [đặc tả M1](M1_VIDEO_SESSION_SPEC.md).
+
+## Mốc đang làm: M1 — phiên học video
+
+| Lát | Nội dung | Trạng thái |
+|---|---|---|
+| S1 | Workspace, vùng học, vị trí xem | Chưa bắt đầu |
+| S2 | Chuẩn bị nội dung theo vùng | Chưa bắt đầu |
+| S3 | Companion theo vùng + `suggest_tool` | Chưa bắt đầu |
+| S4 | Nhật ký luyện, nối Dictation/Shadowing | Chưa bắt đầu |
+| S5 | Ôn nhanh + chính sách `quick_review_v1` | Chưa bắt đầu |
+| S6 | Câu hỏi hiểu vùng | Chưa bắt đầu |
+| S7 | Pilot | Chưa bắt đầu |
+
+## Đóng băng, hoãn, ẩn (chốt 2026-10-19)
+
+"Hiệu lực ngay" là quy tắc làm việc, áp dụng từ hôm nay. "Chưa triển khai" là hành vi runtime đã được chốt
+nhưng code web/backend chưa đổi; khi lát tương ứng xong, ghi ngày, commit và môi trường vào đây.
+
+| Phần | Hướng đã chốt | Trạng thái | Ghi chú |
+|---|---|---|---|
+| Flutter (`deeplingo_app/`) | Ngừng tính năng mới tới hết M2 | Hiệu lực ngay | Chỉ sửa lỗi, bảo mật, tương thích backend |
+| Video Practice Cloze/Dictation | Web không mở phiên mới | Chưa triển khai | Backend vẫn phục vụ phiên dở và Flutter |
+| Thẻ kế hoạch học (ADR-021 G1/G4) | Web không mở phiên mới | Chưa triển khai | Như trên |
+| Màn hình tiến bộ theo mastery | Web ẩn | Chưa triển khai | Dữ liệu giữ nguyên |
+| ConceptMastery / LearnerSkillState | Luồng M1 không ghi, không đọc | Áp dụng khi xây M1 | Công thức có lỗi đã biết: [A23](../architecture/DEBT_REGISTER.md) |
+| Curriculum ([ADR-019](../architecture/adr/019-curriculum-excerpt-index-lessons.md)) | Hoãn triển khai | Hiệu lực ngay | ADR còn hiệu lực |
+| Companion G5 nhắc chủ động | Hoãn | Hiệu lực từ 2026-10-17 | [COMPANION_G5_PLAN](COMPANION_G5_PLAN.md) |
+| Realtime voice ([ADR-022](../architecture/adr/022-realtime-voice-companion.md), G6) | Hoãn sau G6.3 | Hiệu lực ngay | Không mở rộng ngoài thử nghiệm của chủ dự án |
+| Spoken Evidence ([ADR-023](../architecture/adr/023-spoken-production-evidence.md), G7) | Hoãn, vẫn PROPOSED | Hiệu lực ngay | |
+| IELTS/HSK, bài viết | Sau M2 | Hiệu lực ngay | Kế hoạch tổng thể M3–M4 |
+
+## Mở ngoài M1
+
+Các mục MUST/SHOULD trong [debt register](../architecture/DEBT_REGISTER.md); ưu tiên những mục M1 chạm tới:
+A19 (nghĩa chưa có nguồn), A20/A21 (chọn mục và phạm vi chuẩn bị), O03 (qualify model), O07 (bảo mật live), O15 (nguồn transcript).

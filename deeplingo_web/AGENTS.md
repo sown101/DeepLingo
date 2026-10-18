@@ -5,6 +5,7 @@ Inherit [root governance](../AGENTS.md); read
 [data authority](../docs/architecture/DATA_AUTHORITY.md) before boundary changes.
 This is an active production presentation client, not a Flutter reference port.
 Production readiness remains gated by documented debt; this file does not enable features.
+Web is the M1 pilot client; scope is the [M1 spec](../docs/product/M1_VIDEO_SESSION_SPEC.md).
 
 ## Feature ownership
 

@@ -2,6 +2,8 @@
 
 ## Status
 
+**Implementation deferred, 2026-10-19:** the owner set the M1 video loop as the current scope ([STATUS](../../product/STATUS.md)). This decision stays in force; no new curriculum work starts until it is taken up again.
+
 ACCEPTED by the project owner, 2026-10-15. Implements phase P2 of the
 [product vision](../../product/PRODUCT_VISION.md#9-lộ-trình) for English and Chinese,
 starting at the first target level (CEFR A1 / HSK1, as decided for

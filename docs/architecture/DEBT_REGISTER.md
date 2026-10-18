@@ -1,7 +1,7 @@
 # Known debt register
 
 Current status of every architecture (A), operations (O) and async-reliability (B2)
-debt item, as of 2026-10-16 (O12 updated; other rows as of the 2026-10-11 first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
+debt item, as of 2026-10-16 (A23 added 2026-10-19; O12 updated; other rows as of the 2026-10-11 first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
 [frontend architecture](FRONTEND_ARCHITECTURE.md#react-debt-register).
 
 "CLOSED (dev)" means closed with real evidence **only** on the authorized Supabase
@@ -40,6 +40,7 @@ measured trigger appears.
 | A20 | SHOULD | Partly addressed 2026-10-11: extraction prompt `candidate_extraction_v5_learner_value` (now v6, which selects grammar from the ADR-019 catalogue) requires a `learning_unit` label (only `reusable` is kept; names, titles, free combinations and filler are dropped), asks for grammar patterns, and forbids extra fields; preparation enriches at most two occurrences per Concept per video; English difficulty uses the CEFR-J headword level when a dictionary sense is chosen. Trial on two videos: English 23 to 13 items, Chinese 34 to 19, names and titles gone, first grammar pattern. Remaining: some talk about the video itself ("transcript", "worksheet") and free combinations (非常忙) still pass; no learner-level filter (target level is an open product question); no HSK word list loaded yet (ADR-019 accepts the GF 0025-2021 word-to-level mapping, 2026-10-15); learning objects created by earlier preparations stay in the database and are reused on re-preparation. | Learner-level selection after the product decision; HSK list import (ADR-019 phase 1); cleanup plan for stale objects. |
 | A21 | SHOULD | Learning preparation covers only the first `AI_PREPARATION_MAX_SEGMENTS` (20) segments, so most of a video has no learning objects. | Product decision on coverage vs cost, then policy change in its own task. |
 | A22 | SHOULD | Handwritten TS/Dart decoders drift from backend JSON: `/next` is served with `exclude_none`, so null `reason`/`learning_object_id` were omitted and the web rejected every Practice activity (fixed 2026-10-11 in the web decoder). Same class as W04/W09. | Backend-emitted response fixtures consumed by web and Flutter parity tests. |
+| A23 | DEFER | ConceptMastery `overall` averages six dimensions that start at 0, so an unassessed dimension counts like a failed one; with weight 1 the first correct Evidence on a dimension only reaches 0.5, and one `sample_count` is shared by every dimension. For a profile starting from 0 whose `speaking` is never updated (no path updates it), `overall` peaks near 0.833, below the 0.85 `mastered` threshold (`learner/domain/targets.py`). Found 2026-10-19; M1 flows neither write nor read mastery ([STATUS](../product/STATUS.md)). | Policy change in its own task, with a plan for existing rows, before any feature reads mastery as competence. |
 
 ## Operations
 

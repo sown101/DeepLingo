@@ -21,11 +21,13 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-016 — Gemini YouTube-URL Transcription as a Content Transcript Source (accepted; English and Chinese, development)](016-gemini-youtube-transcription-source.md)
 - [ADR-017 — Dictionary-Grounded Meanings (accepted; implemented for English and Chinese on development)](017-dictionary-grounded-meanings.md)
 - [ADR-018 — Voice Companion with Learner Memory (accepted; phases 1–2 implemented on development)](018-voice-companion-conversation.md)
-- [ADR-019 — Curriculum, Excerpt Index and Five-Minute Lessons (accepted; not implemented)](019-curriculum-excerpt-index-lessons.md)
+- [ADR-019 — Curriculum, Excerpt Index and Five-Minute Lessons (accepted; implementation deferred 2026-10-19)](019-curriculum-excerpt-index-lessons.md)
 - [ADR-020 — Known Words, My Words and Example Sentences (accepted; phases 1 and 3 implemented on development)](020-known-and-saved-words.md)
 - [ADR-021 — Bounded Companion Agent: Read-Only Tools, Study Plan and Proposals (accepted; G0 baseline and eval harness implemented on development)](021-bounded-companion-agent.md)
-- [ADR-022 — Realtime Voice Companion (accepted for an owner-only trial; G6.1 technical trial)](022-realtime-voice-companion.md)
-- [ADR-023 — Spoken Production Evidence (proposed; not accepted)](023-spoken-production-evidence.md)
+- [ADR-022 — Realtime Voice Companion (accepted for an owner-only trial; further steps deferred 2026-10-19)](022-realtime-voice-companion.md)
+- [ADR-023 — Spoken Production Evidence (proposed; not accepted; deferred 2026-10-19)](023-spoken-production-evidence.md)
+
+Deferred means not being implemented now; the decision stays in force. Current scope: [STATUS](../../product/STATUS.md).
 
 Use Status, Context, Decision and Consequences.
 A superseding decision needs explicit project-owner approval and linked history.

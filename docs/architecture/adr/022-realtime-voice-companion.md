@@ -2,6 +2,8 @@
 
 ## Status
 
+**Further steps deferred, 2026-10-19:** no work beyond the recorded G6 trial until the owner takes it up again ([STATUS](../../product/STATUS.md)). The decision stays in force.
+
 ACCEPTED by the project owner, 2026-10-17, for a **trial for the owner only**: the owner accepted the
 recommendations D1–D10 of the [G6 plan](../../product/COMPANION_G6_PLAN.md) and a budget of up to
 10 USD for the technical trial (G6.1). This ADR makes [ADR-018](018-voice-companion-conversation.md)

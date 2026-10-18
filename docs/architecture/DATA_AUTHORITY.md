@@ -198,6 +198,29 @@ occurrences; model output is accepted only for offered item IDs and exact transc
 quotes. Provider outage or no-speech results are unavailable feedback, never learner
 failure. Clients may render scores but never compute, submit or store them as state.
 
+## M1 learning flow boundary
+
+Accepted 2026-10-19 with the [M1 spec](../product/M1_VIDEO_SESSION_SPEC.md); not yet
+implemented. Applies to the new video workspace and Quick review only; sessions started
+under earlier policies finish under those policies.
+
+- Quick review MCQ is the only M1 path that changes learner state: Attempt → deterministic
+  Assessment → `recognition` Evidence → policy `quick_review_v1` → one atomic application
+  carrying only `review_transition`. The `mastery` key is omitted from the RPC payload
+  (JSON `null` is not SQL `NULL`); `skill_states` is empty.
+- A question is issued as a review opportunity only for a due or not-yet-existing
+  ReviewState and records `source_review_state_version`. A transition applies only if the
+  ReviewState version at application time (re-checked after every CAS reload) equals it,
+  or the state still does not exist for a new card; otherwise the Attempt is extra
+  practice and never applies to the newer version.
+- New-card creation for origin `quick_review` requires a forward-only migration widening
+  the origin list of `v3.apply_first_video_learning_assessment`.
+- Workspace region questions, Dictation, Shadowing, companion turns and the practice log
+  write no Attempt, Evidence, mastery, skill or ReviewState. Practice-log entries are marked
+  `observed` (server-seen or server-recomputed) or `inferred` (model summary); Dictation
+  results are recomputed by the server and client scores are ignored.
+- M1 selectors and prompts do not read ConceptMastery or LearnerSkillState.
+
 ## Flutter contract
 
 Flutter owns presentation, navigation, local orchestration, input and media.

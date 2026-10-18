@@ -2,6 +2,8 @@
 
 ## Status
 
+**Deferred, 2026-10-19:** not under consideration during M1 ([STATUS](../../product/STATUS.md)); still PROPOSED.
+
 PROPOSED, 2026-10-17, drafted on the project owner's request to start G7 of the
 [companion agent plan](../../product/COMPANION_AGENT_PLAN.md) (product vision phase P4). Not
 accepted: no code, schema, policy or configuration has changed. The decisions the owner must make

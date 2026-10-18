@@ -4,8 +4,9 @@
 
 DeepLingo turns trusted real content into an adaptive learning loop that takes
 learners from recognising language to using it, with a companion that guides practice.
-The [product vision](docs/product/PRODUCT_VISION.md) sets product direction; keep the
-existing learner loop and its contracts working while extending it.
+The [product vision](docs/product/PRODUCT_VISION.md) sets product direction; the current
+milestone, its spec and the frozen/deferred areas are in [STATUS](docs/product/STATUS.md).
+Keep existing contracts working while extending them.
 The backend owns pedagogy; clients present it and submit learner interaction.
 Backend module boundaries are machine-checked; other rules are enforced by review and tests.
 
@@ -25,6 +26,7 @@ Backend module boundaries are machine-checked; other rules are enforced by revie
 
 Read the relevant documents before changing the boundary they describe.
 
+- [Current status and frozen areas](docs/product/STATUS.md)
 - [Product vision](docs/product/PRODUCT_VISION.md)
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Domain model](docs/architecture/DOMAIN_MODEL.md)
@@ -41,10 +43,8 @@ Read the relevant documents before changing the boundary they describe.
 - [Flutter rules](deeplingo_app/AGENTS.md)
 - [React web rules](deeplingo_web/AGENTS.md)
 
-Per-round task records were removed from the tree on 2026-10-06 and live in git
-history (permalinks at commit `12eeee3`); they are evidence of their round, not
-automatic current policy.
-For example, pre-5L-4 surface-only Concept identity is superseded.
+Per-round task records live in git history (commit `12eeee3`); they are evidence of
+their round, not current policy (e.g. pre-5L-4 surface-only Concept identity is superseded).
 OpenCode is a coding tool, not a DeepLingo runtime provider.
 Speech is authorized only as non-evidential practice scoped by ADR-014; the product
 vision plans to revisit this through a new ADR, which does not change the rule today.
@@ -69,6 +69,17 @@ Update the decision and affected documents in an explicitly approved change.
 Local rules specialize their scope; they cannot weaken root invariants.
 External workflow guidance is advisory and never a required runtime dependency.
 Do not install agent toolchains unless the task explicitly authorizes installation.
+
+## Working cadence
+
+Approval is per milestone: an owner-approved milestone spec authorizes its listed slices.
+A slice needs fresh approval only when it changes an invariant, an ADR, assessment or
+Evidence policy, or a live environment; a new migration is named in its slice.
+Write an ADR only for hard-to-reverse decisions (authority, Evidence, persistence,
+providers, security). Deferring an ADR is recorded in its Status and STATUS; it does
+not supersede it.
+Running progress lives only in STATUS; plans hold intent, not status lines.
+Frozen and deferred areas listed in STATUS are not extended without owner approval.
 
 ## Architecture
 
@@ -127,6 +138,9 @@ Backend chooses Concept, occurrence, activities, ReviewMode and expected answers
 Backend determines scores, Evidence, mastery, skills, FSRS and completion.
 Backend configuration chooses provider/model; clients cannot override them.
 Never accept client grading, learner-state targets or review ratings as authority.
+M1 flows change learner state only through assessed Quick review MCQ updating
+ReviewState; they neither write nor read ConceptMastery or LearnerSkillState
+([data authority](docs/architecture/DATA_AUTHORITY.md#m1-learning-flow-boundary)).
 Public content reads are not a learner-state mutation permission.
 Never expose service-role keys or provider credentials to clients.
 Never reintroduce caller-supplied user IDs or other legacy authority patterns.

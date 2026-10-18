@@ -1,6 +1,6 @@
 # Kế hoạch người đồng hành (agent) hoàn chỉnh
 
-Trạng thái: **chủ dự án đã duyệt ADR-021 (2026-10-16); G0 đã làm xong, các giai đoạn sau chưa bắt đầu.**
+Trạng thái: **chủ dự án đã duyệt ADR-021 (2026-10-16).** Tiến độ hiện tại ở [STATUS](STATUS.md) (2026-10-19): G5–G7 hoãn; việc companion tiếp theo đi theo [đặc tả M1](M1_VIDEO_SESSION_SPEC.md). Bảng giai đoạn bên dưới là lịch sử, không phải trạng thái hiện tại.
 Đây là kế hoạch triển khai cho [ADR-021](../architecture/adr/021-bounded-companion-agent.md).
 Kết quả G0 (trace, bộ eval, số đo nền) ở [runbook](../runbooks/companion-eval.md); chưa có thay đổi schema. Mục tiêu và ranh giới gốc nằm ở
 [tầm nhìn sản phẩm](PRODUCT_VISION.md) mục 6 và [ADR-018](../architecture/adr/018-voice-companion-conversation.md).
