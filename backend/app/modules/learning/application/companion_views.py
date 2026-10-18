@@ -45,6 +45,16 @@ class CompanionSenseView(_View):
     part_of_speech: str | None
 
 
+class CompanionPracticeSuggestionView(_View):
+    """M1 S3: the companion suggests one tool on one study-region line; the learner decides."""
+
+    tool: Literal["dictation", "shadowing"]
+    segment_id: UUID
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    reason: str
+
+
 class CompanionWordView(_View):
     """A word the companion looked up (ADR-021 G2): dictionary text with its source, not model text."""
 
@@ -97,6 +107,8 @@ class CompanionTurnView(_View):
         default_factory=list, description="Next steps added to today's plan when the conversation ends (ADR-021 G4).")
     looked_up: list[CompanionWordView] = Field(
         default_factory=list, description="Dictionary entries for a word the learner used (ADR-021 G2).")
+    practice_suggestion: CompanionPracticeSuggestionView | None = Field(
+        default=None, description="A practice tool on one line of the study region (M1 S3); opens only on request.")
 
 
 class CompanionFinishView(_View):

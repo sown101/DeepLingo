@@ -74,6 +74,62 @@ MAX_MESSAGE_CHARS = 300
 MAX_EXCERPT_CHARS = 600
 MAX_COMPANION_TICKET_CHARS = 32768
 
+# --- M1 S3: the learner's study region as conversation context --------------------------
+
+# A study region may hold up to 40 sentences; the prompt and ticket keep a bounded part.
+MAX_REGION_LINES = 40
+MAX_REGION_EXCERPT_CHARS = 2000
+MAX_REGION_LINE_CHARS = 200
+PRACTICE_TOOLS = ("dictation", "shadowing")
+
+
+@dataclass(frozen=True)
+class RegionLine:
+    """One sentence of the study region, offered to the model by a short reference (s1, s2, ...)."""
+
+    ref: str
+    segment_id: str
+    start_ms: int
+    end_ms: int
+    text: str = ""  # shown in the prompt; not kept in the ticket
+
+
+@dataclass(frozen=True)
+class StudyRegionContext:
+    """The learner's current study region, resolved by the server from its own workspace."""
+
+    lines: tuple[RegionLine, ...]
+    before: str | None = None
+    after: str | None = None
+
+
+def _clock(ms: int) -> str:
+    seconds = max(0, ms) // 1000
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+
+def render_region_excerpt(region: StudyRegionContext) -> tuple[str, tuple[RegionLine, ...]]:
+    """Region text for the prompt and the lines it actually includes (bounded, refs kept stable)."""
+    parts: list[str] = []
+    kept: list[RegionLine] = []
+    used = 0
+    if region.before:
+        before = f"(before) {' '.join(region.before.split())[:MAX_REGION_LINE_CHARS]}"
+        parts.append(before)
+        used += len(before) + 1
+    for line in region.lines[:MAX_REGION_LINES]:
+        rendered = f"[{line.ref} {_clock(line.start_ms)}] {' '.join(line.text.split())[:MAX_REGION_LINE_CHARS]}"
+        if used + len(rendered) + 1 > MAX_REGION_EXCERPT_CHARS:
+            break
+        parts.append(rendered)
+        kept.append(line)
+        used += len(rendered) + 1
+    if region.after and kept:
+        after = f"(after) {' '.join(region.after.split())[:MAX_REGION_LINE_CHARS]}"
+        if used + len(after) + 1 <= MAX_REGION_EXCERPT_CHARS:
+            parts.append(after)
+    return "\n".join(parts), tuple(kept)
+
 
 def reply_within_policy(reply: str, language_code: str) -> bool:
     text = " ".join(reply.split())

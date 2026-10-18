@@ -7,6 +7,7 @@ import { ApiError } from "../../../lib/api/errors";
 import { YOUTUBE_EMBED_ORIGIN } from "../../../lib/media";
 import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import { WatchScreen } from "../WatchScreen";
+import { parseCompanionTurn } from "../../companion/companionModels";
 import {
   formatClock,
   parseVideoWorkspace,
@@ -71,11 +72,11 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: Regi
   };
 }
 
-function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`) {
+function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`, companion: object = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ContainerProvider container={{ playback } as unknown as AppContainer}>
+      <ContainerProvider container={{ playback, companion } as unknown as AppContainer}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path={WATCH} element={<WatchScreen />} />
@@ -273,6 +274,55 @@ describe("video workspace (M1 S1)", () => {
     player.send({ event: "infoDelivery", info: { currentTime: 80, playerState: 1 } });
     fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
     expect(player.seeks().at(-1)).toBe(12);
+  });
+});
+
+// Mirrors backend CompanionTurnView with an M1 S3 practice suggestion on sentence 12.
+function companionOpening() {
+  return parseCompanionTurn({
+    session_ticket: "signed.ticket", expires_at: "2026-10-19T10:00:00Z", turn: 0, max_turns: 30, finished: false,
+    language_code: "en", support_language_code: "vi", entry: "video", library_item_id: LIB, topic: "Long talk",
+    learner_transcript: null, reply: "What happens in this part?", reply_support: "Chuyện gì xảy ra ở đoạn này?",
+    hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [],
+    next: "continue", audio: null, audio_status: "unavailable", memory_status: "off",
+    practice_suggestion: {
+      tool: "dictation", segment_id: segments[11].segment_id, start_ms: 44_000, end_ms: 48_000,
+      reason: "Nghe chép câu này để nhận ra từng từ.",
+    },
+  });
+}
+
+describe("companion in the workspace (M1 S3)", () => {
+  it("starts only when asked and its suggestion opens Dictation at that sentence", async () => {
+    const server = fakeServer();
+    const companion = { start: vi.fn().mockResolvedValue(companionOpening()), turn: vi.fn(),
+                        finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
+    renderWorkspace(server.playback, undefined, companion);
+    fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    await screen.findByText("What happens in this part?");
+    expect(companion.start).toHaveBeenCalledWith("video", LIB);
+
+    // A suggestion is only a button: nothing opens until the learner chooses it.
+    expect(screen.getByRole("tab", { name: "Companion", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open Dictation" }));
+    expect(screen.getByRole("tab", { name: "Dictation", selected: true })).toBeInTheDocument();
+    expect(screen.getByText("Starting from sentence 12 of 30.")).toBeInTheDocument();
+
+    // Closing the tool returns to the same conversation; it was not restarted.
+    fireEvent.click(screen.getByRole("button", { name: "Close Dictation" }));
+    expect(screen.getByText("What happens in this part?")).toBeVisible();
+    expect(companion.start).toHaveBeenCalledTimes(1);
+    // Opening Dictation by hand afterwards starts at the watched sentence again.
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByText("Starting from sentence 1 of 30.")).toBeInTheDocument();
+  });
+
+  it("opening the video does not start a conversation", async () => {
+    const server = fakeServer();
+    const companion = { start: vi.fn(), turn: vi.fn(), finish: vi.fn(), setMemoryEnabled: vi.fn() };
+    renderWorkspace(server.playback, undefined, companion);
+    await screen.findByRole("button", { name: "Start talking" });
+    expect(companion.start).not.toHaveBeenCalled();
   });
 });
 

@@ -25,6 +25,7 @@ from app.modules.learning.application.companion_ports import (
     InvalidCompanionTicket,
     SpeechSynthesisUnavailable,
     SpeechSynthesizer,
+    StudyRegionReader,
     WordLookup,
 )
 from app.modules.learning.application.companion_prompts import (
@@ -49,6 +50,7 @@ from app.modules.learning.application.companion_views import (
     CompanionHintsView,
     CompanionItemView,
     CompanionMemoryUsedView,
+    CompanionPracticeSuggestionView,
     CompanionSenseView,
     CompanionTurnView,
     CompanionWordView,
@@ -71,9 +73,11 @@ from app.modules.learning.domain.companion import (
     CompanionItem,
     CompanionMessage,
     CompanionNext,
+    RegionLine,
     clip_message,
     level_policy,
     lookup_word_allowed,
+    render_region_excerpt,
     reply_in_learning_script,
     reply_within_policy,
 )
@@ -123,6 +127,7 @@ class CompanionService:
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
         tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
         word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
+        regions: StudyRegionReader | None = None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -138,6 +143,7 @@ class CompanionService:
         self.memory = memory
         self.word_lookup = word_lookup
         self.follow_ups = follow_ups
+        self.regions = regions
 
     # --- Start -----------------------------------------------------------------
 
@@ -145,7 +151,7 @@ class CompanionService:
         """Server-built context for a new conversation (ADR-018 decision 4), shared by the turn-based and
         the realtime mode (ADR-022): languages, topic, offered items and consented memory notes."""
         language, support = self._languages(user)
-        topic, excerpt, items = self._context(user, entry, library_item_id, language, support)
+        topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support)
         memory_status = self.memory.status(user.id) if self.memory is not None else "off"
         notes = (self.memory.notes_for_session(user.id, language_code=language)
                  if self.memory is not None and memory_status == "on" else [])
@@ -154,7 +160,7 @@ class CompanionService:
             library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
             topic=topic, items=tuple(items), history=(), turn=0,
             memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
-            excerpt=excerpt,
+            excerpt=excerpt, region_lines=region_lines,
         )
         return PreparedConversation(ticket=ticket, memory_status=memory_status, notes=tuple(notes))
 
@@ -251,7 +257,9 @@ class CompanionService:
                     trace: CompanionTrace) -> tuple[CompanionTurnOutput, _Lookup | None]:
         prompt = build_companion_turn_prompt(
             learning_language=ticket.language_code, support_language=ticket.support_language_code,
-            policy=level_policy(ticket.language_code), topic=ticket.topic, topic_excerpt=ticket.excerpt,
+            policy=level_policy(ticket.language_code), topic=ticket.topic,
+            topic_excerpt=None if ticket.region_lines else ticket.excerpt,
+            region_excerpt=ticket.excerpt if ticket.region_lines else None,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
             memory_notes=list(ticket.memory_notes),
         )
@@ -347,7 +355,7 @@ class CompanionService:
                 library_item_id=ticket.library_item_id, topic=ticket.topic, items=ticket.items,
                 history=tuple(history[-MAX_HISTORY_MESSAGES:]), turn=turn,
                 memory_on=ticket.memory_on, memory_notes=ticket.memory_notes, used_item_ids=all_used,
-                excerpt=ticket.excerpt,
+                excerpt=ticket.excerpt, region_lines=ticket.region_lines,
             ))
         else:
             with trace.timed("memory"):
@@ -355,6 +363,10 @@ class CompanionService:
         with trace.timed("synth"):
             audio, audio_status = self._speak(output.reply, ticket.language_code)
         correction = output.correction
+        suggestion = _practice_suggestion(output, ticket)
+        trace.region = bool(ticket.region_lines)
+        if output.suggest_practice is not None:
+            trace.suggestion = output.suggest_practice.tool if suggestion is not None else "dropped"
         return CompanionTurnView(
             session_ticket=token, expires_at=expires_at, turn=turn, max_turns=MAX_TURNS, finished=finished,
             language_code=ticket.language_code, support_language_code=ticket.support_language_code,
@@ -377,6 +389,7 @@ class CompanionService:
             next=output.next.value, audio=audio, audio_status=audio_status,
             memory_status=memory_status or ("on" if ticket.memory_on else "off"),
             looked_up=[_word_view(looked_up.word, entry) for entry in looked_up.entries] if looked_up else [],
+            practice_suggestion=suggestion,
         )
 
     def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:
@@ -458,8 +471,8 @@ class CompanionService:
 
     # --- Context -------------------------------------------------------------------
 
-    def _context(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                 language: str, support: str) -> tuple[str, str | None, list[CompanionItem]]:
+    def _context(self, user, entry: CompanionEntry, library_item_id: UUID | None, language: str,
+                 support: str) -> tuple[str, str | None, list[CompanionItem], tuple[RegionLine, ...]]:
         if entry == CompanionEntry.VIDEO:
             if library_item_id is None:
                 raise SpeakingPracticeError("invalid_input", "companion_video_required", "Choose a video first.")
@@ -467,9 +480,24 @@ class CompanionService:
             if video.original_language_code != language or video.learning_status != "ready":
                 raise SpeakingPracticeError("conflict", "companion_video_not_ready",
                                             "This video is not ready for conversation yet.")
+            region = self._region(user, library_item_id)
+            if region is not None:
+                # M1 S3: talk about the learner's study region. Items come from the region first (else
+                # the video) and are not ranked by mastery: M1 flows do not read ConceptMastery.
+                excerpt, lines = render_region_excerpt(region)
+                if lines:
+                    segment_ids = {UUID(line.segment_id) for line in lines}
+                    learned = self.catalog.for_learner(
+                        user.id, language_code=language, support_language_code=support, owned_videos=[video],
+                        segment_ids=segment_ids, read_mastery=False,
+                    ) or self.catalog.for_learner(
+                        user.id, language_code=language, support_language_code=support, owned_videos=[video],
+                        read_mastery=False,
+                    )
+                    return video.title, excerpt, self._offered(learned), lines
             learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support,
                                                owned_videos=[video])
-            return video.title, self._excerpt(video), self._offered(learned)
+            return video.title, self._excerpt(video), self._offered(learned), ()
         if library_item_id is not None:
             raise SpeakingPracticeError("invalid_input", "companion_selector_unexpected",
                                         "A video can only be chosen for a video conversation.")
@@ -480,7 +508,7 @@ class CompanionService:
             topic = "Words you are reviewing today"
         else:
             topic = "Everyday life and the videos you watched recently"
-        return topic, None, self._offered(learned)
+        return topic, None, self._offered(learned), ()
 
     def _offered(self, learned: list[LearnedItem]) -> list[CompanionItem]:
         # One item per surface text: two senses of the same word would only confuse a beginner.
@@ -507,6 +535,17 @@ class CompanionService:
         """Every turn: the video must still be in this learner's Library (one read)."""
         if self.library.get_for_user(library_item_id=library_item_id, user_id=user.id) is None:
             raise SpeakingPracticeError("not_found", "companion_video_not_found", "Video not found.")
+
+    def _region(self, user, library_item_id: UUID):
+        """The learner's study region of this owned video, or None (no region, or unavailable)."""
+        if self.regions is None:
+            return None
+        try:
+            return self.regions.for_learner(user.id, library_item_id)
+        except Exception as exc:
+            # Without the region the conversation still works, about the start of the video.
+            logger.warning("companion study region unavailable error=%s", type(exc).__name__)
+            return None
 
     def _excerpt(self, video) -> str | None:
         transcript = next((row for row in self.transcripts.list_for_video(video.id)
@@ -556,6 +595,20 @@ def _validate(output: CompanionTurnOutput, ticket: CompanionTicket, learner_said
     if output.hint_frame is not None and (
             "___" not in output.hint_frame.frame or not output.hint_frame.reason_support.strip()):
         raise CompanionTurnRejected("frame has no blank or reason")
+
+
+def _practice_suggestion(output: CompanionTurnOutput, ticket: CompanionTicket) -> CompanionPracticeSuggestionView | None:
+    """Only a suggestion on a line this conversation offered survives; anything else is dropped."""
+    suggestion = output.suggest_practice
+    if suggestion is None or not suggestion.reason_support.strip():
+        return None
+    line = next((line for line in ticket.region_lines if line.ref == suggestion.segment_ref), None)
+    if line is None:
+        return None
+    return CompanionPracticeSuggestionView(
+        tool=suggestion.tool, segment_id=UUID(line.segment_id), start_ms=line.start_ms, end_ms=line.end_ms,
+        reason=" ".join(suggestion.reason_support.split()),
+    )
 
 
 def _used_items(output: CompanionTurnOutput, ticket: CompanionTicket, learner_said: str | None) -> list[str]:

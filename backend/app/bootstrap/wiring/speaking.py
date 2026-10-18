@@ -22,6 +22,11 @@ from app.platform.supabase import supabase_service
 from app.bootstrap.wiring.content import get_word_concept_service
 from app.bootstrap.wiring.learner import get_companion_memory_service
 from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
+from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
+from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
+from app.modules.content.infrastructure.repositories.learner_video_workspaces import (
+    LearnerVideoWorkspaceRepository,
+)
 from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.study_plan import ConversationFollowUpService
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
@@ -199,6 +204,44 @@ class _DueInLanguage:
         return sum(1 for row in rows if row.concept_id in in_language)
 
 
+class _StudyRegions:
+    """M1 S3: read-only adapter over the learner's saved study region (content data).
+
+    Rechecks Library ownership, resolves the current original transcript and returns the region's
+    lines only when the stored range still matches it, like the workspace view does.
+    """
+
+    def __init__(self, *, workspaces, library, videos, transcripts, segments):
+        self.workspaces = workspaces
+        self.library = library
+        self.videos = videos
+        self.transcripts = transcripts
+        self.segments = segments
+
+    def for_learner(self, user_id: UUID, library_item_id: UUID) -> StudyRegionContext | None:
+        association = self.library.get_for_user(library_item_id=library_item_id, user_id=user_id)
+        state = self.workspaces.get_for_user(library_item_id=library_item_id, user_id=user_id) if association else None
+        if state is None or state.region_transcript_id is None or state.region_start_segment_id is None                 or state.region_end_segment_id is None:
+            return None
+        video = self.videos.get_by_id(association.video_id)
+        track = next((row for row in self.transcripts.list_for_video(video.id)
+                      if row.is_original and row.language_code == video.original_language_code), None) if video else None
+        if track is None or track.id != state.region_transcript_id:
+            return None
+        rows = sorted(self.segments.list_for_transcript(track.id), key=lambda row: row.sequence_number)
+        index = {row.id: position for position, row in enumerate(rows)}
+        first, last = index.get(state.region_start_segment_id), index.get(state.region_end_segment_id)
+        if first is None or last is None or last < first or last - first + 1 > MAX_REGION_SEGMENTS:
+            return None
+        lines = tuple(RegionLine(ref=f"s{number}", segment_id=str(row.id), start_ms=row.start_ms,
+                                 end_ms=row.end_ms, text=row.text)
+                      for number, row in enumerate(rows[first:last + 1], start=1))
+        return StudyRegionContext(
+            lines=lines, before=rows[first - 1].text if first > 0 else None,
+            after=rows[last + 1].text if last + 1 < len(rows) else None,
+        )
+
+
 class _DueConcepts:
     """Read-only adapter over review data for the companion's review entry point."""
 
@@ -238,5 +281,10 @@ def get_companion_service() -> CompanionService:
             videos=VideoRepository(client),
             reviews=_DueInLanguage(ReviewStateRepository(client), ConceptRepository(client)),
             store=StudyPlanRepository(client),
+        ),
+        regions=_StudyRegions(
+            workspaces=LearnerVideoWorkspaceRepository(client), library=LearnerVideoRepository(client),
+            videos=VideoRepository(client), transcripts=VideoTranscriptRepository(client),
+            segments=TranscriptSegmentRepository(client),
         ),
     )

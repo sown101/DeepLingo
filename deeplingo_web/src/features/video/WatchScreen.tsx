@@ -14,6 +14,8 @@ import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
+import { CompanionConversation } from "../companion/CompanionConversation";
+import type { PracticeSuggestion } from "../companion/companionModels";
 import {
   formatClock,
   preparationInProgress,
@@ -113,6 +115,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [picking, setPicking] = useState<Picking | null>(null);
   const [regionSaving, setRegionSaving] = useState(false);
   const [regionError, setRegionError] = useState<string | null>(null);
+  // M1 S3: the sentence a companion suggestion opened a tool on, until the tool is closed.
+  const [practiceFrom, setPracticeFrom] = useState<string | null>(null);
 
   const segmentRefs = useRef(new Map<string, HTMLDivElement>());
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
@@ -165,6 +169,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   // Changing tabs never reloads the player. Opening a tool remembers the video position;
   // closing it returns the player there, paused.
   function selectTab(next: Tab) {
+    if (!isTool(next)) setPracticeFrom(null);
     if (next === tab) return;
     if (isTool(next)) {
       pause();
@@ -192,10 +197,19 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const practiceSegments = useMemo(() => toolSource.filter((segment) => segment.text.trim()), [toolSource]);
   const shadowable = useMemo(() => shadowingSegments(toolSource), [toolSource]);
   const watchedMs = heldMs ?? positionMs;
-  // Practice starts at the sentence being watched (or the region's first sentence).
-  const startAt = (list: TranscriptSegmentView[]) =>
-    Math.max(0, list.findIndex((segment) => segment.end_ms > watchedMs));
-  const toolKey = region ? `${region.start_segment_id}-${region.end_segment_id}` : "all";
+  // Practice starts at the sentence the companion suggested, else the one being watched (or the
+  // region's first sentence).
+  const startAt = (list: TranscriptSegmentView[]) => {
+    const suggested = practiceFrom ? list.findIndex((segment) => segment.segment_id === practiceFrom) : -1;
+    return suggested >= 0 ? suggested : Math.max(0, list.findIndex((segment) => segment.end_ms > watchedMs));
+  };
+  const toolKey = `${region ? `${region.start_segment_id}-${region.end_segment_id}` : "all"}-${practiceFrom ?? ""}`;
+
+  // The companion only suggests: the tool opens when the learner chooses it.
+  function openPractice(suggestion: PracticeSuggestion) {
+    setPracticeFrom(suggestion.segment_id);
+    selectTab(suggestion.tool);
+  }
 
   function handleSuspension() {
     setManualScroll(true);
@@ -516,17 +530,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 Short questions about your study part will appear here. They are practice only.
               </p>
             </div>
-          ) : tab === "companion" ? (
-            <div className="workspace-card">
-              <h2>Companion</h2>
-              <p className="muted">Talk with your companion about this video. Your place in the video is saved.</p>
-              <Link className="btn secondary" to={`/companion?entry=video&item=${libraryItemId}`}>
-                Talk about this video
-              </Link>
-            </div>
-          ) : (
+          ) : tab === "companion" ? null : (
             <p role="status">Loading transcript…</p>
           )}
+          {/* M1 S3: kept mounted while a tool is open, so the conversation continues afterwards. */}
+          <div hidden={tab !== "companion"}>
+            <CompanionConversation embedded entry="video" item={libraryItemId} onPractice={openPractice} />
+          </div>
         </div>
       </div>
 

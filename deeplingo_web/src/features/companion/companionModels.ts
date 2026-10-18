@@ -38,6 +38,16 @@ export interface LookedUpWord {
   source_url: string | null;
 }
 
+// M1 S3: the companion suggests one practice tool on one line of the study region. It is only
+// a suggestion: the client opens the tool when the learner asks for it.
+export interface PracticeSuggestion {
+  tool: "dictation" | "shadowing";
+  segment_id: string;
+  start_ms: number;
+  end_ms: number;
+  reason: string;
+}
+
 export interface CompanionTurn {
   session_ticket: string | null;
   turn: number;
@@ -62,6 +72,7 @@ export interface CompanionTurn {
   memory_used: { id: string; kind: MemoryKind; text: string }[];
   /** Next steps added to today's plan when the conversation ended (ADR-021 G4). */
   follow_ups: PlanItem[];
+  practice_suggestion: PracticeSuggestion | null;
 }
 
 export type MemoryKind = "interest" | "recurring_error" | "practised_item" | "preference" | "session_summary";
@@ -175,6 +186,24 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     looked_up: r.looked_up == null ? [] : lookedUp(r.looked_up),
     memory_used: r.memory_used == null ? [] : memoryUsed(r.memory_used),
     follow_ups: r.follow_ups == null ? [] : followUps(r.follow_ups),
+    // Older backends omit it (before M1 S3): no suggestion.
+    practice_suggestion: r.practice_suggestion == null ? null : practiceSuggestion(r.practice_suggestion),
+  };
+}
+
+function practiceSuggestion(value: unknown): PracticeSuggestion {
+  const s = obj(value, "practice suggestion");
+  const segment = text(s.segment_id, "suggested segment");
+  if (!UUID_RE.test(segment)) fail("Invalid suggested segment");
+  const start = int(s.start_ms, "suggested start");
+  const end = int(s.end_ms, "suggested end");
+  if (end <= start) fail("Invalid suggested time");
+  return {
+    tool: oneOf(s.tool, ["dictation", "shadowing"] as const, "suggested tool"),
+    segment_id: segment,
+    start_ms: start,
+    end_ms: end,
+    reason: text(s.reason, "suggestion reason"),
   };
 }
 

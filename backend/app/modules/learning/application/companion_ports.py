@@ -7,7 +7,13 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.learner.contracts import CompanionMemoryNote
-from app.modules.learning.domain.companion import CompanionEntry, CompanionItem, CompanionMessage
+from app.modules.learning.domain.companion import (
+    CompanionEntry,
+    CompanionItem,
+    CompanionMessage,
+    RegionLine,
+    StudyRegionContext,
+)
 
 
 @dataclass(frozen=True)
@@ -70,6 +76,16 @@ class CompanionMemory(Protocol):
                  reinforced: list[UUID] | tuple[UUID, ...] = ()) -> bool: ...
 
 
+class StudyRegionReader(Protocol):
+    """M1 S3: the learner's saved study region of an owned Library video (content module data).
+
+    Returns None when there is no region or it no longer matches the current transcript.
+    Each line carries its segment ID, used to offer the items that occur in the region.
+    """
+
+    def for_learner(self, user_id: UUID, library_item_id: UUID) -> StudyRegionContext | None: ...
+
+
 class DueConceptReader(Protocol):
     """Read-only: Concept IDs currently due for review for this learner (review module data)."""
 
@@ -96,6 +112,9 @@ class CompanionTicket:
     # Server-built excerpt of the learner's own video, signed with the rest so a turn does
     # not re-read the transcript; ownership of the video is still rechecked every turn.
     excerpt: str | None = None
+    # M1 S3: the study-region lines the excerpt shows, so a practice suggestion can be checked
+    # against them (by ref) without re-reading the transcript.
+    region_lines: tuple[RegionLine, ...] = ()
 
 
 class InvalidCompanionTicket(Exception):

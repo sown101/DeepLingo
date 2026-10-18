@@ -22,10 +22,13 @@ from app.modules.learning.domain.companion import (
     MAX_HISTORY_MESSAGES,
     MAX_ITEMS,
     MAX_MESSAGE_CHARS,
+    MAX_REGION_EXCERPT_CHARS,
+    MAX_REGION_LINES,
     MAX_TURNS,
     CompanionEntry,
     CompanionItem,
     CompanionMessage,
+    RegionLine,
 )
 
 AUDIENCE = "deeplingo:speaking:companion"
@@ -48,6 +51,14 @@ class _Message(BaseModel):
     x: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
 
 
+class _RegionLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    r: str = Field(pattern="^s[0-9]{1,2}$")
+    id: UUID
+    a: int = Field(ge=0)
+    b: int = Field(gt=0)
+
+
 class _Payload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     iss: str
@@ -68,7 +79,8 @@ class _Payload(BaseModel):
     mem: bool = False
     notes: list[str] = Field(default_factory=list, max_length=8)
     used: list[str] = Field(default_factory=list, max_length=MAX_ITEMS)
-    ex: str | None = Field(default=None, max_length=MAX_EXCERPT_CHARS)
+    ex: str | None = Field(default=None, max_length=max(MAX_EXCERPT_CHARS, MAX_REGION_EXCERPT_CHARS))
+    reg: list[_RegionLine] = Field(default_factory=list, max_length=MAX_REGION_LINES)
 
 
 class SignedCompanionTicketCodec:
@@ -99,7 +111,9 @@ class SignedCompanionTicketCodec:
             "mem": ticket.memory_on,
             "notes": [note[:200] for note in ticket.memory_notes][:8],
             "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
-            "ex": ticket.excerpt[:MAX_EXCERPT_CHARS] if ticket.excerpt else None,
+            "ex": ticket.excerpt[:max(MAX_EXCERPT_CHARS, MAX_REGION_EXCERPT_CHARS)] if ticket.excerpt else None,
+            "reg": [{"r": line.ref, "id": str(line.segment_id), "a": line.start_ms, "b": line.end_ms}
+                    for line in ticket.region_lines[:MAX_REGION_LINES]],
         }
         token = jwt.encode(payload, self._secret, algorithm="HS256")
         while len(token) > MAX_TOKEN_CHARS and len(payload["hist"]) > 2:
@@ -137,6 +151,8 @@ class SignedCompanionTicketCodec:
             turn=payload.turn, ticket_id=f"{payload.jti}:{payload.exp}",
             memory_on=payload.mem, memory_notes=tuple(payload.notes), used_item_ids=tuple(payload.used),
             excerpt=payload.ex,
+            region_lines=tuple(RegionLine(ref=line.r, segment_id=str(line.id), start_ms=line.a, end_ms=line.b)
+                               for line in payload.reg),
         )
 
     def consume(self, ticket: CompanionTicket) -> bool:

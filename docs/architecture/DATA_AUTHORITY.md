@@ -220,7 +220,8 @@ under earlier policies finish under those policies.
   write no Attempt, Evidence, mastery, skill or ReviewState. Practice-log entries are marked
   `observed` (server-seen or server-recomputed) or `inferred` (model summary); Dictation
   results are recomputed by the server and client scores are ignored.
-- M1 selectors and prompts do not read ConceptMastery or LearnerSkillState.
+- M1 selectors and prompts do not read ConceptMastery or LearnerSkillState. A companion
+  conversation about a study region offers region items without reading mastery (S3).
 
 ## Flutter contract
 

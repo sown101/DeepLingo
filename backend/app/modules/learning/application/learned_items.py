@@ -33,12 +33,14 @@ class LearnedItemCatalog:
     def for_learner(
         self, user_id: UUID, *, language_code: str, support_language_code: str | None,
         limit: int = 40, max_videos: int = 8, video_ids: set[UUID] | None = None,
-        owned_videos: list | None = None,
+        owned_videos: list | None = None, segment_ids: set[UUID] | None = None, read_mastery: bool = True,
     ) -> list[LearnedItem]:
         """``owned_videos``: videos the caller already resolved through the learner's Library.
 
         Without it the Library is listed here. Either way only ready videos in the learning
         language are read, and reads are batched (one query per table) to keep latency flat.
+        ``segment_ids`` keeps only occurrences in those transcript segments (a study region);
+        ``read_mastery=False`` (M1 flows) neither reads ConceptMastery nor ranks by it.
         """
         if owned_videos is None:
             candidates = [association.video_id for association in self.library.list_for_user(user_id, limit=50)
@@ -54,6 +56,8 @@ class LearnedItemCatalog:
         diagnostics: dict[str, list[dict | None]] = {}
         occurrences: dict[UUID, list] = {}
         for occurrence in self.learning_objects.list_for_videos([video.id for video in videos]):
+            if segment_ids is not None and occurrence.transcript_segment_id not in segment_ids:
+                continue
             occurrences.setdefault(occurrence.video_id, []).append(occurrence)
         for rank, video in enumerate(videos):
             for occurrence in occurrences.get(video.id, []):
@@ -86,7 +90,7 @@ class LearnedItemCatalog:
             for row in self.mastery.list_for_user_concepts(
                 user_id=user_id, concept_ids=[UUID(item) for item in concepts])
             if row.sample_count > 0
-        }
+        } if read_mastery else {}
 
         def order(concept_id: str):
             row = practiced.get(concept_id)

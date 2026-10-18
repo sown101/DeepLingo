@@ -75,6 +75,20 @@ describe("companion turn parsing", () => {
     expect(finished.audio).toBeNull();
   });
 
+  it("accepts a practice suggestion and treats a missing one as none (M1 S3)", () => {
+    expect(parseCompanionTurn(companionTurn).practice_suggestion).toBeNull();
+    const suggestion = { tool: "dictation", segment_id: ITEM, start_ms: 8000, end_ms: 12000, reason: "Nghe lại câu này." };
+    expect(parseCompanionTurn({ ...companionTurn, practice_suggestion: suggestion }).practice_suggestion).toEqual(suggestion);
+    for (const broken of [
+      { ...suggestion, tool: "questions" },
+      { ...suggestion, segment_id: "s2" },
+      { ...suggestion, end_ms: 8000 },
+      { ...suggestion, reason: " " },
+    ]) {
+      expect(() => parseCompanionTurn({ ...companionTurn, practice_suggestion: broken })).toThrow(ApiError);
+    }
+  });
+
   it("rejects inconsistent or unsafe shapes", () => {
     for (const broken of [
       { ...companionTurn, finished: true },

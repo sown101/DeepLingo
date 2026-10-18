@@ -35,6 +35,9 @@ class CompanionTrace:
     used_items: int | None = None
     audio: str | None = None
     memory: str | None = None
+    # M1 S3: region context used, and the practice suggestion shown or dropped (no content).
+    region: bool | None = None
+    suggestion: str | None = None
     total_ms: int = 0
     phase_ms: dict[str, int] = field(default_factory=dict)
 
@@ -54,7 +57,7 @@ class CompanionTrace:
                   f"agent={self.agent}", f"tool={self.tool}",
                   f"reply_units={self.reply_units}", f"correction={self.has_correction}",
                   f"next={self.next}", f"used_items={self.used_items}", f"audio={self.audio}",
-                  f"memory={self.memory}"]
+                  f"memory={self.memory}", f"region={self.region}", f"suggestion={self.suggestion}"]
         logger.info("companion_trace " + " ".join(parts))
 
 

@@ -208,6 +208,30 @@ Voice stays as in ADR-018: turn-based first, realtime later. Realtime function c
 same `ToolSpec` registry and validators; spoken output that cannot be validated before it is
 heard stays outside A1 until measured (ADR-018 decision 18).
 
+## M1 S3 — study-region context and practice suggestion (2026-10-19)
+
+Within this ADR's bounds (read-only context, proposals the learner accepts; nothing is written).
+Owner-approved as slice S3 of the [M1 spec](../../product/M1_VIDEO_SESSION_SPEC.md); code only, not deployed.
+
+- A video conversation uses the learner's saved study region (M1 S1 workspace) when one still
+  matches the current transcript: its lines, marked s1, s2, ..., plus one neighbor line each side,
+  go to the model as delimited data (`<video_part>`, at most 40 lines and 2,000 characters). Without
+  a region the start of the video is used as before, now also delimited (`<excerpt>`). The server
+  reads the region through a port; the client sends no region or segment.
+- Offered items then come from the region's occurrences (else the video's), and are not ranked by
+  ConceptMastery: M1 flows do not read mastery ([data authority](../DATA_AUTHORITY.md#m1-learning-flow-boundary)).
+  Conversations without a region keep their previous item ranking.
+- Turn contract `companion-turn-v2` (agent step `companion-agent-step-v2`) adds an optional
+  `suggest_practice` (`dictation` or `shadowing`, a region line reference, a short reason). The server
+  keeps it only for a line this conversation offered and returns it as `practice_suggestion` with the
+  segment and times; any other suggestion is dropped and the turn is still shown. It adds no model call
+  and does not depend on `COMPANION_AGENT_TOOLS`. The client opens the tool only when the learner
+  chooses it; the companion never opens anything.
+- The signed ticket carries the region's line references and times (not their text) so later turns
+  do not re-read the transcript; Library ownership is still rechecked every turn.
+- Not changed: the level policy (still the A1/HSK1 bands of ADR-018), memory, follow-ups, realtime
+  (which receives the region text but no suggestions) and every learner-state rule.
+
 ## G4 — next steps when a conversation ends (2026-10-17)
 
 Implemented in code and tests; migration `20261017120000_companion_follow_ups_adr021.sql` (one
