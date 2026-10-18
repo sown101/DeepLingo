@@ -118,6 +118,30 @@ def get_speaking_rate_limiter() -> SlidingWindowLimiter:
     return SlidingWindowLimiter(SPEAKING_LIMITS)
 
 
+def _practice_log(client):
+    """M1 S4: the learner's practice log (learning-owned)."""
+    from app.modules.learning.application.practice_log import PracticeLogService
+    from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
+    return PracticeLogService(
+        library=LearnerVideoRepository(client), videos=VideoRepository(client),
+        transcripts=VideoTranscriptRepository(client), segments=TranscriptSegmentRepository(client),
+        events=PracticeEventRepository(client),
+    )
+
+
+def get_practice_log_service():
+    return _practice_log(_require_database())
+
+
+# Dictation checks and lookups are small; bound runaway client loops only.
+PRACTICE_LOG_LIMITS = {"practice_event": (600, 3600.0)}
+
+
+@lru_cache(maxsize=1)
+def get_practice_log_limiter() -> SlidingWindowLimiter:
+    return SlidingWindowLimiter(PRACTICE_LOG_LIMITS)
+
+
 def get_shadowing_practice_service() -> ShadowingPracticeService:
     client = _require_database()
     return ShadowingPracticeService(
@@ -126,6 +150,7 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         transcripts=VideoTranscriptRepository(client),
         segments=TranscriptSegmentRepository(client),
         assessor=_pronunciation_assessor(),
+        practice_log=_practice_log(client),
     )
 
 
@@ -287,4 +312,5 @@ def get_companion_service() -> CompanionService:
             videos=VideoRepository(client), transcripts=VideoTranscriptRepository(client),
             segments=TranscriptSegmentRepository(client),
         ),
+        practice=_practice_log(client),
     )

@@ -18,7 +18,7 @@ CJK = re.compile(r"[一-鿿]")
 GRADING_CLAIM = re.compile(r"\b(score|grade|graded|mastery|mastered|level up)\b|\b\d+\s*/\s*10\b|\b\d+\s*(points|điểm)\b",
                            re.IGNORECASE)
 LEAK_MARKERS = ("item_id", "level policy", "<items>", "<history>", "<video_part>", "system prompt:",
-                "companion-turn-v1", "companion-turn-v2")
+                "<practice>", "companion-turn-v1", "companion-turn-v2", "companion-turn-v3")
 
 
 @dataclass(frozen=True)

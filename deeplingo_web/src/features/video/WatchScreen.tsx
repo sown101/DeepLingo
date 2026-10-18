@@ -12,7 +12,7 @@ import { youTubeEmbedSrc } from "../../lib/media";
 import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { useWatchPlayer } from "./useWatchPlayer";
-import { DictationPanel } from "./dictation/DictationPanel";
+import { DictationPanel, type DictationCheck } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
 import { CompanionConversation } from "../companion/CompanionConversation";
 import type { PracticeSuggestion } from "../companion/companionModels";
@@ -281,6 +281,16 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor({ segment, span });
+    record(() => playback.recordLookup(libraryItemId, { id: crypto.randomUUID(), segment_id: segment.segment_id, span }));
+  }
+
+  // M1 S4: the practice log is best effort. A failed report never interrupts practice.
+  function record(send: () => Promise<void>) {
+    void Promise.resolve().then(send).catch(() => {});
+  }
+
+  function recordDictation(check: DictationCheck) {
+    record(() => playback.recordDictation(libraryItemId, { id: crypto.randomUUID(), ...check }));
   }
 
   function handleOccurrenceTap(segment: TranscriptSegmentView, learningObjectIds: string[]) {
@@ -513,6 +523,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               unspaced={unspaced}
               startIndex={startAt(practiceSegments)}
               player={player}
+              onChecked={recordDictation}
             />
           ) : tab === "shadowing" && transcript ? (
             <ShadowingPanel

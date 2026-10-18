@@ -17,6 +17,7 @@ Khi sửa ở đây, cập nhật cả hai nơi.
 - **Kết quả học:** câu trả lời của bạn trong bài tập, điểm và nhận xét, mức độ nắm từng từ,
   kỹ năng, lịch ôn tập.
 - **Từ đã lưu và nhóm từ** do bạn tạo.
+- **Nhật ký luyện của từng video:** câu đã nghe chép (số từ đúng và vài từ bị thiếu, không lưu nguyên câu bạn gõ), câu đã nói theo (không lưu điểm hay ghi âm), từ bạn đã tra. Bạn đồng hành dùng để nối tiếp buổi học.
 - **Trí nhớ của bạn đồng hành** (chỉ khi bạn cho phép): ghi chú ngắn về chủ đề bạn thích,
   lỗi hay gặp (kèm một câu bạn đã nói), từ đã dùng khi nói, cách bạn muốn được giúp, tóm tắt
   buổi trò chuyện.
@@ -46,6 +47,7 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 ## 4. Lưu trong bao lâu
 
 - Ghi chú trí nhớ của bạn đồng hành: tự xoá sau **180 ngày**, tối đa 200 ghi chú mỗi ngôn ngữ.
+- Nhật ký luyện: tự xoá sau **90 ngày**, hoặc khi bạn xoá video khỏi thư viện.
 - Dữ liệu khác: giữ đến khi bạn yêu cầu xoá tài khoản.
 
 ## 5. Quyền của bạn

@@ -194,7 +194,9 @@ ticket, curated topic ID) and raw 16 kHz mono PCM WAV. The backend rechecks Libr
 ownership, chooses the reference sentence, calls Azure pronunciation assessment and
 the configured LLM for verbatim transcription/coaching, and returns bounded practice
 feedback. It writes no Attempt, Assessment, Evidence, mastery, skill, ReviewState or
-FSRS state and persists no audio or transcript. JAM hints are learner-owned prepared
+FSRS state and persists no audio or transcript; since M1 S4 a successful Shadowing assessment
+adds one practice-log row saying only which sentence was shadowed (no score, band, audio or
+transcript). JAM hints are learner-owned prepared
 occurrences; model output is accepted only for offered item IDs and exact transcript
 quotes. Provider outage or no-speech results are unavailable feedback, never learner
 failure. Clients may render scores but never compute, submit or store them as state.
@@ -220,6 +222,13 @@ under earlier policies finish under those policies.
   write no Attempt, Evidence, mastery, skill or ReviewState. Practice-log entries are marked
   `observed` (server-seen or server-recomputed) or `inferred` (model summary); Dictation
   results are recomputed by the server and client scores are ignored.
+- Practice log (S4): `v3.learner_practice_events`, one row per client UUID (a retried request
+  is stored once; a reused ID for another event is 409), owner-bound to the Library item by a
+  composite foreign key, deleted with it or the profile, unread after 90 days and purged for the
+  learner on the next write, included in the data export. Kinds: `dictation_checked` (counts and
+  up to five missed words, never the typed answer; whether a hint was open is kept as
+  client-reported), `shadowing_attempted` (the fact only), `word_lookup` (the server's text of the
+  selected span). The companion reads at most five recent `observed` rows of the video per turn.
 - M1 selectors and prompts do not read ConceptMastery or LearnerSkillState. A companion
   conversation about a study region offers region items without reading mastery (S3).
 

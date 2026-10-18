@@ -71,6 +71,27 @@ export class PlaybackApi {
     );
   }
 
+  // M1 S4 practice log. Selectors and the raw answer only: the server re-checks the answer against
+  // its transcript and keeps a summary. Never a score, Attempt or Evidence. `id` makes a retry safe.
+  async recordDictation(
+    libraryItemId: string,
+    event: { id: string; segment_id: string; level: "easy" | "hard"; answer: string; hint_shown: boolean },
+  ): Promise<void> {
+    await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/practice-events/dictation`, {
+      ...event,
+      answer: event.answer.slice(0, 600),
+    });
+  }
+
+  async recordLookup(libraryItemId: string, event: { id: string; segment_id: string; span: { start: number; end: number } }): Promise<void> {
+    await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/practice-events/lookup`, {
+      id: event.id,
+      segment_id: event.segment_id,
+      start_codepoint: event.span.start,
+      end_codepoint: event.span.end,
+    });
+  }
+
   async getConcept(libraryItemId: string, learningObjectId: string): Promise<ConceptInteractionView> {
     return parseConceptInteractionView(
       await this.client.get<unknown>(

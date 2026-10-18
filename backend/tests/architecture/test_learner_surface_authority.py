@@ -42,7 +42,10 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
-    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+    # M1 S4: practice log (selectors and raw Dictation input; practice only).
+    ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/dictation"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     ("POST", "/learner/me/library/videos/{library_item_id}/learning-sessions"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
@@ -109,7 +112,10 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
-    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+    # M1 S4: practice log (selectors and raw Dictation input; practice only).
+    ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/dictation"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     ("POST", "/learner/me/library/videos/{library_item_id}/learning-sessions"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),

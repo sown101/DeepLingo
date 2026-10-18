@@ -208,6 +208,15 @@ Voice stays as in ADR-018: turn-based first, realtime later. Realtime function c
 same `ToolSpec` registry and validators; spoken output that cannot be validated before it is
 heard stays outside A1 until measured (ADR-018 decision 18).
 
+## M1 S4 — recent practice in the conversation (2026-10-19)
+
+Owner-approved as slice S4 of the M1 spec; code only, not deployed. Turn contract
+`companion-turn-v3` (agent step `companion-agent-step-v3`) adds, for a video conversation, up to five
+recent practice-log facts the server observed in that video (`<practice>`, delimited data, newest
+first; a region line is named by its reference, s1, s2, ...). They are read on every turn, so practice
+done during the conversation (an accepted Dictation suggestion) is seen; a failed read means none.
+The model is told they are not grades and must not score them. Nothing is written by the companion.
+
 ## M1 S3 — study-region context and practice suggestion (2026-10-19)
 
 Within this ADR's bounds (read-only context, proposals the learner accepts; nothing is written).

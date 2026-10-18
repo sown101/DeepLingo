@@ -49,12 +49,15 @@ def scores_view(result: PronunciationResult) -> SpeakingScoresView:
 
 
 class ShadowingPracticeService:
-    def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None):
+    def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None,
+                 practice_log=None):
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
         self.segments = segments
         self.assessor = assessor
+        # M1 S4: records only that this sentence was shadowed (no score, audio or transcript).
+        self.practice_log = practice_log
 
     def assess(self, user, library_item_id: UUID, segment_id: UUID, audio: SpeechAudio) -> ShadowingAssessmentView:
         association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
@@ -95,6 +98,9 @@ class ShadowingPracticeService:
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
 
+        if self.practice_log is not None:
+            self.practice_log.record_shadowing(user_id=user.id, library_item_id=library_item_id,
+                                               transcript_id=track.id, segment_id=segment.id)
         return ShadowingAssessmentView(
             library_item_id=library_item_id,
             segment_id=segment_id,

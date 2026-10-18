@@ -88,6 +88,7 @@ from app.modules.learning.domain.speaking import (
     spoken_unit_count,
     used_hint_ids,
 )
+from app.modules.learning.domain.practice_log import practice_line
 from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
 
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ class CompanionService:
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
         tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
         word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
-        regions: StudyRegionReader | None = None,
+        regions: StudyRegionReader | None = None, practice=None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -144,6 +145,8 @@ class CompanionService:
         self.word_lookup = word_lookup
         self.follow_ups = follow_ups
         self.regions = regions
+        # M1 S4: recent practice-log facts of this video (read-only; observed events only).
+        self.practice = practice
 
     # --- Start -----------------------------------------------------------------
 
@@ -261,7 +264,7 @@ class CompanionService:
             topic_excerpt=None if ticket.region_lines else ticket.excerpt,
             region_excerpt=ticket.excerpt if ticket.region_lines else None,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
-            memory_notes=list(ticket.memory_notes),
+            memory_notes=list(ticket.memory_notes), practice_lines=self._practice_lines(ticket),
         )
         if self.word_lookup is not None and learner_said is not None:
             stepped = self._agent_step(prompt, ticket, learner_said, trace)
@@ -546,6 +549,23 @@ class CompanionService:
             # Without the region the conversation still works, about the start of the video.
             logger.warning("companion study region unavailable error=%s", type(exc).__name__)
             return None
+
+    def _practice_lines(self, ticket: CompanionTicket) -> list[str]:
+        """Recent observed practice in this video, named by region line when it is in the region.
+
+        Read on every turn so practice done during the conversation (a suggested Dictation) is seen;
+        a failed read means no lines, never a failed turn.
+        """
+        if self.practice is None or ticket.library_item_id is None:
+            return []
+        try:
+            events = self.practice.recent(user_id=ticket.user_id, library_item_id=ticket.library_item_id)
+        except Exception as exc:
+            logger.warning("companion practice log unavailable error=%s", type(exc).__name__)
+            return []
+        refs = {line.segment_id: line.ref for line in ticket.region_lines}
+        lines = [practice_line(event, refs.get(str(event.segment_id))) for event in events]
+        return [line for line in lines if line]
 
     def _excerpt(self, video) -> str | None:
         transcript = next((row for row in self.transcripts.list_for_video(video.id)

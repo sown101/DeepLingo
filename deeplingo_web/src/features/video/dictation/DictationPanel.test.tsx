@@ -35,6 +35,39 @@ function fakePlayer() {
 
 const SEGMENTS = [segment(1, "I like tea."), segment(2, "Thank you!")];
 
+describe("DictationPanel practice log (M1 S4)", () => {
+  it("reports each checked answer with selectors and the raw answer, never a score", () => {
+    const player = fakePlayer();
+    const onChecked = vi.fn();
+    render(<DictationPanel segments={SEGMENTS} languageCode="en" unspaced={false} startIndex={0} player={player}
+      onChecked={onChecked} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hard · type it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    player.finish();
+    fireEvent.click(screen.getByRole("button", { name: "Show hint" }));
+    fireEvent.change(screen.getByLabelText("Type what you hear"), { target: { value: "I like tee" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(onChecked).toHaveBeenCalledWith({
+      segment_id: SEGMENTS[0].segment_id, level: "hard", answer: "I like tee", hint_shown: true,
+    });
+  });
+
+  it("reports an arranged answer as its words", () => {
+    const player = fakePlayer();
+    const onChecked = vi.fn();
+    render(<DictationPanel segments={SEGMENTS} languageCode="en" unspaced={false} startIndex={0} player={player}
+      onChecked={onChecked} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    player.finish();
+    const pool = screen.getByLabelText("Words");
+    for (const word of ["I", "like"]) {
+      fireEvent.click(Array.from(pool.querySelectorAll("button")).find((b) => b.textContent === word)!);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(onChecked).toHaveBeenCalledWith(expect.objectContaining({ level: "easy", answer: "I like", hint_shown: false }));
+  });
+});
+
 describe("DictationPanel", () => {
   it("plays each sentence, lets the learner arrange words and shows a word diff", () => {
     const player = fakePlayer();

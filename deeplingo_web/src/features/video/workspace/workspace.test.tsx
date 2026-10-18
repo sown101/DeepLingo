@@ -48,6 +48,8 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: Regi
       state = { ...state, position_ms: ms };
       return structuredClone(state);
     }),
+    recordDictation: vi.fn(async () => undefined),
+    recordLookup: vi.fn(async () => undefined),
     saveStudyRegion: vi.fn(async (_id: string, start: string, end: string) => {
       const first = segments.findIndex((s) => s.segment_id === start);
       const last = segments.findIndex((s) => s.segment_id === end);
@@ -291,6 +293,28 @@ function companionOpening() {
     },
   });
 }
+
+describe("practice log (M1 S4)", () => {
+  it("a checked Dictation answer is reported once with a fresh ID, and a failed report changes nothing", async () => {
+    const server = fakeServer();
+    server.playback.recordDictation.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    await connectPlayer();
+    fireEvent.click(await screen.findByRole("tab", { name: "Dictation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hard · type it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    fireEvent.change(screen.getByLabelText("Type what you hear"), { target: { value: "Sentence number one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(server.playback.recordDictation).toHaveBeenCalledTimes(1));
+    const [item, event] = server.playback.recordDictation.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(item).toBe(LIB);
+    expect(event).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/), segment_id: segments[0].segment_id, level: "hard",
+      answer: "Sentence number one", hint_shown: false,
+    });
+    expect(screen.getByText(/of 3 words right/)).toBeInTheDocument();
+  });
+});
 
 describe("companion in the workspace (M1 S3)", () => {
   it("starts only when asked and its suggestion opens Dictation at that sentence", async () => {

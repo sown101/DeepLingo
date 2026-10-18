@@ -22,6 +22,13 @@ interface Result {
   total: number;
 }
 
+export interface DictationCheck {
+  segment_id: string;
+  level: DictationLevel;
+  answer: string;
+  hint_shown: boolean;
+}
+
 export interface DictationPlayer {
   playClip: (startMs: number, endMs: number, onEnd?: () => void) => void;
   pause: () => void;
@@ -30,19 +37,22 @@ export interface DictationPlayer {
 
 // Sentence-by-sentence dictation beside the video (legacy mobile UX): the player plays
 // one sentence, pauses, and the learner arranges (easy) or types (hard) what they heard.
-// Local practice only: nothing is sent to the server or counted as learning Evidence.
+// The comparison shown here is local. Each checked answer is also reported through onChecked
+// (M1 S4 practice log): the server re-checks it; it is never a score or learning Evidence.
 export function DictationPanel({
   segments,
   languageCode,
   unspaced,
   startIndex,
   player,
+  onChecked,
 }: {
   segments: TranscriptSegmentView[];
   languageCode: string;
   unspaced: boolean;
   startIndex: number;
   player: DictationPlayer;
+  onChecked?: (check: DictationCheck) => void;
 }) {
   const [phase, setPhase] = useState<Phase>("setup");
   const [level, setLevel] = useState<DictationLevel>("easy");
@@ -108,6 +118,14 @@ export function DictationPanel({
   function check() {
     const answered = level === "easy" ? picked.map((i) => tokens[i]) : dictationTokens(typed, unspaced);
     const items = diffAnswer(tokens, answered);
+    if (segment) {
+      onChecked?.({
+        segment_id: segment.segment_id,
+        level,
+        answer: level === "easy" ? answered.join(unspaced ? "" : " ") : typed,
+        hint_shown: hint,
+      });
+    }
     setDiff(items);
     setResults((previous) => ({
       ...previous,
@@ -135,7 +153,8 @@ export function DictationPanel({
         <h2>Dictation</h2>
         <p className="muted small">
           The video plays one sentence and stops. Write what you heard, then check it. This is free practice:
-          it does not change your scores.
+          it does not change your scores. A short note of each check (how many words you got) is kept for your
+          companion for 90 days.
         </p>
         <fieldset className="choice-row">
           <legend>Level</legend>

@@ -152,6 +152,20 @@ def test_shadowing_provider_outcomes_are_never_learner_failure(shadowing, outcom
         CurrentUser(id=OWNER), shadowing.item, shadowing.segment_id, speech())) == expected
 
 
+def test_shadowing_records_only_the_attempt_in_the_practice_log_after_assessment(shadowing):
+    # M1 S4: the fact of the attempt, never its score, audio or transcript.
+    shadowing.service.practice_log = Mock()
+    shadowing.service.assess(CurrentUser(id=OWNER), shadowing.item, shadowing.segment_id, speech())
+    kwargs = shadowing.service.practice_log.record_shadowing.call_args.kwargs
+    assert kwargs["user_id"] == OWNER and kwargs["library_item_id"] == shadowing.item
+    assert kwargs["segment_id"] == shadowing.segment_id and set(kwargs) == {
+        "user_id", "library_item_id", "transcript_id", "segment_id"}
+    shadowing.service.practice_log.reset_mock()
+    shadowing.assessor.outcome = SpeechProviderFailure("busy")
+    kind_of(lambda: shadowing.service.assess(CurrentUser(id=OWNER), shadowing.item, shadowing.segment_id, speech()))
+    shadowing.service.practice_log.record_shadowing.assert_not_called()
+
+
 def test_shadowing_without_configured_provider_is_unavailable(shadowing):
     shadowing.service.assessor = None
     assert kind_of(lambda: shadowing.service.assess(

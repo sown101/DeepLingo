@@ -8,6 +8,10 @@ The provider and non-evidential choices below are open to owner revision.
 Implemented and unit/contract tested; live provider calls were exercised against the
 authorized development project sqlcckgdfxyrepqawahn with synthetic audio only.
 No staging/production qualification.
+M1 S4 note (2026-10-19): a successful Shadowing assessment now also records that the sentence
+was shadowed in the learner's practice log (no score, band, audio or transcript), for the
+companion to follow up on. Practice-only status is unchanged; see
+[data authority](../DATA_AUTHORITY.md#m1-learning-flow-boundary).
 Revisit note (2026-10-11): the [product vision](../../product/PRODUCT_VISION.md) plans
 a companion conversation feature and controlled production Evidence (phase P4). That
 requires a new ADR; until one is accepted this ADR stands unchanged.

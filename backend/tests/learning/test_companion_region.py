@@ -136,8 +136,8 @@ def test_home_and_review_conversations_never_read_a_region():
 # --- Contract ---------------------------------------------------------------------------
 
 def test_prompt_versions_and_data_markers():
-    assert COMPANION_TURN_PROMPT_VERSION == "companion-turn-v2"
-    assert COMPANION_AGENT_PROMPT_VERSION == "companion-agent-step-v2"
+    assert COMPANION_TURN_PROMPT_VERSION == "companion-turn-v3"
+    assert COMPANION_AGENT_PROMPT_VERSION == "companion-agent-step-v3"
     assert "<video_part>" in COMPANION_SYSTEM_PROMPT and "<excerpt>" in COMPANION_SYSTEM_PROMPT
 
 

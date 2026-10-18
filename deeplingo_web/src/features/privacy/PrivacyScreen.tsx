@@ -24,6 +24,7 @@ export function PrivacyScreen() {
         <li><strong>Thư viện:</strong> các video YouTube bạn thêm để học.</li>
         <li><strong>Kết quả học:</strong> câu trả lời trong bài tập, điểm và nhận xét, mức độ nắm từng từ, kỹ năng, lịch ôn tập.</li>
         <li><strong>Từ đã lưu và nhóm từ</strong> do bạn tạo.</li>
+        <li><strong>Nhật ký luyện của từng video:</strong> câu đã nghe chép (số từ đúng và vài từ bị thiếu, không lưu nguyên câu bạn gõ), câu đã nói theo (không lưu điểm hay ghi âm), từ bạn đã tra. Bạn đồng hành dùng để nối tiếp buổi học.</li>
         <li><strong>Trí nhớ của bạn đồng hành</strong> (chỉ khi bạn cho phép): ghi chú ngắn về chủ đề bạn thích, lỗi hay gặp, từ đã dùng khi nói, cách bạn muốn được giúp, tóm tắt buổi trò chuyện.</li>
       </ul>
 
@@ -49,6 +50,7 @@ export function PrivacyScreen() {
       <h2>4. Lưu trong bao lâu</h2>
       <ul>
         <li>Ghi chú trí nhớ của bạn đồng hành: tự xoá sau <strong>180 ngày</strong>, tối đa 200 ghi chú mỗi ngôn ngữ.</li>
+        <li>Nhật ký luyện: tự xoá sau <strong>90 ngày</strong>, hoặc khi bạn xoá video khỏi thư viện.</li>
         <li>Dữ liệu khác: giữ đến khi bạn yêu cầu xoá tài khoản.</li>
       </ul>
 
