@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../../app/container";
@@ -85,6 +85,15 @@ async function connectPlayer() {
     posted.mock.calls.map(([raw]) => JSON.parse(raw as string) as { func: string; args: unknown[] });
   const seeks = () => commands().filter((c) => c.func === "seekTo").map((c) => c.args[0]);
   return { send, commands, seeks };
+}
+
+// A background refetch, as when the learner returns to the tab.
+async function refocusWindow() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  focusManager.setFocused(undefined);
 }
 
 describe("video workspace (M1 S1)", () => {
@@ -173,15 +182,71 @@ describe("video workspace (M1 S1)", () => {
   });
 
   it("a failed workspace read still plays the video and never overwrites the saved position", async () => {
-    const server = fakeServer();
+    const server = fakeServer({ position_ms: 600_000 });
     server.playback.getWorkspace.mockRejectedValue(new ApiError("server", 503, {}));
     const view = renderWorkspace(server.playback);
     const player = await connectPlayer();
     await screen.findByRole("region", { name: "Transcript" });
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalled());
     player.send({ event: "onReady" });
-    expect(player.seeks()).toEqual([]);
+    player.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
     view.unmount();
+    expect(player.seeks()).toEqual([]);
     expect(server.playback.saveWatchPosition).not.toHaveBeenCalled();
+    expect(server.state.position_ms).toBe(600_000);
+  });
+
+  it("after a failed read, a successful retry offers the saved point to a learner already watching", async () => {
+    const server = fakeServer({ position_ms: 600_000 });
+    server.playback.getWorkspace.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalledTimes(1));
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+
+    await refocusWindow();
+    expect(await screen.findByText("You were at 10:00")).toBeInTheDocument();
+    expect(player.seeks()).toEqual([]);
+    expect(server.playback.saveWatchPosition).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue 10:00" }));
+    expect(player.seeks()).toEqual([600]);
+    player.send({ event: "infoDelivery", info: { currentTime: 607, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    await waitFor(() => expect(server.playback.saveWatchPosition).toHaveBeenCalledWith(LIB, 607_000, { keepalive: false }));
+    for (const [, ms] of server.playback.saveWatchPosition.mock.calls) expect(ms).not.toBe(5000);
+  });
+
+  it("after a failed read, a successful retry resumes a learner who has not started", async () => {
+    const server = fakeServer({ position_ms: 600_000 });
+    server.playback.getWorkspace.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalledTimes(1));
+    player.send({ event: "onReady" });
+    await refocusWindow();
+    expect(await screen.findByText("Continuing from 10:00")).toBeInTheDocument();
+    expect(player.seeks()).toEqual([600]);
+    expect(screen.queryByText("You were at 10:00")).not.toBeInTheDocument();
+  });
+
+  it("a successful read with no saved position saves while watching", async () => {
+    const server = fakeServer();
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalled());
+    await screen.findByRole("region", { name: "Transcript" });
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    await waitFor(() => expect(server.playback.saveWatchPosition).toHaveBeenCalledWith(LIB, 5000, { keepalive: false }));
+    expect(player.seeks()).toEqual([]);
   });
 
   it("opening a tool from a deep link returns to the resume point when closed", async () => {

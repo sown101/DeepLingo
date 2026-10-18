@@ -18,6 +18,7 @@ import { formatClock, regionSegments, type VideoWorkspaceView } from "./workspac
 import { useWatchPosition } from "./workspace/useWatchPosition";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
+const WORKSPACE_RETRY_MS = 30_000;
 // The workspace panel. Dictation and Shadowing are tools: they drive the shared player and,
 // when closed, return it to where the learner was watching.
 const TABS = [
@@ -64,7 +65,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     enabled: libraryItemId.length > 0,
     retry: false,
   });
-  // Always read fresh: the resume point may have moved on another tab or device.
+  // Always read fresh: the resume point may have moved on another tab or device. A failed
+  // read is retried in the background; until one succeeds nothing is saved.
   const workspaceQuery = useQuery({
     queryKey: workspaceQueryKey(libraryItemId),
     queryFn: () => playback.getWorkspace(libraryItemId),
@@ -72,6 +74,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     retry: false,
     staleTime: 0,
     gcTime: 0,
+    refetchInterval: (query) => (query.state.status === "error" ? WORKSPACE_RETRY_MS : false),
   });
 
   const video = playableQuery.data;
@@ -101,20 +104,26 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const segmentRefs = useRef(new Map<string, HTMLDivElement>());
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const workspaceSettled = !workspaceQuery.isLoading;
+  const workspaceSettled = workspaceQuery.status !== "pending";
   const save = useCallback(
     (ms: number, keepalive: boolean) => playback.saveWatchPosition(libraryItemId, ms, { keepalive }),
     [playback, libraryItemId],
   );
-  const { resumedAt, clearResumed } = useWatchPosition({
-    settled: workspaceSettled && video !== undefined,
+  // With a tool open the resume point is where the tool returns, not where its clip plays.
+  const moveWatched = useCallback(
+    (ms: number) => (isTool(tab) ? setHeldMs(ms) : seek(ms)),
+    [tab, seek],
+  );
+  const resume = useWatchPosition({
+    status: video === undefined ? "pending" : workspaceQuery.status,
     savedPositionMs: workspace?.position_ms ?? null,
     positionMs,
     playing: player.playing,
     heldPositionMs: heldMs,
-    seek,
+    seek: moveWatched,
     save,
   });
+  const { resumedAt, clearResumed } = resume;
 
   // Opened straight into a tool (a deep link): it returns to the resume point.
   useEffect(() => {
@@ -274,6 +283,20 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               allowFullScreen
               onLoad={player.onLoad}
             />
+          </div>
+        ) : null}
+
+        {resume.offeredAt !== null ? (
+          <div className="resume-note row between" role="status">
+            <span>You were at {formatClock(resume.offeredAt)}</span>
+            <span className="row">
+              <button type="button" className="btn secondary small" onClick={resume.acceptOffer}>
+                Continue {formatClock(resume.offeredAt)}
+              </button>
+              <button type="button" className="btn ghost small" onClick={resume.declineOffer}>
+                Stay here
+              </button>
+            </span>
           </div>
         ) : null}
 
