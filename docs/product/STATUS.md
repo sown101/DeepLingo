@@ -16,7 +16,7 @@ client pilot. Nguồn: [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md), [�
 
 | Lát | Nội dung | Trạng thái |
 |---|---|---|
-| S1 | Workspace, vùng học, vị trí xem | Code xong 2026-10-19 (`3a50642`), chỉ chạy test cục bộ: pytest, import-linter, web typecheck/test/build, Playwright deterministic. Chưa deploy. Migration `20261019090000_library_video_workspace_m1s1` chưa áp dụng ở môi trường nào; áp dụng trước khi deploy backend. Tab Companion và Câu hỏi mới là khung; nội dung theo vùng thuộc S3 và S6 |
+| S1 | Workspace, vùng học, vị trí xem | Code xong 2026-10-19 (`3a50642`; sửa lỗi lưu vị trí khi đọc workspace thất bại ở `91dafa4`), chỉ chạy test cục bộ: pytest, import-linter, web typecheck/test/build, Playwright deterministic. Chưa deploy. Chưa kiểm tra RLS, FK, cascade và cập nhật từng cột trên DB phát triển (chờ chủ dự án duyệt). Migration `20261019090000_library_video_workspace_m1s1` chưa áp dụng ở môi trường nào; áp dụng trước khi deploy backend. Tab Companion và Câu hỏi mới là khung; nội dung theo vùng thuộc S3 và S6 |
 | S2 | Chuẩn bị nội dung theo vùng | Chưa bắt đầu |
 | S3 | Companion theo vùng + `suggest_tool` | Chưa bắt đầu |
 | S4 | Nhật ký luyện, nối Dictation/Shadowing | Chưa bắt đầu |
