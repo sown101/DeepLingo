@@ -7,7 +7,13 @@ import { ApiError } from "../../../lib/api/errors";
 import { YOUTUBE_EMBED_ORIGIN } from "../../../lib/media";
 import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import { WatchScreen } from "../WatchScreen";
-import { formatClock, parseVideoWorkspace, regionSegments, type VideoWorkspaceView } from "./workspaceModels";
+import {
+  formatClock,
+  parseVideoWorkspace,
+  regionSegments,
+  type RegionPreparationView,
+  type VideoWorkspaceView,
+} from "./workspaceModels";
 
 const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
 const TRACK = "bbbbbbbb-2222-3333-4444-555555555555";
@@ -26,7 +32,7 @@ const segments: TranscriptSegmentView[] = Array.from({ length: 30 }, (_, i) => (
 }));
 
 // A tiny stand-in for the server: what was saved is what the next page load reads.
-function fakeServer(initial: Partial<VideoWorkspaceView> = {}) {
+function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: RegionPreparationView | null = null) {
   let state: VideoWorkspaceView = { library_item_id: LIB, position_ms: null, region: null, ...initial };
   const playback = {
     getPlayableVideo: vi.fn().mockResolvedValue({
@@ -49,12 +55,20 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}) {
         region: {
           transcript_id: TRACK, start_segment_id: start, end_segment_id: end,
           start_ms: segments[first].start_ms, end_ms: segments[last].end_ms, segment_count: last - first + 1,
+          preparation: structuredClone(preparation),
         },
       };
       return structuredClone(state);
     }),
   };
-  return { playback, get state() { return state; } };
+  return {
+    playback,
+    get state() { return state; },
+    // The server finished (or changed) the region's preparation since the last read.
+    setPreparation(next: RegionPreparationView | null) {
+      if (state.region) state = { ...state, region: { ...state.region, preparation: next } };
+    },
+  };
 }
 
 function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`) {
@@ -262,15 +276,74 @@ describe("video workspace (M1 S1)", () => {
   });
 });
 
+const PENDING: RegionPreparationView = { status: "pending", usable_count: 0, retryable: false, reset_at: null };
+
+async function choosePart(first: string, last: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
+  const transcript = screen.getByRole("region", { name: "Transcript" });
+  fireEvent.click(within(transcript).getByText(first));
+  fireEvent.click(within(transcript).getByText(last));
+}
+
+describe("study part preparation (M1 S2)", () => {
+  it("shows the part being prepared and reads it again until it is ready", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = fakeServer({}, PENDING);
+      renderWorkspace(server.playback);
+      await choosePart("Sentence number 3.", "Sentence number 5.");
+      await screen.findByText(/Preparing words for this part/);
+      const reads = server.playback.getWorkspace.mock.calls.length;
+      server.setPreparation({ status: "ready", usable_count: 3, retryable: false, reset_at: null });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      await screen.findByText(/Words ready/);
+      expect(server.playback.getWorkspace.mock.calls.length).toBeGreaterThan(reads);
+      // Ready is final: no more polling.
+      const settled = server.playback.getWorkspace.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      expect(server.playback.getWorkspace.mock.calls.length).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failed, retryable preparation asks again for the same part", async () => {
+    const server = fakeServer({}, { status: "failed", usable_count: 0, retryable: true, reset_at: null });
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByText(/We could not prepare words for this part/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
+    expect(server.playback.saveStudyRegion).toHaveBeenLastCalledWith(LIB, segments[2].segment_id, segments[4].segment_id);
+  });
+
+  it("a part that is not prepared still keeps every practice tool available", async () => {
+    const server = fakeServer({}, { status: "budget_exhausted", usable_count: 0, retryable: false, reset_at: null });
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByText(/You have prepared many parts today/);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByRole("button", { name: "Start dictation" })).toBeEnabled();
+  });
+});
+
 describe("workspace decoder", () => {
   const region = {
     transcript_id: TRACK, start_segment_id: segments[0].segment_id, end_segment_id: segments[1].segment_id,
-    start_ms: 0, end_ms: 8000, segment_count: 2,
+    start_ms: 0, end_ms: 8000, segment_count: 2, preparation: null,
   };
 
   it("accepts the server view and rejects another item, bad numbers and bad regions", () => {
     expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: 5, region, updated_at: null }, LIB).region).toEqual(region);
     expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: null, region: null }, LIB).position_ms).toBeNull();
+    const preparing = { ...region, preparation: { ...PENDING, reset_at: "2026-10-20T01:00:00Z" } };
+    expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: 1, region: preparing }, LIB).region?.preparation)
+      .toEqual(preparing.preparation);
     for (const bad of [
       { library_item_id: TRACK, position_ms: 1, region: null },
       { library_item_id: LIB, position_ms: -1, region: null },
@@ -278,6 +351,10 @@ describe("workspace decoder", () => {
       { library_item_id: LIB, position_ms: 1, region: { ...region, end_ms: 0 } },
       { library_item_id: LIB, position_ms: 1, region: { ...region, start_segment_id: "x" } },
       { library_item_id: LIB, position_ms: 1, region: { ...region, segment_count: 0 } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, status: "mastered" } } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, retryable: "no" } } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, usable_count: -1 } } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, reset_at: "soon" } } },
       null,
     ]) {
       expect(() => parseVideoWorkspace(bad, LIB)).toThrow(ApiError);

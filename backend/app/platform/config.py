@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     # O12: videos a learner may import per rolling window when they still need AI work.
     NEW_VIDEO_IMPORT_LIMIT: int = Field(default=5, ge=1, le=1000)
     NEW_VIDEO_IMPORT_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
+    # M1 S2: new study regions a learner may send to AI preparation per rolling window.
+    REGION_PREPARATION_LIMIT: int = Field(default=20, ge=1, le=1000)
+    REGION_PREPARATION_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
     AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT: int = Field(default=2, ge=1, le=8)
     AI_ACTIVITY_GENERATION_MODEL: str = ""
     AI_ACTIVITY_GENERATION_MAX_RETRIES: int = 2

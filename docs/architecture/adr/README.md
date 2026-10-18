@@ -12,9 +12,9 @@ New speculative tooling/services/modalities are not approved by these ADRs.
 - [ADR-008 — Async Processing via Celery with PostgreSQL Source of Truth](008-celery-postgresql-source-of-truth.md)
 
 - [ADR-009 — Immutable Attempt Submission and Reconciliation](009-immutable-attempt-submission.md)
-- [ADR-010 — Durable Content Work Delivery](010-durable-content-work-delivery.md)
-- [ADR-011 — Content Worker Lease and Fencing (accepted; development-qualified)](011-content-worker-lease-fencing.md)
-- [ADR-012 — Bounded Content Retry and Admission Policy (accepted; scoped development)](012-bounded-content-retry-policy.md)
+- [ADR-010 — Durable Content Work Delivery (region stage added 2026-10-19)](010-durable-content-work-delivery.md)
+- [ADR-011 — Content Worker Lease and Fencing (accepted; development-qualified; region stage added 2026-10-19)](011-content-worker-lease-fencing.md)
+- [ADR-012 — Bounded Content Retry and Admission Policy (accepted; scoped development; region stage added 2026-10-19)](012-bounded-content-retry-policy.md)
 - [ADR-013 — Linux Prefork Worker Execution Topology (accepted; development-qualified)](013-linux-prefork-worker-execution-topology.md)
 - [ADR-014 — Non-Evidential Speaking Practice: Shadowing and JAM (accepted for development)](014-speaking-practice.md)
 - [ADR-015 — Backend Module Structure and Enforced Boundaries (accepted; supersedes ADR-002 structure)](015-backend-module-structure.md)

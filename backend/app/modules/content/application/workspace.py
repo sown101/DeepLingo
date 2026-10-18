@@ -3,8 +3,15 @@
 Every read and write resolves the learner's own Library item -> Video -> current original
 transcript first; segment IDs from the client are selectors checked against that transcript
 version, never proof of access. Nothing here creates Attempts, Evidence, mastery or review.
+
+M1 S2: saving a region also asks for its learning preparation (`admit_region_preparation`,
+budgeted per learner) and the view reports that region's readiness. Watching, Dictation,
+Shadowing and word lookup never wait for it.
 """
+import logging
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
@@ -14,21 +21,48 @@ from app.modules.content.application.playback import original_track, owned_ready
 from app.modules.content.application.store_ports import (
     LearnerVideoStore,
     LearnerVideoWorkspaceStore,
+    RegionPreparationStore,
     TranscriptSegmentStore,
     VideoStore,
     VideoTranscriptStore,
 )
+from app.modules.content.domain.region_preparation import RegionAdmission
 from app.modules.content.domain.workspace import (
     MAX_POSITION_MS,
+    MAX_REGION_SEGMENTS,
     LearnerVideoWorkspace,
     RegionRejected,
     clamp_position,
     region_bounds,
 )
 
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class RegionPreparationPolicy:
+    support_language_code: str
+    preparation_version: str
+    limit: int
+    window_seconds: int
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+RegionPreparationState = Literal[
+    "pending", "processing", "ready", "no_content", "failed",
+    "budget_exhausted", "transcript_unavailable", "region_unavailable", "unavailable",
+]
+
+
+class RegionPreparationView(_Strict):
+    """Readiness of the region's learning content; `unavailable` = could not be asked now."""
+    status: RegionPreparationState
+    usable_count: int = Field(default=0, ge=0)
+    retryable: bool = False
+    reset_at: datetime | None = None
 
 
 class WatchPositionRequest(_Strict):
@@ -47,6 +81,7 @@ class StudyRegionView(_Strict):
     start_ms: int = Field(ge=0)
     end_ms: int = Field(gt=0)
     segment_count: int = Field(ge=1)
+    preparation: RegionPreparationView | None = None
 
 
 class VideoWorkspaceView(_Strict):
@@ -65,12 +100,20 @@ class VideoWorkspaceService:
         transcripts: VideoTranscriptStore,
         segments: TranscriptSegmentStore,
         workspaces: LearnerVideoWorkspaceStore,
+        regions: RegionPreparationStore | None = None,
+        dispatcher=None,
+        preparation_policy: RegionPreparationPolicy | None = None,
     ):
+        if (regions is None) != (preparation_policy is None):
+            raise ValueError("Region preparation needs both its store and its policy")
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
         self.segments = segments
         self.workspaces = workspaces
+        self.regions = regions
+        self.dispatcher = dispatcher
+        self.preparation_policy = preparation_policy
 
     def get(self, user, item_id: UUID) -> VideoWorkspaceView:
         video = owned_ready_video(self.library, self.videos, user, item_id)
@@ -98,7 +141,33 @@ class VideoWorkspaceService:
             library_item_id=item_id, user_id=user.id, transcript_id=track.id,
             start_segment_id=start.id, end_segment_id=end.id,
         )
-        return self._view(item_id, video, state)
+        admission = self._admit(user, item_id, track.id, start.id, end.id)
+        return self._view(item_id, video, state, admission=admission)
+
+    def _admit(self, user, item_id: UUID, transcript_id: UUID, start_id: UUID, end_id: UUID) -> RegionAdmission | None:
+        """Ask for this region's preparation. The region itself is already saved either way."""
+        if self.regions is None or self.preparation_policy is None:
+            return None
+        policy = self.preparation_policy
+        try:
+            admission = self.regions.admit(
+                user_id=user.id, library_item_id=item_id, transcript_id=transcript_id,
+                start_segment_id=start_id, end_segment_id=end_id,
+                support_language_code=policy.support_language_code,
+                preparation_version=policy.preparation_version, max_segments=MAX_REGION_SEGMENTS,
+                limit=policy.limit, window_seconds=policy.window_seconds,
+            )
+        except Exception:
+            # Unknown outcome: the next read shows whatever was committed. Never a learner failure.
+            logger.warning("Region preparation admission unavailable library_item_id=%s", item_id)
+            return RegionAdmission(status="unavailable")
+        if admission.dispatch_now and admission.intent_id is not None and self.dispatcher is not None:
+            try:
+                self.dispatcher.dispatch(admission.intent_id)
+            except Exception:
+                # Admission committed; the reconciler republishes due intents.
+                logger.error("Region preparation immediate dispatch unavailable intent_id=%s", admission.intent_id)
+        return admission
 
     def _segment_of(self, transcript_id: UUID, segment_id: UUID):
         segment = self.segments.get_by_id(segment_id)
@@ -110,15 +179,37 @@ class VideoWorkspaceService:
             )
         return segment
 
-    def _view(self, item_id: UUID, video, state: LearnerVideoWorkspace | None) -> VideoWorkspaceView:
+    def _view(self, item_id: UUID, video, state: LearnerVideoWorkspace | None, *,
+              admission: RegionAdmission | None = None) -> VideoWorkspaceView:
         if state is None:
             return VideoWorkspaceView(library_item_id=item_id)
         return VideoWorkspaceView(
             library_item_id=item_id, position_ms=state.position_ms,
-            region=self._region(video, state), updated_at=state.updated_at,
+            region=self._region(video, state, admission), updated_at=state.updated_at,
         )
 
-    def _region(self, video, state: LearnerVideoWorkspace) -> StudyRegionView | None:
+    def _preparation(self, transcript_id: UUID, start_id: UUID, end_id: UUID,
+                     admission: RegionAdmission | None) -> RegionPreparationView | None:
+        if self.regions is None or self.preparation_policy is None:
+            return None
+        if admission is not None:
+            return RegionPreparationView(status=admission.status, usable_count=admission.usable_count,
+                                         retryable=admission.retryable, reset_at=admission.reset_at)
+        try:
+            row = self.regions.find(
+                transcript_id=transcript_id, start_segment_id=start_id, end_segment_id=end_id,
+                support_language_code=self.preparation_policy.support_language_code,
+                preparation_version=self.preparation_policy.preparation_version,
+            )
+        except Exception:
+            logger.warning("Region preparation read unavailable transcript_id=%s", transcript_id)
+            return RegionPreparationView(status="unavailable")
+        if row is None:
+            return None
+        return RegionPreparationView(status=row.status.value, usable_count=row.usable_count, retryable=row.retryable)
+
+    def _region(self, video, state: LearnerVideoWorkspace,
+                admission: RegionAdmission | None = None) -> StudyRegionView | None:
         """The stored region if it still matches the current transcript version, else none."""
         if state.region_transcript_id is None or state.region_start_segment_id is None \
                 or state.region_end_segment_id is None:
@@ -138,4 +229,5 @@ class VideoWorkspaceService:
         return StudyRegionView(
             transcript_id=track.id, start_segment_id=start.id, end_segment_id=end.id,
             start_ms=start_ms, end_ms=end_ms, segment_count=count,
+            preparation=self._preparation(track.id, start.id, end.id, admission),
         )

@@ -14,11 +14,19 @@ import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
-import { formatClock, regionSegments, type VideoWorkspaceView } from "./workspace/workspaceModels";
+import {
+  formatClock,
+  preparationInProgress,
+  regionSegments,
+  type RegionPreparationView,
+  type VideoWorkspaceView,
+} from "./workspace/workspaceModels";
 import { useWatchPosition } from "./workspace/useWatchPosition";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
 const WORKSPACE_RETRY_MS = 30_000;
+// M1 S2: while the study part is being prepared on the server, read its status again.
+const PREPARATION_POLL_MS = 5_000;
 // The workspace panel. Dictation and Shadowing are tools: they drive the shared player and,
 // when closed, return it to where the learner was watching.
 const TABS = [
@@ -74,7 +82,12 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     retry: false,
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: (query) => (query.state.status === "error" ? WORKSPACE_RETRY_MS : false),
+    refetchInterval: (query) =>
+      query.state.status === "error"
+        ? WORKSPACE_RETRY_MS
+        : preparationInProgress(query.state.data?.region?.preparation)
+          ? PREPARATION_POLL_MS
+          : false,
   });
 
   const video = playableQuery.data;
@@ -224,6 +237,21 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     }
   }
 
+  // Asking again for the same part re-admits a failed, retryable preparation on the server.
+  async function retryPreparation() {
+    if (!region || regionSaving) return;
+    setRegionSaving(true);
+    setRegionError(null);
+    try {
+      const view = await playback.saveStudyRegion(libraryItemId, region.start_segment_id, region.end_segment_id);
+      queryClient.setQueryData<VideoWorkspaceView>(workspaceQueryKey(libraryItemId), view);
+    } catch (error) {
+      setRegionError(regionErrorMessage(error));
+    } finally {
+      setRegionSaving(false);
+    }
+  }
+
   function startPicking() {
     setRegionError(null);
     setPicking({ first: null });
@@ -347,6 +375,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                   <span>
                     <strong>Study part</strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
                     {region.segment_count} {region.segment_count === 1 ? "sentence" : "sentences"}
+                    <PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />
                   </span>
                   <span className="row">
                     <button type="button" className="btn ghost small" onClick={() => player.playClip(region.start_ms, region.end_ms)}>
@@ -519,6 +548,58 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
       ) : null}
     </section>
   );
+}
+
+// Readiness of the part's words and questions. Watching, Dictation and Shadowing never wait for it.
+function PreparationNote({
+  preparation,
+  busy,
+  onRetry,
+}: {
+  preparation: RegionPreparationView | null;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  if (!preparation) return null;
+  const retry = (
+    <button type="button" className="btn ghost small" onClick={onRetry} disabled={busy}>
+      Try again
+    </button>
+  );
+  switch (preparation.status) {
+    case "pending":
+    case "processing":
+      return <span className="preparation-note muted" role="status"> · Preparing words for this part…</span>;
+    case "ready":
+      return <span className="preparation-note" role="status"> · Words ready</span>;
+    case "no_content":
+      return <span className="preparation-note muted" role="status"> · No new words to learn here</span>;
+    case "budget_exhausted":
+      return (
+        <span className="preparation-note muted" role="status">
+          {" "}
+          · You have prepared many parts today. You can still watch and practise
+          {preparation.reset_at ? `; more parts after ${new Date(preparation.reset_at).toLocaleTimeString()}` : ""}.
+        </span>
+      );
+    case "failed":
+      return (
+        <span className="preparation-note muted" role="status">
+          {" "}
+          · We could not prepare words for this part.{preparation.retryable ? " " : ""}
+          {preparation.retryable ? retry : null}
+        </span>
+      );
+    case "unavailable":
+      return (
+        <span className="preparation-note muted" role="status">
+          {" "}
+          · Word preparation is unavailable right now. {retry}
+        </span>
+      );
+    default:
+      return null;
+  }
 }
 
 function regionErrorMessage(error: unknown): string {

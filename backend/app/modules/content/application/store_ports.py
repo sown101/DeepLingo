@@ -109,6 +109,27 @@ class LearnerVideoWorkspaceStore(Protocol):
     ) -> LearnerVideoWorkspace: ...
 
 
+class RegionPreparationStore(Protocol):
+    """M1 S2: region readiness rows and their admission RPC."""
+
+    def admit(
+        self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,
+        start_segment_id: UUID, end_segment_id: UUID, support_language_code: str,
+        preparation_version: str, max_segments: int, limit: int, window_seconds: int,
+    ) -> RegionAdmission: ...
+
+    def find(
+        self, *, transcript_id: UUID, start_segment_id: UUID, end_segment_id: UUID,
+        support_language_code: str, preparation_version: str,
+    ) -> RegionPreparation | None: ...
+
+    def get_by_id(self, region_preparation_id: UUID) -> RegionPreparation | None: ...
+
+    def list_for_transcript(
+        self, *, transcript_id: UUID, support_language_code: str, preparation_version: str,
+    ) -> list[RegionPreparation]: ...
+
+
 class LearningObjectStore(Protocol):
     def list_for_video(self, video_id: UUID) -> list[LearningObject]: ...
 

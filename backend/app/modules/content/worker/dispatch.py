@@ -15,12 +15,14 @@ def _publish(intent: VideoWorkIntent) -> str:
     # Import lazily: the worker imports this adapter for post-commit handoff.
     from app.modules.content.worker.tasks import (
         prepare_video_learning_content,
+        prepare_video_region,
         process_prepared_video_v3,
     )
 
     task = (
         process_prepared_video_v3 if intent.stage == "transcript"
         else prepare_video_learning_content if intent.stage == "learning_preparation"
+        else prepare_video_region if intent.stage == "region_preparation"
         else None
     )
     if task is None:

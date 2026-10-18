@@ -145,7 +145,8 @@ def test_region_near_the_end_of_a_long_video_and_position_keep_each_other(ws):
     assert body["position_ms"] == 10_000
     assert body["region"] == {
         "transcript_id": str(f.track_id), "start_segment_id": str(f.rows[25].id),
-        "end_segment_id": str(f.rows[28].id), "start_ms": 100_000, "end_ms": 116_000, "segment_count": 4}
+        "end_segment_id": str(f.rows[28].id), "start_ms": 100_000, "end_ms": 116_000, "segment_count": 4,
+            "preparation": None}
     f.client.put(f"{f.url}/position", json={"position_ms": 101_000}, headers=OWNER)
     resumed = f.client.get(f.url, headers=OWNER).json()
     assert resumed["position_ms"] == 101_000 and resumed["region"]["segment_count"] == 4

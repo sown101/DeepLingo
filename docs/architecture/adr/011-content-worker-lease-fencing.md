@@ -52,3 +52,19 @@ unkeyed RPCs fail closed; rollback cannot reintroduce an unfenced worker. Hosted
 stale transcript/preparation overlap and worker-death/Beat recovery proof passed
 on authorized development. Proof TTL was process-only 15 seconds; fresh default
 remains 2100 seconds, proof mode disabled. Proof-owned services were stopped.
+
+## Region preparation stage (2026-10-19)
+
+Extends this decision; does not supersede it. Migration `20261019120000_region_preparation_m1s2` (owner-approved 2026-10-19; applied to the development project `sqlcckgdfxyrepqawahn` only).
+
+- Region claims use the same token, epoch, lease and expiry recovery. Claiming locks the Video,
+  the intent and the region row; a claim under a different preparation version marks the region
+  `failed` (`preparation_version_changed`) instead of being redispatched forever.
+- The fenced shared-content writes (Concept, occurrence, enrichment, dictionary link) accept a
+  current `learning_preparation` or `region_preparation` claim; a region claim may write an
+  occurrence or enrichment only inside its own segment range. Overlapping regions converge on
+  the same occurrence row (insert-or-return by Concept, segment and span).
+- Development evidence (2026-10-19, rolled-back transaction, sequential calls in one session):
+  stale epoch rejected, out-of-range writes rejected, a region claim cannot complete Video
+  preparation, Video-stage writes stay unrestricted by region. Truly concurrent sessions and a
+  real broker/worker process were not exercised.

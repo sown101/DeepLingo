@@ -79,15 +79,8 @@ class LearningContentPreparationService:
             raise ValueError("Original transcript has no persisted segments")
 
         def trusted(row) -> bool:
-            if (row.id is None or row.video_id != video_id or row.start_codepoint is None
-                    or row.end_codepoint is None):
-                return False
-            source = self.segments.get_by_id(row.transcript_segment_id)
-            return bool(
-                source is not None and source.transcript_id == transcript.id
-                and 0 <= row.start_codepoint < row.end_codepoint <= len(source.text)
-                and source.text[row.start_codepoint:row.end_codepoint] == row.evidence_text
-            )
+            return is_trusted_occurrence(row, video_id=video_id, transcript_id=transcript.id,
+                                         segments=self.segments)
 
         rows: dict[UUID, object] = {
             row.id: row for row in self.learning_objects.list_for_video(video_id)
@@ -150,6 +143,19 @@ class LearningContentPreparationService:
             video_id, outcome.status, usable, failures, LEARNING_PREPARATION_VERSION,
         )
         return outcome
+
+
+def is_trusted_occurrence(row, *, video_id: UUID, transcript_id: UUID, segments: TranscriptSegmentStore) -> bool:
+    """An occurrence whose exact span still matches its source segment of this transcript."""
+    if (row.id is None or row.video_id != video_id or row.start_codepoint is None
+            or row.end_codepoint is None):
+        return False
+    source = segments.get_by_id(row.transcript_segment_id)
+    return bool(
+        source is not None and source.transcript_id == transcript_id
+        and 0 <= row.start_codepoint < row.end_codepoint <= len(source.text)
+        and source.text[row.start_codepoint:row.end_codepoint] == row.evidence_text
+    )
 
 
 def _first_occurrences_per_concept(rows, limit: int) -> list[UUID]:

@@ -62,3 +62,18 @@ pending/not_started rows are blanket-backfilled. The delivery guarantee starts
 with work admitted under this contract after safe cutover. Readiness/provider
 capacity, queue isolation, backpressure, TLS, and legacy tasks remain distinct
 operational concerns.
+
+## Region preparation stage (2026-10-19)
+
+Extends this decision; does not supersede it. Migration `20261019120000_region_preparation_m1s2` (owner-approved 2026-10-19; applied to the development project `sqlcckgdfxyrepqawahn` only).
+
+- A third stage, `region_preparation`, delivers learning preparation for one study region
+  (M1 S2). Its intent references one row of `v3.video_region_preparations`, keyed by
+  transcript, segment range, support language and preparation version.
+- Video stages keep one active intent and one generation sequence per (Video, stage); the
+  region stage has the same two guarantees per region, enforced by partial unique indexes.
+- `v3.admit_region_preparation` admits at most one active intent per region and charges the
+  learner's region budget only when the region is new. A region intent never changes Video
+  readiness; region readiness lives on its region row.
+- Dispatch, Beat reconciliation and the bounded publish path are unchanged; the dispatcher maps
+  the stage to `deeplingo.prepare_video_region`.

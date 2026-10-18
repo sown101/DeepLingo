@@ -4,6 +4,28 @@ import type { TranscriptSegmentView } from "../../../lib/api/dto";
 // M1 S1 video workspace: where the learner is in one Library video. The server resolves the
 // region against its current transcript version; the client only selects segment IDs.
 
+// M1 S2: readiness of the region's learning content (global, server-prepared). "unavailable"
+// means the server could not ask or read it just now; it is never a learner result.
+export const REGION_PREPARATION_STATES = [
+  "pending",
+  "processing",
+  "ready",
+  "no_content",
+  "failed",
+  "budget_exhausted",
+  "transcript_unavailable",
+  "region_unavailable",
+  "unavailable",
+] as const;
+export type RegionPreparationState = (typeof REGION_PREPARATION_STATES)[number];
+
+export interface RegionPreparationView {
+  status: RegionPreparationState;
+  usable_count: number;
+  retryable: boolean;
+  reset_at: string | null;
+}
+
 export interface StudyRegionView {
   transcript_id: string;
   start_segment_id: string;
@@ -11,6 +33,12 @@ export interface StudyRegionView {
   start_ms: number;
   end_ms: number;
   segment_count: number;
+  preparation: RegionPreparationView | null;
+}
+
+// Still being prepared on the server: worth reading again shortly.
+export function preparationInProgress(preparation: RegionPreparationView | null | undefined): boolean {
+  return preparation?.status === "pending" || preparation?.status === "processing";
 }
 
 export interface VideoWorkspaceView {
@@ -37,6 +65,16 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : fail();
 }
 
+function parsePreparation(raw: unknown): RegionPreparationView | null {
+  if (raw === null || raw === undefined) return null;
+  const r = record(raw);
+  const status = REGION_PREPARATION_STATES.find((state) => state === r.status) ?? fail();
+  if (typeof r.retryable !== "boolean") fail();
+  const resetAt = r.reset_at === null || r.reset_at === undefined ? null : r.reset_at;
+  if (resetAt !== null && (typeof resetAt !== "string" || Number.isNaN(Date.parse(resetAt)))) fail();
+  return { status, usable_count: int(r.usable_count, 0), retryable: r.retryable, reset_at: resetAt as string | null };
+}
+
 function parseRegion(raw: unknown): StudyRegionView | null {
   if (raw === null || raw === undefined) return null;
   const r = record(raw);
@@ -47,6 +85,7 @@ function parseRegion(raw: unknown): StudyRegionView | null {
     start_ms: int(r.start_ms, 0),
     end_ms: int(r.end_ms, 1),
     segment_count: int(r.segment_count, 1),
+    preparation: parsePreparation(r.preparation),
   };
   return region.end_ms > region.start_ms ? region : fail();
 }

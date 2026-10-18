@@ -81,3 +81,11 @@ lifecycle: [content worker runbook](../runbooks/content-worker.md).
   `backend/deploy/compose.yaml`); no stronger supervision is qualified.
 - Source metadata fetch happens before admission and is not bounded by the cap.
 - Readiness, tracing and queue-age metrics are open (O08).
+
+## Region preparation (M1 S2, 2026-10-19)
+
+A third intent stage, `region_preparation`, prepares one study region and records readiness on
+its `v3.video_region_preparations` row, never on the Video. It reuses claims, fencing, retry
+budgets and recovery unchanged; see the "Region preparation stage" sections of ADR-010, ADR-011
+and ADR-012. Development-qualified only at the database level (rolled-back transaction); no real
+broker/worker proof yet.

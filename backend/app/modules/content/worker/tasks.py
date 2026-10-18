@@ -9,10 +9,12 @@ from app.modules.content.domain.work_claims import StaleContentClaim
 from app.modules.content.domain.failures import ContentFailure, ContentFailureClass
 from app.modules.content.worker.failure_classification import classify_content_failure
 from app.modules.content.application.preparation import LEARNING_PREPARATION_VERSION
+from app.modules.content.application.region_preparation import REGION_PREPARATION_VERSION
 from app.modules.content.worker.dispatch import ContentWorkDispatcher
 from app.bootstrap.wiring.content import (
     build_content_ingestion_service,
     build_learning_content_preparation_service,
+    build_region_preparation_service,
     build_work_intents,
 )
 
@@ -31,6 +33,9 @@ def _claim(intents, persistent_id, stage):
         parameters = {"lease_seconds": settings.CONTENT_WORK_LEASE_SECONDS}
         if stage == "learning_preparation":
             parameters["preparation_version"] = LEARNING_PREPARATION_VERSION
+        elif stage == "region_preparation":
+            # The claim RPC refuses (terminally) a region admitted under another version.
+            parameters["preparation_version"] = REGION_PREPARATION_VERSION
         return intents.claim(persistent_id, **parameters)
     except Exception:
         # No known ownership: never manufacture a failure write. Pending work is
@@ -125,6 +130,38 @@ def prepare_video_learning_content(self, work_intent_id: str):
     return {"status": outcome.status, "video_id": str(claim.video_id),
             "work_intent_id": work_intent_id, "usable_count": outcome.usable_count,
             "failure_code": outcome.failure_code}
+
+
+@celery_app.task(bind=True, name="deeplingo.prepare_video_region", max_retries=0,
+                 soft_time_limit=1500, time_limit=1800)
+def prepare_video_region(self, work_intent_id: str):
+    """M1 S2: prepare one study region; the region row, never the Video, records the outcome."""
+    if supabase_service is None:
+        raise RuntimeError("Supabase service client is not configured")
+    intents = build_work_intents(supabase_service)
+    persistent_id = UUID(work_intent_id)
+    claim = _claim(intents, persistent_id, "region_preparation")
+    if claim is None:
+        return _not_claimed(work_intent_id)
+    logger.info("Content claim intent_id=%s stage=%s generation=%s epoch=%s region_id=%s lease_expires_at=%s",
+                claim.intent_id, claim.stage, claim.generation, claim.epoch, claim.region_preparation_id,
+                claim.lease_expires_at.isoformat())
+    try:
+        service = build_region_preparation_service(supabase_service, claim=claim)
+        outcome = service.prepare_claimed(claim)
+        if outcome.status != "failed":
+            intents.finish_region_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
+                                              failure_code=outcome.failure_code)
+    except StaleContentClaim:
+        logger.info("Content stale completion rejected intent_id=%s epoch=%s", persistent_id, claim.epoch)
+        return _not_claimed(work_intent_id, "stale_claim")
+    except Exception as exc:
+        return _failure(intents, claim, failure=classify_content_failure(exc))
+    if outcome.status == "failed":
+        return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
+    return {"status": outcome.status, "video_id": str(claim.video_id),
+            "region_preparation_id": str(claim.region_preparation_id),
+            "work_intent_id": work_intent_id, "usable_count": outcome.usable_count}
 
 
 @celery_app.task(name="deeplingo.reconcile_content_work_intents")

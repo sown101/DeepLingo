@@ -93,6 +93,7 @@ class VideoWorkIntentRepository(V3Repository):
             stage=row["stage"], generation=row["generation"],
             token=UUID(row["claim_token"]), epoch=row["claim_epoch"],
             lease_expires_at=datetime.fromisoformat(row["lease_expires_at"].replace("Z", "+00:00")),
+            region_preparation_id=UUID(row["region_preparation_id"]) if row.get("region_preparation_id") else None,
         )
 
     def record_dispatch(self, intent_id: UUID, *, accepted: bool) -> None:
@@ -120,6 +121,11 @@ class VideoWorkIntentRepository(V3Repository):
         fenced_rpc(self.client, "complete_claimed_preparation", claim,
                    p_status=status, p_usable_count=usable_count,
                    p_support_language_code=support_language_code, p_failure_code=failure_code)
+
+    def finish_region_preparation(self, claim: ContentClaim, *, status: str, usable_count: int,
+                                  failure_code: str | None) -> None:
+        fenced_rpc(self.client, "complete_claimed_region_preparation", claim,
+                   p_status=status, p_usable_count=usable_count, p_failure_code=failure_code)
 
     def recover_expired(self, *, limit: int = 50) -> int:
         if not 1 <= limit <= 100:
