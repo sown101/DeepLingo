@@ -91,6 +91,21 @@ export const playback = {
   duration_ms: 19000,
 };
 
+// M1 S1 VideoWorkspaceView (GET .../workspace and both PUT saves).
+export const workspace = {
+  library_item_id: ids.libraryItem,
+  position_ms: 520000,
+  region: {
+    transcript_id: ids.video,
+    start_segment_id: ids.segment,
+    end_segment_id: ids.segment,
+    start_ms: 0,
+    end_ms: 4000,
+    segment_count: 1,
+  },
+  updated_at: "2026-10-19T08:40:00Z",
+};
+
 export const transcriptSegment = {
   segment_id: ids.segment,
   sequence: 1,

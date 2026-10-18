@@ -6,6 +6,7 @@ import { parseLanguages, parseLanguageProfile, parseLearnerInitializationRespons
 import { parseLibraryVideoSummary, parseLibraryVideoDetail } from "../features/library/libraryModels";
 import { parseImportResponse } from "../features/library/libraryApi";
 import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionView } from "../features/video/videoModels";
+import { parseVideoWorkspace } from "../features/video/workspace/workspaceModels";
 import { parseActivityResult, parseAssessmentFeedback, parseAttemptReceipt } from "../features/shared/activities/activityModels";
 import { parseVideoSessionNext, parseVideoSessionStart } from "../features/learningSession/learningSessionModels";
 import { parseReviewQueuePreview, parseReviewSessionState } from "../features/review/reviewModels";
@@ -33,6 +34,7 @@ import {
   skillStates,
   transcript,
   uninitializedLanguageProfile,
+  workspace,
 } from "./backendV1Fixtures";
 
 describe("current backend contract fixtures at Web decoder boundaries", () => {
@@ -74,6 +76,14 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseLibraryVideoSummary({ ...librarySummary, failure: { code: "unknown", retryable: true, message: "x" } })).toThrow(ApiError);
     expect(() => parseLibraryVideoSummary({ ...libraryDetails.processingFailed, failure: null })).toThrow(ApiError);
     expect(() => parseLibraryVideoDetail({ ...libraryDetail, description: undefined })).toThrow(ApiError);
+  });
+
+  it("parses the workspace fixture, an empty workspace and rejects another Library item", () => {
+    expect(parseVideoWorkspace(workspace, ids.libraryItem)).toEqual({
+      library_item_id: ids.libraryItem, position_ms: 520000, region: workspace.region,
+    });
+    expect(parseVideoWorkspace({ ...workspace, position_ms: null, region: null, updated_at: null }, ids.libraryItem).region).toBeNull();
+    expect(() => parseVideoWorkspace(workspace, ids.video)).toThrow(ApiError);
   });
 
   it("parses playback, transcript and Concept fixtures and rejects malformed success items", () => {

@@ -1,0 +1,229 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { ContainerProvider, type AppContainer } from "../../../app/container";
+import { ApiError } from "../../../lib/api/errors";
+import { YOUTUBE_EMBED_ORIGIN } from "../../../lib/media";
+import type { TranscriptSegmentView } from "../../../lib/api/dto";
+import { WatchScreen } from "../WatchScreen";
+import { formatClock, parseVideoWorkspace, regionSegments, type VideoWorkspaceView } from "./workspaceModels";
+
+const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
+const TRACK = "bbbbbbbb-2222-3333-4444-555555555555";
+const WATCH = "/library/videos/:libraryItemId/watch";
+
+// Longer than the 20-segment preparation head: 30 sentences of 4 s each.
+const segments: TranscriptSegmentView[] = Array.from({ length: 30 }, (_, i) => ({
+  segment_id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+  sequence: i + 1,
+  text: `Sentence number ${i + 1}.`,
+  start_ms: i * 4000,
+  end_ms: (i + 1) * 4000,
+  translation: null,
+  romanizations: [],
+  learning_objects: [],
+}));
+
+// A tiny stand-in for the server: what was saved is what the next page load reads.
+function fakeServer(initial: Partial<VideoWorkspaceView> = {}) {
+  let state: VideoWorkspaceView = { library_item_id: LIB, position_ms: null, region: null, ...initial };
+  const playback = {
+    getPlayableVideo: vi.fn().mockResolvedValue({
+      library_item_id: LIB, video_id: LIB, provider: "youtube", external_video_id: "jNQXAC9IVRw",
+      title: "Long talk", language_code: "en", duration_ms: 120_000,
+    }),
+    getTranscript: vi.fn().mockResolvedValue({
+      library_item_id: LIB, language_code: "en", translation_language_code: null, segments,
+    }),
+    getWorkspace: vi.fn(async () => structuredClone(state)),
+    saveWatchPosition: vi.fn(async (_id: string, ms: number) => {
+      state = { ...state, position_ms: ms };
+      return structuredClone(state);
+    }),
+    saveStudyRegion: vi.fn(async (_id: string, start: string, end: string) => {
+      const first = segments.findIndex((s) => s.segment_id === start);
+      const last = segments.findIndex((s) => s.segment_id === end);
+      state = {
+        ...state,
+        region: {
+          transcript_id: TRACK, start_segment_id: start, end_segment_id: end,
+          start_ms: segments[first].start_ms, end_ms: segments[last].end_ms, segment_count: last - first + 1,
+        },
+      };
+      return structuredClone(state);
+    }),
+  };
+  return { playback, get state() { return state; } };
+}
+
+function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ContainerProvider container={{ playback } as unknown as AppContainer}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path={WATCH} element={<WatchScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </ContainerProvider>
+    </QueryClientProvider>,
+  );
+}
+
+// Drives the embed the way YouTube does: trusted origin, from the player frame itself.
+async function connectPlayer() {
+  const frame = (await screen.findByTitle("Long talk")) as HTMLIFrameElement;
+  const target = frame.contentWindow!;
+  const posted = vi.spyOn(target, "postMessage").mockImplementation(() => {});
+  const send = (data: object) =>
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { origin: YOUTUBE_EMBED_ORIGIN, source: target, data: JSON.stringify(data) }));
+    });
+  const commands = () =>
+    posted.mock.calls.map(([raw]) => JSON.parse(raw as string) as { func: string; args: unknown[] });
+  const seeks = () => commands().filter((c) => c.func === "seekTo").map((c) => c.args[0]);
+  return { send, commands, seeks };
+}
+
+describe("video workspace (M1 S1)", () => {
+  it("resumes the saved position, saves while watching and resumes again after a reload", async () => {
+    const server = fakeServer({ position_ms: 52_400 });
+    const view = renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await screen.findByText("Continuing from 00:52");
+    player.send({ event: "onReady" });
+    expect(player.seeks()).toEqual([52.4]);
+
+    player.send({ event: "infoDelivery", info: { currentTime: 60, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    await waitFor(() => expect(server.playback.saveWatchPosition).toHaveBeenCalledWith(LIB, 60_000, { keepalive: false }));
+
+    // Reload: a new page reads what the server kept.
+    view.unmount();
+    renderWorkspace(server.playback);
+    const reloaded = await connectPlayer();
+    await screen.findByText("Continuing from 01:00");
+    reloaded.send({ event: "onReady" });
+    expect(reloaded.seeks()).toEqual([60]);
+  });
+
+  it("switching tabs keeps one player and closing a tool returns it to the watched position", async () => {
+    const server = fakeServer({ position_ms: 30_000 });
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await screen.findByText("Continuing from 00:30");
+    player.send({ event: "onReady" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByRole("tab", { name: "Dictation", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    // The tool plays a sentence elsewhere in the video.
+    player.send({ event: "infoDelivery", info: { currentTime: 4.2, playerState: 1 } });
+    fireEvent.click(screen.getByRole("tab", { name: "Shadowing" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Questions" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
+    expect(screen.getAllByTitle("Long talk")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    player.send({ event: "infoDelivery", info: { currentTime: 9, playerState: 1 } });
+    fireEvent.click(screen.getByRole("button", { name: "Close Dictation" }));
+    expect(screen.getByRole("tab", { name: "Companion", selected: true })).toBeInTheDocument();
+    expect(player.seeks().at(-1)).toBe(30);
+    // While a tool held the player, the resume point stayed where the learner was watching.
+    player.send({ event: "onStateChange", info: 2 });
+    for (const [, ms] of server.playback.saveWatchPosition.mock.calls) expect(ms).toBe(30_000);
+  });
+
+  it("chooses a study part near the end of a long video by segment IDs and keeps it after reload", async () => {
+    const server = fakeServer();
+    const view = renderWorkspace(server.playback);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    fireEvent.click(within(transcript).getByText("Sentence number 29."));
+    expect(screen.getByText("Now choose the last sentence of the part.")).toBeInTheDocument();
+    fireEvent.click(within(transcript).getByText("Sentence number 26."));
+
+    await screen.findByText(/01:40–01:56/);
+    expect(server.playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[25].segment_id, segments[28].segment_id);
+    expect(transcript.querySelectorAll("[data-in-region]")).toHaveLength(4);
+    expect(screen.getByText(/4 sentences/)).toBeInTheDocument();
+
+    // Tools practise only the chosen part.
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByText("Practising your study part")).toBeInTheDocument();
+
+    view.unmount();
+    renderWorkspace(server.playback);
+    await screen.findByText(/01:40–01:56/);
+    expect(screen.getByRole("region", { name: "Transcript" }).querySelectorAll("[data-in-region]")).toHaveLength(4);
+  });
+
+  it("shows server region refusals and lets the learner choose again", async () => {
+    const server = fakeServer();
+    server.playback.saveStudyRegion.mockRejectedValueOnce(new ApiError("validation", 422, { code: "region_invalid" }));
+    renderWorkspace(server.playback);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    fireEvent.click(within(transcript).getByText("Sentence number 1."));
+    fireEvent.click(within(transcript).getByText("Sentence number 30."));
+    expect(await screen.findByRole("alert")).toHaveTextContent("too long");
+    expect(screen.getByText("Choose the first sentence of the part.")).toBeInTheDocument();
+  });
+
+  it("a failed workspace read still plays the video and never overwrites the saved position", async () => {
+    const server = fakeServer();
+    server.playback.getWorkspace.mockRejectedValue(new ApiError("server", 503, {}));
+    const view = renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await screen.findByRole("region", { name: "Transcript" });
+    player.send({ event: "onReady" });
+    expect(player.seeks()).toEqual([]);
+    view.unmount();
+    expect(server.playback.saveWatchPosition).not.toHaveBeenCalled();
+  });
+
+  it("opening a tool from a deep link returns to the resume point when closed", async () => {
+    const server = fakeServer({ position_ms: 12_000 });
+    renderWorkspace(server.playback, `/library/videos/${LIB}/watch?mode=shadowing`);
+    const player = await connectPlayer();
+    expect(await screen.findByRole("tab", { name: "Shadowing", selected: true })).toBeInTheDocument();
+    await screen.findByText("Continuing from 00:12");
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 80, playerState: 1 } });
+    fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
+    expect(player.seeks().at(-1)).toBe(12);
+  });
+});
+
+describe("workspace decoder", () => {
+  const region = {
+    transcript_id: TRACK, start_segment_id: segments[0].segment_id, end_segment_id: segments[1].segment_id,
+    start_ms: 0, end_ms: 8000, segment_count: 2,
+  };
+
+  it("accepts the server view and rejects another item, bad numbers and bad regions", () => {
+    expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: 5, region, updated_at: null }, LIB).region).toEqual(region);
+    expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: null, region: null }, LIB).position_ms).toBeNull();
+    for (const bad of [
+      { library_item_id: TRACK, position_ms: 1, region: null },
+      { library_item_id: LIB, position_ms: -1, region: null },
+      { library_item_id: LIB, position_ms: "5", region: null },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, end_ms: 0 } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, start_segment_id: "x" } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, segment_count: 0 } },
+      null,
+    ]) {
+      expect(() => parseVideoWorkspace(bad, LIB)).toThrow(ApiError);
+    }
+  });
+
+  it("maps a region onto the transcript only when this transcript holds it", () => {
+    expect(regionSegments(segments, region)).toHaveLength(2);
+    expect(regionSegments(segments, { ...region, start_segment_id: TRACK })).toEqual([]);
+    expect(regionSegments(segments, null)).toEqual([]);
+    expect(formatClock(520_000)).toBe("08:40");
+    expect(formatClock(3_725_000)).toBe("1:02:05");
+  });
+});

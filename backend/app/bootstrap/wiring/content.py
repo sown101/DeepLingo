@@ -194,6 +194,31 @@ def get_video_playback_service():
     )
 
 
+def get_video_workspace_service():
+    """M1 S1: watch position and study region per Library item."""
+    from app.modules.content.application.workspace import VideoWorkspaceService
+    from app.modules.content.infrastructure.repositories.learner_video_workspaces import (
+        LearnerVideoWorkspaceRepository,
+    )
+    if supabase_service is None:
+        raise HTTPException(503, "Video service is temporarily unavailable.")
+    return VideoWorkspaceService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service),
+        segments=TranscriptSegmentRepository(supabase_service),
+        workspaces=LearnerVideoWorkspaceRepository(supabase_service),
+    )
+
+
+# The player saves its position every few seconds while playing; bound runaway client loops.
+VIDEO_WORKSPACE_LIMITS = {"position": (720, 3600.0), "region": (120, 3600.0)}
+
+
+@lru_cache(maxsize=1)
+def get_video_workspace_limiter() -> SlidingWindowLimiter:
+    return SlidingWindowLimiter(VIDEO_WORKSPACE_LIMITS)
+
+
 # Importing a video fetches YouTube metadata even when it is refused later; bound the request rate.
 LIBRARY_IMPORT_LIMITS = {"import": (30, 3600.0)}
 

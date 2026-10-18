@@ -173,6 +173,9 @@ async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/transcript`) {
         return json(route, transcript);
       }
+      if (url.pathname.startsWith(`${API}/learner/me/library/videos/${LIB_ID}/workspace`)) {
+        return json(route, { library_item_id: LIB_ID, position_ms: null, region: null, updated_at: null });
+      }
       if (url.pathname.endsWith("/concept")) {
         return json(route, {
           library_item_id: LIB_ID,
@@ -340,8 +343,10 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page).toHaveURL(/mode=shadowing/);
     await expect(page.getByRole("button", { name: "Record" })).toBeVisible();
     await expect(page.locator(".player-frame iframe")).toHaveCount(1);
-    await page.getByRole("tab", { name: "Transcript" }).click();
+    await page.getByRole("button", { name: "Close Shadowing" }).click();
+    await expect(page.getByRole("tab", { name: "Companion", selected: true })).toBeVisible();
     await expect(page.locator(".transcript-row")).toHaveCount(2);
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
   });
 
   test("desktop Watch columns align bottom edges (density)", async ({ page }) => {

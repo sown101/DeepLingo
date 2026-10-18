@@ -16,11 +16,19 @@ from app.modules.content.application.playback import VideoPlaybackService
 from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
 from app.modules.content.application.word_concepts import DictionarySearchEntryView, WordConceptService
 from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
+from app.modules.content.application.workspace import (
+    StudyRegionRequest,
+    VideoWorkspaceService,
+    VideoWorkspaceView,
+    WatchPositionRequest,
+)
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
     get_concept_interaction_service,
     get_example_sentence_service,
     get_video_playback_service,
+    get_video_workspace_limiter,
+    get_video_workspace_service,
     get_word_concept_service,
     get_word_lookup_limiter,
     get_word_lookup_service,
@@ -50,6 +58,37 @@ def get_playable_video(library_item_id: UUID, user: CurrentUser = Depends(requir
 def get_video_transcript(library_item_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
                          service: VideoPlaybackService = Depends(get_video_playback_service)):
     return _safe_call(service.transcript, user, library_item_id)
+
+
+@router.get("/learner/me/library/videos/{library_item_id}/workspace", response_model=VideoWorkspaceView)
+def get_video_workspace(library_item_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
+                        service: VideoWorkspaceService = Depends(get_video_workspace_service)):
+    """M1 S1: saved watch position and study region of an owned Library item."""
+    return _safe_call(service.get, user, library_item_id)
+
+
+@router.put("/learner/me/library/videos/{library_item_id}/workspace/position", response_model=VideoWorkspaceView)
+def save_watch_position(library_item_id: UUID, request: WatchPositionRequest,
+                        user: CurrentUser = Depends(require_authenticated_user),
+                        service: VideoWorkspaceService = Depends(get_video_workspace_service),
+                        limiter: SlidingWindowLimiter = Depends(get_video_workspace_limiter)):
+    """Where to resume; the server bounds it to the video. Not Evidence or completion."""
+    if not limiter.allow(str(user.id), "position"):
+        raise HTTPException(429, {"code": "workspace_rate_limited",
+                                  "message": "Too many saves. Please wait a moment."})
+    return _safe_call(lambda u, i: service.save_position(u, i, request), user, library_item_id)
+
+
+@router.put("/learner/me/library/videos/{library_item_id}/workspace/region", response_model=VideoWorkspaceView)
+def save_study_region(library_item_id: UUID, request: StudyRegionRequest,
+                      user: CurrentUser = Depends(require_authenticated_user),
+                      service: VideoWorkspaceService = Depends(get_video_workspace_service),
+                      limiter: SlidingWindowLimiter = Depends(get_video_workspace_limiter)):
+    """The study region: a segment range of the current transcript of an owned video."""
+    if not limiter.allow(str(user.id), "region"):
+        raise HTTPException(429, {"code": "workspace_rate_limited",
+                                  "message": "Too many saves. Please wait a moment."})
+    return _safe_call(lambda u, i: service.save_region(u, i, request), user, library_item_id)
 
 
 @router.get(

@@ -2927,6 +2927,7 @@ input[type="radio"] {
 }
 
 /* Watch: roomier transcript; the Concept sheet slides in as a side panel. */
+.watch-left .transcript-scroll,
 .watch-right .transcript-scroll {
   border-radius: 24px;
   padding: 8px;
@@ -3719,6 +3720,69 @@ input[type="radio"] {
   flex-direction: column;
   gap: 8px;
   min-height: 0;
+}
+
+/* M1 workspace: study part on the transcript, resume note and the non-tool tabs. */
+.watch-left .transcript-scroll {
+  max-height: 42vh;
+}
+
+.region-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.region-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.resume-note {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+}
+
+.transcript-row.in-region {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.transcript-scroll.picking .transcript-row {
+  outline: 1px dashed var(--border);
+  outline-offset: -2px;
+}
+
+.transcript-row.picked {
+  background: var(--accent-soft);
+}
+
+.tool-head {
+  align-items: center;
+}
+
+.workspace-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.workspace-card h2 {
+  margin: 0;
+}
+
+.workspace-card p {
+  margin: 0;
 }
 
 .dictation-panel,

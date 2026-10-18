@@ -63,14 +63,16 @@ class FakeClient:
 
 def database():
     session, other_session, activity, attempt, state = (str(uuid4()) for _ in range(5))
-    video = str(uuid4())
+    video, item = str(uuid4()), str(uuid4())
     return FakeClient({
         "profiles": [{"id": USER, "display_name": "Sơn", "timezone": "Asia/Ho_Chi_Minh", "created_at": "t"},
                      {"id": OTHER, "display_name": "Someone else"}],
         "concept_mastery": [{"user_id": USER, "concept_id": CONCEPT, "overall": 0.4, "state": "learning"},
                             {"user_id": OTHER, "concept_id": str(uuid4()), "overall": 0.9}],
         "learner_companion_memory": [{"user_id": USER, "kind": "interest", "text": "Thích bóng đá"}],
-        "learner_videos": [{"id": str(uuid4()), "user_id": USER, "video_id": video, "created_at": "t"}],
+        "learner_videos": [{"id": item, "user_id": USER, "video_id": video, "created_at": "t"}],
+        "learner_video_workspaces": [{"library_item_id": item, "user_id": USER, "position_ms": 520_000},
+                                     {"library_item_id": str(uuid4()), "user_id": OTHER, "position_ms": 1}],
         "videos": [{"id": video, "title": "Neil's job", "external_video_id": "abc"}],
         "learning_sessions": [{"id": session, "user_id": USER, "status": "completed"},
                               {"id": other_session, "user_id": OTHER, "status": "active"}],
@@ -106,6 +108,7 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert [row["overall"] for row in document["learner"]["concept_mastery"]] == [0.4]
     assert document["learner"]["companion_memory"][0]["text"] == "Thích bóng đá"
     assert document["library"][0]["video"]["title"] == "Neil's job"
+    assert [row["watch_position_ms"] for row in document["library"]] == [520_000]
     assert [row["status"] for row in document["learning"]["sessions"]] == ["completed"]
     assert len(document["learning"]["activities"]) == 1
     assert document["assessment"]["attempts"][0]["response_payload"] == {"text": "fly"}
@@ -113,7 +116,7 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:
         if table in {"concept_mastery", "learning_sessions", "attempts", "review_states", "learner_videos",
-                     "learner_companion_memory"}:
+                     "learner_companion_memory", "learner_video_workspaces"}:
             assert filters == {"user_id": USER}
 
 

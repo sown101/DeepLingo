@@ -69,6 +69,8 @@ describe("Shadowing on the watch page", () => {
             translation: { language_code: "vi", text: "Trước khi lá rụng." }, romanizations: [], learning_objects: [],
           }],
         }),
+        getWorkspace: vi.fn().mockResolvedValue({ library_item_id: LIB, position_ms: null, region: null }),
+        saveWatchPosition: vi.fn().mockResolvedValue({ library_item_id: LIB, position_ms: null, region: null }),
       },
       speaking: { assessShadowing: assess },
     } as unknown as Partial<AppContainer>;

@@ -2,10 +2,11 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { LearningPreparationStatus } from "../../lib/api/dto";
+import { formatClock } from "./workspace/workspaceModels";
 
 export function VideoDetailScreen() {
   const { libraryItemId = "" } = useParams();
-  const { library } = useContainer();
+  const { library, playback } = useContainer();
 
   const detailQuery = useQuery({
     queryKey: ["video-detail", libraryItemId],
@@ -13,6 +14,17 @@ export function VideoDetailScreen() {
     enabled: libraryItemId.length > 0,
     retry: false,
   });
+
+  // The resume point; a missing or failed read just leaves the plain Watch action.
+  const workspaceQuery = useQuery({
+    queryKey: ["video-workspace", libraryItemId],
+    queryFn: () => playback.getWorkspace(libraryItemId),
+    enabled: libraryItemId.length > 0 && detailQuery.data?.processing_status === "ready",
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const resumeMs = workspaceQuery.data?.position_ms ?? 0;
 
   if (detailQuery.isLoading) {
     return (
@@ -87,8 +99,10 @@ export function VideoDetailScreen() {
             <Link className="action-card primary" aria-describedby={`${libraryItemId}-watch-desc`} to={`/library/videos/${libraryItemId}/watch`}>
               <span className="action-icon watch" aria-hidden="true" />
               <span className="action-text">
-                <strong>Watch</strong>
-                <span id={`${libraryItemId}-watch-desc`} aria-hidden="true">With an interactive transcript</span>
+                <strong>{resumeMs > 0 ? `Continue ${formatClock(resumeMs)}` : "Watch"}</strong>
+                <span id={`${libraryItemId}-watch-desc`} aria-hidden="true">
+                  {resumeMs > 0 ? "Pick up where you left off" : "With an interactive transcript"}
+                </span>
               </span>
             </Link>
             {ready ? (

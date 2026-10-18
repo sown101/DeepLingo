@@ -7,6 +7,7 @@ import {
   parseVideoTranscriptView,
   parseWordLookupView,
 } from "./videoModels";
+import { parseVideoWorkspace, type VideoWorkspaceView } from "./workspace/workspaceModels";
 
 export class PlaybackApi {
   constructor(private readonly client: ApiClient) {}
@@ -36,6 +37,37 @@ export class PlaybackApi {
         end_codepoint: span.end,
       }),
       segment.text,
+    );
+  }
+
+  // M1 S1: saved watch position and study region of this Library item.
+  async getWorkspace(libraryItemId: string): Promise<VideoWorkspaceView> {
+    return parseVideoWorkspace(
+      await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/workspace`),
+      libraryItemId,
+    );
+  }
+
+  // A resume point only; the server bounds it to the video and never treats it as progress.
+  async saveWatchPosition(libraryItemId: string, positionMs: number, options: { keepalive?: boolean } = {}): Promise<VideoWorkspaceView> {
+    return parseVideoWorkspace(
+      await this.client.put<unknown>(
+        `/learner/me/library/videos/${libraryItemId}/workspace/position`,
+        { position_ms: Math.max(0, Math.round(positionMs)) },
+        { keepalive: options.keepalive },
+      ),
+      libraryItemId,
+    );
+  }
+
+  // Segment IDs select the range; the server checks them against its current transcript.
+  async saveStudyRegion(libraryItemId: string, startSegmentId: string, endSegmentId: string): Promise<VideoWorkspaceView> {
+    return parseVideoWorkspace(
+      await this.client.put<unknown>(`/learner/me/library/videos/${libraryItemId}/workspace/region`, {
+        start_segment_id: startSegmentId,
+        end_segment_id: endSegmentId,
+      }),
+      libraryItemId,
     );
   }
 

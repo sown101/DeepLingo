@@ -12,6 +12,31 @@ from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.domain.prepared_context import prepared_context
 
 
+def owned_ready_video(library, videos, user, item_id):
+    """The playable Video behind the learner's own Library item (404 for anyone else's)."""
+    association = library.get_for_user(library_item_id=item_id, user_id=user.id)
+    if association is None:
+        raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
+    video = videos.get_by_id(association.video_id)
+    if video is None:
+        raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
+    if video.processing_status not in {"transcript_ready", "learning_objects_ready"}:
+        raise LearnerLibraryError("This video is not ready yet.", status_code=409, code="video_not_ready")
+    return video
+
+
+def original_track(transcripts, video):
+    """The transcript version the learner sees: the original-language track, captions first."""
+    tracks = sorted(
+        (track for track in transcripts.list_for_video(video.id)
+         if track.is_original and track.language_code == video.original_language_code),
+        key=lambda track: (track.source != "caption_track", str(track.id)),
+    )
+    if not tracks:
+        raise LearnerLibraryError("Transcript is temporarily unavailable.", status_code=409, code="transcript_unavailable")
+    return tracks[0]
+
+
 class VideoPlaybackService:
     def __init__(self, *, library, videos, transcripts, aggregate, preferences):
         self.library = library
@@ -21,15 +46,7 @@ class VideoPlaybackService:
         self.preferences = preferences
 
     def _owned_video(self, user, item_id):
-        association = self.library.get_for_user(library_item_id=item_id, user_id=user.id)
-        if association is None:
-            raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
-        video = self.videos.get_by_id(association.video_id)
-        if video is None:
-            raise LearnerLibraryError("Library item not found.", status_code=404, code="library_item_not_found")
-        if video.processing_status not in {"transcript_ready", "learning_objects_ready"}:
-            raise LearnerLibraryError("This video is not ready yet.", status_code=409, code="video_not_ready")
-        return video
+        return owned_ready_video(self.library, self.videos, user, item_id)
 
     def playable(self, user, item_id):
         video = self._owned_video(user, item_id)
@@ -44,13 +61,7 @@ class VideoPlaybackService:
 
     def transcript(self, user, item_id):
         video = self._owned_video(user, item_id)
-        tracks = sorted(
-            (track for track in self.transcripts.list_for_video(video.id)
-             if track.is_original and track.language_code == video.original_language_code),
-            key=lambda track: (track.source != "caption_track", str(track.id)),
-        )
-        if not tracks:
-            raise LearnerLibraryError("Transcript is temporarily unavailable.", status_code=409, code="transcript_unavailable")
+        tracks = [original_track(self.transcripts, video)]
         profile = self.preferences.get_by_language_for_user(
             user_id=user.id, language_code=tracks[0].language_code,
         )

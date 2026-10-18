@@ -11,6 +11,8 @@ export interface RequestOptions {
   query?: Record<string, string>;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Lets a small save finish while the page unloads (fetch keepalive). */
+  keepalive?: boolean;
 }
 
 export interface ApiClientOptions {
@@ -86,6 +88,7 @@ export class ApiClient {
         },
         body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
         signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       });
       const parsed = await this.parseBody(response);
       // A late old-user response (including 401) cannot affect the new session.

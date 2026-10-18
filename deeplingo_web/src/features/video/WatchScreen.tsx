@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { SegmentResolver } from "./segmentResolver";
 import { partitionText } from "../../lib/unicode/codePoints";
@@ -9,26 +9,48 @@ import { ConceptSheet } from "../concept/ConceptSheet";
 import { LookupSheet } from "../concept/LookupSheet";
 import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
 import { youTubeEmbedSrc } from "../../lib/media";
+import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
+import { formatClock, regionSegments, type VideoWorkspaceView } from "./workspace/workspaceModels";
+import { useWatchPosition } from "./workspace/useWatchPosition";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
-const MODES = [
-  { id: "transcript", label: "Transcript" },
-  { id: "dictation", label: "Dictation" },
-  { id: "shadowing", label: "Shadowing" },
+// The workspace panel. Dictation and Shadowing are tools: they drive the shared player and,
+// when closed, return it to where the learner was watching.
+const TABS = [
+  { id: "companion", label: "Companion", tool: false },
+  { id: "dictation", label: "Dictation", tool: true },
+  { id: "shadowing", label: "Shadowing", tool: true },
+  { id: "questions", label: "Questions", tool: false },
 ] as const;
-type Mode = (typeof MODES)[number]["id"];
+type Tab = (typeof TABS)[number]["id"];
 
-function modeOf(value: string | null): Mode {
-  return MODES.some((mode) => mode.id === value) ? (value as Mode) : "transcript";
+function tabOf(value: string | null): Tab {
+  return TABS.some((tab) => tab.id === value) ? (value as Tab) : "companion";
 }
 
+function isTool(tab: Tab): boolean {
+  return TABS.some((item) => item.id === tab && item.tool);
+}
+
+export function workspaceQueryKey(libraryItemId: string) {
+  return ["video-workspace", libraryItemId] as const;
+}
+
+// One workspace per Library item: a new item starts with fresh player and panel state.
 export function WatchScreen() {
   const { libraryItemId = "" } = useParams();
+  return <VideoWorkspace key={libraryItemId} libraryItemId={libraryItemId} />;
+}
+
+type Picking = { first: TranscriptSegmentView | null };
+
+function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const { playback } = useContainer();
+  const queryClient = useQueryClient();
 
   const playableQuery = useQuery({
     queryKey: ["playable", libraryItemId],
@@ -42,9 +64,19 @@ export function WatchScreen() {
     enabled: libraryItemId.length > 0,
     retry: false,
   });
+  // Always read fresh: the resume point may have moved on another tab or device.
+  const workspaceQuery = useQuery({
+    queryKey: workspaceQueryKey(libraryItemId),
+    queryFn: () => playback.getWorkspace(libraryItemId),
+    enabled: libraryItemId.length > 0,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
 
   const video = playableQuery.data;
   const transcript = transcriptQuery.data;
+  const workspace = workspaceQuery.data;
 
   const resolver = useMemo(
     () => (transcript ? new SegmentResolver(transcript.segments) : null),
@@ -52,19 +84,44 @@ export function WatchScreen() {
   );
 
   const player = useWatchPlayer();
-  const { positionMs } = player;
+  const { positionMs, pause, seek } = player;
   const [searchParams, setSearchParams] = useSearchParams();
-  const mode = modeOf(searchParams.get("mode"));
+  const tab = tabOf(searchParams.get("mode"));
+  const [heldMs, setHeldMs] = useState<number | null>(null);
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
   const [following, setFollowing] = useState(true);
   const [manualScroll, setManualScroll] = useState(false);
   const [conceptFor, setConceptFor] = useState<{ segment: TranscriptSegmentView; learningObjectId: string } | null>(null);
   const [lookupFor, setLookupFor] = useState<{ segment: TranscriptSegmentView; span: CodePointSpan } | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [regionSaving, setRegionSaving] = useState(false);
+  const [regionError, setRegionError] = useState<string | null>(null);
 
   const segmentRefs = useRef(new Map<string, HTMLDivElement>());
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
-  const suspendResumeTimer = useRef<number | null>(null);
+
+  const workspaceSettled = !workspaceQuery.isLoading;
+  const save = useCallback(
+    (ms: number, keepalive: boolean) => playback.saveWatchPosition(libraryItemId, ms, { keepalive }),
+    [playback, libraryItemId],
+  );
+  const { resumedAt, clearResumed } = useWatchPosition({
+    settled: workspaceSettled && video !== undefined,
+    savedPositionMs: workspace?.position_ms ?? null,
+    positionMs,
+    playing: player.playing,
+    heldPositionMs: heldMs,
+    seek,
+    save,
+  });
+
+  // Opened straight into a tool (a deep link): it returns to the resume point.
+  useEffect(() => {
+    if (isTool(tab) && heldMs === null && workspaceSettled && video !== undefined) {
+      setHeldMs(workspace?.position_ms ?? positionMs);
+    }
+  }, [tab, heldMs, workspaceSettled, video, workspace, positionMs]);
 
   const activeSegment = resolver?.resolve(positionMs) ?? null;
 
@@ -83,31 +140,44 @@ export function WatchScreen() {
     }
   }, [activeSegment, following, manualScroll]);
 
-  const { pause } = player;
-
-  function handleSegmentTap(segment: TranscriptSegmentView) {
-    player.seek(segment.start_ms);
-  }
-
-  function selectMode(next: Mode) {
-    pause();
-    setSearchParams(next === "transcript" ? {} : { mode: next }, { replace: true });
+  // Changing tabs never reloads the player. Opening a tool remembers the video position;
+  // closing it returns the player there, paused.
+  function selectTab(next: Tab) {
+    if (next === tab) return;
+    if (isTool(next)) {
+      pause();
+      if (!isTool(tab)) setHeldMs(positionMs);
+    } else if (isTool(tab)) {
+      pause();
+      if (heldMs !== null) seek(heldMs);
+      setHeldMs(null);
+    }
+    setSearchParams(next === "companion" ? {} : { mode: next }, { replace: true });
   }
 
   const unspaced = transcript ? UNSPACED.has(transcript.language_code) : false;
-  const practiceSegments = useMemo(
-    () => (transcript ? transcript.segments.filter((segment) => segment.text.trim()) : []),
-    [transcript],
+  const region = workspace?.region ?? null;
+  const inRegion = useMemo(
+    () => new Set(transcript ? regionSegments(transcript.segments, region).map((segment) => segment.segment_id) : []),
+    [transcript, region],
   );
-  const shadowable = useMemo(() => (transcript ? shadowingSegments(transcript.segments) : []), [transcript]);
-  // Practice starts at the sentence being watched.
+  // Tools practise the study region when one is chosen, otherwise the whole transcript.
+  const toolSource = useMemo(() => {
+    if (!transcript) return [];
+    const scoped = regionSegments(transcript.segments, region);
+    return scoped.length > 0 ? scoped : transcript.segments;
+  }, [transcript, region]);
+  const practiceSegments = useMemo(() => toolSource.filter((segment) => segment.text.trim()), [toolSource]);
+  const shadowable = useMemo(() => shadowingSegments(toolSource), [toolSource]);
+  const watchedMs = heldMs ?? positionMs;
+  // Practice starts at the sentence being watched (or the region's first sentence).
   const startAt = (list: TranscriptSegmentView[]) =>
-    Math.max(0, list.findIndex((segment) => segment.end_ms > positionMs));
+    Math.max(0, list.findIndex((segment) => segment.end_ms > watchedMs));
+  const toolKey = region ? `${region.start_segment_id}-${region.end_segment_id}` : "all";
 
   function handleSuspension() {
     setManualScroll(true);
     setFollowing(false);
-    if (suspendResumeTimer.current !== null) window.clearTimeout(suspendResumeTimer.current);
   }
 
   function restoreFollow() {
@@ -115,14 +185,55 @@ export function WatchScreen() {
     setFollowing(true);
   }
 
+  function handleSegmentTap(segment: TranscriptSegmentView) {
+    if (picking) {
+      void pickSegment(segment);
+      return;
+    }
+    seek(segment.start_ms);
+  }
+
+  async function pickSegment(segment: TranscriptSegmentView) {
+    if (!picking || regionSaving || !transcript) return;
+    if (!picking.first) {
+      setPicking({ first: segment });
+      return;
+    }
+    const order = (item: TranscriptSegmentView) => transcript.segments.findIndex((s) => s.segment_id === item.segment_id);
+    const [start, end] = order(picking.first) <= order(segment) ? [picking.first, segment] : [segment, picking.first];
+    setRegionSaving(true);
+    setRegionError(null);
+    try {
+      const view = await playback.saveStudyRegion(libraryItemId, start.segment_id, end.segment_id);
+      queryClient.setQueryData<VideoWorkspaceView>(workspaceQueryKey(libraryItemId), view);
+      setPicking(null);
+    } catch (error) {
+      setRegionError(regionErrorMessage(error));
+      setPicking({ first: null });
+    } finally {
+      setRegionSaving(false);
+    }
+  }
+
+  function startPicking() {
+    setRegionError(null);
+    setPicking({ first: null });
+  }
+
+  function cancelPicking() {
+    setPicking(null);
+    setRegionError(null);
+  }
+
   function handleLookup(segment: TranscriptSegmentView, span: CodePointSpan) {
+    if (picking) return;
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor({ segment, span });
   }
 
   function handleOccurrenceTap(segment: TranscriptSegmentView, learningObjectIds: string[]) {
-    if (learningObjectIds.length === 0) return;
+    if (learningObjectIds.length === 0 || picking) return;
     pause();
     if (learningObjectIds.length === 1) {
       setConceptFor({ segment, learningObjectId: learningObjectIds[0] });
@@ -130,6 +241,8 @@ export function WatchScreen() {
     }
     setConceptFor({ segment, learningObjectId: learningObjectIds.join("|") });
   }
+
+  const tabLabel = TABS.find((item) => item.id === tab)?.label ?? "";
 
   return (
     <section className="watch-layout">
@@ -164,6 +277,22 @@ export function WatchScreen() {
           </div>
         ) : null}
 
+        {resumedAt !== null ? (
+          <div className="resume-note row between" role="status">
+            <span>Continuing from {formatClock(resumedAt)}</span>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                clearResumed();
+                seek(0);
+              }}
+            >
+              Start over
+            </button>
+          </div>
+        ) : null}
+
         {transcriptQuery.isLoading ? <p role="status">Loading transcript…</p> : null}
         {transcriptQuery.isError ? (
           <div className="card error-card" role="alert">
@@ -174,110 +303,180 @@ export function WatchScreen() {
           </div>
         ) : null}
 
-        {transcript && (transcript.segments.some((s) => s.translation) || transcript.segments.some((s) => s.romanizations.length > 0)) ? (
-          <div className="row">
-            {transcript.segments.some((s) => s.translation) ? (
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={showTranslation}
-                  onChange={(e) => setShowTranslation(e.target.checked)}
-                />
-                Translation
-              </label>
+        {transcript ? (
+          <>
+            <div className="region-bar" aria-label="Study part">
+              {picking ? (
+                <>
+                  <span role="status">
+                    {regionSaving
+                      ? "Saving your part…"
+                      : picking.first
+                        ? "Now choose the last sentence of the part."
+                        : "Choose the first sentence of the part."}
+                  </span>
+                  <button type="button" className="btn ghost small" onClick={cancelPicking} disabled={regionSaving}>
+                    Cancel
+                  </button>
+                </>
+              ) : region ? (
+                <>
+                  <span>
+                    <strong>Study part</strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
+                    {region.segment_count} {region.segment_count === 1 ? "sentence" : "sentences"}
+                  </span>
+                  <span className="row">
+                    <button type="button" className="btn ghost small" onClick={() => player.playClip(region.start_ms, region.end_ms)}>
+                      Play part
+                    </button>
+                    <button type="button" className="btn ghost small" onClick={startPicking}>
+                      Change part
+                    </button>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="muted">Choose a few sentences to study.</span>
+                  <button type="button" className="btn secondary small" onClick={startPicking}>
+                    Choose part
+                  </button>
+                </>
+              )}
+            </div>
+            {regionError ? (
+              <p className="region-error" role="alert">
+                {regionError}
+              </p>
             ) : null}
-            {transcript.segments.some((s) => s.romanizations.length > 0) ? (
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={showRomanization}
-                  onChange={(e) => setShowRomanization(e.target.checked)}
+
+            <div className="row between">
+              <span className="row">
+                {transcript.segments.some((s) => s.translation) ? (
+                  <label className="toggle">
+                    <input
+                      type="checkbox"
+                      checked={showTranslation}
+                      onChange={(e) => setShowTranslation(e.target.checked)}
+                    />
+                    Translation
+                  </label>
+                ) : null}
+                {transcript.segments.some((s) => s.romanizations.length > 0) ? (
+                  <label className="toggle">
+                    <input
+                      type="checkbox"
+                      checked={showRomanization}
+                      onChange={(e) => setShowRomanization(e.target.checked)}
+                    />
+                    Romanization
+                  </label>
+                ) : null}
+              </span>
+              {!following ? (
+                <button type="button" className="btn ghost small" onClick={restoreFollow}>
+                  Follow playback
+                </button>
+              ) : null}
+            </div>
+            <div
+              className={picking ? "transcript-scroll picking" : "transcript-scroll"}
+              ref={transcriptScrollRef}
+              role="region"
+              aria-label="Transcript"
+              onWheel={handleSuspension}
+              onTouchMove={handleSuspension}
+            >
+              {transcript.segments.map((segment) => (
+                <TranscriptRow
+                  key={segment.segment_id}
+                  segment={segment}
+                  active={activeSegment?.segment_id === segment.segment_id}
+                  inRegion={inRegion.has(segment.segment_id)}
+                  picked={picking?.first?.segment_id === segment.segment_id}
+                  picking={picking !== null}
+                  showTranslation={showTranslation}
+                  showRomanization={showRomanization}
+                  registerRef={(node) => {
+                    if (node) segmentRefs.current.set(segment.segment_id, node);
+                    else segmentRefs.current.delete(segment.segment_id);
+                  }}
+                  unspaced={unspaced}
+                  onTap={() => handleSegmentTap(segment)}
+                  onOccurrenceTap={(ids) => handleOccurrenceTap(segment, ids)}
+                  onLookup={(span) => handleLookup(segment, span)}
                 />
-                Romanization
-              </label>
-            ) : null}
-          </div>
+              ))}
+            </div>
+          </>
         ) : null}
       </div>
 
-      {transcript ? (
-        <div className="watch-right">
-          <div className="mode-tabs" role="tablist" aria-label="Practice mode">
-            {MODES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                id={`mode-${item.id}`}
-                aria-selected={mode === item.id}
-                aria-controls="mode-panel"
-                className={mode === item.id ? "mode-tab active" : "mode-tab"}
-                onClick={() => selectMode(item.id)}
-              >
-                {item.label}
+      <div className="watch-right">
+        <div className="mode-tabs" role="tablist" aria-label="Workspace tools">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`mode-${item.id}`}
+              aria-selected={tab === item.id}
+              aria-controls="mode-panel"
+              className={tab === item.id ? "mode-tab active" : "mode-tab"}
+              onClick={() => selectTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${tab}`} className="mode-panel">
+          {isTool(tab) ? (
+            <div className="row between tool-head">
+              <span className="muted small">
+                {region ? "Practising your study part" : "Practising the whole video"}
+              </span>
+              <button type="button" className="btn ghost small" onClick={() => selectTab("companion")}>
+                Close {tabLabel}
               </button>
-            ))}
-          </div>
-          <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${mode}`} className="mode-panel">
-          {mode === "dictation" ? (
+            </div>
+          ) : null}
+          {tab === "dictation" && transcript ? (
             <DictationPanel
-              key={`dictation-${libraryItemId}`}
+              key={`dictation-${toolKey}`}
               segments={practiceSegments}
               languageCode={transcript.language_code}
               unspaced={unspaced}
               startIndex={startAt(practiceSegments)}
               player={player}
             />
-          ) : mode === "shadowing" ? (
+          ) : tab === "shadowing" && transcript ? (
             <ShadowingPanel
-              key={`shadowing-${libraryItemId}`}
+              key={`shadowing-${toolKey}`}
               libraryItemId={libraryItemId}
               segments={shadowable}
               languageCode={transcript.language_code}
               startIndex={startAt(shadowable)}
               player={player}
             />
+          ) : tab === "questions" ? (
+            <div className="workspace-card">
+              <h2>Questions</h2>
+              <p className="muted">
+                Short questions about your study part will appear here. They are practice only.
+              </p>
+            </div>
+          ) : tab === "companion" ? (
+            <div className="workspace-card">
+              <h2>Companion</h2>
+              <p className="muted">Talk with your companion about this video. Your place in the video is saved.</p>
+              <Link className="btn secondary" to={`/companion?entry=video&item=${libraryItemId}`}>
+                Talk about this video
+              </Link>
+            </div>
           ) : (
-          <>
-          <div className="row between">
-            <span className="muted small">Transcript</span>
-            {!following ? (
-              <button type="button" className="btn ghost small" onClick={restoreFollow}>
-                Follow playback
-              </button>
-            ) : null}
-          </div>
-          <div
-            className="transcript-scroll"
-            ref={transcriptScrollRef}
-            role="region"
-            aria-label="Transcript"
-            onWheel={handleSuspension}
-            onTouchMove={handleSuspension}
-          >
-            {transcript.segments.map((segment) => (
-              <TranscriptRow
-                key={segment.segment_id}
-                segment={segment}
-                active={activeSegment?.segment_id === segment.segment_id}
-                showTranslation={showTranslation}
-                showRomanization={showRomanization}
-                registerRef={(node) => {
-                  if (node) segmentRefs.current.set(segment.segment_id, node);
-                  else segmentRefs.current.delete(segment.segment_id);
-                }}
-                unspaced={unspaced}
-                onTap={() => handleSegmentTap(segment)}
-                onOccurrenceTap={(ids) => handleOccurrenceTap(segment, ids)}
-                onLookup={(span) => handleLookup(segment, span)}
-              />
-            ))}
-          </div>
-          </>
+            <p role="status">Loading transcript…</p>
           )}
-          </div>
         </div>
-      ) : null}
+      </div>
 
       {conceptFor ? (
         <ConceptSheet
@@ -299,9 +498,19 @@ export function WatchScreen() {
   );
 }
 
+function regionErrorMessage(error: unknown): string {
+  const code = error instanceof ApiError ? error.detail.code : undefined;
+  if (code === "region_invalid") return "That part is too long. Choose up to 40 sentences (about 5 minutes).";
+  if (code === "region_unavailable") return "The transcript has changed. Reload the page and choose the part again.";
+  return "We could not save your part. Please try again.";
+}
+
 function TranscriptRow({
   segment,
   active,
+  inRegion,
+  picked,
+  picking,
   showTranslation,
   showRomanization,
   registerRef,
@@ -312,6 +521,9 @@ function TranscriptRow({
 }: {
   segment: TranscriptSegmentView;
   active: boolean;
+  inRegion: boolean;
+  picked: boolean;
+  picking: boolean;
   showTranslation: boolean;
   showRomanization: boolean;
   registerRef: (node: HTMLDivElement | null) => void;
@@ -323,21 +535,27 @@ function TranscriptRow({
   const textRef = useRef<HTMLDivElement | null>(null);
   // A text selection inside this sentence is looked up instead of seeking the video.
   function lookupSelection(): boolean {
+    if (picking) return false;
     const span = textRef.current ? selectionSpan(textRef.current) : null;
     if (span) onLookup(span);
     return span !== null;
   }
   const romanization = showRomanization && segment.romanizations.length > 0 ? segment.romanizations[0].text : null;
   const translation = showTranslation && segment.translation ? segment.translation.text : null;
+  const className = ["transcript-row", active ? "active" : "", inRegion ? "in-region" : "", picked ? "picked" : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div
       ref={registerRef}
-      className={active ? "transcript-row active" : "transcript-row"}
+      className={className}
+      data-in-region={inRegion ? "true" : undefined}
       onClick={() => {
         if (!lookupSelection()) onTap();
       }}
       role="button"
       tabIndex={0}
+      aria-pressed={picking ? picked : undefined}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -350,8 +568,8 @@ function TranscriptRow({
           text={segment.text}
           occurrences={segment.learning_objects}
           unspaced={unspaced}
-          onOccurrenceTap={onOccurrenceTap}
-          onWordTap={onLookup}
+          onOccurrenceTap={picking ? () => onTap() : onOccurrenceTap}
+          onWordTap={picking ? undefined : onLookup}
         />
       </div>
       {romanization ? <p className="romanization">{romanization}</p> : null}

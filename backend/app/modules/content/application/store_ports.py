@@ -17,6 +17,7 @@ from app.modules.content.domain.catalog import (
 )
 from app.modules.content.domain.knowledge import Concept, ConceptDictionaryLink, DictionaryEntry, LearningObject
 from app.modules.content.domain.library import LearnerVideo
+from app.modules.content.domain.workspace import LearnerVideoWorkspace
 from app.modules.content.domain.work_claims import ContentClaim
 from app.modules.content.domain.work_intents import AdmittedVideoWork, VideoWorkIntent
 
@@ -90,6 +91,22 @@ class LearnerVideoStore(Protocol):
     def get_for_user(self, *, library_item_id: UUID, user_id: UUID) -> LearnerVideo | None: ...
 
     def list_for_user(self, user_id: UUID, *, limit: int = 50) -> list[LearnerVideo]: ...
+
+
+class LearnerVideoWorkspaceStore(Protocol):
+    def get_for_user(self, *, library_item_id: UUID, user_id: UUID) -> LearnerVideoWorkspace | None: ...
+
+    def save_position(self, *, library_item_id: UUID, user_id: UUID, position_ms: int) -> LearnerVideoWorkspace: ...
+
+    def save_region(
+        self,
+        *,
+        library_item_id: UUID,
+        user_id: UUID,
+        transcript_id: UUID,
+        start_segment_id: UUID,
+        end_segment_id: UUID,
+    ) -> LearnerVideoWorkspace: ...
 
 
 class LearningObjectStore(Protocol):

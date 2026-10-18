@@ -1,0 +1,83 @@
+import { ApiError } from "../../../lib/api/errors";
+import type { TranscriptSegmentView } from "../../../lib/api/dto";
+
+// M1 S1 video workspace: where the learner is in one Library video. The server resolves the
+// region against its current transcript version; the client only selects segment IDs.
+
+export interface StudyRegionView {
+  transcript_id: string;
+  start_segment_id: string;
+  end_segment_id: string;
+  start_ms: number;
+  end_ms: number;
+  segment_count: number;
+}
+
+export interface VideoWorkspaceView {
+  library_item_id: string;
+  position_ms: number | null;
+  region: StudyRegionView | null;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function fail(): never {
+  throw new ApiError("parse", null, { message: "Invalid workspace response" });
+}
+
+function uuid(value: unknown): string {
+  return typeof value === "string" && UUID_RE.test(value) ? value : fail();
+}
+
+function int(value: unknown, min: number): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min ? value : fail();
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : fail();
+}
+
+function parseRegion(raw: unknown): StudyRegionView | null {
+  if (raw === null || raw === undefined) return null;
+  const r = record(raw);
+  const region = {
+    transcript_id: uuid(r.transcript_id),
+    start_segment_id: uuid(r.start_segment_id),
+    end_segment_id: uuid(r.end_segment_id),
+    start_ms: int(r.start_ms, 0),
+    end_ms: int(r.end_ms, 1),
+    segment_count: int(r.segment_count, 1),
+  };
+  return region.end_ms > region.start_ms ? region : fail();
+}
+
+// A response for a different Library item is never applied to this one.
+export function parseVideoWorkspace(raw: unknown, libraryItemId: string): VideoWorkspaceView {
+  const r = record(raw);
+  const id = uuid(r.library_item_id);
+  if (id.toLowerCase() !== libraryItemId.toLowerCase()) fail();
+  return {
+    library_item_id: id,
+    position_ms: r.position_ms === null || r.position_ms === undefined ? null : int(r.position_ms, 0),
+    region: parseRegion(r.region),
+  };
+}
+
+// The region's sentences in display order; empty when this transcript does not hold it.
+export function regionSegments(
+  segments: TranscriptSegmentView[],
+  region: StudyRegionView | null,
+): TranscriptSegmentView[] {
+  if (!region) return [];
+  const start = segments.findIndex((segment) => segment.segment_id === region.start_segment_id);
+  const end = segments.findIndex((segment) => segment.segment_id === region.end_segment_id);
+  return start >= 0 && end >= start ? segments.slice(start, end + 1) : [];
+}
+
+export function formatClock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${String(minutes).padStart(2, "0")}:${seconds}`;
+}

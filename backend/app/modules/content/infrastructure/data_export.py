@@ -21,7 +21,13 @@ class LibraryDataSection:
                 self.client, "videos", "id,source,external_video_id,title,original_language_code", filters={},
                 in_filter=("id", [item["video_id"] for item in items]))
         }
-        return [{"added_at": item["created_at"], "video": videos.get(item["video_id"])} for item in items]
+        positions = {
+            row["library_item_id"]: row["position_ms"] for row in select_rows(
+                self.client, "learner_video_workspaces", "library_item_id,position_ms",
+                filters={"user_id": str(user_id)})
+        }
+        return [{"added_at": item["created_at"], "video": videos.get(item["video_id"]),
+                 "watch_position_ms": positions.get(item["id"])} for item in items]
 
 
 class ConceptLabels:
