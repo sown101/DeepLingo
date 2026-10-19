@@ -223,8 +223,9 @@ Quick review only; sessions started under earlier policies finish under those po
   (`goal.origin = 'quick_review'`, `session_policy_version = 'quick_review_v1'`) with up to 20
   pre-built MCQ activities grounded to a Concept and one real sentence: since S7b an occurrence of
   the word in one of the learner's own Library videos (current transcript, exact span), else an
-  ExampleSentence; exactly one source per activity. The preview counts only questions that can be
-  built. The server builds every
+  ExampleSentence; exactly one source per activity. A video sentence also records its transcript
+  segment, and serving the question rechecks the whole occurrence -> segment chain. Saved words are
+  searched until the batch is full, and the preview counts only questions that can be built. The server builds every
   question from the dictionary sense (answer key, stored as the option index) and other words'
   senses (never the same headword), plus "Không nhớ" as option 3, graded as wrong;
   `v3.start_or_resume_quick_review_session` rechecks ownership, due state, versions, saved/known

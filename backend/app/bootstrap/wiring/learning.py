@@ -195,8 +195,8 @@ class _OwnedOccurrences:
                                                               segments=self.segments):
                 continue
             segment = self.segments.get_by_id(row.transcript_segment_id)
-            found[row.concept_id] = OccurrenceSentence(learning_object_id=row.id, sentence=segment.text,
-                                                       target_form=row.evidence_text)
+            found[row.concept_id] = OccurrenceSentence(learning_object_id=row.id, transcript_segment_id=segment.id,
+                                                       sentence=segment.text, target_form=row.evidence_text)
         return found
 
 

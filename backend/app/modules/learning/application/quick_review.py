@@ -41,8 +41,8 @@ from app.modules.learning.domain.quick_review import (
 logger = logging.getLogger(__name__)
 
 MAX_DUE_CANDIDATES = 60
-MAX_NEW_CANDIDATES = 40
-# Saved words are checked page by page (newest first) until enough new ones are found.
+# Saved words are checked page by page (newest first) until the batch has enough questions that can
+# actually be built, or the saved words run out. The batch size is the only limit on the result.
 CANDIDATE_PAGE = 100
 MAX_GLOSS_CANDIDATES = 200
 # Human-written text first (dictionary, then corpus), then AI-written sentences that passed the checks.
@@ -74,6 +74,7 @@ class RecognitionSchedule(Protocol):
 @dataclass(frozen=True)
 class OccurrenceSentence:
     learning_object_id: UUID
+    transcript_segment_id: UUID  # the execution path rechecks the full source chain
     sentence: str
     target_form: str
 
@@ -145,41 +146,43 @@ class QuickReviewService:
         )
 
     def _build(self, user: CurrentUser, language: str, size: int) -> list[dict]:
-        due, new = self._candidates(user, language)
-        order = [*due, *((concept, None) for concept in new)]
-        if not order:
-            return []
-        pool = [(text, gloss) for text, gloss in self.glosses.sample_sense_glosses(
-            language_code=language, limit=MAX_GLOSS_CANDIDATES)]
-        occurrences = (self.occurrences.sentences_for(user.id, [concept.id for concept, _ in order])
-                       if self.occurrences is not None else {})
+        """Up to `size` questions that can be built: due cards first, then new saved words."""
         items: list[dict] = []
-        for concept, card in order:
-            if len(items) >= size:
-                break
-            item = self._item(user, concept, card, pool, occurrences.get(concept.id))
-            if item is not None:
-                items.append(item)
-        return items
+        pool: list[tuple[str, str]] | None = None
 
-    def _candidates(self, user: CurrentUser, language: str):
-        """(due concepts with their card, new concepts), both in the learning language."""
+        def add(candidates: list) -> None:
+            nonlocal pool
+            if not candidates or len(items) >= size:
+                return
+            if pool is None:
+                pool = [(text, gloss) for text, gloss in self.glosses.sample_sense_glosses(
+                    language_code=language, limit=MAX_GLOSS_CANDIDATES)]
+            occurrences = (self.occurrences.sentences_for(user.id, [concept.id for concept, _ in candidates])
+                           if self.occurrences is not None else {})
+            for concept, card in candidates:
+                if len(items) >= size:
+                    return
+                item = self._item(user, concept, card, pool, occurrences.get(concept.id))
+                if item is not None:
+                    items.append(item)
+
         cards = self.schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES)
         due_ids = list(dict.fromkeys(card.concept_id for card in cards))
         card_by_concept = {card.concept_id: card for card in reversed(cards)}  # earliest due wins
-        due = [(concept, card_by_concept[concept.id]) for concept in self._usable(due_ids, language)]
-        # M1 S7b: filter saved words before the limit, page by page, so older new words are reached.
+        add([(concept, card_by_concept[concept.id]) for concept in self._usable(due_ids, language)])
+        # M1 S7b: saved words are filtered and built page by page until the batch is full, so a word
+        # without a sentence never hides an older word that has one.
         saved_ids = list(dict.fromkeys(UUID(str(row["concept_id"])) for row in self.saved.list_for_user(user.id)))
-        new: list = []
         for start in range(0, len(saved_ids), CANDIDATE_PAGE):
+            if len(items) >= size:
+                break
             page = saved_ids[start:start + CANDIDATE_PAGE]
             scheduled = self.schedule.scheduled_concept_ids(user.id, page)
             known = self.known.concept_ids_for(user.id, page)
-            new.extend(self._usable([concept_id for concept_id in page
-                                     if concept_id not in scheduled and concept_id not in known], language))
-            if len(new) >= MAX_NEW_CANDIDATES:
-                break
-        return due, new[:MAX_NEW_CANDIDATES]
+            add([(concept, None) for concept in self._usable(
+                [concept_id for concept_id in page if concept_id not in scheduled and concept_id not in known],
+                language)])
+        return items
 
     def _usable(self, concept_ids: list[UUID], language: str) -> list:
         """Concepts in the learning language with a dictionary meaning, in the given order."""
@@ -193,7 +196,8 @@ class QuickReviewService:
               occurrence: OccurrenceSentence | None = None) -> dict | None:
         if occurrence is not None:
             # The sentence the learner met the word in, from their own video.
-            source = {"learning_object_id": occurrence.learning_object_id}
+            source = {"learning_object_id": occurrence.learning_object_id,
+                      "transcript_segment_id": occurrence.transcript_segment_id}
             sentence, target, kind = occurrence.sentence, occurrence.target_form, VIDEO_OCCURRENCE_SOURCE
             source_id = occurrence.learning_object_id
         else:
@@ -218,7 +222,8 @@ class QuickReviewService:
         except QuickReviewQuestionUnavailable as exc:
             logger.info("quick review question skipped concept_id=%s reason=%s", concept.id, exc)
             return None
-        item = {"concept_id": str(concept.id), **{key: str(value) for key, value in source.items()},
+        item = {"concept_id": str(concept.id),
+                **{key: str(value) for key, value in source.items() if key != "transcript_segment_id"},
                 "prompt_payload": question.prompt_payload,
                 "expected_response_payload": question.expected_response_payload}
         if card is not None:

@@ -39,8 +39,11 @@ class LearnedItemCatalog:
 
         Without it the Library is listed here. Either way only ready videos in the learning
         language are read, and reads are batched (one query per table) to keep latency flat.
-        ``segment_ids`` keeps only occurrences in those transcript segments (a study region);
-        ``read_mastery=False`` (M1 flows) neither reads ConceptMastery nor ranks by it.
+        ``segment_ids`` keeps only occurrences in those transcript segments (a study region the
+        caller resolved through the Library and the current transcript); such a region needs its own
+        prepared occurrences, not the whole video's preparation (M1 S7b), so the video's
+        ``learning_status`` is not required then. ``read_mastery=False`` (M1 flows) neither reads
+        ConceptMastery nor ranks by it.
         """
         if owned_videos is None:
             candidates = [association.video_id for association in self.library.list_for_user(user_id, limit=50)
@@ -48,7 +51,8 @@ class LearnedItemCatalog:
             by_id = self.videos.get_many_by_ids(list(dict.fromkeys(candidates)))
             owned_videos = [by_id[video_id] for video_id in dict.fromkeys(candidates) if video_id in by_id]
         videos = [video for video in owned_videos
-                  if video.original_language_code == language_code and video.learning_status == "ready"][:max_videos]
+                  if video.original_language_code == language_code
+                  and (segment_ids is not None or video.learning_status == "ready")][:max_videos]
 
         forms: dict[str, list[str]] = {}
         meanings: dict[str, str] = {}

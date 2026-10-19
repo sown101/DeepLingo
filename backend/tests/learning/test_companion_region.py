@@ -235,3 +235,37 @@ def test_the_catalog_can_keep_only_region_occurrences_and_skip_mastery():
     assert [(item.concept_id, item.source) for item in items] == [(str(kept_concept), "from_video")]
     assert concepts.list_by_ids.call_args.args[0] == [kept_concept]
     mastery.list_for_user_concepts.assert_not_called()
+
+
+# --- M1 S7b: the real catalog with the service ------------------------------------------------
+
+def real_catalog(occurrences):
+    from app.modules.content.contracts import Concept, ConceptType
+    taxi = Concept(id=uuid4(), language_code="en", type=ConceptType.PHRASAL_VERB, canonical_text="end up",
+                   normalized_text="end up", sense_key="to finally be")
+    objects, concepts, mastery = Mock(), Mock(), Mock()
+    objects.list_for_videos.side_effect = lambda ids: [
+        SimpleNamespace(video_id=VIDEO_ID, concept_id=taxi.id, transcript_segment_id=UUID(segment),
+                        evidence_text="ended up", raw_ai_diagnostics=None)
+        for segment in occurrences] if VIDEO_ID in ids else []
+    concepts.list_by_ids.side_effect = lambda ids: [taxi] if taxi.id in ids else []
+    mastery.list_for_user_concepts.side_effect = AssertionError("M1 video conversations never read mastery")
+    return LearnedItemCatalog(library=Mock(), videos=Mock(), learning_objects=objects, concepts=concepts,
+                              mastery=mastery), taxi
+
+
+def test_a_prepared_part_is_enough_with_the_real_catalog_when_the_video_is_not_ready():
+    service = region_service(video_status="processing", outputs=(turn_output(hint_item_ids=[]),))
+    service.catalog, taxi = real_catalog([SEG_B])
+    view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    assert view.reply and f"item_id={taxi.id}" in service.model.prompts[0]
+
+
+def test_with_the_real_catalog_an_unprepared_part_of_an_unready_video_has_nothing_to_offer():
+    service = region_service(video_status="processing")
+    service.catalog, _ = real_catalog([str(uuid4())])  # the only occurrence is outside the part
+    assert error_of(lambda: service.start(USER, CompanionEntry.VIDEO, ITEM_ID)) == ("conflict", "companion_no_items")
+    no_part = region_service(region=None, video_status="processing")
+    no_part.catalog, _ = real_catalog([SEG_B])
+    assert error_of(lambda: no_part.start(USER, CompanionEntry.VIDEO, ITEM_ID)) == (
+        "conflict", "companion_video_not_ready")

@@ -17,7 +17,7 @@ from typing import Any
 from uuid import UUID
 
 QUICK_REVIEW_POLICY_VERSION = "quick_review_v1"
-QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v2"  # v2: video sentences too
+QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v3"  # v2 video sentences, v3 + their segment
 VIDEO_OCCURRENCE_SOURCE = "video_occurrence"
 DEFAULT_BATCH = 10
 MAX_BATCH = 20
@@ -62,9 +62,13 @@ def build_quick_review_question(
     *, concept_id: UUID, language_code: str, sentence: str, target_form: str,
     correct_meaning: str, distractors: list[str], example_source_kind: str, seed: int,
     example_sentence_id: UUID | None = None, learning_object_id: UUID | None = None,
+    transcript_segment_id: UUID | None = None,
 ) -> QuickReviewQuestion:
     if (example_sentence_id is None) == (learning_object_id is None):
         raise ValueError("A question has exactly one source sentence")
+    if (learning_object_id is None) != (transcript_segment_id is None):
+        # Execution rechecks occurrence -> segment, so a video sentence names its segment too.
+        raise ValueError("A video sentence names its transcript segment")
     correct = " ".join(correct_meaning.split())
     if not correct or len(correct) > MAX_OPTION_CHARS or not sentence.strip() or not target_form.strip():
         raise QuickReviewQuestionUnavailable("incomplete_source")
@@ -87,7 +91,8 @@ def build_quick_review_question(
                 "generation_version": QUICK_REVIEW_GENERATION_VERSION,
                 "provenance": {
                     **({"source_example_sentence_id": str(example_sentence_id)} if example_sentence_id
-                       else {"source_learning_object_id": str(learning_object_id)}),
+                       else {"source_learning_object_id": str(learning_object_id),
+                             "source_transcript_segment_id": str(transcript_segment_id)}),
                     "source_concept_id": str(concept_id),
                     "example_source_kind": example_source_kind,
                     "language_code": language_code,

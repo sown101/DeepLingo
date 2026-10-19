@@ -25,7 +25,7 @@ def with_occurrences(service, found):
 def test_a_saved_word_is_asked_in_the_video_sentence_where_the_learner_met_it():
     word = concept("put off", "To delay.")
     service, sessions = make_service(saved=[word], concepts=[word], examples={})
-    occurrence = OccurrenceSentence(learning_object_id=uuid4(), sentence="So we put off the trip again.",
+    occurrence = OccurrenceSentence(learning_object_id=uuid4(), transcript_segment_id=uuid4(), sentence="So we put off the trip again.",
                                     target_form="put off")
     with_occurrences(service, {word.id: occurrence})
     service.start(USER)
@@ -33,6 +33,7 @@ def test_a_saved_word_is_asked_in_the_video_sentence_where_the_learner_met_it():
     assert item["learning_object_id"] == str(occurrence.learning_object_id) and "example_sentence_id" not in item
     provenance = item["prompt_payload"]["_materialization"]["provenance"]
     assert provenance["source_learning_object_id"] == str(occurrence.learning_object_id)
+    assert provenance["source_transcript_segment_id"] == str(occurrence.transcript_segment_id)
     assert "source_example_sentence_id" not in provenance
     assert provenance["example_source_kind"] == VIDEO_OCCURRENCE_SOURCE
     assert "So we put off the trip again." in item["prompt_payload"]["question"]
@@ -53,8 +54,8 @@ def test_the_preview_counts_only_words_that_have_a_sentence():
     service, sessions = make_service(due=[DueReviewCard(uuid4(), due_word.id, 3)], saved=[with_sentence, without],
                                      concepts=[due_word, with_sentence, without], examples={})
     with_occurrences(service, {
-        due_word.id: OccurrenceSentence(uuid4(), "Run, it is late!", "Run"),
-        with_sentence.id: OccurrenceSentence(uuid4(), "We put off the trip.", "put off"),
+        due_word.id: OccurrenceSentence(uuid4(), uuid4(), "Run, it is late!", "Run"),
+        with_sentence.id: OccurrenceSentence(uuid4(), uuid4(), "We put off the trip.", "put off"),
     })
     preview = service.preview(USER)
     assert (preview.due_count, preview.new_count) == (1, 1)  # "give up" has no sentence: not counted
@@ -136,3 +137,24 @@ def test_exports_leave_out_expired_rows():
             {"id": 2, "expires_at": (now - timedelta(seconds=1)).isoformat().replace("+00:00", "Z")},
             {"id": 3}]
     assert [row["id"] for row in unexpired(rows)] == [1, 3]
+
+
+def test_words_without_a_sentence_never_hide_an_older_word_that_has_one():
+    # 45 newest saved words have no sentence at all; the 46th has an example sentence.
+    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(46)]
+    from tests.learning.test_quick_review import example
+    service, sessions = make_service(saved=words, concepts=words, examples={words[-1].id: [example(words[-1])]})
+    with_occurrences(service, {})
+    preview = service.preview(USER)
+    assert (preview.due_count, preview.new_count) == (0, 1)
+    service.start(USER)
+    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(words[-1].id)]
+
+
+def test_the_search_stops_once_the_batch_is_full():
+    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(CANDIDATE_PAGE * 3)]
+    service, sessions = make_service(saved=words, concepts=words)
+    with_occurrences(service, {})
+    service.start(USER, size=5)
+    assert len(batch(sessions)["items"]) == 5
+    assert service.schedule.scheduled_concept_ids.call_count == 1  # the first page was enough

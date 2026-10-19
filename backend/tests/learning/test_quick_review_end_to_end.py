@@ -1,0 +1,165 @@
+"""M1 S7b: Quick review from the built batch to the schedule, with the real services in between.
+
+Batch building (QuickReviewService + the occurrence adapter), serving through /next (the video-learning
+session service, ExecutionDeliveryService and ActivityGenerationService) and the answer (assessment and
+the quick_review_v1 application) are all real; only repositories are faked. The stored activity is
+made from the built item exactly as `v3.start_or_resume_quick_review_session` stores it. Run for both
+sources: a sentence from the learner's own video and an ExampleSentence.
+"""
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from app.bootstrap.wiring.learning import _OwnedOccurrences
+from app.kernel.activity_types import ActivityType
+from app.modules.content.contracts import Concept, ConceptType, ExampleSentence, ExampleSourceKind
+from app.modules.content.domain.catalog import TranscriptSegment, Video, VideoTranscript
+from app.modules.content.domain.knowledge import LearningObject
+from app.modules.learning.application.execution import ExecutionDeliveryService
+from app.modules.learning.application.generation import ActivityGenerationService
+from app.modules.learning.application.quick_review import DueReviewCard, QuickReviewService
+from app.modules.learning.domain.quick_review import QUICK_REVIEW_POLICY_VERSION
+from app.modules.learning.domain.session import LearningSession, SessionActivity
+from app.modules.review.domain.models import ReviewMode
+from tests.assessment.test_application_transaction import REVIEW_STATE_ID, create_attempt, make_hardened_service
+from tests.assessment.test_evidence_application import (
+    ACTIVITY_ID,
+    CONCEPT_ID,
+    LEARNING_OBJECT_ID,
+    SESSION_A,
+    USER_A,
+    current_user,
+)
+from tests.learning.test_video_learning_session import make_video_service
+
+VIDEO_ID, TRACK_ID, SEGMENT_ID = uuid4(), uuid4(), uuid4()
+SENTENCE = "So we put off the trip until June."
+WORD = Concept(id=CONCEPT_ID, language_code="en", type=ConceptType.PHRASAL_VERB, canonical_text="put off",
+               normalized_text="put off", sense_key="to postpone", metadata={"sense_gloss": "To postpone."})
+POOL = [("give up", "To stop trying."), ("run", "To move quickly on foot."), ("eat", "To consume food.")]
+GOAL = {"origin": "quick_review", "session_policy_version": QUICK_REVIEW_POLICY_VERSION,
+        "support_language_code": "vi"}
+USER = SimpleNamespace(id=USER_A)
+
+
+def occurrence():
+    start = SENTENCE.index("put off")
+    return LearningObject(id=LEARNING_OBJECT_ID, concept_id=CONCEPT_ID, video_id=VIDEO_ID,
+                          transcript_segment_id=SEGMENT_ID, evidence_text="put off",
+                          start_codepoint=start, end_codepoint=start + len("put off"), start_ms=0, end_ms=3000)
+
+
+SEGMENT = TranscriptSegment(id=SEGMENT_ID, transcript_id=TRACK_ID, sequence_number=4, start_ms=0, end_ms=3000,
+                            text=SENTENCE)
+TRACK = VideoTranscript(id=TRACK_ID, video_id=VIDEO_ID, language_code="en", is_original=True)
+VIDEO = Video(id=VIDEO_ID, external_video_id="trip", original_language_code="en", title="Trip",
+              processing_status="transcript_ready", learning_status="processing")
+
+
+def build_batch(source: str) -> dict:
+    """The real Quick review service over fake stores; returns the one built item."""
+    schedule = Mock()
+    schedule.due_cards.return_value = [DueReviewCard(REVIEW_STATE_ID, CONCEPT_ID, 0)]
+    schedule.scheduled_concept_ids.return_value = set()
+    saved, known, concepts, examples, glosses, sessions, activities = (Mock() for _ in range(7))
+    saved.list_for_user.return_value = []
+    known.concept_ids_for.return_value = set()
+    concepts.list_by_ids.side_effect = lambda ids: [WORD] if CONCEPT_ID in ids else []
+    example = ExampleSentence(id=uuid4(), concept_id=CONCEPT_ID, language_code="en", text="Don't put off your work.",
+                              text_key="x", target_form="put off", start_codepoint=6, end_codepoint=13,
+                              source_kind=ExampleSourceKind.DICTIONARY)
+    examples.list_for_concept.return_value = [example]
+    glosses.sample_sense_glosses.return_value = list(POOL)
+    sessions.start_or_resume_quick_review_session.side_effect = lambda **kwargs: (
+        SimpleNamespace(id=SESSION_A, status="active"), True)
+    activities.list_for_session.return_value = [SimpleNamespace(id=ACTIVITY_ID)]
+    profiles = Mock()
+    profiles.get_profile_for_user.return_value = SimpleNamespace(language_code="en", support_language_code="vi")
+    library, objects, segments, videos, transcripts = Mock(), Mock(), Mock(), Mock(), Mock()
+    library.list_for_user.return_value = [SimpleNamespace(video_id=VIDEO_ID)] if source == "video" else []
+    objects.list_for_videos.side_effect = lambda ids: [occurrence()] if VIDEO_ID in ids else []
+    segments.get_by_id.side_effect = lambda segment_id: SEGMENT if segment_id == SEGMENT_ID else None
+    videos.get_by_id.return_value = VIDEO
+    transcripts.list_for_video.return_value = [TRACK]
+    service = QuickReviewService(
+        profiles=profiles, schedule=schedule, saved=saved, known=known, concepts=concepts, examples=examples,
+        glosses=glosses, sessions=sessions, activities=activities, clock=lambda: datetime.now(UTC),
+        occurrences=_OwnedOccurrences(library=library, videos=videos, transcripts=transcripts, objects=objects,
+                                      segments=segments),
+    )
+    assert service.preview(USER).due_count == 1
+    service.start(USER)
+    [item] = sessions.start_or_resume_quick_review_session.call_args.kwargs["items"]
+    return item
+
+
+def stored(item: dict) -> SessionActivity:
+    """What the batch RPC stores for this item (a due card, so a review opportunity)."""
+    return SessionActivity(
+        id=ACTIVITY_ID, session_id=SESSION_A, concept_id=CONCEPT_ID,
+        learning_object_id=item.get("learning_object_id"), example_sentence_id=item.get("example_sentence_id"),
+        activity_type=ActivityType.MCQ, position=1, status="active",
+        review_origin=True, review_mode=ReviewMode.CONCEPT_TO_MEANING.value, review_state_id=REVIEW_STATE_ID,
+        source_review_state_version=item["source_review_state_version"],
+        review_provenance_version="quick-review-provenance-v1",
+        prompt_payload=item["prompt_payload"], expected_response_payload=item["expected_response_payload"],
+    )
+
+
+def serve(activity: SessionActivity):
+    """/next through the real session, execution and generation services."""
+    session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
+                              goal=dict(GOAL))
+    service, sessions, _ = make_video_service()
+    sessions.get_for_user.return_value = session
+    service.activities.list_for_session.return_value = [activity]
+    service.attempts.list_for_activity_user.return_value = []
+    reader = lambda value: Mock(**{"get_by_id.side_effect": lambda key: value if key == value.id else None})  # noqa: E731
+    activity_reader = Mock(**{"get_by_id.side_effect": lambda key: activity if key == activity.id else None})
+    session_reader = Mock(**{"get_for_user.side_effect": lambda *, session_id, user_id: (
+        session if (session_id, user_id) == (SESSION_A, USER_A) else None)})
+    generation = ActivityGenerationService(
+        sessions=session_reader, activities=activity_reader, learning_objects=reader(occurrence()),
+        concepts=reader(WORD), transcript_segments=reader(SEGMENT), transcripts=reader(TRACK), videos=reader(VIDEO),
+    )
+    service.execution = ExecutionDeliveryService(generation_service=generation)
+    return service.next_activity(USER, SESSION_A)
+
+
+def answer(activity: SessionActivity, option: int):
+    """The answer through the real assessment and quick_review_v1 application."""
+    service, parts = make_hardened_service(activity=activity)
+    original = service.sessions.get_for_user
+    service.sessions.get_for_user = lambda *, session_id, user_id: (
+        original(session_id=session_id, user_id=user_id).model_copy(update={"goal": dict(GOAL)}))
+    attempt = create_attempt(service, response={"selected_option": option})
+    return service.assess_attempt(current_user(USER_A), attempt.id), parts
+
+
+@pytest.mark.parametrize("source", ["video", "example"])
+def test_a_built_question_is_served_answered_and_moves_only_the_schedule(source):
+    item = build_batch(source)
+    assert ("learning_object_id" in item) == (source == "video")
+    activity = stored(item)
+
+    served = serve(activity)
+    assert served.status == "active", served.status
+    execution = served.current_activity.activity.execution
+    assert execution.options == item["prompt_payload"]["options"]
+    assert "correct_option" not in served.model_dump_json()
+    if source == "video":
+        assert SENTENCE in item["prompt_payload"]["question"]
+
+    result, parts = answer(activity, item["expected_response_payload"]["correct_option"])
+    assert result.status == "created" and parts["review_states"].state.version == 1
+    assert len(parts["review_events"].events) == 1
+    assert parts["mastery"].rows == {} and result.mastery is None and result.skill_states == []
+
+
+def test_a_video_question_whose_sentence_no_longer_matches_is_not_served():
+    activity = stored(build_batch("video"))
+    activity.prompt_payload["_materialization"]["provenance"]["source_transcript_segment_id"] = str(uuid4())
+    assert serve(activity).status == "materialization_failed"
