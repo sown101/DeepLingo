@@ -5,6 +5,12 @@ import type { ActivityAnswer, AssessmentFeedback, AttemptReceipt } from "./activ
 import { parseActivityResult, parseAssessmentFeedback, parseAttemptReceipt } from "./activityModels";
 import { PendingSubmissionStore } from "./pendingSubmissionStore";
 
+// A25: the server refuses an answer to a question that was closed (skipped) before the answer
+// was stored. Nothing was saved, so the client moves on instead of showing an error.
+export function isActivityClosed(error: unknown): boolean {
+  return error instanceof ApiError && error.kind === "conflict" && error.detail.message === "activity_closed";
+}
+
 export class ActivityAttemptApi {
   private context = "unscoped";
   private sessionId = "";
@@ -21,10 +27,16 @@ export class ActivityAttemptApi {
     if (await this.client.currentPrincipal() !== principal)
       throw new ApiError("unauthorized", 401, { message: "Authentication changed." });
     if (item.attemptId) return { attemptId: item.attemptId };
-    const raw = await this.client.post<unknown>(
-      `/learner/me/session-activities/${sessionActivityId}/attempts`,
-      { raw_response: item.rawResponse, submission_id: item.submissionId },
-    );
+    let raw: unknown;
+    try {
+      raw = await this.client.post<unknown>(
+        `/learner/me/session-activities/${sessionActivityId}/attempts`,
+        { raw_response: item.rawResponse, submission_id: item.submissionId },
+      );
+    } catch (error) {
+      if (isActivityClosed(error)) await this.pending.discard(principal, context, item.submissionId);
+      throw error;
+    }
     if (await this.client.currentPrincipal() !== principal)
       throw new ApiError("unauthorized", 401, { message: "Authentication changed." });
     const receipt = parseAttemptReceipt(raw);
@@ -37,7 +49,13 @@ export class ActivityAttemptApi {
     const principal = await this.client.currentPrincipal();
     const item = await this.pending.read(principal, context);
     if (!item) return null;
-    const execution = await this.client.get<ActivityExecutionResult>(`/learner/me/session-activities/${item.activityId}/execute`);
+    let execution: ActivityExecutionResult;
+    try {
+      execution = await this.client.get<ActivityExecutionResult>(`/learner/me/session-activities/${item.activityId}/execute`);
+    } catch (error) {
+      if (isActivityClosed(error)) await this.pending.discard(principal, context, item.submissionId);
+      throw error;
+    }
     const activity = parseActivityResult(execution);
     if (!activity || activity.sessionActivityId !== item.activityId || activity.payload.kind === "unknown")
       throw new ApiError("parse", null, { message: "Recovery activity changed." });

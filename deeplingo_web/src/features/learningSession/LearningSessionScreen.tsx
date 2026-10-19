@@ -16,6 +16,7 @@ import {
   UnknownActivityRenderer,
 } from "../shared/activities/ActivityRenderers";
 import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
+import { isActivityClosed } from "../shared/activities/activityAttemptApi";
 
 // Video practice, or (knownCheck) the ADR-020 "I know this" check on one occurrence. Both
 // run the same server-graded session; only the server decides whether a word is known.
@@ -53,7 +54,8 @@ export function LearningSessionScreen(
           sessionId: start.session_id,
           activityCount: start.activity_count,
         });
-        if (await recoverAndAssess()) return;
+        // A25: a pending answer to a question closed meanwhile is dropped; load the next one.
+        if (await recoverAndAssess().catch((error) => { if (isActivityClosed(error)) return false; throw error; })) return;
         if (generation !== startGenerationRef.current) return;
         dispatch({ type: "LOAD_NEXT" });
         return learningSession
@@ -98,6 +100,11 @@ export function LearningSessionScreen(
       }
     }
     catch (error) {
+      if (isActivityClosed(error)) {
+        inFlight.current = false;
+        await continueNext();
+        return;
+      }
       dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "Pending answer could not be reconciled. It has not been replaced.", retryable: !(error instanceof ApiError && error.kind === "conflict") } });
     } finally { inFlight.current = false; }
   }
@@ -114,6 +121,12 @@ export function LearningSessionScreen(
         } catch (error) {
           if (isAmbiguous(error)) {
             dispatch({ type: "ATTEMPT_AMBIGUOUS" });
+            return;
+          }
+          if (isActivityClosed(error)) {
+            // A25: the question was closed ("Bỏ mục này") before the answer was stored; move on.
+            inFlight.current = false;
+            await continueNext();
             return;
           }
           dispatch({ type: "ATTEMPT_FAILED", error: { ...attemptError(error), retryable: !(error instanceof ApiError && error.kind === "conflict") } });

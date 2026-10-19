@@ -57,7 +57,7 @@ def get_learner_activity_calendar(
 def _activity_attempt_status_code(detail: str) -> int:
     if detail == "attempt_persistence_unavailable":
         return status.HTTP_503_SERVICE_UNAVAILABLE
-    if detail == "submission_conflict":
+    if detail in {"submission_conflict", "activity_closed"}:
         return status.HTTP_409_CONFLICT
     normalized = detail.casefold()
     if "not found" in normalized or "does not belong" in normalized or detail == "activity_not_found":

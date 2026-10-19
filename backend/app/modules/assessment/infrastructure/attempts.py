@@ -1,7 +1,11 @@
 from datetime import datetime
 from uuid import UUID
 
-from app.modules.assessment.application.ports import AttemptOwnershipError, AttemptReconciliationConflict
+from app.modules.assessment.application.ports import (
+    AttemptActivityClosed,
+    AttemptOwnershipError,
+    AttemptReconciliationConflict,
+)
 from app.modules.assessment.domain.models import Attempt
 from app.platform.persistence import V3Repository
 
@@ -103,6 +107,8 @@ class AttemptRepository(V3Repository):
                 raise AttemptReconciliationConflict("submission_conflict") from exc
             if message == "activity_not_found":
                 raise AttemptOwnershipError("activity_not_found") from exc
+            if message == "activity_closed":
+                raise AttemptActivityClosed("activity_closed") from exc
             raise
         payload = result.data
         if not isinstance(payload, dict) or not isinstance(payload.get("created"), bool):

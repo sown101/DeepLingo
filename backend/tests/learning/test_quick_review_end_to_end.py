@@ -34,6 +34,7 @@ from tests.assessment.test_evidence_application import (
     LEARNING_OBJECT_ID,
     SESSION_A,
     USER_A,
+    USER_B,
     current_user,
 )
 from tests.learning.test_video_learning_session import make_video_service
@@ -126,14 +127,10 @@ def stored(item: dict) -> SessionActivity:
     )
 
 
-def serve(activity: SessionActivity):
-    """/next through the real session, execution and generation services."""
+def executor(activity: SessionActivity) -> ExecutionDeliveryService:
+    """The real execution and generation services over this one stored activity."""
     session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
                               goal=dict(GOAL))
-    service, sessions, _ = make_video_service()
-    sessions.get_for_user.return_value = session
-    service.activities.list_for_session.return_value = [activity]
-    service.attempts.list_for_activity_user.return_value = []
     reader = lambda value: Mock(**{"get_by_id.side_effect": lambda key: value if key == value.id else None})  # noqa: E731
     activity_reader = Mock(**{"get_by_id.side_effect": lambda key: activity if key == activity.id else None})
     session_reader = Mock(**{"get_for_user.side_effect": lambda *, session_id, user_id: (
@@ -142,7 +139,18 @@ def serve(activity: SessionActivity):
         sessions=session_reader, activities=activity_reader, learning_objects=reader(occurrence()),
         concepts=reader(WORD), transcript_segments=reader(SEGMENT), transcripts=reader(TRACK), videos=reader(VIDEO),
     )
-    service.execution = ExecutionDeliveryService(generation_service=generation)
+    return ExecutionDeliveryService(generation_service=generation)
+
+
+def serve(activity: SessionActivity):
+    """/next through the real session, execution and generation services."""
+    session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
+                              goal=dict(GOAL))
+    service, sessions, _ = make_video_service()
+    sessions.get_for_user.return_value = session
+    service.activities.list_for_session.return_value = [activity]
+    service.attempts.list_for_activity_user.return_value = []
+    service.execution = executor(activity)
     return service.next_activity(USER, SESSION_A)
 
 
@@ -191,3 +199,34 @@ def test_a_video_question_whose_sentence_no_longer_matches_is_not_served():
     activity = stored(build_batch("video"))
     activity.prompt_payload["_materialization"]["provenance"]["source_transcript_segment_id"] = str(uuid4())
     assert serve(activity).status == "materialization_failed"
+
+
+@pytest.mark.parametrize("source", ["video", "example", "meaning"])
+def test_a_skipped_question_is_reported_closed_and_only_to_its_owner(source):
+    """A25: a closed question is `activity_closed`, not a malformed payload; others still get not-found."""
+    from app.modules.learning.contracts import ActivityExecutionError
+    activity = stored(build_batch(source)).model_copy(update={"status": "skipped"})
+    service = executor(activity)
+    with pytest.raises(ActivityExecutionError, match="^activity_closed$"):
+        service.get_execution(current_user(USER_A), ACTIVITY_ID)
+    with pytest.raises(ActivityExecutionError, match="does not belong"):
+        service.get_execution(current_user(USER_B), ACTIVITY_ID)
+
+
+def test_the_execute_route_answers_409_for_a_closed_question():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.bootstrap.wiring.identity import get_jwt_verifier
+    from app.bootstrap.wiring.learning import get_activity_execution_service
+    from tests.assessment.test_attempt_submission import AuthVerifier
+    activity = stored(build_batch("meaning")).model_copy(update={"status": "skipped"})
+    old = dict(app.dependency_overrides)
+    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
+    app.dependency_overrides[get_activity_execution_service] = lambda: executor(activity)
+    try:
+        response = TestClient(app).get(f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/execute",
+                                       headers={"Authorization": "Bearer a.b.c"})
+        assert response.status_code == 409 and response.json() == {"detail": "activity_closed"}
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(old)

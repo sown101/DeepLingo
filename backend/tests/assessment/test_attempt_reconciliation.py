@@ -8,6 +8,7 @@ from app.modules.assessment.domain.attempt_submission import AttemptSubmission
 from app.modules.assessment.application.attempts import ActivityAttemptError
 from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.assessment.application.ports import (
+    AttemptActivityClosed,
     AttemptReconciliationConflict,
     AttemptOwnershipError,
 )
@@ -142,7 +143,9 @@ def test_http_identity_conflict_and_receipt_loss_reconciliation():
         app.dependency_overrides.update(old)
 
 
-@pytest.mark.parametrize("message,error", [("submission_conflict", AttemptReconciliationConflict), ("activity_not_found", AttemptOwnershipError)])
+@pytest.mark.parametrize("message,error", [("submission_conflict", AttemptReconciliationConflict),
+                                           ("activity_not_found", AttemptOwnershipError),
+                                           ("activity_closed", AttemptActivityClosed)])
 def test_repository_classifies_only_safe_db_errors(message, error):
     class DbError(Exception):
         pass
@@ -228,3 +231,85 @@ def test_submission_reconciliation_then_assessment_is_not_double_evidence():
     assert first.assessment.id == again.assessment.id
     assert len(rows.rows) == len(parts["assessments"].rows) == len(parts["applications"].rows) == 1
     assert len(parts["review_events"].events) == len(parts["review_states"].updates) == 1
+
+
+# --- A25: an answer to a question closed before it was stored ----------------------------------
+
+A25_MIGRATION = Path("supabase/migrations/20261020120000_attempt_activity_closed_a25.sql")
+
+
+def _closed_rpc(data):
+    raise AttemptActivityClosed("activity_closed")
+
+
+def test_a_question_closed_after_the_execution_check_takes_no_attempt():
+    # The skip commits between the Python execution check and the RPC row lock.
+    service, rows, _ = make_service()
+    service.attempts.create_or_reconcile_attempt = _closed_rpc
+    with pytest.raises(ActivityAttemptError, match="^activity_closed$"):
+        submit(service, uuid4())
+    assert rows.rows == []
+
+
+def test_a_question_closed_before_the_answer_is_refused_before_any_write():
+    service, rows, execution = make_service(fail="activity_closed")
+    with pytest.raises(ActivityAttemptError, match="^activity_closed$"):
+        submit(service, uuid4())
+    assert rows.rows == [] and execution.calls == 1
+
+
+def test_another_learner_never_learns_that_a_question_is_closed():
+    service, rows, _ = make_service()
+    service.attempts.create_or_reconcile_attempt = _closed_rpc
+    with pytest.raises(ActivityAttemptError, match="^activity_not_found$"):
+        submit(service, uuid4(), user=USER_B)
+    assert rows.rows == []
+
+
+@pytest.mark.parametrize("closed_at", ["execution", "rpc"])
+def test_http_closed_question_is_409_activity_closed(closed_at):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.bootstrap.wiring.identity import get_jwt_verifier
+    from app.bootstrap.wiring.assessment import get_activity_attempt_service
+    service, rows, _ = make_service(fail="activity_closed" if closed_at == "execution" else None)
+    if closed_at == "rpc":
+        service.attempts.create_or_reconcile_attempt = _closed_rpc
+    old = dict(app.dependency_overrides)
+    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
+    app.dependency_overrides[get_activity_attempt_service] = lambda: service
+    try:
+        response = TestClient(app).post(
+            f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/attempts",
+            headers={"Authorization": "Bearer a.b.c"},
+            json={"submission_id": str(uuid4()), "raw_response": {"selected_option": 0}})
+        assert response.status_code == 409 and response.json() == {"detail": "activity_closed"}
+        assert rows.rows == []
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(old)
+
+
+def test_a25_migration_checks_the_locked_status_only_for_a_new_attempt():
+    sql = A25_MIGRATION.read_text(encoding="utf-8")
+    body = sql[sql.index("create or replace function v3.create_or_reconcile_attempt("):sql.index("$$;")]
+    lock = body.index("for update of a")
+    owner = body.index("message = 'activity_not_found'")
+    key = body.index("where user_id = p_user_id and submission_id = p_submission_id")
+    closed = body.index("message = 'activity_closed'")
+    insert = body.index("insert into v3.attempts")
+    # Ownership under the row lock, then an existing key reconciles, and only a new Attempt needs `active`.
+    assert lock < owner < key < closed < insert
+    assert "where a.id = p_activity_id and s.user_id = p_user_id" in body
+    assert "if v_status is distinct from 'active'::v3.activity_status then" in body
+    assert body.count("message = 'activity_closed'") == 1 and "errcode = '55000'" in body
+    assert "on conflict (user_id, submission_id) do nothing" in body
+    assert "message = 'submission_conflict'" in body
+    assert "security invoker" in body and "set search_path = ''" in body
+    signature = "v3.create_or_reconcile_attempt(uuid, uuid, uuid, jsonb, timestamptz, timestamptz, integer, jsonb)"
+    assert f"revoke all on function {signature}\n  from public, anon, authenticated;" in sql
+    assert f"grant execute on function {signature}\n  to service_role;" in sql
+    lowered = sql.lower()
+    assert "update v3.attempts" not in lowered and "do update" not in lowered
+    assert "update v3.session_activities" not in lowered and "review_states" not in lowered
+    assert "to authenticated" not in lowered and "to anon" not in lowered

@@ -19,6 +19,7 @@ from app.modules.learning.contracts import (
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.application.ports import (
+    AttemptActivityClosed,
     AttemptOwnershipError,
     AttemptReconciliationConflict,
     ActivityExecutionPort,
@@ -76,7 +77,7 @@ class ActivityAttemptService:
                     "client_metadata": submission.client_metadata,
                 }
             )
-        except (AttemptOwnershipError, AttemptReconciliationConflict) as exc:
+        except (AttemptOwnershipError, AttemptReconciliationConflict, AttemptActivityClosed) as exc:
             raise ActivityAttemptError(str(exc)) from exc
         except Exception as exc:
             raise ActivityAttemptError("attempt_persistence_unavailable") from exc

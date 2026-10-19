@@ -44,7 +44,8 @@ def get_activity_execution(
     try:
         return service.get_execution(current_user, session_activity_id)
     except ActivityExecutionError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        code = status.HTTP_409_CONFLICT if str(exc) == "activity_closed" else status.HTTP_422_UNPROCESSABLE_ENTITY
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
 
 
 @router.post(

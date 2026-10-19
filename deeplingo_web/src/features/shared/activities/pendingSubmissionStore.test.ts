@@ -74,6 +74,29 @@ describe("6B-1C durable submission transport",()=>{
    await expect(api().submitAttempt(ids.sessionActivity,{text:"answer"})).rejects.toMatchObject({kind:"conflict"});
   expect((await new PendingSubmissionStore(persistence).read("A","practice:item"))?.rawResponse).toEqual({text:"answer"});
  });
+ it("A25: 409 activity_closed drops the never-stored answer so the next question can be answered",async()=>{
+  const bodies:Record<string,unknown>[]=[];
+  vi.stubGlobal("fetch",vi.fn(async(_url:string,init:RequestInit)=>{
+   bodies.push(JSON.parse(init.body as string));
+   return bodies.length===1?json({detail:"activity_closed"},409):json(receipt);
+  }));
+  const a=api();
+  await expect(a.submitAttempt(ids.sessionActivity,{text:"answer"})).rejects.toMatchObject({kind:"conflict",detail:{message:"activity_closed"}});
+  expect(persistence.value).toBeNull();
+  expect((await a.submitAttempt("other-activity",{text:"next"})).attemptId).toBe(attemptId);
+  expect(bodies[1].submission_id).not.toBe(bodies[0].submission_id);
+ });
+ it("A25: recovery of an answer whose question was closed meanwhile drops it and never re-POSTs",async()=>{
+  let posts=0;
+  vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+   if(url.endsWith("/execute"))return json({detail:"activity_closed"},409);
+   posts++;throw new TypeError("receipt loss");
+  }));
+  await expect(api().submitAttempt(ids.sessionActivity,{text:"answer"})).rejects.toMatchObject({kind:"network"});
+  await expect(api().recoverPending()).rejects.toMatchObject({kind:"conflict",detail:{message:"activity_closed"}});
+  expect(persistence.value).toBeNull();
+  expect(posts).toBe(1);
+ });
  it("storage denial prevents the first POST",async()=>{
   const blocked: PendingStorage={get:async()=>null,put:async()=>{throw new Error("storage denied");},deleteIfPrincipal:async()=>{}};
   const fetch=vi.fn();vi.stubGlobal("fetch",fetch);

@@ -30,6 +30,10 @@ class AttemptOwnershipError(ValueError):
     pass
 
 
+class AttemptActivityClosed(ValueError):
+    """The owned activity no longer takes new answers (e.g. a skipped Quick review question)."""
+
+
 class AssessmentApplicationConflict(ValueError):
     pass
 

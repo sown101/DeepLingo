@@ -136,6 +136,27 @@ describe("Quick review completion (M1 S7d)", () => {
     expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
   });
 
+  it("an answer to a question closed by a skip elsewhere moves on with no error (A25)", async () => {
+    const api = {
+      startQuickReview: start,
+      next: vi.fn().mockResolvedValueOnce(decoded(mcq))
+        .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
+      attempts: {
+        submitAttempt: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
+        assessAttempt: vi.fn(),
+      },
+    };
+    mountSession(api);
+    await userEvent.click(await screen.findByRole("radio", { name: "Không nhớ" }).catch(() =>
+      screen.getByRole("button", { name: "Không nhớ" })));
+    const check = screen.queryByRole("button", { name: "Check" });
+    if (check) await userEvent.click(check);
+    expect(await screen.findByText("Quick review done")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.attempts.assessAttempt).not.toHaveBeenCalled();
+    expect(api.next).toHaveBeenCalledTimes(2);
+  });
+
   it("“Xem ngữ cảnh” opens the learner's video at that sentence; an example names its source", async () => {
     const api = {
       startQuickReview: start,

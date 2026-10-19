@@ -28,6 +28,8 @@ from app.modules.learning.application.generation import ActivityGenerationServic
 
 ACTIVITY_EXECUTION_VERSION = "5g6-activity-execution"
 MATERIALIZED_ACTIVITY_STATUS = "active"
+# A25: a question closed before it was answered (a skipped Quick review item) takes no answer.
+CLOSED_ACTIVITY_STATUSES = frozenset({"skipped", "completed"})
 EXECUTABLE_ACTIVITY_TYPES = {
     ActivityType.WATCH,
     ActivityType.NOTICE,
@@ -52,6 +54,8 @@ class ExecutionDeliveryService:
             owned = self.generation_service.authorized_activity(current_user, session_activity_id)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
+        if owned.status in CLOSED_ACTIVITY_STATUSES:
+            raise ActivityExecutionError("activity_closed")
         if owned.example_sentence_id is not None:
             return self._example_execution(owned)
         if owned.learning_object_id is None:
