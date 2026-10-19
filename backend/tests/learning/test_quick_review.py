@@ -203,3 +203,17 @@ def test_the_migration_rechecks_the_batch_and_widens_only_the_new_card_origin():
     assert "learning_sessions_one_active_quick_review_idx" in sql
     assert "revoke all on function v3.start_or_resume_quick_review_session" in sql
     assert "mastery" not in sql.split("-- 2.")[0].replace("never writes mastery", "")
+
+
+def test_the_correction_makes_a_new_card_item_review_origin_false_not_null():
+    # Found on the development database: a new-card item has no review_state_id, so the
+    # comparison was NULL and the NOT NULL review_origin insert refused every batch with a new word.
+    fix = (ROOT / "supabase/migrations/20261019190000_quick_review_m1s5_new_card_fix.sql").read_text(encoding="utf-8")
+    assert "coalesce(jsonb_typeof(v_item->'review_state_id') = 'string', false)," in fix
+    assert fix.count("create or replace function") == 1
+    assert "revoke all on function v3.start_or_resume_quick_review_session" in fix
+    original = MIGRATION.read_text(encoding="utf-8")
+    body = lambda sql: sql[sql.index("create or replace function v3.start_or_resume_quick_review_session("):]
+    corrected = body(fix).replace("coalesce(jsonb_typeof(v_item->'review_state_id') = 'string', false),",
+                                  "jsonb_typeof(v_item->'review_state_id') = 'string',").replace("$fn$", "$$")
+    assert body(original).startswith(corrected.split("\n\nrevoke")[0])
