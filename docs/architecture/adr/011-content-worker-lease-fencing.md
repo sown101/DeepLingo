@@ -72,7 +72,7 @@ Extends this decision; does not supersede it. Migration `20261019120000_region_p
   are written only by `v3.write_claimed_region_questions` under the current region claim, which
   replaces the region's questions in one transaction and rejects a quote outside its segment or a
   segment outside the region.
-- M1 S7b (migration `20261019220000_pilot_fixes_m1s7b`): a claimed enrichment keeps the meaning
+- M1 S7b (migration `20261019220000_pilot_fixes_m1s7b`, applied to the development project only; 24/24 rolled-back checks): a claimed enrichment keeps the meaning
   already stored for its language, Concept sense and prompt version (first claim wins, so
   overlapping regions or the Video and a region cannot overwrite each other); a newer prompt
   version replaces an older one, and the service no longer reuses a meaning of another version.

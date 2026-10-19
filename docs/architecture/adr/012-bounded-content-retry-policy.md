@@ -74,7 +74,7 @@ Extends this decision; does not supersede it. Migration `20261019120000_region_p
 - M1 S6: question generation is the last, best-effort step of a region that did not fail. A
   provider or schema failure records `questions_status = 'failed'` on the region and never fails
   or retries the region; the questions come back only with a new preparation version.
-- M1 S7b (migration `20261019220000_pilot_fixes_m1s7b`): region admission takes the shared
+- M1 S7b (migration `20261019220000_pilot_fixes_m1s7b`, applied to the development project only; 24/24 rolled-back checks): region admission takes the shared
   admission lock before the Video lock and admits no new or re-admitted region intent while 50
   Content intents are active (`busy`, not charged to the learner's region budget), like Video
   admission. A ready region with failed sentences records `partial_preparation` and does not count
