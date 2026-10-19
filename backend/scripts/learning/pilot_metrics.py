@@ -37,7 +37,8 @@ def _rows(table, *, since: datetime) -> list[dict]:
             return rows
 
 
-def _video_languages(client, item_ids: set[UUID]) -> dict[UUID, str]:
+def _videos(client, item_ids: set[UUID]) -> dict[UUID, tuple[UUID, str]]:
+    """Library item -> (video, original language): the pilot counts distinct videos."""
     if not item_ids:
         return {}
     items = (client.table("learner_videos").select("id,video_id")
@@ -46,7 +47,7 @@ def _video_languages(client, item_ids: set[UUID]) -> dict[UUID, str]:
     videos = (client.table("videos").select("id,original_language_code")
               .in_("id", video_ids).execute().data or []) if video_ids else []
     language = {row["id"]: row.get("original_language_code") or "" for row in videos}
-    return {UUID(row["id"]): language.get(row["video_id"], "") for row in items}
+    return {UUID(row["id"]): (UUID(row["video_id"]), language.get(row["video_id"], "")) for row in items}
 
 
 def main() -> int:
@@ -69,11 +70,11 @@ def main() -> int:
     client = supabase_service.schema("v3")
     since = datetime.now(UTC) - timedelta(days=args.days)
     events = [_event(row) for row in _rows(client.table("learner_practice_events"), since=since)]
-    languages = _video_languages(client, {event.library_item_id for event in events})
+    videos = _videos(client, {event.library_item_id for event in events})
     usage = read_usage(args.usage_log) if args.usage_log else None
     usage = [line for line in usage if line.at is None or line.at >= since] if usage is not None else None
     report = pilot_report(
-        events, video_language=languages, salt=args.salt or secrets.token_hex(8),
+        events, videos=videos, salt=args.salt or secrets.token_hex(8),
         usage=usage, prices=parse_prices(args.price) if args.price else None, min_sessions=args.min_sessions,
     )
     report = {"window_days": args.days, "generated_at": datetime.now(UTC).isoformat(), **report}

@@ -46,6 +46,7 @@ export function QuestionsPanel({
   const view = query.data;
   const note = {
     no_region: "Choose a study part in the transcript to get a few questions about it.",
+    not_prepared: "Questions come once this part is prepared. You can still watch and practise.",
     preparing: "Questions for this part are being prepared…",
     none: "There are no questions for this part. Try Dictation or Shadowing instead.",
     unavailable: "Questions are not available for this part right now.",

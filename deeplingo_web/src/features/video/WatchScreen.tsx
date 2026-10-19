@@ -602,9 +602,17 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           ) : tab === "companion" ? null : (
             <p role="status">Loading transcript…</p>
           )}
-          {/* M1 S3: kept mounted while a tool is open, so the conversation continues afterwards. */}
+          {/* M1 S3: kept mounted while a tool is open, so the conversation continues afterwards.
+              M1 S7b: a different study part is a new conversation; the old one is finished (and its
+              memory kept) when it unmounts, so the companion never talks about the previous part. */}
           <div hidden={tab !== "companion"}>
-            <CompanionConversation embedded entry="video" item={libraryItemId} onPractice={openPractice} />
+            <CompanionConversation
+              key={region ? `${region.start_segment_id}-${region.end_segment_id}` : "no-part"}
+              embedded
+              entry="video"
+              item={libraryItemId}
+              onPractice={openPractice}
+            />
           </div>
         </div>
       </div>
@@ -674,6 +682,13 @@ function PreparationNote({
         <span className="preparation-note muted" role="status">
           {" "}
           · Word preparation is unavailable right now. {retry}
+        </span>
+      );
+    case "busy":
+      return (
+        <span className="preparation-note muted" role="status">
+          {" "}
+          · Many parts are being prepared right now. You can still watch and practise. {retry}
         </span>
       );
     default:

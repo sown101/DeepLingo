@@ -221,7 +221,10 @@ Quick review only; sessions started under earlier policies finish under those po
   `20261019180000_quick_review_m1s5`).
 - Quick review batch (S5): one practice session per learner and language
   (`goal.origin = 'quick_review'`, `session_policy_version = 'quick_review_v1'`) with up to 20
-  pre-built MCQ activities grounded to a Concept and one ExampleSentence. The server builds every
+  pre-built MCQ activities grounded to a Concept and one real sentence: since S7b an occurrence of
+  the word in one of the learner's own Library videos (current transcript, exact span), else an
+  ExampleSentence; exactly one source per activity. The preview counts only questions that can be
+  built. The server builds every
   question from the dictionary sense (answer key, stored as the option index) and other words'
   senses (never the same headword), plus "Không nhớ" as option 3, graded as wrong;
   `v3.start_or_resume_quick_review_session` rechecks ownership, due state, versions, saved/known
@@ -234,8 +237,10 @@ Quick review only; sessions started under earlier policies finish under those po
   results are recomputed by the server and client scores are ignored.
 - Practice log (S4): `v3.learner_practice_events`, one row per client UUID (a retried request
   is stored once; a reused ID for another event is 409), owner-bound to the Library item by a
-  composite foreign key, deleted with it or the profile, unread after 90 days and purged for the
-  learner on the next write, included in the data export. Kinds: `dictation_checked` (counts and
+  composite foreign key, deleted with it or the profile, unread after 90 days (row policy and
+  service reads), purged for the learner on the next write and for everyone by an hourly Beat job
+  (S7b, `v3.purge_expired_learner_data`, also for companion memory), included in the data export
+  while kept. Kinds: `dictation_checked` (counts and
   up to five missed words, never the typed answer; whether a hint was open is kept as
   client-reported), `shadowing_attempted` (the fact only), `word_lookup` (the server's text of the
   selected span), `region_question_answered` (S6: question ID, chosen option and whether the
@@ -258,8 +263,11 @@ Quick review only; sessions started under earlier policies finish under those po
   the cited segment and the segment inside the region). The learner reads them without the answer
   key, sends the option index, and the server returns the key, quote and explanation. A question
   is resolved only through the learner's own Library item and current region.
-- M1 selectors and prompts do not read ConceptMastery or LearnerSkillState. A companion
-  conversation about a study region offers region items without reading mastery (S3).
+- M1 selectors and prompts do not read ConceptMastery or LearnerSkillState. Since S7b no video
+  conversation reads mastery (with or without a study part, including Flutter's video entry; only
+  the order of offered words changes). A part that cannot be read is an error, never a silent
+  switch to the start of the video. With a part chosen, the conversation needs that part, not the
+  whole video's preparation.
 
 ## Flutter contract
 

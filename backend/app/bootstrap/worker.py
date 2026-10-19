@@ -6,11 +6,16 @@ from app.platform.logging import install_redaction
 
 
 celery_app.conf.update(
-    imports=("app.modules.content.worker.tasks",),
+    imports=("app.modules.content.worker.tasks", "app.modules.learning.worker.tasks"),
     beat_schedule={
         "reconcile-content-work-intents": {
             "task": "deeplingo.reconcile_content_work_intents",
             "schedule": 60.0,
+        },
+        # M1 S7b: 90-day retention of the practice log and companion memory, for every learner.
+        "purge-expired-learner-data": {
+            "task": "deeplingo.purge_expired_learner_data",
+            "schedule": 3600.0,
         },
     },
 )

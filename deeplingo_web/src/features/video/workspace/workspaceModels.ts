@@ -16,6 +16,8 @@ export const REGION_PREPARATION_STATES = [
   "transcript_unavailable",
   "region_unavailable",
   "unavailable",
+  // M1 S7b: preparation is at its shared limit; asking again later is not charged.
+  "busy",
 ] as const;
 export type RegionPreparationState = (typeof REGION_PREPARATION_STATES)[number];
 

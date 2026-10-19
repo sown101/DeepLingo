@@ -28,6 +28,7 @@ from tests.learning.test_companion import (
     OWNER,
     USER,
     VIDEO_ID,
+    error_of,
     make_service,
     speech,
     ticket,
@@ -42,8 +43,10 @@ REGION = StudyRegionContext(
 )
 
 
-def region_service(*, outputs=(turn_output(),), texts=(), region=REGION, reader=None, items=None):
-    service = make_service(outputs=outputs, texts=texts, **({"items": items} if items is not None else {}))
+def region_service(*, outputs=(turn_output(),), texts=(), region=REGION, reader=None, items=None,
+                   video_status="ready"):
+    service = make_service(outputs=outputs, texts=texts, video_status=video_status,
+                           **({"items": items} if items is not None else {}))
     if reader is None:
         reader = Mock()
         reader.for_learner.return_value = region
@@ -104,16 +107,26 @@ def test_without_a_region_the_video_start_is_delimited_data_and_suggestions_are_
     prompt = service.model.prompts[0]
     assert "<excerpt>\nI love flying. Airports are stressful.\n</excerpt>" in prompt
     assert "suggest_practice: always null" in prompt and "<video_part>" not in prompt
-    assert "read_mastery" not in service.catalog.calls[0]  # older flows keep their ranking
+    assert service.catalog.calls[0]["read_mastery"] is False  # M1 S7b: no video conversation reads mastery
     assert view.practice_suggestion is None and service.tickets.read(view.session_ticket).region_lines == ()
 
 
-def test_a_region_read_failure_falls_back_to_the_start_of_the_video():
+def test_a_region_read_failure_is_unavailable_and_never_talks_about_another_part():
     reader = Mock()
     reader.for_learner.side_effect = RuntimeError("database unavailable")
     service = region_service(reader=reader)
-    service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
-    assert "<excerpt>" in service.model.prompts[0]
+    assert error_of(lambda: service.start(USER, CompanionEntry.VIDEO, ITEM_ID)) == (
+        "unavailable", "companion_region_unavailable")
+    assert service.model.prompts == []
+
+
+def test_a_chosen_part_is_enough_even_when_the_whole_video_is_not_prepared():
+    service = region_service(video_status="failed")
+    view = service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    assert view.reply and "<video_part>" in service.model.prompts[0]
+    no_part = region_service(region=None, video_status="failed")
+    assert error_of(lambda: no_part.start(USER, CompanionEntry.VIDEO, ITEM_ID)) == (
+        "conflict", "companion_video_not_ready")
 
 
 def test_a_region_without_prepared_items_offers_the_video_items_still_without_mastery():

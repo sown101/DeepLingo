@@ -77,17 +77,41 @@ def learner_label(user_id: UUID, salt: str) -> str:
     return "L-" + hashlib.sha256(f"{salt}:{user_id}".encode()).hexdigest()[:8]
 
 
-def session_cost(session: Session, usage: list[UsageLine], prices: dict[str, Price]) -> float | None:
-    """Companion and word-lookup calls of this video during the session. None when unpriced."""
-    total = 0.0
-    item = str(session.library_item_id)
+def _distance(session: Session, at: datetime) -> timedelta:
+    if at < session.started_at:
+        return session.started_at - at
+    return at - session.ended_at if at > session.ended_at else timedelta(0)
+
+
+def assign_usage(sessions: list[Session], usage: list[UsageLine]) -> dict[int, list[UsageLine]]:
+    """M1 S7b: each companion or lookup call belongs to at most one session: the session of that
+    video it falls in, else the nearest one within USAGE_GRACE. Keys are indexes into `sessions`."""
+    by_item: dict[str, list[int]] = defaultdict(list)
+    for index, session in enumerate(sessions):
+        by_item[str(session.library_item_id)].append(index)
+    assigned: dict[int, list[UsageLine]] = defaultdict(list)
     for line in usage:
-        if (line.scope_kind in SESSION_SCOPES and line.scope_id == item and line.at is not None
-                and session.started_at - USAGE_GRACE <= line.at <= session.ended_at + USAGE_GRACE):
-            amount = cost(line, prices)
-            if amount is None:
-                return None
-            total += amount
+        if line.scope_kind not in SESSION_SCOPES or line.scope_id is None or line.at is None:
+            continue
+        candidates = [(_distance(sessions[index], line.at), sessions[index].started_at, index)
+                      for index in by_item.get(line.scope_id, [])]
+        candidates = [candidate for candidate in candidates if candidate[0] <= USAGE_GRACE]
+        if candidates:
+            assigned[min(candidates)[2]].append(line)
+    return assigned
+
+
+def session_cost(session: Session, lines: list[UsageLine], prices: dict[str, Price]) -> float | None:
+    """Cost of the calls assigned to this session. None when a call is unpriced, or when the session
+    had companion turns but no companion call was logged (missing data, not a free session)."""
+    if session.companion_turns and not any(line.scope_kind == "companion" for line in lines):
+        return None
+    total = 0.0
+    for line in lines:
+        amount = cost(line, prices)
+        if amount is None:
+            return None
+        total += amount
     return total
 
 
@@ -111,7 +135,7 @@ def _percentile(values: list[float], fraction: float) -> float | None:
     return ordered[min(len(ordered) - 1, round(fraction * (len(ordered) - 1)))]
 
 
-def pilot_report(events: list[PracticeEvent], *, video_language: dict[UUID, str], salt: str,
+def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, str]], salt: str,
                  usage: list[UsageLine] | None = None, prices: dict[str, Price] | None = None,
                  min_sessions: int = 3) -> dict:
     """The M1 pilot gates (spec section 5) as numbers; judgement stays with the owner."""
@@ -124,8 +148,10 @@ def pilot_report(events: list[PracticeEvent], *, video_language: dict[UUID, str]
         row["completed"] += int(session.completed)
         row["videos"].add(str(session.library_item_id))
     completed = [session for session in sessions if session.completed]
-    zh_videos = {session.library_item_id for session in completed
-                 if video_language.get(session.library_item_id, "").split("-")[0] == "zh"}
+    # Distinct videos, not Library items: three learners finishing one video count once.
+    zh_videos = {videos[session.library_item_id][0] for session in completed
+                 if session.library_item_id in videos
+                 and videos[session.library_item_id][1].split("-")[0] == "zh"}
     report = {
         "sessions": len(sessions),
         "learners": len(per_learner),
@@ -144,13 +170,18 @@ def pilot_report(events: list[PracticeEvent], *, video_language: dict[UUID, str]
                                 "videos": len(row["videos"])} for label, row in sorted(per_learner.items())},
     }
     if usage is not None and prices is not None:
-        costs = [session_cost(session, usage, prices) for session in sessions]
+        assigned = assign_usage(sessions, usage)
+        costs = [session_cost(session, assigned.get(index, []), prices) for index, session in enumerate(sessions)]
         priced = [value for value in costs if value is not None]
+        missing = sum(1 for index, session in enumerate(sessions)
+                      if session.companion_turns and not any(line.scope_kind == "companion"
+                                                             for line in assigned.get(index, [])))
         regions = region_costs(usage, prices)
         region_values = [value for value in regions.values() if value is not None]
         report["cost_usd"] = {
             "sessions_priced": len(priced),
             "sessions_unpriced": len(costs) - len(priced),
+            "sessions_missing_usage": missing,
             "session_mean": round(sum(priced) / len(priced), 5) if priced else None,
             "session_p95": round(_percentile(priced, 0.95), 5) if priced else None,
             "session_max": round(max(priced), 5) if priced else None,

@@ -26,9 +26,13 @@ the S7 code have `scope=none` and no time, and are reported as unscoped.
   tool (Dictation, Shadowing or a region question) or had three companion turns, then pressed Finish.
   Choosing a part is required to press Finish. Whether the learner needed help is not recorded; note
   it from the pilot sessions you watch.
-- **Session cost:** companion and word-lookup calls of that video from 5 minutes before the session's
-  first event to 5 minutes after its last. **Region cost:** every call of one region preparation;
-  shared content, so it is counted once per new region, not per session.
+- **Session cost:** companion and word-lookup calls of that video, each charged to exactly one
+  session: the session it falls in, else the nearest session of that video within 5 minutes. A
+  session with companion turns but no logged companion call is reported as missing usage
+  (`sessions_missing_usage`), never as a free session. **Region cost:** every call of one region
+  preparation; shared content, so it is counted once per new region, not per session.
+- **Chinese videos:** distinct videos (not Library items), so learners finishing the same video
+  count it once.
 
 ## Run
 

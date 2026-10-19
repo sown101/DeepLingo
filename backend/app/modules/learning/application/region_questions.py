@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from app.modules.learning.application.practice_log import PracticeEventConflict, PracticeEventStore, PracticeLogError
 from app.modules.learning.domain.practice_log import PracticeEvent, PracticeKind, PracticeOrigin
 
-QuestionsStatus = Literal["no_region", "preparing", "ready", "none", "unavailable"]
+QuestionsStatus = Literal["no_region", "not_prepared", "preparing", "ready", "none", "unavailable"]
 
 
 @dataclass(frozen=True)

@@ -156,6 +156,50 @@ def get_video_learning_service(
     )
 
 
+class _OwnedOccurrences:
+    """M1 S7b: one trusted occurrence per word in the learner's own Library videos (Quick review).
+
+    Only videos in this learner's Library, only the current original transcript, and only an
+    occurrence whose exact span still matches its sentence. Earliest occurrence in the video first.
+    """
+
+    def __init__(self, *, library, videos, transcripts, objects, segments):
+        self.library = library
+        self.videos = videos
+        self.transcripts = transcripts
+        self.objects = objects
+        self.segments = segments
+
+    def sentences_for(self, user_id, concept_ids):
+        from app.modules.content.application.preparation import is_trusted_occurrence
+        from app.modules.learning.application.quick_review import OccurrenceSentence
+        wanted = set(concept_ids)
+        if not wanted:
+            return {}
+        video_ids = list(dict.fromkeys(item.video_id for item in self.library.list_for_user(user_id, limit=100)))
+        rows = sorted((row for row in self.objects.list_for_videos(video_ids) if row.concept_id in wanted),
+                      key=lambda row: (str(row.video_id), row.start_ms or 0, row.start_codepoint or 0))
+        tracks: dict = {}
+        found: dict = {}
+        for row in rows:
+            if row.concept_id in found:
+                continue
+            if row.video_id not in tracks:
+                video = self.videos.get_by_id(row.video_id)
+                tracks[row.video_id] = next(
+                    (track.id for track in self.transcripts.list_for_video(row.video_id)
+                     if video is not None and track.is_original
+                     and track.language_code == video.original_language_code), None)
+            track_id = tracks[row.video_id]
+            if track_id is None or not is_trusted_occurrence(row, video_id=row.video_id, transcript_id=track_id,
+                                                              segments=self.segments):
+                continue
+            segment = self.segments.get_by_id(row.transcript_segment_id)
+            found[row.concept_id] = OccurrenceSentence(learning_object_id=row.id, sentence=segment.text,
+                                                       target_form=row.evidence_text)
+        return found
+
+
 class _RecognitionSchedule:
     """M1 S5: read-only concept_to_meaning ReviewStates for Quick review (review module data)."""
 
@@ -187,6 +231,11 @@ def get_quick_review_service():
         saved=SavedConceptRepository(supabase_service), known=KnownConceptRepository(supabase_service),
         concepts=concepts, examples=ExampleSentenceRepository(supabase_service), glosses=concepts,
         sessions=LearningSessionRepository(supabase_service), activities=SessionActivityRepository(supabase_service),
+        occurrences=_OwnedOccurrences(
+            library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+            transcripts=VideoTranscriptRepository(supabase_service),
+            objects=LearningObjectRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
+        ),
     )
 
 

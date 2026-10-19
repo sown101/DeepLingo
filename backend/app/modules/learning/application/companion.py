@@ -505,10 +505,14 @@ class CompanionService:
             if library_item_id is None:
                 raise SpeakingPracticeError("invalid_input", "companion_video_required", "Choose a video first.")
             video = self._owned_video(user, library_item_id)
-            if video.original_language_code != language or video.learning_status != "ready":
+            # M1 S7b: video conversations never read ConceptMastery (M1 flows, and Flutter's video
+            # entry too: only the order of offered words changes). With a study part, readiness is
+            # the part's: its words, else the video's prepared words.
+            region = self._region(user, library_item_id)
+            has_part = region is not None and bool(region.lines)
+            if video.original_language_code != language or (not has_part and video.learning_status != "ready"):
                 raise SpeakingPracticeError("conflict", "companion_video_not_ready",
                                             "This video is not ready for conversation yet.")
-            region = self._region(user, library_item_id)
             if region is not None:
                 # M1 S3: talk about the learner's study region. Items come from the region first (else
                 # the video) and are not ranked by mastery: M1 flows do not read ConceptMastery.
@@ -524,7 +528,7 @@ class CompanionService:
                     )
                     return video.title, excerpt, self._offered(learned), lines
             learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support,
-                                               owned_videos=[video])
+                                               owned_videos=[video], read_mastery=False)
             return video.title, self._excerpt(video), self._offered(learned), ()
         if library_item_id is not None:
             raise SpeakingPracticeError("invalid_input", "companion_selector_unexpected",
@@ -565,15 +569,17 @@ class CompanionService:
             raise SpeakingPracticeError("not_found", "companion_video_not_found", "Video not found.")
 
     def _region(self, user, library_item_id: UUID):
-        """The learner's study region of this owned video, or None (no region, or unavailable)."""
+        """The learner's study region of this owned video, or None when no region is chosen."""
         if self.regions is None:
             return None
         try:
             return self.regions.for_learner(user.id, library_item_id)
         except Exception as exc:
-            # Without the region the conversation still works, about the start of the video.
+            # M1 S7b: a part that cannot be read is not "no part": never talk about another part
+            # of the video instead.
             logger.warning("companion study region unavailable error=%s", type(exc).__name__)
-            return None
+            raise SpeakingPracticeError("unavailable", "companion_region_unavailable",
+                                        "Your study part could not be loaded. Try again in a moment.") from exc
 
     def _practice_lines(self, ticket: CompanionTicket) -> list[str]:
         """Recent observed practice in this video, named by region line when it is in the region.

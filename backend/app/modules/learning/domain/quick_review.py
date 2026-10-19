@@ -1,6 +1,7 @@
 """M1 S5 Quick review questions: "choose the meaning in this sentence", built without a model.
 
-The answer key is the word's dictionary sense (ADR-017), the sentence is one of its ExampleSentences.
+The answer key is the word's dictionary sense (ADR-017). The sentence is a real occurrence of the word
+in one of the learner's own Library videos (M1 S7b) or, when there is none, one of its ExampleSentences.
 Wrong options are dictionary senses of other words in the language; senses of the same headword are
 never used, so no two options can both be right for this word. The fourth option is "Không nhớ"
 (I don't remember), which is graded like a wrong answer. A question without three distinct, usable
@@ -16,7 +17,8 @@ from typing import Any
 from uuid import UUID
 
 QUICK_REVIEW_POLICY_VERSION = "quick_review_v1"
-QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v1"
+QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v2"  # v2: video sentences too
+VIDEO_OCCURRENCE_SOURCE = "video_occurrence"
 DEFAULT_BATCH = 10
 MAX_BATCH = 20
 DONT_KNOW = "Không nhớ"
@@ -57,9 +59,12 @@ def pick_meaning_distractors(*, correct: str, headword: str, pool: list[tuple[st
 
 
 def build_quick_review_question(
-    *, concept_id: UUID, example_sentence_id: UUID, language_code: str, sentence: str, target_form: str,
+    *, concept_id: UUID, language_code: str, sentence: str, target_form: str,
     correct_meaning: str, distractors: list[str], example_source_kind: str, seed: int,
+    example_sentence_id: UUID | None = None, learning_object_id: UUID | None = None,
 ) -> QuickReviewQuestion:
+    if (example_sentence_id is None) == (learning_object_id is None):
+        raise ValueError("A question has exactly one source sentence")
     correct = " ".join(correct_meaning.split())
     if not correct or len(correct) > MAX_OPTION_CHARS or not sentence.strip() or not target_form.strip():
         raise QuickReviewQuestionUnavailable("incomplete_source")
@@ -81,7 +86,8 @@ def build_quick_review_question(
                 "generation_strategy": "deterministic",
                 "generation_version": QUICK_REVIEW_GENERATION_VERSION,
                 "provenance": {
-                    "source_example_sentence_id": str(example_sentence_id),
+                    **({"source_example_sentence_id": str(example_sentence_id)} if example_sentence_id
+                       else {"source_learning_object_id": str(learning_object_id)}),
                     "source_concept_id": str(concept_id),
                     "example_source_kind": example_source_kind,
                     "language_code": language_code,

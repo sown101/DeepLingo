@@ -62,7 +62,7 @@ class _Strict(BaseModel):
 
 RegionPreparationState = Literal[
     "pending", "processing", "ready", "no_content", "failed",
-    "budget_exhausted", "transcript_unavailable", "region_unavailable", "unavailable",
+    "budget_exhausted", "transcript_unavailable", "region_unavailable", "unavailable", "busy",
 ]
 
 
@@ -94,7 +94,9 @@ class StudyRegionView(_Strict):
     preparation: RegionPreparationView | None = None
 
 
-CurrentQuestionsStatus = Literal["no_region", "preparing", "ready", "none", "unavailable"]
+# M1 S7b: `not_prepared` = no preparation exists for this part (not asked, refused for budget or
+# busy); only `preparing` means work is pending or running, so only it is worth polling.
+CurrentQuestionsStatus = Literal["no_region", "not_prepared", "preparing", "ready", "none", "unavailable"]
 
 
 @dataclass(frozen=True)
@@ -199,7 +201,9 @@ class VideoWorkspaceService:
                 support_language_code=self.preparation_policy.support_language_code,
                 preparation_version=self.preparation_policy.preparation_version,
             )
-            if row is None or row.status in (RegionPreparationStatus.PENDING, RegionPreparationStatus.PROCESSING):
+            if row is None:
+                return CurrentRegionQuestions(status="not_prepared", transcript_id=region.transcript_id)
+            if row.status in (RegionPreparationStatus.PENDING, RegionPreparationStatus.PROCESSING):
                 return CurrentRegionQuestions(status="preparing", transcript_id=region.transcript_id)
             if row.questions_status != "ready":
                 status = "none" if row.questions_status == "none" else "unavailable"

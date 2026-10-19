@@ -1,7 +1,9 @@
 """M1 S5 Quick review: a ready-made batch of "choose the meaning" questions (policy quick_review_v1).
 
 Due concept_to_meaning ReviewStates come first, then saved words that have no such state yet. Every
-question is built here from dictionary data and one ExampleSentence, without a model, and the whole
+question is built here from dictionary data and one real sentence, without a model: an occurrence of the
+word in one of the learner's own Library videos, else an ExampleSentence (M1 S7b). The preview counts
+only questions that can actually be built. The whole
 batch is stored in one transaction before the first question is shown. Answers then run through the
 normal next/attempt/assessment pipeline; the assessment module applies them to ReviewState only.
 Nothing here reads ConceptMastery or LearnerSkillState.
@@ -30,6 +32,7 @@ from app.modules.learning.domain.quick_review import (
     DEFAULT_BATCH,
     MAX_BATCH,
     QUICK_REVIEW_POLICY_VERSION,
+    VIDEO_OCCURRENCE_SOURCE,
     QuickReviewQuestionUnavailable,
     build_quick_review_question,
     pick_meaning_distractors,
@@ -39,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 MAX_DUE_CANDIDATES = 60
 MAX_NEW_CANDIDATES = 40
+# Saved words are checked page by page (newest first) until enough new ones are found.
+CANDIDATE_PAGE = 100
 MAX_GLOSS_CANDIDATES = 200
 # Human-written text first (dictionary, then corpus), then AI-written sentences that passed the checks.
 _SOURCE_ORDER = {ExampleSourceKind.DICTIONARY: 0, ExampleSourceKind.CORPUS: 1, ExampleSourceKind.GENERATED: 2}
@@ -66,6 +71,19 @@ class RecognitionSchedule(Protocol):
     def scheduled_concept_ids(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
 
 
+@dataclass(frozen=True)
+class OccurrenceSentence:
+    learning_object_id: UUID
+    sentence: str
+    target_form: str
+
+
+class OwnedOccurrenceReader(Protocol):
+    """M1 S7b: one trusted occurrence per word in the learner's own Library videos (content data)."""
+
+    def sentences_for(self, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, OccurrenceSentence]: ...
+
+
 class LanguageProfileReader(Protocol):
     def get_profile_for_user(self, user_id: UUID): ...
 
@@ -80,7 +98,8 @@ class QuickReviewPreview(BaseModel):
 class QuickReviewService:
     def __init__(self, *, profiles: LanguageProfileReader, schedule: RecognitionSchedule, saved: SavedConceptLister,
                  known: ConceptMarksReader, concepts: ConceptReader, examples: ExampleSentenceReader,
-                 glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC)):
+                 glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
+                 occurrences: OwnedOccurrenceReader | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -91,25 +110,18 @@ class QuickReviewService:
         self.sessions = sessions
         self.activities = activities
         self.clock = clock
+        self.occurrences = occurrences
 
     def preview(self, user: CurrentUser) -> QuickReviewPreview:
+        """What the next batch would hold: only questions that can be built (at most one batch)."""
         language, _ = self._languages(user)
-        due, new = self._candidates(user, language)
-        return QuickReviewPreview(language_code=language, due_count=len(due), new_count=len(new))
+        items = self._build(user, language, MAX_BATCH)
+        due = sum(1 for item in items if "review_state_id" in item)
+        return QuickReviewPreview(language_code=language, due_count=due, new_count=len(items) - due)
 
     def start(self, user: CurrentUser, *, size: int = DEFAULT_BATCH) -> VideoLearningSessionStart:
         language, support = self._languages(user)
-        size = max(1, min(size, MAX_BATCH))
-        due, new = self._candidates(user, language)
-        pool = [(text, gloss) for text, gloss in self.glosses.sample_sense_glosses(
-            language_code=language, limit=MAX_GLOSS_CANDIDATES)]
-        items: list[dict] = []
-        for concept, card in [*due, *((concept, None) for concept in new)]:
-            if len(items) >= size:
-                break
-            item = self._item(user, concept, card, pool)
-            if item is not None:
-                items.append(item)
+        items = self._build(user, language, max(1, min(size, MAX_BATCH)))
         try:
             # An open batch is resumed as it is (even when nothing new is due); otherwise the
             # database checks and stores this one.
@@ -132,42 +144,81 @@ class QuickReviewService:
             next_session_activity_id=activities[0].id,
         )
 
+    def _build(self, user: CurrentUser, language: str, size: int) -> list[dict]:
+        due, new = self._candidates(user, language)
+        order = [*due, *((concept, None) for concept in new)]
+        if not order:
+            return []
+        pool = [(text, gloss) for text, gloss in self.glosses.sample_sense_glosses(
+            language_code=language, limit=MAX_GLOSS_CANDIDATES)]
+        occurrences = (self.occurrences.sentences_for(user.id, [concept.id for concept, _ in order])
+                       if self.occurrences is not None else {})
+        items: list[dict] = []
+        for concept, card in order:
+            if len(items) >= size:
+                break
+            item = self._item(user, concept, card, pool, occurrences.get(concept.id))
+            if item is not None:
+                items.append(item)
+        return items
+
     def _candidates(self, user: CurrentUser, language: str):
         """(due concepts with their card, new concepts), both in the learning language."""
         cards = self.schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES)
-        saved_ids = [UUID(str(row["concept_id"])) for row in self.saved.list_for_user(user.id)][:MAX_NEW_CANDIDATES]
-        scheduled = self.schedule.scheduled_concept_ids(user.id, saved_ids) if saved_ids else set()
-        known = self.known.concept_ids_for(user.id, saved_ids) if saved_ids else set()
-        new_ids = [concept_id for concept_id in saved_ids if concept_id not in scheduled and concept_id not in known]
         due_ids = list(dict.fromkeys(card.concept_id for card in cards))
-        concepts = {concept.id: concept for concept in self.concepts.list_by_ids([*due_ids, *new_ids])
-                    if concept.language_code == language and _gloss(concept)}
         card_by_concept = {card.concept_id: card for card in reversed(cards)}  # earliest due wins
-        due = [(concepts[concept_id], card_by_concept[concept_id]) for concept_id in due_ids if concept_id in concepts]
-        new = [concepts[concept_id] for concept_id in new_ids if concept_id in concepts]
-        return due, new
+        due = [(concept, card_by_concept[concept.id]) for concept in self._usable(due_ids, language)]
+        # M1 S7b: filter saved words before the limit, page by page, so older new words are reached.
+        saved_ids = list(dict.fromkeys(UUID(str(row["concept_id"])) for row in self.saved.list_for_user(user.id)))
+        new: list = []
+        for start in range(0, len(saved_ids), CANDIDATE_PAGE):
+            page = saved_ids[start:start + CANDIDATE_PAGE]
+            scheduled = self.schedule.scheduled_concept_ids(user.id, page)
+            known = self.known.concept_ids_for(user.id, page)
+            new.extend(self._usable([concept_id for concept_id in page
+                                     if concept_id not in scheduled and concept_id not in known], language))
+            if len(new) >= MAX_NEW_CANDIDATES:
+                break
+        return due, new[:MAX_NEW_CANDIDATES]
 
-    def _item(self, user: CurrentUser, concept, card: DueReviewCard | None, pool) -> dict | None:
-        examples = sorted((item for item in self.examples.list_for_concept(concept.id)
-                           if item.id is not None and item.source_kind in _SOURCE_ORDER
-                           and item.language_code == concept.language_code),
-                          key=lambda item: _SOURCE_ORDER[item.source_kind])
-        if not examples:
-            return None  # every question needs a real sentence; without one the word waits
-        example = examples[0]
-        target = example.target_form or concept.canonical_text
+    def _usable(self, concept_ids: list[UUID], language: str) -> list:
+        """Concepts in the learning language with a dictionary meaning, in the given order."""
+        if not concept_ids:
+            return []
+        found = {concept.id: concept for concept in self.concepts.list_by_ids(concept_ids)
+                 if concept.language_code == language and _gloss(concept)}
+        return [found[concept_id] for concept_id in concept_ids if concept_id in found]
+
+    def _item(self, user: CurrentUser, concept, card: DueReviewCard | None, pool,
+              occurrence: OccurrenceSentence | None = None) -> dict | None:
+        if occurrence is not None:
+            # The sentence the learner met the word in, from their own video.
+            source = {"learning_object_id": occurrence.learning_object_id}
+            sentence, target, kind = occurrence.sentence, occurrence.target_form, VIDEO_OCCURRENCE_SOURCE
+            source_id = occurrence.learning_object_id
+        else:
+            examples = sorted((item for item in self.examples.list_for_concept(concept.id)
+                               if item.id is not None and item.source_kind in _SOURCE_ORDER
+                               and item.language_code == concept.language_code),
+                              key=lambda item: _SOURCE_ORDER[item.source_kind])
+            if not examples:
+                return None  # every question needs a real sentence; without one the word waits
+            example = examples[0]
+            source = {"example_sentence_id": example.id}
+            sentence, target = example.text, example.target_form or concept.canonical_text
+            kind, source_id = example.source_kind.value, example.id
         try:
             distractors = pick_meaning_distractors(correct=_gloss(concept), headword=concept.normalized_text,
                                                    pool=pool, order_seed=f"{user.id}:{concept.id}")
             question = build_quick_review_question(
-                concept_id=concept.id, example_sentence_id=example.id, language_code=concept.language_code,
-                sentence=example.text, target_form=target, correct_meaning=_gloss(concept), distractors=distractors,
-                example_source_kind=example.source_kind.value, seed=(example.id.int ^ user.id.int) % (2 ** 32),
+                concept_id=concept.id, language_code=concept.language_code, sentence=sentence, target_form=target,
+                correct_meaning=_gloss(concept), distractors=distractors, example_source_kind=kind,
+                seed=(source_id.int ^ user.id.int) % (2 ** 32), **source,
             )
         except QuickReviewQuestionUnavailable as exc:
             logger.info("quick review question skipped concept_id=%s reason=%s", concept.id, exc)
             return None
-        item = {"concept_id": str(concept.id), "example_sentence_id": str(example.id),
+        item = {"concept_id": str(concept.id), **{key: str(value) for key, value in source.items()},
                 "prompt_payload": question.prompt_payload,
                 "expected_response_payload": question.expected_response_payload}
         if card is not None:

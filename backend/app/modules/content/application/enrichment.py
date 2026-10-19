@@ -209,6 +209,11 @@ class LearningObjectEnrichmentService:
         )
         if updated is None:
             raise LearningObjectEnrichmentError("LearningObject enrichment update returned no row")
+        # M1 S7b: under a claim the first meaning of this prompt version wins (overlapping regions
+        # or the Video and a region may enrich the same occurrence); report what is stored.
+        stored = _existing_enrichment(updated, target_language_code, concept)
+        if stored is not None and stored.get("generated_at") != enrichment["generated_at"]:
+            return _result_from_existing(updated, stored, "reused")
         return _result_from_existing(updated, enrichment, "updated" if force else "created")
 
     def _dictionary_entries_for_concept(self, concept_id: UUID | None) -> list[DictionaryEntry]:
@@ -293,6 +298,9 @@ def _existing_enrichment(
     if enrichment.get("target_language_code") != target_language_code:
         return None
     if enrichment.get("concept_id") != str(concept.id) or enrichment.get("concept_sense_key") != concept.sense_key:
+        return None
+    # M1 S7b: a meaning made with another prompt version is made again, never reused.
+    if enrichment.get("prompt_version") != LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION:
         return None
     return enrichment
 

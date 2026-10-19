@@ -513,3 +513,49 @@ describe("end of session (M1 S7)", () => {
     ]);
   });
 });
+
+describe("pilot fixes (M1 S7b)", () => {
+  it("a new study part ends the conversation about the old one and starts fresh", async () => {
+    const server = fakeServer();
+    const companion = { start: vi.fn().mockResolvedValue(companionOpening()), turn: vi.fn(),
+                        finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
+    renderWorkspace(server.playback, undefined, companion);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByRole("button", { name: "Change part" });  // saved: the companion is about this part
+    fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    await screen.findByText("What happens in this part?");
+    fireEvent.click(screen.getByRole("button", { name: "Change part" }));
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    fireEvent.click(within(transcript).getByText("Sentence number 8."));
+    fireEvent.click(within(transcript).getByText("Sentence number 9."));
+    await waitFor(() => expect(screen.queryByText("What happens in this part?")).toBeNull());
+    expect(screen.getByRole("button", { name: "Start talking" })).toBeInTheDocument();
+    expect(companion.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("a busy preparation keeps every tool and offers to ask again", async () => {
+    const server = fakeServer({}, { status: "busy", usable_count: 0, retryable: true, reset_at: null, questions_status: null });
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByText(/Many parts are being prepared right now/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
+  });
+
+  it("questions for a part that was never prepared are not polled", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = fakeServer();
+      server.playback.getRegionQuestions.mockResolvedValue({ status: "not_prepared", questions: [] });
+      renderWorkspace(server.playback, `/library/videos/${LIB}/watch?mode=questions`);
+      await screen.findByText(/Questions come once this part is prepared/);
+      const reads = server.playback.getRegionQuestions.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      expect(server.playback.getRegionQuestions.mock.calls.length).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

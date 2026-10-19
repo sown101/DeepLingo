@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from app.platform.persistence import select_rows
+from app.platform.persistence import select_rows, unexpired
 
 
 class LearnerOwnDataSection:
@@ -38,7 +38,7 @@ class LearnerOwnDataSection:
             "word_groups": [{**group, "items": [item for item in group_items if item["group_id"] == group["id"]]}
                             for group in groups],
             "companion_memory_settings": (rows("learner_companion_settings", "memory_enabled,decided_at") or [None])[0],
-            "companion_memory": rows(
+            "companion_memory": unexpired(rows(
                 "learner_companion_memory",
-                "kind,language_code,text,example_quote,concept_id,usage_count,source_entry,created_at,expires_at"),
+                "kind,language_code,text,example_quote,concept_id,usage_count,source_entry,created_at,expires_at")),
         }

@@ -22,7 +22,10 @@ class RegionPreparationStatus(str, Enum):
 
 
 # Outcomes of an admission that do not correspond to a stored region row.
-ADMISSION_ONLY_STATUSES = frozenset({"not_found", "region_unavailable", "transcript_unavailable", "budget_exhausted"})
+# M1 S7b: `busy` = Content work is at its shared safety cap; asking again later is not charged.
+ADMISSION_ONLY_STATUSES = frozenset({
+    "not_found", "region_unavailable", "transcript_unavailable", "budget_exhausted", "busy",
+})
 
 
 class RegionPreparation(BaseModel):
@@ -75,11 +78,16 @@ class RegionAdmission:
         )
 
 
+# M1 S7b: failure code of a ready region where some sentences failed (usable, but not complete).
+PARTIAL_PREPARATION = "partial_preparation"
+
+
 def covered_sequences(regions: list[RegionPreparation], *, exclude: UUID | None = None) -> set[int]:
-    """Segment sequence numbers already prepared by finished regions (ready or no content)."""
+    """Segment sequence numbers fully prepared by finished regions (ready or no content, with no
+    failed sentence)."""
     done = {RegionPreparationStatus.READY, RegionPreparationStatus.NO_CONTENT}
     covered: set[int] = set()
     for region in regions:
-        if region.id != exclude and region.status in done:
+        if region.id != exclude and region.status in done and region.failure_code is None:
             covered.update(range(region.start_sequence, region.end_sequence + 1))
     return covered

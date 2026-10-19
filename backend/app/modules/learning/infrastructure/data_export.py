@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from app.platform.persistence import select_rows
+from app.platform.persistence import select_rows, unexpired
 
 
 class LearningDataSection:
@@ -28,8 +28,8 @@ class LearningDataSection:
                                 "id,plan_id,position,kind,library_item_id,video_title,companion_entry,item_count,"
                                 "minutes,reason,status,decided_at,created_at",
                                 filters={"user_id": str(user_id)})
-        practice = select_rows(self.client, "learner_practice_events",
-                               "id,library_item_id,kind,origin,segment_id,payload,created_at,expires_at",
-                               filters={"user_id": str(user_id)})
+        practice = unexpired(select_rows(self.client, "learner_practice_events",
+                                         "id,library_item_id,kind,origin,segment_id,payload,created_at,expires_at",
+                                         filters={"user_id": str(user_id)}))
         return {"sessions": sessions, "activities": activities, "study_plans": plans,
                 "study_plan_proposals": proposals, "practice_events": practice}

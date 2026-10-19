@@ -192,7 +192,7 @@ def test_the_current_region_questions_are_read_for_the_owner_only():
 
 
 @pytest.mark.parametrize("found,expected", [
-    (None, "preparing"),
+    (None, "not_prepared"),  # M1 S7b: no preparation exists, so nothing to wait for
     (region(3, 5, status=RegionPreparationStatus.PROCESSING), "preparing"),
     (region(3, 5, status=RegionPreparationStatus.FAILED), "unavailable"),
     (region(3, 5, status=RegionPreparationStatus.READY, questions_status="failed"), "unavailable"),

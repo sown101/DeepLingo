@@ -153,7 +153,7 @@ def test_a_learner_without_a_language_profile_is_told_so():
     assert raised.value.code == "language_profile_required"
 
 
-def test_the_preview_counts_without_building_questions():
+def test_the_preview_counts_buildable_questions_without_storing_a_batch():
     due_word, new_word = concept("put off", "To delay."), concept("give up", "To stop trying.")
     service, sessions = make_service(due=[DueReviewCard(uuid4(), due_word.id, 1)], saved=[new_word],
                                      concepts=[due_word, new_word])

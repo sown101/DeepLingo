@@ -38,7 +38,11 @@ from app.modules.content.application.store_ports import (
     VideoStore,
     VideoTranscriptStore,
 )
-from app.modules.content.domain.region_preparation import RegionPreparationStatus, covered_sequences
+from app.modules.content.domain.region_preparation import (
+    PARTIAL_PREPARATION,
+    RegionPreparationStatus,
+    covered_sequences,
+)
 from app.modules.content.domain.region_questions import RegionSentence
 from app.modules.content.domain.work_claims import ContentClaim
 
@@ -143,7 +147,10 @@ class RegionPreparationService:
                 logger.warning("LearningObject enrichment failed region_id=%s object_id=%s", region.id, object_id)
 
         if usable:
-            outcome = LearningPreparationOutcome("ready", usable, partial_failures=failures)
+            # M1 S7b: a part with failed sentences is usable but not "covered": another part over
+            # the same sentences extracts them again (PARTIAL_PREPARATION is excluded from coverage).
+            outcome = LearningPreparationOutcome("ready", usable, PARTIAL_PREPARATION if failures else None,
+                                                 partial_failures=failures)
         elif failures:
             outcome = LearningPreparationOutcome("failed", 0, "preparation_incomplete", failures)
         else:

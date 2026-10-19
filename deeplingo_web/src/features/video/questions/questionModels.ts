@@ -3,7 +3,8 @@ import { ApiError } from "../../../lib/api/errors";
 // M1 S6 region questions: comprehension practice about the study part. The server sends the
 // questions without their answers and checks the chosen option; nothing here is a score.
 
-export const QUESTIONS_STATES = ["no_region", "preparing", "ready", "none", "unavailable"] as const;
+// `not_prepared`: no preparation was started for this part; only `preparing` is worth reading again.
+export const QUESTIONS_STATES = ["no_region", "not_prepared", "preparing", "ready", "none", "unavailable"] as const;
 export type QuestionsState = (typeof QUESTIONS_STATES)[number];
 
 export interface RegionQuestion {
