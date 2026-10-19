@@ -7,6 +7,9 @@ version, never proof of access. Nothing here creates Attempts, Evidence, mastery
 M1 S2: saving a region also asks for its learning preparation (`admit_region_preparation`,
 budgeted per learner) and the view reports that region's readiness. Watching, Dictation,
 Shadowing and word lookup never wait for it.
+
+M1 S6: the current region's comprehension questions are read here (with the answer key, for the
+learning module that checks answers); the view only says whether they exist.
 """
 import logging
 from dataclasses import dataclass
@@ -22,11 +25,13 @@ from app.modules.content.application.store_ports import (
     LearnerVideoStore,
     LearnerVideoWorkspaceStore,
     RegionPreparationStore,
+    RegionQuestionStore,
     TranscriptSegmentStore,
     VideoStore,
     VideoTranscriptStore,
 )
-from app.modules.content.domain.region_preparation import RegionAdmission
+from app.modules.content.domain.region_preparation import RegionAdmission, RegionPreparationStatus
+from app.modules.content.domain.region_questions import RegionQuestion
 from app.modules.content.domain.workspace import (
     MAX_POSITION_MS,
     MAX_REGION_SEGMENTS,
@@ -63,6 +68,7 @@ class RegionPreparationView(_Strict):
     usable_count: int = Field(default=0, ge=0)
     retryable: bool = False
     reset_at: datetime | None = None
+    questions_status: Literal["ready", "none", "failed"] | None = None
 
 
 class WatchPositionRequest(_Strict):
@@ -84,6 +90,18 @@ class StudyRegionView(_Strict):
     preparation: RegionPreparationView | None = None
 
 
+CurrentQuestionsStatus = Literal["no_region", "preparing", "ready", "none", "unavailable"]
+
+
+@dataclass(frozen=True)
+class CurrentRegionQuestions:
+    """The questions of the learner's current region, answer keys included (server use only)."""
+
+    status: CurrentQuestionsStatus
+    transcript_id: UUID | None = None
+    questions: tuple[RegionQuestion, ...] = ()
+
+
 class VideoWorkspaceView(_Strict):
     library_item_id: UUID
     position_ms: int | None = Field(default=None, ge=0)
@@ -103,6 +121,7 @@ class VideoWorkspaceService:
         regions: RegionPreparationStore | None = None,
         dispatcher=None,
         preparation_policy: RegionPreparationPolicy | None = None,
+        questions: RegionQuestionStore | None = None,
     ):
         if (regions is None) != (preparation_policy is None):
             raise ValueError("Region preparation needs both its store and its policy")
@@ -114,6 +133,7 @@ class VideoWorkspaceService:
         self.regions = regions
         self.dispatcher = dispatcher
         self.preparation_policy = preparation_policy
+        self.questions = questions
 
     def get(self, user, item_id: UUID) -> VideoWorkspaceView:
         video = owned_ready_video(self.library, self.videos, user, item_id)
@@ -143,6 +163,34 @@ class VideoWorkspaceService:
         )
         admission = self._admit(user, item_id, track.id, start.id, end.id)
         return self._view(item_id, video, state, admission=admission)
+
+    def current_region_questions(self, user, item_id: UUID) -> CurrentRegionQuestions:
+        """Ownership, current transcript version and region range are rechecked on every read."""
+        video = owned_ready_video(self.library, self.videos, user, item_id)
+        state = self.workspaces.get_for_user(library_item_id=item_id, user_id=user.id)
+        region = self._region(video, state) if state is not None else None
+        if region is None:
+            return CurrentRegionQuestions(status="no_region")
+        if self.regions is None or self.preparation_policy is None or self.questions is None:
+            return CurrentRegionQuestions(status="unavailable", transcript_id=region.transcript_id)
+        try:
+            row = self.regions.find(
+                transcript_id=region.transcript_id, start_segment_id=region.start_segment_id,
+                end_segment_id=region.end_segment_id,
+                support_language_code=self.preparation_policy.support_language_code,
+                preparation_version=self.preparation_policy.preparation_version,
+            )
+            if row is None or row.status in (RegionPreparationStatus.PENDING, RegionPreparationStatus.PROCESSING):
+                return CurrentRegionQuestions(status="preparing", transcript_id=region.transcript_id)
+            if row.questions_status != "ready":
+                status = "none" if row.questions_status == "none" else "unavailable"
+                return CurrentRegionQuestions(status=status, transcript_id=region.transcript_id)
+            questions = tuple(self.questions.list_for_region(row.id))
+        except Exception:
+            logger.warning("Region questions read unavailable library_item_id=%s", item_id)
+            return CurrentRegionQuestions(status="unavailable", transcript_id=region.transcript_id)
+        return CurrentRegionQuestions(status="ready" if questions else "none",
+                                      transcript_id=region.transcript_id, questions=questions)
 
     def _admit(self, user, item_id: UUID, transcript_id: UUID, start_id: UUID, end_id: UUID) -> RegionAdmission | None:
         """Ask for this region's preparation. The region itself is already saved either way."""
@@ -206,7 +254,8 @@ class VideoWorkspaceService:
             return RegionPreparationView(status="unavailable")
         if row is None:
             return None
-        return RegionPreparationView(status=row.status.value, usable_count=row.usable_count, retryable=row.retryable)
+        return RegionPreparationView(status=row.status.value, usable_count=row.usable_count, retryable=row.retryable,
+                                     questions_status=row.questions_status)
 
     def _region(self, video, state: LearnerVideoWorkspace,
                 admission: RegionAdmission | None = None) -> StudyRegionView | None:

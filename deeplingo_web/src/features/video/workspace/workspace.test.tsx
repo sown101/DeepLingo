@@ -50,6 +50,7 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: Regi
     }),
     recordDictation: vi.fn(async () => undefined),
     recordLookup: vi.fn(async () => undefined),
+    getRegionQuestions: vi.fn(async () => ({ status: "no_region", questions: [] })),
     saveStudyRegion: vi.fn(async (_id: string, start: string, end: string) => {
       const first = segments.findIndex((s) => s.segment_id === start);
       const last = segments.findIndex((s) => s.segment_id === end);
@@ -350,7 +351,7 @@ describe("companion in the workspace (M1 S3)", () => {
   });
 });
 
-const PENDING: RegionPreparationView = { status: "pending", usable_count: 0, retryable: false, reset_at: null };
+const PENDING: RegionPreparationView = { status: "pending", usable_count: 0, retryable: false, reset_at: null, questions_status: null };
 
 async function choosePart(first: string, last: string) {
   fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
@@ -368,7 +369,7 @@ describe("study part preparation (M1 S2)", () => {
       await choosePart("Sentence number 3.", "Sentence number 5.");
       await screen.findByText(/Preparing words for this part/);
       const reads = server.playback.getWorkspace.mock.calls.length;
-      server.setPreparation({ status: "ready", usable_count: 3, retryable: false, reset_at: null });
+      server.setPreparation({ status: "ready", usable_count: 3, retryable: false, reset_at: null, questions_status: null });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
@@ -386,7 +387,7 @@ describe("study part preparation (M1 S2)", () => {
   });
 
   it("a failed, retryable preparation asks again for the same part", async () => {
-    const server = fakeServer({}, { status: "failed", usable_count: 0, retryable: true, reset_at: null });
+    const server = fakeServer({}, { status: "failed", usable_count: 0, retryable: true, reset_at: null, questions_status: null });
     renderWorkspace(server.playback);
     await choosePart("Sentence number 3.", "Sentence number 5.");
     await screen.findByText(/We could not prepare words for this part/);
@@ -396,7 +397,7 @@ describe("study part preparation (M1 S2)", () => {
   });
 
   it("a part that is not prepared still keeps every practice tool available", async () => {
-    const server = fakeServer({}, { status: "budget_exhausted", usable_count: 0, retryable: false, reset_at: null });
+    const server = fakeServer({}, { status: "budget_exhausted", usable_count: 0, retryable: false, reset_at: null, questions_status: null });
     renderWorkspace(server.playback);
     await choosePart("Sentence number 3.", "Sentence number 5.");
     await screen.findByText(/You have prepared many parts today/);

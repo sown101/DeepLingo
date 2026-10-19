@@ -67,6 +67,11 @@ void main() {
       MaterialApp(theme: AppTheme.lightTheme, home: const PrivacyScreen()),
     );
     expect(find.text('2. Chúng tôi không lưu gì'), findsOneWidget);
+    // The notice is a lazy list: bring the item into view before looking for it.
+    await tester.scrollUntilVisible(
+      find.textContaining('Không lưu ghi âm giọng nói.'),
+      200,
+    );
     expect(find.textContaining('Không lưu ghi âm giọng nói.'), findsOneWidget);
   });
 }

@@ -204,7 +204,7 @@ failure. Clients may render scores but never compute, submit or store them as st
 ## M1 learning flow boundary
 
 Accepted 2026-10-19 with the [M1 spec](../product/M1_VIDEO_SESSION_SPEC.md); implemented in
-slices S1–S5 (status in [STATUS](../product/STATUS.md)). Applies to the new video workspace and
+slices S1–S6 (status in [STATUS](../product/STATUS.md)). Applies to the new video workspace and
 Quick review only; sessions started under earlier policies finish under those policies.
 
 - Quick review MCQ is the only M1 path that changes learner state: Attempt → deterministic
@@ -238,7 +238,16 @@ Quick review only; sessions started under earlier policies finish under those po
   learner on the next write, included in the data export. Kinds: `dictation_checked` (counts and
   up to five missed words, never the typed answer; whether a hint was open is kept as
   client-reported), `shadowing_attempted` (the fact only), `word_lookup` (the server's text of the
-  selected span). The companion reads at most five recent `observed` rows of the video per turn.
+  selected span), `region_question_answered` (S6: question ID, chosen option and whether the
+  server found it right). The companion reads at most five recent `observed` rows of the video
+  per turn.
+- Region questions (S6): global content of one prepared region (`v3.region_questions`, at most
+  three, service role only), proposed by a model once per region and kept only if four distinct
+  options, an answer index and an exact quote of one region sentence pass the validator and the
+  fenced write `v3.write_claimed_region_questions` (current region claim; the quote must be inside
+  the cited segment and the segment inside the region). The learner reads them without the answer
+  key, sends the option index, and the server returns the key, quote and explanation. A question
+  is resolved only through the learner's own Library item and current region.
 - M1 selectors and prompts do not read ConceptMastery or LearnerSkillState. A companion
   conversation about a study region offers region items without reading mastery (S3).
 

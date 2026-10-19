@@ -195,12 +195,13 @@ def get_video_playback_service():
 
 
 def get_video_workspace_service():
-    """M1 S1: watch position and study region per Library item; S2: region preparation."""
+    """M1 S1: watch position and study region per Library item; S2: region preparation; S6: questions."""
     from app.modules.content.application.region_preparation import REGION_PREPARATION_VERSION
     from app.modules.content.application.workspace import RegionPreparationPolicy, VideoWorkspaceService
     from app.modules.content.infrastructure.repositories.learner_video_workspaces import (
         LearnerVideoWorkspaceRepository,
     )
+    from app.modules.content.infrastructure.repositories.region_questions import RegionQuestionRepository
     from app.modules.content.infrastructure.repositories.video_region_preparations import (
         VideoRegionPreparationRepository,
     )
@@ -220,6 +221,7 @@ def get_video_workspace_service():
             limit=settings.REGION_PREPARATION_LIMIT,
             window_seconds=settings.REGION_PREPARATION_WINDOW_HOURS * 3600,
         ),
+        questions=RegionQuestionRepository(supabase_service),
     )
 
 
@@ -424,6 +426,9 @@ def build_learning_content_preparation_service(supabase_client, *, claim=None) -
 def build_region_preparation_service(supabase_client, *, claim):
     """M1 S2 worker path: always claim-fenced."""
     from app.modules.content.application.region_preparation import RegionPreparationService
+    from app.modules.content.application.region_questions import RegionQuestionGenerationService
+    from app.modules.content.infrastructure.llm_region_questions import OpenAICompatibleRegionQuestionProvider
+    from app.modules.content.infrastructure.repositories.content_claims import ClaimedRegionQuestions
     from app.modules.content.infrastructure.repositories.video_region_preparations import (
         VideoRegionPreparationRepository,
     )
@@ -435,6 +440,10 @@ def build_region_preparation_service(supabase_client, *, claim):
         videos=videos, transcripts=transcripts, segments=segments, learning_objects=learning_objects,
         regions=VideoRegionPreparationRepository(supabase_client), resolution=resolution,
         enrichment=enrichment, propagate_failures=True,
+        questions=RegionQuestionGenerationService(
+            provider=OpenAICompatibleRegionQuestionProvider(),
+            writer=ClaimedRegionQuestions(supabase_client, claim),
+        ),
     )
 
 

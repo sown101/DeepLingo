@@ -71,3 +71,6 @@ Extends this decision; does not supersede it. Migration `20261019120000_region_p
 - The per-learner region budget (`REGION_PREPARATION_LIMIT` per `REGION_PREPARATION_WINDOW_HOURS`,
   defaults 20 per 24 h) is a cost bound, not a measured capacity; production numbers wait for
   the cost data of O03.
+- M1 S6: question generation is the last, best-effort step of a region that did not fail. A
+  provider or schema failure records `questions_status = 'failed'` on the region and never fails
+  or retries the region; the questions come back only with a new preparation version.

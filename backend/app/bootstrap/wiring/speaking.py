@@ -133,6 +133,40 @@ def get_practice_log_service():
     return _practice_log(_require_database())
 
 
+class _RegionQuestions:
+    """M1 S6: read-only adapter over the current region's questions (content data, keys included)."""
+
+    def __init__(self, workspace):
+        self.workspace = workspace
+
+    def current(self, user, library_item_id: UUID):
+        from app.modules.content.application.library import LearnerLibraryError
+        from app.modules.learning.application.practice_log import PracticeLogError
+        from app.modules.learning.application.region_questions import CurrentRegionQuestionSet, RegionQuestionItem
+        try:
+            current = self.workspace.current_region_questions(user, library_item_id)
+        except LearnerLibraryError as exc:
+            raise PracticeLogError(exc.status_code, exc.code, str(exc)) from exc
+        return CurrentRegionQuestionSet(
+            status=current.status, transcript_id=current.transcript_id,
+            questions=tuple(RegionQuestionItem(
+                id=row.id, position=row.position, question=row.question, options=tuple(row.options),
+                correct_index=row.correct_index, evidence_segment_id=row.evidence_segment_id,
+                evidence_quote=row.evidence_quote, explanation=row.explanation,
+            ) for row in current.questions),
+        )
+
+
+def get_region_question_service():
+    """M1 S6: region comprehension questions; answers go to the practice log only."""
+    from app.bootstrap.wiring.content import get_video_workspace_service
+    from app.modules.learning.application.region_questions import RegionQuestionService
+    from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
+    client = _require_database()
+    return RegionQuestionService(questions=_RegionQuestions(get_video_workspace_service()),
+                                 events=PracticeEventRepository(client))
+
+
 # Dictation checks and lookups are small; bound runaway client loops only.
 PRACTICE_LOG_LIMITS = {"practice_event": (600, 3600.0)}
 

@@ -30,6 +30,7 @@ class PracticeKind(str, Enum):
     DICTATION_CHECKED = "dictation_checked"
     SHADOWING_ATTEMPTED = "shadowing_attempted"
     WORD_LOOKUP = "word_lookup"
+    REGION_QUESTION_ANSWERED = "region_question_answered"  # M1 S6, server-checked
 
 
 class PracticeOrigin(str, Enum):
@@ -120,4 +121,7 @@ def practice_line(event: PracticeEvent, ref: str | None) -> str | None:
         return f"shadowing of {where}"
     if event.kind == PracticeKind.WORD_LOOKUP and payload.get("text"):
         return f'looked up "{str(payload["text"])[:MAX_LOOKUP_CHARS]}" in {where}'
+    if event.kind == PracticeKind.REGION_QUESTION_ANSWERED and isinstance(payload.get("correct"), bool):
+        result = "right" if payload["correct"] else "wrong"
+        return f"comprehension question answered from {where}: {result}"
     return None

@@ -6,6 +6,7 @@ from typing import Protocol
 from app.modules.content.domain.catalog import Language
 from app.modules.content.domain.ingestion import SourceTranscriptTrack, SourceVideoMetadata
 from app.modules.content.domain.knowledge import LLMLearningObjectEnrichment
+from app.modules.content.domain.region_questions import LLMRegionQuestionSet
 
 
 class SourceProviderError(Exception):
@@ -71,4 +72,14 @@ class LearningObjectEnrichmentProvider(Protocol):
     model_name: str
 
     def enrich(self, prompt: str) -> LLMLearningObjectEnrichment:
+        ...
+
+
+class RegionQuestionProvider(Protocol):
+    """M1 S6: proposes comprehension questions; the application validates every one."""
+
+    provider_name: str
+    model_name: str
+
+    def generate(self, prompt: str) -> LLMRegionQuestionSet:
         ...

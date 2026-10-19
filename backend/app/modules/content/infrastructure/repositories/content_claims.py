@@ -121,3 +121,15 @@ class ClaimedConceptLinks(ConceptDictionaryLinkRepository):
             p_concept_id=str(concept_id), p_dictionary_entry_id=str(dictionary_entry_id),
             p_relation_type=relation_type,
         ))
+
+
+class ClaimedRegionQuestions:
+    """M1 S6: replaces the claimed region's questions and records their status in one RPC."""
+
+    def __init__(self, client, claim):
+        self.client = client
+        self.claim = claim
+
+    def write(self, *, status: str, questions: list[dict]) -> int:
+        return int(fenced_rpc(self.client, "write_claimed_region_questions", self.claim,
+                              p_status=status, p_questions=questions) or 0)

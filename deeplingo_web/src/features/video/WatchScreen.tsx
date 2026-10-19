@@ -15,6 +15,7 @@ import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel, type DictationCheck } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
 import { CompanionConversation } from "../companion/CompanionConversation";
+import { QuestionsPanel } from "./questions/QuestionsPanel";
 import type { PracticeSuggestion } from "../companion/companionModels";
 import {
   formatClock,
@@ -534,13 +535,14 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               startIndex={startAt(shadowable)}
               player={player}
             />
-          ) : tab === "questions" ? (
-            <div className="workspace-card">
-              <h2>Questions</h2>
-              <p className="muted">
-                Short questions about your study part will appear here. They are practice only.
-              </p>
-            </div>
+          ) : tab === "questions" && transcript ? (
+            <QuestionsPanel
+              libraryItemId={libraryItemId}
+              regionKey={`${toolKey}-${region?.preparation?.status ?? ""}-${region?.preparation?.questions_status ?? ""}`}
+              segments={toolSource}
+              languageCode={transcript.language_code}
+              onPlaySentence={(segment) => player.playClip(segment.start_ms, segment.end_ms)}
+            />
           ) : tab === "companion" ? null : (
             <p role="status">Loading transcript…</p>
           )}

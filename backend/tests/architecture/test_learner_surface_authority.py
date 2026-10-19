@@ -46,6 +46,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     # M1 S4: practice log (selectors and raw Dictation input; practice only).
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/dictation"),
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
+    ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
@@ -119,6 +121,8 @@ CLIENT_CONTRACT = {
     # M1 S4: practice log (selectors and raw Dictation input; practice only).
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/dictation"),
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
+    ("GET", "/learner/me/library/videos/{library_item_id}/region-questions"),
+    ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),

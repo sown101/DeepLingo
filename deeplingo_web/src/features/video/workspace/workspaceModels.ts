@@ -24,6 +24,8 @@ export interface RegionPreparationView {
   usable_count: number;
   retryable: boolean;
   reset_at: string | null;
+  // M1 S6: whether the part's comprehension questions exist (null until prepared).
+  questions_status: "ready" | "none" | "failed" | null;
 }
 
 export interface StudyRegionView {
@@ -72,7 +74,15 @@ function parsePreparation(raw: unknown): RegionPreparationView | null {
   if (typeof r.retryable !== "boolean") fail();
   const resetAt = r.reset_at === null || r.reset_at === undefined ? null : r.reset_at;
   if (resetAt !== null && (typeof resetAt !== "string" || Number.isNaN(Date.parse(resetAt)))) fail();
-  return { status, usable_count: int(r.usable_count, 0), retryable: r.retryable, reset_at: resetAt as string | null };
+  const questions = r.questions_status ?? null;
+  if (questions !== null && questions !== "ready" && questions !== "none" && questions !== "failed") fail();
+  return {
+    status,
+    usable_count: int(r.usable_count, 0),
+    retryable: r.retryable,
+    reset_at: resetAt as string | null,
+    questions_status: questions,
+  };
 }
 
 function parseRegion(raw: unknown): StudyRegionView | null {

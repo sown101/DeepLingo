@@ -15,6 +15,7 @@ const LIB_ID_FAILED = "99999999-9999-9999-9999-999999999999";
 const VID_ID = "22222222-2222-2222-2222-222222222222";
 const SEG_ID = "33333333-4444-5555-6666-777777777777";
 const LO_ID = "55555555-6666-7777-8888-999999999999";
+const QUESTION_ID = "66666666-7777-8888-9999-aaaaaaaaaaaa";
 const CONCEPT_ID = "53a24597-033f-461e-95f7-4c8e8ad02ed5";
 
 const readyVideo = {
@@ -178,6 +179,18 @@ async function mockBackend(page: Page): Promise<string[]> {
       }
       if (url.pathname.startsWith(`${API}/learner/me/library/videos/${LIB_ID}/workspace`)) {
         return json(route, { library_item_id: LIB_ID, position_ms: null, region: null, updated_at: null });
+      }
+      // M1 S6: the question arrives without its answer; the check comes from the server.
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/region-questions`) {
+        return json(route, { status: "ready", questions: [{ id: QUESTION_ID, position: 1,
+          question: "Voi có thể sống bao lâu?", options: ["Khoảng 7 năm", "Khoảng 70 năm", "Khoảng 17 năm", "Khoảng 700 năm"] }] });
+      }
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/region-questions/${QUESTION_ID}/answer`) {
+        const body = route.request().postDataJSON() as { id: string; selected_option: number };
+        if (Object.keys(body).sort().join() !== "id,selected_option") return json(route, { detail: { code: "invalid" } }, 422);
+        return json(route, { id: body.id, question_id: QUESTION_ID, status: "created", selected_option: body.selected_option,
+          correct: body.selected_option === 1, correct_index: 1, evidence_segment_id: SEG_ID,
+          evidence_quote: "live to seventy years old", explanation: "Câu đầu nói voi sống tới bảy mươi tuổi." });
       }
       if (url.pathname.endsWith("/concept")) {
         return json(route, {
@@ -352,6 +365,18 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.getByRole("button", { name: "Close Shadowing" }).click();
     await expect(page.getByRole("tab", { name: "Companion", selected: true })).toBeVisible();
     await expect(page.locator(".transcript-row")).toHaveCount(2);
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+  });
+
+  test("Watch Questions are checked by the server and point to the sentence (M1 S6)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/library/videos/${LIB_ID}/watch?mode=questions`);
+    await expect(page.getByRole("tab", { name: "Questions", selected: true })).toBeVisible();
+    await page.getByRole("button", { name: "Khoảng 7 năm" }).click();
+    await expect(page.getByText("Not quite. The answer is “Khoảng 70 năm”.")).toBeVisible();
+    await expect(page.locator(".question-result q")).toHaveText("live to seventy years old");
+    await expect(page.getByRole("button", { name: "Play this sentence" })).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-questions.png" });
     await expect(page.locator(".player-frame iframe")).toHaveCount(1);
   });
 

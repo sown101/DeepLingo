@@ -17,6 +17,7 @@ from app.modules.content.domain.catalog import (
 )
 from app.modules.content.domain.knowledge import Concept, ConceptDictionaryLink, DictionaryEntry, LearningObject
 from app.modules.content.domain.library import LearnerVideo
+from app.modules.content.domain.region_questions import RegionQuestion
 from app.modules.content.domain.workspace import LearnerVideoWorkspace
 from app.modules.content.domain.work_claims import ContentClaim
 from app.modules.content.domain.work_intents import AdmittedVideoWork, VideoWorkIntent
@@ -128,6 +129,16 @@ class RegionPreparationStore(Protocol):
     def list_for_transcript(
         self, *, transcript_id: UUID, support_language_code: str, preparation_version: str,
     ) -> list[RegionPreparation]: ...
+
+
+class RegionQuestionStore(Protocol):
+    """M1 S6: a prepared region's questions. Reads only; the worker writes through its claim."""
+
+    def list_for_region(self, region_preparation_id: UUID) -> list[RegionQuestion]: ...
+
+
+class ClaimedRegionQuestionWriter(Protocol):
+    def write(self, *, status: str, questions: list[dict]) -> int: ...
 
 
 class LearningObjectStore(Protocol):

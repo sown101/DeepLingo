@@ -8,6 +8,12 @@ import {
   parseWordLookupView,
 } from "./videoModels";
 import { parseVideoWorkspace, type VideoWorkspaceView } from "./workspace/workspaceModels";
+import {
+  parseQuestionAnswer,
+  parseRegionQuestions,
+  type QuestionAnswer,
+  type RegionQuestionsView,
+} from "./questions/questionModels";
 
 export class PlaybackApi {
   constructor(private readonly client: ApiClient) {}
@@ -90,6 +96,28 @@ export class PlaybackApi {
       start_codepoint: event.span.start,
       end_codepoint: event.span.end,
     });
+  }
+
+  // M1 S6: questions about the current study part, without their answers.
+  async getRegionQuestions(libraryItemId: string): Promise<RegionQuestionsView> {
+    return parseRegionQuestions(
+      await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/region-questions`),
+    );
+  }
+
+  // Only the chosen option: the server checks it and keeps it as practice. `id` makes a retry safe.
+  async answerRegionQuestion(
+    libraryItemId: string,
+    questionId: string,
+    answer: { id: string; selected_option: number },
+  ): Promise<QuestionAnswer> {
+    return parseQuestionAnswer(
+      await this.client.post<unknown>(
+        `/learner/me/library/videos/${libraryItemId}/region-questions/${questionId}/answer`,
+        answer,
+      ),
+      questionId,
+    );
   }
 
   async getConcept(libraryItemId: string, learningObjectId: string): Promise<ConceptInteractionView> {

@@ -5,6 +5,8 @@ on the region's segments only (neighbors are read as context). Segments already 
 finished region of the same transcript, support language and version are not extracted again;
 existing enrichment of an occurrence is reused by the enrichment service. All shared-content
 writes go through the claim-fenced stores, which reject occurrences outside the region.
+
+M1 S6: a region that did not fail then gets its comprehension questions (best effort).
 """
 import logging
 from uuid import UUID
@@ -25,6 +27,10 @@ from app.modules.content.application.prompts import (
     CANDIDATE_EXTRACTION_PROMPT_VERSION,
     LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,
 )
+from app.modules.content.application.region_questions import (
+    REGION_QUESTIONS_GENERATION_VERSION,
+    RegionQuestionGenerationService,
+)
 from app.modules.content.application.store_ports import (
     LearningObjectStore,
     RegionPreparationStore,
@@ -33,13 +39,16 @@ from app.modules.content.application.store_ports import (
     VideoTranscriptStore,
 )
 from app.modules.content.domain.region_preparation import RegionPreparationStatus, covered_sequences
+from app.modules.content.domain.region_questions import RegionSentence
 from app.modules.content.domain.work_claims import ContentClaim
 
 logger = logging.getLogger(__name__)
 
 # Part of the region key: a new version is a new region row, never a rewrite of an old one.
+# M1 S6 changed the prepared output (questions), so regions prepared before it are not reused.
 REGION_PREPARATION_VERSION = (
-    f"m1s2-1/{CANDIDATE_EXTRACTION_PROMPT_VERSION}/{LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION}"
+    f"m1s6-1/{CANDIDATE_EXTRACTION_PROMPT_VERSION}/{LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION}"
+    f"/{REGION_QUESTIONS_GENERATION_VERSION}"
 )
 
 
@@ -49,6 +58,7 @@ class RegionPreparationService:
         segments: TranscriptSegmentStore, learning_objects: LearningObjectStore,
         regions: RegionPreparationStore, resolution: V3CandidateResolutionService,
         enrichment: LearningObjectEnrichmentService, propagate_failures: bool = False,
+        questions: RegionQuestionGenerationService | None = None,
     ):
         self.videos = videos
         self.transcripts = transcripts
@@ -58,6 +68,7 @@ class RegionPreparationService:
         self.resolution = resolution
         self.enrichment = enrichment
         self.propagate_failures = propagate_failures
+        self.questions = questions
 
     def prepare_claimed(self, claim: ContentClaim) -> LearningPreparationOutcome:
         """Call only after `claim_leased_content_work` returned this region claim."""
@@ -137,10 +148,17 @@ class RegionPreparationService:
             outcome = LearningPreparationOutcome("failed", 0, "preparation_incomplete", failures)
         else:
             outcome = LearningPreparationOutcome("no_content", 0)
+        questions_status = None
+        if outcome.status != "failed" and self.questions is not None:
+            questions_status = self.questions.generate(
+                sentences=[RegionSentence(ref=f"s{number}", segment_id=ordered[index].id, text=ordered[index].text)
+                           for number, index in enumerate(indexes, start=1)],
+                source_language=transcript.language_code, support_language=region.support_language_code,
+            )
         logger.info(
             "Region preparation outcome region_id=%s status=%s usable=%s extracted_segments=%s "
-            "skipped_segments=%s partial_failures=%s version=%s",
+            "skipped_segments=%s partial_failures=%s questions=%s version=%s",
             region.id, outcome.status, usable, extracted, len(indexes) - extracted, failures,
-            region.preparation_version,
+            questions_status, region.preparation_version,
         )
         return outcome

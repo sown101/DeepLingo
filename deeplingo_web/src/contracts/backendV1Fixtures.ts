@@ -102,8 +102,8 @@ export const workspace = {
     start_ms: 0,
     end_ms: 4000,
     segment_count: 1,
-    // M1 S2 RegionPreparationView, as the backend serializes it.
-    preparation: { status: "processing", usable_count: 0, retryable: false, reset_at: null },
+    // M1 S2 RegionPreparationView (S6: questions_status), as the backend serializes it.
+    preparation: { status: "processing", usable_count: 0, retryable: false, reset_at: null, questions_status: null },
   },
   updated_at: "2026-10-19T08:40:00Z",
 };
