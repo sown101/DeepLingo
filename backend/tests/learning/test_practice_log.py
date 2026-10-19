@@ -299,7 +299,7 @@ def test_the_api_rejects_client_authority_and_is_rate_limited(api):
 
 
 def test_the_migration_keeps_the_log_owner_bound_bounded_and_service_written():
-    sql = MIGRATION.read_text()
+    sql = MIGRATION.read_text(encoding="utf-8")
     assert "foreign key (library_item_id, user_id)" in sql and "on delete cascade" in sql
     assert "pg_column_size(payload) <= 2048" in sql and "interval '90 days'" in sql
     assert "check (kind in ('dictation_checked', 'shadowing_attempted', 'word_lookup'))" in sql

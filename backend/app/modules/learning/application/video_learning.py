@@ -31,6 +31,7 @@ from app.modules.learning.application.planner import PlannerError, PlannerServic
 from app.modules.learning.application.ports import ConceptMarksReader
 from app.modules.content.contracts import prepared_context
 from app.modules.learning.domain.example_practice import EXAMPLE_PRACTICE_POLICY_VERSION
+from app.modules.learning.domain.quick_review import QUICK_REVIEW_POLICY_VERSION
 from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
@@ -368,12 +369,12 @@ class VideoLearningSessionService:
         session = self.sessions.get_for_user(session_id=session_id, user_id=user.id)
         goal = session.goal if session is not None and isinstance(session.goal, dict) else {}
         policy = {"video_learning": VIDEO_LEARNING_POLICY_VERSION, "known_check": KNOWN_CHECK_POLICY_VERSION,
-                  "example_practice": EXAMPLE_PRACTICE_POLICY_VERSION}
+                  "example_practice": EXAMPLE_PRACTICE_POLICY_VERSION, "quick_review": QUICK_REVIEW_POLICY_VERSION}
         if (session is None or session.type != "practice" or goal.get("origin") not in policy
                 or goal.get("session_policy_version") != policy[goal.get("origin")]):
             raise self._not_found()
-        if goal.get("origin") == "example_practice":
-            return session  # grounded to a saved word, not to a Library video
+        if goal.get("origin") in ("example_practice", "quick_review"):
+            return session  # grounded to the learner's words, not to a Library video
         try:
             library_item_id = UUID(str(goal["library_item_id"]))
             video_id = UUID(str(goal["video_id"]))

@@ -28,6 +28,12 @@ from app.modules.review.contracts import (
     ReviewUpdatePolicy,
 )
 from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
+from app.modules.assessment.domain.quick_review import (
+    QUICK_REVIEW_ORIGIN,
+    QUICK_REVIEW_POLICY_VERSION,
+    is_quick_review,
+    review_opportunity_open,
+)
 from app.modules.assessment.application.deterministic import (
     DeterministicAssessmentError,
     DeterministicAssessmentService,
@@ -114,6 +120,9 @@ class MasteryEvidenceService:
             assessment_result.attempt.activity_id,
         )
         grounding = self._ground_activity(activity)
+        if is_quick_review(learning_session) and self.assessment_applications is None:
+            # The non-atomic legacy branch writes mastery; Quick review never runs there.
+            raise MasteryPersistenceError("Quick review requires the atomic assessment application")
         if self.assessment_applications is not None and assessment_result.assessment is not None:
             return self._apply_assessment_effects_atomically(
                 current_user=current_user,
@@ -285,10 +294,18 @@ class MasteryEvidenceService:
                 "Evidence dimension cannot update ConceptMastery: "
                 + ", ".join(dimension.value for dimension in unsupported_dimensions)
             )
-        skill_contributions = self._skill_contributions(evidence=evidence, activity=activity, grounding=grounding)
-        current_mastery = self.mastery.get_for_user(user_id=current_user.id, concept_id=grounding.concept_id)
-        updated_mastery = compute_mastery_target(current_mastery, evidence)
-        skill_state_pairs = self._compute_skill_targets(skill_contributions)
+        # M1 S5 quick_review_v1: the answer reaches ReviewState only; mastery and skills are not
+        # read or written (M1 flows neither write nor read ConceptMastery or LearnerSkillState).
+        quick_review = is_quick_review(learning_session)
+        if quick_review and self.review_scheduler is None:
+            raise MasteryPersistenceError("Quick review requires review scheduling")
+        if quick_review:
+            skill_contributions, current_mastery, updated_mastery, skill_state_pairs = [], None, None, []
+        else:
+            skill_contributions = self._skill_contributions(evidence=evidence, activity=activity, grounding=grounding)
+            current_mastery = self.mastery.get_for_user(user_id=current_user.id, concept_id=grounding.concept_id)
+            updated_mastery = compute_mastery_target(current_mastery, evidence)
+            skill_state_pairs = self._compute_skill_targets(skill_contributions)
         review_decision = None
         review_schedule = None
         review_transition = None
@@ -310,24 +327,30 @@ class MasteryEvidenceService:
                     allow_initial=(
                         learning_session.type == "practice"
                         and isinstance(learning_session.goal, dict)
-                        and learning_session.goal.get("origin") in {"video_learning", "known_check", "example_practice"}
+                        and learning_session.goal.get("origin") in {
+                            "video_learning", "known_check", "example_practice", QUICK_REVIEW_ORIGIN}
                     ),
+                    opportunity=activity if quick_review else None,
                 )
 
+        metadata = {
+            "application_version": "5g10g1-assessment-application",
+            "attempt": attempt_index,
+            "assessment_status": assessment_result.status,
+            "fsrs": "python_fsrs_adapter",
+        }
+        if quick_review:
+            metadata.update({"policy": QUICK_REVIEW_POLICY_VERSION,
+                             "effects": "review_state" if review_transition else "practice_only"})
         application = self.assessment_applications.apply(
             AssessmentApplicationCommit(
                 user_id=current_user.id,
                 assessment_id=assessment.id,
                 attempt_id=assessment_result.attempt.id,
-                mastery=mastery_commit_payload(current_mastery, updated_mastery),
+                mastery=None if quick_review else mastery_commit_payload(current_mastery, updated_mastery),
                 skill_states=[skill_commit_payload(current, target) for current, target in skill_state_pairs],
                 review_transition=review_transition,
-                metadata={
-                    "application_version": "5g10g1-assessment-application",
-                    "attempt": attempt_index,
-                    "assessment_status": assessment_result.status,
-                    "fsrs": "python_fsrs_adapter",
-                },
+                metadata=metadata,
             )
         )
         status = "reused" if application.status == AssessmentApplicationStatus.REUSED else "created"
@@ -400,12 +423,16 @@ class MasteryEvidenceService:
             target_by_key[key] = compute_skill_target(current, contribution)
         return [(current_by_key[key], target) for key, target in target_by_key.items()]
 
-    def _review_transition_payload(self, review_decision, *, allow_initial: bool = False):
+    def _review_transition_payload(self, review_decision, *, allow_initial: bool = False, opportunity=None):
+        """``opportunity``: the Quick review activity; its answer applies only to the exact review
+        opportunity it was issued for (re-checked on every CAS retry, which reloads the state)."""
         state = self.review_scheduler.review_states.get_for_user(
             user_id=review_decision.user_id,
             concept_id=review_decision.concept_id,
             review_mode=review_decision.review_mode,
         )
+        if opportunity is not None and not review_opportunity_open(opportunity, state):
+            return None, None
         create_initial = state is None and allow_initial
         if create_initial:
             state = initial_review_state(

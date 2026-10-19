@@ -3,6 +3,7 @@ import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { StudyPlanCard } from "../plan/StudyPlanCard";
+import { QuickReviewCard } from "../learningSession/QuickReviewCard";
 import { REVIEW_COUNT_CAP, reviewCountText } from "../review/reviewCount";
 import type { LibraryVideoSummary, ReviewQueuePreview, LearnerSkillState } from "../../lib/api/dto";
 
@@ -88,6 +89,7 @@ export function HomeScreen() {
       ) : null}
 
       <StudyPlanCard />
+      <QuickReviewCard />
 
       <div className="home-top">
       <div className="home-hero">

@@ -397,7 +397,7 @@ def _function(sql: str, name: str) -> str:
 
 
 def test_region_branches_change_only_the_region_row():
-    sql = MIGRATION.read_text()
+    sql = MIGRATION.read_text(encoding="utf-8")
     for name in ("claim_leased_content_work", "record_content_work_failure", "recover_expired_content_work"):
         body = _function(sql, name)
         assert "elsif i.stage = 'learning_preparation' then" in body
@@ -408,7 +408,7 @@ def test_region_branches_change_only_the_region_row():
 
 
 def test_fenced_shared_content_writes_accept_both_preparation_stages_and_fence_the_range():
-    sql = MIGRATION.read_text()
+    sql = MIGRATION.read_text(encoding="utf-8")
     for name in ("resolve_claimed_concept", "resolve_claimed_occurrence", "enrich_claimed_occurrence",
                  "link_claimed_concept_reference"):
         body = _function(sql, name)
@@ -419,7 +419,7 @@ def test_fenced_shared_content_writes_accept_both_preparation_stages_and_fence_t
 
 
 def test_video_stage_uniqueness_is_kept_and_region_stage_gets_its_own():
-    sql = MIGRATION.read_text()
+    sql = MIGRATION.read_text(encoding="utf-8")
     assert "on v3.video_work_intents (video_id, stage, generation) where stage <> 'region_preparation'" in sql
     assert "on v3.video_work_intents (region_preparation_id, generation) where stage = 'region_preparation'" in sql
     assert "and stage <> 'region_preparation';" in sql and "and stage = 'region_preparation';" in sql
@@ -427,7 +427,7 @@ def test_video_stage_uniqueness_is_kept_and_region_stage_gets_its_own():
 
 
 def test_new_tables_and_functions_are_service_role_only():
-    sql = MIGRATION.read_text()
+    sql = MIGRATION.read_text(encoding="utf-8")
     for table in ("video_region_preparations", "learner_region_preparation_requests"):
         assert f"alter table v3.{table} enable row level security;" in sql
         assert f"revoke all privileges on v3.{table} from public, anon, authenticated;" in sql

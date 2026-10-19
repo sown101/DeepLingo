@@ -67,6 +67,26 @@ class ReviewStateRepository(V3Repository):
             for row in (result.data or [])
         ]
 
+    def list_for_user_concepts(
+        self,
+        *,
+        user_id: UUID,
+        concept_ids: list[UUID],
+        review_mode: ReviewMode = ReviewMode.CONCEPT_TO_MEANING,
+    ) -> list[ReviewState]:
+        """The learner's states of one mode for these Concepts, in one read (M1 S5)."""
+        if not concept_ids:
+            return []
+        result = (
+            self.table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .eq("review_mode", review_mode.value)
+            .in_("concept_id", [str(concept_id) for concept_id in concept_ids])
+            .execute()
+        )
+        return [ReviewState(**row) for row in (result.data or [])]
+
     def list_due_for_user(
         self,
         *,

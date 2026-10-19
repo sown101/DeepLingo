@@ -6,12 +6,14 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
     get_example_practice_service,
+    get_quick_review_service,
     get_video_learning_service,
 )
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.example_practice import ExamplePracticeError, ExamplePracticeService
 from app.modules.learning.application.execution import ActivityExecutionError, ExecutionDeliveryService
+from app.modules.learning.application.quick_review import QuickReviewError, QuickReviewPreview, QuickReviewService
 from app.modules.learning.application.video_learning import (
     VideoLearningSessionError,
     VideoLearningSessionService,
@@ -119,6 +121,36 @@ def start_example_practice(
     try:
         return service.start(current_user, concept_id)
     except ExamplePracticeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
+    except httpx.TransportError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "practice_temporarily_unavailable",
+            "message": "Practice is temporarily unavailable. Please retry.",
+        }) from exc
+
+
+@router.get("/learner/me/quick-review", response_model=QuickReviewPreview)
+def preview_quick_review(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: QuickReviewService = Depends(get_quick_review_service),
+) -> QuickReviewPreview:
+    """M1 S5: how many due and new words Quick review can offer now (counts only)."""
+    try:
+        return service.preview(current_user)
+    except QuickReviewError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.post("/learner/me/quick-review/sessions", response_model=VideoLearningSessionStart)
+def start_quick_review(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: QuickReviewService = Depends(get_quick_review_service),
+) -> VideoLearningSessionStart:
+    """M1 S5: resume the open Quick review batch or build a new one, then run it through
+    /video-learning-sessions/{id}/next. The learner sends no content."""
+    try:
+        return service.start(current_user)
+    except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
     except httpx.TransportError as exc:
         raise HTTPException(status_code=503, detail={

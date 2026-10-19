@@ -87,6 +87,9 @@ async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/language-profile`) {
         return json(route, { learning_language: "en", support_language: "vi", is_complete: true });
       }
+      if (url.pathname === `${API}/learner/me/quick-review`) {
+        return json(route, { language_code: "en", due_count: 1, new_count: 2 });
+      }
       if (url.pathname === `${API}/learner/me/review-queue`) {
         return json(route, {
           available_count: 2,
@@ -280,8 +283,11 @@ test.describe("deterministic browser gate — signed in", () => {
   test("Home renders server projections without owning planning", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Review" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible();
     await expect(page.getByText("Review is available now.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quick review" })).toBeVisible();
+    await expect(page.getByText("1 due · 2 new")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
     await expect(page.getByText("Practice evidence is available for 1 skill.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Review" })).toBeVisible();

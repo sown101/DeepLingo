@@ -203,9 +203,9 @@ failure. Clients may render scores but never compute, submit or store them as st
 
 ## M1 learning flow boundary
 
-Accepted 2026-10-19 with the [M1 spec](../product/M1_VIDEO_SESSION_SPEC.md); not yet
-implemented. Applies to the new video workspace and Quick review only; sessions started
-under earlier policies finish under those policies.
+Accepted 2026-10-19 with the [M1 spec](../product/M1_VIDEO_SESSION_SPEC.md); implemented in
+slices S1–S5 (status in [STATUS](../product/STATUS.md)). Applies to the new video workspace and
+Quick review only; sessions started under earlier policies finish under those policies.
 
 - Quick review MCQ is the only M1 path that changes learner state: Attempt → deterministic
   Assessment → `recognition` Evidence → policy `quick_review_v1` → one atomic application
@@ -217,7 +217,17 @@ under earlier policies finish under those policies.
   or the state still does not exist for a new card; otherwise the Attempt is extra
   practice and never applies to the newer version.
 - New-card creation for origin `quick_review` requires a forward-only migration widening
-  the origin list of `v3.apply_first_video_learning_assessment`.
+  the origin list of `v3.apply_first_video_learning_assessment` (S5 migration
+  `20261019180000_quick_review_m1s5`).
+- Quick review batch (S5): one practice session per learner and language
+  (`goal.origin = 'quick_review'`, `session_policy_version = 'quick_review_v1'`) with up to 20
+  pre-built MCQ activities grounded to a Concept and one ExampleSentence. The server builds every
+  question from the dictionary sense (answer key, stored as the option index) and other words'
+  senses (never the same headword), plus "Không nhớ" as option 3, graded as wrong;
+  `v3.start_or_resume_quick_review_session` rechecks ownership, due state, versions, saved/known
+  marks and payload shape in one transaction. The client sends only the chosen option index.
+- The application RPC payload leaves out `mastery` and `review_transition` when the commit does
+  not carry them (both are tested with `is not null` on JSON), for every flow.
 - Workspace region questions, Dictation, Shadowing, companion turns and the practice log
   write no Attempt, Evidence, mastery, skill or ReviewState. Practice-log entries are marked
   `observed` (server-seen or server-recomputed) or `inferred` (model summary); Dictation

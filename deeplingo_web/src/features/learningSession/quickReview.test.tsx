@@ -1,0 +1,112 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { ContainerProvider, type AppContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
+import { ids } from "../../contracts/backendV1Fixtures";
+import { parseActivityResult } from "../shared/activities/activityModels";
+import { LearningSessionScreen } from "./LearningSessionScreen";
+import { QuickReviewCard } from "./QuickReviewCard";
+import { parseQuickReviewPreview, parseVideoSessionNext } from "./learningSessionModels";
+
+// M1 S5: Quick review reuses the server-graded session flow; the client only answers.
+const raw = { session_id: ids.session, activity_count: 1, completed_count: 0, current_activity: null };
+const mcq = {
+  ...raw, status: "active",
+  current_activity: { status: "ready", reason: null, metadata: {}, activity: {
+    session_activity_id: ids.sessionActivity, activity_type: "mcq" as const, learning_object_id: null,
+    language_code: "en",
+    execution: { question: "In this sentence, what does “put off” mean?\n\nWe put off the trip.",
+                 options: ["To delay.", "To stop trying.", "To run.", "Không nhớ"] } } },
+};
+const decoded = (snapshot: unknown) => {
+  const state = parseVideoSessionNext(snapshot);
+  return { state, activity: parseActivityResult(state.current_activity) };
+};
+
+function mountSession(api: object) {
+  return render(
+    <MemoryRouter initialEntries={["/review/quick"]}>
+      <Routes>
+        <Route path="/review/quick" element={
+          <ContainerProvider container={{ learningSession: api } as unknown as AppContainer}>
+            <LearningSessionScreen quickReview />
+          </ContainerProvider>
+        } />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("Quick review (M1 S5)", () => {
+  it("starts the server batch, sends only the chosen option and ends on server completion", async () => {
+    const api = {
+      startQuickReview: vi.fn(async () => ({ session_id: ids.session, session_type: "practice", status: "active",
+                                             activity_count: 1, created: true, next_session_activity_id: ids.sessionActivity })),
+      startOrResume: vi.fn(),
+      next: vi.fn().mockResolvedValueOnce(decoded(mcq))
+        .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
+      attempts: {
+        submitAttempt: vi.fn(async () => ({ attemptId: "receipt" })),
+        assessAttempt: vi.fn(async () => ({ status: "assessed", outcome: "incorrect", correct: false, score: 0,
+                                            feedbackText: null })),
+      },
+    };
+    mountSession(api);
+    expect(await screen.findByRole("heading", { name: "Quick review" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("radio", { name: "Không nhớ" }).catch(() =>
+      screen.getByRole("button", { name: "Không nhớ" })));
+    const check = screen.queryByRole("button", { name: "Check" });
+    if (check) await userEvent.click(check);
+    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Quick review done")).toBeInTheDocument();
+    expect(api.startQuickReview).toHaveBeenCalledTimes(1);
+    expect(api.startOrResume).not.toHaveBeenCalled();
+    // Only the chosen option index is sent ("Không nhớ" is option 3); the server grades it.
+    const call = api.attempts.submitAttempt.mock.calls[0] as unknown as unknown[];
+    expect(call[1]).toEqual({ selected_option: 3 });
+    expect(JSON.stringify(call)).not.toMatch(/correct|score|rating|due/);
+  });
+
+  it("explains an empty batch instead of failing silently", async () => {
+    const api = {
+      startQuickReview: vi.fn(async () => {
+        throw new ApiError("conflict", 409, { code: "quick_review_empty", message: "Nothing to review right now." });
+      }),
+      next: vi.fn(),
+      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+    };
+    mountSession(api);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing to review right now");
+    expect(api.next).not.toHaveBeenCalled();
+  });
+
+  it("the Home card shows server counts and offers Start only when there is something to review", async () => {
+    const render_ = (preview: unknown) => {
+      const api = { previewQuickReview: vi.fn(async () => parseQuickReviewPreview(preview)) };
+      return render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ContainerProvider container={{ learningSession: api } as unknown as AppContainer}>
+            <MemoryRouter><QuickReviewCard /></MemoryRouter>
+          </ContainerProvider>
+        </QueryClientProvider>,
+      );
+    };
+    const view = render_({ language_code: "en", due_count: 3, new_count: 2 });
+    expect(await screen.findByText("3 due · 2 new")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
+    view.unmount();
+    render_({ language_code: "en", due_count: 0, new_count: 0 });
+    expect(await screen.findByText(/Nothing to review right now/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Start" })).toBeNull();
+  });
+
+  it("rejects malformed preview counts", () => {
+    for (const bad of [{ language_code: "en", due_count: -1, new_count: 0 }, { due_count: 1, new_count: 0 },
+                       { language_code: "en", due_count: "3", new_count: 0 }]) {
+      expect(() => parseQuickReviewPreview(bad)).toThrow(ApiError);
+    }
+  });
+});

@@ -20,7 +20,8 @@ import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activi
 // Video practice, or (knownCheck) the ADR-020 "I know this" check on one occurrence. Both
 // run the same server-graded session; only the server decides whether a word is known.
 export function LearningSessionScreen(
-  { knownCheck = false, examplePractice = false }: { knownCheck?: boolean; examplePractice?: boolean } = {},
+  { knownCheck = false, examplePractice = false, quickReview = false }:
+    { knownCheck?: boolean; examplePractice?: boolean; quickReview?: boolean } = {},
 ) {
   const { libraryItemId = "", learningObjectId = "", conceptId = "" } = useParams();
   const { learningSession } = useContainer();
@@ -38,7 +39,9 @@ export function LearningSessionScreen(
     if (state.phase !== "starting") return;
     const generation = ++startGenerationRef.current;
     inFlight.current = true;
-    (examplePractice
+    (quickReview
+      ? learningSession.startQuickReview()
+      : examplePractice
       ? learningSession.startExamplePractice(conceptId)
       : knownCheck
         ? learningSession.startKnownCheck(libraryItemId, learningObjectId)
@@ -71,7 +74,7 @@ export function LearningSessionScreen(
       .finally(() => {
         inFlight.current = false;
       });
-  }, [state.phase, libraryItemId, learningObjectId, conceptId, knownCheck, examplePractice, learningSession]);
+  }, [state.phase, libraryItemId, learningObjectId, conceptId, knownCheck, examplePractice, quickReview, learningSession]);
 
 
   async function recoverAndAssess() {
@@ -175,8 +178,8 @@ export function LearningSessionScreen(
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>{examplePractice ? "Practise a word" : knownCheck ? "Quick check" : "Practice"}</h1>
-        <Link className="btn ghost" to={examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
+        <h1>{quickReview ? "Quick review" : examplePractice ? "Practise a word" : knownCheck ? "Quick check" : "Practice"}</h1>
+        <Link className="btn ghost" to={quickReview ? "/home" : examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
           Leave practice
         </Link>
       </div>
@@ -257,7 +260,24 @@ export function LearningSessionScreen(
         </div>
       ) : null}
 
-      {state.phase === "completed" && !knownCheck && !examplePractice ? (
+      {state.phase === "completed" && quickReview ? (
+        <div className="card complete-card" aria-live="polite">
+          <h2>Quick review done</h2>
+          <p>
+            Your answers set when each word comes back. Practice only: they do not change any score.
+          </p>
+          <div className="row">
+            <Link className="btn primary" to="/home">
+              Home
+            </Link>
+            <Link className="btn secondary" to="/words">
+              My words
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {state.phase === "completed" && !knownCheck && !examplePractice && !quickReview ? (
         <div className="card complete-card">
           <h2>Practice complete</h2>
           <p>Your progress has been saved.</p>
@@ -404,6 +424,8 @@ const WORD_PRACTICE_MESSAGES: Record<string, string> = {
   word_known: "You already know this word.",
   example_unavailable: "This word has no example to practise yet. Open its examples first.",
   word_not_found: "This word is no longer in your words.",
+  quick_review_empty: "Nothing to review right now. Save words while you watch to practise them here.",
+  language_profile_required: "Choose your learning language first.",
 };
 
 function startError(error: unknown) {

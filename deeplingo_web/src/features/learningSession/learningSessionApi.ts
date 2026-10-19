@@ -6,7 +6,12 @@ import type {
   VideoLearningSessionStart,
 } from "../../lib/api/dto";
 import { parseActivityResult, type ParsedActivity } from "../shared/activities/activityModels";
-import { parseVideoSessionStart, parseVideoSessionNext } from "./learningSessionModels";
+import {
+  parseQuickReviewPreview,
+  parseVideoSessionStart,
+  parseVideoSessionNext,
+  type QuickReviewPreview,
+} from "./learningSessionModels";
 import { ActivityAttemptApi } from "../shared/activities/activityAttemptApi";
 
 export class LearningSessionApi {
@@ -48,6 +53,19 @@ export class LearningSessionApi {
 
   // ADR-020 section 7: one "choose the meaning" question on a saved word's example sentence.
   // The learner sends no content; the server picks the example and the options.
+  // M1 S5: resume the open Quick review batch, or let the server build one.
+  async startQuickReview(): Promise<VideoLearningSessionStart> {
+    this.attempts.setContext("quick-review");
+    const raw = await this.client.post<unknown>("/learner/me/quick-review/sessions", {});
+    const result = parseVideoSessionStart(raw);
+    this.attempts.setContext("quick-review", result.session_id);
+    return result;
+  }
+
+  async previewQuickReview(): Promise<QuickReviewPreview> {
+    return parseQuickReviewPreview(await this.client.get<unknown>("/learner/me/quick-review"));
+  }
+
   async startExamplePractice(conceptId: string): Promise<VideoLearningSessionStart> {
     this.attempts.setContext("example:" + conceptId);
     const raw = await this.client.post<unknown>(

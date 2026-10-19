@@ -156,6 +156,40 @@ def get_video_learning_service(
     )
 
 
+class _RecognitionSchedule:
+    """M1 S5: read-only concept_to_meaning ReviewStates for Quick review (review module data)."""
+
+    def __init__(self, states):
+        self.states = states
+
+    def due_cards(self, user_id, *, now, limit):
+        from app.modules.learning.application.quick_review import DueReviewCard
+        from app.modules.review.domain.models import ReviewMode
+        rows = self.states.list_due_for_user(user_id=user_id, due_at=now, limit=limit)
+        return [DueReviewCard(review_state_id=row.id, concept_id=row.concept_id, version=row.version)
+                for row in rows if row.review_mode == ReviewMode.CONCEPT_TO_MEANING and row.id is not None]
+
+    def scheduled_concept_ids(self, user_id, concept_ids):
+        return {row.concept_id for row in self.states.list_for_user_concepts(user_id=user_id, concept_ids=concept_ids)}
+
+
+def get_quick_review_service():
+    """M1 S5: a ready-made batch of deterministic meaning questions (policy quick_review_v1)."""
+    from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
+    from app.modules.learning.application.quick_review import QuickReviewService
+    from app.modules.review.infrastructure.review_states import ReviewStateRepository
+    if supabase_service is None:
+        raise HTTPException(status_code=503, detail="Practice service is unavailable")
+    concepts = ConceptRepository(supabase_service)
+    return QuickReviewService(
+        profiles=UserLanguagePreferenceRepository(supabase_service),
+        schedule=_RecognitionSchedule(ReviewStateRepository(supabase_service)),
+        saved=SavedConceptRepository(supabase_service), known=KnownConceptRepository(supabase_service),
+        concepts=concepts, examples=ExampleSentenceRepository(supabase_service), glosses=concepts,
+        sessions=LearningSessionRepository(supabase_service), activities=SessionActivityRepository(supabase_service),
+    )
+
+
 def get_example_practice_service():
     """ADR-020 section 7: practise a saved word from an example sentence."""
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository

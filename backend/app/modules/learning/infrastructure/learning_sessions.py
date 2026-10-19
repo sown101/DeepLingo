@@ -117,6 +117,26 @@ class LearningSessionRepository(V3Repository):
             row = row[0] if row else {}
         return LearningSession(**row["session"]), bool(row["created"])
 
+    def start_or_resume_quick_review_session(
+        self, *, user_id: UUID, language_code: str, support_language_code: str, policy_version: str,
+        items: list[dict],
+    ) -> tuple[LearningSession, bool]:
+        """M1 S5: resume the open Quick review batch, or store this one (the database rechecks it)."""
+        result = self.client.rpc(
+            "start_or_resume_quick_review_session",
+            {
+                "p_user_id": str(user_id),
+                "p_language_code": language_code,
+                "p_support_language_code": support_language_code,
+                "p_policy_version": policy_version,
+                "p_items": items,
+            },
+        ).execute()
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        return LearningSession(**row["session"]), bool(row["created"])
+
     def mark_concept_known(self, *, user_id: UUID, session_id: UUID) -> bool:
         result = self.client.rpc(
             "mark_concept_known", {"p_user_id": str(user_id), "p_session_id": str(session_id)},
