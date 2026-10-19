@@ -74,13 +74,20 @@ export class LearningSessionApi {
     return { conceptId: r.concept_id, questionClosed: r.question_closed };
   }
 
-  async listQuickReviewSkips(): Promise<string[]> {
+  // The skipped words, including ones only looked up (never saved), so each can be added back.
+  async listQuickReviewSkips(): Promise<{ conceptIds: string[]; words: { conceptId: string; text: string }[] }> {
     const raw = await this.client.get<unknown>("/learner/me/quick-review/skips");
     const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-    if (!r || !Array.isArray(r.concept_ids) || !r.concept_ids.every((id) => typeof id === "string")) {
+    const words = r && Array.isArray(r.words) ? r.words : [];
+    if (!r || !Array.isArray(r.concept_ids) || !r.concept_ids.every((id) => typeof id === "string")
+        || !words.every((w) => w && typeof w === "object" && typeof (w as Record<string, unknown>).concept_id === "string"
+                               && typeof (w as Record<string, unknown>).text === "string")) {
       throw new ApiError("parse", null, { message: "Invalid skips response" });
     }
-    return r.concept_ids as string[];
+    return {
+      conceptIds: r.concept_ids as string[],
+      words: (words as Record<string, string>[]).map((w) => ({ conceptId: w.concept_id, text: w.text })),
+    };
   }
 
   async restoreQuickReviewWord(conceptId: string): Promise<void> {

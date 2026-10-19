@@ -240,7 +240,10 @@ Quick review only; sessions started under earlier policies finish under those po
   answer or each other; a word without such a meaning is left out. "Bỏ mục này"
   (`v3.skip_quick_review_item`) records `v3.learner_quick_review_skips` and closes an unanswered
   question as `skipped`: no Attempt, Evidence, FSRS, mastery or known mark; the learner removes the
-  skip from My Words. A question may carry a context (the learner's own Library item and the
+  skip from My Words, which also lists skipped words that were only looked up. A lookup or a save
+  reuses the video's own Concept only when that Concept records the very dictionary sense chosen
+  (its occurrence's meaning was translated from it); another sense of the same headword gets its
+  own Concept. A question may carry a context (the learner's own Library item and the
   sentence's start, or the example's source) for "Xem ngữ cảnh"; it never carries the answer.
 - The application RPC payload leaves out `mastery` and `review_transition` when the commit does
   not carry them (both are tested with `is not null` on JSON), for every flow.

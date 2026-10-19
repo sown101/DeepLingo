@@ -130,7 +130,8 @@ class WordConceptService:
                 raise WordConceptError("That meaning is not offered for this word.",
                                        status_code=422, code="sense_not_offered")
             sense, entry = pair
-        trusted = self._video_concept(video.id, segment.id, window.start, window.end, entry, language)
+        trusted = self._video_concept(video.id, segment.id, window.start, window.end, entry, language,
+                                      sense_id=sense["sense_id"])
         if trusted is not None:
             return trusted
         unit_kind = "phrase" if not is_unspaced(language) and window.size > 1 else "word"
@@ -231,8 +232,9 @@ class WordConceptService:
             for entry in views]
 
     def _video_concept(self, video_id, segment_id, start: int, end: int, entry: DictionaryEntry,
-                       language: str) -> Concept | None:
-        """The video's own prepared Concept for this word, when it is unambiguous."""
+                       language: str, *, sense_id: str) -> Concept | None:
+        """The video's own prepared Concept for this word, when it is unambiguous and is the very
+        dictionary sense chosen (M1 S7d: the same headword in another sense is another Concept)."""
         objects = self.learning_objects.list_for_video(video_id)
         overlapping = [item for item in objects if item.transcript_segment_id == segment_id
                        and item.start_codepoint is not None and item.end_codepoint is not None
@@ -240,12 +242,23 @@ class WordConceptService:
         concepts = {item.id: item for item in self.concepts.list_by_ids(
             list({row.concept_id for row in objects}))} if objects else {}
         normalized = normalize_concept_text(entry.headword, language_code=language)
+
+        def same_sense(concept: Concept) -> bool:
+            metadata = concept.metadata or {}
+            if metadata.get("dictionary_sense_id"):
+                return (metadata.get("dictionary_sense_id") == sense_id
+                        and str(metadata.get("dictionary_entry_id")) == str(entry.id))
+            # A video Concept records its dictionary sense on its prepared occurrences.
+            return any(_occurrence_sense(row) == (str(entry.id), sense_id)
+                       for row in objects if row.concept_id == concept.id)
+
         for item in overlapping:
             concept = concepts.get(item.concept_id)
-            if concept is not None and concept.normalized_text == normalized:
+            if concept is not None and concept.normalized_text == normalized and same_sense(concept):
                 return concept
         same_word = {concept.id: concept for concept in concepts.values()
-                     if concept.normalized_text == normalized and concept.type != ConceptType.GRAMMAR}
+                     if concept.normalized_text == normalized and concept.type != ConceptType.GRAMMAR
+                     and same_sense(concept)}
         return next(iter(same_word.values())) if len(same_word) == 1 else None
 
     def _sense_concept(self, entry: DictionaryEntry, sense: dict, language: str, unit_kind: str) -> Concept:
@@ -274,6 +287,17 @@ class WordConceptService:
         if concept.id is not None and entry.id is not None:
             self.links.upsert_link(concept_id=concept.id, dictionary_entry_id=entry.id)
         return concept
+
+
+def _occurrence_sense(row) -> tuple[str, str] | None:
+    """(dictionary entry, sense) an occurrence's meaning was translated from, in any language."""
+    enrichments = (row.raw_ai_diagnostics or {}).get("enrichments") if getattr(row, "raw_ai_diagnostics", None) else None
+    for enrichment in (enrichments or {}).values():
+        sense = enrichment.get("dictionary_sense") if isinstance(enrichment, dict) else None
+        if (isinstance(sense, dict) and enrichment.get("meaning_provenance") == "translated_from_sense"
+                and sense.get("sense_id") and sense.get("dictionary_entry_id")):
+            return str(sense["dictionary_entry_id"]), str(sense["sense_id"])
+    return None
 
 
 class LookedUpWordStore(Protocol):

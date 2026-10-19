@@ -99,13 +99,39 @@ def test_another_learners_video_looks_missing():
 def test_the_videos_own_prepared_concept_is_reused_so_it_can_be_practised():
     trusted = Concept(id=uuid4(), language_code="en", type=ConceptType.PHRASAL_VERB, canonical_text="give up",
                       normalized_text="give up", sense_key="stop trying")
+    # The occurrence's meaning was translated from this very dictionary sense.
     occurrence = LearningObject(id=uuid4(), concept_id=trusted.id, video_id=VIDEO, transcript_segment_id=uuid4(),
-                                evidence_text="give up", start_codepoint=0, end_codepoint=7, start_ms=0, end_ms=1)
+                                evidence_text="give up", start_codepoint=0, end_codepoint=7, start_ms=0, end_ms=1,
+                                raw_ai_diagnostics={"enrichments": {"vi": {
+                                    "meaning_provenance": "translated_from_sense",
+                                    "dictionary_sense": {"dictionary_entry_id": str(GIVE_UP.id),
+                                                         "sense_id": "enwikt:giveup1"}}}})
     built, segment, store = words("I never gave up.", GIVE_UP, GAVE, GIVE, objects=[occurrence],
                                   concepts=[trusted])
 
     assert save(built, segment, 13, 15, "enwikt:giveup1").id == trusted.id
     assert not store.upserts
+
+
+def test_another_sense_of_the_same_headword_is_never_the_videos_concept():
+    """M1 S7d: a lookup of "give up" = surrender must not be recorded as "give up" = stop trying."""
+    trusted = Concept(id=uuid4(), language_code="en", type=ConceptType.PHRASAL_VERB, canonical_text="give up",
+                      normalized_text="give up", sense_key="stop trying")
+    occurrence = LearningObject(id=uuid4(), concept_id=trusted.id, video_id=VIDEO, transcript_segment_id=uuid4(),
+                                evidence_text="give up", start_codepoint=0, end_codepoint=7, start_ms=0, end_ms=1,
+                                raw_ai_diagnostics={"enrichments": {"vi": {
+                                    "meaning_provenance": "translated_from_sense",
+                                    "dictionary_sense": {"dictionary_entry_id": str(GIVE_UP.id),
+                                                         "sense_id": "enwikt:giveup1"}}}})
+    built, segment, store = words("I never gave up.", GIVE_UP, GAVE, GIVE, objects=[occurrence],
+                                  concepts=[trusted])
+    concept = save(built, segment, 13, 15, "enwikt:giveup2")
+    assert concept.id != trusted.id
+    assert concept.metadata["dictionary_sense_id"] == "enwikt:giveup2"
+    unrecorded = LearningObject(id=uuid4(), concept_id=trusted.id, video_id=VIDEO, transcript_segment_id=uuid4(),
+                                evidence_text="give up", start_codepoint=0, end_codepoint=7, start_ms=0, end_ms=1)
+    built2, segment2, _ = words("I never gave up.", GIVE_UP, GAVE, GIVE, objects=[unrecorded], concepts=[trusted])
+    assert save(built2, segment2, 13, 15, "enwikt:giveup1").id != trusted.id  # no recorded sense: not reused
 
 
 def test_manual_add_takes_one_sense_of_a_dictionary_entry():

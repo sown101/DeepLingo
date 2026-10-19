@@ -146,9 +146,17 @@ class QuickReviewSkipView(BaseModel):
     question_closed: bool
 
 
+class SkippedWordView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    concept_id: UUID
+    text: str
+
+
 class QuickReviewSkipsView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     concept_ids: list[UUID]
+    # M1 S7d: the words themselves, so a looked-up (never saved) word can be brought back too.
+    words: list[SkippedWordView] = Field(default_factory=list)
 
 
 class QuickReviewService:
@@ -217,7 +225,11 @@ class QuickReviewService:
         return QuickReviewSkipView(concept_id=result["concept_id"], question_closed=bool(result["question_closed"]))
 
     def skipped(self, user: CurrentUser) -> QuickReviewSkipsView:
-        return QuickReviewSkipsView(concept_ids=sorted(self.skips.concept_ids(user.id), key=str) if self.skips else [])
+        ids = sorted(self.skips.concept_ids(user.id), key=str) if self.skips else []
+        concepts = {concept.id: concept for concept in self.concepts.list_by_ids(ids)} if ids else {}
+        return QuickReviewSkipsView(concept_ids=ids, words=[
+            SkippedWordView(concept_id=concept_id, text=concepts[concept_id].canonical_text)
+            for concept_id in ids if concept_id in concepts])
 
     def restore(self, user: CurrentUser, concept_id: UUID) -> None:
         """Back into Quick review (from My Words). Only this learner's own row is removed."""
@@ -251,7 +263,8 @@ class QuickReviewService:
                 if item is not None:
                     items.append(item)
 
-        cards = self.schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES)
+        # Skipped words keep their FSRS card; read past them so they never take every due slot.
+        cards = self.schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES + len(skipped))
         due_ids = list(dict.fromkeys(card.concept_id for card in cards))
         card_by_concept = {card.concept_id: card for card in reversed(cards)}  # earliest due wins
         add([(concept, card_by_concept[concept.id]) for concept in self._usable(due_ids, language, support)])

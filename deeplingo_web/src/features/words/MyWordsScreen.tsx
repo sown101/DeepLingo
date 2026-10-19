@@ -27,7 +27,7 @@ export function MyWordsScreen() {
   });
   // M1 S7d: words taken out of Quick review ("Bỏ mục này") can be brought back here.
   const skipsQuery = useQuery({ queryKey: ["quick-review-skips"], queryFn: () => learningSession.listQuickReviewSkips() });
-  const skipped = new Set(skipsQuery.data ?? []);
+  const skipped = new Set(skipsQuery.data?.conceptIds ?? []);
   const restore = useMutation({
     mutationFn: (conceptId: string) => learningSession.restoreQuickReviewWord(conceptId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["quick-review-skips"] }),
@@ -88,6 +88,11 @@ export function MyWordsScreen() {
       </ul>
       {remove.isError ? <p className="error" role="alert">That word could not be removed. Please try again.</p> : null}
       {restore.isError ? <p className="error" role="alert">That word could not be added back. Please try again.</p> : null}
+      <OutOfQuickReview
+        words={(skipsQuery.data?.words ?? []).filter((word) => !all.some((mine) => mine.conceptId === word.conceptId))}
+        busy={restore.isPending}
+        onRestore={(conceptId) => restore.mutate(conceptId)}
+      />
     </section>
   );
 }
@@ -304,4 +309,28 @@ function AddWord({ languageCode }: { languageCode: string }) {
 function searchError(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) return "Too many lookups. Please wait a moment.";
   return "The dictionary could not be searched. Please try again.";
+}
+
+// M1 S7d: words removed from Quick review that are not in this list (looked up, never saved).
+function OutOfQuickReview({ words, busy, onRestore }: {
+  words: { conceptId: string; text: string }[]; busy: boolean; onRestore: (conceptId: string) => void;
+}) {
+  if (words.length === 0) return null;
+  return (
+    <section className="stack" aria-labelledby="out-of-quick-review">
+      <h2 id="out-of-quick-review">Out of Quick review</h2>
+      <p className="muted small">Words you looked up and removed with “Bỏ mục này”.</p>
+      <ul className="word-list">
+        {words.map((word) => (
+          <li key={word.conceptId} className="card word-row row between">
+            <span className="expression">{word.text}</span>
+            <button type="button" className="btn ghost small" onClick={() => onRestore(word.conceptId)} disabled={busy}
+                    aria-label={`Add ${word.text} back to Quick review`}>
+              Add back
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }

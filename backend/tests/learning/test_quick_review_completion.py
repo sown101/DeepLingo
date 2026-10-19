@@ -238,7 +238,7 @@ def test_the_skip_routes_take_only_selectors(api):
     assert api.client.post(url, headers=api.headers).status_code == 404
     api.service.skipped.return_value = {"concept_ids": [str(concept_id)]}
     assert api.client.get("/api/v1/v3/learner/me/quick-review/skips", headers=api.headers).json() == {
-        "concept_ids": [str(concept_id)]}
+        "concept_ids": [str(concept_id)], "words": []}
     restore = api.client.delete(f"/api/v1/v3/learner/me/quick-review/skips/{concept_id}", headers=api.headers)
     assert restore.status_code == 204 and api.service.restore.call_args.args[1] == concept_id
     assert api.service.restore.call_args.args[0].id == api.owner
@@ -262,3 +262,25 @@ def test_the_migration_keeps_rules_server_side():
     for name in ("record_looked_up_concept(uuid, uuid, text)", "skip_quick_review_item(uuid, uuid, uuid)"):
         assert f"revoke all on function v3.{name} from public, anon, authenticated;" in sql
     assert "grant select on v3.dictionary_sense_translations" not in sql
+
+
+# --- Codex review after S7d -------------------------------------------------------------------
+
+def test_skipped_due_cards_never_take_every_due_slot():
+    from app.modules.learning.application.quick_review import MAX_DUE_CANDIDATES, DueReviewCard
+    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(MAX_DUE_CANDIDATES + 1)]
+    cards = [DueReviewCard(uuid4(), word.id, 1) for word in words]
+    service, _ = make_service(due=cards, concepts=words)
+    service.skips = Mock(**{"concept_ids.return_value": {word.id for word in words[:-1]}})
+    service.schedule.due_cards.side_effect = lambda user_id, *, now, limit: cards[:limit]
+    assert service.preview(USER).due_count == 1
+    assert service.schedule.due_cards.call_args.kwargs["limit"] == MAX_DUE_CANDIDATES * 2
+
+
+def test_skipped_words_are_listed_with_their_text_even_if_never_saved():
+    looked = concept("give in", "To surrender.")
+    service, _ = make_service(concepts=[looked])
+    service.skips = Mock(**{"concept_ids.return_value": {looked.id}})
+    view = service.skipped(USER)
+    assert view.concept_ids == [looked.id]
+    assert [(word.concept_id, word.text) for word in view.words] == [(looked.id, "give in")]

@@ -65,7 +65,8 @@ describe("My words screen", () => {
   it("a word out of Quick review says so and can be added back (M1 S7d)", async () => {
     const api = words();
     const learningSession = {
-      listQuickReviewSkips: vi.fn().mockResolvedValueOnce([CONCEPT]).mockResolvedValue([]),
+      listQuickReviewSkips: vi.fn().mockResolvedValueOnce({ conceptIds: [CONCEPT], words: [{ conceptId: CONCEPT, text: "give up" }] })
+        .mockResolvedValue({ conceptIds: [], words: [] }),
       restoreQuickReviewWord: vi.fn(async () => undefined),
     };
     mount(<MyWordsScreen />, { words: api, onboarding, learningSession });
@@ -73,6 +74,20 @@ describe("My words screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add give up back to Quick review" }));
     expect(learningSession.restoreQuickReviewWord).toHaveBeenCalledWith(CONCEPT);
     await waitFor(() => expect(screen.queryByText("Not in Quick review")).not.toBeInTheDocument());
+  });
+
+  it("a looked-up word removed from Quick review is listed and can be added back (M1 S7d)", async () => {
+    const LOOKED = "44444444-4444-4444-4444-444444444444";
+    const learningSession = {
+      listQuickReviewSkips: vi.fn().mockResolvedValueOnce({ conceptIds: [LOOKED], words: [{ conceptId: LOOKED, text: "give in" }] })
+        .mockResolvedValue({ conceptIds: [], words: [] }),
+      restoreQuickReviewWord: vi.fn(async () => undefined),
+    };
+    mount(<MyWordsScreen />, { words: words(), onboarding, learningSession });
+    expect(await screen.findByRole("heading", { name: "Out of Quick review" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add give in back to Quick review" }));
+    expect(learningSession.restoreQuickReviewWord).toHaveBeenCalledWith(LOOKED);
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Out of Quick review" })).not.toBeInTheDocument());
   });
 
   it("lists saved and known words, filters and removes", async () => {
