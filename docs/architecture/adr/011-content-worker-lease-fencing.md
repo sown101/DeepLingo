@@ -68,7 +68,7 @@ Extends this decision; does not supersede it. Migration `20261019120000_region_p
   stale epoch rejected, out-of-range writes rejected, a region claim cannot complete Video
   preparation, Video-stage writes stay unrestricted by region. Truly concurrent sessions and a
   real broker/worker process were not exercised.
-- M1 S6 (migration `20261019200000_region_questions_m1s6`): a region's comprehension questions
+- M1 S6 (migration `20261019200000_region_questions_m1s6`, applied to the development project only; 28/28 rolled-back checks): a region's comprehension questions
   are written only by `v3.write_claimed_region_questions` under the current region claim, which
   replaces the region's questions in one transaction and rejects a quote outside its segment or a
   segment outside the region.
