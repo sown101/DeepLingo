@@ -115,6 +115,11 @@ class FakeAttempts:
         latest = self.get_latest_for_activity_user(activity_id=UUID(data["activity_id"]), user_id=UUID(data["user_id"]))
         return self.insert_for_user({**data, "attempt_number": latest.attempt_number + 1 if latest else 1}), True
 
+    def get_by_submission_for_user(self, *, user_id, submission_id):
+        self.lookups = getattr(self, "lookups", 0) + 1
+        return next((row for row in self.rows
+                     if row.user_id == user_id and row.submission_id == submission_id), None)
+
     def get_latest_for_activity_user(self, *, activity_id, user_id):
         matches = [
             row for row in self.rows if row.activity_id == activity_id and row.user_id == user_id

@@ -86,7 +86,8 @@ export function LearningSessionScreen(
     try {
       const feedback = await learningSession.attempts.assessAttempt(recovered.receipt.attemptId);
       dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
-    } catch {
+    } catch (error) {
+      if (isActivityClosed(error)) throw error;
       dispatch({ type: "ASSESSMENT_FAILED", error: { scope: "assessment", message: "Your answer was saved. Retry assessment.", retryable: true } });
     }
     return true;
@@ -139,6 +140,11 @@ export function LearningSessionScreen(
         const feedback = await learningSession.attempts.assessAttempt(receipt.attemptId);
         dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
       } catch (error) {
+        if (isActivityClosed(error)) {
+          inFlight.current = false;
+          await continueNext();
+          return;
+        }
         // Assessment retry must REUSE the same Attempt; the receipt is kept.
         dispatch({ type: "ASSESSMENT_FAILED", error: assessmentError(error) });
       }
@@ -170,6 +176,11 @@ export function LearningSessionScreen(
       const feedback = await learningSession.attempts.assessAttempt(state.attempt.attemptId);
       dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
     } catch (error) {
+      if (isActivityClosed(error)) {
+        inFlight.current = false;
+        await continueNext();
+        return;
+      }
       dispatch({ type: "ASSESSMENT_FAILED", error: assessmentError(error) });
     } finally {
       inFlight.current = false;

@@ -83,6 +83,8 @@ def assess_attempt(
 
 
 def _assess_attempt_status_code(detail: str) -> int:
+    if detail == "activity_closed":
+        return status.HTTP_409_CONFLICT
     normalized = detail.casefold()
     if "not found" in normalized or "does not belong" in normalized:
         return status.HTTP_404_NOT_FOUND

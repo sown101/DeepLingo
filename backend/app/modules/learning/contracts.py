@@ -27,7 +27,11 @@ from app.modules.learning.domain.validation import (
 )
 from app.modules.learning.domain.audio import AudioContext
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.modules.learning.application.execution import ActivityExecutionError
+from app.modules.learning.application.execution import (
+    CLOSED_ACTIVITY_STATUSES,
+    ActivityClosedError,
+    ActivityExecutionError,
+)
 from app.modules.learning.domain.activity_builders import ActivityGenerationError
 from app.modules.learning.application.persistence import (
     ActivityPersistenceError,

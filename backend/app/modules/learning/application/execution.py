@@ -45,6 +45,14 @@ class ActivityExecutionError(ValueError):
     pass
 
 
+class ActivityClosedError(ActivityExecutionError):
+    """A25: the owned activity was closed (e.g. a skipped Quick review question) and takes no new answer."""
+
+    def __init__(self, activity_type: ActivityType):
+        super().__init__("activity_closed")
+        self.activity_type = activity_type
+
+
 class ExecutionDeliveryService:
     def __init__(self, *, generation_service: ActivityGenerationService):
         self.generation_service = generation_service
@@ -55,7 +63,7 @@ class ExecutionDeliveryService:
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
         if owned.status in CLOSED_ACTIVITY_STATUSES:
-            raise ActivityExecutionError("activity_closed")
+            raise ActivityClosedError(owned.activity_type)
         if owned.example_sentence_id is not None:
             return self._example_execution(owned)
         if owned.learning_object_id is None:

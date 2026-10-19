@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -11,6 +12,7 @@ from app.modules.assessment.domain.attempt_submission import (
     AttemptSubmissionStatus,
 )
 from app.modules.learning.contracts import (
+    ActivityClosedError,
     MCQExecution,
     SentenceBuildExecution,
     TranslationExecution,
@@ -54,6 +56,8 @@ class ActivityAttemptService:
     ) -> AttemptSubmissionResult:
         try:
             execution_result = self.execution_service.get_execution(current_user, session_activity_id)
+        except ActivityClosedError as exc:
+            return self._reconcile_on_closed_activity(current_user, session_activity_id, submission, exc)
         except ActivityExecutionError as exc:
             raise ActivityAttemptError(str(exc)) from exc
         if execution_result.activity is None:
@@ -81,30 +85,72 @@ class ActivityAttemptService:
             raise ActivityAttemptError(str(exc)) from exc
         except Exception as exc:
             raise ActivityAttemptError("attempt_persistence_unavailable") from exc
-        if (attempt.id is None or attempt.user_id != current_user.id
-                or attempt.activity_id != session_activity_id
-                or attempt.submission_id != submission.submission_id):
-            raise ActivityAttemptError("attempt_persistence_unavailable")
+        return _receipt(current_user, session_activity_id, submission, attempt,
+                        activity_type=activity.activity_type, created=created, submitted_at=submitted_at)
 
-        return AttemptSubmissionResult(
+    def _reconcile_on_closed_activity(
+        self,
+        current_user: CurrentUser,
+        session_activity_id: UUID,
+        submission: AttemptSubmission,
+        closed: ActivityClosedError,
+    ) -> AttemptSubmissionResult:
+        """A25: a closed question takes no new Attempt, but an Attempt stored earlier under the same key
+        (receipt lost, question closed since) is still its receipt. Read-only: nothing is written here,
+        so no unvalidated answer can be stored. Ownership was checked by the execution service first."""
+        try:
+            attempt = self.attempts.get_by_submission_for_user(
+                user_id=current_user.id, submission_id=submission.submission_id)
+        except Exception as exc:
+            raise ActivityAttemptError("attempt_persistence_unavailable") from exc
+        if attempt is None:
+            raise ActivityAttemptError("activity_closed")
+        if (attempt.activity_id != session_activity_id
+                or _canonical(attempt.response_payload) != _canonical(submission.raw_response)):
+            raise ActivityAttemptError("submission_conflict")
+        return _receipt(current_user, session_activity_id, submission, attempt,
+                        activity_type=closed.activity_type, created=False,
+                        submitted_at=attempt.submitted_at or datetime.now(UTC))
+
+
+def _canonical(payload: Any) -> str:
+    """Same answer = same JSON value; key order is irrelevant, as in the RPC's JSONB comparison."""
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _receipt(
+    current_user: CurrentUser,
+    session_activity_id: UUID,
+    submission: AttemptSubmission,
+    attempt: Any,
+    *,
+    activity_type: ActivityType,
+    created: bool,
+    submitted_at: datetime,
+) -> AttemptSubmissionResult:
+    if (attempt.id is None or attempt.user_id != current_user.id
+            or attempt.activity_id != session_activity_id
+            or attempt.submission_id != submission.submission_id):
+        raise ActivityAttemptError("attempt_persistence_unavailable")
+    return AttemptSubmissionResult(
+        status=AttemptSubmissionStatus.SUBMITTED,
+        attempt=AttemptRecord(
+            attempt_id=attempt.id,
+            submission_id=submission.submission_id,
+            session_activity_id=attempt.activity_id,
+            attempt_number=attempt.attempt_number,
+            activity_type=activity_type,
             status=AttemptSubmissionStatus.SUBMITTED,
-            attempt=AttemptRecord(
-                attempt_id=attempt.id,
-                submission_id=submission.submission_id,
-                session_activity_id=attempt.activity_id,
-                attempt_number=attempt.attempt_number,
-                activity_type=activity.activity_type,
-                status=AttemptSubmissionStatus.SUBMITTED,
-                submitted_at=attempt.submitted_at or submitted_at,
-            ),
-            metadata={
-                "round": "6B-1C",
-                "attempt_version": ACTIVITY_ATTEMPT_VERSION,
-                "append_only": True,
-                "idempotency": "durable_submission_id",
-                "created": created,
-            },
-        )
+            submitted_at=attempt.submitted_at or submitted_at,
+        ),
+        metadata={
+            "round": "6B-1C",
+            "attempt_version": ACTIVITY_ATTEMPT_VERSION,
+            "append_only": True,
+            "idempotency": "durable_submission_id",
+            "created": created,
+        },
+    )
 
 def _validate_raw_response(activity_type: ActivityType, execution: Any, raw_response: dict[str, Any]) -> None:
     if activity_type == ActivityType.MCQ:

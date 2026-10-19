@@ -86,6 +86,19 @@ class AttemptRepository(V3Repository):
         )
         return [Attempt(**row) for row in (result.data or [])]
 
+    def get_by_submission_for_user(self, *, user_id: UUID, submission_id: UUID) -> Attempt | None:
+        """Owner-scoped, read-only lookup of one transport key (A25 reconcile on a closed question)."""
+        result = (
+            self.table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .eq("submission_id", str(submission_id))
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        return Attempt(**rows[0]) if rows else None
+
     def create_or_reconcile_attempt(self, data: dict) -> tuple[Attempt, bool]:
         """One short DB transaction; never SELECT/INSERT or mutable upsert here."""
         params = {

@@ -157,6 +157,42 @@ describe("Quick review completion (M1 S7d)", () => {
     expect(api.next).toHaveBeenCalledTimes(2);
   });
 
+  it("a stored answer whose question was closed is not assessed and moves on with no error (A25)", async () => {
+    const api = {
+      startQuickReview: start,
+      next: vi.fn().mockResolvedValueOnce(decoded(mcq))
+        .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
+      attempts: {
+        submitAttempt: vi.fn(async () => ({ attemptId: "receipt" })),
+        assessAttempt: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
+      },
+    };
+    mountSession(api);
+    await userEvent.click(await screen.findByRole("radio", { name: "Không nhớ" }).catch(() =>
+      screen.getByRole("button", { name: "Không nhớ" })));
+    const check = screen.queryByRole("button", { name: "Check" });
+    if (check) await userEvent.click(check);
+    expect(await screen.findByText("Quick review done")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.attempts.assessAttempt).toHaveBeenCalledWith("receipt");
+  });
+
+  it("a pending answer to a question closed meanwhile is settled on start and the batch goes on (A25)", async () => {
+    const api = {
+      startQuickReview: start,
+      next: vi.fn().mockResolvedValueOnce(decoded(mcq)),
+      attempts: {
+        recoverPending: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
+        submitAttempt: vi.fn(), assessAttempt: vi.fn(),
+      },
+    };
+    mountSession(api);
+    expect(await screen.findByRole("button", { name: "Bỏ mục này" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.attempts.recoverPending).toHaveBeenCalledTimes(1);
+    expect(api.next).toHaveBeenCalledTimes(1);
+  });
+
   it("“Xem ngữ cảnh” opens the learner's video at that sentence; an example names its source", async () => {
     const api = {
       startQuickReview: start,

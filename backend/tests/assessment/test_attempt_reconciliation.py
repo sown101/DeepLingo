@@ -242,6 +242,16 @@ def _closed_rpc(data):
     raise AttemptActivityClosed("activity_closed")
 
 
+def close_question(execution):
+    """The question is now `skipped`: the real execution service still checks ownership first."""
+    from app.modules.learning.contracts import ActivityClosedError
+    original = execution.get_execution
+    def closed(user, activity_id):
+        original(user, activity_id)
+        raise ActivityClosedError(execution.activity_type)
+    execution.get_execution = closed
+
+
 def test_a_question_closed_after_the_execution_check_takes_no_attempt():
     # The skip commits between the Python execution check and the RPC row lock.
     service, rows, _ = make_service()
@@ -251,11 +261,45 @@ def test_a_question_closed_after_the_execution_check_takes_no_attempt():
     assert rows.rows == []
 
 
-def test_a_question_closed_before_the_answer_is_refused_before_any_write():
-    service, rows, execution = make_service(fail="activity_closed")
+def test_a_new_submission_on_a_closed_question_is_refused_without_any_write():
+    service, rows, execution = make_service()
+    close_question(execution)
     with pytest.raises(ActivityAttemptError, match="^activity_closed$"):
         submit(service, uuid4())
-    assert rows.rows == [] and execution.calls == 1
+    assert rows.rows == [] and rows.insert_calls == 0
+
+
+def test_a_stored_answer_is_still_its_receipt_after_the_question_closed():
+    # Stored -> response lost -> question closed -> the same key and payload resend.
+    service, rows, execution = make_service()
+    key = uuid4()
+    first = submit(service, key)
+    close_question(execution)
+    service.attempts.create_or_reconcile_attempt = lambda data: pytest.fail("a closed question is never written")
+    again = submit(service, key, {"selected_option": 0})
+    assert again.attempt == first.attempt
+    assert again.metadata["created"] is False and len(rows.rows) == 1 and rows.insert_calls == 1
+
+
+def test_a_different_answer_under_a_stored_key_on_a_closed_question_conflicts():
+    service, rows, execution = make_service()
+    key = uuid4()
+    submit(service, key)
+    original = rows.rows[0].model_dump(mode="json")
+    close_question(execution)
+    with pytest.raises(ActivityAttemptError, match="^submission_conflict$"):
+        submit(service, key, {"selected_option": 1})
+    assert len(rows.rows) == 1 and rows.rows[0].model_dump(mode="json") == original
+
+
+def test_the_closed_question_reconcile_never_crosses_learners():
+    service, rows, execution = make_service()
+    key = uuid4()
+    submit(service, key)
+    close_question(execution)
+    with pytest.raises(ActivityAttemptError, match="^activity_not_found$"):
+        submit(service, key, user=USER_B)
+    assert getattr(rows, "lookups", 0) == 0 and len(rows.rows) == 1
 
 
 def test_another_learner_never_learns_that_a_question_is_closed():
@@ -266,29 +310,77 @@ def test_another_learner_never_learns_that_a_question_is_closed():
     assert rows.rows == []
 
 
-@pytest.mark.parametrize("closed_at", ["execution", "rpc"])
-def test_http_closed_question_is_409_activity_closed(closed_at):
+def _http_post(service, body):
     from fastapi.testclient import TestClient
     from app.main import app
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.bootstrap.wiring.assessment import get_activity_attempt_service
-    service, rows, _ = make_service(fail="activity_closed" if closed_at == "execution" else None)
-    if closed_at == "rpc":
-        service.attempts.create_or_reconcile_attempt = _closed_rpc
     old = dict(app.dependency_overrides)
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
     app.dependency_overrides[get_activity_attempt_service] = lambda: service
     try:
-        response = TestClient(app).post(
-            f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/attempts",
-            headers={"Authorization": "Bearer a.b.c"},
-            json={"submission_id": str(uuid4()), "raw_response": {"selected_option": 0}})
-        assert response.status_code == 409 and response.json() == {"detail": "activity_closed"}
-        assert rows.rows == []
+        return TestClient(app).post(f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/attempts",
+                                    headers={"Authorization": "Bearer a.b.c"}, json=body)
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(old)
 
+
+@pytest.mark.parametrize("closed_at", ["execution", "rpc"])
+def test_http_closed_question_is_409_activity_closed(closed_at):
+    service, rows, execution = make_service()
+    if closed_at == "execution":
+        close_question(execution)
+    else:
+        service.attempts.create_or_reconcile_attempt = _closed_rpc
+    response = _http_post(service, {"submission_id": str(uuid4()), "raw_response": {"selected_option": 0}})
+    assert response.status_code == 409 and response.json() == {"detail": "activity_closed"}
+    assert rows.rows == []
+
+
+def test_http_resend_of_a_stored_answer_on_a_closed_question_returns_the_same_attempt():
+    service, rows, execution = make_service()
+    body = {"submission_id": str(uuid4()), "raw_response": {"selected_option": 0}}
+    stored = _http_post(service, body)
+    close_question(execution)
+    resent = _http_post(service, body)
+    assert stored.status_code == resent.status_code == 200
+    assert resent.json()["attempt"] == stored.json()["attempt"] and len(rows.rows) == 1
+    conflict = _http_post(service, {**body, "raw_response": {"selected_option": 1}})
+    assert conflict.status_code == 409 and conflict.json() == {"detail": "submission_conflict"}
+
+
+def test_an_attempt_left_on_a_closed_question_is_never_assessed():
+    from tests.assessment.test_application_transaction import create_attempt, make_hardened_service
+    from app.modules.assessment.application.evidence_application import MasteryUpdateError
+    from app.modules.assessment.api.routes import _assess_attempt_status_code
+    service, parts = make_hardened_service()
+    attempt = create_attempt(service)
+    service.activities.row = service.activities.row.model_copy(update={"status": "skipped"})
+    with pytest.raises(MasteryUpdateError, match="^activity_closed$"):
+        service.assess_attempt(current_user(), attempt.id)
+    assert not parts["assessments"].rows
+    assert parts["review_events"].events == [] and parts["applications"].rows == {}
+    assert _assess_attempt_status_code("activity_closed") == 409
+    with pytest.raises(MasteryUpdateError, match="not found"):
+        service.assess_attempt(current_user(USER_B), attempt.id)
+
+
+
+def test_the_repository_key_lookup_is_an_owner_scoped_read():
+    calls = []
+    class Query:
+        def select(self, cols): calls.append(("select", cols)); return self
+        def eq(self, col, value): calls.append(("eq", col, value)); return self
+        def limit(self, n): return self
+        def execute(self): return type("R", (), {"data": []})()
+    class Client:
+        def schema(self, schema): return self
+        def table(self, name): assert name == "attempts"; return Query()
+        def rpc(self, *args): raise AssertionError("no RPC for a lookup")
+    key = uuid4()
+    assert AttemptRepository(Client()).get_by_submission_for_user(user_id=USER_A, submission_id=key) is None
+    assert ("eq", "user_id", str(USER_A)) in calls and ("eq", "submission_id", str(key)) in calls
 
 def test_a25_migration_checks_the_locked_status_only_for_a_new_attempt():
     sql = A25_MIGRATION.read_text(encoding="utf-8")
