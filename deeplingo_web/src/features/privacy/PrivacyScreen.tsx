@@ -51,6 +51,7 @@ export function PrivacyScreen() {
       <ul>
         <li>Ghi chú trí nhớ của bạn đồng hành: tự xoá sau <strong>180 ngày</strong>, tối đa 200 ghi chú mỗi ngôn ngữ.</li>
         <li>Nhật ký luyện: tự xoá sau <strong>90 ngày</strong>, hoặc khi bạn xoá video khỏi thư viện.</li>
+        <li>Từ bạn đã tra (để đưa vào Ôn nhanh mà không cần lưu): tự xoá sau <strong>90 ngày</strong> kể từ lần tra gần nhất. Từ bạn bấm "Bỏ mục này" được giữ tới khi bạn thêm lại trong Từ của tôi.</li>
         <li>Dữ liệu khác: giữ đến khi bạn yêu cầu xoá tài khoản.</li>
       </ul>
 

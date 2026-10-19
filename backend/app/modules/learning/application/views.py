@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -29,9 +29,19 @@ class DictationExecution(BaseModel):
     prompt: str = "Type what you hear."
 
 
+class MCQContext(BaseModel):
+    """M1 S7d: where a Quick review sentence can be seen again ("Xem ngữ cảnh"); never the answer."""
+
+    kind: Literal["video", "example"]
+    library_item_id: UUID | None = None
+    start_ms: int | None = Field(default=None, ge=0)
+    source_kind: str | None = None
+
+
 class MCQExecution(BaseModel):
     question: str
     options: list[str] = Field(min_length=4, max_length=4)
+    context: MCQContext | None = None
 
 
 class ClozeExecution(BaseModel):

@@ -559,3 +559,14 @@ describe("pilot fixes (M1 S7b)", () => {
     }
   });
 });
+
+describe("Xem ngữ cảnh (M1 S7d)", () => {
+  it("opens the video at the Quick review sentence instead of the saved position", async () => {
+    const server = fakeServer({ position_ms: 52_400 });
+    renderWorkspace(server.playback, `/library/videos/${LIB}/watch?at=8000`);
+    const player = await connectPlayer();
+    await screen.findByText("Continuing from 00:08");
+    player.send({ event: "onReady" });
+    expect(player.seeks()).toEqual([8]);
+  });
+});

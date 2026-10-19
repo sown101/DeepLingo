@@ -4,7 +4,10 @@ Batch building (QuickReviewService + the occurrence adapter), serving through /n
 session service, ExecutionDeliveryService and ActivityGenerationService) and the answer (assessment and
 the quick_review_v1 application) are all real; only repositories are faked. The stored activity is
 made from the built item exactly as `v3.start_or_resume_quick_review_session` stores it. Run for both
-sources: a sentence from the learner's own video and an ExampleSentence.
+sources: a sentence from the learner's own video, an ExampleSentence, and no sentence ("choose the
+meaning", M1 S7d). The learner's support language is Vietnamese: answers and wrong options are
+Vietnamese meanings (the occurrence's meaning translated from its dictionary sense, or the stored
+translation of the word's sense).
 """
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -20,7 +23,7 @@ from app.modules.content.domain.catalog import TranscriptSegment, Video, VideoTr
 from app.modules.content.domain.knowledge import LearningObject
 from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.learning.application.generation import ActivityGenerationService
-from app.modules.learning.application.quick_review import DueReviewCard, QuickReviewService
+from app.modules.learning.application.quick_review import DueReviewCard, QuickReviewService, SupportMeaning
 from app.modules.learning.domain.quick_review import QUICK_REVIEW_POLICY_VERSION
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.review.domain.models import ReviewMode
@@ -35,11 +38,17 @@ from tests.assessment.test_evidence_application import (
 )
 from tests.learning.test_video_learning_session import make_video_service
 
-VIDEO_ID, TRACK_ID, SEGMENT_ID = uuid4(), uuid4(), uuid4()
+VIDEO_ID, TRACK_ID, SEGMENT_ID, LIBRARY_ITEM = uuid4(), uuid4(), uuid4(), uuid4()
 SENTENCE = "So we put off the trip until June."
+ENTRY_ID, SENSE_ID = uuid4(), "enwikt:putoff1"
 WORD = Concept(id=CONCEPT_ID, language_code="en", type=ConceptType.PHRASAL_VERB, canonical_text="put off",
-               normalized_text="put off", sense_key="to postpone", metadata={"sense_gloss": "To postpone."})
+               normalized_text="put off", sense_key="to postpone",
+               metadata={"sense_gloss": "To postpone.", "dictionary_entry_id": str(ENTRY_ID),
+                         "dictionary_sense_id": SENSE_ID})
 POOL = [("give up", "To stop trying."), ("run", "To move quickly on foot."), ("eat", "To consume food.")]
+VI_POOL = [SupportMeaning("give up", "từ bỏ", "verb"), SupportMeaning("run", "chạy", "verb"),
+           SupportMeaning("eat", "ăn", "verb"), SupportMeaning("delay", "trì hoãn", "verb")]
+VI_ANSWER = {"video": "hoãn chuyến đi", "example": "hoãn lại", "meaning": "hoãn lại"}
 GOAL = {"origin": "quick_review", "session_policy_version": QUICK_REVIEW_POLICY_VERSION,
         "support_language_code": "vi"}
 USER = SimpleNamespace(id=USER_A)
@@ -49,7 +58,10 @@ def occurrence():
     start = SENTENCE.index("put off")
     return LearningObject(id=LEARNING_OBJECT_ID, concept_id=CONCEPT_ID, video_id=VIDEO_ID,
                           transcript_segment_id=SEGMENT_ID, evidence_text="put off",
-                          start_codepoint=start, end_codepoint=start + len("put off"), start_ms=0, end_ms=3000)
+                          start_codepoint=start, end_codepoint=start + len("put off"), start_ms=0, end_ms=3000,
+                          raw_ai_diagnostics={"enrichments": {"vi": {
+                              "meaning_provenance": "translated_from_sense", "contextual_meaning": "hoãn chuyến đi",
+                              "dictionary_sense": {"pos": "verb", "sense_id": SENSE_ID}}}})
 
 
 SEGMENT = TranscriptSegment(id=SEGMENT_ID, transcript_id=TRACK_ID, sequence_number=4, start_ms=0, end_ms=3000,
@@ -71,7 +83,7 @@ def build_batch(source: str) -> dict:
     example = ExampleSentence(id=uuid4(), concept_id=CONCEPT_ID, language_code="en", text="Don't put off your work.",
                               text_key="x", target_form="put off", start_codepoint=6, end_codepoint=13,
                               source_kind=ExampleSourceKind.DICTIONARY)
-    examples.list_for_concept.return_value = [example]
+    examples.list_for_concept.return_value = [example] if source == "example" else []
     glosses.sample_sense_glosses.return_value = list(POOL)
     sessions.start_or_resume_quick_review_session.side_effect = lambda **kwargs: (
         SimpleNamespace(id=SESSION_A, status="active"), True)
@@ -79,7 +91,11 @@ def build_batch(source: str) -> dict:
     profiles = Mock()
     profiles.get_profile_for_user.return_value = SimpleNamespace(language_code="en", support_language_code="vi")
     library, objects, segments, videos, transcripts = Mock(), Mock(), Mock(), Mock(), Mock()
-    library.list_for_user.return_value = [SimpleNamespace(video_id=VIDEO_ID)] if source == "video" else []
+    library.list_for_user.return_value = [SimpleNamespace(id=LIBRARY_ITEM, video_id=VIDEO_ID)] if source == "video" else []
+    meanings = Mock()
+    meanings.for_senses.side_effect = lambda senses, **_: {
+        (ENTRY_ID, SENSE_ID): SupportMeaning("put off", "hoãn lại", "verb")} if (ENTRY_ID, SENSE_ID) in senses else {}
+    meanings.sample.return_value = list(VI_POOL)
     objects.list_for_videos.side_effect = lambda ids: [occurrence()] if VIDEO_ID in ids else []
     segments.get_by_id.side_effect = lambda segment_id: SEGMENT if segment_id == SEGMENT_ID else None
     videos.get_by_id.return_value = VIDEO
@@ -89,6 +105,7 @@ def build_batch(source: str) -> dict:
         glosses=glosses, sessions=sessions, activities=activities, clock=lambda: datetime.now(UTC),
         occurrences=_OwnedOccurrences(library=library, videos=videos, transcripts=transcripts, objects=objects,
                                       segments=segments),
+        meanings=meanings,
     )
     assert service.preview(USER).due_count == 1
     service.start(USER)
@@ -139,19 +156,30 @@ def answer(activity: SessionActivity, option: int):
     return service.assess_attempt(current_user(USER_A), attempt.id), parts
 
 
-@pytest.mark.parametrize("source", ["video", "example"])
+@pytest.mark.parametrize("source", ["video", "example", "meaning"])
 def test_a_built_question_is_served_answered_and_moves_only_the_schedule(source):
     item = build_batch(source)
     assert ("learning_object_id" in item) == (source == "video")
+    assert ("example_sentence_id" in item) == (source == "example")
     activity = stored(item)
+    options = item["prompt_payload"]["options"]
+    key = item["expected_response_payload"]["correct_option"]
+    # Vietnamese answer and Vietnamese wrong options: never mixed with the English dictionary text.
+    assert options[key] == VI_ANSWER[source]
+    assert not set(options) & {gloss for _, gloss in POOL} and "To postpone." not in options
 
     served = serve(activity)
     assert served.status == "active", served.status
     execution = served.current_activity.activity.execution
-    assert execution.options == item["prompt_payload"]["options"]
+    assert execution.options == options
     assert "correct_option" not in served.model_dump_json()
     if source == "video":
         assert SENTENCE in item["prompt_payload"]["question"]
+        assert execution.context.kind == "video" and execution.context.library_item_id == LIBRARY_ITEM
+    elif source == "example":
+        assert execution.context.kind == "example"
+    else:
+        assert execution.question == "What does “put off” mean?" and execution.context is None
 
     result, parts = answer(activity, item["expected_response_payload"]["correct_option"])
     assert result.status == "created" and parts["review_states"].state.version == 1

@@ -10,6 +10,7 @@ from app.modules.learning.application.views import (
     ActivityExecutionResult,
     ClozeExecution,
     DictationExecution,
+    MCQContext,
     MCQExecution,
     NoticeExecution,
     SentenceBuildExecution,
@@ -53,6 +54,8 @@ class ExecutionDeliveryService:
             raise ActivityExecutionError(str(exc)) from exc
         if owned.example_sentence_id is not None:
             return self._example_execution(owned)
+        if owned.learning_object_id is None:
+            return self._meaning_execution(owned)
         try:
             request = self.generation_service.build_request(current_user, session_activity_id)
         except ActivityGenerationError as exc:
@@ -78,6 +81,29 @@ class ExecutionDeliveryService:
             },
         )
 
+
+    def _meaning_execution(self, activity: SessionActivity) -> ActivityExecutionResult:
+        """M1 S7d: a stored Quick review "choose the meaning" question: the word alone, no sentence."""
+        payload = activity.prompt_payload or {}
+        provenance = (payload.get("_materialization") or {}).get("provenance")
+        if (activity.activity_type != ActivityType.MCQ or not _is_materialized(activity)
+                or payload.get("activity_kind") != ActivityType.MCQ.value or not isinstance(provenance, dict)
+                or provenance.get("question_form") != "meaning"
+                or provenance.get("source_concept_id") != str(activity.concept_id)
+                or provenance.get("source_example_sentence_id") or provenance.get("source_learning_object_id")):
+            raise ActivityExecutionError("malformed_persisted_payload")
+        return ActivityExecutionResult(
+            status="ready",
+            activity=ActivityExecution(
+                session_activity_id=activity.id,
+                activity_type=activity.activity_type,
+                learning_object_id=None,
+                language_code=str(provenance.get("language_code") or ""),
+                execution=_mcq_execution(payload),
+            ),
+            metadata={"round": "m1-s7d-meaning", "execution_version": ACTIVITY_EXECUTION_VERSION,
+                      "read_only": True},
+        )
 
     def _example_execution(self, activity: SessionActivity) -> ActivityExecutionResult:
         """ADR-020 section 7: a stored, deterministic meaning choice on an ExampleSentence."""
@@ -238,7 +264,12 @@ def _mcq_execution(payload: dict[str, Any]) -> MCQExecution:
     safe_options = [str(option) for option in options]
     if any(not option.strip() for option in safe_options):
         raise ActivityExecutionError("malformed_persisted_payload")
-    return MCQExecution(question=question, options=safe_options)
+    context = payload.get("context")
+    try:
+        parsed = MCQContext.model_validate(context) if isinstance(context, dict) else None
+    except ValidationError:
+        parsed = None  # a bad context only hides "Xem ngữ cảnh"; the question still works
+    return MCQExecution(question=question, options=safe_options, context=parsed)
 
 
 def _cloze_execution(payload: dict[str, Any]) -> ClozeExecution:

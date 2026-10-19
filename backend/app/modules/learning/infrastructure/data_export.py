@@ -31,5 +31,12 @@ class LearningDataSection:
         practice = unexpired(select_rows(self.client, "learner_practice_events",
                                          "id,library_item_id,kind,origin,segment_id,payload,created_at,expires_at",
                                          filters={"user_id": str(user_id)}))
+        # M1 S7d: Quick review candidates from lookups (while kept) and words removed from Quick review.
+        looked_up = unexpired(select_rows(self.client, "learner_looked_up_concepts",
+                                          "concept_id,source,lookup_count,first_looked_up_at,last_looked_up_at,expires_at",
+                                          filters={"user_id": str(user_id)}))
+        skips = select_rows(self.client, "learner_quick_review_skips", "concept_id,created_at",
+                            filters={"user_id": str(user_id)})
         return {"sessions": sessions, "activities": activities, "study_plans": plans,
-                "study_plan_proposals": proposals, "practice_events": practice}
+                "study_plan_proposals": proposals, "practice_events": practice,
+                "looked_up_words": looked_up, "quick_review_skips": skips}

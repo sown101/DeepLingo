@@ -245,7 +245,9 @@ class VideoLearningSessionService:
             raise VideoLearningSessionError(
                 "Practice is temporarily unavailable.", status_code=503, code="practice_unavailable",
             )
-        completed = {item.id for item in activities if self._completed(user, item.id)}
+        # M1 S7d: a question closed by "Bỏ mục này" is done without an answer.
+        completed = {item.id for item in activities
+                     if getattr(item.status, "value", item.status) == "skipped" or self._completed(user, item.id)}
         if len(completed) == len(activities):
             known = None
             if session.goal.get("origin") == "known_check":

@@ -19,7 +19,7 @@ from fastapi import HTTPException, status
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
-from app.bootstrap.wiring.content import get_word_concept_service
+from app.bootstrap.wiring.content import get_looked_up_word_recorder, get_word_concept_service
 from app.bootstrap.wiring.learner import get_companion_memory_service
 from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
 from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
@@ -261,10 +261,21 @@ class _DictionaryLookup:
     def lookup(self, word: str, *, language_code: str) -> list[DictionaryWord]:
         return [DictionaryWord(
             headword=entry.headword,
-            senses=tuple(DictionarySense(text=sense.text, part_of_speech=sense.part_of_speech)
+            senses=tuple(DictionarySense(text=sense.text, part_of_speech=sense.part_of_speech, sense_id=sense.sense_id)
                          for sense in entry.senses),
             source_name=entry.source_name, source_license=entry.source_license, source_url=entry.source_url,
+            entry_id=entry.entry_id,
         ) for entry in self.words.search(language_code=language_code, query=word)]
+
+
+class _CompanionLookups:
+    """M1 S7d: records an unambiguous companion lookup through the content module's recorder."""
+
+    def __init__(self, recorder):
+        self.recorder = recorder
+
+    def record(self, user_id, *, language_code, entry_id, sense_id):
+        self.recorder.from_companion(user_id, language_code=language_code, entry_id=entry_id, sense_id=sense_id)
 
 
 class _DueInLanguage:
@@ -355,6 +366,7 @@ def get_companion_service() -> CompanionService:
         tickets=_companion_ticket_codec(),
         memory=get_companion_memory_service(),
         word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
+        lookups=_CompanionLookups(get_looked_up_word_recorder()) if settings.COMPANION_AGENT_TOOLS else None,
         follow_ups=ConversationFollowUpService(
             preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
             videos=VideoRepository(client),

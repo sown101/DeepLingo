@@ -48,6 +48,7 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 
 - Ghi chú trí nhớ của bạn đồng hành: tự xoá sau **180 ngày**, tối đa 200 ghi chú mỗi ngôn ngữ.
 - Nhật ký luyện: tự xoá sau **90 ngày**, hoặc khi bạn xoá video khỏi thư viện.
+- Từ bạn đã tra (để đưa vào Ôn nhanh mà không cần lưu): tự xoá sau **90 ngày** kể từ lần tra gần nhất. Từ bạn bấm "Bỏ mục này" được giữ tới khi bạn thêm lại trong Từ của tôi.
 - Dữ liệu khác: giữ đến khi bạn yêu cầu xoá tài khoản.
 
 ## 5. Quyền của bạn

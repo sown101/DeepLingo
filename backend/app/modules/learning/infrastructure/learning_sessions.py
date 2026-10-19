@@ -137,6 +137,21 @@ class LearningSessionRepository(V3Repository):
             row = row[0] if row else {}
         return LearningSession(**row["session"]), bool(row["created"])
 
+    def skip_quick_review_item(self, *, user_id: UUID, session_id: UUID, activity_id: UUID) -> dict:
+        """M1 S7d: "Bỏ mục này". LookupError when the session or question is not this learner's."""
+        try:
+            result = self.client.rpc("skip_quick_review_item", {
+                "p_user_id": str(user_id), "p_session_id": str(session_id), "p_activity_id": str(activity_id),
+            }).execute()
+        except Exception as exc:
+            if "quick_review_conflict" in str(exc):
+                raise LookupError("Quick review question not found") from exc
+            raise
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        return row
+
     def mark_concept_known(self, *, user_id: UUID, session_id: UUID) -> bool:
         result = self.client.rpc(
             "mark_concept_known", {"p_user_id": str(user_id), "p_session_id": str(session_id)},

@@ -16,7 +16,7 @@ from tests.learning.test_quick_review import USER, batch, concept, make_service
 
 def with_occurrences(service, found):
     reader = Mock()
-    reader.sentences_for.side_effect = lambda user_id, concept_ids: {
+    reader.sentences_for.side_effect = lambda user_id, concept_ids, **_: {
         concept_id: found[concept_id] for concept_id in concept_ids if concept_id in found}
     service.occurrences = reader
     return reader
@@ -48,7 +48,7 @@ def test_without_a_video_sentence_the_example_sentence_is_used():
     assert "example_sentence_id" in item and "learning_object_id" not in item
 
 
-def test_the_preview_counts_only_words_that_have_a_sentence():
+def test_the_preview_counts_exactly_what_start_builds():
     with_sentence, without = concept("put off", "To delay."), concept("give up", "To stop trying.")
     due_word = concept("run", "To move quickly.")
     service, sessions = make_service(due=[DueReviewCard(uuid4(), due_word.id, 3)], saved=[with_sentence, without],
@@ -58,7 +58,7 @@ def test_the_preview_counts_only_words_that_have_a_sentence():
         with_sentence.id: OccurrenceSentence(uuid4(), uuid4(), "We put off the trip.", "put off"),
     })
     preview = service.preview(USER)
-    assert (preview.due_count, preview.new_count) == (1, 1)  # "give up" has no sentence: not counted
+    assert (preview.due_count, preview.new_count) == (1, 2)  # "give up": asked without a sentence (M1 S7d)
     sessions.start_or_resume_quick_review_session.assert_not_called()
     service.start(USER)
     assert len(batch(sessions)["items"]) == preview.due_count + preview.new_count
@@ -83,18 +83,19 @@ def test_occurrences_come_only_from_the_learners_videos_current_transcript_and_e
     mine, theirs = uuid4(), uuid4()
     track, old_track = uuid4(), uuid4()
     word, other = uuid4(), uuid4()
-    segment = SimpleNamespace(id=uuid4(), transcript_id=track, text="We put off the trip.")
-    old_segment = SimpleNamespace(id=uuid4(), transcript_id=old_track, text="We put off the trip.")
-    moved = SimpleNamespace(id=uuid4(), transcript_id=track, text="We delayed the trip.")
+    segment = SimpleNamespace(id=uuid4(), transcript_id=track, text="We put off the trip.", start_ms=4000)
+    old_segment = SimpleNamespace(id=uuid4(), transcript_id=old_track, text="We put off the trip.", start_ms=4000)
+    moved = SimpleNamespace(id=uuid4(), transcript_id=track, text="We delayed the trip.", start_ms=4000)
 
     def lo(concept_id, video_id, seg, start_ms):
         return SimpleNamespace(id=uuid4(), concept_id=concept_id, video_id=video_id, transcript_segment_id=seg.id,
-                               start_codepoint=3, end_codepoint=10, evidence_text="put off", start_ms=start_ms)
+                               start_codepoint=3, end_codepoint=10, evidence_text="put off", start_ms=start_ms,
+                               raw_ai_diagnostics=None)
 
     rows = [lo(word, mine, old_segment, 0), lo(word, mine, moved, 1), lo(word, mine, segment, 2),
             lo(other, theirs, segment, 0)]
     library, videos, transcripts, objects, segments = Mock(), Mock(), Mock(), Mock(), Mock()
-    library.list_for_user.return_value = [SimpleNamespace(video_id=mine)]
+    library.list_for_user.return_value = [SimpleNamespace(id=uuid4(), video_id=mine)]
     objects.list_for_videos.side_effect = lambda ids: [row for row in rows if row.video_id in ids]
     videos.get_by_id.return_value = SimpleNamespace(original_language_code="en")
     transcripts.list_for_video.return_value = [SimpleNamespace(id=track, is_original=True, language_code="en"),
@@ -119,7 +120,7 @@ def test_the_purge_runs_in_bounded_batches_until_nothing_is_left(monkeypatch):
     client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
     monkeypatch.setattr(learning_tasks, "supabase_service", client)
     assert learning_tasks.purge_expired_learner_data() == {
-        "practice_events": learning_tasks.PURGE_BATCH + 10, "companion_memory": 3}
+        "practice_events": learning_tasks.PURGE_BATCH + 10, "companion_memory": 3, "looked_up": 0}
     assert client.schema.return_value.rpc.call_args.args == (
         "purge_expired_learner_data", {"p_limit": learning_tasks.PURGE_BATCH})
 
@@ -137,18 +138,6 @@ def test_exports_leave_out_expired_rows():
             {"id": 2, "expires_at": (now - timedelta(seconds=1)).isoformat().replace("+00:00", "Z")},
             {"id": 3}]
     assert [row["id"] for row in unexpired(rows)] == [1, 3]
-
-
-def test_words_without_a_sentence_never_hide_an_older_word_that_has_one():
-    # 45 newest saved words have no sentence at all; the 46th has an example sentence.
-    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(46)]
-    from tests.learning.test_quick_review import example
-    service, sessions = make_service(saved=words, concepts=words, examples={words[-1].id: [example(words[-1])]})
-    with_occurrences(service, {})
-    preview = service.preview(USER)
-    assert (preview.due_count, preview.new_count) == (0, 1)
-    service.start(USER)
-    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(words[-1].id)]
 
 
 def test_the_search_stops_once_the_batch_is_full():

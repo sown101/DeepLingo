@@ -110,3 +110,48 @@ describe("Quick review (M1 S5)", () => {
     }
   });
 });
+
+describe("Quick review completion (M1 S7d)", () => {
+  const ITEM = "dddddddd-2222-3333-4444-555555555555";
+  const withContext = (context: unknown) => ({
+    ...mcq,
+    current_activity: { ...mcq.current_activity, activity: { ...mcq.current_activity.activity,
+      execution: { ...mcq.current_activity.activity.execution, context } } },
+  });
+  const start = vi.fn(async () => ({ session_id: ids.session, session_type: "practice", status: "active",
+                                     activity_count: 1, created: true, next_session_activity_id: ids.sessionActivity }));
+
+  it("“Bỏ mục này” sends only selectors, is not an answer, and moves on", async () => {
+    const api = {
+      startQuickReview: start,
+      next: vi.fn().mockResolvedValueOnce(decoded(mcq))
+        .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
+      skipQuickReviewItem: vi.fn(async () => ({ conceptId: "c", questionClosed: true })),
+      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+    };
+    mountSession(api);
+    await userEvent.click(await screen.findByRole("button", { name: "Bỏ mục này" }));
+    expect(await screen.findByText("Quick review done")).toBeInTheDocument();
+    expect(api.skipQuickReviewItem).toHaveBeenCalledWith(ids.session, ids.sessionActivity);
+    expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
+  });
+
+  it("“Xem ngữ cảnh” opens the learner's video at that sentence; an example names its source", async () => {
+    const api = {
+      startQuickReview: start,
+      next: vi.fn().mockResolvedValueOnce(decoded(withContext({ kind: "video", library_item_id: ITEM, start_ms: 42000 }))),
+      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+    };
+    mountSession(api);
+    expect(await screen.findByRole("link", { name: "Xem ngữ cảnh" }))
+      .toHaveAttribute("href", `/library/videos/${ITEM}/watch?at=42000`);
+  });
+
+  it("a malformed context only hides the link", () => {
+    const parsed = decoded(withContext({ kind: "video", library_item_id: "not-an-id", start_ms: -1 }));
+    expect(parsed.activity?.payload.kind === "mcq" && parsed.activity.payload.execution.context).toBeNull();
+    const example = decoded(withContext({ kind: "example", source_kind: "dictionary" }));
+    expect(example.activity?.payload.kind === "mcq" && example.activity.payload.execution.context)
+      .toEqual({ kind: "example", source_kind: "dictionary" });
+  });
+});

@@ -220,6 +220,12 @@ class WordConceptService:
             text = " ".join(item.meaning.split())
             if item.sense_id in allowed and item.sense_id not in meanings and text:
                 meanings[item.sense_id] = text
+        # M1 S7d: keep these senses in the support language for Quick review (first writer wins).
+        self.lookup.save_translations([{
+            "dictionary_entry_id": entry.entry_id, "sense_id": sense.sense_id, "support_language_code": support,
+            "language_code": language_code, "headword": entry.headword, "part_of_speech": sense.part_of_speech,
+            "meaning": meanings[sense.sense_id], "origin": "search", "prompt_version": SENSE_TRANSLATION_PROMPT_VERSION,
+        } for entry in views for sense in entry.senses if sense.sense_id in meanings])
         return [entry.model_copy(update={"senses": [
             sense.model_copy(update={"meaning": meanings.get(sense.sense_id)}) for sense in entry.senses]})
             for entry in views]
@@ -268,3 +274,42 @@ class WordConceptService:
         if concept.id is not None and entry.id is not None:
             self.links.upsert_link(concept_id=concept.id, dictionary_entry_id=entry.id)
         return concept
+
+
+class LookedUpWordStore(Protocol):
+    def record(self, *, user_id: UUID, concept_id: UUID, source: str) -> None: ...
+
+
+class LookedUpWordRecorder:
+    """M1 S7d: a looked-up word becomes a Quick review candidate, without saving it to My Words.
+
+    Only when the server resolved it to one dictionary sense: in the workspace, the sense the model
+    chose among the dictionary's senses (`translated_from_sense`); from the companion, an entry with a
+    single sense. The Concept is the same one a save would use. Runs after the response; a failure
+    is logged and changes nothing the learner sees.
+    """
+
+    def __init__(self, *, words: WordConceptService, looked_up: LookedUpWordStore):
+        self.words = words
+        self.looked_up = looked_up
+
+    def from_workspace(self, user, library_item_id: UUID, *, segment_id: UUID, start_codepoint: int,
+                       end_codepoint: int, sense_id: str | None, provenance: str) -> None:
+        if provenance != "translated_from_sense" or not sense_id:
+            return
+        try:
+            concept = self.words.from_lookup(user, library_item_id, segment_id=segment_id,
+                                             start_codepoint=start_codepoint, end_codepoint=end_codepoint,
+                                             sense_id=sense_id)
+            if concept.id is not None:
+                self.looked_up.record(user_id=user.id, concept_id=concept.id, source="workspace")
+        except Exception as exc:
+            logger.warning("looked-up word not recorded source=workspace error=%s", type(exc).__name__)
+
+    def from_companion(self, user_id: UUID, *, language_code: str, entry_id: UUID, sense_id: str) -> None:
+        try:
+            concept = self.words.from_dictionary(language_code=language_code, entry_id=entry_id, sense_id=sense_id)
+            if concept.id is not None:
+                self.looked_up.record(user_id=user_id, concept_id=concept.id, source="companion")
+        except Exception as exc:
+            logger.warning("looked-up word not recorded source=companion error=%s", type(exc).__name__)

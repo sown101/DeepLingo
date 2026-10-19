@@ -90,7 +90,7 @@ class LookupDictionary(Protocol):
 
 class WordLookupService:
     def __init__(self, *, library, videos, transcripts, segments, preferences, dictionary: LookupDictionary,
-                 provider: LLMProvider):
+                 provider: LLMProvider, translations=None):
         self.library = library
         self.videos = videos
         self.transcripts = transcripts
@@ -98,6 +98,17 @@ class WordLookupService:
         self.preferences = preferences
         self.dictionary = dictionary
         self.provider = provider
+        # M1 S7d: a sense rendered in the support language is stored once for Quick review.
+        self.translations = translations
+
+    def save_translations(self, rows: list[dict]) -> None:
+        """Best effort: a failed write never fails a lookup or a search."""
+        if self.translations is None or not rows:
+            return
+        try:
+            self.translations.save(rows)
+        except Exception as exc:
+            logger.warning("sense translations not stored error=%s", type(exc).__name__)
 
     def lookup(self, user, library_item_id: UUID, request: WordLookupRequest) -> WordLookupView:
         video, segment, language = self.owned_segment(user, library_item_id, request.segment_id)
@@ -118,6 +129,14 @@ class WordLookupService:
             output = self._choose_sense(language, support, segment.text, window.text, senses)
 
         chosen_pair = next((pair for pair in pairs if output and pair[0]["sense_id"] == output.sense_id), None)
+        if chosen_pair is not None and chosen_pair[1].id is not None and not _is_english(support):
+            self.save_translations([{
+                "dictionary_entry_id": chosen_pair[1].id, "sense_id": chosen_pair[0]["sense_id"],
+                "support_language_code": support, "language_code": language,
+                "headword": chosen_pair[1].headword, "part_of_speech": chosen_pair[0].get("pos"),
+                "meaning": " ".join(output.meaning.split()), "origin": "lookup",
+                "prompt_version": WORD_LOOKUP_PROMPT_VERSION,
+            }])
         if output is None:
             provenance = "dictionary_only" if senses else "unavailable"
         else:
@@ -234,6 +253,10 @@ class WordLookupService:
                 return output
             logger.warning("word lookup returned an unoffered sense prompt=%s", WORD_LOOKUP_PROMPT_VERSION)
         return None
+
+
+def _is_english(language_code: str | None) -> bool:
+    return (language_code or "").strip().casefold().split("-")[0] == "en"
 
 
 def real_senses(entry: DictionaryEntry | None) -> list[dict]:

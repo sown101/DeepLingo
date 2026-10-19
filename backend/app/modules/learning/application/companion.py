@@ -28,6 +28,7 @@ from app.modules.learning.application.companion_ports import (
     SpeechSynthesizer,
     StudyRegionReader,
     WordLookup,
+    LookupRecorder,
 )
 from app.modules.learning.application.companion_prompts import (
     COMPANION_TOOLS_SECTION,
@@ -139,6 +140,7 @@ class CompanionService:
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
         tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
         word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
+        lookups: LookupRecorder | None = None,
         regions: StudyRegionReader | None = None, practice=None,
     ):
         self.preferences = preferences
@@ -154,6 +156,7 @@ class CompanionService:
         self.tickets = tickets
         self.memory = memory
         self.word_lookup = word_lookup
+        self.lookups = lookups
         self.follow_ups = follow_ups
         self.regions = regions
         # M1 S4: recent practice-log facts of this video (observed events only); M1 S7: it also
@@ -255,7 +258,21 @@ class CompanionService:
                     role="learner", text=said)], day)
             _record(trace, view, ticket.language_code)
             self._record_turn(ticket)
+            self._record_lookup(ticket, looked_up)
             return view
+
+    def _record_lookup(self, ticket: CompanionTicket, looked_up: "_Lookup | None") -> None:
+        """M1 S7d: only an unambiguous word (one entry, one sense) is recorded. Never fails a turn."""
+        if self.lookups is None or looked_up is None or len(looked_up.entries) != 1:
+            return
+        entry = looked_up.entries[0]
+        if len(entry.senses) != 1 or entry.entry_id is None or not entry.senses[0].sense_id:
+            return
+        try:
+            self.lookups.record(ticket.user_id, language_code=ticket.language_code, entry_id=entry.entry_id,
+                                sense_id=entry.senses[0].sense_id)
+        except Exception as exc:
+            logger.warning("companion lookup not recorded error=%s", type(exc).__name__)
 
     def _record_turn(self, ticket: CompanionTicket) -> None:
         """M1 S7: one turn about this video, for the session summary and the pilot. Never fails a turn."""

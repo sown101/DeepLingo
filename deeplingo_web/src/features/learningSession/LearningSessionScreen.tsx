@@ -134,6 +134,21 @@ export function LearningSessionScreen(
     }
   }
 
+  // M1 S7d: "Bỏ mục này" takes the word out of Quick review and moves on; it is not an answer.
+  async function skipItem(activity: ParsedActivity) {
+    if (!state.sessionId || inFlight.current) return;
+    inFlight.current = true;
+    try {
+      await learningSession.skipQuickReviewItem(state.sessionId, activity.sessionActivityId);
+    } catch {
+      inFlight.current = false;
+      dispatch({ type: "NEXT_FAILED", error: { scope: "next", message: "We could not remove this word. Please try again.", retryable: true } });
+      return;
+    }
+    inFlight.current = false;
+    await continueNext();
+  }
+
   async function retryAssessment() {
     if (!state.attempt || inFlight.current) return;
     inFlight.current = true;
@@ -206,6 +221,9 @@ export function LearningSessionScreen(
               void runActivityLifecycle(state.activity!, answer);
             }}
           />
+          {quickReview ? (
+            <QuickReviewActions activity={state.activity} busy={isBusy} onSkip={() => void skipItem(state.activity!)} />
+          ) : null}
         </div>
       ) : null}
 
@@ -487,4 +505,31 @@ function assessmentError(_error: unknown) {
     message: "Your answer was saved but assessment failed. You can retry assessment.",
     retryable: true,
   };
+}
+
+const EXAMPLE_SOURCE: Record<string, string> = {
+  dictionary: "a dictionary example",
+  corpus: "an example from a sentence collection",
+  generated: "an example written by AI and checked",
+};
+
+// M1 S7d: where the sentence comes from, and a way out of Quick review for this word.
+function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivity; busy: boolean; onSkip: () => void }) {
+  const context = activity.payload.kind === "mcq" ? activity.payload.execution.context ?? null : null;
+  return (
+    <div className="row between quick-review-actions">
+      {context?.kind === "video" ? (
+        <Link className="btn ghost small" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
+          Xem ngữ cảnh
+        </Link>
+      ) : context?.kind === "example" ? (
+        <span className="muted small">From {EXAMPLE_SOURCE[context.source_kind] ?? "an example sentence"}</span>
+      ) : (
+        <span />
+      )}
+      <button type="button" className="btn ghost small" onClick={onSkip} disabled={busy}>
+        Bỏ mục này
+      </button>
+    </div>
+  );
 }

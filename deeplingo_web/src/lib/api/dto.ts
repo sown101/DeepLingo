@@ -148,9 +148,15 @@ export interface AudioExecutionPayload {
   watch_url: string | null;
 }
 
+// M1 S7d: where a Quick review sentence can be seen again ("Xem ngữ cảnh"); never the answer.
+export type McqContext =
+  | { kind: "video"; library_item_id: string; start_ms: number }
+  | { kind: "example"; source_kind: string };
+
 export interface McqExecution {
   question: string;
   options: string[];
+  context?: McqContext | null;
 }
 
 export interface ClozeExecution {

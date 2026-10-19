@@ -62,6 +62,19 @@ describe("My words screen", () => {
   }
   const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi" })) };
 
+  it("a word out of Quick review says so and can be added back (M1 S7d)", async () => {
+    const api = words();
+    const learningSession = {
+      listQuickReviewSkips: vi.fn().mockResolvedValueOnce([CONCEPT]).mockResolvedValue([]),
+      restoreQuickReviewWord: vi.fn(async () => undefined),
+    };
+    mount(<MyWordsScreen />, { words: api, onboarding, learningSession });
+    expect(await screen.findByText("Not in Quick review")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add give up back to Quick review" }));
+    expect(learningSession.restoreQuickReviewWord).toHaveBeenCalledWith(CONCEPT);
+    await waitFor(() => expect(screen.queryByText("Not in Quick review")).not.toBeInTheDocument());
+  });
+
   it("lists saved and known words, filters and removes", async () => {
     const api = words();
     mount(<MyWordsScreen />, { words: api, onboarding });

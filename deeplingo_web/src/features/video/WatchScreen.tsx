@@ -108,6 +108,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const { positionMs, pause, seek } = player;
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = tabOf(searchParams.get("mode"));
+  // M1 S7d: "Xem ngữ cảnh" from Quick review opens the video at that sentence (?at=ms).
+  const atMs = contextStart(searchParams.get("at"));
   const [heldMs, setHeldMs] = useState<number | null>(null);
   const [showTranslation, setShowTranslation] = useState(true);
   const [showRomanization, setShowRomanization] = useState(false);
@@ -141,7 +143,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   );
   const resume = useWatchPosition({
     status: video === undefined ? "pending" : workspaceQuery.status,
-    savedPositionMs: workspace?.position_ms ?? null,
+    savedPositionMs: atMs ?? workspace?.position_ms ?? null,
     positionMs,
     playing: player.playing,
     heldPositionMs: heldMs,
@@ -694,6 +696,11 @@ function PreparationNote({
     default:
       return null;
   }
+}
+
+function contextStart(raw: string | null): number | null {
+  const value = raw === null ? Number.NaN : Number(raw);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function regionErrorMessage(error: unknown): string {

@@ -13,7 +13,13 @@ from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.example_practice import ExamplePracticeError, ExamplePracticeService
 from app.modules.learning.application.execution import ActivityExecutionError, ExecutionDeliveryService
-from app.modules.learning.application.quick_review import QuickReviewError, QuickReviewPreview, QuickReviewService
+from app.modules.learning.application.quick_review import (
+    QuickReviewError,
+    QuickReviewPreview,
+    QuickReviewService,
+    QuickReviewSkipView,
+    QuickReviewSkipsView,
+)
 from app.modules.learning.application.video_learning import (
     VideoLearningSessionError,
     VideoLearningSessionService,
@@ -157,3 +163,37 @@ def start_quick_review(
             "code": "practice_temporarily_unavailable",
             "message": "Practice is temporarily unavailable. Please retry.",
         }) from exc
+
+
+@router.post("/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip",
+             response_model=QuickReviewSkipView)
+def skip_quick_review_item(
+    session_id: UUID,
+    activity_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: QuickReviewService = Depends(get_quick_review_service),
+) -> QuickReviewSkipView:
+    """M1 S7d: "Bỏ mục này": the word leaves Quick review; not an answer, no FSRS change, not known."""
+    try:
+        return service.skip(current_user, session_id, activity_id)
+    except QuickReviewError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.get("/learner/me/quick-review/skips", response_model=QuickReviewSkipsView)
+def list_quick_review_skips(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: QuickReviewService = Depends(get_quick_review_service),
+) -> QuickReviewSkipsView:
+    """M1 S7d: the learner's words that are out of Quick review (shown in My Words)."""
+    return service.skipped(current_user)
+
+
+@router.delete("/learner/me/quick-review/skips/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)
+def restore_quick_review_word(
+    concept_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: QuickReviewService = Depends(get_quick_review_service),
+) -> None:
+    """M1 S7d: bring a word back into Quick review (removes only this learner's own row)."""
+    service.restore(current_user, concept_id)

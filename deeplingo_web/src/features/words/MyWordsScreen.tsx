@@ -11,7 +11,7 @@ type Filter = "all" | WordList;
 // know (left out of new practice). Adding by hand picks one dictionary sense; the server
 // resolves the Concept. Removing a known word offers it in practice again.
 export function MyWordsScreen() {
-  const { words, onboarding } = useContainer();
+  const { words, onboarding, learningSession } = useContainer();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
@@ -24,6 +24,13 @@ export function MyWordsScreen() {
   const remove = useMutation({
     mutationFn: (conceptId: string) => words.remove(conceptId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-words"] }),
+  });
+  // M1 S7d: words taken out of Quick review ("Bỏ mục này") can be brought back here.
+  const skipsQuery = useQuery({ queryKey: ["quick-review-skips"], queryFn: () => learningSession.listQuickReviewSkips() });
+  const skipped = new Set(skipsQuery.data ?? []);
+  const restore = useMutation({
+    mutationFn: (conceptId: string) => learningSession.restoreQuickReviewWord(conceptId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["quick-review-skips"] }),
   });
 
   const all = wordsQuery.data ?? [];
@@ -74,16 +81,20 @@ export function MyWordsScreen() {
 
       <ul className="word-list">
         {shown.map((word) => (
-          <WordRow key={word.conceptId} word={word} busy={remove.isPending}
-                   onRemove={() => remove.mutate(word.conceptId)} />
+          <WordRow key={word.conceptId} word={word} busy={remove.isPending || restore.isPending}
+                   onRemove={() => remove.mutate(word.conceptId)}
+                   skipped={skipped.has(word.conceptId)} onRestore={() => restore.mutate(word.conceptId)} />
         ))}
       </ul>
       {remove.isError ? <p className="error" role="alert">That word could not be removed. Please try again.</p> : null}
+      {restore.isError ? <p className="error" role="alert">That word could not be added back. Please try again.</p> : null}
     </section>
   );
 }
 
-function WordRow({ word, busy, onRemove }: { word: MyWord; busy: boolean; onRemove: () => void }) {
+function WordRow({ word, busy, onRemove, skipped = false, onRestore }: {
+  word: MyWord; busy: boolean; onRemove: () => void; skipped?: boolean; onRestore?: () => void;
+}) {
   return (
     <li className="card word-row">
       <div className="row between">
@@ -103,6 +114,15 @@ function WordRow({ word, busy, onRemove }: { word: MyWord; busy: boolean; onRemo
         {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
         {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : "Not reviewed yet"}
       </p>
+      {skipped ? (
+        <p className="row small">
+          <span className="muted">Not in Quick review</span>
+          <button type="button" className="btn ghost small" onClick={onRestore} disabled={busy}
+                  aria-label={`Add ${word.text} back to Quick review`}>
+            Add back
+          </button>
+        </p>
+      ) : null}
       {word.saved ? <WordExamples word={word} /> : null}
     </li>
   );

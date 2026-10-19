@@ -52,6 +52,9 @@ LEARNER_ROUTE_ALLOWLIST = {
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
+    ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),
+    ("GET", "/learner/me/quick-review/skips"),
+    ("DELETE", "/learner/me/quick-review/skips/{concept_id}"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     ("POST", "/learner/me/library/videos/{library_item_id}/learning-sessions"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
@@ -128,6 +131,9 @@ CLIENT_CONTRACT = {
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
+    ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),
+    ("GET", "/learner/me/quick-review/skips"),
+    ("DELETE", "/learner/me/quick-review/skips/{concept_id}"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     ("POST", "/learner/me/library/videos/{library_item_id}/learning-sessions"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),

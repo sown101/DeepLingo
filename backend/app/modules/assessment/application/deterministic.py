@@ -181,6 +181,13 @@ class DeterministicAssessmentService:
         return activity
 
     def _ground_activity(self, activity: SessionActivity) -> "_AssessmentGrounding":
+        if activity.learning_object_id is None and activity.example_sentence_id is None and _is_meaning_form(activity):
+            # M1 S7d: a Quick review "choose the meaning" question is grounded to its Concept only.
+            if activity.concept_id is None:
+                raise DeterministicAssessmentError("Activity is not grounded to a Concept")
+            if self.concepts is not None and self.concepts.get_by_id(activity.concept_id) is None:
+                raise DeterministicAssessmentError("Concept not found for activity")
+            return _AssessmentGrounding(concept_id=activity.concept_id, learning_object_id=None)
         if activity.learning_object_id is None and activity.example_sentence_id is not None:
             # ADR-020 section 7: an example practice is grounded to a Concept and an
             # ExampleSentence; there is no LearningObject.
@@ -254,3 +261,11 @@ def _safe_attempt_for_response(attempt: Attempt) -> Attempt:
         if key not in FORBIDDEN_RESPONSE_KEYS
     }
     return attempt.model_copy(deep=True, update={"response_payload": response_payload})
+
+
+def _is_meaning_form(activity: SessionActivity) -> bool:
+    """The stored Quick review form without a sentence (its provenance names no source sentence)."""
+    provenance = ((activity.prompt_payload or {}).get("_materialization") or {}).get("provenance")
+    return (isinstance(provenance, dict) and provenance.get("question_form") == "meaning"
+            and provenance.get("source_concept_id") == str(activity.concept_id)
+            and not provenance.get("source_example_sentence_id") and not provenance.get("source_learning_object_id"))

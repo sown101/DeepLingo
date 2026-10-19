@@ -39,6 +39,7 @@ class SpeechSynthesizer(Protocol):
 class DictionarySense:
     text: str
     part_of_speech: str | None = None
+    sense_id: str | None = None  # M1 S7d: identifies the sense when the word is recorded
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,14 @@ class DictionaryWord:
     source_name: str | None = None
     source_license: str | None = None
     source_url: str | None = None
+    entry_id: UUID | None = None
+
+
+class LookupRecorder(Protocol):
+    """M1 S7d: a word the companion looked up for the learner becomes a Quick review candidate when
+    it has exactly one dictionary sense. Best effort."""
+
+    def record(self, user_id: UUID, *, language_code: str, entry_id: UUID, sense_id: str) -> None: ...
 
 
 class WordLookup(Protocol):

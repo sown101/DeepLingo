@@ -70,7 +70,9 @@ def test_a_question_has_three_meanings_and_dont_know_last_and_hides_the_key_from
 
 # --- Service -------------------------------------------------------------------------------
 
-def make_service(*, due=(), saved=(), known=(), scheduled=(), concepts=(), examples=None, profile=("en", "vi"),
+# These tests cover selection and ordering with English meanings (the dictionaries' own language);
+# support-language meanings (M1 S7d) are covered in test_quick_review_completion.py.
+def make_service(*, due=(), saved=(), known=(), scheduled=(), concepts=(), examples=None, profile=("en", "en"),
                  rpc=None):
     schedule = Mock()
     schedule.due_cards.return_value = list(due)
@@ -108,11 +110,11 @@ def test_due_cards_come_first_with_their_version_then_saved_words_without_a_card
     assert [item["concept_id"] for item in items] == [str(due_word.id), str(new_word.id)]
     assert items[0]["review_state_id"] == str(card.review_state_id) and items[0]["source_review_state_version"] == 4
     assert "review_state_id" not in items[1]
-    assert batch(sessions)["policy_version"] == "quick_review_v1" and batch(sessions)["support_language_code"] == "vi"
+    assert batch(sessions)["policy_version"] == "quick_review_v1" and batch(sessions)["support_language_code"] == "en"
     assert started.activity_count == 1
 
 
-def test_known_scheduled_other_language_unglossed_and_sentence_less_words_are_left_out():
+def test_known_scheduled_other_language_and_unglossed_words_are_left_out_and_sentence_less_words_get_no_sentence():
     keep = concept("put off", "To delay.")
     known, scheduled = concept("eat", "To consume food."), concept("run", "To move quickly on foot.")
     chinese, unglossed, no_example = concept("放弃", "To give up.", language="zh"), concept("hmm", None), concept("nap", "Sleep.")
@@ -121,7 +123,12 @@ def test_known_scheduled_other_language_unglossed_and_sentence_less_words_are_le
     service, sessions = make_service(saved=rows, known=[known.id], scheduled=[scheduled.id], concepts=rows,
                                      examples=examples)
     service.start(USER)
-    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(keep.id)]
+    items = batch(sessions)["items"]
+    assert [item["concept_id"] for item in items] == [str(keep.id), str(no_example.id)]
+    # M1 S7d: a word without any sentence is asked as "choose the meaning".
+    provenance = items[1]["prompt_payload"]["_materialization"]["provenance"]
+    assert provenance["question_form"] == "meaning" and "example_sentence_id" not in items[1]
+    assert items[1]["prompt_payload"]["question"] == "What does “nap” mean?"
 
 
 def test_the_batch_is_bounded_and_prefers_human_written_sentences():

@@ -230,6 +230,18 @@ Quick review only; sessions started under earlier policies finish under those po
   senses (never the same headword), plus "Không nhớ" as option 3, graded as wrong;
   `v3.start_or_resume_quick_review_session` rechecks ownership, due state, versions, saved/known
   marks and payload shape in one transaction. The client sends only the chosen option index.
+- Quick review completion (S7d): new items are saved words, then words the learner looked up and
+  the server resolved to one dictionary sense (`v3.learner_looked_up_concepts`, 90 days; a lookup is
+  not a save). Two forms: "choose the meaning in the sentence" (one source sentence) and "choose the
+  meaning" (no sentence, only when the word has none); the batch RPC checks which form a payload is.
+  With a non-English support language the answer is the dictionary sense in that language (the
+  occurrence's meaning translated from its sense, else `v3.dictionary_sense_translations`, first
+  writer wins) and wrong options are other words' meanings in the same language, never close to the
+  answer or each other; a word without such a meaning is left out. "Bỏ mục này"
+  (`v3.skip_quick_review_item`) records `v3.learner_quick_review_skips` and closes an unanswered
+  question as `skipped`: no Attempt, Evidence, FSRS, mastery or known mark; the learner removes the
+  skip from My Words. A question may carry a context (the learner's own Library item and the
+  sentence's start, or the example's source) for "Xem ngữ cảnh"; it never carries the answer.
 - The application RPC payload leaves out `mastery` and `review_transition` when the commit does
   not carry them (both are tested with `is not null` on JSON), for every flow.
 - Workspace region questions, Dictation, Shadowing, companion turns and the practice log

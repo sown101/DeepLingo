@@ -17,7 +17,12 @@ from typing import Any
 from uuid import UUID
 
 QUICK_REVIEW_POLICY_VERSION = "quick_review_v1"
-QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v3"  # v2 video sentences, v3 + their segment
+# v2 video sentences, v3 + their segment, v4 support-language meanings, two forms, context
+QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v4"
+MEANING_FORM = "meaning"  # "choose the meaning": the word alone, when it has no usable sentence
+MEANING_IN_SENTENCE_FORM = "meaning_in_sentence"
+# Two meanings sharing this share of their words are too close to be told apart.
+MAX_MEANING_OVERLAP = 0.5
 VIDEO_OCCURRENCE_SOURCE = "video_occurrence"
 DEFAULT_BATCH = 10
 MAX_BATCH = 20
@@ -40,59 +45,95 @@ def _key(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split()).rstrip(".")
 
 
-def pick_meaning_distractors(*, correct: str, headword: str, pool: list[tuple[str, str]], order_seed: str) -> list[str]:
-    """Two other words' meanings: not this headword, not the answer, distinct, bounded, in a stable order."""
-    own, answer = _key(headword), _key(correct)
-    seen = {answer, _key(DONT_KNOW)}
-    usable: list[str] = []
-    for other_headword, gloss in pool:
+def _words(text: str) -> set[str]:
+    return {word for word in _key(text).replace(",", " ").replace(";", " ").split() if word}
+
+
+def _too_close(a: str, b: str) -> bool:
+    """Equal, one inside the other, or mostly the same words: could both be right."""
+    key_a, key_b = _key(a), _key(b)
+    if not key_a or not key_b or key_a in key_b or key_b in key_a:
+        return True
+    words_a, words_b = _words(a), _words(b)
+    return bool(words_a and words_b) and len(words_a & words_b) / len(words_a | words_b) >= MAX_MEANING_OVERLAP
+
+
+def pick_meaning_distractors(*, correct: str, headword: str, pool: list[tuple], order_seed: str,
+                             part_of_speech: str | None = None) -> list[str]:
+    """Two other words' meanings in the answer's language: never this headword, never close to the
+    answer or to each other, same part of speech first, in a stable order. `pool` rows are
+    (headword, meaning) or (headword, meaning, part_of_speech)."""
+    own = _key(headword)
+    pos = _key(part_of_speech or "")
+    candidates: list[tuple[str, str]] = []
+    for row in pool:
+        other_headword, gloss = row[0], row[1]
+        other_pos = _key(row[2] or "") if len(row) > 2 else ""
         text = " ".join(str(gloss).split())
-        if (not text or len(text) > MAX_OPTION_CHARS or _key(other_headword) == own
-                or _key(text) in seen):
+        if not text or len(text) > MAX_OPTION_CHARS or _key(other_headword) == own or _too_close(text, correct) \
+                or _too_close(text, DONT_KNOW):
             continue
-        seen.add(_key(text))
-        usable.append(text)
-    usable.sort(key=lambda text: hashlib.sha256(f"{order_seed}:{text}".encode()).hexdigest())
-    if len(usable) < MEANINGS_PER_QUESTION - 1:
-        raise QuickReviewQuestionUnavailable("not_enough_distractors")
-    return usable[:MEANINGS_PER_QUESTION - 1]
+        candidates.append((text, other_pos))
+    candidates.sort(key=lambda item: (0 if pos and item[1] == pos else 1,
+                                      hashlib.sha256(f"{order_seed}:{item[0]}".encode()).hexdigest()))
+    chosen: list[str] = []
+    for text, _ in candidates:
+        if all(not _too_close(text, other) for other in chosen):
+            chosen.append(text)
+        if len(chosen) == MEANINGS_PER_QUESTION - 1:
+            return chosen
+    raise QuickReviewQuestionUnavailable("not_enough_distractors")
 
 
 def build_quick_review_question(
-    *, concept_id: UUID, language_code: str, sentence: str, target_form: str,
-    correct_meaning: str, distractors: list[str], example_source_kind: str, seed: int,
+    *, concept_id: UUID, language_code: str, sentence: str | None, target_form: str,
+    correct_meaning: str, distractors: list[str], example_source_kind: str | None, seed: int,
     example_sentence_id: UUID | None = None, learning_object_id: UUID | None = None,
-    transcript_segment_id: UUID | None = None,
+    transcript_segment_id: UUID | None = None, context: dict[str, Any] | None = None,
 ) -> QuickReviewQuestion:
-    if (example_sentence_id is None) == (learning_object_id is None):
+    """"Choose the meaning in the sentence" with exactly one source sentence, or "choose the meaning"
+    of the word alone when there is no sentence (no source at all). `context` tells the client where
+    the sentence can be seen again; it never carries the answer."""
+    form = MEANING_FORM if sentence is None else MEANING_IN_SENTENCE_FORM
+    if form == MEANING_FORM and (example_sentence_id or learning_object_id or transcript_segment_id):
+        raise ValueError("A question without a sentence has no source sentence")
+    if form == MEANING_IN_SENTENCE_FORM and (example_sentence_id is None) == (learning_object_id is None):
         raise ValueError("A question has exactly one source sentence")
     if (learning_object_id is None) != (transcript_segment_id is None):
         # Execution rechecks occurrence -> segment, so a video sentence names its segment too.
         raise ValueError("A video sentence names its transcript segment")
     correct = " ".join(correct_meaning.split())
-    if not correct or len(correct) > MAX_OPTION_CHARS or not sentence.strip() or not target_form.strip():
+    if (not correct or len(correct) > MAX_OPTION_CHARS or not target_form.strip()
+            or (sentence is not None and not sentence.strip())):
         raise QuickReviewQuestionUnavailable("incomplete_source")
     if len(distractors) != MEANINGS_PER_QUESTION - 1:
         raise QuickReviewQuestionUnavailable("not_enough_distractors")
     meanings = [correct, *distractors]
     random.Random(seed).shuffle(meanings)
     options = [*meanings, DONT_KNOW]
-    question = f"In this sentence, what does “{target_form.strip()}” mean?\n\n{sentence.strip()}"
+    question = (f"What does “{target_form.strip()}” mean?" if sentence is None
+                else f"In this sentence, what does “{target_form.strip()}” mean?\n\n{sentence.strip()}")
+    source: dict[str, str] = {}
+    if example_sentence_id:
+        source = {"source_example_sentence_id": str(example_sentence_id)}
+    elif learning_object_id:
+        source = {"source_learning_object_id": str(learning_object_id),
+                  "source_transcript_segment_id": str(transcript_segment_id)}
     return QuickReviewQuestion(
         prompt_payload={
             "activity_kind": "mcq",
             "question": question,
             # "I don't remember" stays last so it is always in the same place.
             "options": options,
+            **({"context": context} if context else {}),
             "_materialization": {
                 "persistence_version": "quick-review-persistence-v1",
                 "validation_version": "quick-review-validation-v1",
                 "generation_strategy": "deterministic",
                 "generation_version": QUICK_REVIEW_GENERATION_VERSION,
                 "provenance": {
-                    **({"source_example_sentence_id": str(example_sentence_id)} if example_sentence_id
-                       else {"source_learning_object_id": str(learning_object_id),
-                             "source_transcript_segment_id": str(transcript_segment_id)}),
+                    **source,
+                    "question_form": form,
                     "source_concept_id": str(concept_id),
                     "example_source_kind": example_source_kind,
                     "language_code": language_code,

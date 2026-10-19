@@ -273,7 +273,23 @@ def get_word_lookup_service():
         transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
         dictionary=DictionaryEntryRepository(supabase_service), provider=OpenAICompatibleLLMProvider(),
+        translations=_sense_translations(),
     )
+
+
+def _sense_translations():
+    from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
+    return SenseTranslationRepository(supabase_service)
+
+
+def get_looked_up_word_recorder():
+    """M1 S7d: looked-up words become Quick review candidates (recorded after the response)."""
+    from app.modules.content.application.word_concepts import LookedUpWordRecorder
+    from app.modules.content.infrastructure.repositories.looked_up_concepts import LookedUpConceptRepository
+    if supabase_service is None:
+        raise HTTPException(503, "Lookup is temporarily unavailable.")
+    return LookedUpWordRecorder(words=get_word_concept_service(),
+                                looked_up=LookedUpConceptRepository(supabase_service))
 
 
 def get_word_concept_service():

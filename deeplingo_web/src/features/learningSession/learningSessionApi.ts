@@ -62,6 +62,31 @@ export class LearningSessionApi {
     return result;
   }
 
+  // M1 S7d: "Bỏ mục này". Only selectors; the server records the skip and closes the question.
+  async skipQuickReviewItem(sessionId: string, activityId: string): Promise<{ conceptId: string; questionClosed: boolean }> {
+    const raw = await this.client.post<unknown>(
+      `/learner/me/quick-review/sessions/${sessionId}/activities/${activityId}/skip`, {},
+    );
+    const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+    if (!r || typeof r.concept_id !== "string" || typeof r.question_closed !== "boolean") {
+      throw new ApiError("parse", null, { message: "Invalid skip response" });
+    }
+    return { conceptId: r.concept_id, questionClosed: r.question_closed };
+  }
+
+  async listQuickReviewSkips(): Promise<string[]> {
+    const raw = await this.client.get<unknown>("/learner/me/quick-review/skips");
+    const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+    if (!r || !Array.isArray(r.concept_ids) || !r.concept_ids.every((id) => typeof id === "string")) {
+      throw new ApiError("parse", null, { message: "Invalid skips response" });
+    }
+    return r.concept_ids as string[];
+  }
+
+  async restoreQuickReviewWord(conceptId: string): Promise<void> {
+    await this.client.request<unknown>("DELETE", `/learner/me/quick-review/skips/${encodeURIComponent(conceptId)}`);
+  }
+
   async previewQuickReview(): Promise<QuickReviewPreview> {
     return parseQuickReviewPreview(await this.client.get<unknown>("/learner/me/quick-review"));
   }

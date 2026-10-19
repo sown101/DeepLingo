@@ -170,13 +170,16 @@ class _OwnedOccurrences:
         self.objects = objects
         self.segments = segments
 
-    def sentences_for(self, user_id, concept_ids):
+    def sentences_for(self, user_id, concept_ids, *, support_language_code=None):
         from app.modules.content.application.preparation import is_trusted_occurrence
         from app.modules.learning.application.quick_review import OccurrenceSentence
         wanted = set(concept_ids)
         if not wanted:
             return {}
-        video_ids = list(dict.fromkeys(item.video_id for item in self.library.list_for_user(user_id, limit=100)))
+        items = {}
+        for association in self.library.list_for_user(user_id, limit=100):
+            items.setdefault(association.video_id, association.id)
+        video_ids = list(items)
         rows = sorted((row for row in self.objects.list_for_videos(video_ids) if row.concept_id in wanted),
                       key=lambda row: (str(row.video_id), row.start_ms or 0, row.start_codepoint or 0))
         tracks: dict = {}
@@ -195,9 +198,43 @@ class _OwnedOccurrences:
                                                               segments=self.segments):
                 continue
             segment = self.segments.get_by_id(row.transcript_segment_id)
-            found[row.concept_id] = OccurrenceSentence(learning_object_id=row.id, transcript_segment_id=segment.id,
-                                                       sentence=segment.text, target_form=row.evidence_text)
+            meaning, pos = _sense_meaning(row.raw_ai_diagnostics, support_language_code)
+            found[row.concept_id] = OccurrenceSentence(
+                learning_object_id=row.id, transcript_segment_id=segment.id, sentence=segment.text,
+                target_form=row.evidence_text, library_item_id=items.get(row.video_id),
+                start_ms=segment.start_ms, meaning=meaning, part_of_speech=pos,
+            )
         return found
+
+
+def _sense_meaning(diagnostics, support_language_code):
+    """M1 S7d: the occurrence's meaning in the support language, only when it was translated from a
+    dictionary sense (never an unverified model meaning)."""
+    enrichment = ((diagnostics or {}).get("enrichments") or {}).get(support_language_code or "")
+    if not isinstance(enrichment, dict) or enrichment.get("meaning_provenance") != "translated_from_sense":
+        return None, None
+    meaning = " ".join(str(enrichment.get("contextual_meaning") or "").split())
+    sense = enrichment.get("dictionary_sense") if isinstance(enrichment.get("dictionary_sense"), dict) else {}
+    return (meaning or None), sense.get("pos")
+
+
+class _SupportMeanings:
+    """M1 S7d: stored dictionary-sense translations for Quick review (content data, read only)."""
+
+    def __init__(self, translations):
+        self.translations = translations
+
+    def for_senses(self, senses, *, support_language_code):
+        from app.modules.learning.application.quick_review import SupportMeaning
+        return {key: SupportMeaning(headword=row["headword"], meaning=row["meaning"],
+                                    part_of_speech=row.get("part_of_speech"))
+                for key, row in self.translations.for_senses(senses, support_language_code=support_language_code).items()}
+
+    def sample(self, *, language_code, support_language_code, limit):
+        from app.modules.learning.application.quick_review import SupportMeaning
+        return [SupportMeaning(headword=row["headword"], meaning=row["meaning"], part_of_speech=row.get("part_of_speech"))
+                for row in self.translations.sample(language_code=language_code,
+                                                    support_language_code=support_language_code, limit=limit)]
 
 
 class _RecognitionSchedule:
@@ -220,7 +257,10 @@ class _RecognitionSchedule:
 def get_quick_review_service():
     """M1 S5: a ready-made batch of deterministic meaning questions (policy quick_review_v1)."""
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
+    from app.modules.content.infrastructure.repositories.looked_up_concepts import LookedUpConceptRepository
+    from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
     from app.modules.learning.application.quick_review import QuickReviewService
+    from app.modules.learning.infrastructure.quick_review_skips import QuickReviewSkipRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
     if supabase_service is None:
         raise HTTPException(status_code=503, detail="Practice service is unavailable")
@@ -236,6 +276,9 @@ def get_quick_review_service():
             transcripts=VideoTranscriptRepository(supabase_service),
             objects=LearningObjectRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         ),
+        meanings=_SupportMeanings(SenseTranslationRepository(supabase_service)),
+        looked_up=LookedUpConceptRepository(supabase_service),
+        skips=QuickReviewSkipRepository(supabase_service),
     )
 
 
