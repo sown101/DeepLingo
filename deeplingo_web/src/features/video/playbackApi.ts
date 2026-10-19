@@ -8,6 +8,7 @@ import {
   parseWordLookupView,
 } from "./videoModels";
 import { parseVideoWorkspace, type VideoWorkspaceView } from "./workspace/workspaceModels";
+import { parseSessionSummary, type SessionSummary } from "./workspace/sessionSummary";
 import {
   parseQuestionAnswer,
   parseRegionQuestions,
@@ -117,6 +118,15 @@ export class PlaybackApi {
         answer,
       ),
       questionId,
+    );
+  }
+
+  // M1 S7: the learner finished; the server summarizes the session from its own log. Only an ID
+  // is sent, so retrying with the same ID returns the same summary.
+  async summarizeSession(libraryItemId: string, id: string): Promise<SessionSummary> {
+    return parseSessionSummary(
+      await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/session-summary`, { id }),
+      id,
     );
   }
 

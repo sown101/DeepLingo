@@ -100,8 +100,8 @@ function WordRow({ word, busy, onRemove }: { word: MyWord; busy: boolean; onRemo
       </div>
       {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
       <p className="small muted">
-        {word.masteryOverall !== null ? `Mastery ${Math.round(word.masteryOverall * 100)}%` : "Not practised yet"}
-        {word.nextReviewAt ? ` · next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : ""}
+        {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
+        {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : "Not reviewed yet"}
       </p>
       {word.saved ? <WordExamples word={word} /> : null}
     </li>

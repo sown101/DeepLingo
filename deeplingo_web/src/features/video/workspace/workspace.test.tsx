@@ -15,6 +15,7 @@ import {
   type RegionPreparationView,
   type VideoWorkspaceView,
 } from "./workspaceModels";
+import { parseSessionSummary, summaryLines } from "./sessionSummary";
 
 const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
 const TRACK = "bbbbbbbb-2222-3333-4444-555555555555";
@@ -51,6 +52,21 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: Regi
     recordDictation: vi.fn(async () => undefined),
     recordLookup: vi.fn(async () => undefined),
     getRegionQuestions: vi.fn(async () => ({ status: "no_region", questions: [] })),
+    // M1 S7: the summary of the part saved last, with the next three sentences as the next part.
+    summarizeSession: vi.fn(async (_id: string, requestId: string) => {
+      const start = segments.findIndex((s) => s.segment_id === state.region?.start_segment_id);
+      const end = segments.findIndex((s) => s.segment_id === state.region?.end_segment_id);
+      const part = (from: number, to: number) => ({
+        start_segment_id: segments[from].segment_id, end_segment_id: segments[to].segment_id,
+        start_ms: segments[from].start_ms, end_ms: segments[to].end_ms, segment_count: to - from + 1,
+      });
+      return parseSessionSummary({
+        id: requestId, status: "created", part: part(start, end), dictation_sentences: 2, dictation_words_right: 7,
+        dictation_words_total: 9, dictation_hints: 1, shadowing_sentences: 0, questions_answered: 0,
+        questions_right: 0, lookups: 1, looked_up: ["ended up"], companion_turns: 3, completed: true,
+        next_part: end + 3 < segments.length ? part(end + 1, end + 3) : null,
+      }, requestId);
+    }),
     saveStudyRegion: vi.fn(async (_id: string, start: string, end: string) => {
       const first = segments.findIndex((s) => s.segment_id === start);
       const last = segments.findIndex((s) => s.segment_id === end);
@@ -442,5 +458,58 @@ describe("workspace decoder", () => {
     expect(regionSegments(segments, null)).toEqual([]);
     expect(formatClock(520_000)).toBe("08:40");
     expect(formatClock(3_725_000)).toBe("1:02:05");
+  });
+});
+
+describe("end of session (M1 S7)", () => {
+  it("Finish shows the server summary and Next studies the following sentences", async () => {
+    const server = fakeServer();
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { name: "You practised 00:08–00:20" });
+    const [item, id] = server.playback.summarizeSession.mock.calls[0] as unknown as [string, string];
+    expect(item).toBe(LIB);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(screen.getByText("Dictation: 2 sentences, 7 of 9 words right, 1 hint")).toBeInTheDocument();
+    expect(screen.getByText("Looked up: ended up")).toBeInTheDocument();
+    expect(screen.getByText("Companion: 3 turns")).toBeInTheDocument();
+    expect(screen.queryByText(/Shadowing:/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next: 00:20–00:32" }));
+    await waitFor(() =>
+      expect(server.playback.saveStudyRegion).toHaveBeenLastCalledWith(LIB, segments[5].segment_id, segments[7].segment_id),
+    );
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /You practised/ })).toBeNull());
+  });
+
+  it("a failed Finish is retried with the same ID, and a new Finish gets a new one", async () => {
+    const server = fakeServer();
+    server.playback.summarizeSession.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByText("We could not make your summary. Please try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { name: /You practised/ });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(server.playback.summarizeSession).toHaveBeenCalledTimes(3));
+    const ids = server.playback.summarizeSession.mock.calls.map((call) => (call as unknown as [string, string])[1]);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it("the decoder rejects another request's summary and the lines skip what was not practised", () => {
+    const part = { start_segment_id: segments[0].segment_id, end_segment_id: segments[1].segment_id, start_ms: 0,
+                   end_ms: 8000, segment_count: 2 };
+    const id = "cccccccc-2222-3333-4444-555555555555";
+    expect(() => parseSessionSummary({ id, part }, LIB)).toThrow(ApiError);
+    expect(() => parseSessionSummary({ id, part: { ...part, end_ms: 0 } }, id)).toThrow(ApiError);
+    const empty = parseSessionSummary({ id, part, next_part: null }, id);
+    expect(summaryLines(empty)).toEqual([]);
+    expect(summaryLines({ ...empty, questions_answered: 3, questions_right: 2, shadowing_sentences: 1 })).toEqual([
+      "Shadowing: 1 sentence",
+      "Questions: 2 of 3 right",
+    ]);
   });
 });

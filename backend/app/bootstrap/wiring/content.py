@@ -194,6 +194,18 @@ def get_video_playback_service():
     )
 
 
+class _RegionActivity:
+    """M1 S7: reports a newly chosen study part to the learning practice log (best effort)."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def region_opened(self, **fields) -> None:
+        # Imported here: the speaking wiring imports this module.
+        from app.bootstrap.wiring.speaking import _practice_log
+        _practice_log(self.client).record_region_opened(**fields)
+
+
 def get_video_workspace_service():
     """M1 S1: watch position and study region per Library item; S2: region preparation; S6: questions."""
     from app.modules.content.application.region_preparation import REGION_PREPARATION_VERSION
@@ -222,6 +234,7 @@ def get_video_workspace_service():
             window_seconds=settings.REGION_PREPARATION_WINDOW_HOURS * 3600,
         ),
         questions=RegionQuestionRepository(supabase_service),
+        activity=_RegionActivity(supabase_service),
     )
 
 

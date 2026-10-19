@@ -8,7 +8,12 @@ from typing import Any
 from uuid import UUID
 
 from app.modules.learning.application.practice_log import PracticeEventConflict
-from app.modules.learning.domain.practice_log import PracticeEvent, PracticeKind, PracticeOrigin
+from app.modules.learning.domain.practice_log import (
+    COMPANION_VISIBLE_KINDS,
+    PracticeEvent,
+    PracticeKind,
+    PracticeOrigin,
+)
 from app.platform.persistence import V3Repository
 
 
@@ -16,12 +21,16 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _uuid(value: Any) -> UUID | None:
+    return UUID(str(value)) if value else None
+
+
 def _event(row: dict[str, Any]) -> PracticeEvent:
     created = row.get("created_at")
     return PracticeEvent(
         id=UUID(str(row["id"])), user_id=UUID(str(row["user_id"])), library_item_id=UUID(str(row["library_item_id"])),
         kind=PracticeKind(row["kind"]), origin=PracticeOrigin(row["origin"]),
-        transcript_id=UUID(str(row["transcript_id"])), segment_id=UUID(str(row["segment_id"])),
+        transcript_id=_uuid(row.get("transcript_id")), segment_id=_uuid(row.get("segment_id")),
         payload=dict(row.get("payload") or {}),
         created_at=datetime.fromisoformat(str(created).replace("Z", "+00:00")) if created else None,
     )
@@ -39,8 +48,9 @@ class PracticeEventRepository(V3Repository):
         try:
             result = self.table().insert({
                 "id": str(event.id), "user_id": str(event.user_id), "library_item_id": str(event.library_item_id),
-                "kind": event.kind.value, "origin": event.origin.value, "transcript_id": str(event.transcript_id),
-                "segment_id": str(event.segment_id), "payload": event.payload,
+                "kind": event.kind.value, "origin": event.origin.value,
+                "transcript_id": str(event.transcript_id) if event.transcript_id else None,
+                "segment_id": str(event.segment_id) if event.segment_id else None, "payload": event.payload,
             }).execute()
         except Exception as exc:
             if not _duplicate(exc):
@@ -53,10 +63,22 @@ class PracticeEventRepository(V3Repository):
         return _event(result.data[0]), True
 
     def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int) -> list[PracticeEvent]:
+        """Recent practice for the companion: session boundaries and companion turns are left out."""
         rows = (
             self.table().select("*")
             .eq("user_id", str(user_id)).eq("library_item_id", str(library_item_id))
+            .in_("kind", [kind.value for kind in COMPANION_VISIBLE_KINDS])
             .gt("expires_at", _now())
+            .order("created_at", desc=True).limit(limit).execute().data or []
+        )
+        return [_event(row) for row in rows]
+
+    def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
+        """M1 S7: the learner's events in this video after `after`, newest first (bounded)."""
+        rows = (
+            self.table().select("*")
+            .eq("user_id", str(user_id)).eq("library_item_id", str(library_item_id))
+            .gt("created_at", after.isoformat()).gt("expires_at", _now())
             .order("created_at", desc=True).limit(limit).execute().data or []
         )
         return [_event(row) for row in rows]

@@ -5,7 +5,6 @@ import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { pcmDurationMs } from "../../lib/audio/wav";
 import type { CompanionEntry, CompanionTurn, PracticeSuggestion } from "./companionModels";
-import { FollowUpList } from "../plan/FollowUpList";
 
 type Phase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -405,9 +404,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   Tap to send ({Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}s)
                 </button>
               ) : null}
-              {phase === "finished" && latest && latest.follow_ups.length > 0 ? (
-                <FollowUpList items={latest.follow_ups} />
-              ) : null}
+              {/* M1 Q1: study-plan follow-ups (ADR-021 G4) are not offered on web. */}
               {phase === "finished" || phase === "failed" ? (
                 <button type="button" className="btn primary" onClick={() => void begin()}>
                   Start a new conversation

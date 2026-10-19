@@ -2,11 +2,12 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
-import { StudyPlanCard } from "../plan/StudyPlanCard";
 import { QuickReviewCard } from "../learningSession/QuickReviewCard";
 import { REVIEW_COUNT_CAP, reviewCountText } from "../review/reviewCount";
-import type { LibraryVideoSummary, ReviewQueuePreview, LearnerSkillState } from "../../lib/api/dto";
+import type { LibraryVideoSummary, ReviewQueuePreview } from "../../lib/api/dto";
 
+// M1 Q1: Home shows no study-plan card and no skill scores (LearnerSkillState); that data is kept
+// on the server and Flutter still uses it.
 export function HomeScreen() {
   const { library, review, progress } = useContainer();
 
@@ -20,34 +21,25 @@ export function HomeScreen() {
         queryKey: ["home", "library"],
         queryFn: () => library.listVideos(),
       },
-      {
-        queryKey: ["home", "skills"],
-        queryFn: () => progress.loadSkills(),
-      },
     ],
   });
 
-  const [reviewQuery, libraryQuery, skillsQuery] = results;
+  const [reviewQuery, libraryQuery] = results;
   // Secondary panel: its failure never blocks the rest of Home.
   const calendarQuery = useQuery({
     queryKey: ["home", "activity-calendar"],
     queryFn: () => progress.loadActivityCalendar(35),
   });
   const calendar = calendarQuery.data;
-  const loading =
-    reviewQuery.isLoading || libraryQuery.isLoading || skillsQuery.isLoading;
-  const failed =
-    reviewQuery.isError || libraryQuery.isError || skillsQuery.isError;
+  const loading = reviewQuery.isLoading || libraryQuery.isLoading;
+  const failed = reviewQuery.isError || libraryQuery.isError;
 
   const preview = reviewQuery.data as ReviewQueuePreview | undefined;
   const videos = (libraryQuery.data as LibraryVideoSummary[] | undefined) ?? [];
-  const skills = (skillsQuery.data as LearnerSkillState[] | undefined) ?? [];
-  const assessedSkillCount = skills.filter((s) => s.sample_count > 0).length;
 
   function refresh() {
     reviewQuery.refetch();
     libraryQuery.refetch();
-    skillsQuery.refetch();
   }
 
   const reviewReady = Boolean(preview && preview.available_count > 0);
@@ -63,7 +55,6 @@ export function HomeScreen() {
   const readyVideos = videos
     .filter((v) => v.processing_status === "ready")
     .slice(0, 3);
-  const assessed = skills.filter((s) => s.sample_count > 0).slice(0, 3);
   const now = new Date();
   const hour = now.getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -88,7 +79,6 @@ export function HomeScreen() {
         />
       ) : null}
 
-      <StudyPlanCard />
       <QuickReviewCard />
 
       <div className="home-top">
@@ -179,37 +169,6 @@ export function HomeScreen() {
             <span>Hints pop up with words you already know.</span>
           </span>
         </Link>
-        <div className="home-skills">
-          <div className="home-section-head">
-            <h2>Your progress</h2>
-            <Link className="home-section-link" to="/progress">
-              View Progress
-            </Link>
-          </div>
-          {assessedSkillCount === 0 ? (
-            <p className="muted small">Your practice progress will appear here after assessment.</p>
-          ) : (
-            <>
-              <p className="muted small">
-                Practice evidence is available for {assessedSkillCount} skill{assessedSkillCount === 1 ? "" : "s"}.
-              </p>
-              <ul className="home-skill-bars">
-                {assessed.map((s) => {
-                  const pct = Math.round(s.score * 100);
-                  return (
-                    <li key={`${s.language_code}-${s.skill}`}>
-                      <span className="capitalize">{s.skill}</span>
-                      <span className="skill-bar" aria-hidden="true">
-                        <span className="skill-bar-fill" style={{ width: `${pct}%` }} />
-                      </span>
-                      <span className="home-skill-pct">{pct}%</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
-        </div>
       </div>
 
     </section>

@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import threading
+from datetime import UTC, datetime
 from typing import Callable
 
 import httpx
@@ -11,6 +12,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from app.platform.config import settings
+from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
     LLMProvider,
     LLMProviderError,
@@ -303,19 +305,23 @@ class OpenAICompatibleLLMProvider:
 
 
 def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
-    """Token counts only: no prompt, output, learner or key material is logged."""
+    """Token counts only: no prompt, output, learner or key material is logged. `scope` (M1 S7) names
+    the region or Library item the call is spent on; `at` is UTC so it can be matched to sessions."""
     usage = getattr(response, "usage", None)
     if usage is None:
         return
     details = getattr(usage, "completion_tokens_details", None)
     logger.info(
-        "llm_usage provider=%s model=%s response_model=%s prompt_tokens=%s completion_tokens=%s reasoning_tokens=%s",
+        "llm_usage provider=%s model=%s response_model=%s prompt_tokens=%s completion_tokens=%s reasoning_tokens=%s"
+        " scope=%s at=%s",
         provider.provider_name,
         provider.model_name,
         response_model.__name__,
         getattr(usage, "prompt_tokens", None),
         getattr(usage, "completion_tokens", None),
         getattr(details, "reasoning_tokens", None) if details is not None else None,
+        current_usage_scope(),
+        datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
 
 

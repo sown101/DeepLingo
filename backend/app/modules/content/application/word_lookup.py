@@ -28,6 +28,7 @@ from app.modules.content.domain.word_lookup import (
     snap_selection,
 )
 from app.platform.llm.port import LLMProvider, LLMProviderError
+from app.platform.llm.usage import usage_scope
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,8 @@ class WordLookupService:
                 offered.setdefault(sense["sense_id"], (sense, item))
         pairs = list(offered.values())[:MAX_OFFERED_SENSES]
         senses = [sense for sense, _ in pairs]
-        output = self._choose_sense(language, support, segment.text, window.text, senses)
+        with usage_scope("lookup", library_item_id):  # M1 S7: cost per session
+            output = self._choose_sense(language, support, segment.text, window.text, senses)
 
         chosen_pair = next((pair for pair in pairs if output and pair[0]["sense_id"] == output.sense_id), None)
         if output is None:

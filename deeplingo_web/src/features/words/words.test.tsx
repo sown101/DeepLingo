@@ -67,7 +67,8 @@ describe("My words screen", () => {
     mount(<MyWordsScreen />, { words: api, onboarding });
     expect(await screen.findByText("give up")).toBeInTheDocument();
     expect(api.list).toHaveBeenCalledWith("en");
-    expect(screen.getByText("Mastery 80%", { exact: false })).toBeInTheDocument();
+    // M1 Q1: mastery is not shown on web.
+    expect(screen.queryByText(/Mastery/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: /Known/ }));
     expect(screen.queryByText("give up")).not.toBeInTheDocument();

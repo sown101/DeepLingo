@@ -4,6 +4,7 @@ from uuid import UUID
 
 from app.platform.celery import celery_app
 from app.platform.config import settings
+from app.platform.llm.usage import usage_scope
 from app.platform.supabase import supabase_service
 from app.modules.content.domain.work_claims import StaleContentClaim
 from app.modules.content.domain.failures import ContentFailure, ContentFailureClass
@@ -148,7 +149,8 @@ def prepare_video_region(self, work_intent_id: str):
                 claim.lease_expires_at.isoformat())
     try:
         service = build_region_preparation_service(supabase_service, claim=claim)
-        outcome = service.prepare_claimed(claim)
+        with usage_scope("region_preparation", claim.region_preparation_id):  # M1 S7: cost per region
+            outcome = service.prepare_claimed(claim)
         if outcome.status != "failed":
             intents.finish_region_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
                                               failure_code=outcome.failure_code)

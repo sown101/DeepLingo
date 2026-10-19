@@ -12,6 +12,7 @@ import logging
 import secrets
 from dataclasses import dataclass
 from datetime import date
+from functools import wraps
 from uuid import UUID
 
 from app.modules.learner.contracts import CompanionMemoryNote, MemoryKind
@@ -89,6 +90,7 @@ from app.modules.learning.domain.speaking import (
     used_hint_ids,
 )
 from app.modules.learning.domain.practice_log import practice_line
+from app.platform.llm.usage import usage_scope
 from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
 
 logger = logging.getLogger(__name__)
@@ -121,6 +123,15 @@ class CompanionTurnRejected(Exception):
     """The model turn failed validation; never shown to the learner."""
 
 
+def _spent_on_video(method):
+    """M1 S7: model calls of a conversation are logged against its Library item (cost per session)."""
+    @wraps(method)
+    def scoped(self, ticket: CompanionTicket, *args, **kwargs):
+        with usage_scope("companion", ticket.library_item_id):
+            return method(self, ticket, *args, **kwargs)
+    return scoped
+
+
 class CompanionService:
     def __init__(
         self, *, preferences, catalog: LearnedItemCatalog, library, videos, transcripts, segments,
@@ -145,7 +156,8 @@ class CompanionService:
         self.word_lookup = word_lookup
         self.follow_ups = follow_ups
         self.regions = regions
-        # M1 S4: recent practice-log facts of this video (read-only; observed events only).
+        # M1 S4: recent practice-log facts of this video (observed events only); M1 S7: it also
+        # records that a turn about this video happened (the fact only).
         self.practice = practice
 
     # --- Start -----------------------------------------------------------------
@@ -242,7 +254,18 @@ class CompanionService:
                 view.follow_ups = self._follow_ups(user, ticket, [*ticket.history, CompanionMessage(
                     role="learner", text=said)], day)
             _record(trace, view, ticket.language_code)
+            self._record_turn(ticket)
             return view
+
+    def _record_turn(self, ticket: CompanionTicket) -> None:
+        """M1 S7: one turn about this video, for the session summary and the pilot. Never fails a turn."""
+        if self.practice is None or ticket.library_item_id is None:
+            return
+        try:
+            self.practice.record_companion_turn(user_id=ticket.user_id, library_item_id=ticket.library_item_id,
+                                                turn=ticket.turn + 1)
+        except Exception as exc:
+            logger.warning("companion turn not recorded error=%s", type(exc).__name__)
 
     def _follow_ups(self, user, ticket: CompanionTicket, history: list[CompanionMessage], day: date | None) -> list:
         """ADR-021 G4: only after the learner spoke; any failure means none."""
@@ -256,6 +279,7 @@ class CompanionService:
 
     # --- Model turn --------------------------------------------------------------
 
+    @_spent_on_video
     def _model_turn(self, ticket: CompanionTicket, *, learner_said: str | None,
                     trace: CompanionTrace) -> tuple[CompanionTurnOutput, _Lookup | None]:
         prompt = build_companion_turn_prompt(
@@ -407,6 +431,7 @@ class CompanionService:
 
     # --- Memory (ADR-018 phase 2) -------------------------------------------------------
 
+    @_spent_on_video
     def _remember(self, ticket: CompanionTicket, history: list[CompanionMessage], used: tuple[str, ...]) -> bool:
         """Store validated notes for a consenting learner; never fails the conversation."""
         if self.memory is None or not any(message.role == "learner" for message in history):

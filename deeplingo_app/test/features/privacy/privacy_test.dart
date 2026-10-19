@@ -66,8 +66,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.lightTheme, home: const PrivacyScreen()),
     );
+    // The notice is a lazy list: bring each item into view before looking for it.
+    await tester.scrollUntilVisible(
+      find.text('2. Chúng tôi không lưu gì'),
+      200,
+    );
     expect(find.text('2. Chúng tôi không lưu gì'), findsOneWidget);
-    // The notice is a lazy list: bring the item into view before looking for it.
     await tester.scrollUntilVisible(
       find.textContaining('Không lưu ghi âm giọng nói.'),
       200,

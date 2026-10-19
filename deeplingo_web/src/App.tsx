@@ -61,9 +61,6 @@ const CompanionMemoryScreen = lazy(() =>
 const AccountScreen = lazy(() =>
   import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
 );
-const ProgressScreen = lazy(() =>
-  import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })),
-);
 
 function ConfigGate({ children }: { children: React.ReactNode }) {
   const config = loadConfig();
@@ -131,7 +128,8 @@ function AppRoutesWithContainer() {
                 <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
                 <Route path="/companion/realtime" element={<RealtimeScreen />} />
                 <Route path="/review" element={<ReviewScreen />} />
-                <Route path="/progress" element={<ProgressScreen />} />
+                {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
+                <Route path="/progress" element={<Navigate to="/home" replace />} />
                 <Route path="/account" element={<AccountScreen />} />
               </Route>
             </Route>

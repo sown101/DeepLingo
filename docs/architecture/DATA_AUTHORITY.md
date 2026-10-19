@@ -204,7 +204,7 @@ failure. Clients may render scores but never compute, submit or store them as st
 ## M1 learning flow boundary
 
 Accepted 2026-10-19 with the [M1 spec](../product/M1_VIDEO_SESSION_SPEC.md); implemented in
-slices S1–S6 (status in [STATUS](../product/STATUS.md)). Applies to the new video workspace and
+slices S1–S6 and the S7 pilot preparation (status in [STATUS](../product/STATUS.md)). Applies to the new video workspace and
 Quick review only; sessions started under earlier policies finish under those policies.
 
 - Quick review MCQ is the only M1 path that changes learner state: Attempt → deterministic
@@ -239,8 +239,18 @@ Quick review only; sessions started under earlier policies finish under those po
   up to five missed words, never the typed answer; whether a hint was open is kept as
   client-reported), `shadowing_attempted` (the fact only), `word_lookup` (the server's text of the
   selected span), `region_question_answered` (S6: question ID, chosen option and whether the
-  server found it right). The companion reads at most five recent `observed` rows of the video
-  per turn.
+  server found it right). S7 adds `region_opened` (a newly chosen part; choosing the same part
+  again adds nothing), `companion_turn` (the turn number only; the only kind that may have no
+  sentence) and `session_summarized` (the end-of-session summary). The companion reads at most five
+  recent `observed` rows of the video per turn, of the four practice kinds only.
+- End-of-session summary (S7): the server counts the current session (practice events of the video
+  with no pause over 30 minutes since the last summary) from its own log and suggests the next
+  part; the client sends only a UUID. The summary is stored as `session_summarized` and closes the
+  session. Its `completed` flag (a tool used or three companion turns) is the pilot's
+  "went all the way", not a score.
+- LLM usage lines (S7) name the work they are spent on (`scope=region_preparation:<id>`,
+  `companion:<Library item>`, `lookup:<Library item>`) and a UTC time, for cost per region and per
+  session. They carry no learner ID, prompt, reply or learner text.
 - Region questions (S6): global content of one prepared region (`v3.region_questions`, at most
   three, service role only), proposed by a model once per region and kept only if four distinct
   options, an answer index and an exact quote of one region sentence pass the validator and the

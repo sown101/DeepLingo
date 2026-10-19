@@ -301,12 +301,12 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Quick review" })).toBeVisible();
     await expect(page.getByText("1 due · 2 new")).toBeVisible();
     await expect(page.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
-    await expect(page.getByText("Practice evidence is available for 1 skill.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Review" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Today's plan" })).toBeVisible();
-    await expect(page.getByText("Chào bạn! Hôm nay mình có hai gợi ý nhỏ.")).toBeVisible();
-    await expect(page.getByText("Nói về video Me at the zoo nhé.")).toBeVisible();
+    // M1 Q1: no study-plan card, skill scores or Progress link on web.
+    await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
   });
 
   test("Library shows ready navigation and retry only for retryable failures", async ({ page }) => {
@@ -318,11 +318,11 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
   });
 
-  test("Video Detail shows server learning states and Practice CTA", async ({ page }) => {
+  test("Video Detail shows server learning states and no new video Practice (M1 Q1)", async ({ page }) => {
     await page.goto(`/library/videos/${LIB_ID}`);
     await expect(page.getByRole("heading", { name: "Me at the zoo" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ready for practice" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Practice" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Practice", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Watch" })).toBeVisible();
   });
 
@@ -378,6 +378,33 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: "Play this sentence" })).toBeVisible();
     await page.screenshot({ path: "test-results/watch-questions.png" });
     await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+  });
+
+  test("Finish shows the server's session summary and the next part (M1 S7)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200,
+                     end_ms: 7974, segment_count: 1, preparation: null };
+    // Registered after the shared mocks, so these answer first.
+    await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/workspace`, (route) =>
+      json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
+    await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/session-summary`, (route) => {
+      const body = route.request().postDataJSON() as { id: string };
+      if (Object.keys(body).join() !== "id") return json(route, { detail: { code: "invalid" } }, 422);
+      return json(route, { id: body.id, status: "created",
+        part: { start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1 },
+        dictation_sentences: 1, dictation_words_right: 9, dictation_words_total: 10, dictation_hints: 0,
+        shadowing_sentences: 1, questions_answered: 2, questions_right: 2, lookups: 1, looked_up: ["Elephants"],
+        companion_turns: 3, completed: true,
+        next_part: { start_segment_id: "44444444-5555-6666-7777-888888888888",
+                     end_segment_id: "44444444-5555-6666-7777-888888888888", start_ms: 7974, end_ms: 18881,
+                     segment_count: 1 } });
+    });
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await page.getByRole("button", { name: "Finish" }).click();
+    await expect(page.getByRole("heading", { name: "You practised 00:01–00:07" })).toBeVisible();
+    await expect(page.getByText("Questions: 2 of 2 right")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next: 00:07–00:18" })).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-session-summary.png" });
   });
 
   test("desktop Watch columns align bottom edges (density)", async ({ page }) => {
@@ -442,24 +469,16 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Your streak" })).toBeVisible();
     await expect(page.getByText("3 days")).toBeVisible();
-    await page.goto("/progress");
-    await expect(page.getByRole("heading", { name: "Words you’re learning" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Strongest words" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Practice days" })).toBeVisible();
     await page.goto("/review");
     await expect(page.getByRole("heading", { name: "Coming up this week" })).toBeVisible();
     await expect(page.getByLabel("Today: 2 due")).toBeVisible();
   });
 
-  test("Progress shows only skills with server evidence", async ({ page }) => {
+  test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
     await page.goto("/progress");
-    await expect(page.getByText("Listening")).toBeVisible();
-    await expect(page.getByText("4 samples")).toBeVisible();
-    // Scoped to the content: the shell nav links to Speaking practice (ADR-014).
-    const main = page.getByRole("main");
-    await expect(main.getByText("Speaking")).toHaveCount(0);
-    await expect(main.getByText("Pronunciation")).toHaveCount(0);
-    await expect(page.getByText(/not certifications/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(page.getByText("4 samples")).toHaveCount(0);
   });
 });
 
@@ -532,9 +551,7 @@ test.describe("narrow viewport (mobile web)", () => {
     expect(rows.navBelow).toBe(true);
   });
 
-  test("Practice and Progress render without horizontal overflow", async ({ page }) => {
-    await page.goto("/progress");
-    await expect(page.getByText("Listening")).toBeVisible();
+  test("Review renders without horizontal overflow", async ({ page }) => {
     await page.goto("/review");
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
     const overflow = await page.evaluate(

@@ -8,6 +8,7 @@ retried request is stored once. Nothing here creates Attempts, Evidence, mastery
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
@@ -44,6 +45,10 @@ class PracticeEventStore(Protocol):
         ...
 
     def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int) -> list[PracticeEvent]: ...
+
+    def since(self, *, user_id: UUID, library_item_id: UUID, after: datetime, limit: int) -> list[PracticeEvent]:
+        """M1 S7: events after `after`, newest first."""
+        ...
 
 
 class _Strict(BaseModel):
@@ -123,6 +128,32 @@ class PracticeLogService:
             ))
         except Exception as exc:
             logger.warning("practice log shadowing not recorded error=%s", type(exc).__name__)
+
+    def record_region_opened(self, *, user_id: UUID, library_item_id: UUID, transcript_id: UUID,
+                             start_segment_id: UUID, end_segment_id: UUID, start_ms: int, end_ms: int,
+                             segment_count: int) -> None:
+        """M1 S7: the learner chose a new study part (already checked by the workspace). Best effort."""
+        self._best_effort(PracticeEvent(
+            id=uuid4(), user_id=user_id, library_item_id=library_item_id, kind=PracticeKind.REGION_OPENED,
+            origin=PracticeOrigin.OBSERVED, transcript_id=transcript_id, segment_id=start_segment_id,
+            payload={"end_segment_id": str(end_segment_id), "start_ms": start_ms, "end_ms": end_ms,
+                     "segment_count": segment_count},
+        ))
+
+    def record_companion_turn(self, *, user_id: UUID, library_item_id: UUID, turn: int,
+                              transcript_id: UUID | None = None, segment_id: UUID | None = None) -> None:
+        """M1 S7: one successful companion turn about this video: the fact only. Best effort."""
+        self._best_effort(PracticeEvent(
+            id=uuid4(), user_id=user_id, library_item_id=library_item_id, kind=PracticeKind.COMPANION_TURN,
+            origin=PracticeOrigin.OBSERVED, transcript_id=transcript_id if segment_id else None,
+            segment_id=segment_id if transcript_id else None, payload={"turn": turn},
+        ))
+
+    def _best_effort(self, event: PracticeEvent) -> None:
+        try:
+            self.events.record(event)
+        except Exception as exc:
+            logger.warning("practice log %s not recorded error=%s", event.kind.value, type(exc).__name__)
 
     def recent(self, *, user_id: UUID, library_item_id: UUID, limit: int = RECENT_EVENTS) -> list[PracticeEvent]:
         return self.events.recent(user_id=user_id, library_item_id=library_item_id, limit=min(limit, RECENT_EVENTS))

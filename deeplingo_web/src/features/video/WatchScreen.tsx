@@ -25,6 +25,8 @@ import {
   type VideoWorkspaceView,
 } from "./workspace/workspaceModels";
 import { useWatchPosition } from "./workspace/useWatchPosition";
+import { SessionSummaryCard } from "./workspace/SessionSummaryCard";
+import type { SessionSummary, SummaryPart } from "./workspace/sessionSummary";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
 const WORKSPACE_RETRY_MS = 30_000;
@@ -118,6 +120,11 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [regionError, setRegionError] = useState<string | null>(null);
   // M1 S3: the sentence a companion suggestion opened a tool on, until the tool is closed.
   const [practiceFrom, setPracticeFrom] = useState<string | null>(null);
+  // M1 S7: the end-of-session summary. One ID per Finish until it succeeds, so a retry is stored once.
+  const [summary, setSummary] = useState<SessionSummary | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const finishId = useRef<string | null>(null);
 
   const segmentRefs = useRef(new Map<string, HTMLDivElement>());
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
@@ -247,6 +254,39 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     } catch (error) {
       setRegionError(regionErrorMessage(error));
       setPicking({ first: null });
+    } finally {
+      setRegionSaving(false);
+    }
+  }
+
+  async function finishSession() {
+    if (finishing) return;
+    pause();
+    setFinishing(true);
+    setFinishError(null);
+    finishId.current ??= crypto.randomUUID();
+    try {
+      setSummary(await playback.summarizeSession(libraryItemId, finishId.current));
+      finishId.current = null;
+    } catch (error) {
+      const code = error instanceof ApiError ? error.detail.code : undefined;
+      setFinishError(code === "no_study_part" ? "Choose a part of the video first." : "We could not make your summary. Please try again.");
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  async function studyNext(part: SummaryPart) {
+    if (regionSaving) return;
+    setRegionSaving(true);
+    setRegionError(null);
+    try {
+      const view = await playback.saveStudyRegion(libraryItemId, part.start_segment_id, part.end_segment_id);
+      queryClient.setQueryData<VideoWorkspaceView>(workspaceQueryKey(libraryItemId), view);
+      setSummary(null);
+      seek(part.start_ms);
+    } catch (error) {
+      setRegionError(regionErrorMessage(error));
     } finally {
       setRegionSaving(false);
     }
@@ -409,6 +449,9 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                     <button type="button" className="btn ghost small" onClick={startPicking}>
                       Change part
                     </button>
+                    <button type="button" className="btn secondary small" onClick={() => void finishSession()} disabled={finishing}>
+                      {finishing ? "Summarizing…" : "Finish"}
+                    </button>
                   </span>
                 </>
               ) : (
@@ -424,6 +467,19 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               <p className="region-error" role="alert">
                 {regionError}
               </p>
+            ) : null}
+            {finishError ? (
+              <p className="region-error" role="alert">
+                {finishError}
+              </p>
+            ) : null}
+            {summary ? (
+              <SessionSummaryCard
+                summary={summary}
+                busy={regionSaving}
+                onStudyNext={(part) => void studyNext(part)}
+                onClose={() => setSummary(null)}
+              />
             ) : null}
 
             <div className="row between">

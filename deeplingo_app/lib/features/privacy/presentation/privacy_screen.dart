@@ -17,7 +17,7 @@ class PrivacyScreen extends StatelessWidget {
         'Thư viện: các video YouTube bạn thêm để học.',
         'Kết quả học: câu trả lời trong bài tập, điểm và nhận xét, mức độ nắm từng từ, kỹ năng, lịch ôn tập.',
         'Từ đã lưu và nhóm từ do bạn tạo.',
-        'Nhật ký luyện của từng video: câu đã nghe chép (số từ đúng và vài từ bị thiếu, không lưu nguyên câu bạn gõ), câu đã nói theo (không lưu điểm hay ghi âm), từ bạn đã tra, câu hỏi hiểu đoạn video bạn đã trả lời (đúng hay sai). Bạn đồng hành dùng để nối tiếp buổi học.',
+        'Nhật ký luyện của từng video: câu đã nghe chép (số từ đúng và vài từ bị thiếu, không lưu nguyên câu bạn gõ), câu đã nói theo (không lưu điểm hay ghi âm), từ bạn đã tra, câu hỏi hiểu đoạn video bạn đã trả lời (đúng hay sai), đoạn bạn chọn học, số lượt nói với bạn đồng hành (không lưu lời nói) và bản tóm tắt cuối mỗi buổi. Bạn đồng hành dùng để nối tiếp buổi học.',
         'Trí nhớ của bạn đồng hành (chỉ khi bạn cho phép): ghi chú ngắn về chủ đề bạn thích, lỗi hay gặp, từ đã dùng khi nói, cách bạn muốn được giúp, tóm tắt buổi trò chuyện.',
       ],
     ),

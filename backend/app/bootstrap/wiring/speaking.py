@@ -157,6 +157,26 @@ class _RegionQuestions:
         )
 
 
+def _study_regions(client) -> "_StudyRegions":
+    return _StudyRegions(
+        workspaces=LearnerVideoWorkspaceRepository(client), library=LearnerVideoRepository(client),
+        videos=VideoRepository(client), transcripts=VideoTranscriptRepository(client),
+        segments=TranscriptSegmentRepository(client),
+    )
+
+
+def get_session_summary_service():
+    """M1 S7: end-of-session summary from the practice log; practice only."""
+    from app.modules.learning.application.session_summary import SessionSummaryService
+    from app.modules.learning.infrastructure.practice_events import PracticeEventRepository
+    client = _require_database()
+    return SessionSummaryService(
+        library=LearnerVideoRepository(client), videos=VideoRepository(client),
+        segments=TranscriptSegmentRepository(client), regions=_study_regions(client),
+        events=PracticeEventRepository(client),
+    )
+
+
 def get_region_question_service():
     """M1 S6: region comprehension questions; answers go to the practice log only."""
     from app.bootstrap.wiring.content import get_video_workspace_service
@@ -341,10 +361,6 @@ def get_companion_service() -> CompanionService:
             reviews=_DueInLanguage(ReviewStateRepository(client), ConceptRepository(client)),
             store=StudyPlanRepository(client),
         ),
-        regions=_StudyRegions(
-            workspaces=LearnerVideoWorkspaceRepository(client), library=LearnerVideoRepository(client),
-            videos=VideoRepository(client), transcripts=VideoTranscriptRepository(client),
-            segments=TranscriptSegmentRepository(client),
-        ),
+        regions=_study_regions(client),
         practice=_practice_log(client),
     )

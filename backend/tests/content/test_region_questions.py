@@ -243,3 +243,48 @@ def test_question_table_and_writer_are_service_role_only_and_the_log_gains_the_k
     assert "revoke all on function v3.write_claimed_region_questions(" in sql
     assert "'region_question_answered'" in sql
     assert "on delete cascade" in sql
+
+
+# --- M1 S7: a newly chosen part is reported to the practice log ------------------------------
+
+def test_choosing_a_new_part_reports_it_once_and_a_failure_never_breaks_the_save():
+    from tests.content.test_region_preparation import request
+    regions, activity = Mock(), Mock()
+    regions.admit.side_effect = RuntimeError("not under test")
+    built, user, item, workspaces = workspace(regions, Mock())
+    built.activity = activity
+    workspaces.get_for_user.return_value = None
+    built.save_region(user, item, request(3, 5))
+    kwargs = activity.region_opened.call_args.kwargs
+    assert kwargs["user_id"] == user.id and kwargs["library_item_id"] == item
+    assert kwargs["transcript_id"] == TRANSCRIPT_ID and kwargs["start_segment_id"] == SEGMENTS[2].id
+    assert (kwargs["end_segment_id"], kwargs["segment_count"]) == (SEGMENTS[4].id, 3)
+    # Asking again for the same part (a preparation retry) is not a new session.
+    workspaces.get_for_user.return_value = LearnerVideoWorkspace(
+        library_item_id=item, user_id=user.id, region_transcript_id=TRANSCRIPT_ID,
+        region_start_segment_id=SEGMENTS[2].id, region_end_segment_id=SEGMENTS[4].id)
+    built.save_region(user, item, request(3, 5))
+    assert activity.region_opened.call_count == 1
+    activity.region_opened.side_effect = RuntimeError("database unavailable")
+    assert built.save_region(user, item, request(4, 6)).region is not None
+    assert activity.region_opened.call_count == 2
+
+
+def test_the_region_worker_logs_model_calls_against_its_region(monkeypatch):
+    from types import SimpleNamespace
+    from app.modules.content.worker import tasks as worker
+    from app.platform.llm.usage import current_usage_scope
+    target = region()
+    claim = claim_for(target)
+    intents = Mock()
+    intents.get.return_value = SimpleNamespace(stage="region_preparation")
+    intents.claim.return_value = claim
+    seen = []
+    prepared = Mock()
+    prepared.prepare_claimed.side_effect = lambda _: (seen.append(current_usage_scope()) or SimpleNamespace(
+        status="no_content", usable_count=0, failure_code=None))
+    monkeypatch.setattr(worker, "supabase_service", object())
+    monkeypatch.setattr(worker, "build_work_intents", lambda _: intents)
+    monkeypatch.setattr(worker, "build_region_preparation_service", lambda _, claim: prepared)
+    worker.prepare_video_region.run(str(claim.intent_id))
+    assert seen == [f"region_preparation:{target.id}"] and current_usage_scope() == "none"

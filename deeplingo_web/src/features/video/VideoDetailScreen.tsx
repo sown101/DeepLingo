@@ -105,15 +105,7 @@ export function VideoDetailScreen() {
                 </span>
               </span>
             </Link>
-            {ready ? (
-              <Link className="action-card" aria-describedby={`${libraryItemId}-practice-desc`} to={`/library/videos/${libraryItemId}/practice`}>
-                <span className="action-icon practice" aria-hidden="true" />
-                <span className="action-text">
-                  <strong>Practice</strong>
-                  <span id={`${libraryItemId}-practice-desc`} aria-hidden="true">Words from this video</span>
-                </span>
-              </Link>
-            ) : null}
+            {/* M1 Q1: no new video Practice (Cloze/Dictation) sessions from web; words go to Quick review. */}
             <Link className="action-card" aria-describedby={`${libraryItemId}-dictation-desc`} to={`/library/videos/${libraryItemId}/watch?mode=dictation`}>
               <span className="action-icon dictation" aria-hidden="true" />
               <span className="action-text">
