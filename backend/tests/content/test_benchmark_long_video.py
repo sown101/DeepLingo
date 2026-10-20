@@ -205,7 +205,7 @@ def test_dry_run_sends_nothing_and_results_stay_outside_the_repository(tmp_path,
     videos = tmp_path / "videos.json"
     videos.write_text(json.dumps([{"key": "en-60", "video_id": "abcdefghijk", "language": "en",
                                    "duration_seconds": 3600}]))
-    prices = ["--cap-usd", "8", "--input-usd-per-million", "1", "--output-usd-per-million", "1",
+    prices = ["--model", "gemini-3.6-flash", "--cap-usd", "8", "--input-usd-per-million", "1", "--output-usd-per-million", "1",
               "--max-input-tokens", "1000", "--max-output-tokens", "1000"]
     assert bench.main(["--videos", str(videos), "--references", str(tmp_path), "--out", str(tmp_path / "o"), *prices]) == 0
     assert "worst case 0.24 USD" in capsys.readouterr().out  # 60 clips x 2 attempts x 0.002
@@ -266,6 +266,21 @@ def test_a_nan_cap_in_a_ledger_file_cannot_be_resumed(tmp_path):
     path.write_text(json.dumps({"cap_usd": 1.0, "charged_usd": "NaN", "reservations": {}, "entries": []}))
     with pytest.raises(ValueError):
         bench.BudgetLedger(path, cap_usd=1.0)
+
+
+def test_curly_and_straight_apostrophes_score_the_same():
+    ref = [{"start": 0.0, "end": 2.0, "text": "Weren’t they here?"}]
+    result = bench.score([{"start": 0.0, "end": 2.0, "text": "weren't they here"}], ref, "en")
+    assert result["f1"] == 1.0 and result["wer"] == 0.0
+
+
+def test_the_model_is_explicit(tmp_path):
+    videos = tmp_path / "videos.json"
+    videos.write_text("[]")
+    with pytest.raises(SystemExit):
+        bench.main(["--videos", str(videos), "--references", str(tmp_path), "--out", str(tmp_path / "o"),
+                    "--cap-usd", "8", "--input-usd-per-million", "1", "--output-usd-per-million", "1",
+                    "--max-input-tokens", "1000", "--max-output-tokens", "1000"])
 
 
 def test_wer_counts_one_substitution_once():

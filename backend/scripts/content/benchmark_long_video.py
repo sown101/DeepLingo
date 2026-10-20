@@ -206,7 +206,8 @@ _WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
 def tokens(text: str, language: str) -> list[str]:
-    text = unicodedata.normalize("NFKC", text).lower()
+    # Curly and straight apostrophes are the same to a listener: "weren’t" == "weren't".
+    text = unicodedata.normalize("NFKC", text).lower().replace("’", "'").replace("‘", "'")
     if language == "zh":
         return [ch for ch in text if unicodedata.category(ch)[0] in {"L", "N"}]
     return _WORD.findall(text)
@@ -326,6 +327,7 @@ def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
             record["status"] = "ok"
             record["segments"] = [{"start": s.start, "end": s.end, "text": s.text} for s in transcription.segments]
             record["detected_language"] = transcription.language
+            record["model_versions"] = list(getattr(transcription, "model_versions", ()))
             record["usage"] = transcription.usage
             reference = references / f"{video['key']}.json"
             if reference.exists():
@@ -360,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-usd-per-million", type=float, required=True)
     parser.add_argument("--max-input-tokens", type=int, required=True)
     parser.add_argument("--max-output-tokens", type=int, required=True)
+    parser.add_argument("--model", required=True, help="Gemini model code, e.g. gemini-3.6-flash")
     parser.add_argument("--execute", action="store_true", help="call Gemini (owner-approved runs only)")
     args = parser.parse_args(argv)
 
@@ -382,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     ledger = BudgetLedger(args.out / "ledger.json", args.cap_usd)
     transport = BudgetedTransport(httpx.HTTPTransport(), ledger, pricing)
     transcriber = GeminiYouTubeTranscriber(
-        api_key=settings.GEMINI_API_KEY, model=settings.AI_TRANSCRIPTION_MODEL,
+        api_key=settings.GEMINI_API_KEY, model=args.model,
         catalog_languages=lambda: sorted({v["language"] for v in videos}),
         timeout_seconds=settings.AI_TRANSCRIPTION_TIMEOUT_SECONDS,
         deadline_seconds=settings.AI_TRANSCRIPTION_DEADLINE_SECONDS,
@@ -391,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
     results = run(videos, args.references, args.out, ledger,
                   lambda video: transcriber.transcribe(video["video_id"], int(video["duration_seconds"])),
                   settle_timeout_seconds=settings.AI_TRANSCRIPTION_TIMEOUT_SECONDS + 30)
-    print(json.dumps({"charged_usd": round(ledger.charged_usd, 4), "halted": ledger.halted,
+    print(json.dumps({"model": args.model, "charged_usd": round(ledger.charged_usd, 4), "halted": ledger.halted,
                       "videos": {r["key"]: r["status"] for r in results}}, indent=1))
     return 0 if all(r["status"] == "ok" for r in results) else 1
 

@@ -19,27 +19,35 @@ Gói xin duyệt lần này **chỉ là pha A** (mục 3). Pha B và pha C là c
   test offline `backend/tests/content/test_benchmark_long_video.py`. Không có `--execute` thì chỉ in chi phí xấu nhất,
   không gửi request. Kết quả ra thư mục ngoài repo (script từ chối thư mục trong repo).
 
-## 2. Video mẫu
+## 2. Video mẫu (tiếng Anh; tiếng Trung để đợt riêng)
 
-Tham chiếu đọc từ `public.subtitles` đã cache trên DB dev (chỉ đọc, không gọi YouTube, như vòng 2 của ADR-016),
-xuất ra file JSON trong thư mục kết quả lúc chạy. Chưa xác minh phụ đề cache là phụ đề người làm hay tự động:
-trước khi chạy, mở mỗi video và so 3 đoạn ngẫu nhiên với âm thanh; video không đạt thì thay bằng video kế bên trong bảng.
+Tham chiếu đọc từ `public.subtitles` đã cache trên DB dev (chỉ đọc, không gọi YouTube, như vòng 2 của ADR-016), xuất ra
+file JSON ngoài repo. **Kiểm tra 2026-10-20** (chỉ đọc chữ, không nghe âm thanh: máy chạy không nghe được video và không
+có khóa YouTube Data API để đọc loại track): phụ đề người làm có dấu câu và viết hoa đầu câu, không chồng thời gian,
+không có "um/uh"; phụ đề tự động của YouTube thì ngược lại (không dấu câu, đoạn chồng nhau, từ đệm, nghe nhầm).
 
-**Tiếng Anh** (đủ bốn độ dài từ cache; số ký tự mỗi giây cho thấy lời nói gần như liên tục):
+| Khóa | Video | Độ dài | Đoạn / từ | Đoạn kết thúc bằng dấu câu | Chồng thời gian | um/uh | Kết luận |
+|---|---|---|---|---|---|---|---|
+| en-5 | `Af4kqQ8hdhE` (BBC 6 Minute English) | 368 s | 73 / 1 008 | 96% | 0 | 1 | dùng |
+| en-10 | `_TF8AX-ktEk` (wrinkle-free clothes) | 630 s | 134 / 2 039 | 100% | 0 | 0 | dùng |
+| ~~en-20~~ | ~~`tnBQmEqBCY0` (Elon Musk)~~ | 1173 s | 141 / 3 235 | 0% | 140 | có | **loại**: phụ đề tự động ("next to go musk") |
+| en-20 | `Si2g7nl-B08` (7 Deadly Epidemics) | 1021 s | 172 | 98% | 0 | 0 | dùng, thay `tnBQmEqBCY0` |
+| en-60 | `B-yFC4n6nfA` (The Man Who Stole The Moon…) | 3516 s | 625 / 10 091 | 91% | 0 | 0 | dùng, chạy 2 lượt (`en-60`, `en-60-run2`) |
 
-| Khóa | Video | Độ dài | Đoạn tham chiếu | Ghi chú |
-|---|---|---|---|---|
-| en-5 | `Af4kqQ8hdhE` (BBC 6 Minute English) | 368 s | 73 | hai người dẫn |
-| en-10 | `_TF8AX-ktEk` (wrinkle-free clothes) | 630 s | 134 | một người, nói nhanh (18 ký tự/s) |
-| en-20 | `tnBQmEqBCY0` (Elon Musk: How to Build the Future) | 1173 s | 141 | phỏng vấn, nhiều người nói |
-| en-60 | `B-yFC4n6nfA` (The Man Who Stole The Moon…) | 3516 s | 625 | dài nhất dưới 3600 s; chạy 2 lượt |
-| dự phòng | `D98UJl6Ea6o` 361 s, `BbYlh1lffKw` 649 s, `VbeM8Lf7s5A` 1090 s, `MiUHjLxm3V0` 3291 s | | | |
+Dự phòng nếu một video lỗi vì lý do không thuộc model (video bị gỡ, riêng tư): en-5 `D98UJl6Ea6o` (361 s, 95%, 0 chồng);
+en-20 `VbeM8Lf7s5A` (1090 s, 74%, 0 chồng); en-60 `MiUHjLxm3V0` (3291 s, 88%, 0 chồng). Đã loại vì giống phụ đề tự động:
+`BbYlh1lffKw`, `JCY1P0s7Xic`, `lhugwz26kUc`, `v9gVu5TQyUM` (nhiều đoạn chồng thời gian, dấu câu thấp, có từ đệm).
+Không đổi video giữa chừng vì điểm thấp: video có điểm thấp là kết quả.
 
-**Tiếng Trung: thiếu tham chiếu.** Cache chỉ có hai video zh, 202 s và 532 s, tiêu đề tiếng Việt, mật độ chữ thấp
-(4 ký tự/s), có thể lẫn lời tiếng Việt, nên không dùng làm tham chiếu. Đề xuất: pha A đo tiếng Trung **chỉ về thời gian,
-chi phí và việc hoàn tất** trên 20 và 60 phút, không có ngưỡng độ chính xác; chủ dự án đưa 2 link video zh công khai
-khoảng 20 và 60 phút, nói liên tục (ví dụ tin tức hay bài giảng). Độ chính xác tiếng Trung cho video dài để lại tới khi
-có phụ đề lời nói tiếng Trung đáng tin (như sửa đổi zh của ADR-016). Nếu chủ dự án không đưa link, pha A chỉ chạy tiếng Anh.
+Kiểm tra tham chiếu qua bộ chấm: mỗi tham chiếu so với chính nó đạt F1 100%, WER 0%; WER chính xác của video 60 phút
+chạy ~28 s. Bộ chấm coi dấu nháy cong và thẳng là một (`weren’t` = `weren't`), vì `_TF8AX-ktEk` và `B-yFC4n6nfA` dùng
+nháy cong.
+
+**Còn lại chưa kiểm:** chưa so chữ với âm thanh. Phụ đề người làm vẫn có thể được biên tập lược bớt; nếu một video
+có recall thấp mà precision cao, xem lại tham chiếu trước khi kết luận model.
+
+**Tiếng Trung để đợt riêng** (cache dev chỉ có hai video zh ngắn, tiêu đề tiếng Việt, mật độ chữ 4 ký tự/s, có thể lẫn
+tiếng Việt). Kết quả pha A chỉ xác nhận tiếng Anh, chưa đủ để nói video dài đạt cho cả hai ngôn ngữ.
 
 ## 3. Các pha và bằng chứng mỗi pha
 
@@ -52,28 +60,31 @@ có phụ đề lời nói tiếng Trung đáng tin (như sửa đổi zh của 
 Đổi mặc định lên 3600 cần cả A và B đạt, và C hoặc một lý do được duyệt để bỏ C. Đề xuất làm C ở cổng triển khai dev hoặc
 pilot có worker thật, với một video 60 phút duy nhất và giới hạn chi tiêu đặt phía Google (nếu tài khoản có).
 
-**Số request pha A:** en 5+10+20+60+60 (lượt 2) = 154 clip; zh 20+60 = 80 clip (nếu có link). Tối đa 234 request lần đầu,
-468 nếu mọi clip phải thử lại, cộng tối đa 6 request nhận diện ngôn ngữ mỗi video khi bật cả en và zh.
+**Số request pha A:** 7 + 11 + 18 + 59 + 59 = 154 clip, tức 154 request nếu không phải thử lại, tối đa 308. Chỉ bật
+tiếng Anh nên không có request nhận diện ngôn ngữ.
 
 ## 4. Ngân sách pha A
 
-Giá và giới hạn từ tài liệu chính thức của Google, đọc ngày 2026-10-20:
+Giá và giới hạn từ tài liệu chính thức của Google, đọc ngày 2026-10-20, và từ API của chính tài khoản dev:
 
 | Thông số | Giá trị | Nguồn |
 |---|---|---|
 | Giá input `gemini-3.6-flash` (text, ảnh, video; không có giá audio riêng) | 0,75 USD/triệu token tới 2026-12-31, 1,50 từ 2027-01-01 | [Pricing](https://ai.google.dev/gemini-api/docs/pricing) |
 | Giá output, gồm thinking | 3,75 USD/triệu tới 2026-12-31, 7,50 từ 2027-01-01 | [Pricing](https://ai.google.dev/gemini-api/docs/pricing) |
-| Giới hạn output một request (thinking tính trong đó) | 65 536 token | [Model](https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash), [Thinking](https://ai.google.dev/gemini-api/docs/thinking) |
+| Model thực tế | `models.get` (metadata, không sinh, không tính tiền) với khóa dev: `models/gemini-3.6-flash`, version `3.6-flash-07-2026`, thinking bật | API, 2026-10-20 |
+| Giới hạn output một request (thinking tính trong đó) | 65 536 token (`outputTokenLimit` từ `models.get`, khớp trang model) | [Model](https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash), [Thinking](https://ai.google.dev/gemini-api/docs/thinking) |
+| Input thật một clip 60 s | 6 306 token (`countTokens`, miễn phí, không sinh; 2 clip của `B-yFC4n6nfA` và `_TF8AX-ktEk`, đúng request production trừ schema: 126 text, 4 260 video, 1 920 audio) | API, 2026-10-20 |
+| Usage đo trước đây | ~5 600 input, 730 output, 1 280 thinking token mỗi phút video, thinking để mặc định | ADR-016, vòng 2 |
 | Token video | ~100 token/s ở độ phân giải mặc định, ~300 token/s ở độ phân giải cao (khung hình 66 hoặc 258 token, audio 32 token/s) | [Video understanding](https://ai.google.dev/gemini-api/docs/video-understanding) |
 | Hạn mức YouTube | free tier 8 giờ video/ngày; paid tier không giới hạn độ dài; tính năng YouTube URL đang preview, trang ghi là "no charge" nhưng giá có thể đổi; harness vẫn tính như token bình thường | [Video understanding](https://ai.google.dev/gemini-api/docs/video-understanding) |
 
-Tham số chạy: `--input-usd-per-million 0.75 --output-usd-per-million 3.75 --max-input-tokens 24000
---max-output-tokens 65536 --cap-usd 8`. `24000` = 60 s × 300 token/s (bậc cao, gấp ba mặc định) cộng dư cho prompt
-và schema. Phần dành mỗi request: 24 000 × 0,75 + 65 536 × 3,75 = **0,264 USD**; 4 request song song giữ tối đa ~1,06 USD.
+Tham số chạy ở mục 7. `24000` = 60 s × 300 token/s (bậc cao) cộng dư cho prompt và schema, gấp 3,8 lần số đo thật
+6 306. Phần dành mỗi request: 24 000 × 0,75 + 65 536 × 3,75 = **0,264 USD**; 4 request song song giữ tối đa ~1,06 USD.
 Phải chạy trước 2027-01-01; sau đó giá gấp đôi và tham số phải đổi theo.
 
-Ước tính chi phí thật (chưa đo): input ~6 500 token mỗi clip (~0,005 USD), output gồm thinking chưa biết; nếu
-1 000–3 000 token thì 0,004–0,011 USD. Tức ~0,55–1 USD mỗi giờ video, pha A (~234 phút) **~2,1–3,9 USD**. Trần **8 USD**.
+Ước tính chi phí thật theo usage đã đo ở ADR-016: ~0,012 USD mỗi phút video, tức ~0,72 USD mỗi giờ; pha A (~151 phút)
+**~1,8 USD**, gấp đôi nếu mọi clip phải thử lại. Trần **8 USD**. Thinking giữ mặc định của model như production
+(`AI_TRANSCRIPTION_THINKING_LEVEL` để trống, theo ADR-016: mức thấp hơn làm hỏng timestamp).
 
 **Cơ chế trần cứng pha A.** Harness bọc transport HTTP của adapter, nên mọi request, gồm lần thử lại và request nhận diện
 ngôn ngữ, đi qua cùng một sổ ngân sách (`ledger.json`, ghi xuống đĩa sau mỗi thay đổi):
@@ -116,9 +127,23 @@ deadline hay lease cần chủ dự án duyệt riêng.
   dữ liệu của người học test do lần chạy tạo, bằng manifest ghi sau preflight, từ chối project hay người học khác.
 - Kết quả ghi vào ADR-016 (Consequences, vòng 3) và STATUS, gồm cả lần thất bại.
 
-## 7. Cần chủ dự án duyệt một lần cho pha A
+## 7. Gói chạy pha A xin duyệt
 
-1. Chạy harness với `gemini-3.6-flash`, tham số ở mục 4, trần 8 USD, trước 2027-01-01.
-2. Danh sách tiếng Anh ở mục 2 (thay bằng dự phòng nếu phụ đề cache không đạt khi kiểm tra tay).
-3. Tiếng Trung: đưa 2 link (~20 và ~60 phút) để đo thời gian và chi phí, hoặc bỏ tiếng Trung khỏi pha A.
-4. Không ghi DB. Pha B và C xin duyệt sau.
+Đầu vào đã dựng ngoài repo (thư mục scratchpad của phiên): `bench-a/videos.json` (5 lượt ở mục 2) và
+`bench-a/references/*.json`. Kết quả sẽ ra `bench-a/out/` (sổ ngân sách, file mỗi video, `summary.json`).
+
+Dry-run đã chạy 2026-10-20 (không gửi request): phần dành mỗi request 0,2638 USD, trần 8 USD. Chi phí xấu nhất từng
+video (mọi clip thử 2 lần với output tối đa) 3,69 / 5,80 / 9,50 / 31,12 / 31,12 USD, vượt trần là đúng thiết kế: trần dừng
+lần chạy, không phải con số này.
+
+```bash
+cd backend
+venv/Scripts/python scripts/content/benchmark_long_video.py --videos <bench-a>/videos.json --references <bench-a>/references --out <bench-a>/out --model gemini-3.6-flash --cap-usd 8 --input-usd-per-million 0.75 --output-usd-per-million 3.75 --max-input-tokens 24000 --max-output-tokens 65536 --execute
+```
+
+Duyệt một lần gồm:
+
+1. Chạy lệnh trên với `--execute`: `gemini-3.6-flash`, 5 lượt tiếng Anh, tối đa 308 request, trần 8 USD, trước 2027-01-01,
+   bằng `GEMINI_API_KEY` trong `backend/.env` của máy dev.
+2. Không ghi DB, không đổi mặc định 15 phút, không đổi deadline, lease hay số lần thử.
+3. Tiếng Trung, pha B và pha C xin duyệt sau.
