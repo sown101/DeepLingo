@@ -21,7 +21,7 @@ from app.modules.learning.domain.activity import ProductionSemanticTarget, Trans
 from app.modules.learning.domain.audio import audio_context_execution_payload
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.modules.learning.domain.session import SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learning.domain.activity_builders import ActivityGenerationError
 from app.modules.learning.application.activity_context import ActivityContextService
 
@@ -61,9 +61,21 @@ class ExecutionDeliveryService:
 
     def get_execution(self, current_user: CurrentUser, session_activity_id: UUID) -> ActivityExecutionResult:
         try:
-            owned = self.context.authorized_activity(current_user, session_activity_id)
+            owned, session = self.context.authorized_activity(current_user, session_activity_id)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
+        return self._deliver(current_user, owned, session)
+
+    def get_listed_execution(self, current_user: CurrentUser, activity: SessionActivity,
+                             session: LearningSession) -> ActivityExecutionResult:
+        """`activity` as just listed from `session`, which the caller read for `current_user` (Quick review's
+        next): ownership is not read again. A question grounded in a video is still read again (A25)."""
+        if activity.session_id != session.id or session.user_id != current_user.id:
+            raise ActivityExecutionError("SessionActivity does not belong to the authenticated user")
+        return self._deliver(current_user, activity, session)
+
+    def _deliver(self, current_user: CurrentUser, owned: SessionActivity,
+                 session: LearningSession) -> ActivityExecutionResult:
         if owned.status in CLOSED_ACTIVITY_STATUSES:
             raise ActivityClosedError(owned.activity_type)
         if owned.example_sentence_id is not None:
@@ -71,11 +83,14 @@ class ExecutionDeliveryService:
         if owned.learning_object_id is None:
             return self._meaning_execution(owned)
         try:
-            request = self.context.build_request(current_user, session_activity_id)
+            request = self.context.build_request(current_user, owned.id, session=session, for_delivery=True)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
 
         activity = request.context.session_activity
+        if activity.status in CLOSED_ACTIVITY_STATUSES:
+            # A25: closed (e.g. skipped) between the check above and this second read.
+            raise ActivityClosedError(activity.activity_type)
         if activity.activity_type not in EXECUTABLE_ACTIVITY_TYPES:
             raise ActivityExecutionError("unsupported_activity_type")
         execution = validate_materialized_execution(activity, request)

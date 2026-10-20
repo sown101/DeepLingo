@@ -26,7 +26,7 @@ from app.modules.learning.domain.activity_builders import (
     normalize_language,
 )
 from app.modules.learning.domain.audio_context import resolve_source_audio_context
-from app.modules.learning.domain.session import SessionActivity
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 
 
 class ActivityContextService:
@@ -57,11 +57,19 @@ class ActivityContextService:
         self.language_preferences = language_preferences
         self.registry = registry or ActivityCapabilityRegistry()
 
-    def build_request(self, current_user: CurrentUser, session_activity_id: UUID) -> ActivityGenerationRequest:
-        activity = self._get_authorized_activity(current_user, session_activity_id)
-        session = self.sessions.get_for_user(session_id=activity.session_id, user_id=current_user.id)
+    def build_request(self, current_user: CurrentUser, session_activity_id: UUID, *,
+                      session: LearningSession | None = None, for_delivery: bool = False) -> ActivityGenerationRequest:
+        """`session`: the activity's session, already read for this user; the activity itself is still read
+        again. `for_delivery`: only what checking a stored activity needs (execution.py): no segment
+        translation or romanization, and the video only for dictation audio."""
         if session is None:
-            raise ActivityGenerationError("SessionActivity does not belong to the authenticated user")
+            activity, session = self._authorized(current_user, session_activity_id)
+        else:
+            activity = self.activities.get_by_id(session_activity_id)
+            if activity is None:
+                raise ActivityGenerationError("SessionActivity not found")
+            if activity.session_id != session.id or session.user_id != current_user.id:
+                raise ActivityGenerationError("SessionActivity does not belong to the authenticated user")
         if activity.learning_object_id is None:
             raise ActivityGenerationError("SessionActivity is not grounded to a LearningObject")
         learning_object = self.learning_objects.get_by_id(activity.learning_object_id)
@@ -83,7 +91,8 @@ class ActivityContextService:
             raise ActivityGenerationError("VideoTranscript not found for SessionActivity")
         if normalize_language(transcript.language_code) != normalize_language(session.language_code):
             raise ActivityGenerationError("Session language does not match VideoTranscript language")
-        video = self.videos.get_by_id(learning_object.video_id) if self.videos is not None else None
+        needs_video = not for_delivery or activity.activity_type == ActivityType.DICTATION
+        video = self.videos.get_by_id(learning_object.video_id) if self.videos is not None and needs_video else None
         audio_context = resolve_source_audio_context(
             learning_object=learning_object,
             segment=transcript_segment,
@@ -117,12 +126,12 @@ class ActivityContextService:
                 learning_object.transcript_segment_id,
                 translation_language_code,
             )
-            if self.translations is not None
+            if self.translations is not None and not for_delivery
             else None
         )
         romanizations = (
             self.romanizations.list_for_segment(learning_object.transcript_segment_id)
-            if self.romanizations is not None
+            if self.romanizations is not None and not for_delivery
             else []
         )
         context = GenerationContext(
@@ -151,15 +160,17 @@ class ActivityContextService:
             capability=capability,
         )
 
-    def authorized_activity(self, current_user: CurrentUser, session_activity_id: UUID) -> SessionActivity:
-        """The activity when it belongs to a session of the authenticated user."""
-        return self._get_authorized_activity(current_user, session_activity_id)
+    def authorized_activity(self, current_user: CurrentUser,
+                            session_activity_id: UUID) -> tuple[SessionActivity, LearningSession]:
+        """The activity and its session when the session belongs to the authenticated user."""
+        return self._authorized(current_user, session_activity_id)
 
-    def _get_authorized_activity(self, current_user: CurrentUser, session_activity_id: UUID) -> SessionActivity:
+    def _authorized(self, current_user: CurrentUser,
+                    session_activity_id: UUID) -> tuple[SessionActivity, LearningSession]:
         activity = self.activities.get_by_id(session_activity_id)
         if activity is None:
             raise ActivityGenerationError("SessionActivity not found")
         session = self.sessions.get_for_user(session_id=activity.session_id, user_id=current_user.id)
         if session is None:
             raise ActivityGenerationError("SessionActivity does not belong to the authenticated user")
-        return activity
+        return activity, session

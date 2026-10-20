@@ -156,7 +156,7 @@ def serving_service(session, activities, *, applied=()):
     service.activities.list_for_session.return_value = list(activities)
     service.answered = Mock(**{"applied_activity_ids.return_value": set(applied)})
     service.execution = Mock()
-    service.execution.get_execution.side_effect = lambda user, activity_id: served_question(activity_id)
+    service.execution.get_listed_execution.side_effect = lambda user, activity, session: served_question(activity.id)
     return service, sessions
 
 
@@ -170,7 +170,7 @@ def test_a_skipped_question_counts_as_done_without_an_answer():
     service, sessions = serving_service(session, [SimpleNamespace(id=uuid4(), status="skipped")])
     done = service.next(USER, session.id)
     assert done.status == "completed" and done.completed_count == 1
-    service.execution.get_execution.assert_not_called()
+    service.execution.get_listed_execution.assert_not_called()
     sessions.update_status_for_user.assert_called_once_with(session_id=session.id, user_id=USER.id,
                                                             status="completed")
 
@@ -181,7 +181,7 @@ def test_next_serves_the_first_open_question_reading_answers_once_for_the_batch(
     service, _ = serving_service(session, [answered, open_one, later], applied={answered.id})
     served = service.next(USER, session.id)
     assert served.status == "active" and served.completed_count == 1
-    service.execution.get_execution.assert_called_once_with(USER, open_one.id)
+    service.execution.get_listed_execution.assert_called_once_with(USER, open_one, session)
     service.answered.applied_activity_ids.assert_called_once_with(
         user_id=USER.id, activity_ids=[answered.id, open_one.id, later.id])
 
@@ -193,12 +193,12 @@ def test_a_question_skipped_while_next_runs_is_passed_over():
     first, second = SimpleNamespace(id=uuid4(), status="active"), SimpleNamespace(id=uuid4(), status="active")
     service, _ = serving_service(session, [first, second])
 
-    def execution(user, activity_id):
-        if activity_id == first.id:
+    def execution(user, activity, session):
+        if activity.id == first.id:
             raise ActivityClosedError(ActivityType.MCQ)
-        return served_question(activity_id)
+        return served_question(activity.id)
 
-    service.execution.get_execution.side_effect = execution
+    service.execution.get_listed_execution.side_effect = execution
     served = service.next(USER, session.id)
     assert served.status == "active" and served.completed_count == 1
     assert served.current_activity.metadata == {"activity_id": str(second.id)}
@@ -208,7 +208,7 @@ def test_a_stored_question_that_fails_its_checks_is_not_regenerated():
     from app.modules.learning.application.execution import ActivityExecutionError
     session = quick_review_session()
     service, _ = serving_service(session, [SimpleNamespace(id=uuid4(), status="active")])
-    service.execution.get_execution.side_effect = ActivityExecutionError("persisted_source_chain_mismatch")
+    service.execution.get_listed_execution.side_effect = ActivityExecutionError("persisted_source_chain_mismatch")
     assert service.next(USER, session.id).status == "materialization_failed"
 
 
@@ -226,7 +226,7 @@ def test_next_answers_not_found_for_anything_but_the_learners_own_batch(session_
     with pytest.raises(QuickReviewError) as error:
         service.next(USER, session.id)
     assert (error.value.status_code, error.value.code) == (404, "quick_review_not_found")
-    service.execution.get_execution.assert_not_called()
+    service.execution.get_listed_execution.assert_not_called()
 
 
 def test_the_quick_review_next_route_and_the_practice_route_keep_their_sessions_apart():
@@ -361,6 +361,30 @@ def test_the_migration_keeps_rules_server_side():
     for name in ("record_looked_up_concept(uuid, uuid, text)", "skip_quick_review_item(uuid, uuid, uuid)"):
         assert f"revoke all on function v3.{name} from public, anon, authenticated;" in sql
     assert "grant select on v3.dictionary_sense_translations" not in sql
+
+
+def test_start_reads_the_open_batch_the_rpc_would_resume():
+    """Start resumes before building (owner-approved 2026-10-20), so its read keeps the RPC's predicate."""
+    from unittest.mock import call
+    from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
+    sql = MIGRATION.read_text(encoding="utf-8")
+    batch_rpc = sql[sql.index("create or replace function v3.start_or_resume_quick_review_session("):
+                    sql.index("-- 5. Skip one question")]
+    assert ("where user_id = p_user_id and language_code = p_language_code and type = 'practice'"
+            " and status in ('planned', 'active') and goal->>'origin' = 'quick_review'"
+            " order by created_at limit 1;") in " ".join(batch_rpc.split())
+    query, client = Mock(), Mock()
+    for method in ("select", "eq", "in_", "order", "limit"):
+        getattr(query, method).return_value = query
+    query.execute.return_value = SimpleNamespace(data=[])
+    client.schema.return_value.table.return_value = query
+    assert LearningSessionRepository(client).open_quick_review_session(user_id=USER.id, language_code="en") is None
+    client.schema.return_value.table.assert_called_once_with("learning_sessions")
+    assert query.eq.call_args_list == [call("user_id", str(USER.id)), call("language_code", "en"),
+                                       call("type", "practice"), call("goal->>origin", "quick_review")]
+    query.in_.assert_called_once_with("status", ["planned", "active"])
+    query.order.assert_called_once_with("created_at")
+    query.limit.assert_called_once_with(1)
 
 
 # --- Codex review after S7d -------------------------------------------------------------------

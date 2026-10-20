@@ -3,3 +3,5 @@
 
 # Race gate run manifests (scripts/learning/race_quick_review_skip.py)
 it-a25-*.json
+# Quick review live gate run manifests (scripts/learning/gate_quick_review_next.py)
+it-tg-*.json

@@ -85,6 +85,7 @@ def build_batch(source: str) -> dict:
                               source_kind=ExampleSourceKind.DICTIONARY)
     examples.list_for_concept.return_value = [example] if source == "example" else []
     glosses.sample_sense_glosses.return_value = list(POOL)
+    sessions.open_quick_review_session.return_value = None
     sessions.start_or_resume_quick_review_session.side_effect = lambda **kwargs: (
         SimpleNamespace(id=SESSION_A, status="active"), True)
     activities.list_for_session.return_value = [SimpleNamespace(id=ACTIVITY_ID)]
@@ -138,12 +139,17 @@ def executor(activity: SessionActivity) -> ExecutionDeliveryService:
     context = ActivityContextService(
         sessions=session_reader, activities=activity_reader, learning_objects=reader(occurrence()),
         concepts=reader(WORD), transcript_segments=reader(SEGMENT), transcripts=reader(TRACK), videos=reader(VIDEO),
+        translations=Mock(), romanizations=Mock(),
     )
     return ExecutionDeliveryService(context=context)
 
 
 def serve(activity: SessionActivity):
     """Quick review's next through the real execution and trusted-context services."""
+    return serving(activity).next(USER, SESSION_A)
+
+
+def serving(activity: SessionActivity) -> QuickReviewService:
     session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
                               goal=dict(GOAL))
     sessions, activities = Mock(), Mock()
@@ -155,7 +161,7 @@ def serve(activity: SessionActivity):
         glosses=Mock(), sessions=sessions, activities=activities,
         answered=Mock(**{"applied_activity_ids.return_value": set()}), execution=executor(activity),
     )
-    return service.next(USER, SESSION_A)
+    return service
 
 
 def answer(activity: SessionActivity, option: int):
@@ -217,6 +223,17 @@ def test_a_skipped_question_is_reported_closed_and_only_to_its_owner(source):
         service.get_execution(current_user(USER_B), ACTIVITY_ID)
 
 
+def test_a_video_question_skipped_between_the_two_reads_is_reported_closed():
+    """A25 (live race on dev, 2026-10-20): the skip commits after the first read of the activity and
+    before the trusted context reads it again; the answer is `activity_closed`, not unmaterialized."""
+    from app.modules.learning.contracts import ActivityExecutionError
+    active = stored(build_batch("video"))
+    service = executor(active)
+    service.context.activities.get_by_id.side_effect = [active, active.model_copy(update={"status": "skipped"})]
+    with pytest.raises(ActivityExecutionError, match="^activity_closed$"):
+        service.get_execution(current_user(USER_A), ACTIVITY_ID)
+
+
 def test_the_execute_route_answers_409_for_a_closed_question():
     from fastapi.testclient import TestClient
     from app.main import app
@@ -234,3 +251,103 @@ def test_the_execute_route_answers_409_for_a_closed_question():
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(old)
+
+
+def store_calls(**stores) -> dict[str, int]:
+    """One store call is one PostgREST round trip in production."""
+    counts: dict[str, int] = {}
+    for name, store in stores.items():
+        for call in store.mock_calls:
+            if "." not in call[0]:
+                counts[f"{name}.{call[0]}"] = counts.get(f"{name}.{call[0]}", 0) + 1
+    return counts
+
+
+def context_stores(context: ActivityContextService) -> dict:
+    return {"activity": context.activities, "session": context.sessions, "occurrence": context.learning_objects,
+            "concept": context.concepts, "segment": context.transcript_segments, "track": context.transcripts,
+            "video": context.videos, "translation": context.translations, "romanization": context.romanizations}
+
+
+BATCH_READS = {"batch.get_for_user": 1, "questions.list_for_session": 1}
+VIDEO_QUESTION_READS = {"activity.get_by_id": 1, "occurrence.get_by_id": 1, "concept.get_by_id": 1,
+                        "segment.get_by_id": 1, "track.get_by_id": 1}
+
+
+class CountingPostgrest:
+    """PostgREST double for the completion reads: counts round trips (one per `execute`)."""
+
+    def __init__(self, attempts: list[dict]):
+        self.attempts, self.round_trips = attempts, 0
+
+    def schema(self, _name):
+        return self
+
+    def table(self, name):
+        rows = self.attempts if name == "attempts" else [{"attempt_id": row["id"]} for row in self.attempts]
+        client, query = self, Mock()
+        for method in ("select", "eq", "in_"):
+            getattr(query, method).return_value = query
+
+        def execute():
+            client.round_trips += 1
+            return SimpleNamespace(data=list(rows))
+
+        query.execute.side_effect = execute
+        return query
+
+
+@pytest.mark.parametrize("answered_before", [False, True], ids=["fresh batch", "batch with an answer"])
+@pytest.mark.parametrize("source", ["video", "example", "meaning"])
+def test_next_reads_the_batch_once_and_only_what_the_question_needs(source, answered_before):
+    """Measured on dev (2026-10-20): 16 round trips for a video question. Now: the batch, its questions and
+    their applied answers (the real repository: one read while nothing is answered, two once an Attempt
+    exists); a video question then reads itself again (A25) and its trusted chain, with no second
+    ownership read and no translation, romanization or video (an MCQ checks none of them).
+    Round trips per next: video 8 (fresh) or 9, example and "choose the meaning" 3 or 4."""
+    from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+    activity = stored(build_batch(source))
+    service = serving(activity)
+    attempts = []
+    if answered_before:
+        done = activity.model_copy(update={"id": uuid4(), "position": 0})
+        service.activities.list_for_session.return_value = [done, activity]
+        attempts = [{"id": str(uuid4()), "activity_id": str(done.id)}]
+    postgrest = CountingPostgrest(attempts)
+    service.answered = AssessmentApplicationRepository(postgrest)
+    served = service.next(USER, SESSION_A)
+    assert served.status == "active" and served.completed_count == int(answered_before)
+    calls = store_calls(batch=service.sessions, questions=service.activities,
+                        **context_stores(service.execution.context))
+    assert calls == {**BATCH_READS, **(VIDEO_QUESTION_READS if source == "video" else {})}
+    assert postgrest.round_trips == (2 if answered_before else 1)
+    total = sum(calls.values()) + postgrest.round_trips
+    assert total == {"video": 8, "example": 3, "meaning": 3}[source] + int(answered_before)
+
+
+def test_an_executed_video_question_reads_its_session_once():
+    service = executor(stored(build_batch("video")))
+    assert service.get_execution(current_user(USER_A), ACTIVITY_ID).status == "ready"
+    assert store_calls(**context_stores(service.context)) == {
+        **VIDEO_QUESTION_READS, "activity.get_by_id": 2, "session.get_for_user": 1}
+
+
+def test_next_passes_over_a_video_question_skipped_before_its_second_read():
+    """A25 on next's path: the listed question is open, the trusted re-read finds it skipped."""
+    active = stored(build_batch("video"))
+    service = serving(active)
+    service.execution.context.activities.get_by_id.side_effect = [active.model_copy(update={"status": "skipped"})]
+    assert service.next(USER, SESSION_A).status == "completed"
+
+
+@pytest.mark.parametrize("source", ["video", "meaning"])
+def test_a_listed_question_is_served_only_from_its_owners_session(source):
+    from app.modules.learning.contracts import ActivityExecutionError
+    activity = stored(build_batch(source))
+    service = executor(activity)
+    session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
+                              goal=dict(GOAL))
+    with pytest.raises(ActivityExecutionError, match="does not belong"):
+        service.get_listed_execution(current_user(USER_B), activity, session)
+    with pytest.raises(ActivityExecutionError, match="does not belong"):
+        service.get_listed_execution(current_user(USER_A), activity, session.model_copy(update={"id": uuid4()}))

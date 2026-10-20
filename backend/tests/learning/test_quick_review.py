@@ -86,6 +86,7 @@ def make_service(*, due=(), saved=(), known=(), scheduled=(), concepts=(), examp
     example_store.list_for_concept.side_effect = lambda concept_id: examples.get(concept_id, [])
     glosses.sample_sense_glosses.return_value = list(POOL)
     sessions, activities = Mock(), Mock()
+    sessions.open_quick_review_session.return_value = None
     sessions.start_or_resume_quick_review_session.side_effect = rpc or (
         lambda **kwargs: (SimpleNamespace(id=uuid4(), status="active"), True))
     activities.list_for_session.return_value = [SimpleNamespace(id=uuid4())]
@@ -151,6 +152,38 @@ def test_nothing_to_review_is_409_but_an_open_batch_is_resumed():
     resumed, sessions = make_service()
     assert resumed.start(USER).created is True
     assert batch(sessions)["items"] == []
+
+
+def store_calls(service) -> int:
+    """One store call is one PostgREST round trip in production."""
+    stores = (service.profiles, service.schedule, service.saved, service.known, service.concepts, service.examples,
+              service.glosses, service.sessions, service.activities)
+    return sum(1 for store in stores for call in store.mock_calls if "." not in call[0])
+
+
+def test_an_open_batch_is_resumed_without_building_a_new_one():
+    """Measured on dev (2026-10-20): a resume made 14-16 round trips building a batch the RPC then ignored.
+    Now: the profile, the open batch (the RPC's own predicate) and its questions."""
+    word = concept("put off", "To delay.")
+    service, sessions = make_service(due=[DueReviewCard(uuid4(), word.id, 1)], saved=[word], concepts=[word])
+    open_batch = SimpleNamespace(id=uuid4(), status="active")
+    sessions.open_quick_review_session.return_value = open_batch
+    started = service.start(USER)
+    assert (started.session_id, started.created, started.activity_count) == (open_batch.id, False, 1)
+    sessions.open_quick_review_session.assert_called_once_with(user_id=USER.id, language_code="en")
+    sessions.start_or_resume_quick_review_session.assert_not_called()
+    service.activities.list_for_session.assert_called_once_with(open_batch.id)
+    assert store_calls(service) == 3
+
+
+def test_without_an_open_batch_one_read_comes_before_the_build():
+    word = concept("put off", "To delay.")
+    service, sessions = make_service(due=[DueReviewCard(uuid4(), word.id, 1)], concepts=[word])
+    assert service.start(USER).created is True
+    assert [name for name, *_ in sessions.mock_calls] == [
+        "open_quick_review_session", "start_or_resume_quick_review_session"]
+    # profile, open batch, skips-free build (due cards, Concepts, gloss pool, example, saved), RPC, questions
+    assert store_calls(service) == 9
 
 
 def test_a_learner_without_a_language_profile_is_told_so():

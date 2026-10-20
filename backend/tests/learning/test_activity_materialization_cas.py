@@ -171,13 +171,13 @@ def test_practice_next_uses_real_generation_validation_cas_and_cached_execution(
     activities = AtomicActivities(request.context.session_activity)
     activities.list_for_session = lambda sid: [activities.row.model_copy(deep=True)]
 
-    def build(user, activity_id):
+    def build(user, activity_id, **_):
         assert user.id == request.user_id and activity_id == request.session_activity_id
         return request.model_copy(update={"context": request.context.model_copy(update={"session_activity": activities.row})})
 
     ai = Mock()
     generator = CompositeActivityGenerator(deterministic=DeterministicActivityGenerator(), ai=ai)
-    generation = SimpleNamespace(build_request=build, authorized_activity=lambda u, aid: build(u, aid).context.session_activity,
+    generation = SimpleNamespace(build_request=build, authorized_activity=lambda u, aid: (build(u, aid).context.session_activity, request.context.session),
                                  generate=Mock(side_effect=lambda u, aid: generator.generate(build(u, aid))))
     sessions = SimpleNamespace(get_for_user=lambda **kwargs: request.context.session
         if kwargs["user_id"] == request.user_id and kwargs["session_id"] == request.context.session.id else None)

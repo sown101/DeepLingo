@@ -188,20 +188,22 @@ class QuickReviewService:
 
     def start(self, user: CurrentUser, *, size: int = DEFAULT_BATCH) -> VideoLearningSessionStart:
         language, support = self._languages(user)
-        items = self._build(user, language, support, max(1, min(size, MAX_BATCH)))
-        try:
-            # An open batch is resumed as it is (even when nothing new is due); otherwise the
-            # database checks and stores this one.
-            session, created = self.sessions.start_or_resume_quick_review_session(
-                user_id=user.id, language_code=language, support_language_code=support,
-                policy_version=QUICK_REVIEW_POLICY_VERSION, items=items,
-            )
-        except Exception as exc:
-            if not items:
-                raise QuickReviewError("Nothing to review right now.", status_code=409,
-                                       code="quick_review_empty") from exc
-            raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
-                                   code="quick_review_unavailable") from exc
+        # An open batch is resumed as it is (even when nothing new is due), without building a new one.
+        session, created = self.sessions.open_quick_review_session(user_id=user.id, language_code=language), False
+        if session is None:
+            items = self._build(user, language, support, max(1, min(size, MAX_BATCH)))
+            try:
+                # The database checks and stores this batch, or resumes one opened since the read above.
+                session, created = self.sessions.start_or_resume_quick_review_session(
+                    user_id=user.id, language_code=language, support_language_code=support,
+                    policy_version=QUICK_REVIEW_POLICY_VERSION, items=items,
+                )
+            except Exception as exc:
+                if not items:
+                    raise QuickReviewError("Nothing to review right now.", status_code=409,
+                                           code="quick_review_empty") from exc
+                raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
+                                       code="quick_review_unavailable") from exc
         activities = self.activities.list_for_session(session.id)
         if not activities:
             raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
@@ -229,7 +231,7 @@ class QuickReviewService:
             if activity.id in done:
                 continue
             try:
-                execution = self.execution.get_execution(user, activity.id)
+                execution = self.execution.get_listed_execution(user, activity, session)
             except ActivityClosedError:
                 done.add(activity.id)  # skipped after the read above: move on to the next question
                 continue

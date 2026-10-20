@@ -106,6 +106,11 @@ class Run:
     def events(self, card: dict | None) -> int:
         return len(self.rows("review_events", review_state_id=card["id"])) if card else 0
 
+    def snapshot(self, concept_id: str) -> dict | None:
+        """The card and its event count before a case acts (a due card already has events)."""
+        card = self.card(concept_id)
+        return {**card, "_events": self.events(card)} if card else None
+
     def activity(self, activity_id: str) -> dict:
         return self.rows("session_activities", id=activity_id)[0]
 
@@ -160,11 +165,18 @@ class Run:
         if preview.get("new_count", 0) < 3:
             sys.exit(f"too few buildable questions for this learner's languages: {preview}")
 
+    def require_manifest_of(self, project: str) -> None:
+        """Refuse, before any delete, a manifest written for another project or another learner."""
+        if self.state.get("project") != project or self.state.get("learner") != str(self.learner):
+            sys.exit(f"manifest {self.manifest} belongs to project={self.state.get('project')!r} "
+                     f"learner={self.state.get('learner')!r}, not to the configured project and learner; nothing deleted")
+
     def cleanup(self) -> None:
-        """Only this run's rows for this learner; never shared content."""
-        learner, concepts = self.state.get("learner"), self.state.get("concepts", [])
-        if not learner:
-            return
+        """Only this run's rows for the configured learner; never shared content."""
+        if "learner" not in self.state:
+            return  # stopped before setup wrote anything
+        self.require_manifest_of(self.state.get("project", ""))
+        learner, concepts = str(self.learner), self.state.get("concepts", [])
         for session_id in self.state.get("sessions", []):
             # Activities, Attempts, Assessments and applications go with the session (on delete cascade).
             self.db.table("learning_sessions").delete().eq("id", session_id).eq("user_id", learner).execute()
@@ -231,9 +243,9 @@ def verdict(run: Run, label: str, row: dict, before: dict | None, submit_r, asse
     after, card = run.activity(row["id"]), run.card(row["concept_id"])
     attempts = run.rows("attempts", activity_id=row["id"])
     before_v, after_v = (before or {}).get("version", 0), (card or {}).get("version", 0)
-    events_moved = run.events(card) - run.events(before)
-    codes = (getattr(skip_r, "status_code", repr(skip_r)), getattr(submit_r, "status_code", repr(submit_r)),
-             getattr(assess_r, "status_code", None))
+    events_moved = run.events(card) - (before or {}).get("_events", 0)
+    code = lambda response: None if response is None else getattr(response, "status_code", repr(response))  # noqa: E731
+    codes = (code(skip_r), code(submit_r), code(assess_r))
     detail = f"codes(skip,submit,assess)={codes} status={after['status']} attempts={len(attempts)} v{before_v}->v{after_v}"
     skipped = after["status"] == "skipped" and not attempts and after_v == before_v and events_moved == 0
     answered = (after["status"] == "active" and len(attempts) == 1 and after_v == before_v + 1
@@ -251,7 +263,7 @@ def verdict(run: Run, label: str, row: dict, before: dict | None, submit_r, asse
 
 
 def forced_skip_first(run: Run, session_id: str, row: dict, label: str) -> None:
-    before, box = run.card(row["concept_id"]), {}
+    before, box = run.snapshot(row["concept_id"]), {}
     FORCED[row["id"]] = lambda: box.setdefault("skip", run.skip(session_id, row["id"]))
     submit_r, assess_r = run.answer(row["id"], row["expected_response_payload"]["correct_option"])
     won = verdict(run, label, row, before, submit_r, assess_r, box.get("skip"))
@@ -259,14 +271,14 @@ def forced_skip_first(run: Run, session_id: str, row: dict, label: str) -> None:
 
 
 def forced_answer_first(run: Run, session_id: str, row: dict, label: str) -> None:
-    before = run.card(row["concept_id"])
+    before = run.snapshot(row["concept_id"])
     submit_r, assess_r = run.answer(row["id"], row["expected_response_payload"]["correct_option"])
     skip_r = run.skip(session_id, row["id"])
     check(f"{label}: the answer won", verdict(run, label, row, before, submit_r, assess_r, skip_r) == "answer")
 
 
 def lost_response(run: Run, session_id: str, row: dict, label: str) -> None:
-    before, submission = run.card(row["concept_id"]), uuid4()
+    before, submission = run.snapshot(row["concept_id"]), uuid4()
     option = row["expected_response_payload"]["correct_option"]
     first = run.submit(row["id"], option, submission)  # its response is "lost": the client sends it again
     again = run.submit(row["id"], option, submission)
@@ -281,7 +293,7 @@ def lost_response(run: Run, session_id: str, row: dict, label: str) -> None:
 
 
 def free_race(run: Run, session_id: str, row: dict, label: str, delay: float = 0.0) -> None:
-    before = run.card(row["concept_id"])
+    before = run.snapshot(row["concept_id"])
     option = row["expected_response_payload"]["correct_option"]
     skip_r, answered = race(lambda: (time.sleep(delay), run.skip(session_id, row["id"]))[1],
                             lambda: run.answer(row["id"], option))
@@ -356,6 +368,7 @@ def main() -> None:
 
     if args.cleanup:
         run = Run(Path(args.cleanup), learner)
+        run.require_manifest_of(project)
         run.cleanup()
         return
     run_id = datetime.now(UTC).strftime("%Y%m%d%H%M%S") + "-" + uuid4().hex[:6]

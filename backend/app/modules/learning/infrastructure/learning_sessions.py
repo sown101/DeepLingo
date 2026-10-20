@@ -117,6 +117,23 @@ class LearningSessionRepository(V3Repository):
             row = row[0] if row else {}
         return LearningSession(**row["session"]), bool(row["created"])
 
+    def open_quick_review_session(self, *, user_id: UUID, language_code: str) -> LearningSession | None:
+        """The batch `start_or_resume_quick_review_session` would resume: the same predicate and order."""
+        result = (
+            self.table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .eq("language_code", language_code)
+            .eq("type", "practice")
+            .in_("status", ["planned", "active"])
+            .eq("goal->>origin", "quick_review")
+            .order("created_at")
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        return LearningSession(**rows[0]) if rows else None
+
     def start_or_resume_quick_review_session(
         self, *, user_id: UUID, language_code: str, support_language_code: str, policy_version: str,
         items: list[dict],

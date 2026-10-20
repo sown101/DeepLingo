@@ -209,7 +209,7 @@ def stored_activity(concept, example, correct=GLOSS):
 
 def execution_service(activity):
     generation = Mock()
-    generation.authorized_activity.return_value = activity
+    generation.authorized_activity.return_value = (activity, Mock())
     return ExecutionDeliveryService(context=generation), generation
 
 
