@@ -388,3 +388,44 @@ def test_dry_run_needs_no_database(tmp_path, capsys):
                  f"--{model}-max-input-tokens", "1000", f"--{model}-max-output-tokens", "1000"]
     assert phase_b.main(args) == 0
     assert "dry run" in capsys.readouterr().out
+
+
+# --- Diagnostics (gaps found by the first live run, 2026-10-21) --------------------------------------
+
+
+def test_classified_failures_keep_their_exception_chain():
+    sink = []
+
+    def classify(error):
+        return SimpleNamespace(code="unknown_failure", category=SimpleNamespace(value="unknown"))
+
+    try:
+        try:
+            raise KeyError("contextual_meaning")
+        except KeyError as inner:
+            raise RuntimeError("enrichment step failed") from inner
+    except RuntimeError as outer:
+        failure = phase_b.recording_classifier(classify, sink)(outer)
+    assert failure.code == "unknown_failure"
+    assert [link["type"] for link in sink[0]["chain"]] == ["builtins.RuntimeError", "builtins.KeyError"]
+    assert sink[0]["chain"][1]["message"] == "'contextual_meaning'" and sink[0]["failure_class"] == "unknown"
+
+
+def test_backend_logs_go_to_a_file_without_request_lines(tmp_path):
+    import logging
+
+    root, before = logging.getLogger(), list(logging.getLogger().handlers)
+    try:
+        phase_b.log_to_file(tmp_path / "backend.log")
+        logging.getLogger("app.modules.content").info("Content failure intent_id=x code=unknown_failure")
+        logging.getLogger("httpx").info('HTTP Request: GET https://www.googleapis.com/youtube/v3/videos?key=SECRET')
+        for handler in root.handlers:
+            handler.flush()
+        written = (tmp_path / "backend.log").read_text(encoding="utf-8")
+        assert "Content failure" in written and "SECRET" not in written
+    finally:
+        for handler in root.handlers[:]:
+            if handler not in before:
+                root.removeHandler(handler)
+                handler.close()
+        logging.getLogger("httpx").setLevel(logging.NOTSET)

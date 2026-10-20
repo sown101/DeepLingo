@@ -415,10 +415,47 @@ def cleanup(manifest: dict, *, database_host: str, learner_id: uuid.UUID,
     return removed
 
 
+# --- Diagnostics ------------------------------------------------------------------------------------
+
+
+def recording_classifier(classify: Callable, sink: list) -> Callable:
+    """Wrap the worker's failure classifier: record each failure's exception chain for the benchmark.
+
+    The tasks deliberately persist only a failure code. The harness keeps, in its own result file, each
+    exception's type and the first 200 characters of its message, so an `unknown_failure` can be traced.
+    """
+    def classify_and_record(error):
+        failure = classify(error)
+        chain, current, seen = [], error, set()
+        while current is not None and id(current) not in seen:
+            seen.add(id(current))
+            chain.append({"type": f"{type(current).__module__}.{type(current).__qualname__}",
+                          "message": str(current)[:200], "code": str(getattr(current, "code", "") or "")[:40]})
+            current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+        sink.append({"failure_code": failure.code, "failure_class": failure.category.value, "chain": chain})
+        return failure
+    return classify_and_record
+
+
+def log_to_file(path: Path) -> None:
+    """Backend logs of this process go to a file. The httpx request logger stays off: the YouTube Data API
+    key travels in the request URL, and request lines would write it to disk."""
+    import logging
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    for noisy in ("httpx", "httpcore", "openai", "hpack"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
 # --- Production wiring (only with --execute or cleanup) ---------------------------------------------
 
 
-def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the real database and keys
+def _production_deps(published: list, failures: list | None = None) -> Deps:  # pragma: no cover
     from datetime import UTC, datetime, timedelta
     from urllib.parse import urlparse
 
@@ -434,6 +471,8 @@ def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the r
         return f"benchmark-{intent.id}"
 
     dispatch._publish = record  # PostgreSQL still records the dispatch; nothing reaches a broker
+    if failures is not None:
+        tasks.classify_content_failure = recording_classifier(tasks.classify_content_failure, failures)
     v3 = supabase_service.schema("v3")
 
     def existing_video(external_id):
@@ -552,6 +591,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "cleanup":  # pragma: no cover - needs the real database
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
         from urllib.parse import urlparse
 
         from app.platform.config import settings
@@ -588,10 +628,13 @@ def main(argv: list[str] | None = None) -> int:
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # pragma: no cover
     _apply_benchmark_environment(args.max_video_seconds, args.transcription_model)  # pragma: no cover
+    log_to_file(args.out / "backend.log")  # pragma: no cover
     published: list = []  # pragma: no cover
-    deps = _production_deps(published)  # pragma: no cover
+    failures: list = []  # pragma: no cover
+    deps = _production_deps(published, failures)  # pragma: no cover
     ledger = BudgetLedger(args.out / "ledger.json", args.cap_usd)  # pragma: no cover
-    undo = EgressGate(ledger, pricing, deps.database_host).install()  # pragma: no cover
+    gate = EgressGate(ledger, pricing, deps.database_host)  # pragma: no cover
+    undo = gate.install()  # pragma: no cover
     try:  # pragma: no cover
         result = run_phase_b(deps=deps, ledger=ledger, learner_id=args.learner_id, video_url=args.video_url,
                              external_id=match.group(1), expected_database_host=args.expected_database_host,
@@ -599,6 +642,11 @@ def main(argv: list[str] | None = None) -> int:
                              prepare_video=not args.skip_video_preparation)
     finally:  # pragma: no cover
         undo()
+        saved = json.loads((args.out / "result.json").read_text(encoding="utf-8")) \
+            if (args.out / "result.json").exists() else {}
+        saved.update(classified_failures=failures, egress_refused=gate.refused)
+        _write_json(args.out / "result.json", saved)
+        result = saved
     print(json.dumps({k: v for k, v in result.items() if k != "stages"}, indent=1))  # pragma: no cover
     return 0 if result["passed"] else 1  # pragma: no cover
 

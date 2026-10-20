@@ -212,5 +212,7 @@ triệu token ([Pricing](https://ai.google.dev/gemini-api/docs/pricing), không 
    `cleanup` chỉ xóa của người học test: `learner_region_preparation_requests`, `learner_videos` (kéo theo workspace
    và nhật ký luyện) và `learner_new_video_imports`, theo manifest đã đối soát, từ chối DB hay người học khác.
 
+**Lần chạy pha B đầu tiên (2026-10-21)**: xem STATUS. Transcript dài lưu đủ trong thời hạn; chuẩn bị video hỏng với `unknown_failure` ở enrichment thứ 16 nên pha B chưa đạt và chưa tới vùng cuối. Bước tiếp theo đề xuất: chạy lại pha B với harness đã ghi được chuỗi exception, trên một video khác chưa có trong catalog (video này đã có nên preflight sẽ từ chối), cần duyệt riêng.
+
 **Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
 bước trên xong và chủ dự án duyệt.
