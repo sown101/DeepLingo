@@ -164,6 +164,24 @@ preview; the free tier allows 8 hours of YouTube video per day.
   caps one transcription at about 15 clip requests and about $0.18 at promotional
   prices ($0.35 at list price). Longer videos are a product limitation until separately benchmarked.
   The duration lookup adds a YouTube Data API key to backend configuration.
+- Round 3, 2026-10-20 (M2.2 long-video benchmark phase A, English only, owner approved;
+  [plan](../product/M2_LONG_VIDEO_BENCHMARK_PLAN.md)): `gemini-3.6-flash` (returned version
+  `gemini-3.6-flash`, API version `3.6-flash-07-2026`), prompt and clipping unchanged, thinking at
+  the model default, adapter called directly, no database writes. References are cached human-style
+  captions on development (`tnBQmEqBCY0` rejected as auto-generated). Scorer: maximum one-to-one
+  local F1 within ±3 s and exact token Levenshtein WER (apostrophes normalized). Results per video
+  (minutes, F1, WER, seconds, USD): 6.1 min 97.7% / 2.85% / 22 s / $0.073; 10.5 min 99.3% / 1.27% /
+  38 s / $0.140; 17 min 98.0% / 2.87% / 52 s / $0.188; 58.6 min run 1 97.7% / 3.18% / 198 s / $0.663;
+  58.6 min run 2 97.6% / 3.31% / 190 s / $0.702 (run 1 vs run 2 differ by 1.40% WER). Every video
+  completed with no gap; 2 of 156 requests were retried (1.3%); about $0.0115 and 1,200 thinking tokens
+  per video minute. Against the pre-registered criteria (F1 ≥ 97%, WER ≤ 3%, ≤ 720 s for 60 minutes,
+  ≤ $1 per hour) every video passes except WER at 58.6 minutes in both runs. Most of that excess is
+  style rather than mishearing: spelling variants (grey/gray, licence/license, proper names), split or
+  joined words, digits versus words, and fillers the edited captions omit; with a lone quote mark not
+  counted as a word, WER is 2.97% and 3.21%. Under the plan's fallback rule this supports a 20-minute
+  bound, not 60; no default is changed here. Chinese, persistence and region preparation (phase B) and
+  the real Celery worker (phase C) are not covered. A first attempt the same day stopped after two
+  videos on a harness bug (gzip decoded twice), not a provider failure.
 - This is ingestion of public video audio by a configured provider, not learner
   speech: ADR-014 is unchanged, and no learner audio is processed or stored.
 - Not decided here: residential proxies, client-submitted transcripts, a caption-
