@@ -473,3 +473,142 @@ def test_a_stage_error_holds_no_message(tmp_path):
     result = run(tmp_path, fake, import_video=leaky)
     assert result["stages"]["import"]["error"]["type"] == "builtins.RuntimeError"
     assert SECRET not in (tmp_path / "out" / "result.json").read_text(encoding="utf-8")
+
+
+# --- Retry mode: preparation only, on the existing phase B video ------------------------------------
+
+VIDEO = "15416843-c22f-4951-a193-f12506e26522"
+
+
+class RetryFake(Fake):
+    """The phase B video: transcript ready, preparation failed and retryable, A26 applied."""
+
+    def __init__(self, **state):
+        super().__init__()
+        self.state = {"processing_status": "transcript_ready", "learning_status": "failed",
+                      "learning_retryable": True, **state}
+        self.retried = []
+
+    def deps(self, **extra):
+        values = dict(existing_video=lambda e: {"id": VIDEO}, video_state=lambda video_id: dict(self.state),
+                      a26_available=lambda: True, retry_learning=self.retry_learning, import_video=self.readd)
+        values.update(extra)
+        return super().deps(**values)
+
+    def readd(self, learner, url):  # an existing transcript-ready video: association only, no work
+        self.written = {"library_item_id": str(uuid.uuid4()), "video_id": VIDEO}
+        return dict(self.written)
+
+    def retry_learning(self, learner, item):
+        self.retried.append(item)
+        self.published.append(SimpleNamespace(id=uuid.uuid4(), stage="learning_preparation"))
+        return {"command_status": "learning_retry_accepted", "library_item_id": item}
+
+    def run_task(self, stage, intent_id):
+        assert stage != "transcript", "a preparation-only retry never transcribes"
+        self.calls.append(stage)
+        if stage == "learning_preparation":
+            return {"status": "ready"}
+        return {"status": "ready", "region_preparation_id": "r1"}
+
+
+def retry(tmp_path, fake, confirmed_isolated=True, **deps):
+    return phase_b.run_retry(deps=fake.deps(**deps), ledger=bench.BudgetLedger(tmp_path / "ledger.json", 1.0),
+                             learner_id=uuid.uuid4(), video_url="https://www.youtube.com/watch?v=B-yFC4n6nfA",
+                             external_id="B-yFC4n6nfA", expected_database_host=DB, out=tmp_path / "out",
+                             confirmed_isolated=confirmed_isolated)
+
+
+def test_retry_prepares_the_existing_video_and_its_end_region_without_transcribing(tmp_path):
+    fake = RetryFake()
+    result = retry(tmp_path, fake)
+    assert result["passed"] and result["cost_cap_holds"]
+    assert list(result["stages"]) == ["readd", "retry_admission", "video_preparation", "transcript_check",
+                                      "region_admission", "region_preparation", "region_check"]
+    assert fake.calls == ["learning_preparation", "region_preparation"] and len(fake.retried) == 1
+    saved = manifest(tmp_path)
+    assert saved["mode"] == "retry_preparation" and saved["video_id"] == VIDEO and saved["library_item_id"]
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"existing_video": lambda e: None}, "already in the content catalog"),
+    ({"video_state": lambda v: {"processing_status": "processing", "learning_status": "failed",
+                                "learning_retryable": True}}, "transcript is not ready"),
+    ({"video_state": lambda v: {"processing_status": "transcript_ready", "learning_status": "ready",
+                                "learning_retryable": False}}, "not retryable"),
+    ({"video_state": lambda v: {"processing_status": "transcript_ready", "learning_status": "failed",
+                                "learning_retryable": False}}, "not retryable"),
+    ({"a26_available": lambda: False}, "A26"),
+    ({"learner_has_library_item": lambda learner, e: True}, "already has"),
+    ({"environment": "production"}, "development"),
+    ({"retry_learning": None}, "retry mode needs"),
+])
+def test_retry_preflight_refuses_before_anything_is_written(tmp_path, change, message):
+    fake = RetryFake()
+    with pytest.raises(SystemExit, match=message):
+        retry(tmp_path, fake, **change)
+    assert fake.published == [] and fake.retried == [] and not (tmp_path / "out" / "manifest.json").exists()
+
+
+@pytest.mark.parametrize("setup,message", [
+    (lambda f: None, "--confirm-isolated"),
+    (lambda f: f.open.update({None: [{"id": "i", "state": "pending"}]}), "open content work"),
+    (lambda f: setattr(f, "activity", 1), "changed in the last 60 minutes"),
+])
+def test_retry_preflight_keeps_the_isolation_conditions(tmp_path, setup, message):
+    fake = RetryFake()
+    setup(fake)
+    with pytest.raises(SystemExit, match=message):
+        retry(tmp_path, fake, confirmed_isolated=message != "--confirm-isolated")
+    assert fake.retried == []
+
+
+def test_readding_that_admits_work_stops_before_the_retry(tmp_path):
+    fake = RetryFake()
+
+    def readd_with_work(learner, url):
+        fake.published.append(SimpleNamespace(id=uuid.uuid4(), stage="learning_preparation"))
+        return fake.readd(learner, url)
+
+    result = retry(tmp_path, fake, import_video=readd_with_work)
+    assert result["stages"]["readd"]["status"] == "rejected" and "expected none" in result["stages"]["readd"]["error"]
+    assert fake.retried == [] and fake.calls == [] and not result["passed"]
+    assert manifest(tmp_path)["library_item_id"]  # reconciled for cleanup
+
+
+def test_a_retry_the_backend_does_not_accept_runs_nothing(tmp_path):
+    fake = RetryFake()
+    result = retry(tmp_path, fake, retry_learning=lambda learner, item: {"command_status": "reused"})
+    assert result["stages"]["retry_admission"]["status"] == "rejected" and fake.calls == []
+
+
+def test_a_failed_retry_stops_before_the_region_and_leaves_no_open_work(tmp_path):
+    fake = RetryFake()
+    original = fake.run_task
+    fake.run_task = lambda stage, intent_id: {"status": "failed"} if stage == "learning_preparation" else original(stage, intent_id)
+    result = retry(tmp_path, fake, run_task=fake.run_task)
+    assert result["stages"]["video_preparation"]["status"] == "rejected"
+    assert "region_admission" not in result["stages"] and result["cost_cap_holds"] and not result["passed"]
+
+
+def test_transcript_work_during_a_retry_is_rejected(tmp_path):
+    fake = RetryFake()
+    original = fake.retry_learning
+
+    def retry_and_transcribe(learner, item):
+        fake.published.append(SimpleNamespace(id=uuid.uuid4(), stage="transcript"))
+        return original(learner, item)
+
+    result = retry(tmp_path, fake, retry_learning=retry_and_transcribe)
+    assert not result["passed"] and "transcript_check" not in result["stages"]
+
+
+def test_retry_dry_run_prices_only_the_preparation_model(tmp_path, capsys):
+    args = ["retry", "--video-url", "https://www.youtube.com/watch?v=B-yFC4n6nfA", "--learner-id", str(uuid.uuid4()),
+            "--expected-database-host", DB, "--out", str(tmp_path / "o"), "--cap-usd", "2",
+            "--preparation-model", PREPARE, "--preparation-input-usd-per-million", "0.30",
+            "--preparation-output-usd-per-million", "2.50", "--preparation-max-input-tokens", "32000",
+            "--preparation-max-output-tokens", "65536", "--confirm-isolated"]
+    assert phase_b.main(args) == 0
+    out = capsys.readouterr().out
+    assert "retry preparation of B-yFC4n6nfA" in out and "dry run" in out and TRANSCRIBE not in out

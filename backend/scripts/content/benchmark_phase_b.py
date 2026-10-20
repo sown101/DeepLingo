@@ -196,6 +196,10 @@ class Deps:
     region: Callable[[str], dict]  # region_preparation_id -> row summary
     find_run_rows: Callable[[uuid.UUID, str], dict]  # learner, external id -> ids actually written
     published: list  # intents recorded instead of broker publication, in order
+    # Retry mode only.
+    video_state: Callable[[str], dict] | None = None  # video id -> processing/learning status
+    a26_available: Callable[[], bool] | None = None  # the claimed sense-review RPC exists
+    retry_learning: Callable[[uuid.UUID, str], dict] | None = None  # learner, library item -> command
 
 
 def choose_end_region(segments: list[dict], *, max_segments: int = 40, max_ms: int = 300_000,
@@ -249,14 +253,9 @@ def preflight(deps: Deps, *, external_id: str, learner_id: uuid.UUID, expected_d
         raise SystemExit("the test learner already has this video")
 
 
-def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, video_url: str, external_id: str,
-                expected_database_host: str, out: Path, confirmed_isolated: bool, prepare_video: bool = True,
-                clock: Callable[[], float] = time.monotonic) -> dict:
-    """Import one video, prepare it, choose a region near its end and prepare that; save as it goes."""
-    preflight(deps, external_id=external_id, learner_id=learner_id, expected_database_host=expected_database_host,
-              confirmed_isolated=confirmed_isolated)
-    manifest = {"database_host": deps.database_host, "learner_id": str(learner_id), "external_id": external_id,
-                "library_item_id": None, "video_id": None, "region_preparation_ids": []}
+def _execute(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, external_id: str, out: Path,
+             manifest: dict, body: Callable, clock: Callable[[], float]) -> dict:
+    """Run `body(stage, result)`; record every stage, then reconcile, check open work and judge the run."""
     _write_json(out / "manifest.json", manifest)
     result: dict = {"external_id": external_id, "stages": {}}
 
@@ -290,28 +289,7 @@ def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, vide
 
     stopped_by_budget = False
     try:
-        imported = stage("import", lambda: deps.import_video(learner_id, video_url))
-        manifest.update(library_item_id=imported["library_item_id"], video_id=imported["video_id"])
-        _write_json(out / "manifest.json", manifest)
-        cursor = 0
-        intent, cursor = _next_intent(deps.published, "transcript", cursor)
-        stage("transcript", lambda: deps.run_task("transcript", str(intent.id)), _task_outcome("transcript"))
-        track = stage("transcript_check", lambda: _check_transcript(deps.transcript(imported["video_id"])))
-        if prepare_video:
-            intent, cursor = _next_intent(deps.published, "learning_preparation", cursor)
-            stage("video_preparation", lambda: deps.run_task("learning_preparation", str(intent.id)),
-                  _task_outcome("learning_preparation"))
-        start, end = choose_end_region(track["segments"])
-        result["region_choice"] = {"start_ms": start["start_ms"], "end_ms": end["end_ms"],
-                                   "segments": end["sequence_number"] - start["sequence_number"] + 1,
-                                   "duration_ms": track["duration_ms"]}
-        stage("region_admission", lambda: deps.save_region(learner_id, imported["library_item_id"],
-                                                           start["id"], end["id"]) or {})
-        intent, cursor = _next_intent(deps.published, "region_preparation", cursor)
-        prepared = stage("region_preparation", lambda: deps.run_task("region_preparation", str(intent.id)),
-                         _task_outcome("region_preparation"))
-        stage("region_check", lambda: _check_region(deps.region(prepared["region_preparation_id"]),
-                                                    track, start, end))
+        body(stage, result)
     except BudgetExhausted:
         stopped_by_budget = True
     except Exception:
@@ -339,6 +317,122 @@ def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, vide
     if stopped_by_budget:
         raise BudgetExhausted("phase B stopped at the budget cap; see result.json")
     return result
+
+
+def _end_region_steps(stage: Callable, result: dict, deps: Deps, learner_id: uuid.UUID, library_item_id: str,
+                      track: dict, cursor: int) -> None:
+    """Choose the last ~2 minutes as a study region, prepare it through its task and check it."""
+    start, end = choose_end_region(track["segments"])
+    result["region_choice"] = {"start_ms": start["start_ms"], "end_ms": end["end_ms"],
+                               "segments": end["sequence_number"] - start["sequence_number"] + 1,
+                               "duration_ms": track["duration_ms"]}
+    stage("region_admission", lambda: deps.save_region(learner_id, library_item_id, start["id"], end["id"]) or {})
+    intent, cursor = _next_intent(deps.published, "region_preparation", cursor)
+    prepared = stage("region_preparation", lambda: deps.run_task("region_preparation", str(intent.id)),
+                     _task_outcome("region_preparation"))
+    stage("region_check", lambda: _check_region(deps.region(prepared["region_preparation_id"]), track, start, end))
+
+
+def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, video_url: str, external_id: str,
+                expected_database_host: str, out: Path, confirmed_isolated: bool, prepare_video: bool = True,
+                clock: Callable[[], float] = time.monotonic) -> dict:
+    """Import one video, prepare it, choose a region near its end and prepare that; save as it goes."""
+    preflight(deps, external_id=external_id, learner_id=learner_id, expected_database_host=expected_database_host,
+              confirmed_isolated=confirmed_isolated)
+    manifest = {"database_host": deps.database_host, "learner_id": str(learner_id), "external_id": external_id,
+                "library_item_id": None, "video_id": None, "region_preparation_ids": []}
+
+    def body(stage, result):
+        imported = stage("import", lambda: deps.import_video(learner_id, video_url))
+        manifest.update(library_item_id=imported["library_item_id"], video_id=imported["video_id"])
+        _write_json(out / "manifest.json", manifest)
+        cursor = 0
+        intent, cursor = _next_intent(deps.published, "transcript", cursor)
+        stage("transcript", lambda: deps.run_task("transcript", str(intent.id)), _task_outcome("transcript"))
+        track = stage("transcript_check", lambda: _check_transcript(deps.transcript(imported["video_id"])))
+        if prepare_video:
+            intent, cursor = _next_intent(deps.published, "learning_preparation", cursor)
+            stage("video_preparation", lambda: deps.run_task("learning_preparation", str(intent.id)),
+                  _task_outcome("learning_preparation"))
+        _end_region_steps(stage, result, deps, learner_id, imported["library_item_id"], track, cursor)
+
+    return _execute(deps=deps, ledger=ledger, learner_id=learner_id, external_id=external_id, out=out,
+                    manifest=manifest, body=body, clock=clock)
+
+
+# --- Retry mode: preparation only, on a video already in the catalog --------------------------------
+
+RETRYABLE_PROCESSING = {"transcript_ready", "learning_objects_ready"}
+
+
+def preflight_retry(deps: Deps, *, external_id: str, learner_id: uuid.UUID, expected_database_host: str,
+                    confirmed_isolated: bool) -> dict:
+    """Refuse unless the backend would accept `retry_learning` and nothing else can act on the work."""
+    if None in (deps.video_state, deps.a26_available, deps.retry_learning):
+        raise SystemExit("retry mode needs video_state, a26_available and retry_learning")
+    if deps.environment != "development":
+        raise SystemExit("phase B runs only against development")
+    if deps.database_host != expected_database_host:
+        raise SystemExit(f"database {deps.database_host} is not the expected {expected_database_host}")
+    if not confirmed_isolated:
+        raise SystemExit("confirm that no Celery worker or Beat is connected to this database (--confirm-isolated)")
+    if deps.open_intents(None):
+        raise SystemExit("the database has open content work: a worker could act on it during the run")
+    if deps.recent_intent_activity(ACTIVITY_WINDOW_MINUTES):
+        raise SystemExit(f"content work changed in the last {ACTIVITY_WINDOW_MINUTES} minutes: a worker may be active")
+    video = deps.existing_video(external_id)
+    if video is None:
+        raise SystemExit("retry mode needs a video already in the content catalog")
+    state = deps.video_state(str(video["id"]))
+    if state.get("processing_status") not in RETRYABLE_PROCESSING:
+        raise SystemExit(f"the transcript is not ready ({state.get('processing_status')})")
+    if state.get("learning_status") != "failed" or state.get("learning_retryable") is not True:
+        raise SystemExit(f"learning preparation is not retryable ({state.get('learning_status')}, "
+                         f"retryable={state.get('learning_retryable')})")
+    if not deps.a26_available():
+        raise SystemExit("the A26 claimed sense-review function is missing: apply its migration first")
+    if deps.learner_has_library_item(learner_id, external_id):
+        raise SystemExit("the test learner already has this video")
+    return video
+
+
+def run_retry(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, video_url: str, external_id: str,
+              expected_database_host: str, out: Path, confirmed_isolated: bool,
+              clock: Callable[[], float] = time.monotonic) -> dict:
+    """Re-add an existing video, retry only its preparation through `retry_learning`, then the end region.
+
+    No transcript work runs: re-adding a transcript-ready video creates only the Library association.
+    """
+    video = preflight_retry(deps, external_id=external_id, learner_id=learner_id,
+                            expected_database_host=expected_database_host, confirmed_isolated=confirmed_isolated)
+    manifest = {"database_host": deps.database_host, "learner_id": str(learner_id), "external_id": external_id,
+                "library_item_id": None, "video_id": str(video["id"]), "region_preparation_ids": [],
+                "mode": "retry_preparation"}
+
+    def readded(value):
+        if value.get("video_id") != str(video["id"]):
+            return "the re-added Library item points at another video"
+        if deps.published:
+            return f"re-adding admitted work ({[i.stage for i in deps.published]}); expected none"
+        return None
+
+    def body(stage, result):
+        added = stage("readd", lambda: deps.import_video(learner_id, video_url), readded)
+        manifest["library_item_id"] = added["library_item_id"]
+        _write_json(out / "manifest.json", manifest)
+        stage("retry_admission", lambda: deps.retry_learning(learner_id, added["library_item_id"]),
+              lambda value: None if value.get("command_status") == "learning_retry_accepted"
+              else f"retry_learning returned {value.get('command_status')!r}")
+        intent, cursor = _next_intent(deps.published, "learning_preparation", 0)
+        stage("video_preparation", lambda: deps.run_task("learning_preparation", str(intent.id)),
+              _task_outcome("learning_preparation"))
+        if any(i.stage == "transcript" for i in deps.published):
+            raise StageRejected("transcript work was admitted during a preparation-only retry")
+        track = stage("transcript_check", lambda: _check_transcript(deps.transcript(str(video["id"]))))
+        _end_region_steps(stage, result, deps, learner_id, added["library_item_id"], track, cursor)
+
+    return _execute(deps=deps, ledger=ledger, learner_id=learner_id, external_id=external_id, out=out,
+                    manifest=manifest, body=body, clock=clock)
 
 
 def _check_transcript(track: dict) -> dict:
@@ -542,11 +636,31 @@ def _production_deps(published: list, failures: list | None = None) -> Deps:  # 
                    .eq("video_id", row["video_id"]).execute().data)
         return {**row, "learning_object_segment_ids": [o["transcript_segment_id"] for o in objects]}
 
+    def video_state(video_id):
+        return (v3.table("videos").select("processing_status,learning_status,learning_retryable")
+                .eq("id", video_id).limit(1).execute().data)[0]
+
+    def a26_available():
+        # Read-only probe: random IDs make the claim lock refuse (DL001) before anything is touched;
+        # a missing function is a PostgREST "not found" instead.
+        try:
+            v3.rpc("record_claimed_sense_review", {
+                "p_intent_id": str(uuid.uuid4()), "p_claim_token": str(uuid.uuid4()), "p_claim_epoch": 1,
+                "p_learning_object_id": str(uuid.uuid4()), "p_target_language_code": "vi", "p_review": {}}).execute()
+        except Exception as exc:
+            return str(getattr(exc, "code", "")) == "DL001"
+        return False
+
+    def retry_learning(learner_id, library_item_id):
+        response = get_learner_library_service().retry_learning(CurrentUser(id=learner_id), uuid.UUID(library_item_id))
+        return {"command_status": response.command_status, "library_item_id": str(response.item.library_item_id)}
+
     return Deps(environment=settings.ENVIRONMENT, database_host=urlparse(settings.SUPABASE_URL).netloc,
                 existing_video=existing_video, learner_has_library_item=learner_has, open_intents=open_intents,
                 recent_intent_activity=recent_intent_activity, import_video=import_video, run_task=run_task,
                 transcript=transcript, save_region=save_region, region=region, find_run_rows=find_run_rows,
-                published=published)
+                published=published, video_state=video_state, a26_available=a26_available,
+                retry_learning=retry_learning)
 
 
 def _apply_benchmark_environment(max_video_seconds: int, transcription_model: str) -> None:
@@ -587,6 +701,20 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--confirm-isolated", action="store_true",
                      help="the operator states that no Celery worker or Beat is connected to this database")
     run.add_argument("--execute", action="store_true", help="write the development database and call Gemini")
+    retry = sub.add_parser("retry", help="retry only the preparation of a video already in the catalog")
+    retry.add_argument("--video-url", required=True)
+    retry.add_argument("--learner-id", type=uuid.UUID, required=True)
+    retry.add_argument("--expected-database-host", required=True)
+    retry.add_argument("--out", type=Path, required=True)
+    retry.add_argument("--cap-usd", type=float, required=True)
+    retry.add_argument("--preparation-model", required=True)
+    retry.add_argument("--preparation-input-usd-per-million", type=float, required=True)
+    retry.add_argument("--preparation-output-usd-per-million", type=float, required=True)
+    retry.add_argument("--preparation-max-input-tokens", type=int, required=True)
+    retry.add_argument("--preparation-max-output-tokens", type=int, required=True)
+    retry.add_argument("--confirm-isolated", action="store_true",
+                       help="the operator states that no Celery worker or Beat is connected to this database")
+    retry.add_argument("--execute", action="store_true", help="write the development database and call Gemini")
     clean = sub.add_parser("cleanup")
     clean.add_argument("--out", type=Path, required=True)
     clean.add_argument("--learner-id", type=uuid.UUID, required=True)
@@ -616,6 +744,8 @@ def main(argv: list[str] | None = None) -> int:
     match = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", args.video_url)
     if not match:
         parser.error("--video-url must be a YouTube watch URL")
+    if args.command == "retry":
+        return _main_retry(args, parser, match)
     pricing = {}
     for model in ("transcription", "preparation"):
         pricing[getattr(args, f"{model}_model")] = Pricing(
@@ -651,6 +781,39 @@ def main(argv: list[str] | None = None) -> int:
         result = saved
     print(json.dumps({k: v for k, v in result.items() if k != "stages"}, indent=1))  # pragma: no cover
     return 0 if result["passed"] else 1  # pragma: no cover
+
+
+def _main_retry(args, parser, match) -> int:
+    # Only the preparation model is priced: any transcription request is refused by the egress gate.
+    pricing = {args.preparation_model: Pricing(args.preparation_input_usd_per_million,
+                                               args.preparation_output_usd_per_million,
+                                               args.preparation_max_input_tokens, args.preparation_max_output_tokens)}
+    print(f"{args.preparation_model}: reservation {pricing[args.preparation_model].worst_case_usd:.4f} USD per request")
+    print(f"cap {args.cap_usd:.2f} USD; retry preparation of {match.group(1)}; database {args.expected_database_host}")
+    if not args.execute:
+        print("dry run: nothing written, no request sent")
+        return 0
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # pragma: no cover
+    log_to_file(args.out / "backend.log")  # pragma: no cover
+    published: list = []  # pragma: no cover
+    failures: list = []  # pragma: no cover
+    deps = _production_deps(published, failures)  # pragma: no cover
+    ledger = BudgetLedger(args.out / "ledger.json", args.cap_usd)  # pragma: no cover
+    gate = EgressGate(ledger, pricing, deps.database_host)  # pragma: no cover
+    undo = gate.install()  # pragma: no cover
+    try:  # pragma: no cover
+        result = run_retry(deps=deps, ledger=ledger, learner_id=args.learner_id, video_url=args.video_url,
+                           external_id=match.group(1), expected_database_host=args.expected_database_host,
+                           out=args.out, confirmed_isolated=args.confirm_isolated)
+    finally:  # pragma: no cover
+        undo()
+        saved = json.loads((args.out / "result.json").read_text(encoding="utf-8")) \
+            if (args.out / "result.json").exists() else {}
+        saved.update(classified_failures=failures, egress_refused=gate.refused)
+        _write_json(args.out / "result.json", saved)
+        result = saved
+    print(json.dumps({k: v for k, v in result.items() if k != "stages"}, indent=1))  # pragma: no cover
+    return 0 if result.get("passed") else 1  # pragma: no cover
 
 
 if __name__ == "__main__":

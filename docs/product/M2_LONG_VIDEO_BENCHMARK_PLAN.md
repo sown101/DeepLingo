@@ -228,5 +228,31 @@ preflight của lệnh `run` (nhập mới) giữ nguyên. Hai lựa chọn, m�
    enrichment), trần đề xuất 1 USD.
 2. Sửa A26 trước (cần chủ dự án chọn hướng), rồi thử lại để hoàn tất pha B (chuẩn bị video và vùng cuối).
 
+**Chế độ retry đã có (2026-10-21, chưa chạy).** Lệnh `retry` của `benchmark_phase_b.py`, tách khỏi lệnh `run`
+(preflight của `run` giữ nguyên, vẫn từ chối video đã có). Preflight riêng: môi trường development, đúng DB, cô lập
+(`--confirm-isolated`, không work mở, không thay đổi work trong 60 phút), video có trong catalog, `processing_status`
+là `transcript_ready`/`learning_objects_ready`, `learning_status = failed` và `learning_retryable = true` (đúng điều
+kiện của `admit_video_content_work` cho `retry_preparation`), hàm A26 có trên DB (thăm dò chỉ đọc: gọi với ID ngẫu
+nhiên phải bị khóa claim từ chối `DL001`), người học chưa có video. Các bước: thêm lại video (video đã chép lời chỉ tạo
+liên kết Thư viện, không có work nào; có work là dừng), `retry_learning` (phải trả `learning_retry_accepted`), chạy thân
+task chuẩn bị, không được có work transcript, kiểm tra transcript, rồi vùng 2 phút cuối như pha B. Chỉ model chuẩn bị
+có giá nên mọi lời gọi chép lời bị cổng egress từ chối. Manifest, đối soát, kiểm tra work còn mở và cleanup dùng chung
+với `run`. 17 test offline mới (58 test pha B).
+
+Preflight thật trên dev 2026-10-21 (chỉ đọc, AI bị chặn): video `15416843…` đúng trạng thái retry được, hàm A26 có,
+không work mở, người học test chưa có video; chỉ chặn vì 2 work intent thay đổi trong 60 phút qua — đó là của chính
+lần chạy pha B (kết thúc 16:58 UTC), cửa sổ hết lúc 17:58 UTC; không nới điều kiện.
+
+Gói xin duyệt: `gemini-3.5-flash-lite`, 0,30 / 2,50 USD mỗi triệu token, `--preparation-max-input-tokens 32000
+--preparation-max-output-tokens 65536` (0,173 USD dành cho mỗi lời gọi), trần **2 USD**. Ước tính ~0,05–0,10 USD:
+trích 20 đoạn đầu lại (~40 lời gọi), enrichment các occurrence chưa có nghĩa (15 nghĩa đã có được dùng lại), vùng cuối
+(trích ~10–30 đoạn, enrichment, câu hỏi). Ghi DB dev: Library item và suất import của người học test (cleanup xóa),
+work intent mới, LearningObject/nghĩa/review/vùng/câu hỏi dùng chung (giữ lại).
+
+```bash
+cd backend
+venv/Scripts/python scripts/content/benchmark_phase_b.py retry --video-url "https://www.youtube.com/watch?v=B-yFC4n6nfA" --learner-id 883f936e-d302-479e-a0f1-38613b0a1b23 --expected-database-host sqlcckgdfxyrepqawahn.supabase.co --out <bench-b-retry> --cap-usd 2 --preparation-model gemini-3.5-flash-lite --preparation-input-usd-per-million 0.30 --preparation-output-usd-per-million 2.50 --preparation-max-input-tokens 32000 --preparation-max-output-tokens 65536 --confirm-isolated --execute
+```
+
 **Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
 bước trên xong và chủ dự án duyệt.
