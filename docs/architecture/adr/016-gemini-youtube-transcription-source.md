@@ -191,6 +191,19 @@ preview; the free tier allows 8 hours of YouTube video per day.
   for `[music]`-style tags); with those labels removed, as a sensitivity figure only, WER is 2.60%. No
   request was retried; $0.51 charged. This does not verify a 20-minute bound on its own: one sample
   passes and the other fails on a reference defect.
+- Round 3 after reference correction, 2026-10-20 (no Gemini call, no database write; the original
+  results above stand). Every reference was searched for bracketed, parenthesized, music-note and
+  speaker-prefix text; only exact strings confirmed as not spoken were removed (reference v2): music
+  cues `[♪ INTRO]`/`[♪ OUTRO]` (10.5, 17 and 58.6 min), speaker tags `[Narrator]`, `[Narrator 2]`,
+  `[Steve]`, `[News Reporter]` and sound descriptions `(audience laughs)`, `(laughs)`,
+  `(calm instrumental music)`, `(upbeat instrumental music)` (18.2 min); bracketed text that is read
+  aloud stays (the court-case title "(One Moon Rock)" at 58.6 min). Of 30 removed labels, the saved
+  model transcript has none near its position (one "Steve" match is the narration "Steve Jobs's
+  comparison" four seconds later). Saved transcripts rescored with scorer v2 and reference v2,
+  thresholds unchanged (F1 ≥ 97%, WER ≤ 3%): 6.1 min 98.1% / 2.46%; 10.5 min 99.3% / 1.17%; 17 min
+  98.0% / 2.80%; 18.2 min 98.2% / 2.36%; 27.2 min 98.9% / 1.47%; 58.6 min run 1 97.9% / 2.96%,
+  run 2 97.7% / **3.19%**. After the correction, every sample up to 27 minutes passes, and 60 minutes
+  still fails on run 2.
 - This is ingestion of public video audio by a configured provider, not learner
   speech: ADR-014 is unchanged, and no learner audio is processed or stored.
 - Not decided here: residential proxies, client-submitted transcripts, a caption-

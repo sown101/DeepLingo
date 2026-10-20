@@ -164,6 +164,12 @@ một phần của từ). Điểm v1 giữ trong `scores_history` của từng f
 
 Kết luận không đổi: 60 phút chưa đạt điều kiện đã chốt; 17 phút đạt nhưng chưa phải 20 phút.
 
+**Đính chính tham chiếu (tham chiếu v2, 2026-10-20).** Quy trình áp cho mọi tham chiếu: tìm mọi đoạn có ngoặc vuông,
+ngoặc đơn, ký hiệu nhạc hoặc tiền tố tên người nói; xác minh từng chuỗi; chỉ xóa đúng chuỗi đã xác minh không phải
+lời nói (lệnh `correct-references` với danh sách nhãn), giữ bản gốc, ghi bảng thay đổi từng đoạn (`changes.json`) và
+đối chiếu với transcript đã lưu của model (từ của nhãn không được xuất hiện gần vị trí đó). Chấm lại bằng `rescore`;
+mỗi file kết quả giữ điểm theo cả phiên bản bộ chấm và phiên bản tham chiếu. Kết quả ở STATUS và ADR-016 vòng 3.
+
 **8.1 Bổ sung mẫu quanh 20 phút (pha A, không ghi DB).** Cache dev không có video 19–22 phút có phụ đề đáng tin (mọi
 ứng viên 1103–1315 s đều giống phụ đề tự động: đoạn chồng thời gian, ít dấu câu, có từ đệm). Đề xuất hai video kẹp
 20 phút: `VbeM8Lf7s5A` (1090 s, 152 đoạn, 74% kết thúc bằng dấu câu, không chồng, không từ đệm) và `DxL2HoqLbyA`

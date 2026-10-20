@@ -369,31 +369,69 @@ def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
 
 
 def rescore(out: Path, references: Path) -> list[dict]:
-    """Score saved transcripts again with the current scorer; no request is sent.
+    """Score saved transcripts again with the current scorer and the given references; no request is sent.
 
-    Earlier scores are kept in `scores_history` with their scorer version (results without a version are
-    version 1), so a changed scorer never silently replaces the figures a decision was based on.
+    A result is rescored when its scorer version or its reference version differs from the current ones.
+    Earlier scores are kept in `scores_history` with both versions (a result without them is scorer 1,
+    reference 1), so a changed scorer or a corrected reference never silently replaces the figures a
+    decision was based on.
     """
     changed = []
     for path in sorted(out.glob("*.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(record, dict) or record.get("status") != "ok" or "segments" not in record:
             continue
-        reference = references / f"{record['key']}.json"
-        if not reference.exists():
+        reference_path = references / f"{record['key']}.json"
+        if not reference_path.exists():
             continue
-        version = record.get("scorer_version", 1)
-        if version == SCORER_VERSION:
+        reference = json.loads(reference_path.read_text(encoding="utf-8"))
+        reference_version = reference.get("reference_version", 1)
+        scorer_version = record.get("scorer_version", 1)
+        if (scorer_version, record.get("reference_version", 1)) == (SCORER_VERSION, reference_version):
             continue
         history = list(record.get("scores_history", []))
         if "scores" in record:
-            history.append({"scorer_version": version, "scores": record["scores"]})
-        record.update(scores=score(record["segments"], json.loads(reference.read_text(encoding="utf-8"))["segments"],
-                                   record["language"]),
-                      scorer_version=SCORER_VERSION, scores_history=history)
+            history.append({"scorer_version": scorer_version, "reference_version": record.get("reference_version", 1),
+                            "scores": record["scores"]})
+        record.update(scores=score(record["segments"], reference["segments"], record["language"]),
+                      scorer_version=SCORER_VERSION, reference_version=reference_version, scores_history=history)
         _write_json(path, record)
         changed.append(record)
     return changed
+
+
+def correct_reference(reference: dict, labels: list[str], hypothesis: list[dict] | None = None,
+                      language: str = "en", window_seconds: float = 10.0) -> tuple[dict, list[dict]]:
+    """Remove verified non-speech labels (exact strings) from a reference; return it and a change table.
+
+    Only the listed strings go: a speaker tag or a sound description that review confirmed is not spoken.
+    Any other bracketed or parenthesized text stays, since it can be speech. When the saved model
+    transcript is given, each change records whether the removed words were heard there near that time,
+    which would argue that they were spoken after all.
+    """
+    changes, segments = [], []
+    for index, segment in enumerate(reference["segments"]):
+        text = segment["text"]
+        removed = [label for label in labels if label in text]
+        for label in removed:
+            text = text.replace(label, " ")
+        text = " ".join(text.split())
+        if removed:
+            change = {"segment": index, "start": segment["start"], "end": segment["end"],
+                      "before": segment["text"], "after": text, "removed": removed}
+            if hypothesis is not None:
+                nearby = {word for part in hypothesis
+                          if part["end"] >= segment["start"] - window_seconds
+                          and part["start"] <= segment["end"] + window_seconds
+                          for word in tokens(part["text"], language)}
+                label_words = {word for label in removed for word in tokens(label, language)}
+                change["label_words_heard_nearby"] = sorted(label_words & nearby)
+            changes.append(change)
+        segments.append({**segment, "text": text})
+    corrected = {**reference, "segments": segments,
+                 "reference_version": reference.get("reference_version", 1) + 1,
+                 "corrected_from": reference.get("source"), "removed_labels": labels}
+    return corrected, changes
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -404,8 +442,32 @@ def main(argv: list[str] | None = None) -> int:
         rescorer.add_argument("--out", type=Path, required=True)
         args = rescorer.parse_args(argv[1:])
         for record in rescore(args.out, args.references):
-            before = record["scores_history"][-1]["scores"] if record["scores_history"] else {}
-            print(record["key"], {k: (round(before.get(k, float("nan")), 4), round(v, 4)) for k, v in record["scores"].items()})
+            before = record["scores_history"][-1] if record["scores_history"] else {"scores": {}}
+            print(record["key"], f"scorer {before.get('scorer_version')}->{record['scorer_version']}",
+                  f"reference {before.get('reference_version')}->{record['reference_version']}",
+                  {k: (round(before["scores"].get(k, float("nan")), 4), round(v, 4)) for k, v in record["scores"].items()})
+        return 0
+    if argv[:1] == ["correct-references"]:
+        corrector = argparse.ArgumentParser(description="remove verified non-speech labels; sends no request")
+        corrector.add_argument("--references", type=Path, required=True, help="original references (kept as they are)")
+        corrector.add_argument("--labels", type=Path, required=True, help="JSON list of exact label strings")
+        corrector.add_argument("--into", type=Path, required=True, help="directory for corrected references")
+        corrector.add_argument("--transcripts", type=Path, help="saved results, to check the labels were not heard")
+        args = corrector.parse_args(argv[1:])
+        if args.into.resolve() == args.references.resolve():
+            corrector.error("--into must differ from --references: originals are kept")
+        labels = json.loads(args.labels.read_text(encoding="utf-8"))
+        table = {}
+        for path in sorted(args.references.glob("*.json")):
+            reference = json.loads(path.read_text(encoding="utf-8"))
+            result = args.transcripts / path.name if args.transcripts else None
+            hypothesis = (json.loads(result.read_text(encoding="utf-8")).get("segments")
+                          if result and result.exists() else None)
+            corrected, changes = correct_reference(reference, labels, hypothesis)
+            _write_json(args.into / path.name, corrected)
+            table[path.stem] = changes
+            print(path.stem, len(changes), "segments changed")
+        _write_json(args.into / "changes.json", table)
         return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--videos", type=Path, required=True)

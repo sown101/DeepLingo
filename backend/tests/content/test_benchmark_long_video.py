@@ -352,9 +352,66 @@ def test_rescore_keeps_the_earlier_scores_and_sends_nothing(tmp_path, capsys):
     assert bench.main(["rescore", "--references", str(refs), "--out", str(out)]) == 0
     record = json.loads((out / "a.json").read_text())
     assert record["scorer_version"] == bench.SCORER_VERSION and record["scores"]["wer"] == 0.0
-    assert record["scores_history"] == [{"scorer_version": 1, "scores": old}]
-    assert "a {" in capsys.readouterr().out
+    assert record["scores_history"] == [{"scorer_version": 1, "reference_version": 1, "scores": old}]
+    assert "a scorer 1->2 reference 1->1" in capsys.readouterr().out
     # Running it again changes nothing; the failed result and the ledger are untouched.
     assert bench.rescore(out, refs) == []
     assert json.loads((out / "b.json").read_text()) == {"key": "b", "status": "failed", "language": "en"}
     assert json.loads((out / "ledger.json").read_text())["charged_usd"] == 0.5
+
+
+# --- Reference correction (Codex: fix verified labels, keep the original, rescore offline) ----------
+
+LABELS = ["[Narrator]", "(calm instrumental music)", "(audience laughs)", "[\u266a OUTRO]"]
+
+
+def test_only_verified_labels_are_removed_and_other_brackets_stay():
+    reference = {"source": "cache", "segments": [
+        {"start": 0.0, "end": 4.0, "text": "- [Narrator] This footage shows the campus."},
+        {"start": 4.0, "end": 8.0, "text": "(calm instrumental music) - [Narrator] Apple hired a studio."},
+        {"start": 8.0, "end": 12.0, "text": "One Lucite Ball (One Moon Rock) and a plaque"},
+        {"start": 12.0, "end": 14.0, "text": "[\u266a OUTRO]"},
+    ]}
+    hypothesis = [{"start": 0.0, "end": 8.0, "text": "This footage shows the campus. Apple hired a studio."},
+                  {"start": 8.0, "end": 12.0, "text": "One Lucite ball, one moon rock, and a plaque"}]
+    corrected, changes = bench.correct_reference(reference, LABELS, hypothesis)
+    assert [s["text"] for s in corrected["segments"]] == [
+        "- This footage shows the campus.", "- Apple hired a studio.",
+        "One Lucite Ball (One Moon Rock) and a plaque", ""]
+    assert corrected["reference_version"] == 2 and corrected["corrected_from"] == "cache"
+    assert [c["segment"] for c in changes] == [0, 1, 3]
+    assert changes[1]["removed"] == ["[Narrator]", "(calm instrumental music)"]
+    assert all(c["label_words_heard_nearby"] == [] for c in changes)
+    assert reference["segments"][0]["text"] == "- [Narrator] This footage shows the campus."  # original untouched
+
+
+def test_a_label_word_the_model_heard_is_flagged():
+    reference = {"segments": [{"start": 0.0, "end": 3.0, "text": "[Narrator] Hello there"}]}
+    _, changes = bench.correct_reference(reference, ["[Narrator]"],
+                                         [{"start": 0.0, "end": 3.0, "text": "The narrator says hello there"}])
+    assert changes[0]["label_words_heard_nearby"] == ["narrator"]
+
+
+def test_a_corrected_reference_is_rescored_and_both_versions_are_kept(tmp_path):
+    out, refs, fixed = tmp_path / "out", tmp_path / "refs", tmp_path / "fixed"
+    out.mkdir(), refs.mkdir(), fixed.mkdir()
+    original = {"segments": [{"start": 0.0, "end": 4.0, "text": "[Narrator] the tours began"}]}
+    (refs / "a.json").write_text(json.dumps(original))
+    (out / "a.json").write_text(json.dumps({"key": "a", "status": "ok", "language": "en",
+                                            "segments": [{"start": 0.0, "end": 4.0, "text": "the tours began"}]}))
+    bench.rescore(out, refs)
+    first = json.loads((out / "a.json").read_text())
+    assert first["reference_version"] == 1 and first["scores"]["wer"] == pytest.approx(1 / 4)
+    labels = tmp_path / "labels.json"
+    labels.write_text(json.dumps(["[Narrator]"]))
+    assert bench.main(["correct-references", "--references", str(refs), "--labels", str(labels),
+                       "--into", str(fixed), "--transcripts", str(out)]) == 0
+    assert json.loads((fixed / "changes.json").read_text())["a"][0]["removed"] == ["[Narrator]"]
+    assert bench.main(["rescore", "--references", str(fixed), "--out", str(out)]) == 0
+    second = json.loads((out / "a.json").read_text())
+    assert second["reference_version"] == 2 and second["scores"]["wer"] == 0.0
+    assert second["scores_history"][-1]["reference_version"] == 1
+    assert second["scores_history"][-1]["scores"]["wer"] == pytest.approx(1 / 4)
+    assert json.loads((refs / "a.json").read_text()) == original  # the original reference is kept
+    with pytest.raises(SystemExit):
+        bench.main(["correct-references", "--references", str(refs), "--labels", str(labels), "--into", str(refs)])
