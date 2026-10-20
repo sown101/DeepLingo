@@ -38,6 +38,8 @@ from typing import Callable
 import httpx
 
 LOCAL_WINDOW_SECONDS = 3.0
+# 1: first live run (a lone quote mark counted as a word). 2: quote marks at a word's edge are not part of it.
+SCORER_VERSION = 2
 
 
 class BudgetExhausted(Exception):
@@ -213,7 +215,8 @@ def tokens(text: str, language: str) -> list[str]:
     text = unicodedata.normalize("NFKC", text).lower().replace("’", "'").replace("‘", "'")
     if language == "zh":
         return [ch for ch in text if unicodedata.category(ch)[0] in {"L", "N"}]
-    return _WORD.findall(text)
+    # A quote mark around a word ('tours', years') is punctuation, not a word or part of one.
+    return [word for word in (raw.strip("'") for raw in _WORD.findall(text)) if word]
 
 
 def timed_tokens(segments: list[dict], language: str) -> list[tuple[str, float]]:
@@ -342,6 +345,7 @@ def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
             if reference.exists():
                 record["scores"] = score(record["segments"],
                                          json.loads(reference.read_text(encoding="utf-8"))["segments"], video["language"])
+                record["scorer_version"] = SCORER_VERSION
         except BudgetExhausted as exc:
             record.update(status="budget_stopped", error=str(exc))
             stop = True
@@ -364,7 +368,45 @@ def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
     return results
 
 
+def rescore(out: Path, references: Path) -> list[dict]:
+    """Score saved transcripts again with the current scorer; no request is sent.
+
+    Earlier scores are kept in `scores_history` with their scorer version (results without a version are
+    version 1), so a changed scorer never silently replaces the figures a decision was based on.
+    """
+    changed = []
+    for path in sorted(out.glob("*.json")):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict) or record.get("status") != "ok" or "segments" not in record:
+            continue
+        reference = references / f"{record['key']}.json"
+        if not reference.exists():
+            continue
+        version = record.get("scorer_version", 1)
+        if version == SCORER_VERSION:
+            continue
+        history = list(record.get("scores_history", []))
+        if "scores" in record:
+            history.append({"scorer_version": version, "scores": record["scores"]})
+        record.update(scores=score(record["segments"], json.loads(reference.read_text(encoding="utf-8"))["segments"],
+                                   record["language"]),
+                      scorer_version=SCORER_VERSION, scores_history=history)
+        _write_json(path, record)
+        changed.append(record)
+    return changed
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["rescore"]:
+        rescorer = argparse.ArgumentParser(description="score saved results again; sends no request")
+        rescorer.add_argument("--references", type=Path, required=True)
+        rescorer.add_argument("--out", type=Path, required=True)
+        args = rescorer.parse_args(argv[1:])
+        for record in rescore(args.out, args.references):
+            before = record["scores_history"][-1]["scores"] if record["scores_history"] else {}
+            print(record["key"], {k: (round(before.get(k, float("nan")), 4), round(v, 4)) for k, v in record["scores"].items()})
+        return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--videos", type=Path, required=True)
     parser.add_argument("--references", type=Path, required=True)

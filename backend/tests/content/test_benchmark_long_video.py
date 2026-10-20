@@ -331,3 +331,30 @@ def test_an_unexpected_error_stops_the_run_and_is_redone_next_time(tmp_path):
     results = bench.run(videos, tmp_path, tmp_path / "out", ledger, lambda video: seen.append(video["key"]) or _segments(),
                         expected_failures=(ContentProviderFailure,))
     assert seen == ["a", "a", "b"] and [r["status"] for r in results] == ["ok", "ok"]
+
+
+def test_a_quote_mark_is_not_a_word():
+    # Scorer v1 counted the lone "'" of "'tours'" as a word in the first live run.
+    assert bench.tokens("They called them 'tours' for years' worth", "en") == ["they", "called", "them", "tours", "for",
+                                                                             "years", "worth"]
+    assert bench.tokens("don't ' rock'n'roll", "en") == ["don't", "rock'n'roll"]
+
+
+def test_rescore_keeps_the_earlier_scores_and_sends_nothing(tmp_path, capsys):
+    out, refs = tmp_path / "out", tmp_path / "refs"
+    out.mkdir(), refs.mkdir()
+    (refs / "a.json").write_text(json.dumps({"segments": [{"start": 0.0, "end": 2.0, "text": "the 'tours' began"}]}))
+    old = {"precision": 0.75, "recall": 0.75, "f1": 0.75, "wer": 0.25, "text_recall": 0.75}
+    (out / "a.json").write_text(json.dumps({"key": "a", "status": "ok", "language": "en", "scores": old,
+                                            "segments": [{"start": 0.0, "end": 2.0, "text": "the tours began"}]}))
+    (out / "b.json").write_text(json.dumps({"key": "b", "status": "failed", "language": "en"}))
+    (out / "ledger.json").write_text(json.dumps({"cap_usd": 1.0, "charged_usd": 0.5, "reservations": {}, "entries": []}))
+    assert bench.main(["rescore", "--references", str(refs), "--out", str(out)]) == 0
+    record = json.loads((out / "a.json").read_text())
+    assert record["scorer_version"] == bench.SCORER_VERSION and record["scores"]["wer"] == 0.0
+    assert record["scores_history"] == [{"scorer_version": 1, "scores": old}]
+    assert "a {" in capsys.readouterr().out
+    # Running it again changes nothing; the failed result and the ledger are untouched.
+    assert bench.rescore(out, refs) == []
+    assert json.loads((out / "b.json").read_text()) == {"key": "b", "status": "failed", "language": "en"}
+    assert json.loads((out / "ledger.json").read_text())["charged_usd"] == 0.5

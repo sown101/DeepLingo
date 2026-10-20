@@ -54,7 +54,7 @@ tiếng Việt). Kết quả pha A chỉ xác nhận tiếng Anh, chưa đủ đ
 | Pha | Chạy gì | Chứng minh được | Không chứng minh được | Trần chi phí |
 |---|---|---|---|---|
 | **A** (gói này) | harness gọi thẳng adapter production, không ghi DB | độ chính xác, thời gian transcription so với deadline 900 s, chi phí thật, tỉ lệ request phải thử lại | lưu transcript dài, chuẩn bị vùng, Celery, lease, claim/retry | cứng (mục 4) |
-| **B** (sau A, duyệt riêng) | `ContentIngestionService` trong tiến trình harness, cùng transport có ngân sách, ghi DB dev | thời gian từ transcription tới lưu xong so với soft limit 1500 s; lưu transcript 60 phút; chuẩn bị vùng gần cuối video | Celery (time limit thật, `SoftTimeLimitExceeded`), lease 2100 s và gia hạn, 4 lượt claim và retry của ADR-012 | cứng; **code chưa viết**, viết và test offline trước khi xin duyệt |
+| **B** (duyệt riêng) | [`benchmark_phase_b.py`](../../backend/scripts/content/benchmark_phase_b.py): import thật qua `LearnerLibraryService.import_video`, thân task transcript, chuẩn bị video và chuẩn bị vùng gọi trực tiếp trong tiến trình (claim, RPC lease, store có fence, service đều của production; publish lên broker thay bằng bộ ghi), vùng 2 phút cuối chọn qua `VideoWorkspaceService.save_region`; ghi DB dev | thời gian từng bước so với soft limit 1500 s; transcript dài được lưu (số đoạn, khoảng trống lớn nhất, nguồn `ai`); vùng cuối video `ready`/`no_content` và số occurrence nằm trong vùng ≥ `usable_count` | Celery (time limit thật, `SoftTimeLimitExceeded`), lease giữ bởi worker thật và gia hạn, Beat, redispatch, 4 lượt claim và retry của ADR-012 | cứng: cổng egress cài trên `httpx.HTTPTransport` cho cả tiến trình; gọi Gemini (native và OpenAI-compatible) dành trước theo giá xấu nhất của model; Supabase dev và YouTube Data API `videos` đi qua không tính tiền; host hay endpoint khác, kể cả mọi lời gọi `requests`, bị từ chối trước khi gửi |
 | **C** (cổng còn thiếu) | nhập thật qua API + worker Celery | đúng các mục B không chứng minh được | — | **không có trần cứng**: worker dùng adapter production, không qua sổ ngân sách; chặn trên chỉ là số request theo code, 4 claim × (60 clip × 2 + 6 nhận diện ngôn ngữ) = 504 request cho video 60 phút |
 
 Đổi mặc định lên 3600 cần cả A và B đạt, và C hoặc một lý do được duyệt để bỏ C. Đề xuất làm C ở cổng triển khai dev hoặc
@@ -147,3 +147,49 @@ Duyệt một lần gồm:
    bằng `GEMINI_API_KEY` trong `backend/.env` của máy dev.
 2. Không ghi DB, không đổi mặc định 15 phút, không đổi deadline, lease hay số lần thử.
 3. Tiếng Trung, pha B và pha C xin duyệt sau.
+4. **Đã chạy 2026-10-20**, kết quả ở ADR-016 vòng 3 và STATUS.
+
+## 8. Các gói tiếp theo (chưa duyệt, chưa chạy)
+
+Điểm phase A được chấm lại bằng bộ chấm v2 (2026-10-20, không gọi Gemini; dấu nháy ở đầu hoặc cuối từ không còn là
+một phần của từ). Điểm v1 giữ trong `scores_history` của từng file kết quả:
+
+| Lượt | F1 v1 → v2 | WER v1 → v2 |
+|---|---|---|
+| 6,1 phút | 97,70% → 98,09% | 2,85% → 2,46% |
+| 10,5 phút | 99,32% → 99,32% | 1,27% → 1,27% |
+| 17 phút | 97,96% → 97,96% | 2,87% → 2,87% |
+| 58,6 phút lượt 1 | 97,70% → 97,87% | 3,18% → **2,97%** |
+| 58,6 phút lượt 2 | 97,56% → 97,65% | 3,31% → **3,21%** (vẫn trượt) |
+
+Kết luận không đổi: 60 phút chưa đạt điều kiện đã chốt; 17 phút đạt nhưng chưa phải 20 phút.
+
+**8.1 Bổ sung mẫu quanh 20 phút (pha A, không ghi DB).** Cache dev không có video 19–22 phút có phụ đề đáng tin (mọi
+ứng viên 1103–1315 s đều giống phụ đề tự động: đoạn chồng thời gian, ít dấu câu, có từ đệm). Đề xuất hai video kẹp
+20 phút: `VbeM8Lf7s5A` (1090 s, 152 đoạn, 74% kết thúc bằng dấu câu, không chồng, không từ đệm) và `DxL2HoqLbyA`
+(1634 s, 307 đoạn, 90%, không chồng, không từ đệm). Đã loại `5Nkad_6aigM` (1636 s) vì phụ đề có nhãn âm thanh và tên
+người nói (`(fin exploding)`, `[Flight Crew 1]`) sẽ bị tính là từ. Đầu vào đã dựng ngoài repo (`bench-a20/`), dry-run
+đã chạy: 46 clip, ước tính ~0,55 USD, đề xuất trần **3 USD** với cùng giá và giới hạn token như mục 4. Đạt nếu cả hai
+đạt tiêu chí mục 5 (bộ chấm v2).
+
+**8.2 Pha B (ghi DB dev).** Harness và 20 test offline đã có; chưa chạy. Đề xuất một lần trên `B-yFC4n6nfA` (58,6
+phút; video dài nhất đã có ở pha A, nên phủ cả 20 phút với biên rộng; chưa có trong catalog v3, preflight cho phép).
+Ước tính ~0,7 USD transcription + ~0,3–0,5 USD chuẩn bị video (20 đoạn đầu) và vùng cuối; trần đề xuất **5 USD**.
+Tham số: transcription như mục 4; chuẩn bị `gemini-3.5-flash-lite` (model cấu hình trên máy dev), 0,30 / 2,50 USD mỗi
+triệu token ([Pricing](https://ai.google.dev/gemini-api/docs/pricing), không có hạn khuyến mại), giới hạn output
+65 536 ([Model](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)), `--preparation-max-input-tokens
+32000` (prompt trích một đoạn kèm ngữ cảnh, hoặc câu hỏi của vùng tối đa 40 đoạn), tức 0,173 USD dành cho mỗi lời gọi.
+Điều kiện trước khi chạy:
+
+1. Chủ dự án cấp `YOUTUBE_DATA_API_KEY` qua biến môi trường của tiến trình (máy dev chưa có; harness không nhận khóa trên
+   dòng lệnh).
+2. Người học test dev sạch, chưa có video này trong Thư viện (harness kiểm tra).
+3. Harness đặt cho riêng tiến trình: nguồn `gemini_youtube`, `AI_TRANSCRIPTION_MODEL=gemini-3.6-flash`,
+   `CONTENT_MAX_VIDEO_SECONDS=3600` (sửa đổi ADR-016 cho phép trên dev), `CONTENT_TRANSCRIPTION_LANGUAGES=en`; không đổi
+   cấu hình chung, mặc định, lease hay số lần thử.
+4. Ghi nội dung global mới (video, transcript, đoạn, Concept, LearningObject, vùng, câu hỏi) và giữ lại; `cleanup` chỉ
+   xóa `learner_videos` (kéo theo workspace và nhật ký luyện) và `learner_new_video_imports` của người học test, theo
+   manifest, từ chối DB hay người học khác.
+
+**Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
+bước trên xong và chủ dự án duyệt.
