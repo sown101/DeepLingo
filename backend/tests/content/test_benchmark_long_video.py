@@ -163,7 +163,7 @@ def test_run_saves_each_result_continues_after_a_failure_and_stops_on_budget(tmp
             raise bench.BudgetExhausted("cap")
         return _segments()
 
-    results = bench.run(videos, refs, out, ledger, transcribe)
+    results = bench.run(videos, refs, out, ledger, transcribe, expected_failures=(ContentProviderFailure,))
     assert [r["status"] for r in results] == ["ok", "failed", "budget_stopped"]
     assert results[0]["scores"]["f1"] == 1.0 and results[0]["scores"]["wer"] == 0.0
     assert results[1]["code"] == "provider_temporary"
@@ -174,7 +174,8 @@ def test_run_saves_each_result_continues_after_a_failure_and_stops_on_budget(tmp
     # Resuming redoes only the stopped video and what follows, against the same ledger total.
     seen = []
     resumed = bench.BudgetLedger(out / "ledger.json", cap_usd=1.0)
-    results = bench.run(videos, refs, out, resumed, lambda video: seen.append(video["key"]) or _segments())
+    results = bench.run(videos, refs, out, resumed, lambda video: seen.append(video["key"]) or _segments(),
+                        expected_failures=(ContentProviderFailure,))
     assert seen == ["c", "d"] and [r["status"] for r in results] == ["ok", "failed", "ok", "ok"]
 
 
@@ -298,3 +299,35 @@ def test_local_f1_finds_the_maximum_matching_not_the_nearest_first():
     assert bench.local_f1([("x", 7.0), ("x", 3.0)], [("x", 5.0), ("x", 0.0)])["f1"] == 1.0  # order-independent
     assert bench.local_f1([("x", 3.1)], [("x", 0.0)])["f1"] == 0.0  # outside the 3 s window
     assert bench.local_f1([("x", 1.0), ("x", 1.5)], [("x", 1.2)])["precision"] == 0.5  # one-to-one
+
+
+def test_a_compressed_response_reaches_the_adapter_decoded_once(tmp_path):
+    # Google answers with Content-Encoding: gzip; the transport reads (decodes) the body to price it.
+    import gzip
+
+    def handler(request):
+        body = gzip.compress(json.dumps(ok_body()).encode())
+        return httpx.Response(200, content=body, headers={"content-encoding": "gzip", "content-type": "application/json",
+                                                          "content-length": str(len(body))})
+
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    result = transcriber(ledger, handler).transcribe("abcdefghijk", 60)
+    assert [s.text for s in result.segments] == ["hello world"]
+    assert ledger.charged_usd == pytest.approx(ACTUAL)
+
+
+def test_an_unexpected_error_stops_the_run_and_is_redone_next_time(tmp_path):
+    # The first live run hit a harness bug (httpx.DecodingError) and went on to the next video, spending again.
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    videos = [{"key": k, "video_id": "abcdefghijk", "language": "en", "duration_seconds": 60} for k in "ab"]
+    seen = []
+
+    def broken(video):
+        seen.append(video["key"])
+        raise httpx.DecodingError("incorrect header check")
+
+    results = bench.run(videos, tmp_path, tmp_path / "out", ledger, broken, expected_failures=(ContentProviderFailure,))
+    assert seen == ["a"] and results[0]["status"] == "error" and "DecodingError" in results[0]["error"]
+    results = bench.run(videos, tmp_path, tmp_path / "out", ledger, lambda video: seen.append(video["key"]) or _segments(),
+                        expected_failures=(ContentProviderFailure,))
+    assert seen == ["a", "a", "b"] and [r["status"] for r in results] == ["ok", "ok"]

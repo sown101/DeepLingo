@@ -197,7 +197,10 @@ class BudgetedTransport(httpx.BaseTransport):
             except (ValueError, AttributeError):
                 actual = None
         self.ledger.settle(request_id, actual, f"http_{response.status_code}")
-        return httpx.Response(response.status_code, headers=response.headers, content=content, request=request)
+        # `read()` already undid Content-Encoding; passing that header on would make the client decode twice.
+        headers = [(name, value) for name, value in response.headers.multi_items()
+                   if name.lower() not in {"content-encoding", "content-length", "transfer-encoding"}]
+        return httpx.Response(response.status_code, headers=headers, content=content, request=request)
 
 
 # --- Scoring ----------------------------------------------------------------------------------------
@@ -307,8 +310,14 @@ def worst_case_usd(video: dict, pricing: Pricing, *, clip_seconds: int = 60, max
 
 def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
         transcribe: Callable[[dict], object], *, settle_timeout_seconds: float = 300.0,
+        expected_failures: tuple[type[BaseException], ...] = (),
         clock: Callable[[], float] = time.monotonic) -> list[dict]:
-    """Transcribe each video once, saving its result before the next; finished videos are not redone."""
+    """Transcribe each video once, saving its result before the next; finished videos are not redone.
+
+    A failure of an `expected_failures` type (the provider's own outcome) is a result and the next video
+    runs. Any other exception is a fault of the harness or client: it is saved as `error` and the run stops,
+    so a bug cannot keep spending on video after video. An `error` video is redone on the next run.
+    """
     results = []
     for video in videos:
         path = out / f"{video['key']}.json"
@@ -336,8 +345,11 @@ def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
         except BudgetExhausted as exc:
             record.update(status="budget_stopped", error=str(exc))
             stop = True
-        except Exception as exc:  # a failed video is a result; the next one still runs
+        except expected_failures as exc:  # the provider's outcome is a result; the next video still runs
             record.update(status="failed", error=type(exc).__name__, code=getattr(exc, "code", None))
+        except Exception as exc:
+            record.update(status="error", error=f"{type(exc).__name__}: {exc}"[:300])
+            stop = True
         record["seconds"] = round(clock() - started, 1)
         # Siblings of a failed or stopped clip may still be in flight; their cost belongs to this video.
         record["settled"] = ledger.wait_idle(settle_timeout_seconds)
@@ -379,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from app.modules.content.application.ports import ContentProviderFailure, UnsupportedSourceContent
     from app.modules.content.infrastructure.gemini_transcription import GeminiYouTubeTranscriber
     from app.platform.config import settings
 
@@ -393,7 +406,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     results = run(videos, args.references, args.out, ledger,
                   lambda video: transcriber.transcribe(video["video_id"], int(video["duration_seconds"])),
-                  settle_timeout_seconds=settings.AI_TRANSCRIPTION_TIMEOUT_SECONDS + 30)
+                  settle_timeout_seconds=settings.AI_TRANSCRIPTION_TIMEOUT_SECONDS + 30,
+                  expected_failures=(ContentProviderFailure, UnsupportedSourceContent))
     print(json.dumps({"model": args.model, "charged_usd": round(ledger.charged_usd, 4), "halted": ledger.halted,
                       "videos": {r["key"]: r["status"] for r in results}}, indent=1))
     return 0 if all(r["status"] == "ok" for r in results) else 1
