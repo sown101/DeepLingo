@@ -269,8 +269,7 @@ class LearningObjectEnrichmentService:
         legacy = diagnostics.get("enrichment")
         if isinstance(legacy, dict) and legacy.get("target_language_code") == target_language_code:
             diagnostics.pop("enrichment")
-        reviews = dict(diagnostics.get("dictionary_review") or {})
-        reviews[target_language_code] = {
+        review = {
             "status": "no_matching_sense",
             "concept_id": str(concept.id),
             "concept_sense_key": concept.sense_key,
@@ -280,8 +279,14 @@ class LearningObjectEnrichmentService:
             "prompt_version": LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,
             "recorded_at": datetime.now(UTC).isoformat(),
         }
+        reviews = dict(diagnostics.get("dictionary_review") or {})
+        reviews[target_language_code] = review
         diagnostics["dictionary_review"] = reviews
-        if self.learning_objects.update_enrichment(learning_object.id, {"raw_ai_diagnostics": diagnostics}) is None:
+        # A26: a claimed store records `review` under its fence; others write the prepared diagnostics.
+        if self.learning_objects.record_sense_review(
+            learning_object.id, target_language_code=target_language_code, review=review,
+            raw_ai_diagnostics=diagnostics,
+        ) is None:
             raise LearningObjectEnrichmentError("LearningObject dictionary review update returned no row")
 
 

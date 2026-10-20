@@ -173,7 +173,8 @@ def test_claim_adapter_none_and_missing_ownership_fail_closed():
                                 'fail_claimed_content_work', 'enrich_claimed_occurrence',
                                 'resolve_claimed_occurrence', 'resolve_claimed_concept',
                                 'write_claimed_transcript_track', 'write_claimed_transcript_segments',
-                                'write_claimed_segment_romanizations', 'link_claimed_concept_reference'])
+                                'write_claimed_segment_romanizations', 'link_claimed_concept_reference',
+                                'record_claimed_sense_review'])
 def test_fenced_adapter_sends_identity_and_propagates_staleness(name):
     owner, client = claim(), RpcClient(error=RpcError('DL001'))
     with pytest.raises(StaleContentClaim):
@@ -197,6 +198,19 @@ def test_enrichment_adapter_never_sends_old_jsonb_snapshot():
     args = client.calls[0][1]
     assert args['p_enrichment'] == new
     assert 'raw_ai_diagnostics' not in args
+
+
+def test_sense_review_adapter_sends_only_the_language_and_review():
+    client, owner = RpcClient(error=RpcError('DL001')), claim('learning_preparation')
+    review = {'status': 'no_matching_sense', 'concept_id': str(uuid4()), 'offered_sense_ids': ['enwikt:1']}
+    with pytest.raises(StaleContentClaim):
+        ClaimedLearningObjects(client, owner).record_sense_review(
+            uuid4(), target_language_code='vi', review=review,
+            raw_ai_diagnostics={'enrichments': {'fr': {'old': True}}, 'dictionary_review': {'vi': review}})
+    name, args = client.calls[0]
+    assert name == 'record_claimed_sense_review'
+    assert args['p_target_language_code'] == 'vi' and args['p_review'] == review
+    assert not any('diagnostics' in key for key in args)
 
 
 @pytest.mark.parametrize('limit', [0, 101, -1])

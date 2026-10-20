@@ -161,6 +161,16 @@ class LearningObjectStore(Protocol):
 
     def update_enrichment(self, learning_object_id: UUID, data: dict) -> LearningObject: ...
 
+    def record_sense_review(
+        self, learning_object_id: UUID, *, target_language_code: str, review: dict, raw_ai_diagnostics: dict,
+    ) -> LearningObject | None:
+        """ADR-017: withdraw this language's meaning and record that no offered sense fits.
+
+        `raw_ai_diagnostics` is the caller's prepared result; a claimed store ignores it and merges
+        `review` into the locked row instead (A26).
+        """
+        ...
+
 
 class RomanizationSystemStore(Protocol):
     def get_by_language_and_code(

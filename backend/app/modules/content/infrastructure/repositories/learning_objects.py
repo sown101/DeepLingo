@@ -118,3 +118,7 @@ class LearningObjectRepository(V3Repository):
         )
         rows = result.data or []
         return LearningObject(**rows[0]) if rows else None
+
+    def record_sense_review(self, learning_object_id: UUID, *, target_language_code: str, review: dict,
+                            raw_ai_diagnostics: dict) -> LearningObject | None:
+        return self.update_enrichment(learning_object_id, {"raw_ai_diagnostics": raw_ai_diagnostics})

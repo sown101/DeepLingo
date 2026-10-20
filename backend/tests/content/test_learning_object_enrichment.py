@@ -120,6 +120,12 @@ class FakeLearningObjects:
         self.row = self.row.model_copy(update=data)
         return self.row
 
+    def record_sense_review(self, learning_object_id, *, target_language_code, review, raw_ai_diagnostics):
+        self.update_count += 1
+        self.last_review = (target_language_code, review)
+        self.row = self.row.model_copy(update={"raw_ai_diagnostics": raw_ai_diagnostics})
+        return self.row
+
 
 class FakeConcepts:
     def __init__(self, row=None):
@@ -574,13 +580,9 @@ def test_provider_failures_fail_closed_without_persistence():
     assert objects.update_count == 0
 
 
-# Found by the M2.2 phase B run (2026-10-21; same signature as a dev preparation failure on 2026-10-15):
-# under a worker claim, a "no fitting sense" answer reaches ClaimedLearningObjects.update_enrichment
-# without an "enrichment" key. The KeyError is classified unknown_failure and fails the whole video or
-# region preparation, instead of excluding one occurrence (ADR-017). The fix needs a claimed way to
-# record the review (enrich_claimed_occurrence writes enrichments only); it waits for owner approval.
-@pytest.mark.xfail(strict=True, raises=KeyError,
-                   reason="claimed store cannot record a no-matching-sense review; fix pending approval")
+# A26 (found by the M2.2 phase B run, 2026-10-21): under a worker claim, a "no fitting sense" answer
+# reached ClaimedLearningObjects.update_enrichment without an "enrichment" key; the KeyError was classified
+# unknown_failure and failed the whole video or region preparation instead of excluding one occurrence.
 def test_no_fitting_sense_under_a_claim_excludes_the_occurrence_instead_of_failing():
     from types import SimpleNamespace
 
@@ -588,14 +590,19 @@ def test_no_fitting_sense_under_a_claim_excludes_the_occurrence_instead_of_faili
     from app.modules.content.infrastructure.repositories.content_claims import ClaimedLearningObjects
 
     class FakeRpc:
+        def __init__(self):
+            self.calls = []
+
         def schema(self, name):
             return self
 
         def rpc(self, name, params):
-            return SimpleNamespace(execute=lambda: SimpleNamespace(data=None))
+            self.calls.append((name, params))
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=make_learning_object().model_dump(mode="json")))
 
     class ClaimedOverFake(FakeLearningObjects):
         update_enrichment = ClaimedLearningObjects.update_enrichment
+        record_sense_review = ClaimedLearningObjects.record_sense_review
 
     service, objects, _ = make_service(dictionary_entry=make_entry(PUT_OFF),
                                        provider=FakeProvider(valid_ai(sense_id=None)))
@@ -605,3 +612,11 @@ def test_no_fitting_sense_under_a_claim_excludes_the_occurrence_instead_of_faili
 
     with pytest.raises(DictionarySenseMismatch):
         service.enrich(LO_ID, target_language_code="vi")
+    [(name, params)] = claimed.client.calls
+    assert name == "record_claimed_sense_review"
+    assert params["p_learning_object_id"] == str(LO_ID) and params["p_target_language_code"] == "vi"
+    review = params["p_review"]
+    assert review["status"] == "no_matching_sense" and review["concept_id"] == str(CONCEPT_ID)
+    assert review["offered_sense_ids"] == [SENSE_DELAY, SENSE_DISCOURAGE]
+    # Only this language's review is sent, never the worker's JSONB snapshot.
+    assert "raw_ai_diagnostics" not in params and "p_raw_ai_diagnostics" not in params

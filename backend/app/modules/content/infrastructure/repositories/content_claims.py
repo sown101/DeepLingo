@@ -102,6 +102,14 @@ class ClaimedLearningObjects(LearningObjectRepository):
             p_learning_object_id=str(learning_object_id), p_enrichment=enrichment,
         ))
 
+    def record_sense_review(self, learning_object_id, *, target_language_code, review, raw_ai_diagnostics):
+        # A26: send ONLY this language and its review; the database merges them into the locked row.
+        return LearningObject(**fenced_rpc(
+            self.client, "record_claimed_sense_review", self.claim,
+            p_learning_object_id=str(learning_object_id), p_target_language_code=target_language_code,
+            p_review=review,
+        ))
+
 
 class ClaimedDictionaryEntries(DictionaryEntryRepository):
     def upsert_by_lookup(self, data):
