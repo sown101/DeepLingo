@@ -14,9 +14,16 @@ Budget: every outbound HTTP request of the process passes one egress gate instal
 the phase A ledger before it is sent (see benchmark_long_video.py). The Supabase project and the YouTube
 Data API `videos` read pass unbudgeted. Anything else is refused before it leaves the process.
 
+Isolation: the cap covers this process only. Work intents are durable rows, so a real worker or Beat
+connected to the same database could pick up open work and call AI outside the ledger. The preflight
+therefore needs the operator's `--confirm-isolated`, no open work in the whole database and no work
+activity in the last hour; a task that reports `not_claimed` fails the run as an isolation breach; and the
+run reports `cost_cap_holds = false` if any work of this video is still open at the end.
+
 Data: global content created by the import (video, transcript, segments, Concepts, LearningObjects,
 region rows and questions) is shared and is kept. Only the test learner's rows are removed by
-`cleanup`, from a manifest written after the preflight passed.
+`cleanup`, from a manifest written after the preflight passed; IDs whose write outcome was lost are
+read back from the database before anything is deleted.
 """
 from __future__ import annotations
 
@@ -158,6 +165,18 @@ class EgressGate:
 
 # --- Orchestration ----------------------------------------------------------------------------------
 
+TERMINAL_INTENT_STATES = {"completed", "failed"}
+SUCCESS = {"transcript": {"ready"}, "learning_preparation": {"ready", "no_content"},
+           "region_preparation": {"ready", "no_content"}}
+# Silence or music at either end is allowed; a transcript or region further from the source end is not.
+EDGE_TOLERANCE_MS = 90_000
+MAX_GAP_MS = 180_000
+ACTIVITY_WINDOW_MINUTES = 60
+
+
+class StageRejected(Exception):
+    """The call returned, but its business outcome is not a success."""
+
 
 @dataclass
 class Deps:
@@ -166,11 +185,14 @@ class Deps:
     database_host: str
     existing_video: Callable[[str], object | None]  # external YouTube id -> v3 video or None
     learner_has_library_item: Callable[[uuid.UUID, str], bool]
+    open_intents: Callable[[str | None], list]  # video id, or None for the whole database
+    recent_intent_activity: Callable[[int], int]  # intents touched in the last N minutes
     import_video: Callable[[uuid.UUID, str], dict]  # -> {"library_item_id", "video_id"}
     run_task: Callable[[str, str], dict]  # (stage, intent_id) -> task return value
-    transcript: Callable[[str], dict]  # video_id -> {"transcript_id", "source", "segments": [...], "usage"}
+    transcript: Callable[[str], dict]  # video_id -> {"transcript_id", "source", "duration_ms", "segments", "usage"}
     save_region: Callable[[uuid.UUID, str, str, str], None]  # learner, library item, start, end segment ids
     region: Callable[[str], dict]  # region_preparation_id -> row summary
+    find_run_rows: Callable[[uuid.UUID, str], dict]  # learner, external id -> ids actually written
     published: list  # intents recorded instead of broker publication, in order
 
 
@@ -193,37 +215,67 @@ def _next_intent(published: list, stage: str, after: int) -> tuple[object, int]:
     for index in range(after, len(published)):
         if published[index].stage == stage:
             return published[index], index + 1
-    raise RuntimeError(f"no {stage} work was admitted")
+    raise StageRejected(f"no {stage} work was admitted")
 
 
-def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, video_url: str, external_id: str,
-                expected_database_host: str, out: Path, prepare_video: bool = True,
-                clock: Callable[[], float] = time.monotonic) -> dict:
-    """Import one video, prepare it, choose a region near its end and prepare that; save as it goes."""
+def _task_outcome(stage: str) -> Callable[[dict], str | None]:
+    def check(value: dict) -> str | None:
+        status = (value or {}).get("status")
+        if status in SUCCESS[stage]:
+            return None
+        if status in {"not_claimed", "stale_claim"}:
+            return f"{stage} was {status}: another worker may hold this work (isolation broken)"
+        return f"{stage} ended {status!r}"
+    return check
+
+
+def preflight(deps: Deps, *, external_id: str, learner_id: uuid.UUID, expected_database_host: str,
+              confirmed_isolated: bool) -> None:
     if deps.environment != "development":
         raise SystemExit("phase B runs only against development")
     if deps.database_host != expected_database_host:
         raise SystemExit(f"database {deps.database_host} is not the expected {expected_database_host}")
+    if not confirmed_isolated:
+        raise SystemExit("confirm that no Celery worker or Beat is connected to this database (--confirm-isolated)")
+    if deps.open_intents(None):
+        raise SystemExit("the database has open content work: a worker could act on it during the run")
+    if deps.recent_intent_activity(ACTIVITY_WINDOW_MINUTES):
+        raise SystemExit(f"content work changed in the last {ACTIVITY_WINDOW_MINUTES} minutes: a worker may be active")
     if deps.existing_video(external_id) is not None:
         raise SystemExit("this video is already in the content catalog: an import would not transcribe it")
     if deps.learner_has_library_item(learner_id, external_id):
         raise SystemExit("the test learner already has this video")
 
+
+def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, video_url: str, external_id: str,
+                expected_database_host: str, out: Path, confirmed_isolated: bool, prepare_video: bool = True,
+                clock: Callable[[], float] = time.monotonic) -> dict:
+    """Import one video, prepare it, choose a region near its end and prepare that; save as it goes."""
+    preflight(deps, external_id=external_id, learner_id=learner_id, expected_database_host=expected_database_host,
+              confirmed_isolated=confirmed_isolated)
     manifest = {"database_host": deps.database_host, "learner_id": str(learner_id), "external_id": external_id,
-                "library_item_id": None, "video_id": None}
+                "library_item_id": None, "video_id": None, "region_preparation_ids": []}
     _write_json(out / "manifest.json", manifest)
     result: dict = {"external_id": external_id, "stages": {}}
 
-    def stage(name: str, call: Callable[[], dict]) -> dict:
+    def stage(name: str, call: Callable[[], dict], accept: Callable[[dict], str | None] | None = None) -> dict:
         started = clock()
-        record = {"seconds": None, "charged_usd_before": round(ledger.charged_usd, 6)}
+        record = {"seconds": None}
+        charged_before = ledger.charged_usd
         result["stages"][name] = record
         try:
             value = call()
-            record.update(status="ok", value=value)
+            record["value"] = value
+            problem = accept(value) if accept else None
+            if problem:
+                raise StageRejected(problem)
+            record["status"] = "ok"
             return value
         except BudgetExhausted as exc:
             record.update(status="budget_stopped", error=str(exc))
+            raise
+        except StageRejected as exc:
+            record.update(status="rejected", error=str(exc))
             raise
         except Exception as exc:
             record.update(status="error", error=f"{type(exc).__name__}: {exc}"[:300])
@@ -231,65 +283,101 @@ def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, vide
         finally:
             record["seconds"] = round(clock() - started, 1)
             record["within_soft_time_limit"] = record["seconds"] <= SOFT_TIME_LIMIT_SECONDS
-            record["charged_usd"] = round(ledger.charged_usd - record.pop("charged_usd_before"), 6)
+            record["charged_usd"] = round(ledger.charged_usd - charged_before, 6)
             _write_json(out / "result.json", result)
 
+    stopped_by_budget = False
     try:
         imported = stage("import", lambda: deps.import_video(learner_id, video_url))
         manifest.update(library_item_id=imported["library_item_id"], video_id=imported["video_id"])
         _write_json(out / "manifest.json", manifest)
         cursor = 0
         intent, cursor = _next_intent(deps.published, "transcript", cursor)
-        transcribed = stage("transcript", lambda: deps.run_task("transcript", str(intent.id)))
-        if transcribed.get("status") != "ready":
-            raise RuntimeError(f"transcript stage ended {transcribed.get('status')}")
+        stage("transcript", lambda: deps.run_task("transcript", str(intent.id)), _task_outcome("transcript"))
         track = stage("transcript_check", lambda: _check_transcript(deps.transcript(imported["video_id"])))
         if prepare_video:
             intent, cursor = _next_intent(deps.published, "learning_preparation", cursor)
-            stage("video_preparation", lambda: deps.run_task("learning_preparation", str(intent.id)))
+            stage("video_preparation", lambda: deps.run_task("learning_preparation", str(intent.id)),
+                  _task_outcome("learning_preparation"))
         start, end = choose_end_region(track["segments"])
         result["region_choice"] = {"start_ms": start["start_ms"], "end_ms": end["end_ms"],
-                                   "segments": end["sequence_number"] - start["sequence_number"] + 1}
+                                   "segments": end["sequence_number"] - start["sequence_number"] + 1,
+                                   "duration_ms": track["duration_ms"]}
         stage("region_admission", lambda: deps.save_region(learner_id, imported["library_item_id"],
                                                            start["id"], end["id"]) or {})
         intent, cursor = _next_intent(deps.published, "region_preparation", cursor)
-        prepared = stage("region_preparation", lambda: deps.run_task("region_preparation", str(intent.id)))
+        prepared = stage("region_preparation", lambda: deps.run_task("region_preparation", str(intent.id)),
+                         _task_outcome("region_preparation"))
         stage("region_check", lambda: _check_region(deps.region(prepared["region_preparation_id"]),
                                                     track, start, end))
-    except (BudgetExhausted, SystemExit):
-        raise
+    except BudgetExhausted:
+        stopped_by_budget = True
     except Exception:
         pass  # recorded on its stage; the result file says where it stopped
     finally:
+        # An import or admission whose response was lost may still have committed: read what exists.
+        found = deps.find_run_rows(learner_id, external_id)
+        for key in ("library_item_id", "video_id"):
+            if manifest[key] is None and found.get(key):
+                manifest[key] = found[key]
+                manifest.setdefault("reconciled", []).append(key)
+        manifest["region_preparation_ids"] = sorted(set(manifest["region_preparation_ids"])
+                                                    | set(found.get("region_preparation_ids", [])))
+        _write_json(out / "manifest.json", manifest)
         result["settled"] = ledger.wait_idle(300)
+        open_work = deps.open_intents(manifest["video_id"]) if manifest["video_id"] else []
+        result["open_intents"] = open_work
+        # Open work could be dispatched later by a real worker, outside this ledger.
+        result["cost_cap_holds"] = bool(result["settled"]) and not open_work
         result["charged_usd_total"] = round(ledger.charged_usd, 6)
-        result["passed"] = all(s.get("status") == "ok" and s.get("within_soft_time_limit")
-                               for s in result["stages"].values()) and "region_check" in result["stages"]
+        result["passed"] = (result["cost_cap_holds"] and "region_check" in result["stages"]
+                            and all(s.get("status") == "ok" and s.get("within_soft_time_limit")
+                                    for s in result["stages"].values()))
         _write_json(out / "result.json", result)
+    if stopped_by_budget:
+        raise BudgetExhausted("phase B stopped at the budget cap; see result.json")
     return result
 
 
 def _check_transcript(track: dict) -> dict:
     segments = sorted(track["segments"], key=lambda s: s["sequence_number"])
+    duration = track.get("duration_ms")
     if track.get("source") != "ai" or not segments:
-        raise RuntimeError("no AI transcript was stored")
+        raise StageRejected("no AI transcript was stored")
+    if not isinstance(duration, int) or duration <= 0:
+        raise StageRejected("the video has no source duration to check the transcript against")
     gaps = [b["start_ms"] - a["end_ms"] for a, b in zip(segments, segments[1:])]
-    return {"transcript_id": track["transcript_id"], "segments": segments, "segment_count": len(segments),
-            "last_end_ms": segments[-1]["end_ms"], "largest_gap_ms": max(gaps, default=0),
-            "ordered": all(a["start_ms"] <= b["start_ms"] for a, b in zip(segments, segments[1:])),
-            "usage": track.get("usage")}
+    summary = {"transcript_id": track["transcript_id"], "segments": segments, "segment_count": len(segments),
+               "duration_ms": duration, "first_start_ms": segments[0]["start_ms"],
+               "last_end_ms": segments[-1]["end_ms"], "largest_gap_ms": max(gaps, default=0),
+               "speech_coverage": round(sum(s["end_ms"] - s["start_ms"] for s in segments) / duration, 3),
+               "usage": track.get("usage")}
+    if not all(a["start_ms"] <= b["start_ms"] for a, b in zip(segments, segments[1:])):
+        raise StageRejected("segments are out of order")
+    if summary["first_start_ms"] > EDGE_TOLERANCE_MS or summary["last_end_ms"] < duration - EDGE_TOLERANCE_MS:
+        raise StageRejected(f"transcript covers {summary['first_start_ms']}-{summary['last_end_ms']} ms "
+                            f"of a {duration} ms video")
+    if summary["last_end_ms"] > duration + EDGE_TOLERANCE_MS:
+        raise StageRejected("transcript ends after the video")
+    if summary["largest_gap_ms"] > MAX_GAP_MS:
+        raise StageRejected(f"a {summary['largest_gap_ms']} ms gap inside the transcript")
+    return summary
 
 
 def _check_region(region: dict, track: dict, start: dict, end: dict) -> dict:
-    if region.get("status") not in {"ready", "no_content"}:
-        raise RuntimeError(f"region preparation ended {region.get('status')}")
+    if region.get("status") not in SUCCESS["region_preparation"]:
+        raise StageRejected(f"region preparation ended {region.get('status')}")
     if (region.get("start_segment_id"), region.get("end_segment_id")) != (start["id"], end["id"]):
-        raise RuntimeError("the prepared region is not the one chosen near the end")
+        raise StageRejected("the prepared region is not the one chosen near the end")
+    duration = track["duration_ms"]
+    if end["end_ms"] < duration - EDGE_TOLERANCE_MS \
+            or start["start_ms"] < duration - NEAR_END_SECONDS * 1000 - EDGE_TOLERANCE_MS:
+        raise StageRejected(f"region {start['start_ms']}-{end['end_ms']} ms is not near the end of {duration} ms")
     # Occurrences of the video's own (first-segments) preparation also exist; count only the region's.
     inside = {s["id"] for s in track["segments"] if start["sequence_number"] <= s["sequence_number"] <= end["sequence_number"]}
     in_region = sum(1 for segment_id in region.get("learning_object_segment_ids", []) if segment_id in inside)
     if region["status"] == "ready" and not 0 < region.get("usable_count", 0) <= in_region:
-        raise RuntimeError(f"ready region reports {region.get('usable_count')} usable but {in_region} occurrences inside")
+        raise StageRejected(f"ready region reports {region.get('usable_count')} usable but {in_region} occurrences inside")
     return {key: region.get(key) for key in ("status", "usable_count", "questions_status")} | {
         "learning_objects_in_region": in_region}
 
@@ -298,22 +386,32 @@ def _check_region(region: dict, track: dict, start: dict, end: dict) -> dict:
 
 
 def cleanup(manifest: dict, *, database_host: str, learner_id: uuid.UUID,
-            delete: Callable[[str, dict], int]) -> dict[str, int]:
+            delete: Callable[[str, dict], int], find_run_rows: Callable[[uuid.UUID, str], dict]) -> dict:
     """Remove only the test learner's rows of this run; shared content is never deleted.
 
-    Deleting the Library association cascades to its workspace and practice events.
+    IDs missing from the manifest (a write whose response was lost) are first read back from the
+    database by learner and video. Deleting the Library association cascades to its workspace and
+    practice events; the learner's region-preparation requests are keyed by region, so they go explicitly.
     """
     if manifest.get("database_host") != database_host:
         raise SystemExit("manifest belongs to another database")
     if manifest.get("learner_id") != str(learner_id):
         raise SystemExit("manifest belongs to another learner")
-    removed = {}
-    if manifest.get("library_item_id"):
-        removed["learner_videos"] = delete("learner_videos", {"id": manifest["library_item_id"],
-                                                              "user_id": str(learner_id)})
-    if manifest.get("video_id"):
+    found = find_run_rows(learner_id, manifest["external_id"])
+    library_item_id = manifest.get("library_item_id") or found.get("library_item_id")
+    video_id = manifest.get("video_id") or found.get("video_id")
+    regions = sorted(set(manifest.get("region_preparation_ids") or []) | set(found.get("region_preparation_ids") or []))
+    removed = {"learner_region_preparation_requests": 0}
+    for region_id in regions:
+        removed["learner_region_preparation_requests"] += delete(
+            "learner_region_preparation_requests", {"user_id": str(learner_id), "region_preparation_id": region_id})
+    if library_item_id:
+        removed["learner_videos"] = delete("learner_videos", {"id": library_item_id, "user_id": str(learner_id)})
+    if video_id:
         removed["learner_new_video_imports"] = delete("learner_new_video_imports",
-                                                      {"video_id": manifest["video_id"], "user_id": str(learner_id)})
+                                                      {"video_id": video_id, "user_id": str(learner_id)})
+    removed["reconciled"] = [key for key, value in (("library_item_id", library_item_id), ("video_id", video_id))
+                             if value and not manifest.get(key)]
     return removed
 
 
@@ -321,6 +419,7 @@ def cleanup(manifest: dict, *, database_host: str, learner_id: uuid.UUID,
 
 
 def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the real database and keys
+    from datetime import UTC, datetime, timedelta
     from urllib.parse import urlparse
 
     from app.bootstrap.wiring.content import get_learner_library_service, get_video_workspace_service
@@ -338,15 +437,34 @@ def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the r
     v3 = supabase_service.schema("v3")
 
     def existing_video(external_id):
-        rows = v3.table("videos").select("id").eq("external_video_id", external_id).limit(1).execute().data
+        rows = v3.table("videos").select("id,duration_ms").eq("external_video_id", external_id).limit(1).execute().data
         return rows[0] if rows else None
 
-    def learner_has(learner_id, external_id):
+    def find_run_rows(learner_id, external_id):
         video = existing_video(external_id)
         if video is None:
-            return False
-        return bool(v3.table("learner_videos").select("id").eq("user_id", str(learner_id))
-                    .eq("video_id", video["id"]).limit(1).execute().data)
+            return {}
+        items = (v3.table("learner_videos").select("id").eq("user_id", str(learner_id))
+                 .eq("video_id", video["id"]).limit(1).execute().data)
+        regions = [row["id"] for row in v3.table("video_region_preparations").select("id")
+                   .eq("video_id", video["id"]).execute().data]
+        requested = [row["region_preparation_id"] for row in (
+            v3.table("learner_region_preparation_requests").select("region_preparation_id")
+            .eq("user_id", str(learner_id)).in_("region_preparation_id", regions).execute().data if regions else [])]
+        return {"video_id": video["id"], "library_item_id": items[0]["id"] if items else None,
+                "region_preparation_ids": requested}
+
+    def learner_has(learner_id, external_id):
+        return bool(find_run_rows(learner_id, external_id).get("library_item_id"))
+
+    def open_intents(video_id):
+        query = v3.table("video_work_intents").select("id,video_id,stage,state").not_.in_(
+            "state", sorted(TERMINAL_INTENT_STATES))
+        return (query.eq("video_id", video_id) if video_id else query).execute().data
+
+    def recent_intent_activity(minutes):
+        since = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
+        return len(v3.table("video_work_intents").select("id").gte("updated_at", since).execute().data)
 
     def import_video(learner_id, url):
         response = get_learner_library_service().import_video(CurrentUser(id=learner_id), url)
@@ -358,6 +476,7 @@ def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the r
         return task.run(intent_id)
 
     def transcript(video_id):
+        video = v3.table("videos").select("duration_ms").eq("id", video_id).limit(1).execute().data[0]
         track = (v3.table("video_transcripts").select("id,source,is_original,provider_metadata")
                  .eq("video_id", video_id).eq("is_original", True).limit(1).execute().data)[0]
         rows, start = [], 0
@@ -368,8 +487,8 @@ def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the r
             if len(page) < 1000:
                 break
             start += 1000
-        return {"transcript_id": track["id"], "source": track["source"], "segments": rows,
-                "usage": (track.get("provider_metadata") or {}).get("usage")}
+        return {"transcript_id": track["id"], "source": track["source"], "duration_ms": video["duration_ms"],
+                "segments": rows, "usage": (track.get("provider_metadata") or {}).get("usage")}
 
     def save_region(learner_id, library_item_id, start_id, end_id):
         get_video_workspace_service().save_region(
@@ -383,8 +502,9 @@ def _production_deps(published: list) -> Deps:  # pragma: no cover - needs the r
         return {**row, "learning_object_segment_ids": [o["transcript_segment_id"] for o in objects]}
 
     return Deps(environment=settings.ENVIRONMENT, database_host=urlparse(settings.SUPABASE_URL).netloc,
-                existing_video=existing_video, learner_has_library_item=learner_has, import_video=import_video,
-                run_task=run_task, transcript=transcript, save_region=save_region, region=region,
+                existing_video=existing_video, learner_has_library_item=learner_has, open_intents=open_intents,
+                recent_intent_activity=recent_intent_activity, import_video=import_video, run_task=run_task,
+                transcript=transcript, save_region=save_region, region=region, find_run_rows=find_run_rows,
                 published=published)
 
 
@@ -416,6 +536,8 @@ def main(argv: list[str] | None = None) -> int:
         run.add_argument(f"--{model}-max-output-tokens", type=int, required=True)
     run.add_argument("--max-video-seconds", type=int, default=3600)
     run.add_argument("--skip-video-preparation", action="store_true")
+    run.add_argument("--confirm-isolated", action="store_true",
+                     help="the operator states that no Celery worker or Beat is connected to this database")
     run.add_argument("--execute", action="store_true", help="write the development database and call Gemini")
     clean = sub.add_parser("cleanup")
     clean.add_argument("--out", type=Path, required=True)
@@ -435,8 +557,9 @@ def main(argv: list[str] | None = None) -> int:
             return len(query.execute().data or [])
 
         manifest = json.loads((args.out / "manifest.json").read_text(encoding="utf-8"))
-        print(cleanup(manifest, database_host=urlparse(settings.SUPABASE_URL).netloc,
-                      learner_id=args.learner_id, delete=delete))
+        deps = _production_deps([])
+        print(cleanup(manifest, database_host=urlparse(settings.SUPABASE_URL).netloc, learner_id=args.learner_id,
+                      delete=delete, find_run_rows=deps.find_run_rows))
         return 0
 
     if Path(args.out).resolve().is_relative_to(Path(__file__).resolve().parents[3]):
@@ -465,7 +588,8 @@ def main(argv: list[str] | None = None) -> int:
     try:  # pragma: no cover
         result = run_phase_b(deps=deps, ledger=ledger, learner_id=args.learner_id, video_url=args.video_url,
                              external_id=match.group(1), expected_database_host=args.expected_database_host,
-                             out=args.out, prepare_video=not args.skip_video_preparation)
+                             out=args.out, confirmed_isolated=args.confirm_isolated,
+                             prepare_video=not args.skip_video_preparation)
     finally:  # pragma: no cover
         undo()
     print(json.dumps({k: v for k, v in result.items() if k != "stages"}, indent=1))  # pragma: no cover

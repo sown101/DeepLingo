@@ -172,7 +172,16 @@ người nói (`(fin exploding)`, `[Flight Crew 1]`) sẽ bị tính là từ. �
 đã chạy: 46 clip, ước tính ~0,55 USD, đề xuất trần **3 USD** với cùng giá và giới hạn token như mục 4. Đạt nếu cả hai
 đạt tiêu chí mục 5 (bộ chấm v2).
 
-**8.2 Pha B (ghi DB dev).** Harness và 20 test offline đã có; chưa chạy. Đề xuất một lần trên `B-yFC4n6nfA` (58,6
+**8.2 Pha B (ghi DB dev).** Harness và 36 test offline đã có; chưa chạy. Sửa theo rà soát Codex của `22628e9`:
+(1) mỗi bước kiểm tra kết quả nghiệp vụ, không chỉ việc hàm trả về: task phải báo `ready` (transcript) hoặc `ready`/
+`no_content` (chuẩn bị), `failed`/`retry_scheduled` làm bước thất bại, `not_claimed`/`stale_claim` là vi phạm cô lập;
+(2) transcript so với thời lượng nguồn: bắt đầu trong 90 s đầu, kết thúc trong 90 s cuối, không quá 90 s sau video,
+không khoảng trống nào trên 180 s; vùng chọn phải kết thúc trong 90 s cuối và bắt đầu không sớm hơn 2 phút + 90 s
+trước cuối video; (3) cô lập (bên dưới); (4) cleanup xóa cả `learner_region_preparation_requests` (không bị xóa kèm
+Library item) và đọc lại từ DB các ID mà phản hồi ghi bị mất trước khi xóa; manifest cũng được đối soát cuối mỗi lần
+chạy. Các truy vấn đọc của harness đã chạy thử chỉ đọc trên dev (2026-10-20, AI bị chặn): 0 work mở, 0 hoạt động
+trong 60 phút, `B-yFC4n6nfA` chưa có trong catalog; nhánh đọc yêu cầu vùng chưa chạy được trên dữ liệu thật vì dev
+chưa có vùng nào. Đề xuất một lần trên `B-yFC4n6nfA` (58,6
 phút; video dài nhất đã có ở pha A, nên phủ cả 20 phút với biên rộng; chưa có trong catalog v3, preflight cho phép).
 Ước tính ~0,7 USD transcription + ~0,3–0,5 USD chuẩn bị video (20 đoạn đầu) và vùng cuối; trần đề xuất **5 USD**.
 Tham số: transcription như mục 4; chuẩn bị `gemini-3.5-flash-lite` (model cấu hình trên máy dev), 0,30 / 2,50 USD mỗi
@@ -184,12 +193,18 @@ triệu token ([Pricing](https://ai.google.dev/gemini-api/docs/pricing), không 
 1. Chủ dự án cấp `YOUTUBE_DATA_API_KEY` qua biến môi trường của tiến trình (máy dev chưa có; harness không nhận khóa trên
    dòng lệnh).
 2. Người học test dev sạch, chưa có video này trong Thư viện (harness kiểm tra).
-3. Harness đặt cho riêng tiến trình: nguồn `gemini_youtube`, `AI_TRANSCRIPTION_MODEL=gemini-3.6-flash`,
+3. **Cô lập.** Trần chỉ áp cho tiến trình harness; work intent là dòng bền trong DB, nên worker hay Beat thật nối vào
+   DB dev có thể nhận work còn mở và gọi AI ngoài sổ. Vì vậy: người chạy xác nhận bằng `--confirm-isolated` là không
+   worker/Beat nào nối vào DB dev trong lúc chạy và cho tới khi mọi work của video kết thúc; harness từ chối nếu DB có
+   work đang mở hoặc có hoạt động work trong 60 phút qua; task báo `not_claimed` làm lần chạy thất bại; cuối lần chạy,
+   work của video còn mở (ví dụ một retry đã hẹn) thì `cost_cap_holds = false` và lần chạy không đạt. Work còn mở sau
+   khi chạy phải được xử lý (để worker có ngân sách riêng chạy nốt, hoặc chủ dự án quyết định) trước khi bật lại worker.
+4. Harness đặt cho riêng tiến trình: nguồn `gemini_youtube`, `AI_TRANSCRIPTION_MODEL=gemini-3.6-flash`,
    `CONTENT_MAX_VIDEO_SECONDS=3600` (sửa đổi ADR-016 cho phép trên dev), `CONTENT_TRANSCRIPTION_LANGUAGES=en`; không đổi
    cấu hình chung, mặc định, lease hay số lần thử.
-4. Ghi nội dung global mới (video, transcript, đoạn, Concept, LearningObject, vùng, câu hỏi) và giữ lại; `cleanup` chỉ
-   xóa `learner_videos` (kéo theo workspace và nhật ký luyện) và `learner_new_video_imports` của người học test, theo
-   manifest, từ chối DB hay người học khác.
+5. Ghi nội dung global mới (video, transcript, đoạn, Concept, LearningObject, vùng, câu hỏi, work intent) và giữ lại;
+   `cleanup` chỉ xóa của người học test: `learner_region_preparation_requests`, `learner_videos` (kéo theo workspace
+   và nhật ký luyện) và `learner_new_video_imports`, theo manifest đã đối soát, từ chối DB hay người học khác.
 
 **Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
 bước trên xong và chủ dự án duyệt.
