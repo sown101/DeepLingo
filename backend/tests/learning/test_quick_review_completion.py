@@ -149,14 +149,15 @@ def quick_review_session(**changes):
 
 
 def serving_service(session, activities, *, applied=()):
-    """Quick review `next` over stored questions: an applied-answer reader and an execution double."""
+    """Quick review `next` over stored questions: the one snapshot read and an execution double."""
+    from app.modules.learning.application.quick_review import QuickReviewSnapshot
     service, sessions = make_service()
-    sessions.get_for_user.side_effect = lambda *, session_id, user_id: (
-        session if (session_id, user_id) == (session.id, USER.id) else None)
-    service.activities.list_for_session.return_value = list(activities)
-    service.answered = Mock(**{"applied_activity_ids.return_value": set(applied)})
+    sessions.quick_review_next_snapshot.side_effect = lambda *, user_id, session_id: QuickReviewSnapshot(
+        session=session if (session_id, user_id) == (session.id, session.user_id) else None,
+        activities=list(activities), applied_activity_ids=set(applied))
     service.execution = Mock()
-    service.execution.get_listed_execution.side_effect = lambda user, activity, session: served_question(activity.id)
+    service.execution.get_listed_execution.side_effect = (
+        lambda user, activity, session, chain=None: served_question(activity.id))
     return service, sessions
 
 
@@ -181,9 +182,8 @@ def test_next_serves_the_first_open_question_reading_answers_once_for_the_batch(
     service, _ = serving_service(session, [answered, open_one, later], applied={answered.id})
     served = service.next(USER, session.id)
     assert served.status == "active" and served.completed_count == 1
-    service.execution.get_listed_execution.assert_called_once_with(USER, open_one, session)
-    service.answered.applied_activity_ids.assert_called_once_with(
-        user_id=USER.id, activity_ids=[answered.id, open_one.id, later.id])
+    service.execution.get_listed_execution.assert_called_once_with(USER, open_one, session, chain=None)
+    service.sessions.quick_review_next_snapshot.assert_called_once_with(user_id=USER.id, session_id=session.id)
 
 
 def test_a_question_skipped_while_next_runs_is_passed_over():
@@ -193,7 +193,7 @@ def test_a_question_skipped_while_next_runs_is_passed_over():
     first, second = SimpleNamespace(id=uuid4(), status="active"), SimpleNamespace(id=uuid4(), status="active")
     service, _ = serving_service(session, [first, second])
 
-    def execution(user, activity, session):
+    def execution(user, activity, session, chain=None):
         if activity.id == first.id:
             raise ActivityClosedError(ActivityType.MCQ)
         return served_question(activity.id)
@@ -220,9 +220,7 @@ def test_a_stored_question_that_fails_its_checks_is_not_regenerated():
 ])
 def test_next_answers_not_found_for_anything_but_the_learners_own_batch(session_changes):
     session = quick_review_session(**session_changes)
-    service, sessions = serving_service(session, [SimpleNamespace(id=uuid4(), status="active")])
-    sessions.get_for_user.side_effect = lambda *, session_id, user_id: (
-        session if session.user_id == user_id else None)
+    service, _ = serving_service(session, [SimpleNamespace(id=uuid4(), status="active")])
     with pytest.raises(QuickReviewError) as error:
         service.next(USER, session.id)
     assert (error.value.status_code, error.value.code) == (404, "quick_review_not_found")

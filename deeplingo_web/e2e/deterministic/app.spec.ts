@@ -97,13 +97,14 @@ async function mockBackend(page: Page): Promise<string[]> {
       }
       // M1 Quick review: one stored meaning question, served by Quick review's own next.
       if (url.pathname === `${API}/learner/me/quick-review/sessions` && route.request().method() === "POST") {
+        // A default server batch is 10 questions (the web once rejected anything above 3).
         return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
-          activity_count: 1, next_session_activity_id: QR_ACTIVITY });
+          activity_count: 10, next_session_activity_id: QR_ACTIVITY });
       }
       if (url.pathname === `${API}/learner/me/quick-review/sessions/${QR_SESSION}/next`) {
         return json(route, quickReviewAnswered
-          ? { session_id: QR_SESSION, status: "completed", activity_count: 1, completed_count: 1, current_activity: null }
-          : { session_id: QR_SESSION, status: "active", activity_count: 1, completed_count: 0, current_activity: {
+          ? { session_id: QR_SESSION, status: "completed", activity_count: 10, completed_count: 10, current_activity: null }
+          : { session_id: QR_SESSION, status: "active", activity_count: 10, completed_count: 0, current_activity: {
             status: "ready", reason: null, metadata: {}, activity: {
               session_activity_id: QR_ACTIVITY, activity_type: "mcq", learning_object_id: null, language_code: "en",
               execution: { question: "What does “elephant” mean?", options: ["con voi", "con hổ", "con mèo", "Không nhớ"] },

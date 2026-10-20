@@ -9,7 +9,14 @@ import { ids } from "../../contracts/backendV1Fixtures";
 import { parseActivityResult } from "../shared/activities/activityModels";
 import { QuickReviewScreen } from "./QuickReviewScreen";
 import { QuickReviewCard } from "./QuickReviewCard";
-import { parseQuickReviewPreview, parseVideoSessionNext } from "./learningSessionModels";
+import {
+  parseQuickReviewPreview,
+  parseVideoSessionNext,
+  parseVideoSessionStart,
+  QUICK_REVIEW_MAX_ACTIVITIES,
+} from "./learningSessionModels";
+import { LearningSessionApi } from "./learningSessionApi";
+import type { ApiClient } from "../../lib/api/apiClient";
 
 // M1 S5: Quick review runs its own screen over the shared server-graded session runner; the client only answers.
 const raw = { session_id: ids.session, activity_count: 1, completed_count: 0, current_activity: null };
@@ -214,5 +221,32 @@ describe("Quick review completion (M1 S7d)", () => {
     const example = decoded(withContext({ kind: "example", source_kind: "dictionary" }));
     expect(example.activity?.payload.kind === "mcq" && example.activity.payload.execution.context)
       .toEqual({ kind: "example", source_kind: "dictionary" });
+  });
+});
+
+describe("Quick review batch size", () => {
+  const start = (count: number) => ({ session_id: ids.session, session_type: "practice", status: "active",
+                                      created: true, activity_count: count, next_session_activity_id: ids.sessionActivity });
+  const next = (count: number) => ({ ...mcq, activity_count: count, completed_count: 0 });
+
+  it("accepts a server batch of up to 20 questions; practice keeps its 3-question bound", () => {
+    expect(parseVideoSessionStart(start(10), QUICK_REVIEW_MAX_ACTIVITIES).activity_count).toBe(10);
+    expect(parseVideoSessionNext(next(20), QUICK_REVIEW_MAX_ACTIVITIES).activity_count).toBe(20);
+    expect(() => parseVideoSessionStart(start(21), QUICK_REVIEW_MAX_ACTIVITIES)).toThrow(ApiError);
+    expect(() => parseVideoSessionStart(start(4))).toThrow(ApiError);
+    expect(() => parseVideoSessionNext(next(4))).toThrow(ApiError);
+  });
+
+  it("the Quick review API decodes a default 10-question batch end to end", async () => {
+    const client = {
+      post: vi.fn(async () => start(10)),
+      get: vi.fn(async () => next(10)),
+    } as unknown as ApiClient;
+    const api = new LearningSessionApi(client);
+    const started = await api.startQuickReview();
+    expect(started.activity_count).toBe(10);
+    const served = await api.nextQuickReview(started.session_id);
+    expect(served.state.activity_count).toBe(10);
+    expect(served.activity?.payload.kind).toBe("mcq");
   });
 });

@@ -2,6 +2,7 @@
 and video. Reads only; generating an activity (generation.py) and delivering a stored one (execution.py)
 both start here, so a path that only delivers stored activities never builds a model provider.
 """
+from dataclasses import dataclass
 from uuid import UUID
 
 from app.kernel.activity_types import ActivityType
@@ -27,6 +28,18 @@ from app.modules.learning.domain.activity_builders import (
 )
 from app.modules.learning.domain.audio_context import resolve_source_audio_context
 from app.modules.learning.domain.session import LearningSession, SessionActivity
+
+
+@dataclass(frozen=True)
+class GroundingChain:
+    """A stored question and its trusted source rows, read in one consistent snapshot (Quick review's
+    next): the same checks run on them as on rows read one by one, without reading them again."""
+
+    activity: SessionActivity
+    learning_object: object | None
+    concept: object | None
+    transcript_segment: object | None
+    transcript: object | None
 
 
 class ActivityContextService:
@@ -58,11 +71,18 @@ class ActivityContextService:
         self.registry = registry or ActivityCapabilityRegistry()
 
     def build_request(self, current_user: CurrentUser, session_activity_id: UUID, *,
-                      session: LearningSession | None = None, for_delivery: bool = False) -> ActivityGenerationRequest:
+                      session: LearningSession | None = None, for_delivery: bool = False,
+                      chain: GroundingChain | None = None) -> ActivityGenerationRequest:
         """`session`: the activity's session, already read for this user; the activity itself is still read
-        again. `for_delivery`: only what checking a stored activity needs (execution.py): no segment
-        translation or romanization, and the video only for dictation audio."""
-        if session is None:
+        again unless `chain` holds it with its source rows from the same snapshot. `for_delivery`: only
+        what checking a stored activity needs (execution.py): no segment translation or romanization,
+        and the video only for dictation audio."""
+        if chain is not None:
+            activity = chain.activity
+            if (session is None or activity.id != session_activity_id or activity.session_id != session.id
+                    or session.user_id != current_user.id):
+                raise ActivityGenerationError("SessionActivity does not belong to the authenticated user")
+        elif session is None:
             activity, session = self._authorized(current_user, session_activity_id)
         else:
             activity = self.activities.get_by_id(session_activity_id)
@@ -72,19 +92,31 @@ class ActivityContextService:
                 raise ActivityGenerationError("SessionActivity does not belong to the authenticated user")
         if activity.learning_object_id is None:
             raise ActivityGenerationError("SessionActivity is not grounded to a LearningObject")
-        learning_object = self.learning_objects.get_by_id(activity.learning_object_id)
+        learning_object = (chain.learning_object if chain is not None
+                           else self.learning_objects.get_by_id(activity.learning_object_id))
+        if learning_object is not None and learning_object.id != activity.learning_object_id:
+            raise ActivityGenerationError("LearningObject does not match SessionActivity")
         if learning_object is None:
             raise ActivityGenerationError("LearningObject not found for SessionActivity")
         concept_id = activity.concept_id or learning_object.concept_id
         if activity.concept_id and activity.concept_id != learning_object.concept_id:
             raise ActivityGenerationError("SessionActivity concept does not match LearningObject concept")
-        concept = self.concepts.get_by_id(concept_id)
+        concept = chain.concept if chain is not None else self.concepts.get_by_id(concept_id)
+        if concept is not None and concept.id != concept_id:
+            raise ActivityGenerationError("Concept does not match SessionActivity")
         if concept is None:
             raise ActivityGenerationError("Concept not found for SessionActivity")
         if normalize_language(concept.language_code) != normalize_language(session.language_code):
             raise ActivityGenerationError("Session language does not match Concept language")
-        transcript_segment = self.transcript_segments.get_by_id(learning_object.transcript_segment_id)
-        transcript = self.transcripts.get_by_id(transcript_segment.transcript_id) if transcript_segment else None
+        if chain is not None:
+            transcript_segment, transcript = chain.transcript_segment, chain.transcript
+            if transcript_segment is not None and transcript_segment.id != learning_object.transcript_segment_id:
+                raise ActivityGenerationError("TranscriptSegment does not match LearningObject")
+            if transcript is not None and transcript_segment is not None and transcript.id != transcript_segment.transcript_id:
+                raise ActivityGenerationError("VideoTranscript does not match TranscriptSegment")
+        else:
+            transcript_segment = self.transcript_segments.get_by_id(learning_object.transcript_segment_id)
+            transcript = self.transcripts.get_by_id(transcript_segment.transcript_id) if transcript_segment else None
         if transcript_segment is None:
             raise ActivityGenerationError("TranscriptSegment not found for SessionActivity")
         if transcript is None:

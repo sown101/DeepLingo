@@ -224,7 +224,6 @@ def get_quick_review_service():
         meanings=_SupportMeanings(SenseTranslationRepository(supabase_service)),
         looked_up=LookedUpConceptRepository(supabase_service),
         skips=QuickReviewSkipRepository(supabase_service),
-        answered=AssessmentApplicationRepository(supabase_service),
         execution=get_activity_execution_service(),
     )
 

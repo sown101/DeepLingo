@@ -23,7 +23,7 @@ from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learning.domain.activity_builders import ActivityGenerationError
-from app.modules.learning.application.activity_context import ActivityContextService
+from app.modules.learning.application.activity_context import ActivityContextService, GroundingChain
 
 
 ACTIVITY_EXECUTION_VERSION = "5g6-activity-execution"
@@ -77,15 +77,16 @@ class ExecutionDeliveryService:
         return self._deliver(current_user, owned, session)
 
     def get_listed_execution(self, current_user: CurrentUser, activity: SessionActivity,
-                             session: LearningSession) -> ActivityExecutionResult:
+                             session: LearningSession, *, chain: GroundingChain | None = None) -> ActivityExecutionResult:
         """`activity` as just listed from `session`, which the caller read for `current_user` (Quick review's
-        next): ownership is not read again. A question grounded in a video is still read again (A25)."""
+        next): ownership is not read again. A question grounded in a video is read again (A25) unless
+        `chain` holds it and its source rows from the same snapshot as the listing."""
         if activity.session_id != session.id or session.user_id != current_user.id:
             raise ActivityExecutionError("SessionActivity does not belong to the authenticated user")
-        return self._deliver(current_user, activity, session)
+        return self._deliver(current_user, activity, session, chain)
 
     def _deliver(self, current_user: CurrentUser, owned: SessionActivity,
-                 session: LearningSession) -> ActivityExecutionResult:
+                 session: LearningSession, chain: GroundingChain | None = None) -> ActivityExecutionResult:
         if takes_no_answer(owned):
             raise ActivityClosedError(owned.activity_type)
         if owned.example_sentence_id is not None:
@@ -93,7 +94,8 @@ class ExecutionDeliveryService:
         if owned.learning_object_id is None:
             return self._meaning_execution(owned)
         try:
-            request = self.context.build_request(current_user, owned.id, session=session, for_delivery=True)
+            request = self.context.build_request(current_user, owned.id, session=session, for_delivery=True,
+                                                 chain=chain)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
 

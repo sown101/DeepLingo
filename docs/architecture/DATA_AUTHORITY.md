@@ -225,8 +225,10 @@ Quick review only; sessions started under earlier policies finish under those po
   the word in one of the learner's own Library videos (current transcript, exact span), else an
   ExampleSentence; exactly one source per activity. A video sentence also records its transcript
   segment, and serving the question rechecks the whole occurrence -> segment chain. Quick review has its
-  own `GET /learner/me/quick-review/sessions/{id}/next` (M1 lean pass): it serves the stored
-  questions in order after that check and never generates an activity or calls a model; the
+  own `GET /learner/me/quick-review/sessions/{id}/next` (M1 lean pass): one read-only RPC
+  (`v3.quick_review_next_snapshot`) returns the learner's own batch, its applied answers and the open
+  question's trusted chain; the server checks them as before, serves the stored questions in order and
+  never generates an activity or calls a model (a skip after that read is refused by the Attempt RPC); the
   Practice `next` refuses Quick review batches. Saved words are
   searched until the batch is full, and the preview counts only questions that can be built. The server builds every
   question from the dictionary sense (answer key, stored as the option index) and other words'

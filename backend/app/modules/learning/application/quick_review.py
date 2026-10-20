@@ -13,8 +13,9 @@ that occurrence from the dictionary sense, else the stored translation of the se
 are other words' meanings in the same language. A word with no meaning in the support language is
 left out rather than mixing languages. The preview counts only questions that can be built.
 
-`next` serves the stored questions in order: it checks each one against its trusted context and never
-generates or calls a model. Answers run through the normal attempt/assessment pipeline; the assessment
+`next` serves the stored questions in order: one read (`v3.quick_review_next_snapshot`) returns the
+learner's batch, its applied answers and the first open question with its trusted source rows; each
+is checked as before, and nothing is generated and no model is called. Answers run through the normal attempt/assessment pipeline; the assessment
 module applies them to ReviewState only. Nothing here reads ConceptMastery or LearnerSkillState.
 """
 from __future__ import annotations
@@ -29,13 +30,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.content.contracts import ExampleSourceKind, LibraryOccurrence
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.activity_context import GroundingChain
 from app.modules.learning.application.execution import (
     ActivityClosedError,
     ActivityExecutionError,
     ExecutionDeliveryService,
 )
 from app.modules.learning.application.ports import (
-    AppliedAnswerReader,
     ConceptMarksReader,
     ConceptReader,
     ExampleSentenceReader,
@@ -125,6 +126,16 @@ class QuickReviewSkips(Protocol):
     def remove(self, user_id: UUID, concept_id: UUID) -> None: ...
 
 
+@dataclass(frozen=True)
+class QuickReviewSnapshot:
+    """One consistent read of the learner's own batch for `next` (None session: not this learner's)."""
+
+    session: object | None
+    activities: list
+    applied_activity_ids: set
+    open_question: GroundingChain | None = None  # the first open question and its source rows
+
+
 class LanguageProfileReader(Protocol):
     def get_profile_for_user(self, user_id: UUID): ...
 
@@ -161,7 +172,7 @@ class QuickReviewService:
                  glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
                  occurrences: OwnedOccurrenceReader | None = None, meanings: SupportMeaningSource | None = None,
                  looked_up: LookedUpWords | None = None, skips: QuickReviewSkips | None = None,
-                 answered: AppliedAnswerReader | None = None, execution: ExecutionDeliveryService | None = None):
+                 execution: ExecutionDeliveryService | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -176,7 +187,6 @@ class QuickReviewService:
         self.meanings = meanings
         self.looked_up = looked_up
         self.skips = skips
-        self.answered = answered
         self.execution = execution
 
     def preview(self, user: CurrentUser) -> QuickReviewPreview:
@@ -215,23 +225,24 @@ class QuickReviewService:
 
     def next(self, user: CurrentUser, session_id: UUID) -> VideoLearningSessionNext:
         """The first open question of the learner's own batch, or the finished batch."""
-        session = self.sessions.get_for_user(session_id=session_id, user_id=user.id)
+        snapshot = self.sessions.quick_review_next_snapshot(user_id=user.id, session_id=session_id)
+        session = snapshot.session
         if not _is_quick_review_session(session):
             # The same answer for another learner's batch, a missing one and another kind of session.
             raise QuickReviewError("Quick review not found.", status_code=404, code="quick_review_not_found")
-        activities = self.activities.list_for_session(session.id)
-        if not activities or self.answered is None or self.execution is None:
+        activities = snapshot.activities
+        if not activities or self.execution is None:
             raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
                                    code="quick_review_unavailable")
         # M1 S7d: a question closed by "Bỏ mục này" is done without an answer.
-        done = {item.id for item in activities if _status(item) == "skipped"}
-        done |= self.answered.applied_activity_ids(
-            user_id=user.id, activity_ids=[item.id for item in activities if item.id not in done])
+        done = {item.id for item in activities if _status(item) == "skipped"} | set(snapshot.applied_activity_ids)
+        chain = snapshot.open_question
         for activity in activities:
             if activity.id in done:
                 continue
+            own_chain = chain if chain is not None and chain.activity.id == activity.id else None
             try:
-                execution = self.execution.get_listed_execution(user, activity, session)
+                execution = self.execution.get_listed_execution(user, activity, session, chain=own_chain)
             except ActivityClosedError:
                 done.add(activity.id)  # skipped after the read above: move on to the next question
                 continue

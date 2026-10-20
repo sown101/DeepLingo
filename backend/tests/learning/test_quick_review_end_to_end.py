@@ -10,6 +10,7 @@ Vietnamese meanings (the occurrence's meaning translated from its dictionary sen
 translation of the word's sense).
 """
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -149,19 +150,26 @@ def serve(activity: SessionActivity):
     return serving(activity).next(USER, SESSION_A)
 
 
-def serving(activity: SessionActivity) -> QuickReviewService:
+def serving(activity: SessionActivity, *, before: list[SessionActivity] = (), chain=True) -> QuickReviewService:
+    """Quick review's next over one snapshot read, as `v3.quick_review_next_snapshot` returns it: the batch,
+    the applied answers (here: every question in `before`) and the open question with its real source rows."""
+    from app.modules.learning.application.activity_context import GroundingChain
+    from app.modules.learning.application.quick_review import QuickReviewSnapshot
     session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
                               goal=dict(GOAL))
-    sessions, activities = Mock(), Mock()
-    sessions.get_for_user.side_effect = lambda *, session_id, user_id: (
-        session if (session_id, user_id) == (SESSION_A, USER_A) else None)
-    activities.list_for_session.return_value = [activity]
-    service = QuickReviewService(
+    grounded = activity.learning_object_id is not None and chain
+    snapshot = QuickReviewSnapshot(
+        session=session, activities=[*before, activity], applied_activity_ids={item.id for item in before},
+        open_question=GroundingChain(activity=activity, learning_object=occurrence(), concept=WORD,
+                                     transcript_segment=SEGMENT, transcript=TRACK) if grounded else None)
+    sessions = Mock()
+    sessions.quick_review_next_snapshot.side_effect = lambda *, user_id, session_id: (
+        snapshot if (session_id, user_id) == (SESSION_A, USER_A)
+        else QuickReviewSnapshot(session=None, activities=[], applied_activity_ids=set()))
+    return QuickReviewService(
         profiles=Mock(), schedule=Mock(), saved=Mock(), known=Mock(), concepts=Mock(), examples=Mock(),
-        glosses=Mock(), sessions=sessions, activities=activities,
-        answered=Mock(**{"applied_activity_ids.return_value": set()}), execution=executor(activity),
+        glosses=Mock(), sessions=sessions, activities=Mock(), execution=executor(activity),
     )
-    return service
 
 
 def answer(activity: SessionActivity, option: int):
@@ -269,60 +277,73 @@ def context_stores(context: ActivityContextService) -> dict:
             "video": context.videos, "translation": context.translations, "romanization": context.romanizations}
 
 
-BATCH_READS = {"batch.get_for_user": 1, "questions.list_for_session": 1}
 VIDEO_QUESTION_READS = {"activity.get_by_id": 1, "occurrence.get_by_id": 1, "concept.get_by_id": 1,
                         "segment.get_by_id": 1, "track.get_by_id": 1}
 
 
-class CountingPostgrest:
-    """PostgREST double for the completion reads: counts round trips (one per `execute`)."""
-
-    def __init__(self, attempts: list[dict]):
-        self.attempts, self.round_trips = attempts, 0
-
-    def schema(self, _name):
-        return self
-
-    def table(self, name):
-        rows = self.attempts if name == "attempts" else [{"attempt_id": row["id"]} for row in self.attempts]
-        client, query = self, Mock()
-        for method in ("select", "eq", "in_"):
-            getattr(query, method).return_value = query
-
-        def execute():
-            client.round_trips += 1
-            return SimpleNamespace(data=list(rows))
-
-        query.execute.side_effect = execute
-        return query
-
-
 @pytest.mark.parametrize("answered_before", [False, True], ids=["fresh batch", "batch with an answer"])
 @pytest.mark.parametrize("source", ["video", "example", "meaning"])
-def test_next_reads_the_batch_once_and_only_what_the_question_needs(source, answered_before):
-    """Measured on dev (2026-10-20): 16 round trips for a video question. Now: the batch, its questions and
-    their applied answers (the real repository: one read while nothing is answered, two once an Attempt
-    exists); a video question then reads itself again (A25) and its trusted chain, with no second
-    ownership read and no translation, romanization or video (an MCQ checks none of them).
-    Round trips per next: video 8 (fresh) or 9, example and "choose the meaning" 3 or 4."""
-    from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+def test_next_is_one_read_for_every_kind_of_question(source, answered_before):
+    """Measured on dev (2026-10-20): 8-9 round trips for a video question, 3-4 otherwise, ~113 ms each.
+    Now one: the snapshot holds the batch, its applied answers and the open question's trusted chain,
+    which is checked without being read again."""
     activity = stored(build_batch(source))
-    service = serving(activity)
-    attempts = []
-    if answered_before:
-        done = activity.model_copy(update={"id": uuid4(), "position": 0})
-        service.activities.list_for_session.return_value = [done, activity]
-        attempts = [{"id": str(uuid4()), "activity_id": str(done.id)}]
-    postgrest = CountingPostgrest(attempts)
-    service.answered = AssessmentApplicationRepository(postgrest)
+    before = [activity.model_copy(update={"id": uuid4(), "position": 0})] if answered_before else []
+    service = serving(activity, before=before)
     served = service.next(USER, SESSION_A)
     assert served.status == "active" and served.completed_count == int(answered_before)
-    calls = store_calls(batch=service.sessions, questions=service.activities,
-                        **context_stores(service.execution.context))
-    assert calls == {**BATCH_READS, **(VIDEO_QUESTION_READS if source == "video" else {})}
-    assert postgrest.round_trips == (2 if answered_before else 1)
-    total = sum(calls.values()) + postgrest.round_trips
-    assert total == {"video": 8, "example": 3, "meaning": 3}[source] + int(answered_before)
+    assert served.current_activity.activity.session_activity_id == activity.id
+    assert store_calls(batch=service.sessions, questions=service.activities,
+                       **context_stores(service.execution.context)) == {"batch.quick_review_next_snapshot": 1}
+
+
+def test_a_chain_that_does_not_belong_to_the_question_is_not_served():
+    """The snapshot's rows are rechecked like rows read one by one: another occurrence is refused."""
+    from app.modules.learning.application.activity_context import GroundingChain
+    activity = stored(build_batch("video"))
+    service = serving(activity)
+    snapshot = service.sessions.quick_review_next_snapshot(user_id=USER_A, session_id=SESSION_A)
+    service.sessions.quick_review_next_snapshot.side_effect = lambda **_: snapshot.__class__(
+        session=snapshot.session, activities=snapshot.activities, applied_activity_ids=set(),
+        open_question=GroundingChain(activity=activity, learning_object=occurrence().model_copy(update={"id": uuid4()}),
+                                     concept=WORD, transcript_segment=SEGMENT, transcript=TRACK))
+    assert service.next(USER, SESSION_A).status == "materialization_failed"
+
+
+def test_the_snapshot_repository_is_one_rpc_and_rebuilds_the_chain():
+    from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
+    activity = stored(build_batch("video"))
+    session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
+                              goal=dict(GOAL))
+    row = {"session": session.model_dump(mode="json"), "activities": [activity.model_dump(mode="json")],
+           "applied_activity_ids": [], "open_activity_id": str(activity.id),
+           "learning_object": occurrence().model_dump(mode="json"), "concept": WORD.model_dump(mode="json"),
+           "transcript_segment": SEGMENT.model_dump(mode="json"), "transcript": TRACK.model_dump(mode="json")}
+    client = Mock()
+    client.rpc.return_value.execute.return_value = SimpleNamespace(data=row)
+    snapshot = LearningSessionRepository(client).quick_review_next_snapshot(user_id=USER_A, session_id=SESSION_A)
+    client.rpc.assert_called_once_with("quick_review_next_snapshot",
+                                       {"p_user_id": str(USER_A), "p_session_id": str(SESSION_A)})
+    assert snapshot.session.id == SESSION_A and [item.id for item in snapshot.activities] == [activity.id]
+    assert snapshot.open_question.learning_object.id == LEARNING_OBJECT_ID
+    assert snapshot.open_question.transcript.id == TRACK.id
+    client.rpc.return_value.execute.return_value = SimpleNamespace(data={"session": None})
+    assert LearningSessionRepository(client).quick_review_next_snapshot(
+        user_id=USER_B, session_id=SESSION_A).session is None
+
+
+SNAPSHOT_MIGRATION = Path(__file__).resolve().parents[2] / "supabase/migrations/20261020170000_quick_review_next_snapshot.sql"
+
+
+def test_the_snapshot_rpc_reads_only_the_learners_own_batch_and_writes_nothing():
+    sql = " ".join(SNAPSHOT_MIGRATION.read_text(encoding="utf-8").split()).casefold()
+    assert "where id = p_session_id and user_id = p_user_id" in sql
+    assert "stable security invoker set search_path = ''" in sql
+    for write in ("insert into", "update v3.", "delete from"):
+        assert write not in sql
+    assert "a.status not in ('skipped', 'completed')" in sql
+    assert "ap.user_id = p_user_id" in sql and "t.user_id = p_user_id" in sql
+    assert "from public, anon, authenticated" in sql and "to service_role" in sql
 
 
 def test_an_executed_video_question_reads_its_session_once():
@@ -330,14 +351,6 @@ def test_an_executed_video_question_reads_its_session_once():
     assert service.get_execution(current_user(USER_A), ACTIVITY_ID).status == "ready"
     assert store_calls(**context_stores(service.context)) == {
         **VIDEO_QUESTION_READS, "activity.get_by_id": 2, "session.get_for_user": 1}
-
-
-def test_next_passes_over_a_video_question_skipped_before_its_second_read():
-    """A25 on next's path: the listed question is open, the trusted re-read finds it skipped."""
-    active = stored(build_batch("video"))
-    service = serving(active)
-    service.execution.context.activities.get_by_id.side_effect = [active.model_copy(update={"status": "skipped"})]
-    assert service.next(USER, SESSION_A).status == "completed"
 
 
 @pytest.mark.parametrize("source", ["video", "meaning"])

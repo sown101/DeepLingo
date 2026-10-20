@@ -1,6 +1,9 @@
 from uuid import UUID
 
-from app.modules.learning.domain.session import LearningSession
+from app.modules.content.contracts import Concept, LearningObject, TranscriptSegment, VideoTranscript
+from app.modules.learning.application.activity_context import GroundingChain
+from app.modules.learning.application.quick_review import QuickReviewSnapshot
+from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.platform.persistence import V3Repository
 
 
@@ -133,6 +136,38 @@ class LearningSessionRepository(V3Repository):
         )
         rows = result.data or []
         return LearningSession(**rows[0]) if rows else None
+
+    def quick_review_next_snapshot(self, *, user_id: UUID, session_id: UUID) -> QuickReviewSnapshot:
+        """The learner's batch, its applied answers and the first open question with its source rows,
+        in one round trip (`v3.quick_review_next_snapshot`); the caller rechecks every row."""
+        result = self.client.rpc(
+            "quick_review_next_snapshot", {"p_user_id": str(user_id), "p_session_id": str(session_id)},
+        ).execute()
+        row = result.data
+        if isinstance(row, list):
+            row = row[0] if row else {}
+        row = row or {}
+        if not row.get("session"):
+            return QuickReviewSnapshot(session=None, activities=[], applied_activity_ids=set())
+        activities = [SessionActivity(**item) for item in row.get("activities") or []]
+        open_id = row.get("open_activity_id")
+        chain = None
+        if open_id and row.get("learning_object"):
+            listed = next((item for item in activities if str(item.id) == str(open_id)), None)
+            if listed is not None:
+                chain = GroundingChain(
+                    activity=listed,
+                    learning_object=LearningObject(**row["learning_object"]),
+                    concept=Concept(**row["concept"]) if row.get("concept") else None,
+                    transcript_segment=(TranscriptSegment(**row["transcript_segment"])
+                                        if row.get("transcript_segment") else None),
+                    transcript=VideoTranscript(**row["transcript"]) if row.get("transcript") else None,
+                )
+        return QuickReviewSnapshot(
+            session=LearningSession(**row["session"]), activities=activities,
+            applied_activity_ids={UUID(str(item)) for item in row.get("applied_activity_ids") or []},
+            open_question=chain,
+        )
 
     def start_or_resume_quick_review_session(
         self, *, user_id: UUID, language_code: str, support_language_code: str, policy_version: str,

@@ -10,6 +10,7 @@ import {
   parseQuickReviewPreview,
   parseVideoSessionStart,
   parseVideoSessionNext,
+  QUICK_REVIEW_MAX_ACTIVITIES,
   type QuickReviewPreview,
 } from "./learningSessionModels";
 import { ActivityAttemptApi } from "../shared/activities/activityAttemptApi";
@@ -57,7 +58,7 @@ export class LearningSessionApi {
   async startQuickReview(): Promise<VideoLearningSessionStart> {
     this.attempts.setContext("quick-review");
     const raw = await this.client.post<unknown>("/learner/me/quick-review/sessions", {});
-    const result = parseVideoSessionStart(raw);
+    const result = parseVideoSessionStart(raw, QUICK_REVIEW_MAX_ACTIVITIES);
     this.attempts.setContext("quick-review", result.session_id);
     return result;
   }
@@ -119,13 +120,14 @@ export class LearningSessionApi {
 
   // M1 Quick review: the next stored question of the batch; the server generates nothing here.
   async nextQuickReview(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
-    return decodeNext(await this.client.get<unknown>(`/learner/me/quick-review/sessions/${sessionId}/next`));
+    return decodeNext(await this.client.get<unknown>(`/learner/me/quick-review/sessions/${sessionId}/next`),
+      QUICK_REVIEW_MAX_ACTIVITIES);
   }
 }
 
 export type { ActivityExecutionResult };
 
-function decodeNext(raw: unknown): { state: VideoLearningSessionNext; activity: ParsedActivity | null } {
-  const state = parseVideoSessionNext(raw);
+function decodeNext(raw: unknown, maxActivities?: number): { state: VideoLearningSessionNext; activity: ParsedActivity | null } {
+  const state = parseVideoSessionNext(raw, maxActivities);
   return { state, activity: state.current_activity !== null ? parseActivityResult(state.current_activity) : null };
 }
