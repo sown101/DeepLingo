@@ -115,6 +115,28 @@ class VideoWorkspaceView(_Strict):
     updated_at: datetime | None = None
 
 
+class ContinueLearningItem(_Strict):
+    library_item_id: UUID
+    title: str
+    thumbnail_url: str | None = None
+    duration_ms: int | None = Field(default=None, ge=0)
+    position_ms: int | None = Field(default=None, ge=0)
+    region: StudyRegionView | None = None
+    updated_at: datetime | None = None
+
+
+class ContinueLearningView(_Strict):
+    """M2.2: where the learner left off, the most recently saved workspace of a video still in their
+    Library and ready to watch; `item` is None when there is none. Opening the video resumes the saved
+    position and study region (M1 S1)."""
+
+    item: ContinueLearningItem | None = None
+
+
+# Recent workspaces looked at to find one whose video is still owned and ready (most recent first).
+CONTINUE_LEARNING_CANDIDATES = 5
+
+
 class VideoWorkspaceService:
     def __init__(
         self,
@@ -147,6 +169,22 @@ class VideoWorkspaceService:
         video = owned_ready_video(self.library, self.videos, user, item_id)
         state = self.workspaces.get_for_user(library_item_id=item_id, user_id=user.id)
         return self._view(item_id, video, state)
+
+    def continue_learning(self, user) -> ContinueLearningView:
+        """The most recent workspace whose video is still in the learner's Library and ready."""
+        for state in self.workspaces.list_recent_for_user(user_id=user.id, limit=CONTINUE_LEARNING_CANDIDATES):
+            if state.user_id != user.id or (state.position_ms is None and state.region_transcript_id is None):
+                continue
+            try:
+                video = owned_ready_video(self.library, self.videos, user, state.library_item_id)
+            except LearnerLibraryError:
+                continue  # removed from the Library or no longer playable: look at the next one
+            return ContinueLearningView(item=ContinueLearningItem(
+                library_item_id=state.library_item_id, title=video.title, thumbnail_url=video.thumbnail_url,
+                duration_ms=video.duration_ms, position_ms=state.position_ms,
+                region=self._region(video, state), updated_at=state.updated_at,
+            ))
+        return ContinueLearningView()
 
     def save_position(self, user, item_id: UUID, request: WatchPositionRequest) -> VideoWorkspaceView:
         video = owned_ready_video(self.library, self.videos, user, item_id)

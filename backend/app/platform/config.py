@@ -95,7 +95,9 @@ class Settings(BaseSettings):
     AI_TRANSCRIPTION_MODEL: str = ""
     YOUTUBE_DATA_API_KEY: str = ""
     CONTENT_TRANSCRIPTION_LANGUAGES: str = "en"
-    CONTENT_MAX_VIDEO_SECONDS: int = Field(default=900, ge=60, le=900)
+    # ADR-016 (amended 2026-10-20, M2 D5): 15 minutes by default; up to 60 minutes only where configured to
+    # benchmark longer videos. The default changes after that benchmark passes, not before.
+    CONTENT_MAX_VIDEO_SECONDS: int = Field(default=900, ge=60, le=3600)
     AI_TRANSCRIPTION_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0, le=300)
     AI_TRANSCRIPTION_DEADLINE_SECONDS: float = Field(default=900.0, gt=0, le=1200)
     # Empty keeps the model's default thinking; a level must be benchmarked first (ADR-016).

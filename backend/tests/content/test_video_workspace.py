@@ -35,6 +35,12 @@ class MemoryWorkspaces:
         row = self.rows.get(library_item_id)
         return LearnerVideoWorkspace(**row) if row and row["user_id"] == user_id else None
 
+    def list_recent_for_user(self, *, user_id, limit):
+        self.calls.append("recent")
+        rows = sorted((row for row in self.rows.values() if row["user_id"] == user_id),
+                      key=lambda row: row["updated_at"], reverse=True)
+        return [LearnerVideoWorkspace(**row) for row in rows[:limit]]
+
     def _save(self, library_item_id, user_id, **columns):
         row = self.rows.setdefault(library_item_id, {"library_item_id": library_item_id, "user_id": user_id})
         row.update(columns, updated_at=datetime.now(UTC))
@@ -60,7 +66,7 @@ def _segments(transcript_id, count, length_ms=4000):
 def ws():
     owner, other, item, other_item, video_id, track_id = [uuid4() for _ in range(6)]
     video = SimpleNamespace(id=video_id, original_language_code="en", duration_ms=120_000,
-                            processing_status="learning_objects_ready")
+                            processing_status="learning_objects_ready", title="Me at the zoo", thumbnail_url=None)
     library, videos, transcripts, segments = Mock(), Mock(), Mock(), Mock()
     owned = {(owner, item), (other, other_item)}
     library.get_for_user.side_effect = lambda library_item_id, user_id: (
@@ -85,7 +91,7 @@ def ws():
     try:
         yield SimpleNamespace(client=TestClient(app), url=f"/api/v1/v3/learner/me/library/videos/{item}/workspace",
                               owner=owner, item=item, video=video, transcripts=transcripts, track_id=track_id,
-                              rows=rows, foreign=foreign, store=store, segments=segments)
+                              rows=rows, foreign=foreign, store=store, segments=segments, owned=owned)
     finally:
         app.dependency_overrides.clear()
 
@@ -256,3 +262,55 @@ def test_migration_is_owner_scoped_read_only_for_learners_and_forward_only():
     assert "references v3.learner_videos (id, user_id) on delete cascade" in sql
     for destructive in ("drop table", "drop column", "truncate", "delete from"):
         assert destructive not in sql
+
+
+# --- M2.2: "Tiếp tục học" ---------------------------------------------------------------------------
+
+CONTINUE = "/api/v1/v3/learner/me/continue-learning"
+
+
+def test_continue_learning_needs_auth_and_is_empty_before_any_workspace(ws):
+    f = ws
+    assert f.client.get(CONTINUE).status_code == 401
+    assert f.client.get(CONTINUE, headers=OWNER).json() == {"item": None}
+
+
+def test_continue_learning_returns_the_saved_position_and_region_only_to_their_owner(ws):
+    f = ws
+    f.client.put(f"{f.url}/position", json={"position_ms": 52_400}, headers=OWNER)
+    f.client.put(f"{f.url}/region", json=_region(f, f.rows[5], f.rows[9]), headers=OWNER)
+    body = f.client.get(CONTINUE, headers=OWNER).json()["item"]
+    assert body["library_item_id"] == str(f.item) and body["title"] == "Me at the zoo"
+    assert body["position_ms"] == 52_400 and body["duration_ms"] == 120_000
+    assert (body["region"]["start_ms"], body["region"]["end_ms"], body["region"]["segment_count"]) == (20_000, 40_000, 5)
+    # Another learner never sees it.
+    assert f.client.get(CONTINUE, headers=OTHER).json() == {"item": None}
+
+
+def test_continue_learning_skips_a_video_no_longer_in_the_library(ws):
+    f = ws
+    f.client.put(f"{f.url}/position", json={"position_ms": 1_000}, headers=OWNER)
+    f.owned.discard((f.owner, f.item))  # removed from the Library after watching
+    assert f.client.get(CONTINUE, headers=OWNER).json() == {"item": None}
+
+
+def test_continue_learning_drops_a_region_of_an_older_transcript_version(ws):
+    f = ws
+    f.client.put(f"{f.url}/region", json=_region(f, f.rows[0], f.rows[2]), headers=OWNER)
+    f.transcripts.list_for_video.return_value = [
+        SimpleNamespace(id=uuid4(), is_original=True, language_code="en", source="caption_track")]
+    body = f.client.get(CONTINUE, headers=OWNER).json()["item"]
+    assert body["library_item_id"] == str(f.item) and body["region"] is None
+
+
+def test_recent_workspaces_are_read_newest_first_for_one_learner():
+    query, client = Mock(), Mock()
+    for method in ("select", "eq", "order", "limit"):
+        getattr(query, method).return_value = query
+    query.execute.return_value = SimpleNamespace(data=[])
+    client.schema.return_value.table.return_value = query
+    user = uuid4()
+    assert LearnerVideoWorkspaceRepository(client).list_recent_for_user(user_id=user, limit=5) == []
+    query.eq.assert_called_once_with("user_id", str(user))
+    query.order.assert_called_once_with("updated_at", desc=True)
+    query.limit.assert_called_once_with(5)

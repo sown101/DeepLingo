@@ -87,7 +87,7 @@ function parsePreparation(raw: unknown): RegionPreparationView | null {
   };
 }
 
-function parseRegion(raw: unknown): StudyRegionView | null {
+export function parseRegion(raw: unknown): StudyRegionView | null {
   if (raw === null || raw === undefined) return null;
   const r = record(raw);
   const region = {

@@ -2659,6 +2659,36 @@ input[type="radio"] {
   transform: scale(1.05);
 }
 
+.continue-learning-card {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.continue-learning-thumb {
+  border-radius: 14px;
+}
+
+.continue-learning-body h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.continue-learning-title {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .continue-learning-card {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .continue-learning-card .btn {
+    grid-column: 1 / -1;
+  }
+}
+
 .home-video-body {
   display: flex;
   flex-direction: column;

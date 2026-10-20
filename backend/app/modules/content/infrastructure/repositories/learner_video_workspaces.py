@@ -22,6 +22,18 @@ class LearnerVideoWorkspaceRepository(V3Repository):
         rows = result.data or []
         return LearnerVideoWorkspace(**rows[0]) if rows else None
 
+    def list_recent_for_user(self, *, user_id: UUID, limit: int) -> list[LearnerVideoWorkspace]:
+        """The learner's workspaces, most recently saved first."""
+        result = (
+            self.table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .order("updated_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return [LearnerVideoWorkspace(**row) for row in (result.data or [])]
+
     def save_position(self, *, library_item_id: UUID, user_id: UUID, position_ms: int) -> LearnerVideoWorkspace:
         return self._upsert(library_item_id, user_id, {"position_ms": position_ms})
 

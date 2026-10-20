@@ -486,8 +486,11 @@ def test_gemini_source_is_limited_to_qualified_languages_and_development():
     for unqualified in ("en,ja", "ko", ""):
         with pytest.raises(ValidationError):
             settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES=unqualified)
+    # ADR-016 amendment 2026-10-20 (M2 D5): 15 minutes by default, configurable up to 60 for the benchmark.
+    assert settings(**GEMINI).CONTENT_MAX_VIDEO_SECONDS == 900
+    assert settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=3600).CONTENT_MAX_VIDEO_SECONDS == 3600
     with pytest.raises(ValidationError):
-        settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=1800)
+        settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=3601)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, ENVIRONMENT="staging", AI_PROVIDER="gemini", AI_PROVIDER_DEPLOYMENT_CLASS="production_eligible",
                  AI_API_KEY="k", AI_BASE_URL="https://x.test/v1", AI_MODEL_NAME="m", **GEMINI)

@@ -21,6 +21,7 @@ from app.modules.content.application.word_concepts import (
 )
 from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
 from app.modules.content.application.workspace import (
+    ContinueLearningView,
     StudyRegionRequest,
     VideoWorkspaceService,
     VideoWorkspaceView,
@@ -63,6 +64,13 @@ def get_playable_video(library_item_id: UUID, user: CurrentUser = Depends(requir
 def get_video_transcript(library_item_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
                          service: VideoPlaybackService = Depends(get_video_playback_service)):
     return _safe_call(service.transcript, user, library_item_id)
+
+
+@router.get("/learner/me/continue-learning", response_model=ContinueLearningView)
+def get_continue_learning(user: CurrentUser = Depends(require_authenticated_user),
+                          service: VideoWorkspaceService = Depends(get_video_workspace_service)):
+    """M2.2: the learner's most recently saved workspace (own Library, ready video); read only."""
+    return service.continue_learning(user)
 
 
 @router.get("/learner/me/library/videos/{library_item_id}/workspace", response_model=VideoWorkspaceView)

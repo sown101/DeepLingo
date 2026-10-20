@@ -98,6 +98,14 @@ preview; the free tier allows 8 hours of YouTube video per day.
    backend, 1 quota unit per call); an unknown or unparsable duration fails closed.
    Changing the bound is a configuration change backed by a new benchmark at the
    new length.
+
+   Amendment 2026-10-20 (owner decision M2 D5: try 5/10/20/60 minutes, cap at 60 until
+   measured): `CONTENT_MAX_VIDEO_SECONDS` may be configured up to 3600 seconds so the
+   benchmark at 20 and 60 minutes can run on development; the default stays 900 seconds
+   (15 minutes) until that benchmark passes and records accuracy, time within the
+   transcription deadline and worker lease, and cost (about one request per minute, so
+   roughly $0.70 at promotional prices for 60 minutes). Task time limits and leases are
+   unchanged.
 9. **Model choice is evidence-based and re-qualified on change.** An evaluation
    harness under `backend/scripts/content/qualification/` compares output with
    human captions (local precision/recall within ±3 s, per-language error rates,

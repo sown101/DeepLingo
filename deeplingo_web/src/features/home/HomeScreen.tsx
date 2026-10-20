@@ -3,6 +3,7 @@ import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { QuickReviewCard } from "../learningSession/QuickReviewCard";
+import { ContinueLearningCard } from "./ContinueLearningCard";
 import type { LibraryVideoSummary } from "../../lib/api/dto";
 
 // M1 Q1: Home shows no study-plan card and no skill scores (LearnerSkillState); that data is kept
@@ -55,6 +56,8 @@ export function HomeScreen() {
           onRetry={refresh}
         />
       ) : null}
+
+      <ContinueLearningCard />
 
       <QuickReviewCard />
 

@@ -129,6 +129,11 @@ async function mockBackend(page: Page): Promise<string[]> {
           metadata: {},
         });
       }
+      // M2.2: the server picks what Home resumes; Watch then reads the same saved place.
+      if (url.pathname === `${API}/learner/me/continue-learning`) {
+        return json(route, { item: { library_item_id: LIB_ID, title: "Me at the zoo", thumbnail_url: null,
+          duration_ms: 19000, position_ms: 8000, region: null, updated_at: "2026-10-20T10:00:00Z" } });
+      }
       if (url.pathname === `${API}/learner/me/library/videos` && route.request().method() === "GET") {
         return json(route, [readyVideo, failedVideo]);
       }
@@ -296,6 +301,9 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("1 due · 2 new")).toBeVisible();
     await expect(page.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
     await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Continue learning" })).toBeVisible();
+    await expect(page.getByText("Stopped at 00:08")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Resume Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}/watch`);
     // M1 D1: Quick review is the review on web; no entry to the old Review session.
     await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveCount(0);

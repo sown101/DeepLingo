@@ -33,8 +33,12 @@ client pilot. Nguồn: [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md), [�
 
 ## Mốc kế tiếp: M2 — video dùng ổn định
 
-Đặc tả: [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md). **2026-10-20, chủ dự án duyệt:** bắt đầu M2 trước khi M1 qua hết cổng; **M1 chưa nghiệm thu**, pilot web, đo độ trễ web đầu cuối và kiểm chứng Gemini thành điều kiện phát hành còn mở; M1 chỉ nhận sửa lỗi quyền truy cập, dữ liệu hoặc chấm điểm. D5 chốt (thử 5/10/20/60 phút, mặc định chặn trên 60 phút). Lát bắt đầu: M2.2 phần web (video dài, "Tiếp tục học") cùng báo cáo chi phí của M2.1. D1–D4 (Flutter, môi trường phát hành, cờ) còn chờ. Chưa bắt đầu code M2.
-Chưa bắt đầu; chỉ bắt đầu sau khi M1 đạt cổng pilot.
+Đặc tả: [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md). **2026-10-20, chủ dự án duyệt:** bắt đầu M2 trước khi M1 qua hết cổng; **M1 chưa nghiệm thu**, pilot web, đo độ trễ web đầu cuối và kiểm chứng Gemini thành điều kiện phát hành còn mở; M1 chỉ nhận sửa lỗi quyền truy cập, dữ liệu hoặc chấm điểm. D5 chốt (thử 5/10/20/60 phút, mặc định chặn trên 60 phút). Lát bắt đầu: M2.2 phần web (video dài, "Tiếp tục học") cùng báo cáo chi phí của M2.1. D1–D4 (Flutter, môi trường phát hành, cờ) còn chờ.
+
+| Lát | Nội dung | Trạng thái |
+|---|---|---|
+| M2.2-web (1) | Giới hạn độ dài video | Code xong 2026-10-20, chưa commit, chưa deploy. `CONTENT_MAX_VIDEO_SECONDS` cho phép tới 3600 giây (60 phút) nhưng mặc định vẫn 900 (15 phút) cho tới khi phép đo 20/60 phút trên dev đạt; sửa đổi ADR-016 ghi 2026-10-20. Lease, time limit và số lần thử lại không đổi. Chưa chạy Gemini thật; phép đo 5/10/20/60 phút (phần 3) cần chủ dự án duyệt riêng. |
+| M2.2-web (2) | "Tiếp tục học" ở Home | Code xong 2026-10-20, chưa commit, chưa deploy, không có migration. `GET /learner/me/continue-learning` (content, chỉ đọc) trả video gần nhất trong 5 workspace mới nhất của người học có vị trí xem hoặc vùng học, kiểm tra lại video còn trong Thư viện và đã sẵn sàng; vùng của bản transcript cũ bị bỏ. Web: thẻ "Continue learning" ở Home dẫn tới Watch (Watch tự tiếp tục từ workspace đã lưu); lỗi hoặc không có gì thì không hiện thẻ. Flutter chưa làm (D1 còn chờ). Kiểm thử phần (1)+(2): pytest 2143 qua/10 bỏ qua, import-linter 19/19, web typecheck, vitest 389, build, audit:build, check:bundle (112,4/115 KiB), Playwright deterministic 35/35 (một worker). |
 
 ## Đóng băng, hoãn, ẩn (chốt 2026-10-19)
 
