@@ -514,8 +514,15 @@ def _apply_benchmark_environment(max_video_seconds: int, transcription_model: st
 
     os.environ.update({"CONTENT_TRANSCRIPT_SOURCE": "gemini_youtube", "AI_TRANSCRIPTION_MODEL": transcription_model,
                        "CONTENT_MAX_VIDEO_SECONDS": str(max_video_seconds), "CONTENT_TRANSCRIPTION_LANGUAGES": "en"})
-    if not os.environ.get("YOUTUBE_DATA_API_KEY"):
-        raise SystemExit("set YOUTUBE_DATA_API_KEY in the environment (not on the command line)")
+    # The key comes from the environment or the git-ignored backend/.env, like every other backend key;
+    # never from the command line, and its value is never printed.
+    try:
+        from app.platform.config import settings  # validates the Gemini source, including the key
+    except ValueError:  # pydantic's ValidationError; its text echoes settings input, so it is not printed
+        raise SystemExit("settings refused the benchmark source: set YOUTUBE_DATA_API_KEY in the environment or "
+                         "backend/.env (not on the command line)") from None
+    if not settings.YOUTUBE_DATA_API_KEY:
+        raise SystemExit("set YOUTUBE_DATA_API_KEY in the environment or backend/.env (not on the command line)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -579,8 +586,8 @@ def main(argv: list[str] | None = None) -> int:
         print("dry run: nothing written, no request sent")
         return 0
 
-    _apply_benchmark_environment(args.max_video_seconds, args.transcription_model)  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # pragma: no cover
+    _apply_benchmark_environment(args.max_video_seconds, args.transcription_model)  # pragma: no cover
     published: list = []  # pragma: no cover
     deps = _production_deps(published)  # pragma: no cover
     ledger = BudgetLedger(args.out / "ledger.json", args.cap_usd)  # pragma: no cover
