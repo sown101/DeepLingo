@@ -1,6 +1,7 @@
 # M2 — Đặc tả video dùng ổn định
 
-**Trạng thái:** bản nháp ngày 2026-10-19, **chờ chủ dự án duyệt**. Chưa bắt đầu triển khai. Đây là *task
+**Trạng thái:** bản nháp ngày 2026-10-19. Chủ dự án duyệt 2026-10-20: điều kiện vào M2 (mục 2), D5 và lát bắt đầu
+(mục 6); D1–D4 còn chờ duyệt. Đây là *task
 specification* của mốc M2 trong [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md) (video P3–P5 trong
 [kế hoạch video](VIDEO_LEARNING_PLAN.md)). Tiến độ ghi ở [STATUS](STATUS.md), không ghi ở đây.
 
@@ -16,10 +17,12 @@ nhắc chủ động, realtime voice.
 
 ## 2. Điều kiện vào M2
 
-M2 chỉ bắt đầu khi M1 đạt cổng của nó ([đặc tả M1](M1_VIDEO_SESSION_SPEC.md) mục 5): kiểm thử tổng hợp phiên
-video, kiểm chứng Gemini (chi phí 10 vùng đầu, eval companion 40 kịch bản, độ trễ Ôn nhanh, duyệt 50 câu) và
-pilot web. Lỗi tìm thấy ở pilot được sửa trước khi mở rộng. Nếu pilot cho thấy người học chưa tự dùng được,
-M2 dừng lại để sửa M1.
+Quyết định của chủ dự án 2026-10-20: M2 được bắt đầu khi phần triển khai M1 đã xong, **trước** khi M1 qua hết
+cổng của nó ([đặc tả M1](M1_VIDEO_SESSION_SPEC.md) mục 5). M1 **chưa được nghiệm thu**. Các cổng còn mở trở thành
+điều kiện phát hành cho người dùng thật: pilot web, đo độ trễ web đầu cuối (bắt đầu tới câu đầu p95 ≤ 1 s,
+chuyển câu ≤ 300 ms), kiểm chứng Gemini (chi phí 10 vùng đầu, eval companion 40 kịch bản, duyệt 50 câu).
+Trong lúc làm M2, M1 chỉ nhận bản sửa lỗi về quyền truy cập, dữ liệu hoặc chấm điểm. Lỗi tìm thấy ở pilot
+được sửa trước khi mở rộng; nếu pilot cho thấy người học chưa tự dùng được, M2 dừng lại để sửa M1.
 
 ## 3. Quyết định cần chủ dự án chốt
 
@@ -29,7 +32,7 @@ M2 dừng lại để sửa M1.
 | D2 | Flutter có thu hẹp như web (Q1) không? | Có: ẩn tiến bộ theo mastery, thẻ kế hoạch học, Practice video cũ; phiên dở vẫn hoàn tất. Hết thời gian đóng băng Flutter. |
 | D3 | Môi trường phát hành | Một môi trường không phải production cho pilot mở rộng; production chỉ sau khi đạt mục 5 và có kế hoạch migration riêng cho các migration M1. |
 | D4 | Cách bật luồng mới | Cờ theo người học (danh sách cho phép) trên backend; tắt cờ trả người học về luồng cũ mà không mất dữ liệu. |
-| D5 | Độ dài video hỗ trợ | Thử 5/10/20/60 phút; mặc định chặn trên 60 phút cho tới khi có số đo; nguồn transcript theo O15. |
+| D5 | Độ dài video hỗ trợ | Thử 5/10/20/60 phút; mặc định chặn trên 60 phút cho tới khi có số đo; nguồn transcript theo O15. **Chốt 2026-10-20.** |
 
 ## 4. Phạm vi
 
@@ -70,3 +73,7 @@ M2.1 cờ theo người học và báo cáo chi phí → M2.2 video dài và "Ti
 M2.4 Flutter workspace → M2.5 Flutter Ôn nhanh và Từ của tôi → M2.6 sửa A24 và các nợ mục 4.5 → M2.7 kế hoạch
 migration và phát hành có kiểm soát → M2.8 pilot mở rộng. Mỗi lát nêu migration của nó; áp dụng lên môi trường
 nào cũng cần chủ dự án duyệt riêng.
+
+Bắt đầu theo quyết định 2026-10-20: M2.2 phần web (video dài và "Tiếp tục học") trước, cùng phần báo cáo chi phí
+của M2.1 để chuẩn bị đo chi phí. Cờ theo người học (D4), Flutter (D1/D2) và môi trường phát hành (D3) chờ các
+quyết định tương ứng. A24 đã sửa trong code và migration đã áp trên dev (xem debt register).

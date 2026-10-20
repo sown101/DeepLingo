@@ -33,7 +33,7 @@ client pilot. Nguồn: [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md), [�
 
 ## Mốc kế tiếp: M2 — video dùng ổn định
 
-Bản nháp đặc tả: [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md), 2026-10-19, **chờ chủ dự án duyệt** (D1–D5).
+Đặc tả: [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md). **2026-10-20, chủ dự án duyệt:** bắt đầu M2 trước khi M1 qua hết cổng; **M1 chưa nghiệm thu**, pilot web, đo độ trễ web đầu cuối và kiểm chứng Gemini thành điều kiện phát hành còn mở; M1 chỉ nhận sửa lỗi quyền truy cập, dữ liệu hoặc chấm điểm. D5 chốt (thử 5/10/20/60 phút, mặc định chặn trên 60 phút). Lát bắt đầu: M2.2 phần web (video dài, "Tiếp tục học") cùng báo cáo chi phí của M2.1. D1–D4 (Flutter, môi trường phát hành, cờ) còn chờ. Chưa bắt đầu code M2.
 Chưa bắt đầu; chỉ bắt đầu sau khi M1 đạt cổng pilot.
 
 ## Đóng băng, hoãn, ẩn (chốt 2026-10-19)
