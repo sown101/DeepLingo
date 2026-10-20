@@ -8,12 +8,10 @@ from app.bootstrap.wiring.learner import (
     get_companion_memory_service,
     get_learner_data_export_service,
     get_learner_model_service,
-    get_learner_profile_query_service,
     get_mastery_summary_service,
     get_my_words_service,
 )
 from app.modules.identity.api.dependencies import (
-    get_current_user,
     require_authenticated_user,
     require_self_scoped_user,
 )
@@ -39,48 +37,17 @@ from app.modules.learner.application.mastery_summary import (
     MasterySummaryView,
 )
 from app.modules.learner.application.commands import (
-    LanguagePreferenceUpsertRequest,
     LearnerInitializationRequest,
     LearnerLanguageProfileUpdate,
 )
 from app.modules.learner.application.learner_model import LearnerModelError, LearnerModelService
-from app.modules.learner.application.profile_queries import LearnerProfileQueryService
 from app.modules.learner.application.views import (
-    ConceptMasteryRead,
     LearnerInitializationResult,
     LearnerLanguageProfile,
-    LearnerModelSnapshot,
 )
-from app.modules.learner.domain.models import LearnerSkillState, Profile, UserLanguagePreference
+from app.modules.learner.domain.models import LearnerSkillState, Profile
 
 router = APIRouter()
-
-
-@router.get("/profile", response_model=Profile)
-def read_profile(
-    current_user: CurrentUser = Depends(get_current_user),
-    service: LearnerProfileQueryService = Depends(get_learner_profile_query_service),
-) -> Profile:
-    profile = service.get_profile(current_user)
-    if profile is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
-    return profile
-
-
-@router.get("/language-preferences", response_model=list[UserLanguagePreference])
-def list_language_preferences(
-    current_user: CurrentUser = Depends(require_self_scoped_user),
-    service: LearnerProfileQueryService = Depends(get_learner_profile_query_service),
-) -> list[UserLanguagePreference]:
-    return service.list_language_preferences(current_user)
-
-
-@router.get("/learner/me", response_model=LearnerModelSnapshot)
-def get_learner_snapshot(
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: LearnerModelService = Depends(get_learner_model_service),
-) -> LearnerModelSnapshot:
-    return service.get_snapshot(current_user)
 
 
 @router.get("/learner/me/profile", response_model=Profile)
@@ -92,14 +59,6 @@ def get_learner_profile(
     if profile is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
     return profile
-
-
-@router.get("/learner/me/preferences", response_model=list[UserLanguagePreference])
-def list_learner_preferences(
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: LearnerModelService = Depends(get_learner_model_service),
-) -> list[UserLanguagePreference]:
-    return service.list_language_preferences(current_user)
 
 
 @router.get("/learner/me/language-profile", response_model=LearnerLanguageProfile)
@@ -122,19 +81,6 @@ def update_learner_language_profile(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
-@router.put("/learner/me/preferences/{language_code}", response_model=UserLanguagePreference)
-def upsert_learner_preference(
-    language_code: str,
-    request: LanguagePreferenceUpsertRequest,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: LearnerModelService = Depends(get_learner_model_service),
-) -> UserLanguagePreference:
-    try:
-        return service.upsert_language_preference(current_user, language_code=language_code, request=request)
-    except LearnerModelError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-
-
 @router.get("/learner/me/skills", response_model=list[LearnerSkillState])
 def list_learner_skill_states(
     language_code: str | None = Query(default=None),
@@ -142,18 +88,6 @@ def list_learner_skill_states(
     service: LearnerModelService = Depends(get_learner_model_service),
 ) -> list[LearnerSkillState]:
     return service.list_skill_states(current_user, language_code=language_code)
-
-
-@router.get("/learner/me/concepts/{concept_id}/mastery", response_model=ConceptMasteryRead)
-def get_learner_concept_mastery(
-    concept_id: UUID,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: LearnerModelService = Depends(get_learner_model_service),
-) -> ConceptMasteryRead:
-    try:
-        return service.get_concept_mastery(current_user, concept_id)
-    except LearnerModelError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post("/learner/me/initialize", response_model=LearnerInitializationResult)

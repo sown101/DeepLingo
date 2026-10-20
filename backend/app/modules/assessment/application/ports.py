@@ -101,18 +101,14 @@ class VideoTranscriptReader(Protocol):
     def get_by_id(self, transcript_id: UUID) -> VideoTranscript | None: ...
 
 
-# --- Learner state (non-atomic legacy path writes; atomic path reads) -----------
+# --- Learner state (read to compute the targets of the atomic application) ------
 
 class ConceptMasteryStore(Protocol):
     def get_for_user(self, *, user_id: UUID, concept_id: UUID) -> ConceptMastery | None: ...
 
-    def upsert_for_user(self, data: dict) -> ConceptMastery: ...
-
 
 class SkillStateStore(Protocol):
     def get_for_user(self, *, user_id: UUID, language_code: str, skill: str) -> LearnerSkillState | None: ...
-
-    def upsert_state(self, data: dict) -> LearnerSkillState: ...
 
 
 # --- Review scheduling --------------------------------------------------------

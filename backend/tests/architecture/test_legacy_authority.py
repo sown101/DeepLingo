@@ -9,11 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.content import get_content_ingestion_service, get_learner_library_service
-from app.bootstrap.wiring.learner import (
-    get_learner_profile_query_service,
-    get_learner_model_service,
-)
+from app.bootstrap.wiring.content import get_learner_library_service
+from app.bootstrap.wiring.learner import get_learner_model_service
 from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.assessment.domain.models import Attempt
 from app.modules.review.domain.models import ReviewGrade
@@ -21,10 +18,6 @@ from app.main import app
 from tests.content.test_library import FakeVerifier, USER_A, USER_B, make_service, user
 from tests.assessment.test_application_transaction import make_hardened_service
 from tests.assessment.test_evidence_application import ACTIVITY_ID
-from tests.content.test_content_ingestion import (
-    make_service as make_ingestion_service,
-    FakeVerifier as IngestVerifier,
-)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -187,8 +180,7 @@ def test_server_assessment_not_client_rating_schedules_once_and_rejects_wrong_ow
     assert len(parts["applications"].rows) == 1
 
 
-SELF_ROUTES = [("GET", "/language-preferences"), ("GET", "/learner/me/language-profile"),
-               ("PUT", "/learner/me/language-profile")]
+SELF_ROUTES = [("GET", "/learner/me/language-profile"), ("PUT", "/learner/me/language-profile")]
 
 
 @pytest.mark.parametrize("method,path", SELF_ROUTES)
@@ -197,7 +189,6 @@ def test_retired_v3_identity_query_is_rejected_before_service_even_if_matching(m
     def forbidden_service():
         pytest.fail("Rejected identity must not reach persistence")
     app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier(USER_A)
-    app.dependency_overrides[get_learner_profile_query_service] = forbidden_service
     app.dependency_overrides[get_learner_model_service] = forbidden_service
     response = TestClient(app).request(method, "/api/v1/v3" + path + "?" + query,
         headers=AUTH, json={"learning_language": "en", "support_language": "vi"})
@@ -217,25 +208,3 @@ def test_retired_identity_fields_are_absent_from_active_openapi_contracts():
     for method, path in SELF_ROUTES:
         operation = schema["paths"]["/api/v1/v3" + path][method.lower()]
         assert not any(p["name"] == "user_id" for p in operation.get("parameters", []))
-    ingest = schema["components"]["schemas"]["VideoIngestRequest"]
-    assert "user_id" not in ingest["properties"] and ingest["additionalProperties"] is False
-
-
-@pytest.mark.parametrize("owner", [USER_A, USER_B])
-def test_privileged_ingestion_rejects_any_caller_identity_without_writing(owner):
-    service, _ = make_ingestion_service()
-    app.dependency_overrides[get_jwt_verifier] = lambda: IngestVerifier(allowed=True)
-    app.dependency_overrides[get_content_ingestion_service] = lambda: service
-    response = TestClient(app).post("/api/v1/v3/videos/ingest", headers=AUTH,
-        json={"url": "https://youtu.be/yt-123", "user_id": str(owner)})
-    assert response.status_code == 422 and not service.videos.rows
-
-
-def test_trusted_ingestor_remains_authorized_without_caller_identity():
-    service, _ = make_ingestion_service()
-    app.dependency_overrides[get_jwt_verifier] = lambda: IngestVerifier(allowed=True)
-    app.dependency_overrides[get_content_ingestion_service] = lambda: service
-    response = TestClient(app).post("/api/v1/v3/videos/ingest", headers=AUTH,
-        json={"url": "https://youtube.com/watch?v=yt-123", "target_language": "en"})
-    assert response.status_code == 200
-    assert response.json()["video"]["external_video_id"] == "yt-123"

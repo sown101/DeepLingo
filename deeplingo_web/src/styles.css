@@ -1475,63 +1475,7 @@ label {
   overflow-x: auto;
 }
 
-/* Home: a "Today" hero for the review queue, then practice tiles. */
-.home-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 28px;
-  border-radius: 26px;
-  background: var(--primary);
-  color: #ffffff;
-  position: relative;
-  overflow: hidden;
-  animation: rise var(--dur-slow) var(--ease-out) both;
-}
-
-.home-hero::after {
-  content: "";
-  position: absolute;
-  right: -60px;
-  top: -80px;
-  width: 260px;
-  height: 260px;
-  border-radius: 50%;
-  border: 36px solid rgba(255, 255, 255, 0.05);
-  pointer-events: none;
-}
-
-.home-hero-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.home-hero-eyebrow {
-  margin: 0;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #a9d5c4;
-}
-
-.home-hero-title {
-  margin: 0;
-  font-size: clamp(1.5rem, 2.6vw, 2rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-
-.home-hero-text {
-  margin: 0;
-  color: #c6eadf;
-}
-
+/* Home: practice tiles. */
 .btn.home-hero-cta {
   position: relative;
   z-index: 1;
@@ -2648,37 +2592,6 @@ input[type="radio"] {
   letter-spacing: -0.01em;
 }
 
-.home-hero {
-  padding: 30px;
-  border-radius: 28px;
-  gap: 28px;
-}
-
-.home-hero-ring {
-  position: relative;
-  z-index: 1;
-  width: 96px;
-  height: 96px;
-  flex: none;
-  border-radius: 50%;
-  border: 10px solid rgba(255, 255, 255, 0.14);
-  border-top-color: #e08a56;
-  border-right-color: #e08a56;
-  transform: rotate(-20deg);
-  animation: ring-spin-in 1.1s var(--ease-out) both;
-}
-
-@keyframes ring-spin-in {
-  from { transform: rotate(-200deg); opacity: 0; }
-  to { transform: rotate(-20deg); opacity: 1; }
-}
-
-.home-hero-body {
-  flex: 1 1 260px;
-  position: relative;
-  z-index: 1;
-}
-
 .home-section {
   display: flex;
   flex-direction: column;
@@ -3419,17 +3332,6 @@ input[type="radio"] {
 }
 
 /* Home: review hero beside the streak card. */
-.home-top {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-}
-
-.home-top > .home-hero {
-  flex: 999 1 520px;
-  min-width: 0;
-}
-
 .streak-card {
   flex: 1 1 280px;
   display: flex;

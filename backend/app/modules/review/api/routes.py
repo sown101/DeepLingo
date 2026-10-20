@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.bootstrap.wiring.review import (
     get_review_forecast_service,
     get_review_session_orchestration_service,
-    get_review_state_service,
 )
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
@@ -20,7 +19,6 @@ from app.modules.review.application.session_orchestration import (
     ReviewSessionOrchestrationError,
     ReviewSessionOrchestrationService,
 )
-from app.modules.review.application.state import ReviewStateError, ReviewStateService
 from app.modules.review.application.views import (
     ReviewQueuePreview,
     ReviewSessionNextResult,
@@ -28,26 +26,9 @@ from app.modules.review.application.views import (
     ReviewSessionStartResult,
     ReviewSessionState,
 )
-from app.modules.review.domain.models import REVIEW_SELECTION_MAX_CANDIDATES, ReviewMode, ReviewStateRead
+from app.modules.review.domain.models import REVIEW_SELECTION_MAX_CANDIDATES
 
 router = APIRouter()
-
-
-@router.get("/learner/me/review-states/{concept_id}", response_model=ReviewStateRead)
-def get_learner_review_state(
-    concept_id: UUID,
-    review_mode: ReviewMode = Query(default=ReviewMode.CONCEPT_TO_MEANING),
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: ReviewStateService = Depends(get_review_state_service),
-) -> ReviewStateRead:
-    try:
-        return service.get_for_concept(
-            current_user,
-            concept_id=concept_id,
-            review_mode=review_mode,
-        )
-    except ReviewStateError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.get("/learner/me/review-queue", response_model=ReviewQueuePreview)

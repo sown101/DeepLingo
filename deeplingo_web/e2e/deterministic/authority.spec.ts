@@ -94,7 +94,8 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   const f = await fixture(page);
   await page.goto("/signin");
   await login(page,"A");
-  await expect(page.getByText("Review is available now.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
+  await expect(nav(page,"Review")).toHaveCount(0); // M1 D1: an open old Review session resumes by URL
   await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
   await expect(nav(page,"Progress")).toHaveCount(0);
   await nav(page,"Library").click();
@@ -107,18 +108,18 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await expect(page.getByLabel("80 percent")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await page.getByRole("link",{name:"Open Review",exact:true}).click();
+  await spaGo(page,"/review");
   await page.getByRole("button",{name:"Start review",exact:true}).click();
   await page.getByLabel("Your answer for the blank").fill("A private review input");
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
   await login(page,"B");
-  await expect(page.getByText("No review is available right now.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await nav(page,"Library").click();
   await expect(page.getByText("B private video")).toBeVisible();
   await expect(page.getByText("A private video")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await page.getByRole("link",{name:"Open Review",exact:true}).click();
+  await spaGo(page,"/review");
   await expect(page.getByRole("heading",{name:"No review is due"})).toBeVisible();
   await expect(page.getByLabel("Your answer for the blank")).toHaveCount(0);
   await nav(page,"Library").click();
@@ -188,7 +189,7 @@ for (const flow of ["Practice", "Review"] as const) {
    await page.getByRole("link",{name:"Open",exact:true}).click();
    await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
   }else{
-   await page.getByRole("link",{name:"Open Review",exact:true}).click();
+   await spaGo(page,"/review");
    await page.getByRole("button",{name:"Start review",exact:true}).click();
   }
   f.loseNextReceipt();

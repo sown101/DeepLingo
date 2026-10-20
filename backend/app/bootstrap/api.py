@@ -39,12 +39,7 @@ def cors_middleware_kwargs(origin_setting: str) -> dict:
 def v3_routers() -> list[tuple[APIRouter, str]]:
     """Mounted V3 routers in registration order (order matters for path matching)."""
     from app.modules.content.api.languages import router as content_languages_router
-    from app.modules.identity.api.routes import router as identity_router
     from app.modules.learner.api.routes import router as learner_router
-    from app.modules.content.api.ingestion import router as v3_content_router
-    from app.modules.content.api.extraction import router as v3_extraction_router
-    from app.modules.content.api.resolution import router as v3_resolution_router
-    from app.modules.content.api.learning_objects import router as v3_learning_objects_router
     from app.modules.learning.api.routes import router as learning_router
     from app.modules.assessment.api.routes import router as assessment_router
     from app.modules.content.api.library import router as v3_library_router
@@ -58,12 +53,7 @@ def v3_routers() -> list[tuple[APIRouter, str]]:
 
     return [
         (content_languages_router, "v3 Content"),
-        (identity_router, "v3 Identity"),
         (learner_router, "v3 Learner Model"),
-        (v3_content_router, "v3 Content"),
-        (v3_extraction_router, "v3 Extraction"),
-        (v3_resolution_router, "v3 Knowledge Resolution"),
-        (v3_learning_objects_router, "v3 Learning Objects"),
         (learning_router, "v3 Learning"),
         (review_router, "v3 Review"),
         (assessment_router, "v3 Assessment"),

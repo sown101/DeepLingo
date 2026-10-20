@@ -24,15 +24,11 @@ USER_A = UUID("00000000-0000-0000-0000-00000000000a")
 
 # Canonical Product V1 learner surface (method, path) after Beta-0.
 LEARNER_ROUTE_ALLOWLIST = {
-    ("GET", "/learner/me"),
     ("GET", "/learner/me/profile"),
-    ("GET", "/learner/me/preferences"),
-    ("PUT", "/learner/me/preferences/{language_code}"),
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
     ("POST", "/learner/me/initialize"),
     ("GET", "/learner/me/skills"),
-    ("GET", "/learner/me/concepts/{concept_id}/mastery"),
     ("GET", "/learner/me/library/videos"),
     ("POST", "/learner/me/library/videos"),
     ("GET", "/learner/me/library/videos/{library_item_id}"),
@@ -62,7 +58,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
     ("POST", "/learner/me/session-activities/{session_activity_id}/attempts"),
     ("POST", "/learner/me/attempts/{attempt_id}/assess"),
-    ("GET", "/learner/me/review-states/{concept_id}"),
     ("GET", "/learner/me/review-queue"),
     ("POST", "/learner/me/review-sessions"),
     ("GET", "/learner/me/review-sessions/{session_id}"),

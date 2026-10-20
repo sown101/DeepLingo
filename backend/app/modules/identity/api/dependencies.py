@@ -55,24 +55,6 @@ def assert_user_owns_resource(current_user: CurrentUser, owner_id: UUID | str) -
         )
 
 
-def require_content_ingestor(
-    current_user: CurrentUser = Depends(get_current_user),
-) -> CurrentUser:
-    app_metadata = current_user.claims.get("app_metadata") or {}
-    roles = app_metadata.get("roles") or []
-    if (
-        app_metadata.get("content_ingestion") is True
-        or app_metadata.get("role") in {"admin", "content_ingestor"}
-        or "admin" in roles
-        or "content_ingestor" in roles
-    ):
-        return current_user
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Content ingestion is not allowed for this user",
-    )
-
-
 def require_self_scoped_user(
     request: Request,
     current_user: CurrentUser = Depends(get_current_user),

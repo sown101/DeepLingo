@@ -1,4 +1,3 @@
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -22,15 +21,6 @@ class LearnerInitializationRequest(BaseModel):
                 normalized.append(text)
                 seen.add(text)
         return normalized
-
-
-class LanguagePreferenceUpsertRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    target_level: str | None = None
-    learning_goal: str | None = None
-    is_primary: bool = False
-    preferences: dict[str, Any] = Field(default_factory=dict)
 
 
 class LearnerLanguageProfileUpdate(BaseModel):

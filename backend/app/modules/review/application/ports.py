@@ -50,15 +50,6 @@ class ReviewStateStore(Protocol):
 
     def list_available_for_user(self, *, user_id: UUID, due_at: datetime, limit: int = 50) -> list[ReviewState]: ...
 
-    def create_initial_for_user(
-        self,
-        *,
-        user_id: UUID,
-        concept_id: UUID,
-        review_mode: ReviewMode = ReviewMode.CONCEPT_TO_MEANING,
-        due_at: datetime | None = None,
-    ) -> ReviewState: ...
-
 
 class ReviewScheduleReader(Protocol):
     """Due dates and modes of one learner's ReviewStates due before ``until``."""

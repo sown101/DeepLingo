@@ -27,7 +27,6 @@ from app.modules.review.application.scheduler import ReviewScheduler
 from app.modules.review.application.scoring import ReviewScoringService
 from app.modules.review.application.selection import ReviewSelectionService
 from app.modules.review.application.session_orchestration import ReviewSessionOrchestrationService
-from app.modules.review.application.state import ReviewStateService
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.modules.review.infrastructure.review_events import ReviewEventRepository
 from app.modules.review.infrastructure.review_materializations import ReviewMaterializationRepository
@@ -68,15 +67,6 @@ def build_review_scheduler(client) -> ReviewScheduler:
         review_states=ReviewStateRepository(client),
         review_events=ReviewEventRepository(client),
         adapter=FSRSAdapter(),
-    )
-
-
-def get_review_state_service() -> ReviewStateService:
-    supabase_service = service_client()
-    return ReviewStateService(
-        review_states=ReviewStateRepository(supabase_service),
-        review_events=ReviewEventRepository(supabase_service),
-        concepts=ConceptRepository(supabase_service),
     )
 
 

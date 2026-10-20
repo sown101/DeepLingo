@@ -1,14 +1,10 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.review import get_review_state_service
 from app.modules.identity.contracts import CurrentUser
-from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.modules.review.domain.models import (
     FSRSState,
     ReviewEvent,
@@ -18,10 +14,7 @@ from app.modules.review.domain.models import (
     fsrs_library_info,
     initial_review_state,
     serialize_review_event_for_insert,
-    serialize_review_state_for_insert,
 )
-from app.modules.review.application.state import ReviewStateError, ReviewStateService
-from app.main import app
 from app.modules.review.infrastructure.review_events import ReviewEventRepository
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
@@ -33,43 +26,6 @@ CONCEPT_ID = UUID("33333333-3333-3333-3333-333333333333")
 
 def current_user(user_id=USER_A):
     return CurrentUser(id=user_id, role="authenticated", claims={"app_metadata": {}})
-
-
-class FakeConcepts:
-    def __init__(self):
-        self.rows = {
-            CONCEPT_ID: Concept(
-                id=CONCEPT_ID,
-                language_code="en",
-                type=ConceptType.VOCABULARY,
-                canonical_text="defer",
-                normalized_text="defer",
-                sense_key="to postpone an action",
-            )
-        }
-
-    def get_by_id(self, concept_id):
-        return self.rows.get(concept_id)
-
-
-class FakeReviewStates:
-    def __init__(self):
-        self.rows = {}
-        self.created = []
-
-    def get_for_user(self, *, user_id, concept_id, review_mode=ReviewMode.CONCEPT_TO_MEANING):
-        return self.rows.get((user_id, concept_id, review_mode))
-
-    def create_initial_for_user(self, *, user_id, concept_id, review_mode=ReviewMode.CONCEPT_TO_MEANING, due_at=None):
-        state = initial_review_state(user_id=user_id, concept_id=concept_id, review_mode=review_mode, due_at=due_at)
-        self.rows[(user_id, concept_id, review_mode)] = state
-        self.created.append(state)
-        return state
-
-
-def make_service():
-    states = FakeReviewStates()
-    return ReviewStateService(review_states=states, concepts=FakeConcepts()), states
 
 
 def test_review_state_identity_includes_user_concept_and_review_mode():
@@ -146,100 +102,6 @@ def test_new_review_state_rejects_existing_review_history_fields():
             due_at=datetime.now(UTC),
             fsrs_state=FSRSState.NEW,
             last_reviewed_at=datetime.now(UTC),
-        )
-
-
-def test_review_state_service_uses_current_user_and_does_not_accept_client_user_id():
-    service, states = make_service()
-    states.rows[(USER_A, CONCEPT_ID, ReviewMode.CONCEPT_TO_MEANING)] = initial_review_state(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-    )
-    states.rows[(USER_B, CONCEPT_ID, ReviewMode.CONCEPT_TO_MEANING)] = ReviewState(
-        user_id=USER_B,
-        concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.CONCEPT_TO_MEANING,
-        due_at=datetime.now(UTC) + timedelta(days=10),
-        fsrs_state=FSRSState.REVIEW,
-        stability=9,
-        difficulty=3,
-        elapsed_days=2,
-        scheduled_days=10,
-        reps=5,
-        lapses=0,
-    )
-
-    result = service.get_for_concept(current_user(USER_A), concept_id=CONCEPT_ID)
-
-    assert result.user_id == USER_A
-    assert result.review_state.user_id == USER_A
-    assert result.review_state.reps == 0
-
-
-def test_review_mode_identity_allows_multiple_scheduling_contexts():
-    service, states = make_service()
-    states.rows[(USER_A, CONCEPT_ID, ReviewMode.CONCEPT_TO_MEANING)] = initial_review_state(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.CONCEPT_TO_MEANING,
-    )
-    states.rows[(USER_A, CONCEPT_ID, ReviewMode.AUDIO_TO_TEXT)] = ReviewState(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.AUDIO_TO_TEXT,
-        due_at=datetime.now(UTC) + timedelta(days=2),
-        fsrs_state=FSRSState.LEARNING,
-    )
-
-    meaning = service.get_for_concept(
-        current_user(USER_A),
-        concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.CONCEPT_TO_MEANING,
-    )
-    audio = service.get_for_concept(
-        current_user(USER_A),
-        concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.AUDIO_TO_TEXT,
-    )
-
-    assert meaning.review_state.review_mode == ReviewMode.CONCEPT_TO_MEANING
-    assert audio.review_state.review_mode == ReviewMode.AUDIO_TO_TEXT
-
-
-def test_initialize_review_state_is_idempotent_and_server_owned():
-    service, states = make_service()
-    due_at = datetime(2026, 1, 2, tzinfo=UTC)
-
-    first = service.initialize_for_concept(current_user(USER_A), concept_id=CONCEPT_ID, due_at=due_at)
-    second = service.initialize_for_concept(current_user(USER_A), concept_id=CONCEPT_ID, due_at=due_at + timedelta(days=1))
-
-    assert first == second
-    assert first.user_id == USER_A
-    assert first.due_at == due_at
-    assert len(states.created) == 1
-
-
-def test_missing_concept_fails_closed_without_creating_review_state():
-    service, states = make_service()
-
-    with pytest.raises(ReviewStateError):
-        service.initialize_for_concept(current_user(USER_A), concept_id=uuid4())
-
-    assert states.created == []
-
-
-def test_transition_execution_fails_explicitly_in_5g9a():
-    service, states = make_service()
-    states.rows[(USER_A, CONCEPT_ID, ReviewMode.CONCEPT_TO_MEANING)] = initial_review_state(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-    )
-
-    with pytest.raises(ReviewStateError, match="not implemented"):
-        service.preview_transition(
-            current_user(USER_A),
-            concept_id=CONCEPT_ID,
-            rating=ReviewRating.GOOD,
         )
 
 
@@ -363,7 +225,7 @@ class FakeSupabaseClient:
 
 
 def test_review_state_repository_targets_v3_and_scopes_identity():
-    row = serialize_review_state_for_insert(initial_review_state(user_id=USER_A, concept_id=CONCEPT_ID))
+    row = initial_review_state(user_id=USER_A, concept_id=CONCEPT_ID).model_dump(mode="json")
     row["id"] = str(uuid4())
     client = FakeSupabaseClient([row])
     repo = ReviewStateRepository(client)
@@ -404,22 +266,6 @@ def test_due_query_can_ask_for_one_review_mode_before_the_limit():
     assert ("limit", 10) in client.query.calls
 
 
-def test_create_initial_repository_serializes_server_owned_state():
-    client = FakeSupabaseClient([])
-    repo = ReviewStateRepository(client)
-
-    state = repo.create_initial_for_user(user_id=USER_A, concept_id=CONCEPT_ID)
-
-    insert_calls = [call for call in client.query.calls if call[0] == "insert"]
-    assert len(insert_calls) == 1
-    payload = insert_calls[0][1]
-    assert payload["user_id"] == str(USER_A)
-    assert payload["concept_id"] == str(CONCEPT_ID)
-    assert payload["fsrs_state"] == "new"
-    assert payload["reps"] == 0
-    assert state.user_id == USER_A
-
-
 def test_review_event_repository_only_appends_and_lists():
     row = {
         "id": str(uuid4()),
@@ -445,62 +291,9 @@ def test_review_event_repository_only_appends_and_lists():
     assert not hasattr(repo, "delete")
 
 
-class AuthVerifier:
-    def __init__(self, user_id=USER_A):
-        self.user_id = user_id
-
-    def verify(self, token: str):
-        return current_user(self.user_id)
-
-
-class FakeEndpointReviewService:
-    def __init__(self):
-        self.service, self.states = make_service()
-        self.received_user_id = None
-
-    def get_for_concept(self, current_user, *, concept_id, review_mode=ReviewMode.CONCEPT_TO_MEANING):
-        self.received_user_id = current_user.id
-        return self.service.get_for_concept(current_user, concept_id=concept_id, review_mode=review_mode)
-
-
-def test_review_state_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.get(f"/api/v1/v3/learner/me/review-states/{CONCEPT_ID}")
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_review_state_endpoint_uses_jwt_identity_and_ignores_query_user_id():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointReviewService()
-    fake.states.rows[(USER_A, CONCEPT_ID, ReviewMode.CONCEPT_TO_MEANING)] = initial_review_state(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-    )
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_review_state_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/review-states/{CONCEPT_ID}?user_id={USER_B}",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["user_id"] == str(USER_A)
-    assert body["review_state"]["user_id"] == str(USER_A)
-    assert fake.received_user_id == USER_A
-    app.dependency_overrides.clear()
-
-
 def test_no_legacy_flashcard_dependency_in_review_state_foundation():
     sources = [
         "app/modules/review/domain/models.py",
-        "app/modules/review/application/state.py",
         "app/modules/review/infrastructure/review_states.py",
         "app/modules/review/infrastructure/review_events.py",
     ]
@@ -508,13 +301,3 @@ def test_no_legacy_flashcard_dependency_in_review_state_foundation():
         text = open(path, encoding="utf-8").read()
         for forbidden in ["flashcards", "flashcard_reviews", "user_vocabulary_progress", "public."]:
             assert forbidden not in text
-
-
-def test_review_state_service_does_not_mutate_mastery_or_planner():
-    source = open("app/modules/review/application/state.py", encoding="utf-8").read()
-
-    assert "ConceptMasteryRepository" not in source
-    assert "MasteryUpdater" not in source
-    assert "SkillAggregator" not in source
-    assert "PlannerService" not in source
-    assert "upsert_for_user" not in source

@@ -1,12 +1,8 @@
 from uuid import UUID
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.content import get_v3_candidate_extraction_service
-from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.extraction import CandidateType, LLMCandidateResponse
 from app.modules.content.domain.catalog import TranscriptSegment, VideoTranscript
 from app.modules.content.application.candidate_extraction import (
@@ -14,7 +10,6 @@ from app.modules.content.application.candidate_extraction import (
     V3CandidateExtractionService,
 )
 from app.platform.llm.port import LLMProviderError
-from app.main import app
 
 
 SEGMENT_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -540,69 +535,3 @@ def test_v3_adapter_reads_segment_and_does_not_write_database_rows():
     assert len(result.candidates) == 1
     assert segment_repo.write_called is False
     assert transcript_repo.write_called is False
-
-
-class AuthVerifier:
-    def __init__(self, allowed: bool):
-        self.allowed = allowed
-
-    def verify(self, token: str):
-        return CurrentUser(
-            id=USER_ID,
-            role="authenticated",
-            claims={"app_metadata": {"content_ingestion": self.allowed}},
-        )
-
-
-def test_extraction_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/extraction/candidates",
-        json={"transcript_segment_id": str(SEGMENT_ID)},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_extraction_endpoint_requires_authorized_extractor():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(False)
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/extraction/candidates",
-        json={"transcript_segment_id": str(SEGMENT_ID)},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 403
-    app.dependency_overrides.clear()
-
-
-def test_extraction_endpoint_returns_candidates_without_credentials_or_persistence():
-    app.dependency_overrides.clear()
-    provider = FakeProvider(responses=[valid_response()])
-    v3_service = V3CandidateExtractionService(
-        segments=FakeSegmentRepo(),
-        transcripts=FakeTranscriptRepo(),
-        extraction=CandidateExtractionService(provider=provider, max_retries=0),
-    )
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(True)
-    app.dependency_overrides[get_v3_candidate_extraction_service] = lambda: v3_service
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/extraction/candidates",
-        json={"transcript_segment_id": str(SEGMENT_ID)},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["candidates"][0]["surface_form"] == "putting it off"
-    assert "GEMINI_API_KEY" not in str(body)
-    assert "api_key" not in str(body).lower()
-    app.dependency_overrides.clear()

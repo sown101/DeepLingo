@@ -30,11 +30,3 @@ class ConceptMasteryRepository(V3Repository):
         )
         rows = result.data or []
         return ConceptMastery(**rows[0]) if rows else None
-
-    def upsert_for_user(self, data: dict) -> ConceptMastery:
-        result = (
-            self.table()
-            .upsert(data, on_conflict="user_id,concept_id")
-            .execute()
-        )
-        return ConceptMastery(**result.data[0])

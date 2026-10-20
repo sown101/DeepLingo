@@ -44,11 +44,3 @@ class LearnerSkillStateRepository(V3Repository):
             .execute()
         )
         return LearnerSkillState(**result.data[0])
-
-    def upsert_state(self, data: dict) -> LearnerSkillState:
-        result = (
-            self.table()
-            .upsert(data, on_conflict="user_id,language_code,skill")
-            .execute()
-        )
-        return LearnerSkillState(**result.data[0])

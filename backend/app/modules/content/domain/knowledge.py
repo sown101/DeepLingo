@@ -116,21 +116,6 @@ class CandidateResolutionResult(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class LearningObjectEnrichmentRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    target_language_code: str
-    force: bool = False
-
-    @field_validator("target_language_code")
-    @classmethod
-    def require_target_language(cls, value: str) -> str:
-        text = (value or "").strip().casefold()
-        if not text:
-            raise ValueError("target_language_code is required")
-        return text
-
-
 class EnrichmentDifficulty(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

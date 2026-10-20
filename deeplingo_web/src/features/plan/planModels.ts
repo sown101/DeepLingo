@@ -79,7 +79,7 @@ export function parsePlanItem(raw: unknown): PlanItem {
 export function planItemPath(item: PlanItem): string {
   switch (item.kind) {
     case "review":
-      return "/review";
+      return "/review/quick"; // M1 D1: Quick review is the review on web
     case "conversation":
       return item.companion_entry === "video" && item.library_item_id
         ? `/companion?entry=video&item=${item.library_item_id}`

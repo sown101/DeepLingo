@@ -4,8 +4,6 @@ from uuid import UUID
 from app.modules.review.domain.models import (
     ReviewMode,
     ReviewState,
-    initial_review_state,
-    serialize_review_state_for_insert,
 )
 from app.platform.persistence import V3Repository
 
@@ -119,20 +117,3 @@ class ReviewStateRepository(V3Repository):
             .execute()
         )
         return [ReviewState(**row) for row in (result.data or [])]
-
-    def create_initial_for_user(
-        self,
-        *,
-        user_id: UUID,
-        concept_id: UUID,
-        review_mode: ReviewMode = ReviewMode.CONCEPT_TO_MEANING,
-        due_at: datetime | None = None,
-    ) -> ReviewState:
-        state = initial_review_state(
-            user_id=user_id,
-            concept_id=concept_id,
-            review_mode=review_mode,
-            due_at=due_at,
-        )
-        result = self.table().insert(serialize_review_state_for_insert(state)).execute()
-        return ReviewState(**result.data[0])

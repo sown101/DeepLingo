@@ -237,15 +237,6 @@ class ContentIngestionService:
             )
             raise failure from exc
 
-    def get_video(self, video_id: UUID) -> Video | None:
-        return self.videos.get_by_id(video_id)
-
-    def list_transcripts(self, video_id: UUID) -> list[VideoTranscript]:
-        return self.transcripts.list_for_video(video_id)
-
-    def list_segments(self, transcript_id: UUID) -> list[TranscriptSegment]:
-        return self.segments.list_for_transcript(transcript_id)
-
     def _persist_video(self, metadata: SourceVideoMetadata) -> tuple[Video, bool]:
         channel_id = None
         if metadata.external_channel_id and metadata.channel_name:

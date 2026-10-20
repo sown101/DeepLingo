@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import jwt
 import pytest
@@ -7,12 +7,12 @@ from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.content import get_language_catalog_service
-from app.bootstrap.wiring.learner import get_learner_profile_query_service
+from app.bootstrap.wiring.learner import get_learner_model_service
 from app.platform.config import Settings
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.identity.infrastructure.jwt_verifier import SupabaseJWTVerifier
 from app.modules.content.domain.catalog import Language
-from app.modules.learner.domain.models import UserLanguagePreference
+from app.modules.learner.application.views import LearnerLanguageProfile
 from app.main import app
 
 
@@ -49,15 +49,12 @@ class FakeFoundationService:
             )
         ]
 
-    def list_language_preferences(self, current_user: CurrentUser):
-        return [
-            UserLanguagePreference(
-                id=uuid4(),
-                user_id=current_user.id,
-                language_code="en",
-                is_primary=True,
-            )
-        ]
+    def __init__(self):
+        self.seen_user = None
+
+    def get_language_profile(self, current_user: CurrentUser):
+        self.seen_user = current_user
+        return LearnerLanguageProfile(learning_language="en", support_language="vi", is_complete=True)
 
 
 @pytest.fixture(autouse=True)
@@ -67,10 +64,15 @@ def clear_overrides():
     app.dependency_overrides.clear()
 
 
+PROTECTED = "/api/v1/v3/learner/me/language-profile"
+FOUNDATION = FakeFoundationService()
+
+
 @pytest.fixture
 def client():
-    app.dependency_overrides[get_language_catalog_service] = lambda: FakeFoundationService()
-    app.dependency_overrides[get_learner_profile_query_service] = lambda: FakeFoundationService()
+    FOUNDATION.seen_user = None
+    app.dependency_overrides[get_language_catalog_service] = lambda: FOUNDATION
+    app.dependency_overrides[get_learner_model_service] = lambda: FOUNDATION
     return TestClient(app)
 
 
@@ -79,7 +81,7 @@ def authorize(verifier: FakeVerifier):
 
 
 def test_missing_authorization_header_returns_401(client):
-    response = client.get("/api/v1/v3/me")
+    response = client.get(PROTECTED)
 
     assert response.status_code == 401
 
@@ -87,7 +89,7 @@ def test_missing_authorization_header_returns_401(client):
 def test_malformed_token_returns_401(client):
     authorize(FakeVerifier())
 
-    response = client.get("/api/v1/v3/me", headers={"Authorization": "Bearer malformed"})
+    response = client.get(PROTECTED, headers={"Authorization": "Bearer malformed"})
 
     assert response.status_code == 401
 
@@ -95,7 +97,7 @@ def test_malformed_token_returns_401(client):
 def test_invalid_bearer_token_returns_401(client):
     authorize(FakeVerifier(fail=True))
 
-    response = client.get("/api/v1/v3/me", headers={"Authorization": "Bearer a.b.c"})
+    response = client.get(PROTECTED, headers={"Authorization": "Bearer a.b.c"})
 
     assert response.status_code == 401
 
@@ -174,36 +176,29 @@ def test_invalid_signature_is_rejected_by_verifier():
 def test_valid_token_resolves_current_user_and_does_not_return_raw_claims(client):
     authorize(FakeVerifier())
 
-    response = client.get("/api/v1/v3/me", headers={"Authorization": "Bearer a.b.c"})
+    response = client.get(PROTECTED, headers={"Authorization": "Bearer a.b.c"})
 
     assert response.status_code == 200
-    assert response.json()["id"] == str(USER_A)
-    assert response.json()["role"] == "authenticated"
-    assert "claims" not in response.json()
-    assert "service_role" not in str(response.json())
+    assert FOUNDATION.seen_user.id == USER_A and FOUNDATION.seen_user.role == "authenticated"
+    assert "claim-value" not in response.text and "service_role" not in response.text
 
 
-def test_user_a_cannot_access_user_b_language_preferences(client):
+def test_user_a_cannot_select_user_b_language_profile(client):
     authorize(FakeVerifier(USER_A))
 
-    response = client.get(
-        f"/api/v1/v3/language-preferences?user_id={USER_B}",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
+    response = client.get(f"{PROTECTED}?user_id={USER_B}", headers={"Authorization": "Bearer a.b.c"})
 
     assert response.status_code == 422
+    assert FOUNDATION.seen_user is None
 
 
-def test_user_a_can_access_user_a_language_preferences(client):
+def test_user_a_reads_user_a_language_profile(client):
     authorize(FakeVerifier(USER_A))
 
-    response = client.get(
-        "/api/v1/v3/language-preferences",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
+    response = client.get(PROTECTED, headers={"Authorization": "Bearer a.b.c"})
 
     assert response.status_code == 200
-    assert response.json()[0]["user_id"] == str(USER_A)
+    assert FOUNDATION.seen_user.id == USER_A
 
 
 def test_public_language_data_is_accessible_without_auth(client):
@@ -214,7 +209,7 @@ def test_public_language_data_is_accessible_without_auth(client):
 
 
 def test_protected_profile_data_requires_authentication(client):
-    response = client.get("/api/v1/v3/profile")
+    response = client.get("/api/v1/v3/learner/me/profile")
 
     assert response.status_code == 401
 

@@ -1,15 +1,8 @@
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from app.modules.content.domain.catalog import TranscriptSegment, Video, VideoTranscript
-
-
-class VideoIngestRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    url: str
-    target_language: str | None = None
 
 
 class SourceVideoMetadata(BaseModel):

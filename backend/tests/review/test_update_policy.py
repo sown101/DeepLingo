@@ -531,8 +531,9 @@ def test_no_python_path_writes_review_state_or_events_outside_the_atomic_applica
     from pathlib import Path
     writers = [str(path) for path in Path("app").rglob("*.py") if "update_scheduling_state" in path.read_text(encoding="utf-8")]
     assert writers == []
-    events_source = Path("app/modules/review/infrastructure/review_events.py").read_text(encoding="utf-8")
-    assert ".insert(" not in events_source and ".update(" not in events_source
+    for repository in ("review_events.py", "review_states.py"):
+        source = Path("app/modules/review/infrastructure", repository).read_text(encoding="utf-8")
+        assert ".insert(" not in source and ".update(" not in source, repository
     scheduler_source = open("app/modules/review/application/scheduler.py", encoding="utf-8").read()
     adapter_source = open("app/modules/review/infrastructure/fsrs_adapter.py", encoding="utf-8").read()
     assert "ConceptMasteryRepository" not in scheduler_source

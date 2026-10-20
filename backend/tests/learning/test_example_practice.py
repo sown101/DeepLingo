@@ -1,4 +1,5 @@
 """ADR-020 section 7: practise a saved word from an example sentence ("choose the meaning")."""
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -98,7 +99,8 @@ def test_options_are_the_answer_plus_three_different_meanings():
     )
     options = choice.prompt_payload["options"]
     assert sorted(options) == sorted([GLOSS, "A", "B", "C"])
-    assert choice.expected_response_payload == {"correct_option": GLOSS}
+    # A24: the key is the index the learner submits, never the meaning text.
+    assert choice.expected_response_payload == {"correct_option": options.index(GLOSS)}
     assert "She will give up smoking." in choice.prompt_payload["question"]
     assert choice.prompt_payload["_materialization"]["provenance"]["example_source_kind"] == "dictionary"
 
@@ -131,7 +133,7 @@ def test_start_stores_a_meaning_choice_on_the_example_and_never_trusts_the_clien
     assert len(set(options)) == 4 and GLOSS in options
     assert "To surrender." in options  # the entry's other sense is the first wrong option
     assert "To hand over." not in options  # an inflection pointer is not a meaning
-    assert kwargs["expected_response_payload"] == {"correct_option": GLOSS}
+    assert kwargs["expected_response_payload"] == {"correct_option": options.index(GLOSS)}
     assert "“give up”" in kwargs["prompt_payload"]["question"]
     assert started.next_session_activity_id == activity.id and started.activity_count == 1
 
@@ -155,7 +157,8 @@ def test_a_generated_example_can_back_the_activity_because_the_answer_is_the_dic
     service.start(user(), concept.id)
 
     payload = sessions.start_or_resume_example_practice_session.call_args.kwargs
-    assert payload["expected_response_payload"]["correct_option"] == GLOSS
+    options = payload["prompt_payload"]["options"]
+    assert options[payload["expected_response_payload"]["correct_option"]] == GLOSS
     assert payload["prompt_payload"]["_materialization"]["provenance"]["example_source_kind"] == "generated"
 
 
@@ -246,13 +249,50 @@ def test_a_wrong_owner_cannot_read_the_activity():
         ExecutionDeliveryService(context=generation).get_execution(user(OTHER), activity.id)
 
 
-def test_the_key_is_the_dictionary_sense_and_grades_by_exact_option():
+def test_the_key_is_the_dictionary_sense_and_grades_the_option_index_the_learner_sends():
+    """A24: web and Flutter send `selected_option: <index>` (Attempt validation allows nothing else);
+    choosing the dictionary sense is correct and any other option is wrong."""
     concept = make_concept()
     activity = stored_activity(concept, make_example(concept))
+    options = activity.prompt_payload["options"]
     policy = resolve_activity_policy(ActivityType.MCQ)
-    right = evaluate_activity_attempt(policy, activity, SimpleNamespace(response_payload={"selected_option": GLOSS}))
-    wrong = evaluate_activity_attempt(policy, activity, SimpleNamespace(response_payload={"selected_option": "B"}))
+    grades = {index: evaluate_activity_attempt(policy, activity,
+                                               SimpleNamespace(response_payload={"selected_option": index})).score
+              for index in range(len(options))}
+    assert grades == {index: 1.0 if option == GLOSS else 0.0 for index, option in enumerate(options)}
+
+
+def test_a_started_session_is_graded_right_for_the_sense_the_learner_picks():
+    """End to end from the real start to grading: the stored key matches what the learner submits."""
+    concept = make_concept()
+    service, sessions, _ = make_service(concept, [make_example(concept)])
+    service.start(user(), concept.id)
+    stored = sessions.start_or_resume_example_practice_session.call_args.kwargs
+    activity = SessionActivity(
+        id=uuid4(), session_id=uuid4(), concept_id=concept.id, example_sentence_id=uuid4(),
+        activity_type=ActivityType.MCQ, position=1, status="active",
+        prompt_payload=stored["prompt_payload"], expected_response_payload=stored["expected_response_payload"])
+    picked = stored["prompt_payload"]["options"].index(GLOSS)
+    policy = resolve_activity_policy(ActivityType.MCQ)
+    right = evaluate_activity_attempt(policy, activity, SimpleNamespace(response_payload={"selected_option": picked}))
+    wrong = evaluate_activity_attempt(policy, activity,
+                                      SimpleNamespace(response_payload={"selected_option": (picked + 1) % 4}))
     assert (right.score, wrong.score) == (1.0, 0.0)
+
+
+A24_MIGRATION = Path(__file__).resolve().parents[2] / "supabase/migrations/20261020150000_example_practice_index_key_a24.sql"
+
+
+def test_the_start_rpc_accepts_only_an_index_key_and_never_resumes_a_text_key_session():
+    sql = " ".join(A24_MIGRATION.read_text(encoding="utf-8").split())
+    assert "if p_policy_version <> 'adr020-example-practice-v2'" in sql
+    assert "jsonb_typeof(p_expected_response_payload->'correct_option') <> 'number'" in sql
+    assert "(p_expected_response_payload->>'correct_option') !~ '^[0-3]$'" in sql
+    # A session of another policy (v1, text key) is abandoned instead of resumed, in both branches.
+    assert sql.count("and v_session.goal->>'session_policy_version' = p_policy_version then") == 2
+    assert "security invoker set search_path = ''" in sql
+    assert "from public, anon, authenticated" in sql and "to service_role" in sql
+    assert EXAMPLE_PRACTICE_POLICY_VERSION == "adr020-example-practice-v2"
 
 
 def test_assessment_grounds_an_example_activity_to_its_concept_only():

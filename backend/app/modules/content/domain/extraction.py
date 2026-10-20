@@ -76,14 +76,6 @@ class CandidateExtractionResult(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
-class CandidateExtractionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    transcript_segment_id: UUID
-    previous_context: str | None = None
-    next_context: str | None = None
-
-
 class LLMCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

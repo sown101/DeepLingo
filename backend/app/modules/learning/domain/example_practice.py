@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-EXAMPLE_PRACTICE_POLICY_VERSION = "adr020-example-practice-v1"
-EXAMPLE_PRACTICE_GENERATION_VERSION = "adr020-example-meaning-choice-v1"
+# v2 (A24): the answer key is the option index, as the learner submits it; v1 stored the meaning text
+# and every real answer was graded wrong.
+EXAMPLE_PRACTICE_POLICY_VERSION = "adr020-example-practice-v2"
+EXAMPLE_PRACTICE_GENERATION_VERSION = "adr020-example-meaning-choice-v2"
 OPTION_COUNT = 4
 MAX_OPTION_CHARS = 160
 
@@ -88,5 +90,6 @@ def build_meaning_choice(
                 },
             },
         },
-        expected_response_payload={"correct_option": correct},
+        # The grading contract compares the submitted option index with this index (never text).
+        expected_response_payload={"correct_option": options.index(correct)},
     )

@@ -1,56 +1,33 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { QuickReviewCard } from "../learningSession/QuickReviewCard";
-import { REVIEW_COUNT_CAP, reviewCountText } from "../review/reviewCount";
-import type { LibraryVideoSummary, ReviewQueuePreview } from "../../lib/api/dto";
+import type { LibraryVideoSummary } from "../../lib/api/dto";
 
 // M1 Q1: Home shows no study-plan card and no skill scores (LearnerSkillState); that data is kept
-// on the server and Flutter still uses it.
+// on the server and Flutter still uses it. M1 D1: Quick review is the review on web; the old Review
+// session has no entry here (an open one still resumes at /review).
 export function HomeScreen() {
-  const { library, review, progress } = useContainer();
+  const { library, progress } = useContainer();
 
-  const results = useQueries({
-    queries: [
-      {
-        queryKey: ["home", "review-queue"],
-        queryFn: () => review.previewQueue(REVIEW_COUNT_CAP),
-      },
-      {
-        queryKey: ["home", "library"],
-        queryFn: () => library.listVideos(),
-      },
-    ],
+  const libraryQuery = useQuery({
+    queryKey: ["home", "library"],
+    queryFn: () => library.listVideos(),
   });
-
-  const [reviewQuery, libraryQuery] = results;
   // Secondary panel: its failure never blocks the rest of Home.
   const calendarQuery = useQuery({
     queryKey: ["home", "activity-calendar"],
     queryFn: () => progress.loadActivityCalendar(35),
   });
   const calendar = calendarQuery.data;
-  const loading = reviewQuery.isLoading || libraryQuery.isLoading;
-  const failed = reviewQuery.isError || libraryQuery.isError;
-
-  const preview = reviewQuery.data as ReviewQueuePreview | undefined;
+  const loading = libraryQuery.isLoading;
+  const failed = libraryQuery.isError;
   const videos = (libraryQuery.data as LibraryVideoSummary[] | undefined) ?? [];
 
   function refresh() {
-    reviewQuery.refetch();
     libraryQuery.refetch();
   }
-
-  const reviewReady = Boolean(preview && preview.available_count > 0);
-  // Never claim "caught up" before the server answered.
-  const reviewTitle = !preview
-    ? reviewQuery.isError
-      ? "Review status is unavailable"
-      : "Checking your review queue…"
-    : reviewReady
-      ? `${reviewCountText(preview.available_count, "item")} ready to review`
-      : "You're all caught up";
 
   const readyVideos = videos
     .filter((v) => v.processing_status === "ready")
@@ -81,22 +58,6 @@ export function HomeScreen() {
 
       <QuickReviewCard />
 
-      <div className="home-top">
-      <div className="home-hero">
-        <span className="home-hero-ring" aria-hidden="true" />
-        <div className="home-hero-body">
-          <h2 className="home-hero-eyebrow">Review</h2>
-          <p className="home-hero-title">{reviewTitle}</p>
-          {preview ? (
-            <p className="home-hero-text">
-              {reviewReady ? "Review is available now." : "No review is available right now."}
-            </p>
-          ) : null}
-        </div>
-        <Link className="btn home-hero-cta" to="/review">
-          Open Review
-        </Link>
-      </div>
       <section className="streak-card" aria-labelledby="home-streak">
         <div className="streak-head">
           <h2 id="home-streak">Your streak</h2>
@@ -117,7 +78,6 @@ export function HomeScreen() {
           <p className="muted small" role="status">Loading your practice days…</p>
         )}
       </section>
-      </div>
 
       <section className="home-section" aria-labelledby="home-continue">
         <div className="home-section-head">

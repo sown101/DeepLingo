@@ -65,7 +65,8 @@ Evidence: [package scripts/dependencies](../../deeplingo_web/package.json),
 
 Implemented routes: /signin (signup/signin/confirmation notice), /onboarding,
 /home, /library, /library/videos/:libraryItemId, its /watch and /practice children,
-/review, /review/quick (Quick review) and /progress (redirects to /home since M1 Q1). Watch embeds YouTube, renders trusted transcript spans and
+/review/quick (Quick review, the review on web since M1 D1), /review (no menu or Home entry since
+M1 D1; an open old Review session still resumes there) and /progress (redirects to /home since M1 Q1). Watch embeds YouTube, renders trusted transcript spans and
 opens prepared Concept content. Practice and Review share raw submission/assessment; the
 session screens (Practice, checks, Quick review) share one runner (`useSessionRunner`) for start,
 pending-answer recovery, submit/assess and next.
@@ -85,7 +86,7 @@ Paths below are relative to /api/v1/v3. IDs are selectors the server re-authoriz
 | Practice | POST .../{id}/learning-sessions, GET /learner/me/video-learning-sessions/{id}/next | start/resume/next request; no selection payload |
 | Quick review | GET /learner/me/quick-review, POST /learner/me/quick-review/sessions, GET /learner/me/quick-review/sessions/{id}/next, POST .../activities/{id}/skip, GET/DELETE /learner/me/quick-review/skips | start/next request, skip and restore selectors; own screen (QuickReviewScreen) over the shared session runner |
 | shared activities | POST /learner/me/session-activities/{id}/attempts, POST /learner/me/attempts/{id}/assess | raw_response + durable UUID submission_id; assessment uses returned Attempt receipt |
-| Review | GET /learner/me/review-queue, POST /learner/me/review-sessions, GET .../{id} and .../{id}/next | bounded max_items, session selector |
+| Review (old sessions, by URL only since M1 D1) | GET /learner/me/review-queue, POST /learner/me/review-sessions, GET .../{id} and .../{id}/next | bounded max_items, session selector |
 | Home | GET /learner/me/activity-calendar, GET /learner/me/quick-review | read only (the web no longer reads skills or the mastery summary, M1 Q1) |
 
 Adapters are feature-owned; no use of legacy Library/ratings, provider override,

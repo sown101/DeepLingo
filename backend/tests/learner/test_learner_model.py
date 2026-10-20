@@ -7,21 +7,15 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
-from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.modules.learner.domain.models import (
-    ConceptMastery,
     LearnerSkillState,
     SkillType,
     Profile,
     UserLanguagePreference,
 )
-from app.modules.learner.application.commands import (
-    LanguagePreferenceUpsertRequest,
-    LearnerInitializationRequest,
-)
-from app.modules.learner.application.views import LearnerModelSnapshot
+from app.modules.learner.application.commands import LearnerInitializationRequest
 from app.modules.content.domain.catalog import Language
-from app.modules.learner.application.learner_model import LearnerModelError, LearnerModelService
+from app.modules.learner.application.learner_model import LearnerModelService
 from app.main import app
 
 
@@ -137,98 +131,22 @@ class FakeSkills:
         return row
 
 
-class FakeMastery:
-    def __init__(self):
-        self.rows = {
-            (USER_A, CONCEPT_ID): ConceptMastery(
-                user_id=USER_A,
-                concept_id=CONCEPT_ID,
-                recognition=0.9,
-                comprehension=0.85,
-                listening=0.6,
-                recall=0.45,
-                production=0.2,
-                speaking=0.1,
-                overall=0.55,
-                confidence=0.7,
-                state="familiar",
-                sample_count=8,
-            ),
-            (USER_B, CONCEPT_ID): ConceptMastery(
-                user_id=USER_B,
-                concept_id=CONCEPT_ID,
-                recognition=0.4,
-                comprehension=0.2,
-                listening=0.15,
-                recall=0.05,
-                production=0,
-                speaking=0,
-                overall=0.15,
-                confidence=0.6,
-                state="weak",
-                sample_count=6,
-            ),
-        }
-
-    def get_for_user(self, *, user_id, concept_id):
-        return self.rows.get((user_id, concept_id))
-
-
-class FakeConcepts:
-    def __init__(self):
-        self.rows = {
-            CONCEPT_ID: Concept(
-                id=CONCEPT_ID,
-                language_code="en",
-                type=ConceptType.PHRASAL_VERB,
-                canonical_text="put something off",
-                normalized_text="put something off",
-                sense_key="to delay doing something",
-            )
-        }
-
-    def get_by_id(self, concept_id):
-        return self.rows.get(concept_id)
-
-
 def make_service():
     parts = {
         "profiles": FakeProfiles(),
         "languages": FakeLanguages(),
         "language_preferences": FakePreferences(),
         "learner_skill_states": FakeSkills(),
-        "concept_mastery": FakeMastery(),
-        "concepts": FakeConcepts(),
     }
     return LearnerModelService(**parts), parts
 
 
-def test_snapshot_uses_current_user_and_marks_missing_skill_states_explicitly():
+def test_user_isolation_for_profile_and_skills():
     service, _ = make_service()
 
-    snapshot = service.get_snapshot(current_user(USER_A))
-
-    assert snapshot.user_id == USER_A
-    assert snapshot.profile.display_name == "A"
-    assert all(pref.user_id == USER_A for pref in snapshot.language_preferences)
-    assert all(state.user_id == USER_A for state in snapshot.skill_states)
-    assert {"language_code": "en", "skill": "reading"} in snapshot.missing_skill_states
-
-
-def test_user_isolation_for_profile_preferences_skills_and_mastery():
-    service, _ = make_service()
-
-    a_snapshot = service.get_snapshot(current_user(USER_A))
-    b_snapshot = service.get_snapshot(current_user(USER_B))
-    a_mastery = service.get_concept_mastery(current_user(USER_A), CONCEPT_ID)
-    b_mastery = service.get_concept_mastery(current_user(USER_B), CONCEPT_ID)
-
-    assert a_snapshot.profile.id == USER_A
-    assert b_snapshot.profile.id == USER_B
-    assert {pref.user_id for pref in a_snapshot.language_preferences} == {USER_A}
-    assert {state.user_id for state in b_snapshot.skill_states} == {USER_B}
-    assert a_mastery.mastery.recognition == 0.9
-    assert b_mastery.mastery.recognition == 0.4
+    assert service.get_profile(current_user(USER_A)).id == USER_A
+    assert service.get_profile(current_user(USER_B)).id == USER_B
+    assert {state.user_id for state in service.list_skill_states(current_user(USER_B))} == {USER_B}
 
 
 def test_client_user_id_cannot_select_another_users_data_at_service_boundary():
@@ -259,32 +177,6 @@ def test_score_confidence_and_sample_count_validate_schema_semantics():
         LearnerSkillState(user_id=USER_A, language_code="en", skill="listening", score=0.2, confidence=0.1, sample_count=-1)
 
 
-def test_missing_mastery_returns_absent_unknown_without_creating_state():
-    service, parts = make_service()
-    missing_concept_id = uuid4()
-    parts["concepts"].rows[missing_concept_id] = Concept(
-        id=missing_concept_id,
-        language_code="en",
-        type=ConceptType.VOCABULARY,
-        canonical_text="new",
-        normalized_text="new",
-        sense_key="not previously known",
-    )
-
-    result = service.get_concept_mastery(current_user(USER_A), missing_concept_id)
-
-    assert result.status == "absent"
-    assert result.mastery is None
-    assert (USER_A, missing_concept_id) not in parts["concept_mastery"].rows
-
-
-def test_missing_concept_fails_safely_for_mastery_read():
-    service, _ = make_service()
-
-    with pytest.raises(LearnerModelError):
-        service.get_concept_mastery(current_user(USER_A), uuid4())
-
-
 def test_initialization_is_conservative_idempotent_and_does_not_overwrite_existing_state():
     service, parts = make_service()
 
@@ -309,36 +201,19 @@ def test_initialization_creates_missing_profile_only_for_current_user():
     assert parts["profiles"].rows[new_user_id].id == new_user_id
 
 
-def test_language_preference_validates_language_and_uses_current_user():
-    service, parts = make_service()
-    request = LanguagePreferenceUpsertRequest(target_level="B1", learning_goal="listen better", is_primary=False)
-
-    preference = service.upsert_language_preference(current_user(USER_A), language_code="ja", request=request)
-
-    assert preference.user_id == USER_A
-    assert preference.language_code == "ja"
-    assert parts["language_preferences"].rows[(USER_A, "ja")].learning_goal == "listen better"
-    with pytest.raises(LearnerModelError):
-        service.upsert_language_preference(current_user(USER_A), language_code="xx", request=request)
-
-
 def test_request_models_reject_user_id_and_body_identity_injection():
     with pytest.raises(ValidationError):
         LearnerInitializationRequest.model_validate({"language_codes": ["en"], "user_id": str(USER_B)})
-    with pytest.raises(ValidationError):
-        LanguagePreferenceUpsertRequest.model_validate({"target_level": "A1", "user_id": str(USER_B)})
 
 
 def test_get_requests_have_no_learner_state_side_effects():
     service, parts = make_service()
 
-    service.get_snapshot(current_user(USER_A))
+    service.get_profile(current_user(USER_A))
     service.list_skill_states(current_user(USER_A))
-    service.get_concept_mastery(current_user(USER_A), CONCEPT_ID)
 
     assert parts["profiles"].upserts == 0
     assert parts["learner_skill_states"].upserts == 0
-    assert len(parts["concept_mastery"].rows) == 2
 
 
 class AuthVerifier:
@@ -357,7 +232,7 @@ def test_learner_endpoint_requires_authentication():
     app.dependency_overrides.clear()
     client = TestClient(app)
 
-    response = client.get("/api/v1/v3/learner/me")
+    response = client.get("/api/v1/v3/learner/me/skills")
 
     assert response.status_code == 401
     app.dependency_overrides.clear()
@@ -368,8 +243,8 @@ def test_learner_endpoint_rejects_invalid_or_expired_token():
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
     client = TestClient(app)
 
-    invalid = client.get("/api/v1/v3/learner/me", headers={"Authorization": "Bearer not-a-jwt"})
-    expired = client.get("/api/v1/v3/learner/me", headers={"Authorization": "Bearer expired"})
+    invalid = client.get("/api/v1/v3/learner/me/skills", headers={"Authorization": "Bearer not-a-jwt"})
+    expired = client.get("/api/v1/v3/learner/me/skills", headers={"Authorization": "Bearer expired"})
 
     assert invalid.status_code == 401
     assert expired.status_code == 401
@@ -381,24 +256,12 @@ class FakeEndpointService:
         self.service, _ = make_service()
         self.last_language_code = None
 
-    def get_snapshot(self, current_user):
-        return self.service.get_snapshot(current_user)
-
     def get_profile(self, current_user):
         return self.service.get_profile(current_user)
-
-    def list_language_preferences(self, current_user):
-        return self.service.list_language_preferences(current_user)
-
-    def upsert_language_preference(self, current_user, *, language_code, request):
-        return self.service.upsert_language_preference(current_user, language_code=language_code, request=request)
 
     def list_skill_states(self, current_user, *, language_code=None):
         self.last_language_code = language_code
         return self.service.list_skill_states(current_user, language_code=language_code)
-
-    def get_concept_mastery(self, current_user, concept_id):
-        return self.service.get_concept_mastery(current_user, concept_id)
 
     def initialize(self, current_user, *, language_codes, create_profile=True):
         return self.service.initialize(current_user, language_codes=language_codes, create_profile=create_profile)
@@ -418,33 +281,6 @@ def test_endpoint_user_id_query_does_not_select_other_user():
 
     assert response.status_code == 200
     assert {row["user_id"] for row in response.json()} == {str(USER_A)}
-    app.dependency_overrides.clear()
-
-
-def test_endpoint_returns_absent_mastery_without_creation():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    missing_concept_id = uuid4()
-    fake.service.concepts.rows[missing_concept_id] = Concept(
-        id=missing_concept_id,
-        language_code="en",
-        type=ConceptType.VOCABULARY,
-        canonical_text="new",
-        normalized_text="new",
-        sense_key="not previously known",
-    )
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_learner_model_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/concepts/{missing_concept_id}/mastery",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["status"] == "absent"
-    assert response.json()["mastery"] is None
     app.dependency_overrides.clear()
 
 
@@ -476,11 +312,3 @@ def test_endpoint_initialization_is_idempotent_and_rejects_unknown_language():
     assert len(second.json()["initialized_skill_states"]) == 0
     assert unknown.status_code == 422
     app.dependency_overrides.clear()
-
-
-def test_snapshot_response_does_not_include_concepts_or_learning_objects():
-    snapshot = LearnerModelSnapshot(user_id=USER_A)
-    data = snapshot.model_dump()
-
-    assert "concepts" not in data
-    assert "learning_objects" not in data

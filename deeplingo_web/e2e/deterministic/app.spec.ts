@@ -291,13 +291,13 @@ test.describe("deterministic browser gate — signed in", () => {
   test("Home renders server projections without owning planning", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible();
-    await expect(page.getByText("Review is available now.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Quick review" })).toBeVisible();
     await expect(page.getByText("1 due · 2 new")).toBeVisible();
     await expect(page.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
     await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Review" })).toBeVisible();
+    // M1 D1: Quick review is the review on web; no entry to the old Review session.
+    await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
     // M1 Q1: no study-plan card, skill scores or Progress link on web.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);

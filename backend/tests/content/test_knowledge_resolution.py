@@ -1,18 +1,12 @@
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.content import get_v3_candidate_resolution_service
-from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.extraction import (
     Candidate,
-    CandidateExtractionRequest,
     CandidateType,
 )
 from app.modules.content.domain.knowledge import (
-    CandidateResolutionResult,
     Concept,
     ConceptType,
     DictionaryEntry,
@@ -26,7 +20,6 @@ from app.modules.content.application.knowledge_resolution import (
     concept_type_for_candidate,
     normalize_concept_text,
 )
-from app.main import app
 
 
 SEGMENT_A_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -449,87 +442,6 @@ def test_mismatched_segment_id_fails_without_orphan_learning_object():
     assert result.errors
     assert concepts.rows == {}
     assert objects.rows == {}
-
-
-class AuthVerifier:
-    def __init__(self, allowed: bool):
-        self.allowed = allowed
-
-    def verify(self, token: str):
-        return CurrentUser(
-            id=USER_ID,
-            role="authenticated",
-            claims={"app_metadata": {"content_ingestion": self.allowed}},
-        )
-
-
-class FakeResolutionEndpointService:
-    def __init__(self):
-        self.received = None
-
-    def extract_and_resolve_by_segment_id(self, transcript_segment_id, *, previous_context=None, next_context=None):
-        self.received = {
-            "transcript_segment_id": transcript_segment_id,
-            "previous_context": previous_context,
-            "next_context": next_context,
-        }
-        return CandidateResolutionResult(
-            source_segment_id=transcript_segment_id,
-            language_code="en",
-            resolved=[],
-            metadata={"service_role_boundary": True},
-        )
-
-
-def test_resolution_endpoint_requires_authorized_content_ingestor():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(False)
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/extraction/resolve",
-        json={"transcript_segment_id": str(SEGMENT_A_ID)},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 403
-    app.dependency_overrides.clear()
-
-
-def test_resolution_endpoint_rejects_client_supplied_knowledge_ids():
-    with pytest.raises(Exception):
-        CandidateExtractionRequest.model_validate(
-            {
-                "transcript_segment_id": str(SEGMENT_A_ID),
-                "concept_id": str(uuid4()),
-            }
-        )
-
-
-def test_resolution_endpoint_accepts_only_segment_and_context_request_fields():
-    app.dependency_overrides.clear()
-    fake_service = FakeResolutionEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(True)
-    app.dependency_overrides[get_v3_candidate_resolution_service] = lambda: fake_service
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/extraction/resolve",
-        json={
-            "transcript_segment_id": str(SEGMENT_A_ID),
-            "previous_context": "Before.",
-            "next_context": "After.",
-        },
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake_service.received == {
-        "transcript_segment_id": SEGMENT_A_ID,
-        "previous_context": "Before.",
-        "next_context": "After.",
-    }
-    app.dependency_overrides.clear()
 
 
 def test_a_catalogue_grammar_point_is_one_concept_across_glosses_and_videos():

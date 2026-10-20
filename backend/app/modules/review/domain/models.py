@@ -150,15 +150,6 @@ class ReviewState(BaseModel):
         return self
 
 
-class ReviewStateRead(BaseModel):
-    user_id: UUID
-    concept_id: UUID
-    review_mode: ReviewMode
-    status: str
-    review_state: ReviewState | None = None
-    fsrs: FSRSLibraryInfo = Field(default_factory=fsrs_library_info)
-
-
 class ReviewCandidate(BaseModel):
     candidate_id: str
     concept_id: UUID
@@ -469,14 +460,6 @@ class ReviewEvent(BaseModel):
         return value
 
 
-class ReviewTransitionPreview(BaseModel):
-    review_state: ReviewState
-    rating: ReviewRating
-    fsrs: FSRSLibraryInfo = Field(default_factory=fsrs_library_info)
-    status: str = "not_implemented"
-    message: str = "Use ReviewScheduler for trusted FSRS transitions; preview transitions are not implemented."
-
-
 class ReviewUpdateContext(BaseModel):
     current_user_id: UUID
     activity: SessionActivity
@@ -544,21 +527,6 @@ def initial_review_state(
         lapses=0,
         last_reviewed_at=None,
     )
-
-
-def serialize_review_state_for_insert(review_state: ReviewState) -> dict[str, Any]:
-    payload = review_state.model_dump(by_alias=True)
-    payload.pop("id", None)
-    payload.pop("created_at", None)
-    payload.pop("updated_at", None)
-    payload["user_id"] = str(review_state.user_id)
-    payload["concept_id"] = str(review_state.concept_id)
-    payload["review_mode"] = review_state.review_mode.value
-    payload["fsrs_state"] = review_state.state.value
-    payload["due_at"] = review_state.due_at.isoformat()
-    if review_state.last_reviewed_at is not None:
-        payload["last_reviewed_at"] = review_state.last_reviewed_at.isoformat()
-    return payload
 
 
 def serialize_review_event_for_insert(event: ReviewEvent) -> dict[str, Any]:

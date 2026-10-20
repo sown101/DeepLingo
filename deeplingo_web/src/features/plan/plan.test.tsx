@@ -19,7 +19,7 @@ describe("plan item parsing", () => {
   it("accepts the backend shape and maps items to existing screens", () => {
     const items = rawItems.map(parsePlanItem);
     expect(items.map(planItemPath)).toEqual([
-      "/review", `/companion?entry=video&item=${ITEM}`, `/library/videos/${ITEM}/practice`,
+      "/review/quick", `/companion?entry=video&item=${ITEM}`, `/library/videos/${ITEM}/practice`,
     ]);
     expect(planItemPath({ ...items[0], kind: "my_words" })).toBe("/words");
     expect(planItemPath({ ...items[0], kind: "add_video" })).toBe("/library");

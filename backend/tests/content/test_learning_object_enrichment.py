@@ -1,22 +1,14 @@
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.content import get_learning_object_enrichment_service
-from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.knowledge import (
     Concept,
     ConceptType,
     DictionaryEntry,
-    EnrichmentDifficulty,
-    EnrichmentLearningValue,
     LLMLearningObjectEnrichment,
     LearningObject,
-    LearningObjectEnrichmentRequest,
-    LearningObjectEnrichmentResult,
 )
 from app.modules.content.domain.catalog import (
     SegmentTranslation,
@@ -27,7 +19,6 @@ from app.modules.content.application.enrichment import (
     LearningObjectEnrichmentError,
     LearningObjectEnrichmentService,
 )
-from app.main import app
 from app.platform.llm.port import LLMProviderError
 
 
@@ -581,107 +572,3 @@ def test_provider_failures_fail_closed_without_persistence():
         service.enrich(LO_ID, target_language_code="vi")
 
     assert objects.update_count == 0
-
-
-def test_request_rejects_identity_and_trusted_enrichment_injection():
-    with pytest.raises(ValidationError):
-        LearningObjectEnrichmentRequest.model_validate(
-            {
-                "target_language_code": "vi",
-                "concept_id": str(uuid4()),
-                "explanation": "trust me",
-            }
-        )
-
-
-class AuthVerifier:
-    def __init__(self, allowed: bool):
-        self.allowed = allowed
-
-    def verify(self, token: str):
-        return CurrentUser(
-            id=USER_ID,
-            role="authenticated",
-            claims={"app_metadata": {"content_ingestion": self.allowed}},
-        )
-
-
-class FakeEndpointService:
-    def __init__(self):
-        self.received = None
-
-    def enrich(self, learning_object_id, *, target_language_code, force=False):
-        self.received = {
-            "learning_object_id": learning_object_id,
-            "target_language_code": target_language_code,
-            "force": force,
-        }
-        return LearningObjectEnrichmentResult(
-            learning_object_id=learning_object_id,
-            concept_id=CONCEPT_ID,
-            transcript_segment_id=SEGMENT_ID,
-            source_language_code="en",
-            target_language_code=target_language_code,
-            contextual_meaning="to delay doing something",
-            explanation="In context, this means delaying.",
-            difficulty=EnrichmentDifficulty(framework="CEFR", level="B1", score=0.45, confidence=0.8),
-            learning_value=EnrichmentLearningValue(score=0.8, confidence=0.8),
-            confidence=0.8,
-            provider="fake",
-            model="fake",
-            prompt_version="learning_object_enrichment_v1",
-            status="created",
-        )
-
-
-def test_enrichment_endpoint_requires_authorized_content_ingestor():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(False)
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learning-objects/{LO_ID}/enrich",
-        json={"target_language_code": "vi"},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 403
-    app.dependency_overrides.clear()
-
-
-def test_endpoint_allows_trigger_only_not_trusted_payload_injection():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(True)
-    app.dependency_overrides[get_learning_object_enrichment_service] = lambda: FakeEndpointService()
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learning-objects/{LO_ID}/enrich",
-        json={"target_language_code": "vi", "explanation": "inject me"},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 422
-    app.dependency_overrides.clear()
-
-
-def test_endpoint_passes_only_learning_object_id_target_language_and_force():
-    app.dependency_overrides.clear()
-    fake_service = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(True)
-    app.dependency_overrides[get_learning_object_enrichment_service] = lambda: fake_service
-    client = TestClient(app)
-
-    response = client.post(
-        f"/api/v1/v3/learning-objects/{LO_ID}/enrich",
-        json={"target_language_code": "vi", "force": True},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert fake_service.received == {
-        "learning_object_id": LO_ID,
-        "target_language_code": "vi",
-        "force": True,
-    }
-    app.dependency_overrides.clear()

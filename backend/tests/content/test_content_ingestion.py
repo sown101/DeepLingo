@@ -1,11 +1,7 @@
 from uuid import UUID, uuid4
 
-from fastapi.testclient import TestClient
 
 from app.modules.content.application.ports import SourceProviderError
-from app.bootstrap.wiring.identity import get_jwt_verifier
-from app.bootstrap.wiring.content import get_content_ingestion_service
-from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.ingestion import (
     SourceTranscriptSegment,
     SourceTranscriptTrack,
@@ -21,21 +17,11 @@ from app.modules.content.domain.catalog import (
     VideoTranscript,
 )
 from app.modules.content.application.ingestion import ContentIngestionError, ContentIngestionService
-from app.main import app
 from app.modules.content.domain.normalizer import TranscriptNormalizer
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
 USER_B = UUID("22222222-2222-2222-2222-222222222222")
-
-
-class FakeVerifier:
-    def __init__(self, *, allowed: bool):
-        self.allowed = allowed
-
-    def verify(self, token: str) -> CurrentUser:
-        claims = {"app_metadata": {"content_ingestion": self.allowed}}
-        return CurrentUser(id=USER_A, role="authenticated", claims=claims)
 
 
 class FakeProvider:
@@ -389,55 +375,3 @@ def test_unexpected_processing_failure_is_safe_and_retryable():
     assert video["processing_error"] is None
     assert video["processing_error_code"] == "processing_failed"
     assert "provider secret" not in str(video)
-
-
-def test_ingestion_endpoint_rejects_unauthorized_user():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier(allowed=False)
-    app.dependency_overrides[get_content_ingestion_service] = lambda: make_service()[0]
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/videos/ingest",
-        json={"url": "https://youtube.com/watch?v=yt-123", "user_id": str(USER_B)},
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 403
-    app.dependency_overrides.clear()
-
-
-def test_ingestion_endpoint_requires_authentication():
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_content_ingestion_service] = lambda: make_service()[0]
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/videos/ingest",
-        json={"url": "https://youtube.com/watch?v=yt-123"},
-    )
-
-    assert response.status_code == 401
-    app.dependency_overrides.clear()
-
-
-def test_ingestion_endpoint_rejects_retired_client_user_id():
-    app.dependency_overrides.clear()
-    service, _ = make_service()
-    app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier(allowed=True)
-    app.dependency_overrides[get_content_ingestion_service] = lambda: service
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/v3/videos/ingest",
-        json={
-            "url": "https://youtube.com/watch?v=yt-123",
-            "target_language": "en",
-            "user_id": str(USER_B),
-        },
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 422
-    assert not service.videos.rows
-    app.dependency_overrides.clear()
