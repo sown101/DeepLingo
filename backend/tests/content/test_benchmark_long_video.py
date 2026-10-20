@@ -1,0 +1,212 @@
+"""M2.2 long-video benchmark harness, fully offline: no Gemini call, no database."""
+import importlib.util
+import json
+import sys
+import threading
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.modules.content.application.ports import ContentProviderFailure
+from app.modules.content.infrastructure.gemini_transcription import GeminiYouTubeTranscriber
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "content" / "benchmark_long_video.py"
+_spec = importlib.util.spec_from_file_location("benchmark_long_video", SCRIPT)
+bench = importlib.util.module_from_spec(_spec)
+sys.modules.setdefault("benchmark_long_video", bench)  # dataclasses resolve their module by name
+_spec.loader.exec_module(bench)
+
+# 1 USD per million tokens both ways; a request reserves (1000 + 1000) tokens = 0.002 USD.
+PRICING = bench.Pricing(input_usd_per_million=1.0, output_usd_per_million=1.0,
+                        max_input_tokens=1000, max_output_tokens=1000)
+RESERVE = PRICING.worst_case_usd
+USAGE = {"promptTokenCount": 300, "candidatesTokenCount": 100, "thoughtsTokenCount": 100}  # 0.0005 USD
+ACTUAL = 0.0005
+
+
+def ok_body(usage=USAGE):
+    body = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(
+        {"language": "en", "segments": [{"start": "00:01.0", "end": "00:04.0", "text": "hello world"}]})}]}}],
+        "modelVersion": "fake-model"}
+    if usage is not None:
+        body["usageMetadata"] = usage
+    return body
+
+
+def transcriber(ledger, handler, *, max_parallel=4, max_attempts=2):
+    transport = bench.BudgetedTransport(httpx.MockTransport(handler), ledger, PRICING)
+    return GeminiYouTubeTranscriber(api_key="offline", model="fake-model", catalog_languages=lambda: ["en"],
+                                    max_parallel=max_parallel, max_attempts=max_attempts, transport=transport)
+
+
+def test_no_request_is_sent_once_the_cap_is_reached(tmp_path):
+    sent = []
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=RESERVE * 3)
+    t = transcriber(ledger, lambda request: sent.append(1) or httpx.Response(200, json=ok_body()), max_parallel=1)
+    with pytest.raises(bench.BudgetExhausted):
+        t.transcribe("abcdefghijk", 600)  # 10 clips; the cap admits fewer
+    assert ledger.wait_idle(5)
+    # Each request is admitted against the worst case, so the charged total never passes the cap.
+    assert ledger.charged_usd <= ledger.cap_usd
+    assert len(sent) == len([e for e in ledger.entries if "reserved_usd" in e])
+    assert len(sent) >= 3  # actual costs are below the reservation, so more requests fit than 3 worst cases
+
+
+def test_retries_are_reserved_and_an_unknown_cost_is_charged_in_full(tmp_path):
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(500) if len(calls) == 1 else httpx.Response(200, json=ok_body())
+
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    result = transcriber(ledger, handler, max_parallel=1).transcribe("abcdefghijk", 60)
+    assert [s.text for s in result.segments] == ["hello world"] and len(calls) == 2
+    charged = [e for e in ledger.entries if "charged_usd" in e]
+    assert [(e["outcome"], e["cost_known"]) for e in charged] == [("http_500", False), ("http_200", True)]
+    assert ledger.charged_usd == pytest.approx(RESERVE + ACTUAL)
+
+
+def test_a_success_without_usage_is_not_free(tmp_path):
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    transcriber(ledger, lambda request: httpx.Response(200, json=ok_body(usage=None))).transcribe("abcdefghijk", 60)
+    assert ledger.charged_usd == pytest.approx(RESERVE)
+
+
+def test_a_network_error_is_charged_in_full(tmp_path):
+    def handler(request):
+        raise httpx.ConnectError("offline")
+
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    with pytest.raises(ContentProviderFailure):
+        transcriber(ledger, handler, max_parallel=1).transcribe("abcdefghijk", 60)
+    assert ledger.charged_usd == pytest.approx(2 * RESERVE)  # both attempts
+
+
+def test_requests_in_flight_count_against_the_cap(tmp_path):
+    release, arrived, sent = threading.Event(), threading.Semaphore(0), []
+
+    def handler(request):
+        sent.append(1)
+        arrived.release()
+        release.wait(5)
+        return httpx.Response(200, json=ok_body())
+
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=RESERVE * 2)
+    t = transcriber(ledger, handler, max_parallel=4, max_attempts=1)
+    outcome = {}
+    worker = threading.Thread(target=lambda: outcome.setdefault("error", _raises(t, "abcdefghijk", 240)))
+    worker.start()
+    assert arrived.acquire(timeout=5) and arrived.acquire(timeout=5)
+    # Two reservations fill the cap while both are still in flight: the other clips are never sent.
+    assert not arrived.acquire(timeout=0.3)
+    release.set()
+    worker.join(10)
+    assert isinstance(outcome["error"], bench.BudgetExhausted)
+    assert ledger.wait_idle(5) and len(sent) == 2
+    assert ledger.charged_usd == pytest.approx(2 * ACTUAL)
+
+
+def _raises(t, video_id, duration):
+    try:
+        t.transcribe(video_id, duration)
+    except Exception as exc:  # noqa: BLE001 - the test inspects it
+        return exc
+    return None
+
+
+def test_a_cost_above_its_reservation_halts_the_ledger(tmp_path):
+    big = {"promptTokenCount": 5000, "candidatesTokenCount": 0}
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    t = transcriber(ledger, lambda request: httpx.Response(200, json=ok_body(usage=big)), max_parallel=1)
+    t.transcribe("abcdefghijk", 60)
+    assert ledger.halted and ledger.charged_usd == pytest.approx(0.005)
+    with pytest.raises(bench.BudgetHalted):
+        t.transcribe("abcdefghijk", 60)
+    videos = [{"key": k, "video_id": "abcdefghijk", "language": "en", "duration_seconds": 60} for k in "ab"]
+    seen = []
+    results = bench.run(videos, tmp_path, tmp_path / "out", ledger, lambda video: seen.append(video["key"]) or _segments())
+    assert seen == ["a"] and len(results) == 1  # a halted ledger ends the run after the current video
+
+
+def test_a_restart_keeps_what_was_spent_and_charges_requests_left_in_flight(tmp_path):
+    path = tmp_path / "ledger.json"
+    first = bench.BudgetLedger(path, cap_usd=1.0)
+    first.settle(first.reserve(RESERVE, "a"), ACTUAL, "http_200")
+    first.reserve(RESERVE, "b")  # the process dies before this response arrives
+    resumed = bench.BudgetLedger(path, cap_usd=1.0)
+    assert resumed.charged_usd == pytest.approx(ACTUAL + RESERVE) and not resumed.reservations
+    assert resumed.entries[-1]["outcome"] == "unknown_after_restart"
+    assert bench.BudgetLedger(path, cap_usd=1.0).charged_usd == pytest.approx(ACTUAL + RESERVE)  # charged once
+    with pytest.raises(ValueError):
+        bench.BudgetLedger(path, cap_usd=2.0)
+
+
+def _segments(n=1):
+    return type("T", (), {"segments": [type("S", (), {"start": 1.0, "end": 4.0, "text": "hello world"})()] * n,
+                          "language": "en", "usage": {"requests": 1}})()
+
+
+def test_run_saves_each_result_continues_after_a_failure_and_stops_on_budget(tmp_path):
+    out, refs = tmp_path / "out", tmp_path / "refs"
+    refs.mkdir()
+    (refs / "a.json").write_text(json.dumps({"segments": [{"start": 1.0, "end": 4.0, "text": "Hello, world!"}]}))
+    ledger = bench.BudgetLedger(out / "ledger.json", cap_usd=1.0)
+    videos = [{"key": k, "video_id": "abcdefghijk", "language": "en", "duration_seconds": 60} for k in "abcd"]
+
+    def transcribe(video):
+        if video["key"] == "b":
+            raise ContentProviderFailure("provider_temporary", transient=True)
+        if video["key"] == "c":
+            raise bench.BudgetExhausted("cap")
+        return _segments()
+
+    results = bench.run(videos, refs, out, ledger, transcribe)
+    assert [r["status"] for r in results] == ["ok", "failed", "budget_stopped"]
+    assert results[0]["scores"]["f1"] == 1.0 and results[0]["scores"]["wer"] == 0.0
+    assert results[1]["code"] == "provider_temporary"
+    assert not (out / "d.json").exists()
+    summary = json.loads((out / "summary.json").read_text())
+    assert [v["status"] for v in summary["videos"]] == ["ok", "failed", "budget_stopped"]
+
+    # Resuming redoes only the stopped video and what follows, against the same ledger total.
+    seen = []
+    resumed = bench.BudgetLedger(out / "ledger.json", cap_usd=1.0)
+    results = bench.run(videos, refs, out, resumed, lambda video: seen.append(video["key"]) or _segments())
+    assert seen == ["c", "d"] and [r["status"] for r in results] == ["ok", "failed", "ok", "ok"]
+
+
+def test_run_stops_after_a_video_whose_requests_never_settle(tmp_path):
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    videos = [{"key": k, "video_id": "abcdefghijk", "language": "en", "duration_seconds": 60} for k in "ab"]
+
+    def transcribe(video):
+        ledger.reserve(RESERVE, "stuck")
+        return _segments()
+
+    results = bench.run(videos, tmp_path, tmp_path / "out", ledger, transcribe, settle_timeout_seconds=0.05)
+    assert len(results) == 1 and results[0]["settled"] is False
+
+
+def test_scores():
+    ref = [{"start": 0.0, "end": 4.0, "text": "The elephants can live"}]
+    assert bench.score([{"start": 0.0, "end": 4.0, "text": "the elephants can live"}], ref, "en")["f1"] == 1.0
+    shifted = bench.score([{"start": 10.0, "end": 14.0, "text": "the elephants can live"}], ref, "en")
+    assert shifted["f1"] == 0.0 and shifted["text_recall"] == 1.0 and shifted["wer"] == 0.0
+    wrong = bench.score([{"start": 0.0, "end": 4.0, "text": "the elephant can live"}], ref, "en")
+    assert wrong["wer"] == pytest.approx(0.25)
+    zh = bench.score([{"start": 0.0, "end": 2.0, "text": "你好，世界"}], [{"start": 0.0, "end": 2.0, "text": "你好世界"}], "zh")
+    assert zh["f1"] == 1.0
+
+
+def test_dry_run_sends_nothing_and_results_stay_outside_the_repository(tmp_path, capsys):
+    videos = tmp_path / "videos.json"
+    videos.write_text(json.dumps([{"key": "en-60", "video_id": "abcdefghijk", "language": "en",
+                                   "duration_seconds": 3600}]))
+    prices = ["--cap-usd", "8", "--input-usd-per-million", "1", "--output-usd-per-million", "1",
+              "--max-input-tokens", "1000", "--max-output-tokens", "1000"]
+    assert bench.main(["--videos", str(videos), "--references", str(tmp_path), "--out", str(tmp_path / "o"), *prices]) == 0
+    assert "worst case 0.24 USD" in capsys.readouterr().out  # 60 clips x 2 attempts x 0.002
+    with pytest.raises(SystemExit):
+        bench.main(["--videos", str(videos), "--references", str(tmp_path), "--out", str(SCRIPT.parent), *prices])
