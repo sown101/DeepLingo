@@ -81,13 +81,9 @@ def main() -> None:
     run_id = datetime.now(UTC).strftime("%Y%m%d%H%M%S") + "-" + uuid4().hex[:6]
     manifest = Path(os.environ.get("DEEPLINGO_IT_MANIFEST_DIR", ".")) / f"it-tg-{run_id}.json"
     run = base.Run(manifest, learner)
-    run.state = {"run_id": run_id, "project": project, "learner": str(learner), "concepts": concepts,
-                 "other_mode_concepts": [], "sessions": []}
+    run.state = {"run_id": run_id, "project": project}
     run.save_manifest()
-    try:
-        gate(run, concepts)
-    finally:
-        cleanup(run)
+    execute(run, concepts)
     failed = [(name, detail) for name, ok, detail in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed (manifest {manifest})")
     for name, values in lat.items():
@@ -98,8 +94,19 @@ def main() -> None:
     sys.exit(1 if failed else 0)
 
 
+def execute(run: base.Run, concepts: list[str]) -> None:
+    """The gate, then its cleanup. Until the preflight passes the manifest names no learner and no Concept,
+    so a refused run (a learner with data of their own) deletes nothing."""
+    try:
+        gate(run, concepts)
+    finally:
+        cleanup(run)
+
+
 def cleanup(run: base.Run) -> None:
     """Only this run's rows for the configured learner (the manifest was checked to be theirs)."""
+    if "learner" not in run.state:
+        return  # the preflight did not pass: nothing of this run exists
     learner, db = str(run.learner), run.db
     for session_id in run.state["sessions"]:
         db.table("learning_sessions").delete().eq("id", session_id).eq("user_id", learner).execute()
@@ -216,8 +223,10 @@ def run_batch(run: base.Run, label: str, *, expect_due: int, library_items: set[
 
 
 def gate(run: base.Run, concepts: list[str]) -> None:
-    profile = run.preflight()
+    profile = run.preflight()  # exits unless the learner is clean; nothing is recorded before it passes
     db, learner = run.db, str(run.learner)
+    run.state.update(learner=learner, concepts=concepts, other_mode_concepts=[], sessions=[])
+    run.save_manifest()
     library_items = {row["id"] for row in run.rows("learner_videos", user_id=run.learner)}
     for concept_id in concepts:
         db.table("saved_concepts").insert({"user_id": learner, "concept_id": concept_id,
