@@ -45,6 +45,7 @@ from benchmark_long_video import (  # noqa: E402  (sibling script, not a package
     BudgetLedger,
     Pricing,
     _write_json,
+    describe_exception,
 )
 
 AI_HOST = "generativelanguage.googleapis.com"
@@ -156,7 +157,8 @@ class EgressGate:
             original_send = HTTPAdapter.send
 
             def refuse(adapter, request, *args, **kwargs):
-                gate._refuse(f"requests {request.url}")
+                url = httpx.URL(request.url)  # host and path only: a query string can carry a key
+                gate._refuse(f"requests {url.host}{url.path}")
 
             HTTPAdapter.send = refuse
             undo.append(lambda: setattr(HTTPAdapter, "send", original_send))
@@ -278,7 +280,7 @@ def run_phase_b(*, deps: Deps, ledger: BudgetLedger, learner_id: uuid.UUID, vide
             record.update(status="rejected", error=str(exc))
             raise
         except Exception as exc:
-            record.update(status="error", error=f"{type(exc).__name__}: {exc}"[:300])
+            record.update(status="error", error=describe_exception(exc))
             raise
         finally:
             record["seconds"] = round(clock() - started, 1)
@@ -422,15 +424,15 @@ def recording_classifier(classify: Callable, sink: list) -> Callable:
     """Wrap the worker's failure classifier: record each failure's exception chain for the benchmark.
 
     The tasks deliberately persist only a failure code. The harness keeps, in its own result file, each
-    exception's type and the first 200 characters of its message, so an `unknown_failure` can be traced.
+    exception's type, a code of a known safe shape and where it was raised (`describe_exception`), so an
+    `unknown_failure` can be traced. Messages are never kept: they can carry URLs, keys or provider bodies.
     """
     def classify_and_record(error):
         failure = classify(error)
         chain, current, seen = [], error, set()
         while current is not None and id(current) not in seen:
             seen.add(id(current))
-            chain.append({"type": f"{type(current).__module__}.{type(current).__qualname__}",
-                          "message": str(current)[:200], "code": str(getattr(current, "code", "") or "")[:40]})
+            chain.append(describe_exception(current))
             current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
         sink.append({"failure_code": failure.code, "failure_class": failure.category.value, "chain": chain})
         return failure

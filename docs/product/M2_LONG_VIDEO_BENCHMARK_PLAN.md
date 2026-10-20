@@ -214,5 +214,19 @@ triệu token ([Pricing](https://ai.google.dev/gemini-api/docs/pricing), không 
 
 **Lần chạy pha B đầu tiên (2026-10-21)**: xem STATUS. Transcript dài lưu đủ trong thời hạn; chuẩn bị video hỏng với `unknown_failure` ở enrichment thứ 16 nên pha B chưa đạt và chưa tới vùng cuối. Bước tiếp theo đề xuất: chạy lại pha B với harness đã ghi được chuỗi exception, trên một video khác chưa có trong catalog (video này đã có nên preflight sẽ từ chối), cần duyệt riêng.
 
+**Chẩn đoán và phương án thử lại (2026-10-21).** Nguyên nhân khả dĩ nhất là lỗi production A26 (xem
+DEBT_REGISTER), không phải harness. Thử lại chỉ bước chuẩn bị trên video đã có (`15416843…`), không nhập video mới:
+backend cho phép vì `processing_status = transcript_ready`, `learning_status = failed`, `learning_retryable = true`.
+`retry_learning` là thao tác của người học nên cần một Library item: thêm lại video cho người học test (video đã có
+nên không chép lời lại; tốn 1 suất import trong ngân sách của người học), gọi `retry_learning`, chạy thân task chuẩn
+bị trong tiến trình qua cổng egress, rồi chọn vùng cuối và chuẩn bị như pha B. Cần một lệnh con riêng
+(`retry-preparation`) với preflight riêng (video có trong catalog, đang `failed` và retry được, cô lập như pha B);
+preflight của lệnh `run` (nhập mới) giữ nguyên. Hai lựa chọn, mỗi cái cần duyệt:
+
+1. Chạy trước khi sửa A26, chỉ để xác nhận nguyên nhân: harness mới ghi chuỗi exception an toàn; kỳ vọng
+   `KeyError` tại `content_claims.py` trong `update_enrichment`. Ước tính dưới 0,05 USD (20 đoạn trích + vài
+   enrichment), trần đề xuất 1 USD.
+2. Sửa A26 trước (cần chủ dự án chọn hướng), rồi thử lại để hoàn tất pha B (chuẩn bị video và vùng cuối).
+
 **Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
 bước trên xong và chủ dự án duyệt.

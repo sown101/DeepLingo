@@ -327,7 +327,8 @@ def test_an_unexpected_error_stops_the_run_and_is_redone_next_time(tmp_path):
         raise httpx.DecodingError("incorrect header check")
 
     results = bench.run(videos, tmp_path, tmp_path / "out", ledger, broken, expected_failures=(ContentProviderFailure,))
-    assert seen == ["a"] and results[0]["status"] == "error" and "DecodingError" in results[0]["error"]
+    assert seen == ["a"] and results[0]["status"] == "error"
+    assert results[0]["error"]["type"] == "httpx.DecodingError" and "incorrect header" not in json.dumps(results[0])
     results = bench.run(videos, tmp_path, tmp_path / "out", ledger, lambda video: seen.append(video["key"]) or _segments(),
                         expected_failures=(ContentProviderFailure,))
     assert seen == ["a", "a", "b"] and [r["status"] for r in results] == ["ok", "ok"]
@@ -415,3 +416,42 @@ def test_a_corrected_reference_is_rescored_and_both_versions_are_kept(tmp_path):
     assert json.loads((refs / "a.json").read_text()) == original  # the original reference is kept
     with pytest.raises(SystemExit):
         bench.main(["correct-references", "--references", str(refs), "--labels", str(labels), "--into", str(refs)])
+
+
+# --- No secret survives in a benchmark record (Codex review of 6fbd83d) -----------------------------
+
+SECRET = "AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKE12345"
+
+
+def test_an_exception_is_described_without_its_message():
+    try:
+        raise httpx.HTTPStatusError(f"403 for https://www.googleapis.com/youtube/v3/videos?id=x&key={SECRET}",
+                                    request=httpx.Request("GET", "https://x"), response=httpx.Response(403))
+    except httpx.HTTPStatusError as exc:
+        described = bench.describe_exception(exc)
+    assert described["type"] == "httpx.HTTPStatusError" and described["code"] is None
+    assert described["where"].startswith("test_benchmark_long_video.py:")
+    assert SECRET not in json.dumps(described)
+
+
+@pytest.mark.parametrize("code,kept", [("P0001", "P0001"), ("PGRST116", "PGRST116"), ("unknown_failure", "unknown_failure"),
+                                       (SECRET, None), ("key=abc def", None), ("", None)])
+def test_only_codes_of_a_known_safe_shape_are_kept(code, kept):
+    error = Exception("body: " + SECRET)
+    error.code = code
+    assert bench.describe_exception(error)["code"] == kept
+
+
+def test_a_failed_or_broken_video_record_holds_no_message(tmp_path):
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    videos = [{"key": k, "video_id": "abcdefghijk", "language": "en", "duration_seconds": 60} for k in "ab"]
+
+    def leaky(video):
+        if video["key"] == "a":
+            raise ContentProviderFailure("provider_temporary", transient=True)
+        raise RuntimeError(f"provider said: {{'error': 'bad key {SECRET}'}}")
+
+    results = bench.run(videos, tmp_path, tmp_path / "out", ledger, leaky, expected_failures=(ContentProviderFailure,))
+    assert [r["status"] for r in results] == ["failed", "error"] and results[0]["code"] == "provider_temporary"
+    for path in (tmp_path / "out").glob("*.json"):
+        assert SECRET not in path.read_text(encoding="utf-8")

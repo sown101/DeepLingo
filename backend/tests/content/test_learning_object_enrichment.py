@@ -572,3 +572,36 @@ def test_provider_failures_fail_closed_without_persistence():
         service.enrich(LO_ID, target_language_code="vi")
 
     assert objects.update_count == 0
+
+
+# Found by the M2.2 phase B run (2026-10-21; same signature as a dev preparation failure on 2026-10-15):
+# under a worker claim, a "no fitting sense" answer reaches ClaimedLearningObjects.update_enrichment
+# without an "enrichment" key. The KeyError is classified unknown_failure and fails the whole video or
+# region preparation, instead of excluding one occurrence (ADR-017). The fix needs a claimed way to
+# record the review (enrich_claimed_occurrence writes enrichments only); it waits for owner approval.
+@pytest.mark.xfail(strict=True, raises=KeyError,
+                   reason="claimed store cannot record a no-matching-sense review; fix pending approval")
+def test_no_fitting_sense_under_a_claim_excludes_the_occurrence_instead_of_failing():
+    from types import SimpleNamespace
+
+    from app.modules.content.application.enrichment import DictionarySenseMismatch
+    from app.modules.content.infrastructure.repositories.content_claims import ClaimedLearningObjects
+
+    class FakeRpc:
+        def schema(self, name):
+            return self
+
+        def rpc(self, name, params):
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=None))
+
+    class ClaimedOverFake(FakeLearningObjects):
+        update_enrichment = ClaimedLearningObjects.update_enrichment
+
+    service, objects, _ = make_service(dictionary_entry=make_entry(PUT_OFF),
+                                       provider=FakeProvider(valid_ai(sense_id=None)))
+    claimed = ClaimedOverFake(objects.row)
+    claimed.client, claimed.claim = FakeRpc(), SimpleNamespace(intent_id=uuid4(), token=uuid4(), epoch=1)
+    service.learning_objects = claimed
+
+    with pytest.raises(DictionarySenseMismatch):
+        service.enrich(LO_ID, target_language_code="vi")

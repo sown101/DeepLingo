@@ -406,9 +406,10 @@ def test_classified_failures_keep_their_exception_chain():
             raise RuntimeError("enrichment step failed") from inner
     except RuntimeError as outer:
         failure = phase_b.recording_classifier(classify, sink)(outer)
-    assert failure.code == "unknown_failure"
+    assert failure.code == "unknown_failure" and sink[0]["failure_class"] == "unknown"
     assert [link["type"] for link in sink[0]["chain"]] == ["builtins.RuntimeError", "builtins.KeyError"]
-    assert sink[0]["chain"][1]["message"] == "'contextual_meaning'" and sink[0]["failure_class"] == "unknown"
+    assert all(set(link) == {"type", "code", "where"} for link in sink[0]["chain"])
+    assert "test_benchmark_phase_b.py" in sink[0]["chain"][1]["where"]
 
 
 def test_backend_logs_go_to_a_file_without_request_lines(tmp_path):
@@ -429,3 +430,46 @@ def test_backend_logs_go_to_a_file_without_request_lines(tmp_path):
                 root.removeHandler(handler)
                 handler.close()
         logging.getLogger("httpx").setLevel(logging.NOTSET)
+
+
+SECRET = "AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKE12345"
+
+
+def test_a_classified_failure_never_records_a_key_or_body():
+    sink = []
+
+    def classify(error):
+        return SimpleNamespace(code="unknown_failure", category=SimpleNamespace(value="unknown"))
+
+    try:
+        try:
+            raise httpx.HTTPStatusError(f"GET https://www.googleapis.com/youtube/v3/videos?key={SECRET}",
+                                        request=httpx.Request("GET", "https://x"), response=httpx.Response(400))
+        except httpx.HTTPStatusError as inner:
+            raise RuntimeError(f"provider body {{'candidates': [], 'key': '{SECRET}'}}") from inner
+    except RuntimeError as outer:
+        phase_b.recording_classifier(classify, sink)(outer)
+    assert SECRET not in json.dumps(sink) and len(sink[0]["chain"]) == 2
+
+
+def test_a_refused_requests_call_keeps_no_query_string(tmp_path):
+    g = gate(tmp_path)
+    undo = g.install()
+    try:
+        import requests
+        with pytest.raises(phase_b.EgressRefused):
+            requests.get(f"https://www.youtube.com/oembed?url=x&key={SECRET}", timeout=1)
+    finally:
+        undo()
+    assert g.refused == ["requests www.youtube.com/oembed"]
+
+
+def test_a_stage_error_holds_no_message(tmp_path):
+    fake = Fake()
+
+    def leaky(learner, url):
+        raise RuntimeError(f"import failed for https://www.googleapis.com/youtube/v3/videos?key={SECRET}")
+
+    result = run(tmp_path, fake, import_video=leaky)
+    assert result["stages"]["import"]["error"]["type"] == "builtins.RuntimeError"
+    assert SECRET not in (tmp_path / "out" / "result.json").read_text(encoding="utf-8")

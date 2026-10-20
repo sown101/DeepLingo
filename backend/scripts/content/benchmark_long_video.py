@@ -29,6 +29,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 import unicodedata
 import uuid
 from dataclasses import dataclass
@@ -40,6 +41,31 @@ import httpx
 LOCAL_WINDOW_SECONDS = 3.0
 # 1: first live run (a lone quote mark counted as a word). 2: quote marks at a word's edge are not part of it.
 SCORER_VERSION = 2
+
+
+# Codes that are safe to keep: SQLSTATE, PostgREST codes and the backend's snake_case failure codes.
+_SAFE_CODE = re.compile(r"[0-9A-Z]{5}|PGRST\d{3}|[a-z][a-z0-9_]{2,40}")
+
+
+def describe_exception(exc: BaseException) -> dict:
+    """What a benchmark may keep about an exception: its type, a code of a known safe shape, and where it
+    was raised. Never its message, a response body, a URL or local variables: those can carry keys."""
+    code = str(getattr(exc, "code", "") or "")
+    frames = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ else []
+    ours = [f for f in frames if "/app/" in f.filename.replace("\\", "/") or "/scripts/" in f.filename.replace("\\", "/")]
+    frame = (ours or frames or [None])[-1]
+    where = None
+    if frame is not None:
+        path = frame.filename.replace("\\", "/")
+        for marker in ("/app/", "/scripts/"):
+            if marker in path:
+                path = path[path.rindex(marker) + 1:]
+                break
+        else:
+            path = path.rsplit("/", 1)[-1]
+        where = f"{path}:{frame.lineno} in {frame.name}"
+    return {"type": f"{type(exc).__module__}.{type(exc).__qualname__}",
+            "code": code if _SAFE_CODE.fullmatch(code) else None, "where": where}
 
 
 class BudgetExhausted(Exception):
@@ -350,9 +376,9 @@ def run(videos: list[dict], references: Path, out: Path, ledger: BudgetLedger,
             record.update(status="budget_stopped", error=str(exc))
             stop = True
         except expected_failures as exc:  # the provider's outcome is a result; the next video still runs
-            record.update(status="failed", error=type(exc).__name__, code=getattr(exc, "code", None))
+            record.update(status="failed", error=describe_exception(exc), code=describe_exception(exc)["code"])
         except Exception as exc:
-            record.update(status="error", error=f"{type(exc).__name__}: {exc}"[:300])
+            record.update(status="error", error=describe_exception(exc))
             stop = True
         record["seconds"] = round(clock() - started, 1)
         # Siblings of a failed or stopped clip may still be in flight; their cost belongs to this video.
