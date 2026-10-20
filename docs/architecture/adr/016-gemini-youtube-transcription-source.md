@@ -182,6 +182,15 @@ preview; the free tier allows 8 hours of YouTube video per day.
   bound, not 60; no default is changed here. Chinese, persistence and region preparation (phase B) and
   the real Celery worker (phase C) are not covered. A first attempt the same day stopped after two
   videos on a harness bug (gzip decoded twice), not a provider failure.
+- Round 3 top-up, 2026-10-20 (owner approved; same model and harness, scorer v2, cap $3, no database
+  writes), two videos around 20 minutes because the development cache has none of 19-22 minutes with
+  trustworthy captions: 27.2 min (`DxL2HoqLbyA`) F1 98.9% / WER 1.47% / 84 s / $0.317 passes; 18.2 min
+  (`VbeM8Lf7s5A`) F1 97.7% / WER **3.61%** / 53 s / $0.190 fails the pre-registered WER bound. Its
+  reference turned out to carry caption labels that are not speech (`[Narrator]`, `(calm instrumental
+  music)`, `(audience laughs)` in 14 segments), which the reference screening missed (it looked only
+  for `[music]`-style tags); with those labels removed, as a sensitivity figure only, WER is 2.60%. No
+  request was retried; $0.51 charged. This does not verify a 20-minute bound on its own: one sample
+  passes and the other fails on a reference defect.
 - This is ingestion of public video audio by a configured provider, not learner
   speech: ADR-014 is unchanged, and no learner audio is processed or stored.
 - Not decided here: residential proxies, client-submitted transcripts, a caption-
