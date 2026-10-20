@@ -31,6 +31,7 @@ from app.modules.learning.application.execution import (
     CLOSED_ACTIVITY_STATUSES,
     ActivityClosedError,
     ActivityExecutionError,
+    takes_no_answer,
 )
 from app.modules.learning.domain.activity_builders import ActivityGenerationError
 from app.modules.learning.application.persistence import (

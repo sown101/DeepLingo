@@ -30,6 +30,16 @@ ACTIVITY_EXECUTION_VERSION = "5g6-activity-execution"
 MATERIALIZED_ACTIVITY_STATUS = "active"
 # A25: a question closed before it was answered (a skipped Quick review item) takes no answer.
 CLOSED_ACTIVITY_STATUSES = frozenset({"skipped", "completed"})
+
+
+def takes_no_answer(activity: SessionActivity) -> bool:
+    """A question that takes no new answer and no new grading: closed (A25), or an example practice
+    question stored under the retired policy v1 with the meaning text as its key (A24), which would
+    grade every real answer, an option index, as wrong. Such a question is treated as closed."""
+    if activity.status in CLOSED_ACTIVITY_STATUSES:
+        return True
+    key = (activity.expected_response_payload or {}).get("correct_option")
+    return activity.example_sentence_id is not None and (not isinstance(key, int) or isinstance(key, bool))
 EXECUTABLE_ACTIVITY_TYPES = {
     ActivityType.WATCH,
     ActivityType.NOTICE,
@@ -76,7 +86,7 @@ class ExecutionDeliveryService:
 
     def _deliver(self, current_user: CurrentUser, owned: SessionActivity,
                  session: LearningSession) -> ActivityExecutionResult:
-        if owned.status in CLOSED_ACTIVITY_STATUSES:
+        if takes_no_answer(owned):
             raise ActivityClosedError(owned.activity_type)
         if owned.example_sentence_id is not None:
             return self._example_execution(owned)
@@ -88,7 +98,7 @@ class ExecutionDeliveryService:
             raise ActivityExecutionError(str(exc)) from exc
 
         activity = request.context.session_activity
-        if activity.status in CLOSED_ACTIVITY_STATUSES:
+        if takes_no_answer(activity):
             # A25: closed (e.g. skipped) between the check above and this second read.
             raise ActivityClosedError(activity.activity_type)
         if activity.activity_type not in EXECUTABLE_ACTIVITY_TYPES:

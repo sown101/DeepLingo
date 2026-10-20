@@ -7,7 +7,7 @@ from app.modules.assessment.domain.application_commit import (
 from app.modules.identity.contracts import CurrentUser
 from app.modules.content.contracts import LearningObject
 from app.modules.assessment.domain.models import Assessment, AssessmentResult, Attempt, Evidence
-from app.modules.learning.contracts import CLOSED_ACTIVITY_STATUSES, LearningSession, SessionActivity
+from app.modules.learning.contracts import LearningSession, SessionActivity, takes_no_answer
 from app.modules.learner.contracts import (
     MASTERY_SCORE_DIMENSIONS,
     EvidenceSkillMapper,
@@ -383,9 +383,10 @@ class MasteryEvidenceService:
         if attempt is None:
             raise MasteryUpdateError("Attempt not found for current user")
         activity = self._get_authorized_activity(current_user, attempt.activity_id)
-        if activity.status in CLOSED_ACTIVITY_STATUSES:
+        if takes_no_answer(activity):
             # A25: the skip only closes an unanswered question, so a closed question has no Assessment
-            # to reuse; its leftover Attempt (stored by the pre-A25 race) is never assessed.
+            # to reuse; its leftover Attempt (stored by the pre-A25 race) is never assessed. A24: nor is
+            # an Attempt on an example question keyed by text (policy v1), which would be graded wrong.
             raise MasteryUpdateError("activity_closed")
         if (
             activity.activity_type in SEMANTIC_ACTIVITY_TYPES

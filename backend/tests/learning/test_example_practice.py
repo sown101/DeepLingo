@@ -352,3 +352,63 @@ def test_an_example_session_with_a_foreign_policy_is_not_found():
     with pytest.raises(VideoLearningSessionError) as error:
         service.next_activity(SimpleNamespace(id=USER), session.id)
     assert error.value.status_code == 404
+
+
+# --- A24: questions stored under policy v1 (text key) take no new answer --------------------------
+
+def v1_question(concept):
+    """An example question stored before A24's fix: its key is the meaning text, not the index."""
+    activity = stored_activity(concept, make_example(concept))
+    return activity.model_copy(update={"expected_response_payload": {"correct_option": GLOSS}})
+
+
+@pytest.mark.parametrize("session_status", ["active", "abandoned"])
+def test_a_v1_text_key_question_is_closed_to_new_answers(session_status):
+    from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
+    from app.modules.assessment.domain.attempt_submission import AttemptSubmission
+    from tests.assessment.test_attempt_submission import FakeAttempts
+    concept = make_concept()
+    activity = v1_question(concept)
+    service, generation = execution_service(activity)
+    generation.authorized_activity.return_value = (activity, SimpleNamespace(status=session_status))
+    with pytest.raises(ActivityExecutionError, match="^activity_closed$"):
+        service.get_execution(user(), activity.id)
+    attempts = FakeAttempts()
+    with pytest.raises(ActivityAttemptError, match="^activity_closed$"):
+        ActivityAttemptService(execution_service=service, attempts=attempts).submit_attempt(
+            user(), activity.id, AttemptSubmission(submission_id=uuid4(), raw_response={"selected_option": 0}))
+    assert attempts.rows == [] and attempts.insert_calls == 0
+
+
+def test_a_v1_attempt_stored_earlier_still_returns_its_receipt_on_retry():
+    """The retry contract holds: the same key and answer return the stored Attempt; nothing is written."""
+    from app.modules.assessment.application.attempts import ActivityAttemptService
+    from app.modules.assessment.domain.attempt_submission import AttemptSubmission
+    from app.modules.assessment.domain.models import Attempt
+    from tests.assessment.test_attempt_submission import FakeAttempts
+    concept = make_concept()
+    activity = v1_question(concept)
+    service, _ = execution_service(activity)
+    attempts, submission_id = FakeAttempts(), uuid4()
+    stored = Attempt(id=uuid4(), activity_id=activity.id, user_id=USER, submission_id=submission_id,
+                     attempt_number=1, response_payload={"selected_option": 0})
+    attempts.rows.append(stored)
+    receipt = ActivityAttemptService(execution_service=service, attempts=attempts).submit_attempt(
+        user(), activity.id, AttemptSubmission(submission_id=submission_id, raw_response={"selected_option": 0}))
+    assert receipt.attempt.attempt_id == stored.id and attempts.insert_calls == 0
+
+
+def test_a_pending_v1_attempt_is_never_graded():
+    """An Attempt stored on a v1 question before the fix is not assessed: no wrong score, no FSRS move."""
+    from app.modules.assessment.application.evidence_application import MasteryUpdateError
+    from tests.assessment.test_application_transaction import create_attempt, make_hardened_service
+    from tests.assessment.test_evidence_application import ACTIVITY_ID, CONCEPT_ID, SESSION_A, USER_A, current_user
+    concept = make_concept()
+    activity = v1_question(concept).model_copy(update={"id": ACTIVITY_ID, "session_id": SESSION_A,
+                                                      "concept_id": CONCEPT_ID})
+    service, parts = make_hardened_service(activity=activity)
+    attempt = create_attempt(service, response={"selected_option": activity.prompt_payload["options"].index(GLOSS)})
+    with pytest.raises(MasteryUpdateError, match="^activity_closed$"):
+        service.assess_attempt(current_user(USER_A), attempt.id)
+    assert parts["assessments"].rows == {} and parts["review_events"].events == []
+    assert parts["applications"].rows == {}
