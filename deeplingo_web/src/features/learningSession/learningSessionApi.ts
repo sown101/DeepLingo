@@ -109,16 +109,23 @@ export class LearningSessionApi {
     return result;
   }
 
+  // Practice, known checks and example practice: this next may generate the activity on the server.
   async next(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
-    const raw = await this.client.get<unknown>(
+    return decodeNext(await this.client.get<unknown>(
       `/learner/me/video-learning-sessions/${sessionId}/next`,
       { timeoutMs: 45_000 },
-    );
-    const state = parseVideoSessionNext(raw);
-    const activity =
-      state.current_activity !== null ? parseActivityResult(state.current_activity) : null;
-    return { state, activity };
+    ));
+  }
+
+  // M1 Quick review: the next stored question of the batch; the server generates nothing here.
+  async nextQuickReview(sessionId: string): Promise<{ state: VideoLearningSessionNext; activity: ParsedActivity | null }> {
+    return decodeNext(await this.client.get<unknown>(`/learner/me/quick-review/sessions/${sessionId}/next`));
   }
 }
 
 export type { ActivityExecutionResult };
+
+function decodeNext(raw: unknown): { state: VideoLearningSessionNext; activity: ParsedActivity | null } {
+  const state = parseVideoSessionNext(raw);
+  return { state, activity: state.current_activity !== null ? parseActivityResult(state.current_activity) : null };
+}

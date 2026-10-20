@@ -154,9 +154,31 @@ def start_quick_review(
     service: QuickReviewService = Depends(get_quick_review_service),
 ) -> VideoLearningSessionStart:
     """M1 S5: resume the open Quick review batch or build a new one, then run it through
-    /video-learning-sessions/{id}/next. The learner sends no content."""
+    /quick-review/sessions/{id}/next. The learner sends no content."""
     try:
         return service.start(current_user)
+    except QuickReviewError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
+    except httpx.TransportError as exc:
+        raise HTTPException(status_code=503, detail={
+            "code": "practice_temporarily_unavailable",
+            "message": "Practice is temporarily unavailable. Please retry.",
+        }) from exc
+
+
+@router.get(
+    "/learner/me/quick-review/sessions/{session_id}/next",
+    response_model=VideoLearningSessionNext,
+    response_model_exclude_none=True,
+)
+def next_quick_review_question(
+    session_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: QuickReviewService = Depends(get_quick_review_service),
+) -> VideoLearningSessionNext:
+    """The next stored question of the learner's own batch; nothing is generated and no model is called."""
+    try:
+        return service.next(current_user, session_id)
     except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
     except httpx.TransportError as exc:

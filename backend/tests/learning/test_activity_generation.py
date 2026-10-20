@@ -1334,7 +1334,7 @@ def materialized_supported_activity(activity_type):
 
 
 def execute_activity(service):
-    return ExecutionDeliveryService(generation_service=service).get_execution(current_user(USER_A), ACTIVITY_ID)
+    return ExecutionDeliveryService(context=service).get_execution(current_user(USER_A), ACTIVITY_ID)
 
 
 def serialized_execution(result: ActivityExecutionResult) -> str:
@@ -1488,7 +1488,7 @@ def test_execution_rejects_cross_user_access_and_ignores_client_identity():
     service, _, _ = materialized_supported_activity(ActivityType.MCQ)
 
     with pytest.raises(ActivityExecutionError):
-        ExecutionDeliveryService(generation_service=service).get_execution(current_user(USER_B), ACTIVITY_ID)
+        ExecutionDeliveryService(context=service).get_execution(current_user(USER_B), ACTIVITY_ID)
 
 
 def test_execution_rejects_activity_type_payload_mismatch_and_bad_source_chain():
@@ -1596,7 +1596,7 @@ class FakePersistenceEndpointService:
 
 class FakeExecutionEndpointService:
     def __init__(self, service):
-        self.service = ExecutionDeliveryService(generation_service=service)
+        self.service = ExecutionDeliveryService(context=service)
         self.last_user = None
 
     def get_execution(self, current_user_arg, session_activity_id):

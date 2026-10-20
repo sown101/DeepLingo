@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseActivityCalendar, parseMasterySummary } from "./progressApi";
+import { parseActivityCalendar } from "./progressApi";
 import { parseReviewForecast } from "../review/reviewModels";
-
-const ID = "11111111-1111-1111-1111-111111111111";
 
 describe("activity calendar decoder", () => {
   const ok = {
@@ -25,31 +23,6 @@ describe("activity calendar decoder", () => {
     expect(() => parseActivityCalendar({ ...ok, days: [{ date: "yesterday", attempts: 1 }] })).toThrow();
     expect(() => parseActivityCalendar({ ...ok, days: [{ date: "2026-10-14", attempts: -1 }] })).toThrow();
     expect(() => parseActivityCalendar(null)).toThrow();
-  });
-});
-
-describe("mastery summary decoder", () => {
-  const ok = {
-    total_concepts: 3,
-    assessed_concepts: 2,
-    by_state: [
-      { state: "familiar", count: 2 },
-      { state: "mastered", count: 1 },
-    ],
-    strongest: [{ concept_id: ID, text: "你好", language_code: "zh", overall: 0.9 }],
-  };
-
-  it("accepts stored states and strongest words", () => {
-    expect(parseMasterySummary(ok).strongest[0].text).toBe("你好");
-  });
-
-  it("rejects unsupported states, bad scores and inconsistent totals", () => {
-    expect(() => parseMasterySummary({ ...ok, by_state: [{ state: "genius", count: 3 }] })).toThrow();
-    expect(() => parseMasterySummary({ ...ok, total_concepts: 9 })).toThrow();
-    expect(() => parseMasterySummary({ ...ok, assessed_concepts: 5 })).toThrow();
-    expect(() =>
-      parseMasterySummary({ ...ok, strongest: [{ concept_id: ID, text: "x", language_code: "zh", overall: 1.5 }] }),
-    ).toThrow();
   });
 });
 

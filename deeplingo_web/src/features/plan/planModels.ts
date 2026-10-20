@@ -1,7 +1,7 @@
 import { ApiError } from "../../lib/api/errors";
 
-// Daily study plan (ADR-021 G1). The backend chooses the proposals and their order; the client
-// shows them, records the learner's choice and opens the existing screen for an accepted one.
+// Plan items (ADR-021 G1) as the companion's follow-up proposals. The backend chooses them; the client
+// shows them and opens the existing screen for a chosen one. The web shows no daily plan (M1 Q1).
 
 export type PlanItemKind = "review" | "conversation" | "video_practice" | "my_words" | "add_video";
 export type PlanItemStatus = "open" | "accepted" | "dismissed";
@@ -18,16 +18,7 @@ export interface PlanItem {
   companion_entry: "video" | "review" | "home" | null;
 }
 
-export interface StudyPlan {
-  plan_id: string;
-  day: string;
-  language_code: string;
-  intro: string;
-  items: PlanItem[];
-}
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ["review", "conversation", "video_practice", "my_words", "add_video"] as const;
 const STATUSES = ["open", "accepted", "dismissed"] as const;
 const ENTRIES = ["video", "review", "home"] as const;
@@ -81,20 +72,6 @@ export function parsePlanItem(raw: unknown): PlanItem {
     library_item_id: library,
     video_title: r.video_title == null ? null : text(r.video_title, "video title"),
     companion_entry: entry,
-  };
-}
-
-export function parseStudyPlan(raw: unknown): StudyPlan {
-  const r = obj(raw, "study plan");
-  const day = text(r.day, "day");
-  if (!DAY_RE.test(day)) fail("Invalid day");
-  if (!Array.isArray(r.items)) fail("Invalid plan items");
-  return {
-    plan_id: uuid(r.plan_id, "plan id"),
-    day,
-    language_code: text(r.language_code, "language"),
-    intro: text(r.intro, "intro"),
-    items: r.items.map(parsePlanItem),
   };
 }
 

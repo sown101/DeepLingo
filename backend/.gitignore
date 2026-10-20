@@ -1,2 +1,5 @@
 # Private, durable qualification journals/logs/manifests. Never source artifacts.
 /.qualification_runs/
+
+# Race gate run manifests (scripts/learning/race_quick_review_skip.py)
+it-a25-*.json

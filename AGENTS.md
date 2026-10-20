@@ -177,6 +177,10 @@ Documentation tasks do not authorize runtime behavior or schema changes.
 Boundary migrations preserve URLs, JSON contracts, stable IDs and policies.
 Backend moves are hard cuts without compatibility shims (ADR-015).
 Avoid duplicate scoring, assessment, review or content pipelines.
+Do not keep code only because it exists. A slice that replaces an implementation moves every
+caller and deletes the old one in the same change; code with no remaining caller (API, web,
+Flutter, worker/Beat, scripts, stored sessions) goes with its tests and docs. Hidden or deferred
+is not proof of disuse.
 Do not change policy weights, thresholds or FSRS parameters during code movement.
 Keep transactional state application synchronous and atomic.
 Split reliability improvements into explicitly scoped tasks after boundary work.

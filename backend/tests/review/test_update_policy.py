@@ -14,23 +14,22 @@ from tests.assessment.test_evidence_application import (
     FakeMastery,
     FakeSessions,
     FakeSkillStates,
+    TransactionalAssessmentApplications,
     current_user,
 )
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from uuid import UUID, uuid4
 
 import pytest
 
-from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
-    FSRSState,
     NoReviewUpdateReason,
     ReviewGrade,
     ReviewMode,
@@ -38,14 +37,13 @@ from app.modules.review.domain.models import (
     ReviewUpdateContext,
     ReviewUpdateStatus,
     initial_review_state,
-    scheduling_snapshot,
 )
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.modules.assessment.application.evidence_application import (
     MasteryEvidenceService,
     MasteryPersistenceError,
 )
-from app.modules.review.application.scheduler import ReviewScheduler, ReviewSchedulingError
+from app.modules.review.application.scheduler import ReviewScheduler
 from app.modules.review.domain.update_policy import ReviewUpdatePolicy
 
 
@@ -396,70 +394,6 @@ def review_state(review_mode=ReviewMode.CONCEPT_TO_MEANING) -> ReviewState:
     )
 
 
-def test_review_scheduler_executes_fsrs_and_persists_state_plus_event():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
-    states = FakeReviewStates(review_state())
-    events = FakeReviewEvents()
-    scheduler = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter())
-
-    result = scheduler.apply(decision)
-
-    assert result.review_state.state in {FSRSState.LEARNING, FSRSState.REVIEW, FSRSState.RELEARNING}
-    assert result.review_state.stability > 0
-    assert result.review_state.difficulty > 0
-    assert result.review_state.due_at > result.previous_state.due_at
-    assert result.review_state.reps == 1
-    assert len(states.updates) == 1
-    assert len(events.events) == 1
-    assert events.events[0].assessment_id == ASSESSMENT_ID
-    assert events.events[0].rating == ReviewGrade.GOOD
-    assert events.events[0].provenance.startswith("review_update_policy:mcq")
-    assert "prompt" not in str(events.events[0].model_dump(mode="json"))
-    assert "expected_answer" not in str(events.events[0].model_dump(mode="json"))
-
-
-def test_review_scheduler_again_records_lapse_and_append_only_event():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=0))
-    states = FakeReviewStates(review_state())
-    events = FakeReviewEvents()
-
-    result = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
-
-    assert result.review_state.lapses == 1
-    assert result.review_event.rating == ReviewGrade.AGAIN
-    assert len(events.events) == 1
-    assert not hasattr(events, "update")
-    assert not hasattr(events, "delete")
-
-
-def test_review_scheduler_reuses_existing_review_event_without_second_transition():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
-    states = FakeReviewStates(review_state())
-    events = FakeReviewEvents()
-    scheduler = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter())
-
-    first = scheduler.apply(decision)
-    second = scheduler.apply(decision)
-
-    assert first.status == "created"
-    assert second.status == "reused"
-    assert len(states.updates) == 1
-    assert len(events.events) == 1
-    assert second.review_event.assessment_id == decision.assessment_id
-
-
-def test_review_event_after_snapshot_matches_persisted_review_state():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
-    states = FakeReviewStates(review_state())
-    events = FakeReviewEvents()
-
-    result = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
-
-    assert result.review_event.previous_scheduling_state == scheduling_snapshot(result.previous_state)
-    assert result.review_event.resulting_scheduling_state == scheduling_snapshot(result.review_state)
-    assert result.review_event.resulting_scheduling_state["reps"] == 1
-
-
 def test_fsrs_adapter_is_the_only_direct_fsrs_boundary_for_review_scheduler():
     adapter = FSRSAdapter()
     state = review_state()
@@ -473,41 +407,6 @@ def test_fsrs_adapter_is_the_only_direct_fsrs_boundary_for_review_scheduler():
     adapter_source = open("app/modules/review/infrastructure/fsrs_adapter.py", encoding="utf-8").read()
     assert "from fsrs import" not in scheduler_source
     assert "from fsrs import" in adapter_source
-
-
-def test_no_update_decision_produces_zero_review_writes():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.WATCH, evidence_rows=[]))
-    states = FakeReviewStates(review_state())
-    events = FakeReviewEvents()
-
-    result = ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
-
-    assert result is None
-    assert states.updates == []
-    assert events.events == []
-
-
-def test_missing_review_state_fails_closed_without_event():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
-    states = FakeReviewStates(None)
-    events = FakeReviewEvents()
-
-    with pytest.raises(ReviewSchedulingError):
-        ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
-
-    assert states.updates == []
-    assert events.events == []
-
-
-def test_review_event_append_failure_is_explicit_not_clean_success():
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, score=1))
-    states = FakeReviewStates(review_state())
-    events = FailingReviewEvents()
-
-    with pytest.raises(ReviewSchedulingError, match="ReviewEvent append failed"):
-        ReviewScheduler(review_states=states, review_events=events, adapter=FSRSAdapter()).apply(decision)
-
-    assert len(states.updates) == 1
 
 
 class IntegrationReviewStates(FakeReviewStates):
@@ -534,16 +433,19 @@ def make_mastery_service_with_review(*, response=None, state=_DEFAULT_REVIEW_STA
     )
     review_states = IntegrationReviewStates(review_state() if state is _DEFAULT_REVIEW_STATE else state)
     review_events = IntegrationReviewEvents()
+    mastery, skill_states = FakeMastery(), FakeSkillStates()
     service = MasteryEvidenceService(
         attempts=FakeAttempts(),
         assessments=FakeAssessments(),
-        mastery=FakeMastery(),
+        mastery=mastery,
         sessions=FakeSessions(),
         activities=FakeActivities(activity_row),
         learning_objects=FakeLearningObjects(learning_object),
-        skill_states=FakeSkillStates(),
+        skill_states=skill_states,
         concepts=FakeConcepts(),
         review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
+        assessment_applications=TransactionalAssessmentApplications(
+            mastery=mastery, skill_states=skill_states, review_states=review_states, review_events=review_events),
     )
     created_attempt = seed_attempt(service,
         current_user(USER_A),
@@ -572,8 +474,7 @@ def test_duplicate_assessment_does_not_produce_second_review_update():
     second = service.assess_attempt(current_user(USER_A), created_attempt.id)
 
     assert first.status == "created"
-    assert second.status == "reused"
-    assert second.review_update is None
+    assert second.status == "reused"  # the reused application commits no second transition
     assert len(review_states.updates) == 1
     assert len(review_events.events) == 1
 
@@ -602,7 +503,7 @@ def test_concurrent_duplicate_assessment_has_one_review_transition():
 def test_review_scheduling_failure_is_not_reported_as_clean_success():
     service, created_attempt, _, _ = make_mastery_service_with_review(state=None)
 
-    with pytest.raises(MasteryPersistenceError, match="review scheduling failed"):
+    with pytest.raises(MasteryPersistenceError, match="failed before commit"):
         service.assess_attempt(current_user(USER_A), created_attempt.id)
 
 
@@ -625,15 +526,15 @@ def test_policy_has_zero_persistence_writes_and_no_mastery_mutation_path():
         assert forbidden not in source
 
 
-def test_review_scheduler_is_only_review_state_mutation_business_path():
+def test_no_python_path_writes_review_state_or_events_outside_the_atomic_application():
+    """FSRS moves are committed only by the assessment application RPC (state, event and marker together)."""
+    from pathlib import Path
+    writers = [str(path) for path in Path("app").rglob("*.py") if "update_scheduling_state" in path.read_text(encoding="utf-8")]
+    assert writers == []
+    events_source = Path("app/modules/review/infrastructure/review_events.py").read_text(encoding="utf-8")
+    assert ".insert(" not in events_source and ".update(" not in events_source
     scheduler_source = open("app/modules/review/application/scheduler.py", encoding="utf-8").read()
     adapter_source = open("app/modules/review/infrastructure/fsrs_adapter.py", encoding="utf-8").read()
-    state_service_source = open("app/modules/review/application/state.py", encoding="utf-8").read()
-    policy_source = open("app/modules/review/domain/update_policy.py", encoding="utf-8").read()
-
-    assert scheduler_source.count("update_scheduling_state") == 1
-    assert "update_scheduling_state" not in state_service_source
-    assert "update_scheduling_state" not in policy_source
     assert "ConceptMasteryRepository" not in scheduler_source
     assert "LearnerSkillStateRepository" not in scheduler_source
     assert "from fsrs import" not in scheduler_source

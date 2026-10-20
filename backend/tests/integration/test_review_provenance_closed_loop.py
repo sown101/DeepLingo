@@ -20,7 +20,7 @@ from app.modules.review.domain.models import (
 from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
 from app.modules.assessment.application.evidence_application import MasteryEvidenceService
 from app.modules.review.application.scheduler import ReviewScheduler
-from tests.assessment.test_evidence_application import FakeMastery, FakeSkillStates
+from tests.assessment.test_evidence_application import FakeMastery, FakeSkillStates, TransactionalAssessmentApplications
 from tests.review.test_activity_materialization import (
     ACTIVITY_ID,
     CONCEPT_ID,
@@ -184,6 +184,8 @@ def run_review_loop(*, review_mode: ReviewMode, response: dict):
         transcript_segments=parts["generation"].transcript_segments,
         transcripts=parts["generation"].transcripts,
         review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
+        assessment_applications=TransactionalAssessmentApplications(
+            mastery=mastery, skill_states=skill_states, review_states=review_states, review_events=review_events),
     ).assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)
     return {
         "execution": execution,
@@ -275,15 +277,17 @@ def test_review_origin_missing_provenance_does_not_fallback_or_write_review_even
     result = MasteryEvidenceService(
         attempts=attempts,
         assessments=ClosedLoopAssessments(),
-        mastery=FakeMastery(),
+        mastery=(mastery := FakeMastery()),
         sessions=parts["sessions"],
         activities=parts["activities"],
         learning_objects=parts["generation"].learning_objects,
-        skill_states=FakeSkillStates(),
+        skill_states=(skill_states := FakeSkillStates()),
         concepts=parts["generation"].concepts,
         transcript_segments=parts["generation"].transcript_segments,
         transcripts=parts["generation"].transcripts,
         review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
+        assessment_applications=TransactionalAssessmentApplications(
+            mastery=mastery, skill_states=skill_states, review_states=review_states, review_events=review_events),
     ).assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)
 
     assert result.review_update["status"] == ReviewUpdateStatus.NO_UPDATE.value
@@ -307,23 +311,24 @@ def test_reused_authoritative_assessment_does_not_reapply_review_transition():
     service = MasteryEvidenceService(
         attempts=attempts,
         assessments=ClosedLoopAssessments(),
-        mastery=FakeMastery(),
+        mastery=(mastery := FakeMastery()),
         sessions=parts["sessions"],
         activities=parts["activities"],
         learning_objects=parts["generation"].learning_objects,
-        skill_states=FakeSkillStates(),
+        skill_states=(skill_states := FakeSkillStates()),
         concepts=parts["generation"].concepts,
         transcript_segments=parts["generation"].transcript_segments,
         transcripts=parts["generation"].transcripts,
         review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
+        assessment_applications=TransactionalAssessmentApplications(
+            mastery=mastery, skill_states=skill_states, review_states=review_states, review_events=review_events),
     )
 
     first = service.assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)
     second = service.assess_attempt(current_user(USER_A), attempt_result.attempt.attempt_id)
 
     assert first.status == "created"
-    assert second.status == "reused"
-    assert second.review_update is None
+    assert second.status == "reused"  # the reused application commits no second transition
     assert len(review_states.updates) == 1
     assert len(review_events.events) == 1
 

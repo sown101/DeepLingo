@@ -185,14 +185,13 @@ def make_video_service(*, ready=True):
                         position=index + 1)
         for index, (row, activity_type) in enumerate(zip(objects[:2], [ActivityType.CLOZE, ActivityType.DICTATION]))
     ]
-    attempts = Mock()
-    attempts.list_for_activity_user.return_value = []
+    answered = Mock()
+    answered.applied_activity_ids.return_value = set()
     service = VideoLearningSessionService(
         library=library, videos=videos, transcripts=transcripts, segments=segments,
         learning_objects=learning_objects, concepts=concept_repo, preferences=preferences,
         planner=planner, sessions=sessions, activities=activities, generation=Mock(),
-        validation=Mock(), persistence=Mock(), execution=Mock(), attempts=attempts,
-        assessments=Mock(), assessment_applications=Mock(),
+        validation=Mock(), persistence=Mock(), execution=Mock(), answered=answered,
     )
     return service, sessions, planner
 
@@ -227,7 +226,7 @@ def test_learning_readiness_is_authoritative():
 
 def test_next_completion_is_server_owned_and_library_scoped():
     service, sessions, _ = make_video_service()
-    service._completed = lambda _user, _activity_id: True
+    service.answered.applied_activity_ids.side_effect = lambda *, user_id, activity_ids: set(activity_ids)
     result = service.next_activity(user(), SESSION)
     assert result.status == "completed"
     assert result.completed_count == result.activity_count == 2

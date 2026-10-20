@@ -124,3 +124,11 @@ class SenseGlossSource(Protocol):
     """Meanings of other words in the language, used only as wrong answer options."""
 
     def sample_sense_glosses(self, *, language_code: str, limit: int = 200) -> list[tuple[str, str]]: ...
+
+
+# --- Assessment-owned data ---------------------------------------------------
+
+class AppliedAnswerReader(Protocol):
+    """Which of these activities already hold an applied Assessment of the learner's answer."""
+
+    def applied_activity_ids(self, *, user_id: UUID, activity_ids: list[UUID]) -> set[UUID]: ...

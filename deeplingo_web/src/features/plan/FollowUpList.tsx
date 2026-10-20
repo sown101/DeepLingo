@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
-import { localDay, planItemPath, type PlanItem } from "./planModels";
+import { planItemPath, type PlanItem } from "./planModels";
 
 const KIND_LABEL: Record<PlanItem["kind"], string> = {
   review: "Review",
@@ -16,14 +15,10 @@ const KIND_LABEL: Record<PlanItem["kind"], string> = {
 export function FollowUpList({ items }: { items: PlanItem[] }) {
   const { plan } = useContainer();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const visible = items.filter((item) => !hidden.has(item.id));
   if (visible.length === 0) return null;
-
-  // Home shows the same items; refresh its plan after a choice.
-  const refreshPlan = () => queryClient.invalidateQueries({ queryKey: ["home", "plan", localDay()] });
 
   async function start(item: PlanItem) {
     setBusy(true);
@@ -32,7 +27,6 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
     } catch {
       // Recording the choice is secondary: the learner goes on either way.
     }
-    void refreshPlan();
     navigate(planItemPath(item));
   }
 
@@ -41,7 +35,6 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
     try {
       await plan.dismiss(item.id);
       setHidden((current) => new Set(current).add(item.id));
-      void refreshPlan();
     } catch {
       // Keep it on screen; the learner can try again.
     } finally {

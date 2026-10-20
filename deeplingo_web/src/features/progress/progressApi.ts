@@ -46,10 +46,6 @@ export function parseSkillStates(raw: unknown): LearnerSkillState[] {
 export class ProgressApi {
   constructor(private readonly client: ApiClient) {}
 
-  async loadSkills(): Promise<LearnerSkillState[]> {
-    return parseSkillStates(await this.client.get<unknown>("/learner/me/skills"));
-  }
-
   async loadActivityCalendar(days = 84): Promise<ActivityCalendar> {
     return parseActivityCalendar(
       await this.client.get<unknown>("/learner/me/activity-calendar", {
@@ -57,15 +53,9 @@ export class ProgressApi {
       }),
     );
   }
-
-  async loadMasterySummary(strongest = 5): Promise<MasterySummary> {
-    return parseMasterySummary(
-      await this.client.get<unknown>("/learner/me/mastery-summary", { query: { strongest: String(strongest) } }),
-    );
-  }
 }
 
-// --- Practice calendar and mastery summary (read-only server projections) ---
+// --- Practice calendar (read-only server projection) ---
 
 export interface ActivityDay {
   date: string;
@@ -76,16 +66,6 @@ export interface ActivityCalendar {
   days: ActivityDay[];
   active_days: number;
   current_streak_days: number;
-}
-
-const MASTERY_STATES = ["unknown", "introduced", "familiar", "understood", "weak", "mastered"] as const;
-export type MasteryState = (typeof MASTERY_STATES)[number];
-
-export interface MasterySummary {
-  total_concepts: number;
-  assessed_concepts: number;
-  by_state: { state: MasteryState; count: number }[];
-  strongest: { concept_id: string; text: string; language_code: string; overall: number }[];
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -118,39 +98,6 @@ export function parseActivityCalendar(raw: unknown): ActivityCalendar {
     throw new ApiError("parse", null, { message: "Inconsistent activity calendar" });
   }
   return { days, active_days: active, current_streak_days: streak };
-}
-
-export function parseMasterySummary(raw: unknown): MasterySummary {
-  const r = record(raw, "Invalid mastery summary");
-  if (!Array.isArray(r.by_state) || !Array.isArray(r.strongest)) {
-    throw new ApiError("parse", null, { message: "Invalid mastery summary lists" });
-  }
-  const total = count(r.total_concepts, "Invalid concept total");
-  const assessed = count(r.assessed_concepts, "Invalid assessed total");
-  const byState = r.by_state.map((item) => {
-    const s = record(item, "Invalid mastery state count");
-    if (typeof s.state !== "string" || !(MASTERY_STATES as readonly string[]).includes(s.state)) {
-      throw new ApiError("parse", null, { message: "Unsupported mastery state" });
-    }
-    return { state: s.state as MasteryState, count: count(s.count, "Invalid mastery state count") };
-  });
-  const strongest = r.strongest.map((item) => {
-    const c = record(item, "Invalid strong concept");
-    const overall = c.overall;
-    if (
-      typeof c.concept_id !== "string" || !UUID_RE.test(c.concept_id) ||
-      typeof c.text !== "string" || !c.text ||
-      typeof c.language_code !== "string" || !c.language_code ||
-      typeof overall !== "number" || !Number.isFinite(overall) || overall < 0 || overall > 1
-    ) {
-      throw new ApiError("parse", null, { message: "Invalid strong concept" });
-    }
-    return { concept_id: c.concept_id, text: c.text, language_code: c.language_code, overall };
-  });
-  if (byState.reduce((sum, s) => sum + s.count, 0) !== total || assessed > total) {
-    throw new ApiError("parse", null, { message: "Inconsistent mastery summary" });
-  }
-  return { total_concepts: total, assessed_concepts: assessed, by_state: byState, strongest };
 }
 
 /** Minutes east of UTC for the browser, used only to bucket days for display. */

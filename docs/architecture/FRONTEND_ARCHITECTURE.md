@@ -65,8 +65,10 @@ Evidence: [package scripts/dependencies](../../deeplingo_web/package.json),
 
 Implemented routes: /signin (signup/signin/confirmation notice), /onboarding,
 /home, /library, /library/videos/:libraryItemId, its /watch and /practice children,
-/review and /progress. Watch embeds YouTube, renders trusted transcript spans and
-opens prepared Concept content. Practice and Review share raw submission/assessment.
+/review, /review/quick (Quick review) and /progress (redirects to /home since M1 Q1). Watch embeds YouTube, renders trusted transcript spans and
+opens prepared Concept content. Practice and Review share raw submission/assessment; the
+session screens (Practice, checks, Quick review) share one runner (`useSessionRunner`) for start,
+pending-answer recovery, submit/assess and next.
 Password-reset completion is not implemented. Historical live-flow records are in
 [web product history](../../deeplingo_web/docs/web-product-v1.md); their old results
 and blanket authority claims are not a substitute for the findings in this document.
@@ -81,9 +83,10 @@ Paths below are relative to /api/v1/v3. IDs are selectors the server re-authoriz
 | Home/Library | GET/POST /learner/me/library/videos, GET .../{id}, POST .../{id}/retry and .../{id}/learning/retry | URL, owned item selector, explicit retry |
 | Watch/Concept | GET .../{id}/playback, .../{id}/transcript, .../{id}/learning-objects/{lo}/concept; POST .../{id}/lookup (any selected span) | item/occurrence selectors, local media interaction |
 | Practice | POST .../{id}/learning-sessions, GET /learner/me/video-learning-sessions/{id}/next | start/resume/next request; no selection payload |
+| Quick review | GET /learner/me/quick-review, POST /learner/me/quick-review/sessions, GET /learner/me/quick-review/sessions/{id}/next, POST .../activities/{id}/skip, GET/DELETE /learner/me/quick-review/skips | start/next request, skip and restore selectors; own screen (QuickReviewScreen) over the shared session runner |
 | shared activities | POST /learner/me/session-activities/{id}/attempts, POST /learner/me/attempts/{id}/assess | raw_response + durable UUID submission_id; assessment uses returned Attempt receipt |
 | Review | GET /learner/me/review-queue, POST /learner/me/review-sessions, GET .../{id} and .../{id}/next | bounded max_items, session selector |
-| Home/Progress | GET /learner/me/skills | read only |
+| Home | GET /learner/me/activity-calendar, GET /learner/me/quick-review | read only (the web no longer reads skills or the mastery summary, M1 Q1) |
 
 Adapters are feature-owned; no use of legacy Library/ratings, provider override,
 generation proof payloads or client-supplied authoritative user_id was found.

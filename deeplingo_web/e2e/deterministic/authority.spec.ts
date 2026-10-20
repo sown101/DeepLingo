@@ -45,7 +45,6 @@ async function fixture(page: Page, incompleteB = false) {
       if (path === "/languages") return json(route,[{code:"en",name_en:"English",name_native:"English",script:"Latin",is_active:true,display_order:1},{code:"vi",name_en:"Vietnamese",name_native:"Vietnamese",script:"Latin",is_active:true,display_order:2}]);
       if (path === "/learner/me/library/videos") return json(route,[item]);
       if (path === "/learner/me/library/videos/"+ITEM) return json(route,item);
-      if (path === "/learner/me/skills") return json(route,owner==="A"?[{user_id:user(owner).id,language_code:"en",skill:"listening",score:0.8,confidence:0.9,sample_count:2,version:1,updated_at:null}]:[]);
       if (path === "/learner/me/review-queue") return json(route,{available_count:owner==="A"?1:0,due_count:owner==="A"?1:0,overdue_count:0,new_count:0});
       if (path === "/learner/me/review-sessions") return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
       if (path.startsWith("/learner/me/review-sessions/")) return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});

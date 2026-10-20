@@ -8,7 +8,7 @@ from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
 from app.modules.content.application.knowledge_resolution import normalize_sense_key
-from app.modules.learner.domain.targets import mastery_payload_after_evidence
+from app.modules.learner.domain.targets import compute_mastery_target
 from app.modules.review.application.candidates import ReviewCandidateService
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 
@@ -183,7 +183,7 @@ def test_polysemous_mastery_and_review_candidates_are_isolated_by_concept_id():
     )
 
     current = mastery.get_for_user(user_id=evidence.user_id, concept_id=evidence.concept_id)
-    mastery.upsert_for_user(mastery_payload_after_evidence(current, evidence))
+    mastery.upsert_for_user(compute_mastery_target(current, [evidence]).model_dump(mode="json"))
 
     assert mastery.get_for_user(user_id=USER_ID, concept_id=FINANCIAL_ID).sample_count == 1
     assert mastery.get_for_user(user_id=USER_ID, concept_id=RIVER_ID) is None

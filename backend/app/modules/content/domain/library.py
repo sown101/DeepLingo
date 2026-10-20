@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from uuid import UUID
@@ -80,3 +81,17 @@ class LibraryVideoDetail(LibraryVideoSummary):
 class LearnerVideoImportResponse(BaseModel):
     command_status: str
     item: LibraryVideoDetail
+
+
+@dataclass(frozen=True)
+class LibraryOccurrence:
+    """One trusted occurrence of a word in a video of the learner's own Library (M1 S7b)."""
+
+    learning_object_id: UUID
+    transcript_segment_id: UUID  # the execution path rechecks the full source chain
+    sentence: str
+    target_form: str
+    library_item_id: UUID | None = None  # the learner's own Library item, for "Xem ngữ cảnh"
+    start_ms: int | None = None
+    meaning: str | None = None  # in the support language, translated from the dictionary sense
+    part_of_speech: str | None = None

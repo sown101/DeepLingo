@@ -13,6 +13,7 @@ from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.platform.config import settings
+from app.platform.llm.lazy import LazyLLMProvider
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.content.infrastructure.repositories.learning_objects import (
@@ -29,6 +30,8 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
 
 
 def get_mastery_evidence_service() -> MasteryEvidenceService:
+    """The semantic provider is built only when a free-text answer is graded; an MCQ with a stored
+    answer key is graded without any AI configuration."""
     supabase_service = service_client()
     return MasteryEvidenceService(
         attempts=AttemptRepository(supabase_service),
@@ -38,9 +41,9 @@ def get_mastery_evidence_service() -> MasteryEvidenceService:
         concepts=ConceptRepository(supabase_service),
         transcript_segments=TranscriptSegmentRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service),
-        semantic_provider=OpenAICompatibleLLMProvider(
+        semantic_provider=LazyLLMProvider(lambda: OpenAICompatibleLLMProvider(
             model_name=settings.AI_SEMANTIC_ASSESSMENT_MODEL or None,
-        ),
+        ), provider_name=OpenAICompatibleLLMProvider.provider_name),
         semantic_max_retries=settings.AI_SEMANTIC_ASSESSMENT_MAX_RETRIES,
         review_scheduler=build_review_scheduler(supabase_service),
         assessment_applications=AssessmentApplicationRepository(supabase_service),

@@ -45,6 +45,12 @@ class TranscriptSegmentRepository(V3Repository):
         )
         return [TranscriptSegment(**row) for row in (result.data or [])]
 
+    def list_by_ids(self, segment_ids: list[UUID]) -> list[TranscriptSegment]:
+        if not segment_ids:
+            return []
+        result = self.table().select("*").in_("id", [str(segment_id) for segment_id in segment_ids]).execute()
+        return [TranscriptSegment(**row) for row in (result.data or [])]
+
     @cached_read
     def get_by_id(self, segment_id: UUID) -> TranscriptSegment | None:
         result = self.table().select("*").eq("id", str(segment_id)).limit(1).execute()

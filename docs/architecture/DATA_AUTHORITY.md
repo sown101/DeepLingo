@@ -120,7 +120,7 @@ therefore application authorization remains mandatory. Secrets stay server-side.
 | application of Evidence effects | `apply_assessment_application` updates mastery, skills, ReviewState/Event and marker in one transaction | versions can conflict; caller reloads/recomputes with bounded retries | unique assessment_id and CAS targets; failure rolls back all effects |
 | first eligible video-learning review state | `apply_first_video_learning_assessment` inserts verified initial NEW state then calls application RPC in same transaction | not arbitrary ReviewMode creation; existing-state conflict requires recomputation | first scheduling + mastery/skills/event/marker atomic |
 | no-Evidence/no-review result | application can mark completion with empty targets; no fake event | Assessment existence alone is insufficient progress proof | application marker means durable effects processed, not necessarily learning gain |
-| fallback mastery/review service paths | optional no-application repo branch writes sequentially; ReviewScheduler.apply writes state then event | non-atomic partial effects remain possible if wiring uses fallback | production application repo required; migrate/remove unsafe fallback deliberately |
+| fallback mastery/review service paths | REMOVED in the M1 lean pass (2026-10-20): the no-application branch, `ReviewScheduler.apply` and the Python ReviewState/ReviewEvent writers are gone; the application store is a required dependency | none in Python; the application RPC is the only writer of these effects | every Assessment effect commits through `apply_assessment_application` or `apply_first_video_learning_assessment` |
 | Library association | global Video prepare/dedup, then association + transcript work intent in one admission RPC (ADR-010) | Video creation precedes admission; safe shared content may remain on failure | preserve shared global content; association ownership/dedup distinct from delivery |
 | preparation lifecycle | work-intent claim with token/epoch lease; fenced intermediate and terminal writes; expired claims recovered (ADR-011/012) | extraction/enrichment writes are incremental, not one transaction | recoverable incremental content under current-owner fencing |
 | content persistence | sequential original/translated segments/romanizations and LO/enrichment updates, exact-span DB triggers | partial content can remain; retries must not duplicate identity | stable source/occurrence identities, truthful terminal readiness |
@@ -224,7 +224,10 @@ Quick review only; sessions started under earlier policies finish under those po
   pre-built MCQ activities grounded to a Concept and one real sentence: since S7b an occurrence of
   the word in one of the learner's own Library videos (current transcript, exact span), else an
   ExampleSentence; exactly one source per activity. A video sentence also records its transcript
-  segment, and serving the question rechecks the whole occurrence -> segment chain. Saved words are
+  segment, and serving the question rechecks the whole occurrence -> segment chain. Quick review has its
+  own `GET /learner/me/quick-review/sessions/{id}/next` (M1 lean pass): it serves the stored
+  questions in order after that check and never generates an activity or calls a model; the
+  Practice `next` refuses Quick review batches. Saved words are
   searched until the batch is full, and the preview counts only questions that can be built. The server builds every
   question from the dictionary sense (answer key, stored as the option index) and other words'
   senses (never the same headword), plus "Không nhớ" as option 3, graded as wrong;

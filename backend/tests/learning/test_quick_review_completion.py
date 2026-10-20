@@ -12,9 +12,9 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learning import get_quick_review_service
 from app.main import app
 from app.modules.content.application.word_concepts import LookedUpWordRecorder
+from app.modules.content.contracts import LibraryOccurrence
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.quick_review import (
-    OccurrenceSentence,
     QuickReviewError,
     QuickReviewSkipView,
     SupportMeaning,
@@ -70,7 +70,7 @@ def test_the_answer_is_the_stored_vietnamese_sense_and_english_is_never_mixed_in
 def test_the_video_sentence_answer_is_the_meaning_prepared_for_that_occurrence():
     word, _ = with_sense(concept("put off", "To postpone."))
     item_id, occurrence_id, segment_id = uuid4(), uuid4(), uuid4()
-    occurrence = OccurrenceSentence(learning_object_id=occurrence_id, transcript_segment_id=segment_id,
+    occurrence = LibraryOccurrence(learning_object_id=occurrence_id, transcript_segment_id=segment_id,
                                     sentence="We put off the trip.", target_form="put off", library_item_id=item_id,
                                     start_ms=42_000, meaning="hoãn chuyến đi", part_of_speech="verb")
     service, sessions = vi_service(saved=[word], concepts=[word], occurrences={word.id: occurrence}, examples={})
@@ -141,17 +141,116 @@ def test_skipping_closes_the_question_and_another_learners_question_is_not_found
     assert (error.value.status_code, error.value.code) == (404, "quick_review_item_not_found")
 
 
-def test_a_skipped_question_counts_as_done_without_an_answer():
-    from tests.learning.test_video_learning_session import make_video_service
+def quick_review_session(**changes):
     from app.modules.learning.domain.session import LearningSession
-    service, sessions, _ = make_video_service()
-    session = LearningSession(id=uuid4(), user_id=USER.id, language_code="en", type="practice", status="active",
-                              goal={"origin": "quick_review", "session_policy_version": "quick_review_v1"})
-    sessions.get_for_user.return_value = session
-    service.activities.list_for_session.return_value = [SimpleNamespace(id=uuid4(), status="skipped")]
-    service.attempts.list_for_activity_user.return_value = []
-    done = service.next_activity(SimpleNamespace(id=USER.id), session.id)
+    goal = {"origin": "quick_review", "session_policy_version": "quick_review_v1"}
+    return LearningSession(**{"id": uuid4(), "user_id": USER.id, "language_code": "en", "type": "practice",
+                              "status": "active", "goal": goal, **changes})
+
+
+def serving_service(session, activities, *, applied=()):
+    """Quick review `next` over stored questions: an applied-answer reader and an execution double."""
+    service, sessions = make_service()
+    sessions.get_for_user.side_effect = lambda *, session_id, user_id: (
+        session if (session_id, user_id) == (session.id, USER.id) else None)
+    service.activities.list_for_session.return_value = list(activities)
+    service.answered = Mock(**{"applied_activity_ids.return_value": set(applied)})
+    service.execution = Mock()
+    service.execution.get_execution.side_effect = lambda user, activity_id: served_question(activity_id)
+    return service, sessions
+
+
+def served_question(activity_id):
+    from app.modules.learning.application.views import ActivityExecutionResult
+    return ActivityExecutionResult.model_construct(status="ready", metadata={"activity_id": str(activity_id)})
+
+
+def test_a_skipped_question_counts_as_done_without_an_answer():
+    session = quick_review_session()
+    service, sessions = serving_service(session, [SimpleNamespace(id=uuid4(), status="skipped")])
+    done = service.next(USER, session.id)
     assert done.status == "completed" and done.completed_count == 1
+    service.execution.get_execution.assert_not_called()
+    sessions.update_status_for_user.assert_called_once_with(session_id=session.id, user_id=USER.id,
+                                                            status="completed")
+
+
+def test_next_serves_the_first_open_question_reading_answers_once_for_the_batch():
+    session = quick_review_session()
+    answered, open_one, later = (SimpleNamespace(id=uuid4(), status="active") for _ in range(3))
+    service, _ = serving_service(session, [answered, open_one, later], applied={answered.id})
+    served = service.next(USER, session.id)
+    assert served.status == "active" and served.completed_count == 1
+    service.execution.get_execution.assert_called_once_with(USER, open_one.id)
+    service.answered.applied_activity_ids.assert_called_once_with(
+        user_id=USER.id, activity_ids=[answered.id, open_one.id, later.id])
+
+
+def test_a_question_skipped_while_next_runs_is_passed_over():
+    from app.kernel.activity_types import ActivityType
+    from app.modules.learning.application.execution import ActivityClosedError
+    session = quick_review_session()
+    first, second = SimpleNamespace(id=uuid4(), status="active"), SimpleNamespace(id=uuid4(), status="active")
+    service, _ = serving_service(session, [first, second])
+
+    def execution(user, activity_id):
+        if activity_id == first.id:
+            raise ActivityClosedError(ActivityType.MCQ)
+        return served_question(activity_id)
+
+    service.execution.get_execution.side_effect = execution
+    served = service.next(USER, session.id)
+    assert served.status == "active" and served.completed_count == 1
+    assert served.current_activity.metadata == {"activity_id": str(second.id)}
+
+
+def test_a_stored_question_that_fails_its_checks_is_not_regenerated():
+    from app.modules.learning.application.execution import ActivityExecutionError
+    session = quick_review_session()
+    service, _ = serving_service(session, [SimpleNamespace(id=uuid4(), status="active")])
+    service.execution.get_execution.side_effect = ActivityExecutionError("persisted_source_chain_mismatch")
+    assert service.next(USER, session.id).status == "materialization_failed"
+
+
+@pytest.mark.parametrize("session_changes", [
+    {"user_id": uuid4()},  # another learner's batch
+    {"goal": {"origin": "video_learning", "session_policy_version": "quick_review_v1"}},
+    {"goal": {"origin": "quick_review", "session_policy_version": "quick_review_v0"}},
+    {"type": "review"},
+])
+def test_next_answers_not_found_for_anything_but_the_learners_own_batch(session_changes):
+    session = quick_review_session(**session_changes)
+    service, sessions = serving_service(session, [SimpleNamespace(id=uuid4(), status="active")])
+    sessions.get_for_user.side_effect = lambda *, session_id, user_id: (
+        session if session.user_id == user_id else None)
+    with pytest.raises(QuickReviewError) as error:
+        service.next(USER, session.id)
+    assert (error.value.status_code, error.value.code) == (404, "quick_review_not_found")
+    service.execution.get_execution.assert_not_called()
+
+
+def test_the_quick_review_next_route_and_the_practice_route_keep_their_sessions_apart():
+    from app.bootstrap.wiring.learning import get_video_learning_service
+    from tests.assessment.test_attempt_submission import AuthVerifier
+    from tests.learning.test_video_learning_session import make_video_service
+    session = quick_review_session()
+    service, _ = serving_service(session, [SimpleNamespace(id=uuid4(), status="skipped")])
+    practice, practice_sessions, _ = make_video_service()
+    practice_sessions.get_for_user.return_value = session
+    old = dict(app.dependency_overrides)
+    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(user_id=USER.id)
+    app.dependency_overrides[get_quick_review_service] = lambda: service
+    app.dependency_overrides[get_video_learning_service] = lambda: practice
+    try:
+        client, headers = TestClient(app), {"Authorization": "Bearer a.b.c"}
+        done = client.get(f"/api/v1/v3/learner/me/quick-review/sessions/{session.id}/next", headers=headers)
+        assert done.status_code == 200 and done.json()["status"] == "completed"
+        # The practice /next no longer serves Quick review batches.
+        other = client.get(f"/api/v1/v3/learner/me/video-learning-sessions/{session.id}/next", headers=headers)
+        assert other.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(old)
 
 
 # --- Recording lookups ------------------------------------------------------------------------

@@ -17,6 +17,9 @@ const SEG_ID = "33333333-4444-5555-6666-777777777777";
 const LO_ID = "55555555-6666-7777-8888-999999999999";
 const QUESTION_ID = "66666666-7777-8888-9999-aaaaaaaaaaaa";
 const CONCEPT_ID = "53a24597-033f-461e-95f7-4c8e8ad02ed5";
+const QR_SESSION = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
+const QR_ACTIVITY = "88888888-9999-4aaa-8bbb-cccccccccccc";
+const QR_ATTEMPT = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
 
 const readyVideo = {
   library_item_id: LIB_ID,
@@ -79,6 +82,7 @@ function json(route: Route, body: unknown, status = 200): void {
 
 async function mockBackend(page: Page): Promise<string[]> {
   const seen: string[] = [];
+  let quickReviewAnswered = false;
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith(`${API}/`)) {
@@ -91,6 +95,29 @@ async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/quick-review`) {
         return json(route, { language_code: "en", due_count: 1, new_count: 2 });
       }
+      // M1 Quick review: one stored meaning question, served by Quick review's own next.
+      if (url.pathname === `${API}/learner/me/quick-review/sessions` && route.request().method() === "POST") {
+        return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
+          activity_count: 1, next_session_activity_id: QR_ACTIVITY });
+      }
+      if (url.pathname === `${API}/learner/me/quick-review/sessions/${QR_SESSION}/next`) {
+        return json(route, quickReviewAnswered
+          ? { session_id: QR_SESSION, status: "completed", activity_count: 1, completed_count: 1, current_activity: null }
+          : { session_id: QR_SESSION, status: "active", activity_count: 1, completed_count: 0, current_activity: {
+            status: "ready", reason: null, metadata: {}, activity: {
+              session_activity_id: QR_ACTIVITY, activity_type: "mcq", learning_object_id: null, language_code: "en",
+              execution: { question: "What does “elephant” mean?", options: ["con voi", "con hổ", "con mèo", "Không nhớ"] },
+            } } });
+      }
+      if (url.pathname === `${API}/learner/me/session-activities/${QR_ACTIVITY}/attempts`) {
+        const body = route.request().postDataJSON() as { raw_response: unknown; submission_id: string };
+        expect.soft(body.raw_response, "only the chosen option is sent").toEqual({ selected_option: 0 });
+        return json(route, { status: "submitted", attempt: { attempt_id: QR_ATTEMPT } });
+      }
+      if (url.pathname === `${API}/learner/me/attempts/${QR_ATTEMPT}/assess`) {
+        quickReviewAnswered = true;
+        return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
+      }
       if (url.pathname === `${API}/learner/me/review-queue`) {
         return json(route, {
           available_count: 2,
@@ -101,32 +128,8 @@ async function mockBackend(page: Page): Promise<string[]> {
           metadata: {},
         });
       }
-      if (url.pathname === `${API}/learner/me/plan`) {
-        // ADR-021 G1: the server composes the plan; the client only names its local date.
-        expect.soft(url.searchParams.get("day")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-        return json(route, {
-          plan_id: "99999999-9999-4999-8999-999999999999",
-          day: url.searchParams.get("day"),
-          language_code: "en",
-          intro: "Chào bạn! Hôm nay mình có hai gợi ý nhỏ.",
-          items: [
-            { id: "99999999-9999-4999-8999-999999999991", kind: "review", status: "open", minutes: 2,
-              reason: "Ôn 2 mục để nhớ lâu hơn.", item_count: 2, library_item_id: null, video_title: null,
-              companion_entry: null },
-            { id: "99999999-9999-4999-8999-999999999992", kind: "conversation", status: "open", minutes: 5,
-              reason: "Nói về video Me at the zoo nhé.", item_count: null, library_item_id: LIB_ID,
-              video_title: "Me at the zoo", companion_entry: "video" },
-          ],
-        });
-      }
       if (url.pathname === `${API}/learner/me/library/videos` && route.request().method() === "GET") {
         return json(route, [readyVideo, failedVideo]);
-      }
-      if (url.pathname === `${API}/learner/me/skills`) {
-        return json(route, [
-          { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
-          { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
-        ]);
       }
       if (url.pathname === `${API}/learner/me/activity-calendar`) {
         const days = Number(url.searchParams.get("days") ?? "84");
@@ -139,14 +142,6 @@ async function mockBackend(page: Page): Promise<string[]> {
           active_days: series.filter((d) => d.attempts > 0).length,
           current_streak_days: 3,
           utc_offset_minutes: 0,
-        });
-      }
-      if (url.pathname === `${API}/learner/me/mastery-summary`) {
-        return json(route, {
-          total_concepts: 4,
-          assessed_concepts: 3,
-          by_state: [{ state: "introduced", count: 1 }, { state: "familiar", count: 2 }, { state: "mastered", count: 1 }],
-          strongest: [{ concept_id: CONCEPT_ID, text: "Elephants", language_code: "en", overall: 0.82 }],
         });
       }
       if (url.pathname === `${API}/learner/me/review-forecast`) {
@@ -307,6 +302,17 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
+  });
+
+  test("Quick review runs a server batch through its own next and ends on server completion", async ({ page }) => {
+    await page.goto("/review/quick");
+    await expect(page.getByRole("heading", { name: "Quick review", level: 1 })).toBeVisible();
+    await page.getByRole("radio", { name: "con voi" }).click();
+    await page.getByRole("button", { name: "Check" }).click();
+    await expect(page.getByText("Correct.")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Bỏ mục này" })).toHaveCount(0);
   });
 
   test("Library shows ready navigation and retry only for retryable failures", async ({ page }) => {

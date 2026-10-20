@@ -1,8 +1,8 @@
 """M1 S7b: Quick review from the built batch to the schedule, with the real services in between.
 
-Batch building (QuickReviewService + the occurrence adapter), serving through /next (the video-learning
-session service, ExecutionDeliveryService and ActivityGenerationService) and the answer (assessment and
-the quick_review_v1 application) are all real; only repositories are faked. The stored activity is
+Batch building (QuickReviewService + the occurrence adapter), serving through Quick review's own next
+(ExecutionDeliveryService over ActivityContextService: no generator, no model) and the answer
+(assessment and the quick_review_v1 application) are all real; only repositories are faked. The stored activity is
 made from the built item exactly as `v3.start_or_resume_quick_review_session` stores it. Run for both
 sources: a sentence from the learner's own video, an ExampleSentence, and no sentence ("choose the
 meaning", M1 S7d). The learner's support language is Vietnamese: answers and wrong options are
@@ -16,13 +16,13 @@ from uuid import uuid4
 
 import pytest
 
-from app.bootstrap.wiring.learning import _OwnedOccurrences
+from app.modules.content.application.library_occurrences import LibraryOccurrenceService
 from app.kernel.activity_types import ActivityType
 from app.modules.content.contracts import Concept, ConceptType, ExampleSentence, ExampleSourceKind
 from app.modules.content.domain.catalog import TranscriptSegment, Video, VideoTranscript
 from app.modules.content.domain.knowledge import LearningObject
 from app.modules.learning.application.execution import ExecutionDeliveryService
-from app.modules.learning.application.generation import ActivityGenerationService
+from app.modules.learning.application.activity_context import ActivityContextService
 from app.modules.learning.application.quick_review import DueReviewCard, QuickReviewService, SupportMeaning
 from app.modules.learning.domain.quick_review import QUICK_REVIEW_POLICY_VERSION
 from app.modules.learning.domain.session import LearningSession, SessionActivity
@@ -37,7 +37,6 @@ from tests.assessment.test_evidence_application import (
     USER_B,
     current_user,
 )
-from tests.learning.test_video_learning_session import make_video_service
 
 VIDEO_ID, TRACK_ID, SEGMENT_ID, LIBRARY_ITEM = uuid4(), uuid4(), uuid4(), uuid4()
 SENTENCE = "So we put off the trip until June."
@@ -97,15 +96,16 @@ def build_batch(source: str) -> dict:
     meanings.for_senses.side_effect = lambda senses, **_: {
         (ENTRY_ID, SENSE_ID): SupportMeaning("put off", "hoãn lại", "verb")} if (ENTRY_ID, SENSE_ID) in senses else {}
     meanings.sample.return_value = list(VI_POOL)
-    objects.list_for_videos.side_effect = lambda ids: [occurrence()] if VIDEO_ID in ids else []
-    segments.get_by_id.side_effect = lambda segment_id: SEGMENT if segment_id == SEGMENT_ID else None
-    videos.get_by_id.return_value = VIDEO
-    transcripts.list_for_video.return_value = [TRACK]
+    objects.list_for_videos_concepts.side_effect = lambda video_ids, concept_ids: (
+        [occurrence()] if VIDEO_ID in video_ids and CONCEPT_ID in concept_ids else [])
+    segments.list_by_ids.side_effect = lambda ids: [SEGMENT] if SEGMENT_ID in ids else []
+    videos.get_many_by_ids.side_effect = lambda ids: {VIDEO_ID: VIDEO} if VIDEO_ID in ids else {}
+    transcripts.list_for_videos.return_value = [TRACK]
     service = QuickReviewService(
         profiles=profiles, schedule=schedule, saved=saved, known=known, concepts=concepts, examples=examples,
         glosses=glosses, sessions=sessions, activities=activities, clock=lambda: datetime.now(UTC),
-        occurrences=_OwnedOccurrences(library=library, videos=videos, transcripts=transcripts, objects=objects,
-                                      segments=segments),
+        occurrences=LibraryOccurrenceService(library=library, videos=videos, transcripts=transcripts,
+                                             objects=objects, segments=segments),
         meanings=meanings,
     )
     assert service.preview(USER).due_count == 1
@@ -128,30 +128,34 @@ def stored(item: dict) -> SessionActivity:
 
 
 def executor(activity: SessionActivity) -> ExecutionDeliveryService:
-    """The real execution and generation services over this one stored activity."""
+    """The real execution and trusted-context services over this one stored activity."""
     session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
                               goal=dict(GOAL))
     reader = lambda value: Mock(**{"get_by_id.side_effect": lambda key: value if key == value.id else None})  # noqa: E731
     activity_reader = Mock(**{"get_by_id.side_effect": lambda key: activity if key == activity.id else None})
     session_reader = Mock(**{"get_for_user.side_effect": lambda *, session_id, user_id: (
         session if (session_id, user_id) == (SESSION_A, USER_A) else None)})
-    generation = ActivityGenerationService(
+    context = ActivityContextService(
         sessions=session_reader, activities=activity_reader, learning_objects=reader(occurrence()),
         concepts=reader(WORD), transcript_segments=reader(SEGMENT), transcripts=reader(TRACK), videos=reader(VIDEO),
     )
-    return ExecutionDeliveryService(generation_service=generation)
+    return ExecutionDeliveryService(context=context)
 
 
 def serve(activity: SessionActivity):
-    """/next through the real session, execution and generation services."""
+    """Quick review's next through the real execution and trusted-context services."""
     session = LearningSession(id=SESSION_A, user_id=USER_A, language_code="en", type="practice", status="active",
                               goal=dict(GOAL))
-    service, sessions, _ = make_video_service()
-    sessions.get_for_user.return_value = session
-    service.activities.list_for_session.return_value = [activity]
-    service.attempts.list_for_activity_user.return_value = []
-    service.execution = executor(activity)
-    return service.next_activity(USER, SESSION_A)
+    sessions, activities = Mock(), Mock()
+    sessions.get_for_user.side_effect = lambda *, session_id, user_id: (
+        session if (session_id, user_id) == (SESSION_A, USER_A) else None)
+    activities.list_for_session.return_value = [activity]
+    service = QuickReviewService(
+        profiles=Mock(), schedule=Mock(), saved=Mock(), known=Mock(), concepts=Mock(), examples=Mock(),
+        glosses=Mock(), sessions=sessions, activities=activities,
+        answered=Mock(**{"applied_activity_ids.return_value": set()}), execution=executor(activity),
+    )
+    return service.next(USER, SESSION_A)
 
 
 def answer(activity: SessionActivity, option: int):

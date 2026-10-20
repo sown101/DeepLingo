@@ -22,9 +22,7 @@ from app.modules.learner.domain.targets import (
     compute_mastery_target,
     compute_skill_target,
     mastery_commit_payload,
-    mastery_payload_after_evidence,
     skill_commit_payload,
-    skill_state_payload_after_contribution,
 )
 from app.modules.learner.domain.companion_memory import (
     CompanionMemoryNote,

@@ -19,6 +19,10 @@ from app.modules.assessment.application.evidence_application import (
     MasteryUpdateError,
 )
 from app.main import app
+from app.modules.assessment.application.ports import AssessmentApplicationConflict
+from app.modules.assessment.domain.application_commit import AssessmentApplicationResult, AssessmentApplicationStatus
+from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState
+from app.modules.review.domain.models import ReviewEvent, ReviewState
 
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
@@ -214,6 +218,89 @@ class FakeConcepts:
         return self.rows.get(concept_id)
 
 
+class TransactionalAssessmentApplications:
+    """The one atomic application commit (RPC 031) over the in-memory stores: all effects or none."""
+
+    def __init__(
+        self,
+        *,
+        mastery: "FakeMastery",
+        skill_states: "FakeSkillStates | None" = None,
+        review_states=None,
+        review_events=None,
+        fail_before_commit: bool = False,
+    ):
+        self.mastery = mastery
+        self.skill_states = skill_states
+        self.review_states = review_states
+        self.review_events = review_events
+        self.fail_before_commit = fail_before_commit
+        self.rows = {}
+        self.calls = 0
+        self.conflicts = 0
+        self.lock = Lock()
+
+    def apply(self, commit):
+        with self.lock:
+            self.calls += 1
+            if commit.assessment_id in self.rows:
+                return AssessmentApplicationResult(
+                    status=AssessmentApplicationStatus.REUSED,
+                    assessment_id=commit.assessment_id,
+                    application_id=self.rows[commit.assessment_id],
+                )
+            if self.fail_before_commit or (commit.mastery is not None and self.mastery.fail):
+                raise RuntimeError("transaction failed before commit")
+            self._verify(commit)
+            if commit.mastery is not None:
+                target = ConceptMastery(**commit.mastery["target"])
+                self.mastery.rows[(target.user_id, target.concept_id)] = target
+                self.mastery.upserts += 1
+            for row in commit.skill_states:
+                target = LearnerSkillState(**row["target"])
+                self.skill_states.rows[(target.user_id, target.language_code, target.skill.value)] = target
+                self.skill_states.upserts += 1
+            if commit.review_transition is not None:
+                self.review_states.update_scheduling_state(
+                    ReviewState.model_validate(commit.review_transition["review_state"]))
+                self.review_events.append(ReviewEvent(**commit.review_transition["review_event"]))
+            self.rows[commit.assessment_id] = commit.assessment_id
+            return AssessmentApplicationResult(
+                status=AssessmentApplicationStatus.APPLIED,
+                assessment_id=commit.assessment_id,
+                application_id=commit.assessment_id,
+            )
+
+    def _verify(self, commit):
+        if commit.mastery is not None:
+            target = commit.mastery["target"]
+            current = self.mastery.rows.get((UUID(target["user_id"]), UUID(target["concept_id"])))
+            expected = commit.mastery["expected_version"]
+            if (current.version if current else None) != expected:
+                self.conflicts += 1
+                raise AssessmentApplicationConflict("assessment_application_conflict: concept_mastery")
+        for row in commit.skill_states:
+            target = row["target"]
+            current = self.skill_states.rows.get((UUID(target["user_id"]), target["language_code"], target["skill"]))
+            expected = row["expected_version"]
+            if (current.version if current else None) != expected:
+                self.conflicts += 1
+                raise AssessmentApplicationConflict("assessment_application_conflict: learner_skill_state")
+        if commit.review_transition is not None:
+            if self.review_states is None:
+                raise AssertionError("a review transition needs review stores")
+            expected = commit.review_transition["expected_review_state_version"]
+            target = ReviewState.model_validate(commit.review_transition["review_state"])
+            current = self.review_states.get_for_user(
+                user_id=target.user_id, concept_id=target.concept_id, review_mode=target.review_mode)
+            initial = commit.review_transition.get("initial_review_state")
+            if current is None and initial is not None and expected == 0:
+                return
+            if current is None or current.version != expected:
+                self.conflicts += 1
+                raise AssessmentApplicationConflict("assessment_application_conflict: review_state")
+
+
 def make_service(*, activity=None, mastery=None, learning_object=None, with_skills=False):
     parts = {
         "attempts": FakeAttempts(),
@@ -226,6 +313,8 @@ def make_service(*, activity=None, mastery=None, learning_object=None, with_skil
     if with_skills:
         parts["skill_states"] = FakeSkillStates()
         parts["concepts"] = FakeConcepts()
+    parts["assessment_applications"] = TransactionalAssessmentApplications(
+        mastery=parts["mastery"], skill_states=parts.get("skill_states"))
     return MasteryEvidenceService(**parts), parts
 
 
@@ -446,7 +535,7 @@ def test_same_assessment_is_not_double_counted_by_application_guard():
 
     assert first.status == "created"
     assert second.status == "reused"
-    assert second.messages == ["Existing assessment reused; mastery was not updated again."]
+    assert second.messages == ["Assessment application reused by 5G-10G-1."]
     assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
     assert parts["mastery"].upserts == 1
     assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].confidence == first.mastery.confidence
@@ -474,9 +563,9 @@ def test_mastery_persistence_failure_does_not_leave_partial_mastery_update():
     with pytest.raises(MasteryPersistenceError) as exc_info:
         service.assess_attempt(current_user(USER_A), attempt.id)
 
-    assert "not atomic" in str(exc_info.value)
+    assert "failed before commit" in str(exc_info.value)
     assert attempt.id in parts["assessments"].rows
-    assert parts["mastery"].rows == {}
+    assert parts["mastery"].rows == {} and parts["assessment_applications"].rows == {}
 
 
 def test_dimension_isolation_from_existing_mastery_state():
@@ -644,5 +733,5 @@ def test_assess_endpoint_exposes_mastery_persistence_failure():
     )
 
     assert response.status_code == 422
-    assert "mastery update failed" in response.json()["detail"]
+    assert "failed before commit" in response.json()["detail"]
     app.dependency_overrides.clear()

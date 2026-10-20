@@ -496,8 +496,8 @@ class CountingPersistenceService(ActivityPersistenceService):
 
 
 class CountingExecutionService(ExecutionDeliveryService):
-    def __init__(self, *, generation_service):
-        super().__init__(generation_service=generation_service)
+    def __init__(self, *, context):
+        super().__init__(context=context)
         self.calls = 0
 
     def get_execution(self, current_user_arg, session_activity_id):
@@ -566,7 +566,7 @@ def make_materialization_service(*, review_mode=ReviewMode.CONCEPT_TO_MEANING, f
     )
     validation = CountingValidationService(generation_service=generation)
     persistence = CountingPersistenceService(generation_service=generation, activities=activities)
-    execution = CountingExecutionService(generation_service=generation)
+    execution = CountingExecutionService(context=generation)
     mapper = ReviewActivityMapper(context_resolver=FakeContextResolver(context_result(review_mode=review_mode)))
     service = ReviewActivityMaterializationService(
         mapper=mapper,
@@ -815,7 +815,7 @@ def test_user_isolation_rejects_cross_user_review_candidate_before_writes():
         generation_service=generation,
         validation_service=ActivityValidationService(generation_service=generation),
         persistence_service=ActivityPersistenceService(generation_service=generation, activities=activities),
-        execution_service=ExecutionDeliveryService(generation_service=generation),
+        execution_service=ExecutionDeliveryService(context=generation),
     )
 
     with pytest.raises(ReviewActivityMaterializationError):

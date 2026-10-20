@@ -10,6 +10,11 @@ from app.modules.content.application.enrichment import (
     LearningObjectEnrichmentError,
     LearningObjectEnrichmentService,
 )
+from app.modules.content.domain.occurrence_spans import (
+    MAX_PREPARED_OCCURRENCES_PER_CONCEPT,
+    first_occurrences_per_concept,
+    is_trusted_occurrence,
+)
 from app.modules.content.application.prompts import (
     CANDIDATE_EXTRACTION_PROMPT_VERSION,
     LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION,
@@ -26,11 +31,6 @@ LEARNING_PREPARATION_VERSION = (
     f"v6a6-1/{CANDIDATE_EXTRACTION_PROMPT_VERSION}/"
     f"{LEARNING_OBJECT_ENRICHMENT_PROMPT_VERSION}"
 )
-
-
-# DEBT A20: a Concept repeated across a video is prepared at most this many times (earliest first);
-# later occurrences stay unprepared, which avoids duplicate practice and enrichment calls.
-MAX_PREPARED_OCCURRENCES_PER_CONCEPT = 2
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,7 @@ class LearningContentPreparationService:
 
         def trusted(row) -> bool:
             return is_trusted_occurrence(row, video_id=video_id, transcript_id=transcript.id,
-                                         segments=self.segments)
+                                         segment_for=self.segments.get_by_id)
 
         rows: dict[UUID, object] = {
             row.id: row for row in self.learning_objects.list_for_video(video_id)
@@ -102,7 +102,7 @@ class LearningContentPreparationService:
                 if trusted(row):
                     rows[row.id] = row
 
-        object_ids = _first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT)
+        object_ids = first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT)
         usable = 0
         for object_id in object_ids:
             try:
@@ -144,26 +144,3 @@ class LearningContentPreparationService:
         )
         return outcome
 
-
-def is_trusted_occurrence(row, *, video_id: UUID, transcript_id: UUID, segments: TranscriptSegmentStore) -> bool:
-    """An occurrence whose exact span still matches its source segment of this transcript."""
-    if (row.id is None or row.video_id != video_id or row.start_codepoint is None
-            or row.end_codepoint is None):
-        return False
-    source = segments.get_by_id(row.transcript_segment_id)
-    return bool(
-        source is not None and source.transcript_id == transcript_id
-        and 0 <= row.start_codepoint < row.end_codepoint <= len(source.text)
-        and source.text[row.start_codepoint:row.end_codepoint] == row.evidence_text
-    )
-
-
-def _first_occurrences_per_concept(rows, limit: int) -> list[UUID]:
-    """Earliest `limit` occurrences of each Concept, in video order."""
-    kept: list = []
-    per_concept: dict[UUID, int] = {}
-    for row in sorted(rows, key=lambda item: (item.start_ms or 0, item.start_codepoint or 0, str(item.id))):
-        if per_concept.get(row.concept_id, 0) < limit:
-            per_concept[row.concept_id] = per_concept.get(row.concept_id, 0) + 1
-            kept.append(row.id)
-    return kept

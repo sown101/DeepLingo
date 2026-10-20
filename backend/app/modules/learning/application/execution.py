@@ -23,7 +23,7 @@ from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import SessionActivity
 from app.modules.learning.domain.activity_builders import ActivityGenerationError
-from app.modules.learning.application.generation import ActivityGenerationService
+from app.modules.learning.application.activity_context import ActivityContextService
 
 
 ACTIVITY_EXECUTION_VERSION = "5g6-activity-execution"
@@ -54,12 +54,14 @@ class ActivityClosedError(ActivityExecutionError):
 
 
 class ExecutionDeliveryService:
-    def __init__(self, *, generation_service: ActivityGenerationService):
-        self.generation_service = generation_service
+    """Delivers a stored activity after checking it against its trusted context; never generates."""
+
+    def __init__(self, *, context: ActivityContextService):
+        self.context = context
 
     def get_execution(self, current_user: CurrentUser, session_activity_id: UUID) -> ActivityExecutionResult:
         try:
-            owned = self.generation_service.authorized_activity(current_user, session_activity_id)
+            owned = self.context.authorized_activity(current_user, session_activity_id)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
         if owned.status in CLOSED_ACTIVITY_STATUSES:
@@ -69,7 +71,7 @@ class ExecutionDeliveryService:
         if owned.learning_object_id is None:
             return self._meaning_execution(owned)
         try:
-            request = self.generation_service.build_request(current_user, session_activity_id)
+            request = self.context.build_request(current_user, session_activity_id)
         except ActivityGenerationError as exc:
             raise ActivityExecutionError(str(exc)) from exc
 

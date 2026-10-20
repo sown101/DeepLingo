@@ -17,14 +17,11 @@ from app.modules.learner.contracts import (
     compute_mastery_target,
     compute_skill_target,
     mastery_commit_payload,
-    mastery_payload_after_evidence,
     skill_commit_payload,
-    skill_state_payload_after_contribution,
 )
 from app.modules.review.contracts import (
     ReviewUpdateContext,
     initial_review_state,
-    ReviewSchedulingError,
     ReviewUpdatePolicy,
 )
 from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
@@ -88,7 +85,7 @@ class MasteryEvidenceService:
         transcripts: VideoTranscriptReader | None = None,
         semantic_provider: LLMProvider | None = None,
         review_scheduler: ReviewSchedulingPort | None = None,
-        assessment_applications: AssessmentApplicationStore | None = None,
+        assessment_applications: AssessmentApplicationStore,
         semantic_max_retries: int | None = None,
     ):
         self.attempts = attempts
@@ -120,100 +117,14 @@ class MasteryEvidenceService:
             assessment_result.attempt.activity_id,
         )
         grounding = self._ground_activity(activity)
-        if is_quick_review(learning_session) and self.assessment_applications is None:
-            # The non-atomic legacy branch writes mastery; Quick review never runs there.
-            raise MasteryPersistenceError("Quick review requires the atomic assessment application")
-        if self.assessment_applications is not None and assessment_result.assessment is not None:
-            return self._apply_assessment_effects_atomically(
-                current_user=current_user,
-                assessment_result=assessment_result,
-                activity=activity,
-                learning_session=learning_session,
-                grounding=grounding,
-            )
-        if assessment_result.status == "reused":
-            return AssessmentResult(
-                attempt=assessment_result.attempt,
-                assessment=assessment_result.assessment,
-                evidence=assessment_result.evidence,
-                mastery=self.mastery.get_for_user(user_id=current_user.id, concept_id=grounding.concept_id)
-                if assessment_result.evidence
-                else None,
-                skill_contributions=[],
-                skill_states=[],
-                status="reused",
-                messages=["Existing assessment reused; mastery was not updated again."],
-            )
-        if assessment_result.status != "created" or not assessment_result.evidence:
-            return assessment_result
-
-        evidence = assessment_result.evidence
-        unsupported_dimensions = [item.dimension for item in evidence if item.dimension not in MASTERY_SCORE_DIMENSIONS]
-        if unsupported_dimensions:
-            raise MasteryUpdateError(
-                "Evidence dimension cannot update ConceptMastery: "
-                + ", ".join(dimension.value for dimension in unsupported_dimensions)
-            )
-        skill_contributions = []
-        if self.skill_states is not None and self.concepts is not None:
-            concept = self.concepts.get_by_id(grounding.concept_id)
-            if concept is None:
-                raise MasteryUpdateError("Concept not found for skill aggregation")
-            try:
-                skill_contributions = [
-                    contribution
-                    for item in evidence
-                    for contribution in EvidenceSkillMapper().map(
-                        evidence=item,
-                        activity=activity,
-                        concept=concept,
-                        language_code=concept.language_code,
-                    )
-                ]
-            except SkillAggregationError as exc:
-                raise MasteryUpdateError(str(exc)) from exc
-        try:
-            updated_mastery = None
-            for item in evidence:
-                current = self.mastery.get_for_user(user_id=item.user_id, concept_id=item.concept_id)
-                updated_mastery = self.mastery.upsert_for_user(mastery_payload_after_evidence(current, item))
-        except Exception as exc:
-            raise MasteryPersistenceError(
-                "Assessment was persisted but mastery update failed; assessment and mastery are not atomic with current infrastructure."
-            ) from exc
-        skill_states = []
-        if self.skill_states is not None and self.concepts is not None:
-            skill_states = [self._apply_skill_contribution(contribution) for contribution in skill_contributions]
-        review_decision = None
-        review_schedule = None
-        if self.review_scheduler is not None and assessment_result.assessment is not None:
-            review_decision = ReviewUpdatePolicy().decide(
-                ReviewUpdateContext(
-                    current_user_id=current_user.id,
-                    activity=activity,
-                    attempt=assessment_result.attempt,
-                    learning_session=_session_with_activity_review_provenance(learning_session, activity),
-                    assessment=assessment_result.assessment,
-                    evidence=evidence,
-                    assessment_status=assessment_result.status,
-                )
-            )
-            try:
-                review_schedule = self.review_scheduler.apply(review_decision)
-            except ReviewSchedulingError as exc:
-                raise MasteryPersistenceError(
-                    "Assessment and mastery were persisted but review scheduling failed; assessment, mastery, skill, and review state are not atomic with current infrastructure."
-                ) from exc
-        return AssessmentResult(
-            attempt=assessment_result.attempt,
-            assessment=assessment_result.assessment,
-            evidence=evidence,
-            mastery=updated_mastery,
-            skill_contributions=skill_contributions,
-            skill_states=skill_states,
-            review_update=review_decision.model_dump(mode="json") if review_decision is not None else None,
-            review_schedule=review_schedule.model_dump(mode="json") if review_schedule is not None else None,
-            status="created",
+        if assessment_result.assessment is None:
+            return assessment_result  # nothing authoritative to apply
+        return self._apply_assessment_effects_atomically(
+            current_user=current_user,
+            assessment_result=assessment_result,
+            activity=activity,
+            learning_session=learning_session,
+            grounding=grounding,
         )
 
     def _apply_assessment_effects_atomically(
@@ -392,14 +303,6 @@ class MasteryEvidenceService:
             ]
         except SkillAggregationError as exc:
             raise MasteryUpdateError(str(exc)) from exc
-
-    def _apply_skill_contribution(self, contribution: SkillContribution) -> LearnerSkillState:
-        current = self.skill_states.get_for_user(
-            user_id=contribution.user_id,
-            language_code=contribution.language_code,
-            skill=contribution.skill.value,
-        )
-        return self.skill_states.upsert_state(skill_state_payload_after_contribution(current, contribution))
 
     def _compute_skill_targets(
         self,

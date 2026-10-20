@@ -37,53 +37,6 @@ MASTERY_SCORE_DIMENSIONS = (
 )
 
 
-def mastery_payload_after_evidence(current: ConceptMastery | None, evidence: Evidence) -> dict:
-    """Row payload after applying one Evidence item (non-atomic legacy write path)."""
-    base = _empty_mastery(evidence.user_id, evidence.concept_id) if current is None else current.model_dump()
-    dimension = evidence.dimension.value
-    if evidence.dimension not in MASTERY_SCORE_DIMENSIONS:
-        raise MasteryTargetError(f"Evidence dimension cannot update ConceptMastery: {dimension}")
-    old_score = float(base[dimension])
-    old_sample_count = int(base["sample_count"])
-    old_weight = max(old_sample_count, 1)
-    new_score = _bounded((old_score * old_weight + evidence.score * evidence.weight) / (old_weight + evidence.weight))
-    base[dimension] = new_score
-    base["sample_count"] = old_sample_count + 1
-    base["confidence"] = _bounded(float(base["confidence"]) + (1 - float(base["confidence"])) * 0.15 * evidence.confidence)
-    base["overall"] = _bounded(
-        sum(float(base[item.value]) for item in MASTERY_SCORE_DIMENSIONS) / len(MASTERY_SCORE_DIMENSIONS)
-    )
-    base["state"] = _state_for_mastery(base)
-    now = datetime.now(UTC).isoformat()
-    base["last_seen_at"] = now
-    base["last_assessed_at"] = now
-    base["version"] = int(base.get("version", 0)) if current is None else int(base.get("version", 0)) + 1
-    return _serialize_mastery_payload(base)
-
-
-def skill_state_payload_after_contribution(current: LearnerSkillState | None, contribution: SkillContribution) -> dict:
-    """Row payload after applying one SkillContribution (non-atomic legacy write path)."""
-    base = _empty_skill_state(contribution) if current is None else current.model_dump()
-    old_score = float(base["score"])
-    old_sample_count = int(base["sample_count"])
-    old_weight = max(old_sample_count, 1)
-    new_score = _bounded(
-        (
-            old_score * old_weight
-            + contribution.evidence_score * contribution.evidence_weight
-        )
-        / (old_weight + contribution.evidence_weight)
-    )
-    base["score"] = new_score
-    base["sample_count"] = old_sample_count + 1
-    base["confidence"] = _bounded(
-        float(base["confidence"])
-        + (1 - float(base["confidence"])) * 0.15 * contribution.evidence_confidence
-    )
-    base["version"] = int(base.get("version", 0)) if current is None else int(base.get("version", 0)) + 1
-    return _serialize_skill_state(base)
-
-
 def compute_mastery_target(current, evidence: list[Evidence]) -> ConceptMastery:
     base = _empty_mastery(evidence[0].user_id, evidence[0].concept_id) if current is None else current.model_dump()
     expected_version = int(base.get("version", 0))

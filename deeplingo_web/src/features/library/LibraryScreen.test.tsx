@@ -5,9 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { LibraryScreen } from "./LibraryScreen";
 import type { LibraryApi } from "./libraryApi";
-import { ProgressScreen } from "../progress/ProgressScreen";
-import type { ProgressApi } from "../progress/progressApi";
-import type { LibraryVideoDetail, LearnerSkillState, LearnerVideoImportResponse } from "../../lib/api/dto";
+import type { LibraryVideoDetail, LearnerVideoImportResponse } from "../../lib/api/dto";
 import { ContainerProvider } from "../../app/container";
 import type { AppContainer } from "../../app/container";
 
@@ -117,37 +115,6 @@ describe("Library", () => {
     renderWithProviders(<LibraryScreen />, { library });
     expect(await screen.findByText(/The video is unavailable/)).toBeInTheDocument();
     expect(screen.queryByText(/internal trace/)).toBeNull();
-  });
-});
-
-function fakeProgressApi(skills: LearnerSkillState[]): ProgressApi {
-  return { loadSkills: vi.fn().mockResolvedValue(skills) } as unknown as ProgressApi;
-}
-
-describe("Progress", () => {
-  it("shows only skills with sample_count > 0; no fake zeros for speaking/pronunciation", async () => {
-    const skills: LearnerSkillState[] = [
-      { user_id: "u", language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
-      { user_id: "u", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
-      { user_id: "u", language_code: "en", skill: "pronunciation", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
-    ];
-    renderWithProviders(<ProgressScreen />, { progress: fakeProgressApi(skills) });
-    expect(await screen.findByText("Listening")).toBeInTheDocument();
-    expect(screen.queryByText("Speaking")).toBeNull();
-    expect(screen.queryByText("Pronunciation")).toBeNull();
-    expect(screen.getByText("4 samples")).toBeInTheDocument();
-  });
-
-  it("shows an empty state when no skill has evidence", async () => {
-    renderWithProviders(<ProgressScreen />, { progress: fakeProgressApi([]) });
-    expect(await screen.findByText("No assessed skills yet")).toBeInTheDocument();
-  });
-
-  it("shows a safe retry state on load failure", async () => {
-    const progress = { loadSkills: vi.fn().mockRejectedValue(new Error("down")) } as unknown as ProgressApi;
-    renderWithProviders(<ProgressScreen />, { progress });
-    expect(await screen.findByText("Your progress could not be loaded.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
 

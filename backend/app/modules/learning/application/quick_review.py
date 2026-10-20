@@ -11,9 +11,11 @@ here, without a model, before the first one is shown:
 The answer is the word's dictionary sense in the learner's support language: the meaning prepared for
 that occurrence from the dictionary sense, else the stored translation of the sense; wrong options
 are other words' meanings in the same language. A word with no meaning in the support language is
-left out rather than mixing languages. The preview counts only questions that can be built. Answers
-run through the normal next/attempt/assessment pipeline; the assessment module applies them to
-ReviewState only. Nothing here reads ConceptMastery or LearnerSkillState.
+left out rather than mixing languages. The preview counts only questions that can be built.
+
+`next` serves the stored questions in order: it checks each one against its trusted context and never
+generates or calls a model. Answers run through the normal attempt/assessment pipeline; the assessment
+module applies them to ReviewState only. Nothing here reads ConceptMastery or LearnerSkillState.
 """
 from __future__ import annotations
 
@@ -25,16 +27,22 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.content.contracts import ExampleSourceKind
+from app.modules.content.contracts import ExampleSourceKind, LibraryOccurrence
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learning.application.execution import (
+    ActivityClosedError,
+    ActivityExecutionError,
+    ExecutionDeliveryService,
+)
 from app.modules.learning.application.ports import (
+    AppliedAnswerReader,
     ConceptMarksReader,
     ConceptReader,
     ExampleSentenceReader,
     SavedConceptLister,
     SenseGlossSource,
 )
-from app.modules.learning.application.video_learning_views import VideoLearningSessionStart
+from app.modules.learning.application.video_learning_views import VideoLearningSessionNext, VideoLearningSessionStart
 from app.modules.learning.domain.quick_review import (
     DEFAULT_BATCH,
     MAX_BATCH,
@@ -80,23 +88,11 @@ class RecognitionSchedule(Protocol):
     def scheduled_concept_ids(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
 
 
-@dataclass(frozen=True)
-class OccurrenceSentence:
-    learning_object_id: UUID
-    transcript_segment_id: UUID  # the execution path rechecks the full source chain
-    sentence: str
-    target_form: str
-    library_item_id: UUID | None = None  # the learner's own Library item, for "Xem ngữ cảnh"
-    start_ms: int | None = None
-    meaning: str | None = None  # in the support language, translated from the dictionary sense
-    part_of_speech: str | None = None
-
-
 class OwnedOccurrenceReader(Protocol):
-    """M1 S7b: one trusted occurrence per word in the learner's own Library videos (content data)."""
+    """M1 S7b: one trusted occurrence per word in the learner's own Library videos (content module)."""
 
     def sentences_for(self, user_id: UUID, concept_ids: list[UUID], *,
-                      support_language_code: str | None = None) -> dict[UUID, OccurrenceSentence]: ...
+                      support_language_code: str | None = None) -> dict[UUID, LibraryOccurrence]: ...
 
 
 @dataclass(frozen=True)
@@ -164,7 +160,8 @@ class QuickReviewService:
                  known: ConceptMarksReader, concepts: ConceptReader, examples: ExampleSentenceReader,
                  glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
                  occurrences: OwnedOccurrenceReader | None = None, meanings: SupportMeaningSource | None = None,
-                 looked_up: LookedUpWords | None = None, skips: QuickReviewSkips | None = None):
+                 looked_up: LookedUpWords | None = None, skips: QuickReviewSkips | None = None,
+                 answered: AppliedAnswerReader | None = None, execution: ExecutionDeliveryService | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -179,6 +176,8 @@ class QuickReviewService:
         self.meanings = meanings
         self.looked_up = looked_up
         self.skips = skips
+        self.answered = answered
+        self.execution = execution
 
     def preview(self, user: CurrentUser) -> QuickReviewPreview:
         """What the next batch would hold: only questions that can be built (at most one batch)."""
@@ -211,6 +210,41 @@ class QuickReviewService:
             session_id=session.id, status=session.status, created=created, activity_count=len(activities),
             next_session_activity_id=activities[0].id,
         )
+
+    def next(self, user: CurrentUser, session_id: UUID) -> VideoLearningSessionNext:
+        """The first open question of the learner's own batch, or the finished batch."""
+        session = self.sessions.get_for_user(session_id=session_id, user_id=user.id)
+        if not _is_quick_review_session(session):
+            # The same answer for another learner's batch, a missing one and another kind of session.
+            raise QuickReviewError("Quick review not found.", status_code=404, code="quick_review_not_found")
+        activities = self.activities.list_for_session(session.id)
+        if not activities or self.answered is None or self.execution is None:
+            raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
+                                   code="quick_review_unavailable")
+        # M1 S7d: a question closed by "Bỏ mục này" is done without an answer.
+        done = {item.id for item in activities if _status(item) == "skipped"}
+        done |= self.answered.applied_activity_ids(
+            user_id=user.id, activity_ids=[item.id for item in activities if item.id not in done])
+        for activity in activities:
+            if activity.id in done:
+                continue
+            try:
+                execution = self.execution.get_execution(user, activity.id)
+            except ActivityClosedError:
+                done.add(activity.id)  # skipped after the read above: move on to the next question
+                continue
+            except ActivityExecutionError as exc:
+                # A stored question that no longer matches its source is not served; nothing is regenerated.
+                logger.warning("quick_review_question_unavailable session_id=%s activity_id=%s reason=%s",
+                               session.id, activity.id, exc)
+                return VideoLearningSessionNext(session_id=session.id, status="materialization_failed",
+                                                activity_count=len(activities), completed_count=len(done))
+            return VideoLearningSessionNext(session_id=session.id, status="active", activity_count=len(activities),
+                                            completed_count=len(done), current_activity=execution)
+        if session.status != "completed":
+            self.sessions.update_status_for_user(session_id=session.id, user_id=user.id, status="completed")
+        return VideoLearningSessionNext(session_id=session.id, status="completed", activity_count=len(activities),
+                                        completed_count=len(done))
 
     # --- "Bỏ mục này" ----------------------------------------------------------------------------
 
@@ -315,7 +349,7 @@ class QuickReviewService:
         return [found[concept_id] for concept_id in concept_ids if concept_id in found]
 
     def _item(self, user: CurrentUser, concept, card: DueReviewCard | None, pool, support: str,
-              occurrence: OccurrenceSentence | None = None, translated: SupportMeaning | None = None) -> dict | None:
+              occurrence: LibraryOccurrence | None = None, translated: SupportMeaning | None = None) -> dict | None:
         english = _is_dictionary_language(support)
         sense_meaning = _gloss(concept) if english else (translated.meaning if translated else None)
         context: dict | None = None
@@ -376,6 +410,16 @@ class QuickReviewService:
             raise QuickReviewError("Choose your learning language first.", status_code=409,
                                    code="language_profile_required")
         return language, support
+
+
+def _is_quick_review_session(session) -> bool:
+    goal = session.goal if session is not None and isinstance(session.goal, dict) else {}
+    return (session is not None and session.type == "practice" and goal.get("origin") == "quick_review"
+            and goal.get("session_policy_version") == QUICK_REVIEW_POLICY_VERSION)
+
+
+def _status(activity) -> str:
+    return getattr(activity.status, "value", activity.status)
 
 
 def _is_dictionary_language(support: str) -> bool:

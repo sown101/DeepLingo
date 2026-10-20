@@ -65,3 +65,25 @@ class AssessmentApplicationRepository:
             application_id=UUID(str(row["id"])),
             metadata=row.get("metadata") or {},
         )
+
+    def applied_activity_ids(self, *, user_id: UUID, activity_ids: list[UUID]) -> set[UUID]:
+        """The activities among these with an applied Assessment of this learner's answer: two reads
+        for a whole session instead of three per activity."""
+        if not activity_ids:
+            return set()
+        v3 = self.client.schema("v3")
+        attempts = (
+            v3.table("attempts").select("id,activity_id")
+            .eq("user_id", str(user_id)).in_("activity_id", [str(item) for item in activity_ids])
+            .execute().data or []
+        )
+        if not attempts:
+            return set()
+        activity_by_attempt = {str(row["id"]): UUID(str(row["activity_id"])) for row in attempts}
+        applied = (
+            v3.table("assessment_applications").select("attempt_id")
+            .eq("user_id", str(user_id)).in_("attempt_id", list(activity_by_attempt))
+            .execute().data or []
+        )
+        return {activity_by_attempt[str(row["attempt_id"])] for row in applied
+                if str(row["attempt_id"]) in activity_by_attempt}

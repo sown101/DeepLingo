@@ -210,7 +210,7 @@ def stored_activity(concept, example, correct=GLOSS):
 def execution_service(activity):
     generation = Mock()
     generation.authorized_activity.return_value = activity
-    return ExecutionDeliveryService(generation_service=generation), generation
+    return ExecutionDeliveryService(context=generation), generation
 
 
 def test_execution_serves_the_stored_question_without_the_answer_or_a_learning_object():
@@ -243,7 +243,7 @@ def test_a_wrong_owner_cannot_read_the_activity():
         "app.modules.learning.domain.activity_builders", fromlist=["ActivityGenerationError"]
     ).ActivityGenerationError("SessionActivity does not belong to the authenticated user")
     with pytest.raises(ActivityExecutionError):
-        ExecutionDeliveryService(generation_service=generation).get_execution(user(OTHER), activity.id)
+        ExecutionDeliveryService(context=generation).get_execution(user(OTHER), activity.id)
 
 
 def test_the_key_is_the_dictionary_sense_and_grades_by_exact_option():
@@ -289,7 +289,7 @@ def test_the_session_runs_through_next_and_completes_without_marking_anything_kn
     concept = make_concept()
     activity = stored_activity(concept, make_example(concept))
     service.activities.list_for_session.return_value = [activity]
-    service.attempts.list_for_activity_user.return_value = []
+    service.answered.applied_activity_ids.return_value = set()
     service.execution, _ = execution_service(activity)
 
     running = service.next_activity(SimpleNamespace(id=USER), session.id)
@@ -297,9 +297,7 @@ def test_the_session_runs_through_next_and_completes_without_marking_anything_kn
     assert running.status == "active" and running.current_activity.activity.session_activity_id == activity.id
     service.generation.generate.assert_not_called()  # already materialized at start
 
-    service.attempts.list_for_activity_user.return_value = [SimpleNamespace(id=uuid4())]
-    service.assessments.get_first_for_attempt.return_value = SimpleNamespace(id=uuid4())
-    service.assessment_applications.get_for_assessment.return_value = SimpleNamespace(id=uuid4())
+    service.answered.applied_activity_ids.side_effect = lambda *, user_id, activity_ids: set(activity_ids)
     done = service.next_activity(SimpleNamespace(id=USER), session.id)
     assert done.status == "completed" and done.known is None
     sessions.mark_concept_known.assert_not_called()

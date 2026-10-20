@@ -14,11 +14,11 @@ from app.modules.learner.domain.models import (
     SkillType,
 )
 from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper, SkillAggregationError
-from app.modules.learner.domain.targets import skill_state_payload_after_contribution
+from app.modules.learner.domain.targets import compute_skill_target
 
 
 class SkillAggregator:
-    """Same load/compute/upsert sequence as MasteryEvidenceService._apply_skill_contribution."""
+    """Load the skill state, compute its target and store it (the atomic path commits the same target)."""
 
     def __init__(self, repository):
         self.repository = repository
@@ -29,7 +29,7 @@ class SkillAggregator:
             language_code=contribution.language_code,
             skill=contribution.skill.value,
         )
-        return self.repository.upsert_state(skill_state_payload_after_contribution(current, contribution))
+        return self.repository.upsert_state(compute_skill_target(current, contribution).model_dump(mode="json"))
 
 
 USER_ID = UUID("11111111-1111-1111-1111-111111111111")

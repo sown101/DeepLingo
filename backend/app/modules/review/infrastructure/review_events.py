@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.modules.review.domain.models import ReviewEvent, serialize_review_event_for_insert
+from app.modules.review.domain.models import ReviewEvent
 from app.platform.persistence import V3Repository
 
 
@@ -28,7 +28,3 @@ class ReviewEventRepository(V3Repository):
         )
         rows = result.data or []
         return ReviewEvent(**rows[0]) if rows else None
-
-    def append(self, event: ReviewEvent) -> ReviewEvent:
-        result = self.table().insert(serialize_review_event_for_insert(event)).execute()
-        return ReviewEvent(**result.data[0])

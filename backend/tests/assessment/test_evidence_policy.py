@@ -32,6 +32,7 @@ from tests.assessment.test_evidence_application import (
     FakeMastery,
     FakeSessions,
     FakeSkillStates,
+    TransactionalAssessmentApplications,
     create_attempt,
     current_user,
 )
@@ -63,15 +64,17 @@ def make_attempt(response=None):
 
 
 def make_policy_service(activity):
+    mastery, skill_states = FakeMastery(), FakeSkillStates()
     return MasteryEvidenceService(
         attempts=FakeAttempts(),
         assessments=FakeAssessments(),
-        mastery=FakeMastery(),
+        mastery=mastery,
         sessions=FakeSessions(),
         activities=FixedActivityRepo(activity),
         learning_objects=FakeLearningObjects(),
-        skill_states=FakeSkillStates(),
+        skill_states=skill_states,
         concepts=FakeConcepts(),
+        assessment_applications=TransactionalAssessmentApplications(mastery=mastery, skill_states=skill_states),
     )
 
 

@@ -25,6 +25,11 @@ from app.modules.assessment.application.semantic import (
     SemanticAssessmentService,
 )
 from app.main import app
+from tests.assessment.test_evidence_application import (
+    FakeMastery,
+    FakeSkillStates,
+    TransactionalAssessmentApplications,
+)
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
 
@@ -242,40 +247,6 @@ class FakeTranscripts:
         return self.row if self.row and self.row.id == transcript_id else None
 
 
-class FakeMastery:
-    def __init__(self):
-        self.rows = {}
-        self.upserts = 0
-
-    def get_for_user(self, *, user_id, concept_id):
-        return self.rows.get((user_id, concept_id))
-
-    def upsert_for_user(self, data):
-        from app.modules.learner.domain.models import ConceptMastery
-
-        self.upserts += 1
-        row = ConceptMastery(**data)
-        self.rows[(row.user_id, row.concept_id)] = row
-        return row
-
-
-class FakeSkillStates:
-    def __init__(self):
-        self.rows = {}
-        self.upserts = 0
-
-    def get_for_user(self, *, user_id, language_code, skill):
-        return self.rows.get((user_id, language_code, skill))
-
-    def upsert_state(self, data):
-        from app.modules.learner.domain.models import LearnerSkillState
-
-        self.upserts += 1
-        row = LearnerSkillState(**data)
-        self.rows[(row.user_id, row.language_code, row.skill.value)] = row
-        return row
-
-
 def make_service(*, activity=None, attempt=None, existing_assessment=None, provider=None):
     parts = {
         "attempts": FakeAttempts(attempt),
@@ -307,6 +278,7 @@ def make_mastery_compat_service(*, activity=None, attempt=None, provider=None):
         sessions=parts["sessions"],
         activities=parts["activities"],
         learning_objects=parts["learning_objects"],
+        assessment_applications=TransactionalAssessmentApplications(mastery=mastery, skill_states=skills),
     )
     return compat, parts, mastery, skills
 

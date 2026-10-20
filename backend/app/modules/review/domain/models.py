@@ -561,11 +561,6 @@ def serialize_review_state_for_insert(review_state: ReviewState) -> dict[str, An
     return payload
 
 
-def serialize_review_state_for_update(review_state: ReviewState) -> dict[str, Any]:
-    payload = serialize_review_state_for_insert(review_state)
-    return payload
-
-
 def serialize_review_event_for_insert(event: ReviewEvent) -> dict[str, Any]:
     payload = event.model_dump()
     payload.pop("id", None)

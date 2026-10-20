@@ -17,10 +17,10 @@ from app.modules.content.application.enrichment import (
     LearningObjectEnrichmentService,
 )
 from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
-from app.modules.content.application.preparation import (
+from app.modules.content.application.preparation import LearningPreparationOutcome
+from app.modules.content.domain.occurrence_spans import (
     MAX_PREPARED_OCCURRENCES_PER_CONCEPT,
-    LearningPreparationOutcome,
-    _first_occurrences_per_concept,
+    first_occurrences_per_concept,
     is_trusted_occurrence,
 )
 from app.modules.content.application.prompts import (
@@ -102,7 +102,7 @@ class RegionPreparationService:
         def trusted(row) -> bool:
             return (row.transcript_segment_id in region_segment_ids
                     and is_trusted_occurrence(row, video_id=video.id, transcript_id=transcript.id,
-                                              segments=self.segments))
+                                              segment_for=self.segments.get_by_id))
 
         rows: dict[UUID, object] = {}
         failures = 0
@@ -129,7 +129,7 @@ class RegionPreparationService:
                 rows[row.id] = row
 
         usable = 0
-        for object_id in _first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT):
+        for object_id in first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT):
             try:
                 prepared = self.enrichment.enrich(object_id, target_language_code=region.support_language_code)
                 if prepared is None or not prepared.contextual_meaning.strip():

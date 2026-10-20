@@ -34,6 +34,9 @@ const LearningSessionScreen = lazy(() =>
     default: m.LearningSessionScreen,
   })),
 );
+const QuickReviewScreen = lazy(() =>
+  import("./features/learningSession/QuickReviewScreen").then((m) => ({ default: m.QuickReviewScreen })),
+);
 const ReviewScreen = lazy(() =>
   import("./features/review/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
 );
@@ -121,7 +124,7 @@ function AppRoutesWithContainer() {
                 />
                 <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/words/:conceptId/practice" element={<LearningSessionScreen examplePractice />} />
-                <Route path="/review/quick" element={<LearningSessionScreen quickReview />} />
+                <Route path="/review/quick" element={<QuickReviewScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
                 <Route path="/speaking" element={<JamScreen />} />
                 <Route path="/companion" element={<CompanionScreen />} />

@@ -132,9 +132,7 @@ def finished(service, sessions, session):
         id=uuid4(), session_id=SESSION, concept_id=TWO, learning_object_id=uuid4(),
         activity_type=ActivityType.CLOZE, position=1,
     )]
-    service.attempts.list_for_activity_user.return_value = [SimpleNamespace(id=uuid4())]
-    service.assessments.get_first_for_attempt.return_value = SimpleNamespace(id=uuid4())
-    service.assessment_applications.get_for_assessment.return_value = SimpleNamespace(id=uuid4())
+    service.answered.applied_activity_ids.side_effect = lambda *, user_id, activity_ids: set(activity_ids)
 
 
 def test_a_finished_known_check_asks_the_database_to_decide():

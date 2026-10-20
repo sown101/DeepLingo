@@ -174,7 +174,7 @@ def test_sentence_build_persistence_and_execution_hide_reference_sentence_and_ru
     service, parts = sentence_build_service()
     materialize_sentence_build(service, parts)
 
-    result = ExecutionDeliveryService(generation_service=service).get_execution(
+    result = ExecutionDeliveryService(context=service).get_execution(
         current_user(USER_A), ACTIVITY_ID
     )
     execution = result.activity.execution
@@ -202,7 +202,7 @@ def test_sentence_build_attempt_accepts_bounded_text_only_and_rejects_authority(
     materialize_sentence_build(service, parts)
     attempts = FakeAttemptRepository()
     attempt_service = ActivityAttemptService(
-        execution_service=ExecutionDeliveryService(generation_service=service),
+        execution_service=ExecutionDeliveryService(context=service),
         attempts=attempts,
     )
 

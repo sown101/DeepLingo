@@ -17,7 +17,7 @@ from app.modules.content.contracts import Concept, LearningObject, TranscriptSeg
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.contracts import ConceptMastery, LearnerSkillState
 from app.modules.learning.contracts import ActivityExecutionResult, LearningSession, SessionActivity
-from app.modules.review.contracts import ReviewGrade, ReviewMode, ReviewSchedulingResult, ReviewState, ReviewUpdateDecision
+from app.modules.review.contracts import ReviewGrade, ReviewMode, ReviewState
 
 
 # --- Assessment-owned persistence ----------------------------------------------
@@ -132,9 +132,7 @@ class _SchedulingAlgorithm(Protocol):
 
 
 class ReviewSchedulingPort(Protocol):
-    """Review's scheduler: the non-atomic path applies it; the atomic path reads state and FSRS transition."""
+    """Review's ReviewState lookup and FSRS adapter; the atomic application commits the transition."""
 
     review_states: _ReviewStateLookup
     adapter: _SchedulingAlgorithm
-
-    def apply(self, decision: ReviewUpdateDecision) -> ReviewSchedulingResult | None: ...

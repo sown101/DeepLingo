@@ -390,6 +390,18 @@ def test_due_query_repository_uses_user_due_at_and_limit():
     assert any(call[0] == "lte" and call[1] == "due_at" for call in client.query.calls)
     assert ("order", "due_at", {}) in client.query.calls
     assert ("limit", 25) in client.query.calls
+    assert not any(call[:2] == ("eq", "review_mode") for call in client.query.calls)
+
+
+def test_due_query_can_ask_for_one_review_mode_before_the_limit():
+    client = FakeSupabaseClient([])
+    repo = ReviewStateRepository(client)
+
+    repo.list_due_for_user(user_id=USER_A, due_at=datetime.now(UTC), limit=10,
+                           review_mode=ReviewMode.CONCEPT_TO_MEANING)
+
+    assert ("eq", "review_mode", "concept_to_meaning") in client.query.calls
+    assert ("limit", 10) in client.query.calls
 
 
 def test_create_initial_repository_serializes_server_owned_state():

@@ -236,7 +236,7 @@ def test_translation_persistence_and_execution_expose_only_typed_learner_fields(
     service, parts = translation_service()
     materialize_translation(service, parts)
 
-    execution_result = ExecutionDeliveryService(generation_service=service).get_execution(
+    execution_result = ExecutionDeliveryService(context=service).get_execution(
         current_user(USER_A), ACTIVITY_ID
     )
     execution = execution_result.activity.execution
@@ -264,7 +264,7 @@ def test_translation_attempt_accepts_bounded_text_only_and_rejects_client_author
     materialize_translation(service, parts)
     attempts = FakeAttemptRepository()
     attempt_service = ActivityAttemptService(
-        execution_service=ExecutionDeliveryService(generation_service=service),
+        execution_service=ExecutionDeliveryService(context=service),
         attempts=attempts,
     )
 

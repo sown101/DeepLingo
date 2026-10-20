@@ -6,7 +6,6 @@ from app.modules.review.domain.models import (
     ReviewState,
     initial_review_state,
     serialize_review_state_for_insert,
-    serialize_review_state_for_update,
 )
 from app.platform.persistence import V3Repository
 
@@ -93,16 +92,13 @@ class ReviewStateRepository(V3Repository):
         user_id: UUID,
         due_at: datetime,
         limit: int = 50,
+        review_mode: ReviewMode | None = None,
     ) -> list[ReviewState]:
-        result = (
-            self.table()
-            .select("*")
-            .eq("user_id", str(user_id))
-            .lte("due_at", due_at.isoformat())
-            .order("due_at")
-            .limit(limit)
-            .execute()
-        )
+        """Due cards, earliest first; only one ReviewMode when given (the limit then counts that mode only)."""
+        query = self.table().select("*").eq("user_id", str(user_id)).lte("due_at", due_at.isoformat())
+        if review_mode is not None:
+            query = query.eq("review_mode", review_mode.value)
+        result = query.order("due_at").limit(limit).execute()
         return [ReviewState(**row) for row in (result.data or [])]
 
     def list_available_for_user(
@@ -139,18 +135,4 @@ class ReviewStateRepository(V3Repository):
             due_at=due_at,
         )
         result = self.table().insert(serialize_review_state_for_insert(state)).execute()
-        return ReviewState(**result.data[0])
-
-    def update_scheduling_state(self, review_state: ReviewState) -> ReviewState:
-        if review_state.id is None:
-            raise ValueError("ReviewState update requires a persistent id")
-        result = (
-            self.table()
-            .update(serialize_review_state_for_update(review_state))
-            .eq("id", str(review_state.id))
-            .eq("user_id", str(review_state.user_id))
-            .eq("concept_id", str(review_state.concept_id))
-            .eq("review_mode", review_state.review_mode.value)
-            .execute()
-        )
         return ReviewState(**result.data[0])

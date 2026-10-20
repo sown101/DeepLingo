@@ -169,13 +169,15 @@ def test_the_preview_counts_buildable_questions_without_storing_a_batch():
     sessions.start_or_resume_quick_review_session.assert_not_called()
 
 
-def test_the_schedule_adapter_keeps_only_recognition_cards():
+def test_the_schedule_adapter_asks_only_for_recognition_cards():
+    """The mode is filtered in the query, so other modes' due cards never use up the limit."""
     states = Mock()
     keep = SimpleNamespace(id=uuid4(), concept_id=uuid4(), version=2, review_mode=ReviewMode.CONCEPT_TO_MEANING)
-    other = SimpleNamespace(id=uuid4(), concept_id=uuid4(), version=1, review_mode=ReviewMode.MEANING_TO_CONCEPT)
-    states.list_due_for_user.return_value = [keep, other]
+    states.list_due_for_user.return_value = [keep]
     cards = _RecognitionSchedule(states).due_cards(USER.id, now=datetime.now(UTC), limit=10)
     assert [(card.concept_id, card.version) for card in cards] == [(keep.concept_id, 2)]
+    assert states.list_due_for_user.call_args.kwargs["review_mode"] == ReviewMode.CONCEPT_TO_MEANING
+    assert states.list_due_for_user.call_args.kwargs["limit"] == 10
 
 
 # --- API and migration ---------------------------------------------------------------------

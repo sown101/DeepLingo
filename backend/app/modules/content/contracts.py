@@ -9,4 +9,5 @@ from app.modules.content.domain.catalog import (
     Video,
     VideoTranscript,
 )
+from app.modules.content.domain.library import LibraryOccurrence
 from app.modules.content.domain.prepared_context import prepared_context

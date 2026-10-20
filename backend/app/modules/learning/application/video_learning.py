@@ -28,10 +28,9 @@ from app.modules.learning.application.generation import ActivityGenerationServic
 from app.modules.learning.application.persistence import ActivityPersistenceService
 from app.modules.learning.application.validation import ActivityValidationService
 from app.modules.learning.application.planner import PlannerError, PlannerService
-from app.modules.learning.application.ports import ConceptMarksReader
+from app.modules.learning.application.ports import AppliedAnswerReader, ConceptMarksReader
 from app.modules.content.contracts import prepared_context
 from app.modules.learning.domain.example_practice import EXAMPLE_PRACTICE_POLICY_VERSION
-from app.modules.learning.domain.quick_review import QUICK_REVIEW_POLICY_VERSION
 from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
@@ -55,7 +54,7 @@ class VideoLearningSessionService:
         preferences, planner: PlannerService, sessions, activities,
         generation: ActivityGenerationService, validation: ActivityValidationService,
         persistence: ActivityPersistenceService, execution: ExecutionDeliveryService,
-        attempts, assessments, assessment_applications,
+        answered: AppliedAnswerReader,
         saved_concepts: ConceptMarksReader | None = None, known_concepts: ConceptMarksReader | None = None,
     ):
         self.library = library
@@ -72,9 +71,7 @@ class VideoLearningSessionService:
         self.validation = validation
         self.persistence = persistence
         self.execution = execution
-        self.attempts = attempts
-        self.assessments = assessments
-        self.assessment_applications = assessment_applications
+        self.answered = answered
         self.saved_concepts = saved_concepts
         self.known_concepts = known_concepts
 
@@ -140,7 +137,8 @@ class VideoLearningSessionService:
             raise VideoLearningSessionError(
                 "Practice is temporarily unavailable.", status_code=503, code="practice_start_unavailable",
             )
-        next_id = next((item.id for item in activities if not self._completed(user, item.id)), None)
+        done = self._done(user, activities)
+        next_id = next((item.id for item in activities if item.id not in done), None)
         status = session.status
         if next_id is None:
             self.sessions.update_status_for_user(session_id=session.id, user_id=user.id, status="completed")
@@ -227,7 +225,8 @@ class VideoLearningSessionService:
             raise VideoLearningSessionError(
                 "Practice is temporarily unavailable.", status_code=503, code="practice_start_unavailable",
             )
-        next_id = next((row.id for row in activities if not self._completed(user, row.id)), None)
+        done = self._done(user, activities)
+        next_id = next((row.id for row in activities if row.id not in done), None)
         status = session.status
         if next_id is None:
             # Every answer is in (an interrupted finish): let the database decide now.
@@ -245,9 +244,7 @@ class VideoLearningSessionService:
             raise VideoLearningSessionError(
                 "Practice is temporarily unavailable.", status_code=503, code="practice_unavailable",
             )
-        # M1 S7d: a question closed by "Bỏ mục này" is done without an answer.
-        completed = {item.id for item in activities
-                     if getattr(item.status, "value", item.status) == "skipped" or self._completed(user, item.id)}
+        completed = self._done(user, activities)
         if len(completed) == len(activities):
             known = None
             if session.goal.get("origin") == "known_check":
@@ -352,14 +349,9 @@ class VideoLearningSessionService:
                 executable_by_object[item.id] = executable
         return sorted(usable, key=lambda item: str(item.id)), concepts_by_id, executable_by_object
 
-    def _completed(self, user: CurrentUser, activity_id: UUID) -> bool:
-        for attempt in self.attempts.list_for_activity_user(activity_id=activity_id, user_id=user.id):
-            assessment = self.assessments.get_first_for_attempt(attempt.id) if attempt.id else None
-            if assessment is not None and assessment.id is not None and self.assessment_applications.get_for_assessment(
-                assessment_id=assessment.id, user_id=user.id,
-            ) is not None:
-                return True
-        return False
+    def _done(self, user: CurrentUser, activities) -> set[UUID]:
+        """Activities whose answer was assessed and applied, read for the whole session at once."""
+        return self.answered.applied_activity_ids(user_id=user.id, activity_ids=[item.id for item in activities])
 
     def _owned_item(self, user: CurrentUser, library_item_id: UUID):
         item = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
@@ -371,12 +363,12 @@ class VideoLearningSessionService:
         session = self.sessions.get_for_user(session_id=session_id, user_id=user.id)
         goal = session.goal if session is not None and isinstance(session.goal, dict) else {}
         policy = {"video_learning": VIDEO_LEARNING_POLICY_VERSION, "known_check": KNOWN_CHECK_POLICY_VERSION,
-                  "example_practice": EXAMPLE_PRACTICE_POLICY_VERSION, "quick_review": QUICK_REVIEW_POLICY_VERSION}
+                  "example_practice": EXAMPLE_PRACTICE_POLICY_VERSION}
         if (session is None or session.type != "practice" or goal.get("origin") not in policy
                 or goal.get("session_policy_version") != policy[goal.get("origin")]):
             raise self._not_found()
-        if goal.get("origin") in ("example_practice", "quick_review"):
-            return session  # grounded to the learner's words, not to a Library video
+        if goal.get("origin") == "example_practice":
+            return session  # grounded to the learner's word, not to a Library video
         try:
             library_item_id = UUID(str(goal["library_item_id"]))
             video_id = UUID(str(goal["video_id"]))

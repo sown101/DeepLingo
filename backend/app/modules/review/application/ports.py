@@ -59,8 +59,6 @@ class ReviewStateStore(Protocol):
         due_at: datetime | None = None,
     ) -> ReviewState: ...
 
-    def update_scheduling_state(self, review_state: ReviewState) -> ReviewState: ...
-
 
 class ReviewScheduleReader(Protocol):
     """Due dates and modes of one learner's ReviewStates due before ``until``."""
@@ -70,8 +68,6 @@ class ReviewScheduleReader(Protocol):
 
 class ReviewEventStore(Protocol):
     def get_for_assessment(self, *, assessment_id: UUID) -> ReviewEvent | None: ...
-
-    def append(self, event: ReviewEvent) -> ReviewEvent: ...
 
 
 class ReviewMaterializationStore(Protocol):

@@ -19,6 +19,18 @@ class LearningObjectRepository(V3Repository):
         result = self.table().select("*").in_("video_id", [str(video_id) for video_id in video_ids]).execute()
         return [LearningObject(**row) for row in (result.data or [])]
 
+    def list_for_videos_concepts(self, video_ids: list[UUID], concept_ids: list[UUID]) -> list[LearningObject]:
+        """Occurrences of these Concepts in these videos only, in one round trip."""
+        if not video_ids or not concept_ids:
+            return []
+        result = (
+            self.table().select("*")
+            .in_("video_id", [str(video_id) for video_id in video_ids])
+            .in_("concept_id", [str(concept_id) for concept_id in concept_ids])
+            .execute()
+        )
+        return [LearningObject(**row) for row in (result.data or [])]
+
     @cached_read
     def get_by_id(self, learning_object_id: UUID) -> LearningObject | None:
         result = self.table().select("*").eq("id", str(learning_object_id)).limit(1).execute()

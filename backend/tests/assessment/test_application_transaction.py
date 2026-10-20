@@ -12,12 +12,12 @@ from tests.assessment.test_evidence_application import (
     FakeMastery,
     FakeSessions,
     FakeSkillStates,
+    TransactionalAssessmentApplications,
     AuthVerifier,
     current_user,
 )
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Lock
 from uuid import UUID
 
 import pytest
@@ -26,14 +26,9 @@ from fastapi.testclient import TestClient
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.assessment import get_mastery_evidence_service
-from app.modules.assessment.domain.application_commit import (
-    AssessmentApplicationResult,
-    AssessmentApplicationStatus,
-)
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Assessment, AttemptCreateRequest
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState
 from app.modules.review.domain.models import (
     ReviewEvent,
     ReviewGrade,
@@ -48,90 +43,10 @@ from app.modules.assessment.application.evidence_application import (
 )
 from app.modules.review.application.scheduler import ReviewScheduler
 from app.main import app
-from app.modules.assessment.application.ports import AssessmentApplicationConflict
 from tests.review.test_update_policy import FakeReviewEvents, FakeReviewStates
 
 
 REVIEW_STATE_ID = UUID("91919191-9191-9191-9191-919191919191")
-
-
-class TransactionalAssessmentApplications:
-    def __init__(
-        self,
-        *,
-        mastery: FakeMastery,
-        skill_states: FakeSkillStates,
-        review_states: FakeReviewStates,
-        review_events: FakeReviewEvents,
-        fail_before_commit: bool = False,
-    ):
-        self.mastery = mastery
-        self.skill_states = skill_states
-        self.review_states = review_states
-        self.review_events = review_events
-        self.fail_before_commit = fail_before_commit
-        self.rows = {}
-        self.calls = 0
-        self.conflicts = 0
-        self.lock = Lock()
-
-    def apply(self, commit):
-        with self.lock:
-            self.calls += 1
-            if commit.assessment_id in self.rows:
-                return AssessmentApplicationResult(
-                    status=AssessmentApplicationStatus.REUSED,
-                    assessment_id=commit.assessment_id,
-                    application_id=self.rows[commit.assessment_id],
-                )
-            if self.fail_before_commit:
-                raise RuntimeError("transaction failed before commit")
-            self._verify(commit)
-            if commit.mastery is not None:
-                target = ConceptMastery(**commit.mastery["target"])
-                self.mastery.rows[(target.user_id, target.concept_id)] = target
-                self.mastery.upserts += 1
-            for row in commit.skill_states:
-                target = LearnerSkillState(**row["target"])
-                self.skill_states.rows[(target.user_id, target.language_code, target.skill.value)] = target
-                self.skill_states.upserts += 1
-            if commit.review_transition is not None:
-                target_state = ReviewState.model_validate(commit.review_transition["review_state"])
-                self.review_states.state = target_state
-                self.review_states.updates.append(target_state)
-                event = ReviewEvent(**commit.review_transition["review_event"])
-                self.review_events.events.append(event)
-            self.rows[commit.assessment_id] = commit.assessment_id
-            return AssessmentApplicationResult(
-                status=AssessmentApplicationStatus.APPLIED,
-                assessment_id=commit.assessment_id,
-                application_id=commit.assessment_id,
-            )
-
-    def _verify(self, commit):
-        if commit.mastery is not None:
-            target = commit.mastery["target"]
-            current = self.mastery.rows.get((UUID(target["user_id"]), UUID(target["concept_id"])))
-            expected = commit.mastery["expected_version"]
-            if (current.version if current else None) != expected:
-                self.conflicts += 1
-                raise AssessmentApplicationConflict("assessment_application_conflict: concept_mastery")
-        for row in commit.skill_states:
-            target = row["target"]
-            current = self.skill_states.rows.get((UUID(target["user_id"]), target["language_code"], target["skill"]))
-            expected = row["expected_version"]
-            if (current.version if current else None) != expected:
-                self.conflicts += 1
-                raise AssessmentApplicationConflict("assessment_application_conflict: learner_skill_state")
-        if commit.review_transition is not None:
-            expected = commit.review_transition["expected_review_state_version"]
-            current = self.review_states.state
-            initial = commit.review_transition.get("initial_review_state")
-            if current is None and initial is not None and expected == 0:
-                return
-            if current is None or current.version != expected:
-                self.conflicts += 1
-                raise AssessmentApplicationConflict("assessment_application_conflict: review_state")
 
 
 def make_hardened_service(*, fail_before_commit=False, activity=None, review_mode=ReviewMode.CONCEPT_TO_MEANING):

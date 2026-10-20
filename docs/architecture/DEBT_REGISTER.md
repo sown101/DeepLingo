@@ -1,7 +1,7 @@
 # Known debt register
 
 Current status of every architecture (A), operations (O) and async-reliability (B2)
-debt item, as of 2026-10-16 (A23 and A24 added 2026-10-19; O12 updated; other rows as of the 2026-10-11 first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
+debt item, as of 2026-10-16 (A23 and A24 added 2026-10-19; A06 closed 2026-10-20; O12 updated; other rows as of the 2026-10-11 first cloud deployment and product-vision review). React web items (W01–W09) are tracked in
 [frontend architecture](FRONTEND_ARCHITECTURE.md#react-debt-register).
 
 "CLOSED (dev)" means closed with real evidence **only** on the authorized Supabase
@@ -23,7 +23,7 @@ measured trigger appears.
 | A03 | CLOSED | Legacy vocabulary FSRS/rating path removed; only `FSRSAdapter` calls the FSRS SDK. | — |
 | A04 | CLOSED | Domain/application purity enforced by import-linter (ADR-015). | — |
 | A05 | CLOSED | Mixed routers/models split per owning module (ADR-015). | — |
-| A06 | SHOULD (partial) | Learner owns mastery/skill target computation as pure functions; assessment coordinates the atomic application RPC. `MasteryEvidenceService` still keeps a non-atomic fallback branch used when no application store is wired (tests only; production wiring always supplies it). | Remove the fallback in a separately scoped, behavior-sensitive task. |
+| A06 | CLOSED | Learner owns mastery/skill target computation as pure functions; assessment coordinates the atomic application RPC, now the only writer of learner-state effects: the non-atomic `MasteryEvidenceService` fallback, `ReviewScheduler.apply` and the Python ReviewState/ReviewEvent writers were removed in the M1 lean pass (2026-10-20). | — |
 | A07 | CLOSED | `FSRSAdapter` is review infrastructure behind the `SchedulingAlgorithm` port. | — |
 | A08 | CLOSED | Non-atomic `SessionAssembler` proof path retired (Beta-0/A13); Practice uses the atomic start-or-resume RPC. | — |
 | A09 | CLOSED (dev) | Activity payload materialization uses CAS + canonical winner readback (6B-2D). | Deploy and verify per environment. |

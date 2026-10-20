@@ -184,15 +184,14 @@ def test_practice_next_uses_real_generation_validation_cas_and_cached_execution(
     association = SimpleNamespace(id=library_id, video_id=request.context.learning_object.video_id)
     library = SimpleNamespace(get_for_user=lambda **kwargs: association
         if kwargs["user_id"] == request.user_id and kwargs["library_item_id"] == library_id else None)
-    attempts = Mock()
-    attempts.list_for_activity_user.return_value = []
+    answered = Mock()
+    answered.applied_activity_ids.return_value = set()
     service = VideoLearningSessionService(
         library=library, videos=Mock(), transcripts=Mock(), segments=Mock(), learning_objects=Mock(), concepts=Mock(),
         preferences=Mock(), planner=Mock(), sessions=sessions, activities=activities, generation=generation,
         validation=ActivityValidationService(generation_service=generation),
         persistence=ActivityPersistenceService(generation_service=generation, activities=activities),
-        execution=ExecutionDeliveryService(generation_service=generation), attempts=attempts,
-        assessments=Mock(), assessment_applications=Mock(),
+        execution=ExecutionDeliveryService(context=generation), answered=answered,
     )
     user = CurrentUser(id=request.user_id, role="authenticated", claims={})
     first = service.next_activity(user, request.context.session.id)
