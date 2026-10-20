@@ -22,8 +22,8 @@ references/<key>.json: {"segments": [{"start": 1.2, "end": 3.4, "text": "..."}]}
 from __future__ import annotations
 
 import argparse
-import difflib
 import json
+import math
 import os
 import re
 import sys
@@ -59,9 +59,9 @@ class Pricing:
     max_output_tokens: int
 
     def __post_init__(self):
-        if min(self.input_usd_per_million, self.output_usd_per_million) <= 0 \
-                or min(self.max_input_tokens, self.max_output_tokens) <= 0:
-            raise ValueError("prices and per-request token bounds must be positive")
+        if not all(_positive(value) for value in (self.input_usd_per_million, self.output_usd_per_million)) \
+                or not all(isinstance(n, int) and n > 0 for n in (self.max_input_tokens, self.max_output_tokens)):
+            raise ValueError("prices must be finite and positive; token bounds positive integers")
 
     @property
     def worst_case_usd(self) -> float:
@@ -69,25 +69,39 @@ class Pricing:
                 + self.max_output_tokens * self.output_usd_per_million) / 1_000_000
 
     def cost(self, usage: object) -> float | None:
-        """Actual cost of one response, or None when its usage cannot be read (never zero by default)."""
+        """Actual cost of one response, or None when its usage is incomplete (never counted as zero).
+
+        Billed output is `totalTokenCount - promptTokenCount`, which covers candidates and thinking
+        whether or not `thoughtsTokenCount` is reported. Every count must be a non-negative integer and
+        consistent with the total; anything else leaves the whole reservation charged.
+        """
         if not isinstance(usage, dict):
             return None
-        try:
-            prompt = int(usage["promptTokenCount"])
-            output = int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0)
-        except (KeyError, TypeError, ValueError):
+        counts = {}
+        for key in ("promptTokenCount", "candidatesTokenCount", "totalTokenCount", "thoughtsTokenCount"):
+            value = usage.get(key)
+            if value is None and key == "thoughtsTokenCount" and key not in usage:
+                value = 0  # omitted when the model did not think; the total still bounds it
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                return None
+            counts[key] = value
+        output = counts["totalTokenCount"] - counts["promptTokenCount"]
+        if output < counts["candidatesTokenCount"] + counts["thoughtsTokenCount"]:
             return None
-        if prompt < 0 or output < 0:
-            return None
-        return (prompt * self.input_usd_per_million + output * self.output_usd_per_million) / 1_000_000
+        return (counts["promptTokenCount"] * self.input_usd_per_million
+                + output * self.output_usd_per_million) / 1_000_000
+
+
+def _positive(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
 class BudgetLedger:
     """Persisted, thread-safe spend: charged amounts plus reservations of requests in flight."""
 
     def __init__(self, path: Path, cap_usd: float):
-        if cap_usd <= 0:
-            raise ValueError("cap must be positive")
+        if not _positive(cap_usd):
+            raise ValueError("cap must be finite and positive")
         self.path = Path(path)
         self._lock = threading.Condition()
         self.cap_usd = cap_usd
@@ -100,10 +114,14 @@ class BudgetLedger:
             if float(state["cap_usd"]) != cap_usd:
                 raise ValueError("cap differs from the ledger being resumed")
             self.charged_usd = float(state["charged_usd"])
+            if not math.isfinite(self.charged_usd) or self.charged_usd < 0:
+                raise ValueError("ledger total is not a finite amount")
             self.halted = state.get("halted")
             self.entries = list(state.get("entries", []))
             # A reservation left by an interrupted run has an unknown outcome: charge all of it.
             for request_id, amount in state.get("reservations", {}).items():
+                if not _positive(float(amount)):
+                    raise ValueError("ledger reservation is not a finite amount")
                 self.charged_usd += float(amount)
                 self.entries.append({"id": request_id, "charged_usd": float(amount), "outcome": "unknown_after_restart"})
             self._save()
@@ -120,6 +138,8 @@ class BudgetLedger:
         with self._lock:
             if self.halted:
                 raise BudgetHalted(self.halted)
+            if not _positive(amount_usd):
+                raise BudgetHalted(f"reservation {amount_usd!r} is not a finite positive amount")
             if self.charged_usd + self.outstanding_usd + amount_usd > self.cap_usd + 1e-12:
                 raise BudgetExhausted(
                     f"request not sent: charged {self.charged_usd:.4f} + in flight {self.outstanding_usd:.4f}"
@@ -133,6 +153,9 @@ class BudgetLedger:
     def settle(self, request_id: str, actual_usd: float | None, outcome: str) -> None:
         with self._lock:
             reserved = self.reservations.pop(request_id)
+            if actual_usd is not None and not (isinstance(actual_usd, (int, float)) and math.isfinite(actual_usd)
+                                               and actual_usd >= 0):
+                actual_usd = None
             charged = reserved if actual_usd is None else actual_usd
             self.charged_usd += charged
             self.entries.append({"id": request_id, "charged_usd": charged, "outcome": outcome,
@@ -202,20 +225,28 @@ def timed_tokens(segments: list[dict], language: str) -> list[tuple[str, float]]
 
 def local_f1(hypothesis: list[tuple[str, float]], reference: list[tuple[str, float]],
              window: float = LOCAL_WINDOW_SECONDS) -> dict[str, float]:
-    """One-to-one matches of equal tokens whose times differ by at most `window` seconds."""
-    by_word: dict[str, list[float]] = {}
-    for word, at in reference:
-        by_word.setdefault(word, []).append(at)
-    used: dict[str, set[int]] = {}
+    """Maximum one-to-one matching of equal tokens whose times differ by at most `window` seconds.
+
+    Per token, both time lists are sorted; each hypothesis time takes the earliest reference time that
+    is still within its window. For intervals of equal width this greedy is a maximum matching, so no
+    valid pair is lost to a nearer but worse choice.
+    """
+    def by_word(items):
+        grouped: dict[str, list[float]] = {}
+        for word, at in items:
+            grouped.setdefault(word, []).append(at)
+        return {word: sorted(times) for word, times in grouped.items()}
+
+    references = by_word(reference)
     matched = 0
-    for word, at in hypothesis:
-        candidates = by_word.get(word, [])
-        taken = used.setdefault(word, set())
-        best = min((i for i, ref_at in enumerate(candidates) if i not in taken and abs(ref_at - at) <= window),
-                   key=lambda i: abs(candidates[i] - at), default=None)
-        if best is not None:
-            taken.add(best)
-            matched += 1
+    for word, times in by_word(hypothesis).items():
+        candidates, next_ref = references.get(word, []), 0
+        for at in times:
+            while next_ref < len(candidates) and candidates[next_ref] < at - window:
+                next_ref += 1
+            if next_ref < len(candidates) and candidates[next_ref] <= at + window:
+                matched += 1
+                next_ref += 1
     precision = matched / len(hypothesis) if hypothesis else 0.0
     recall = matched / len(reference) if reference else 0.0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
@@ -223,12 +254,22 @@ def local_f1(hypothesis: list[tuple[str, float]], reference: list[tuple[str, flo
 
 
 def word_error_rate(hypothesis: list[str], reference: list[str]) -> float:
-    """Approximate WER from a difflib alignment (substitutions, deletions, insertions over reference length)."""
-    errors = 0
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, reference, hypothesis, autojunk=False).get_opcodes():
-        if op != "equal":
-            errors += max(i2 - i1, j2 - j1)
-    return errors / len(reference) if reference else 0.0
+    """Exact WER: Levenshtein distance over tokens (substitution, deletion, insertion cost 1) / reference length.
+
+    Two rows of the dynamic program, so memory stays linear; time is len(reference) x len(hypothesis).
+    """
+    if not reference:
+        return 0.0
+    ids: dict[str, int] = {}
+    ref = [ids.setdefault(word, len(ids)) for word in reference]
+    hyp = [ids.setdefault(word, len(ids)) for word in hypothesis]
+    previous = list(range(len(hyp) + 1))
+    for i, ref_word in enumerate(ref, start=1):
+        current = [i] + [0] * len(hyp)
+        for j, hyp_word in enumerate(hyp, start=1):
+            current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ref_word != hyp_word))
+        previous = current
+    return previous[-1] / len(reference)
 
 
 def score(segments: list[dict], reference: list[dict], language: str) -> dict[str, float]:

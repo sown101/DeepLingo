@@ -21,7 +21,8 @@ _spec.loader.exec_module(bench)
 PRICING = bench.Pricing(input_usd_per_million=1.0, output_usd_per_million=1.0,
                         max_input_tokens=1000, max_output_tokens=1000)
 RESERVE = PRICING.worst_case_usd
-USAGE = {"promptTokenCount": 300, "candidatesTokenCount": 100, "thoughtsTokenCount": 100}  # 0.0005 USD
+USAGE = {"promptTokenCount": 300, "candidatesTokenCount": 100, "thoughtsTokenCount": 100,
+         "totalTokenCount": 500}  # 0.0005 USD
 ACTUAL = 0.0005
 
 
@@ -117,7 +118,7 @@ def _raises(t, video_id, duration):
 
 
 def test_a_cost_above_its_reservation_halts_the_ledger(tmp_path):
-    big = {"promptTokenCount": 5000, "candidatesTokenCount": 0}
+    big = {"promptTokenCount": 5000, "candidatesTokenCount": 0, "totalTokenCount": 5000}
     ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
     t = transcriber(ledger, lambda request: httpx.Response(200, json=ok_body(usage=big)), max_parallel=1)
     t.transcribe("abcdefghijk", 60)
@@ -210,3 +211,75 @@ def test_dry_run_sends_nothing_and_results_stay_outside_the_repository(tmp_path,
     assert "worst case 0.24 USD" in capsys.readouterr().out  # 60 clips x 2 attempts x 0.002
     with pytest.raises(SystemExit):
         bench.main(["--videos", str(videos), "--references", str(tmp_path), "--out", str(SCRIPT.parent), *prices])
+
+
+# --- Codex review of ae9b25b ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("usage", [
+    {"promptTokenCount": 300, "totalTokenCount": 500},  # no candidates count
+    {"promptTokenCount": 300, "candidatesTokenCount": None, "totalTokenCount": 500},
+    {"promptTokenCount": 300, "candidatesTokenCount": 100},  # no total
+    {"promptTokenCount": 300, "candidatesTokenCount": 100, "thoughtsTokenCount": None, "totalTokenCount": 500},
+    {"promptTokenCount": 300, "candidatesTokenCount": 300, "totalTokenCount": 500},  # inconsistent with the total
+    {"promptTokenCount": "300", "candidatesTokenCount": 100, "totalTokenCount": 500},
+    {"promptTokenCount": 300, "candidatesTokenCount": True, "totalTokenCount": 500},
+])
+def test_incomplete_usage_keeps_the_whole_reservation(tmp_path, usage):
+    assert PRICING.cost(usage) is None
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    transcriber(ledger, lambda request: httpx.Response(200, json=ok_body(usage=usage))).transcribe("abcdefghijk", 60)
+    assert ledger.charged_usd == pytest.approx(RESERVE)
+
+
+def test_thinking_is_billed_from_the_total_even_when_its_count_is_omitted():
+    assert PRICING.cost({"promptTokenCount": 300, "candidatesTokenCount": 100, "totalTokenCount": 900}) \
+        == pytest.approx((300 + 600) / 1_000_000)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0, 0.0])
+def test_non_finite_or_non_positive_amounts_are_refused(tmp_path, bad):
+    with pytest.raises(ValueError):
+        bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=bad)
+    with pytest.raises(ValueError):
+        bench.Pricing(bad, 1.0, 1000, 1000)
+    with pytest.raises(ValueError):
+        bench.Pricing(1.0, bad, 1000, 1000)
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    with pytest.raises(bench.BudgetHalted):
+        ledger.reserve(bad, "x")
+    assert not ledger.reservations
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -0.5])
+def test_a_non_finite_actual_cost_charges_the_reservation(tmp_path, bad):
+    ledger = bench.BudgetLedger(tmp_path / "ledger.json", cap_usd=1.0)
+    ledger.settle(ledger.reserve(RESERVE, "x"), bad, "http_200")
+    assert ledger.charged_usd == pytest.approx(RESERVE) and not ledger.halted
+
+
+def test_a_nan_cap_in_a_ledger_file_cannot_be_resumed(tmp_path):
+    path = tmp_path / "ledger.json"
+    path.write_text(json.dumps({"cap_usd": "NaN", "charged_usd": 0, "reservations": {}, "entries": []}))
+    with pytest.raises(ValueError):
+        bench.BudgetLedger(path, cap_usd=float("nan"))
+    path.write_text(json.dumps({"cap_usd": 1.0, "charged_usd": "NaN", "reservations": {}, "entries": []}))
+    with pytest.raises(ValueError):
+        bench.BudgetLedger(path, cap_usd=1.0)
+
+
+def test_wer_counts_one_substitution_once():
+    assert bench.word_error_rate(["b", "a"], ["a", "a"]) == 0.5
+    assert bench.word_error_rate(["a", "x", "b", "c"], ["a", "b", "c"]) == pytest.approx(1 / 3)  # one insertion
+    assert bench.word_error_rate(["a", "c"], ["a", "b", "c"]) == pytest.approx(1 / 3)  # one deletion
+    assert bench.word_error_rate([], ["a", "b"]) == 1.0
+    assert bench.word_error_rate(["a"], []) == 0.0
+
+
+def test_local_f1_finds_the_maximum_matching_not_the_nearest_first():
+    # Nearest-first pairs 3.0 with 5.0 and leaves 7.0 unmatched; the maximum is 3.0-0.0 and 7.0-5.0.
+    result = bench.local_f1([("x", 3.0), ("x", 7.0)], [("x", 0.0), ("x", 5.0)])
+    assert result["precision"] == 1.0 and result["recall"] == 1.0
+    assert bench.local_f1([("x", 7.0), ("x", 3.0)], [("x", 5.0), ("x", 0.0)])["f1"] == 1.0  # order-independent
+    assert bench.local_f1([("x", 3.1)], [("x", 0.0)])["f1"] == 0.0  # outside the 3 s window
+    assert bench.local_f1([("x", 1.0), ("x", 1.5)], [("x", 1.2)])["precision"] == 0.5  # one-to-one
