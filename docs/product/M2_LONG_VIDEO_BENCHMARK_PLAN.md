@@ -254,5 +254,7 @@ cd backend
 venv/Scripts/python scripts/content/benchmark_phase_b.py retry --video-url "https://www.youtube.com/watch?v=B-yFC4n6nfA" --learner-id 883f936e-d302-479e-a0f1-38613b0a1b23 --expected-database-host sqlcckgdfxyrepqawahn.supabase.co --out <bench-b-retry> --cap-usd 2 --preparation-model gemini-3.5-flash-lite --preparation-input-usd-per-million 0.30 --preparation-output-usd-per-million 2.50 --preparation-max-input-tokens 32000 --preparation-max-output-tokens 65536 --confirm-isolated --execute
 ```
 
+**Pha B đạt sau retry (2026-10-21):** chi tiết ở STATUS. Bằng chứng nhập, lưu và chuẩn bị nội dung cho video 58,6 phút đã có (transcript 150 s ở lần đầu; chuẩn bị video 239 s; vùng cuối 232 s; tổng chi phí hai lần 0,80 USD).
+
 **Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
 bước trên xong và chủ dự án duyệt.
