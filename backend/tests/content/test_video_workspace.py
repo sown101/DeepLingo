@@ -294,13 +294,35 @@ def test_continue_learning_skips_a_video_no_longer_in_the_library(ws):
     assert f.client.get(CONTINUE, headers=OWNER).json() == {"item": None}
 
 
-def test_continue_learning_drops_a_region_of_an_older_transcript_version(ws):
-    f = ws
-    f.client.put(f"{f.url}/region", json=_region(f, f.rows[0], f.rows[2]), headers=OWNER)
+def _new_transcript_version(f):
     f.transcripts.list_for_video.return_value = [
         SimpleNamespace(id=uuid4(), is_original=True, language_code="en", source="caption_track")]
+
+
+def test_continue_learning_drops_a_region_of_an_older_transcript_version_but_keeps_the_position(ws):
+    f = ws
+    f.client.put(f"{f.url}/position", json={"position_ms": 9_000}, headers=OWNER)
+    f.client.put(f"{f.url}/region", json=_region(f, f.rows[0], f.rows[2]), headers=OWNER)
+    _new_transcript_version(f)
     body = f.client.get(CONTINUE, headers=OWNER).json()["item"]
-    assert body["library_item_id"] == str(f.item) and body["region"] is None
+    assert body["library_item_id"] == str(f.item) and body["region"] is None and body["position_ms"] == 9_000
+
+
+def test_continue_learning_skips_a_workspace_left_with_only_a_stale_region(ws):
+    f = ws
+    older = uuid4()
+    f.owned.add((f.owner, older))
+    f.store.save_position(library_item_id=older, user_id=f.owner, position_ms=4_000)
+    f.store.rows[older]["updated_at"] = datetime(2026, 1, 1, tzinfo=UTC)
+    f.client.put(f"{f.url}/region", json=_region(f, f.rows[0], f.rows[2]), headers=OWNER)
+    assert f.client.get(CONTINUE, headers=OWNER).json()["item"]["library_item_id"] == str(f.item)
+    # The transcript changes: the newest workspace has nothing left to resume, so the older one is chosen.
+    _new_transcript_version(f)
+    body = f.client.get(CONTINUE, headers=OWNER).json()["item"]
+    assert body["library_item_id"] == str(older) and body["position_ms"] == 4_000 and body["region"] is None
+    # With no other workspace there is no item, never an empty one.
+    f.owned.discard((f.owner, older))
+    assert f.client.get(CONTINUE, headers=OWNER).json() == {"item": None}
 
 
 def test_recent_workspaces_are_read_newest_first_for_one_learner():

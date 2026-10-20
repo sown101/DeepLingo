@@ -171,7 +171,8 @@ class VideoWorkspaceService:
         return self._view(item_id, video, state)
 
     def continue_learning(self, user) -> ContinueLearningView:
-        """The most recent workspace whose video is still in the learner's Library and ready."""
+        """The most recent workspace whose video is still in the learner's Library and ready, and that
+        still has a place to resume: a position, or a region that matches the current transcript."""
         for state in self.workspaces.list_recent_for_user(user_id=user.id, limit=CONTINUE_LEARNING_CANDIDATES):
             if state.user_id != user.id or (state.position_ms is None and state.region_transcript_id is None):
                 continue
@@ -179,10 +180,13 @@ class VideoWorkspaceService:
                 video = owned_ready_video(self.library, self.videos, user, state.library_item_id)
             except LearnerLibraryError:
                 continue  # removed from the Library or no longer playable: look at the next one
+            region = self._region(video, state)
+            if state.position_ms is None and region is None:
+                continue  # only a region of an older transcript version: nothing left to resume here
             return ContinueLearningView(item=ContinueLearningItem(
                 library_item_id=state.library_item_id, title=video.title, thumbnail_url=video.thumbnail_url,
                 duration_ms=video.duration_ms, position_ms=state.position_ms,
-                region=self._region(video, state), updated_at=state.updated_at,
+                region=region, updated_at=state.updated_at,
             ))
         return ContinueLearningView()
 
