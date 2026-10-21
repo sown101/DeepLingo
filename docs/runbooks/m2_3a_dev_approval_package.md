@@ -36,6 +36,7 @@ Gán biến môi trường cho phiên làm việc:
 export TASK_DIR="/tmp/deeplingo-m23a-pg.XXXXXX"   # Thay XXXXXX bằng mã thực tế
 export PSQL="$TASK_DIR/runtime/usr/lib/postgresql/16/bin/psql"
 export DRIVER_PATH="$TASK_DIR/runtime/usr/lib/python3/dist-packages"
+export LD_LIBRARY_PATH="$TASK_DIR/runtime/usr/lib/x86_64-linux-gnu"
 export DEEPLINGO_IT_PROJECT_REF="sqlcckgdfxyrepqawahn"
 export PGAPPNAME="m23a-migration-apply"
 ```
