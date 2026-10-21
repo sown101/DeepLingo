@@ -175,7 +175,7 @@ Có thể trả về tra từ các sense từ điển mà không chọn bằng A
 Mỗi lát: test offline trước, cổng backend/web đầy đủ, migration xin duyệt riêng và kiểm chứng trong transaction rollback
 trên dev như A26.
 
-**Ca chỉ chạy trên DB mới chứng minh được (M2.3a)** — mọi ca chạy với **đúng vai trò ứng dụng** (`set local role
+**Ca chỉ chạy trên DB mới chứng minh được (M2.3a)** — cách chạy và kết quả mong đợi: [runbook](../runbooks/ai-cost-ledger-pg-verification.md). mọi ca chạy với **đúng vai trò ứng dụng** (`set local role
 service_role`), không dùng `postgres`: superuser bỏ qua grant và RLS nên sẽ che lỗi thiếu quyền (rà soát Codex của
 `61bdc9e`). Thêm các ca: settle, release và `expire_ai_budget` trên giữ chỗ quá hạn chạy được với `service_role`; giữ
 lại cùng id sau khi quá hạn trả `expired`, tính một lần, không bao giờ `reserved`; settle muộn vượt phần giữ đặt
