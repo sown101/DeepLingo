@@ -149,6 +149,8 @@ Each line prints `PASS <mode> <id> <seconds>`, followed by
 
 ## Development run (prepared, not authorized)
 
+Operational package for owner approval and exact execution steps: [m2_3a_dev_approval_package.md](m2_3a_dev_approval_package.md).
+
 **Prerequisites**, each with its own owner approval:
 1. The migration has been checked inside a rolled-back transaction on dev, then applied (as was done for A26).
 2. This run is approved.
