@@ -106,6 +106,17 @@ preview; the free tier allows 8 hours of YouTube video per day.
    transcription deadline and worker lease, and cost (about one request per minute, so
    roughly $0.70 at promotional prices for 60 minutes). Task time limits and leases are
    unchanged.
+   Amendment 2026-10-21 (owner decision, on the M2.2 benchmark phases A, B and C-local recorded
+   in Consequences round 3 and the [benchmark plan](../product/M2_LONG_VIDEO_BENCHMARK_PLAN.md)):
+   the default of `CONTENT_MAX_VIDEO_SECONDS` is 1200 seconds (20 minutes). The accuracy evidence
+   is English only (every sample up to 27 minutes passed after the reference correction); Chinese
+   at this length is not measured. 3600 seconds stays configurable for benchmarks only: 60 minutes
+   has not passed the accuracy gate (WER 3.19% on one of two runs). A live environment keeps an
+   explicit `CONTENT_MAX_VIDEO_SECONDS=900` until the development-environment worker qualification
+   (C-dev) passes, and a release with this default must also carry the A26 fix with its migration
+   applied first. Leases, task time limits, the transcription deadline and retry budgets are
+   unchanged.
+
 9. **Model choice is evidence-based and re-qualified on change.** An evaluation
    harness under `backend/scripts/content/qualification/` compares output with
    human captions (local precision/recall within ±3 s, per-language error rates,

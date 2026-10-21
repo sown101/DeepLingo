@@ -223,14 +223,17 @@ Gemini. Chưa có giới hạn số video mới cho mỗi người dùng.
 
 YouTube chặn việc lấy caption từ IP cloud (`RequestBlocked`), nên trên VM dùng nguồn
 Gemini YouTube-URL: Gemini tự lấy video phía Google. Chỉ cho các ngôn ngữ đã qua
-benchmark (hiện là tiếng Anh `en` và tiếng Trung `zh`) và `ENVIRONMENT=development`;
-video tối đa 15 phút. Thêm vào file env backend:
+benchmark (hiện là tiếng Anh `en` và tiếng Trung `zh`) và `ENVIRONMENT=development`.
+Mặc định trong code là 20 phút từ 2026-10-21 (ADR-016), nhưng môi trường dùng thật giữ **15 phút** bằng
+`CONTENT_MAX_VIDEO_SECONDS=900` cho tới khi qualification worker trên dev (C-dev) đạt; độ chính xác 20 phút mới đo
+với tiếng Anh. Thêm vào file env backend:
 
 ```dotenv
 CONTENT_TRANSCRIPT_SOURCE=gemini_youtube
 AI_TRANSCRIPTION_MODEL=gemini-3.6-flash
 YOUTUBE_DATA_API_KEY=KEY_YOUTUBE_DATA_API_CHI_O_SERVER
 CONTENT_TRANSCRIPTION_LANGUAGES=en,zh
+CONTENT_MAX_VIDEO_SECONDS=900
 ```
 
 Khi bật hơn một ngôn ngữ mà video không khai báo ngôn ngữ âm thanh trên YouTube,

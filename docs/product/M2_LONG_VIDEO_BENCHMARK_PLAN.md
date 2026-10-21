@@ -3,7 +3,7 @@
 Đề xuất 2026-10-20, **chưa duyệt, chưa chạy**. Mục đích: đủ bằng chứng để đổi mặc định
 `CONTENT_MAX_VIDEO_SECONDS` từ 900 lên 3600 theo D5 và sửa đổi 2026-10-20 của
 [ADR-016](../architecture/adr/016-gemini-youtube-transcription-source.md) mục 8. Tới khi đạt, giới hạn
-15 phút là trạng thái tạm, M2.2 chưa hoàn tất phần video dài.
+15 phút là trạng thái tạm, M2.2 chưa hoàn tất phần video dài. **Cập nhật 2026-10-21:** chủ dự án chấp nhận A + B + C-local, mặc định trong code là 1200 s (20 phút); môi trường dùng thật giữ 900 tới khi C-dev đạt; 60 phút chưa mở.
 
 Gói xin duyệt lần này **chỉ là pha A** (mục 3). Pha B và pha C là các cổng sau, mỗi cổng duyệt riêng.
 

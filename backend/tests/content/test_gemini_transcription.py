@@ -486,8 +486,9 @@ def test_gemini_source_is_limited_to_qualified_languages_and_development():
     for unqualified in ("en,ja", "ko", ""):
         with pytest.raises(ValidationError):
             settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES=unqualified)
-    # ADR-016 amendment 2026-10-20 (M2 D5): 15 minutes by default, configurable up to 60 for the benchmark.
-    assert settings(**GEMINI).CONTENT_MAX_VIDEO_SECONDS == 900
+    # ADR-016 amendments 2026-10-20/21 (M2): 20 minutes by default, configurable up to 60 for the benchmark.
+    assert settings(**GEMINI).CONTENT_MAX_VIDEO_SECONDS == 1200
+    assert settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=900).CONTENT_MAX_VIDEO_SECONDS == 900  # live pin until C-dev
     assert settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=3600).CONTENT_MAX_VIDEO_SECONDS == 3600
     with pytest.raises(ValidationError):
         settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=3601)
@@ -509,7 +510,7 @@ def test_wiring_selects_exactly_the_configured_source(monkeypatch):
     monkeypatch.setattr(wiring, "settings", settings(**GEMINI))
     selected = wiring._content_source_provider(Languages())
     assert isinstance(selected, GeminiYouTubeContentProvider)
-    assert selected.transcriber.model == "gemini-3.6-flash" and selected.max_duration_seconds == 900
+    assert selected.transcriber.model == "gemini-3.6-flash" and selected.max_duration_seconds == 1200
 
 
 # ---------------------------------------------------------------- billed usage and thinking
