@@ -10,6 +10,8 @@
 -- - States move one way: reserved -> settled | released | expired. A scope's spend is the sum of its rows, so a
 --   call is never charged twice.
 -- - Lock order is always scope row, then call rows (no deadlock between reserve, settle, release and expiry).
+-- - No private helper functions: under SECURITY INVOKER every function a caller reaches needs its own grant, so
+--   the expiry update is written out where it is needed and every defined function is granted to service_role.
 -- - A reservation past its expiry is charged in full (unknown outcome is never zero). A settle that arrives after
 --   expiry is kept for reporting only (late_actual_usd).
 -- - A settled cost above its reservation sets bound_violation and locks the scope (DL103 on later reserves).
@@ -78,20 +80,6 @@ begin
   return to_jsonb(s);
 end $$;
 
--- Charge one overdue reservation in full. Caller holds the scope lock (if any) and the call row lock.
-create or replace function v3.expire_ai_cost_call(p_id uuid)
-returns v3.ai_cost_calls language plpgsql security invoker set search_path = '' as $$
-declare c v3.ai_cost_calls%rowtype;
-begin
-  update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
-    where id = p_id and state = 'reserved' and expires_at <= clock_timestamp()
-    returning * into c;
-  if not found then
-    select * into c from v3.ai_cost_calls where id = p_id;
-  end if;
-  return c;
-end $$;
-
 create or replace function v3.reserve_ai_budget(
   p_id uuid, p_scope_id uuid, p_kind text, p_provider text, p_model text, p_price_version text,
   p_amount_usd numeric, p_ttl_seconds integer
@@ -112,11 +100,16 @@ begin
     end if;
   end if;
   -- Idempotency is answered BEFORE any budget check: a retried reservation is never refused as exhausted.
-  select * into c from v3.ai_cost_calls where id = p_id;
+  -- A replay past its expiry is answered as expired (charged in full), never confirmed as reserved.
+  select * into c from v3.ai_cost_calls where id = p_id for update;
   if found then
     if c.scope_id is distinct from p_scope_id or c.kind <> p_kind or c.provider <> p_provider
        or c.model <> p_model or c.price_version <> p_price_version or c.reserved_usd <> p_amount_usd then
       raise exception 'AI cost call id reused for another request' using errcode = 'DL102';
+    end if;
+    if c.state = 'reserved' and c.expires_at <= clock_timestamp() then
+      update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
+      where id = c.id returning * into c;
     end if;
     return to_jsonb(c);
   end if;
@@ -138,11 +131,15 @@ begin
             clock_timestamp() + make_interval(secs => p_ttl_seconds))
     on conflict (id) do nothing
     returning * into c;
-  if not found then  -- an unscoped twin committed first; same rule as above
-    select * into c from v3.ai_cost_calls where id = p_id;
+  if not found then  -- an unscoped twin committed first; same rules as above
+    select * into c from v3.ai_cost_calls where id = p_id for update;
     if c.scope_id is distinct from p_scope_id or c.kind <> p_kind or c.provider <> p_provider
        or c.model <> p_model or c.price_version <> p_price_version or c.reserved_usd <> p_amount_usd then
       raise exception 'AI cost call id reused for another request' using errcode = 'DL102';
+    end if;
+    if c.state = 'reserved' and c.expires_at <= clock_timestamp() then
+      update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
+      where id = c.id returning * into c;
     end if;
   end if;
   return to_jsonb(c);
@@ -166,7 +163,8 @@ begin
   actual := case when p_actual_usd is not null and p_actual_usd >= 0 and p_actual_usd < 1000
                  then p_actual_usd end;
   if c.state = 'reserved' and c.expires_at <= clock_timestamp() then
-    c := v3.expire_ai_cost_call(c.id);
+    update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
+      where id = c.id returning * into c;
   end if;
   if c.state = 'reserved' then
     update v3.ai_cost_calls set state = 'settled', closed_at = clock_timestamp(), actual_usd = actual,
@@ -183,11 +181,17 @@ begin
       update v3.ai_cost_calls set settle_conflict = true where id = c.id returning * into c;
     end if;
   elsif c.state = 'expired' then
+    -- The charge stays the reservation (never charged twice); a late cost above it still proves the bound wrong.
     if c.late_actual_usd is null and actual is not null then
       update v3.ai_cost_calls set late_actual_usd = actual,
+        bound_violation = bound_violation or actual > reserved_usd,
         http_status = coalesce(http_status, p_http_status), prompt_tokens = coalesce(prompt_tokens, p_prompt_tokens),
         output_tokens = coalesce(output_tokens, p_output_tokens), total_tokens = coalesce(total_tokens, p_total_tokens)
         where id = c.id returning * into c;
+      if c.bound_violation and c.scope_id is not null then
+        update v3.ai_budget_scopes set locked_at = clock_timestamp(), lock_reason = 'bound_violation'
+          where id = c.scope_id and locked_at is null;
+      end if;
     elsif c.late_actual_usd is distinct from actual then
       update v3.ai_cost_calls set settle_conflict = true where id = c.id returning * into c;
     end if;
@@ -211,7 +215,8 @@ begin
     return null;
   end if;
   if c.state = 'reserved' and c.expires_at <= clock_timestamp() then
-    c := v3.expire_ai_cost_call(c.id);
+    update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
+      where id = c.id returning * into c;
   elsif c.state = 'reserved' then
     update v3.ai_cost_calls set state = 'released', closed_at = clock_timestamp() where id = c.id returning * into c;
   end if;
@@ -231,15 +236,17 @@ begin
     if r.scope_id is not null then
       perform 1 from v3.ai_budget_scopes where id = r.scope_id for update;
     end if;
-    perform 1 from v3.ai_cost_calls where id = r.id for update;
-    c := v3.expire_ai_cost_call(r.id);
-    if c.state = 'expired' then n := n + 1; end if;
+    select * into c from v3.ai_cost_calls where id = r.id for update;
+    if c.state = 'reserved' and c.expires_at <= clock_timestamp() then  -- not settled meanwhile
+      update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
+      where id = c.id returning * into c;
+      n := n + 1;
+    end if;
   end loop;
   return n;
 end $$;
 
 revoke all on function v3.ensure_ai_budget_scope(text, uuid, numeric) from public, anon, authenticated;
-revoke all on function v3.expire_ai_cost_call(uuid) from public, anon, authenticated;
 revoke all on function v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer) from public, anon, authenticated;
 revoke all on function v3.settle_ai_budget(uuid, numeric, integer, bigint, bigint, bigint) from public, anon, authenticated;
 revoke all on function v3.release_ai_budget(uuid) from public, anon, authenticated;

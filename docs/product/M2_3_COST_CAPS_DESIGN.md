@@ -175,7 +175,11 @@ Có thể trả về tra từ các sense từ điển mà không chọn bằng A
 Mỗi lát: test offline trước, cổng backend/web đầy đủ, migration xin duyệt riêng và kiểm chứng trong transaction rollback
 trên dev như A26.
 
-**Ca chỉ chạy trên DB mới chứng minh được (M2.3a)** — test offline dùng một mô hình trong bộ nhớ của các quy tắc SQL để kiểm phía client (mất phản hồi, retry, release); nó không chứng minh khóa hay đồng thời của PostgreSQL, và SQL chưa từng chạy: hai phiên giữ chỗ cùng scope cùng lúc (khóa dòng tuần tự hóa, trần giữ); hai phiên giữ cùng id (một dòng, phiên sau nhận cùng kết quả hoặc DL102); hai giữ chỗ không scope cùng id (insert on conflict rồi so); `ensure_ai_budget_scope` đồng thời (một dòng, trần đầu tiên); settle đua với reserve cùng scope (không deadlock nhờ thứ tự khóa scope rồi call); `expire_ai_budget` đua với settle cùng call (một lần chuyển trạng thái); hết hạn giữa reserve và settle (chỉ ghi `late_actual_usd`); NaN/Infinity bị từ chối ở mọi hàm; quyền: anon và authenticated không gọi hàm, không đọc bảng, RLS bật.
+**Ca chỉ chạy trên DB mới chứng minh được (M2.3a)** — mọi ca chạy với **đúng vai trò ứng dụng** (`set local role
+service_role`), không dùng `postgres`: superuser bỏ qua grant và RLS nên sẽ che lỗi thiếu quyền (rà soát Codex của
+`61bdc9e`). Thêm các ca: settle, release và `expire_ai_budget` trên giữ chỗ quá hạn chạy được với `service_role`; giữ
+lại cùng id sau khi quá hạn trả `expired`, tính một lần, không bao giờ `reserved`; settle muộn vượt phần giữ đặt
+`bound_violation`, khóa scope, giữ chỗ tiếp theo DL103; lỗi xác định (22023) không để lại dòng dở. Test offline dùng một mô hình trong bộ nhớ của các quy tắc SQL để kiểm phía client (mất phản hồi, retry, release); nó không chứng minh khóa hay đồng thời của PostgreSQL, và SQL chưa từng chạy: hai phiên giữ chỗ cùng scope cùng lúc (khóa dòng tuần tự hóa, trần giữ); hai phiên giữ cùng id (một dòng, phiên sau nhận cùng kết quả hoặc DL102); hai giữ chỗ không scope cùng id (insert on conflict rồi so); `ensure_ai_budget_scope` đồng thời (một dòng, trần đầu tiên); settle đua với reserve cùng scope (không deadlock nhờ thứ tự khóa scope rồi call); `expire_ai_budget` đua với settle cùng call (một lần chuyển trạng thái); hết hạn giữa reserve và settle (chỉ ghi `late_actual_usd`); NaN/Infinity bị từ chối ở mọi hàm; quyền: anon và authenticated không gọi hàm, không đọc bảng, RLS bật.
 
 ## 10. Quyết định cần chủ dự án chốt
 

@@ -123,6 +123,8 @@ class ReferenceLedger:
                 if (existing["scope_id"], existing["kind"], existing["model"], existing["price_version"],
                         existing["reserved"]) != (r.scope_id, r.kind, r.model, r.price_version, r.amount_usd):
                     raise AIBudgetIdConflict("reused")
+                if existing["state"] == "reserved" and existing["expires_at"] <= self.now:
+                    existing.update(state="expired", charged=existing["reserved"])  # replay checks expiry
                 result = self._view(existing)
             else:
                 if r.scope_id is not None:
@@ -162,6 +164,10 @@ class ReferenceLedger:
             elif call["state"] == "expired":
                 if call.get("late") is None and actual is not None:
                     call["late"] = actual
+                    if actual > call["reserved"]:  # the bound was wrong; the charge stays the reservation
+                        call["violation"] = True
+                        if call["scope_id"]:
+                            self.scopes[call["scope_id"]]["locked"] = True
                 elif call.get("late") != actual:
                     call["conflict"] = True
             else:
@@ -457,8 +463,10 @@ def test_the_migration_is_marked_as_an_unapplied_draft(sql):
 
 
 def test_every_function_runs_as_the_caller_with_an_empty_search_path(sql):
-    for name in ("ensure_ai_budget_scope", "expire_ai_cost_call", "reserve_ai_budget", "settle_ai_budget",
-                 "release_ai_budget", "expire_ai_budget"):
+    names = re.findall(r"create or replace function v3\.([a-z_]+)\(", sql)
+    assert set(names) == {"ensure_ai_budget_scope", "reserve_ai_budget", "settle_ai_budget", "release_ai_budget",
+                          "expire_ai_budget"}  # no private helpers (SECURITY INVOKER)
+    for name in names:
         assert "security invoker set search_path = ''" in body(sql, name), name
     assert "security definer" not in sql
 
@@ -467,13 +475,12 @@ def test_only_the_service_role_may_touch_the_ledger(sql):
     assert "revoke all privileges on v3.ai_budget_scopes, v3.ai_cost_calls from public, anon, authenticated;" in sql
     grants = re.findall(r"grant [^;]+ to ([a-z_]+);", sql)
     assert grants and set(grants) == {"service_role"}
-    assert "grant execute on function v3.expire_ai_cost_call" not in sql  # internal helper only
 
 
 def test_reserve_answers_idempotency_before_the_cap_and_expires_before_summing(sql):
     reserve = body(sql, "reserve_ai_budget")
     lock = reserve.index("from v3.ai_budget_scopes where id = p_scope_id for update")
-    replay = reserve.index("select * into c from v3.ai_cost_calls where id = p_id;")
+    replay = reserve.index("select * into c from v3.ai_cost_calls where id = p_id for update;")
     expire = reserve.index("update v3.ai_cost_calls set state = 'expired'")
     total = reserve.index("into used from v3.ai_cost_calls")
     cap = reserve.index("errcode = 'DL101'")
@@ -503,8 +510,13 @@ def test_the_state_machine_is_enforced_by_a_constraint(sql):
 
 
 # Cases that need PostgreSQL (rollback transaction on development, after the migration is approved); the
-# reference model above cannot prove them.
+# reference model above cannot prove them. EVERY case runs as the application role (`set local role service_role`),
+# never as `postgres`: a superuser bypasses grants and RLS and would hide a missing grant (Codex review of 61bdc9e).
 DB_ONLY_CASES = (
+    "as service_role: settle, release and expire_ai_budget of an overdue reservation succeed (no helper grant needed)",
+    "as service_role: replaying an id past its expiry returns state expired, charged once, never reserved",
+    "as service_role: a late settle above the reservation sets bound_violation, locks the scope, next reserve DL103",
+    "as service_role: a definite error (22023) aborts the call without leaving a partial row",
     "two sessions reserve on one scope at the same time: the row lock serializes them and the cap holds",
     "two sessions reserve the same id at the same time: one row, the second gets the same answer or DL102",
     "two unscoped reserves of one id race: insert on conflict then compare, never two rows",
@@ -518,4 +530,72 @@ DB_ONLY_CASES = (
 
 
 def test_the_database_only_cases_are_listed():
-    assert len(DB_ONLY_CASES) == 9 and all(isinstance(case, str) and case for case in DB_ONLY_CASES)
+    assert len(DB_ONLY_CASES) == 13 and all(isinstance(case, str) and case for case in DB_ONLY_CASES)
+
+
+# --- Codex review of 61bdc9e: regressions -----------------------------------------------------------
+
+
+def test_every_function_the_ledger_defines_is_executable_by_the_service_role(sql):
+    # SECURITY INVOKER: a function called from another runs with the caller's rights, so an internal helper
+    # without a grant fails exactly in the expiry branches.
+    defined = set(re.findall(r"create or replace function v3\.([a-z_]+)\(", sql))
+    granted = set(re.findall(r"grant execute on function v3\.([a-z_]+)\(", sql))
+    assert defined == granted
+
+
+def test_a_replayed_reservation_past_its_expiry_is_not_confirmed(ref):
+    sid = scope(ref)
+    r = reservation(ref, sid, amount=0.10, ttl=1)
+    ref.reserve(r)
+    ref.now = 2
+    with pytest.raises(AIBudgetUnavailable):
+        reserve_confirmed(ref, r)
+    assert ref.calls[r.id]["state"] == "expired" and ref.spent(sid) == pytest.approx(0.10)
+
+
+def test_the_sql_replay_branch_checks_expiry_before_answering(sql):
+    reserve = body(sql, "reserve_ai_budget")
+    replay = reserve[reserve.index("select * into c from v3.ai_cost_calls where id = p_id"):]
+    answer = replay.index("return to_jsonb(c);")
+    assert "expires_at <= clock_timestamp()" in replay[:answer]
+
+
+def test_a_late_settle_above_the_reservation_flags_and_locks_the_scope(ref):
+    sid = scope(ref)
+    r = reservation(ref, sid, amount=0.10, ttl=1)
+    ref.reserve(r)
+    ref.now = 2
+    late = ref.settle(r.id, Settlement(0.20))
+    assert late.bound_violation and late.late_actual_usd == 0.20
+    assert late.charged_usd == pytest.approx(0.10) and ref.spent(sid) == pytest.approx(0.10)  # not charged twice
+    with pytest.raises(AIBudgetScopeLocked):
+        ref.reserve(reservation(ref, sid, amount=0.01))
+
+
+def test_the_sql_late_settle_branch_flags_and_locks(sql):
+    settle = body(sql, "settle_ai_budget")
+    expired = settle[settle.index("elsif c.state = 'expired' then"):settle.index("else  -- released")]
+    assert "bound_violation = bound_violation or actual > reserved_usd" in expired
+    assert "lock_reason = 'bound_violation'" in expired
+
+
+@pytest.mark.parametrize("code", ["42501", "22023", "PGRST202"])
+def test_a_definite_database_error_during_settle_is_left_to_expiry(code):
+    repo = SupabaseAICostLedger(FakeClient(error=type("DatabaseError", (Exception,), {"code": code})()))
+    stats = ProtocolStats()
+    assert settle_reliably(repo, uuid4(), Settlement(0.01), stats=stats) is None and stats.settle_left_to_expiry
+
+
+def test_any_settle_failure_is_left_to_expiry():
+    class Broken:
+        def settle(self, call_id, settlement):
+            raise RuntimeError("unexpected")
+    assert settle_reliably(Broken(), uuid4(), Settlement(0.01)) is None
+
+
+@pytest.mark.parametrize("code", ["42501", "22023"])
+def test_a_definite_database_error_during_reserve_is_a_typed_unavailable(code):
+    repo = SupabaseAICostLedger(FakeClient(error=type("DatabaseError", (Exception,), {"code": code})()))
+    with pytest.raises(AIBudgetUnavailable):
+        reserve_confirmed(repo, reservation(None))

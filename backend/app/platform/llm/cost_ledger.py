@@ -185,6 +185,12 @@ def reserve_confirmed(ledger: AICostLedger, reservation: Reservation, *, attempt
             call = ledger.reserve(reservation)
         except LedgerOutcomeUnknown:
             continue
+        except AIBudgetError:
+            raise
+        except Exception as exc:
+            # A definite database error (permissions, invalid argument): nothing was reserved, so nothing is sent.
+            logger.warning("ai_cost_reserve_failed call=%s error=%s", reservation.id, type(exc).__name__)
+            raise AIBudgetUnavailable(str(reservation.id)) from exc
         if call.state == "expired":
             # Our own earlier attempt landed but its time ran out before we learned of it: charged in full, not sent.
             raise AIBudgetUnavailable(str(reservation.id))
@@ -195,7 +201,7 @@ def reserve_confirmed(ledger: AICostLedger, reservation: Reservation, *, attempt
     try:
         ledger.release(reservation.id)
         stats.released_after_unknown = True
-    except (LedgerOutcomeUnknown, AIBudgetError):
+    except Exception:  # any failure: the reservation (if any) expires and is charged in full
         stats.notes.append("release outcome unknown: the reservation (if any) expires and is charged in full")
     logger.warning("ai_cost_reserve_unconfirmed call=%s", reservation.id)
     raise AIBudgetUnavailable(str(reservation.id))
@@ -212,7 +218,9 @@ def settle_reliably(ledger: AICostLedger, call_id: UUID, settlement: Settlement,
             return ledger.settle(call_id, settlement)
         except LedgerOutcomeUnknown:
             continue
-        except AIBudgetError as exc:
+        except Exception as exc:
+            # Any other failure (typed refusal, permissions, invalid argument, a bug): the AI result is already
+            # in hand, so accounting never fails it; the reservation expires and is charged in full.
             stats.notes.append(type(exc).__name__)
             break
     stats.settle_left_to_expiry = True
