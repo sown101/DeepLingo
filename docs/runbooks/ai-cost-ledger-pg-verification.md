@@ -129,7 +129,7 @@ guard refuses it. Prefix the command with `MSYS_NO_PATHCONV=1`, or run it from a
 ## Expected results
 
 Each line prints `PASS <mode> <id> <seconds>`, followed by
-`14/14 passed; cleanup clean=True residue={... all 0}`. Exit code 0. Local run on 2026-10-21 (PostgreSQL 16.15, both migrations, run `20261021T105910Z-24d590`): 14/14 passed, cleanup clean. Development has not been touched.
+`14/14 passed; cleanup clean=True residue={... all 0}`. Exit code 0. Local run on 2026-10-21 (PostgreSQL 16.15, both migrations, run `20261021T105910Z-24d590`): 14/14 passed, cleanup clean. Rerun on 766cbc4 (run `20261021T110953Z-910820`, same bootstrap): 14/14 passed, cleanup clean. Development has not been touched.
 
 | Case | Expected |
 |---|---|
