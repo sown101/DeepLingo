@@ -107,7 +107,7 @@ preview; the free tier allows 8 hours of YouTube video per day.
    roughly $0.70 at promotional prices for 60 minutes). Task time limits and leases are
    unchanged.
    Amendment 2026-10-21 (owner decision, on the M2.2 benchmark phases A, B and C-local recorded
-   in Consequences round 3 and the [benchmark plan](../product/M2_LONG_VIDEO_BENCHMARK_PLAN.md)):
+   in Consequences round 3 and the [benchmark plan](../../product/M2_LONG_VIDEO_BENCHMARK_PLAN.md)):
    the default of `CONTENT_MAX_VIDEO_SECONDS` is 1200 seconds (20 minutes). The accuracy evidence
    is English only (every sample up to 27 minutes passed after the reference correction); Chinese
    at this length is not measured. 3600 seconds stays configurable for benchmarks only: 60 minutes
@@ -176,7 +176,7 @@ preview; the free tier allows 8 hours of YouTube video per day.
   prices ($0.35 at list price). Longer videos are a product limitation until separately benchmarked.
   The duration lookup adds a YouTube Data API key to backend configuration.
 - Round 3, 2026-10-20 (M2.2 long-video benchmark phase A, English only, owner approved;
-  [plan](../product/M2_LONG_VIDEO_BENCHMARK_PLAN.md)): `gemini-3.6-flash` (returned version
+  [plan](../../product/M2_LONG_VIDEO_BENCHMARK_PLAN.md)): `gemini-3.6-flash` (returned version
   `gemini-3.6-flash`, API version `3.6-flash-07-2026`), prompt and clipping unchanged, thinking at
   the model default, adapter called directly, no database writes. References are cached human-style
   captions on development (`tnBQmEqBCY0` rejected as auto-generated). Scorer: maximum one-to-one
