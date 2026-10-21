@@ -12,7 +12,14 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from app.platform.config import settings
-from app.platform.llm.cost_ledger import SupabaseAICostLedger
+from app.platform.llm.cost_ledger import (
+    AIBudgetError,
+    AIBudgetExhausted,
+    AIBudgetIdConflict,
+    AIBudgetScopeLocked,
+    AIBudgetUnavailable,
+    SupabaseAICostLedger,
+)
 from app.platform.llm.cost_recording import build_recording_client
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
@@ -107,6 +114,8 @@ def create_openai_compatible_client(
     recording = {
         "base_url": resolved_base_url, "timeout_seconds": resolved_timeout, "mode": settings.AI_COST_LEDGER_MODE,
         "prices_raw": settings.AI_COST_PRICES, "provider": settings.AI_PROVIDER, "ledger": _cost_ledger,
+        "caps": {"region_preparation": settings.AI_BUDGET_REGION_CAP_USD,
+                 "video_preparation": settings.AI_BUDGET_VIDEO_CAP_USD},
     }
     if settings.ai_uses_application_default_credentials and api_key is None:
         adc_options = {"auth": _application_default_auth(), "timeout": resolved_timeout}
@@ -126,6 +135,18 @@ def create_openai_compatible_client(
         max_retries=0,
         **({"http_client": http_client} if http_client is not None else {}),
     )
+
+
+def _budget_category(error: BaseException) -> LLMProviderFailureCategory | None:
+    """The budget category of a refusal found on the cause chain, or None when the failure is not a budget refusal."""
+    current: BaseException | None = error
+    while current is not None:
+        if isinstance(current, (AIBudgetExhausted, AIBudgetScopeLocked)):
+            return LLMProviderFailureCategory.BUDGET_EXHAUSTED
+        if isinstance(current, (AIBudgetUnavailable, AIBudgetIdConflict, AIBudgetError)):
+            return LLMProviderFailureCategory.BUDGET_UNAVAILABLE
+        current = current.__cause__
+    return None
 
 
 def _cost_ledger() -> SupabaseAICostLedger:
@@ -300,13 +321,17 @@ class OpenAICompatibleLLMProvider:
             )
             raise error from exc
         except (APITimeoutError, APIConnectionError) as exc:
-            # Missing or unrefreshable credentials are a deployment fault, not a learner signal.
+            # Missing or unrefreshable credentials are a deployment fault, not a learner signal. A budget refusal
+            # happened before the request was sent (M2.3c): it is typed, not a transport failure.
             error = LLMProviderError(
                 "Structured generation provider failed",
                 category=(
-                    LLMProviderFailureCategory.CONFIGURATION
-                    if isinstance(exc.__cause__, ProviderCredentialsError)
-                    else LLMProviderFailureCategory.TRANSPORT
+                    _budget_category(exc)
+                    or (
+                        LLMProviderFailureCategory.CONFIGURATION
+                        if isinstance(exc.__cause__, ProviderCredentialsError)
+                        else LLMProviderFailureCategory.TRANSPORT
+                    )
                 ),
             )
             _log_provider_failure(error, provider=self, response_model=response_model)

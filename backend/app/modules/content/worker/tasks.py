@@ -115,7 +115,7 @@ def prepare_video_learning_content(self, work_intent_id: str):
                 claim.intent_id, claim.stage, claim.generation, claim.epoch, claim.lease_expires_at.isoformat())
     try:
         service = build_learning_content_preparation_service(supabase_service, claim=claim)
-        with ledger_scope("video_preparation", claim.video_id):  # M2.3b: cost ledger (records only when enabled)
+        with ledger_scope("video_preparation", claim.video_id) as budget:  # M2.3b/M2.3c: cost ledger scope
             outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
         if outcome.status != "failed":
             intents.finish_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
@@ -127,6 +127,8 @@ def prepare_video_learning_content(self, work_intent_id: str):
     except Exception as exc:
         return _failure(intents, claim, failure=classify_content_failure(exc))
     if outcome.status == "failed":
+        if budget is not None and budget.refusal is not None:  # M2.3c: the budget stopped the work; nothing unsent
+            return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "budget_exhausted"))
         # Provider/transport errors propagate from the async factory. A completed
         # failed outcome here represents rejected/missing trusted usable content.
         return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
@@ -151,7 +153,8 @@ def prepare_video_region(self, work_intent_id: str):
                 claim.lease_expires_at.isoformat())
     try:
         service = build_region_preparation_service(supabase_service, claim=claim)
-        with usage_scope("region_preparation", claim.region_preparation_id),                 ledger_scope("region_preparation", claim.region_preparation_id):  # M1 S7 log; M2.3b ledger
+        with usage_scope("region_preparation", claim.region_preparation_id), \
+                ledger_scope("region_preparation", claim.region_preparation_id) as budget:  # M1 S7 log; M2.3b/c ledger
             outcome = service.prepare_claimed(claim)
         if outcome.status != "failed":
             intents.finish_region_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
@@ -162,6 +165,8 @@ def prepare_video_region(self, work_intent_id: str):
     except Exception as exc:
         return _failure(intents, claim, failure=classify_content_failure(exc))
     if outcome.status == "failed":
+        if budget is not None and budget.refusal is not None:  # M2.3c: the budget stopped the work; nothing unsent
+            return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "budget_exhausted"))
         return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
     return {"status": outcome.status, "video_id": str(claim.video_id),
             "region_preparation_id": str(claim.region_preparation_id),

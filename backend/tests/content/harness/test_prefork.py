@@ -73,7 +73,8 @@ def test_each_worker_function_comes_from_its_newest_migration():
         'complete_claimed_transcript': '20260930040000_content_worker_lease_fencing_v6b2c.sql',
         'complete_claimed_preparation': '20260930040000_content_worker_lease_fencing_v6b2c.sql',
         'complete_claimed_region_preparation': '20261019120000_region_preparation_m1s2.sql',
-        'record_content_work_failure': '20261019120000_region_preparation_m1s2.sql',
+        # M2.3c DRAFT redefines this function (budget failure codes); re-qualify on dev before it is applied.
+        'record_content_work_failure': '20261021150000_ai_budget_failure_codes_m2_3c.sql',
         'recover_expired_content_work': '20261019120000_region_preparation_m1s2.sql',
     }
 

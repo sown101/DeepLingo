@@ -16,6 +16,9 @@ class LLMProviderFailureCategory(str, Enum):
     REFUSAL = "provider_refusal"
     SCHEMA_VIOLATION = "provider_schema_violation"
     INCOMPATIBLE_RESPONSE = "provider_incompatible_response"
+    # M2.3c: the request was refused before it was sent, by the cost budget. Not a provider fault, not learner evidence.
+    BUDGET_EXHAUSTED = "provider_budget_exhausted"
+    BUDGET_UNAVAILABLE = "provider_budget_unavailable"
 
 
 class LLMProviderError(Exception):

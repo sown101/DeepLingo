@@ -87,10 +87,16 @@ class Settings(BaseSettings):
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
     AI_PROVIDER_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=120)
     # M2.3b: "record" writes every region/video preparation AI request to v3.ai_cost_calls (no cap, never blocks).
-    # Needs migration ai_cost_ledger_m2_3a, which is not applied anywhere yet; keep "off" until it is.
-    AI_COST_LEDGER_MODE: Literal["off", "record"] = "off"
+    # M2.3c: "enforce" also reserves each request against the region's or video's budget and refuses it before sending
+    # when the budget would be exceeded. Both need migrations ai_cost_ledger_m2_3a and _m2_3b (and enforce also _m2_3c);
+    # none is applied anywhere yet, so keep "off" until they are.
+    AI_COST_LEDGER_MODE: Literal["off", "record", "enforce"] = "off"
     # JSON price table (app/platform/llm/pricing.py parse_price_table); a model without a price is not recorded.
     AI_COST_PRICES: str = ""
+    # M2.3c budget caps in USD, one per preparation scope. Applied when the scope is first created; the ledger keeps the
+    # first cap, so changing these later does not change an existing scope.
+    AI_BUDGET_REGION_CAP_USD: float = Field(default=0.10, gt=0, lt=1000)
+    AI_BUDGET_VIDEO_CAP_USD: float = Field(default=0.10, gt=0, lt=1000)
     # Vertex AI authenticates with Application Default Credentials, never an API key.
     VERTEX_PROJECT_ID: str = ""
     VERTEX_LOCATION: str = ""
@@ -194,11 +200,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_ai_cost_ledger(self) -> "Settings":
-        if self.AI_COST_LEDGER_MODE == "record":
+        if self.AI_COST_LEDGER_MODE in ("record", "enforce"):
             from app.platform.llm.pricing import parse_price_table
 
             if not parse_price_table(self.AI_COST_PRICES):  # malformed raises; empty would record nothing
-                raise ValueError("AI_COST_LEDGER_MODE=record needs a non-empty AI_COST_PRICES table")
+                raise ValueError(f"AI_COST_LEDGER_MODE={self.AI_COST_LEDGER_MODE} needs a non-empty AI_COST_PRICES table")
         return self
 
     @model_validator(mode="after")
