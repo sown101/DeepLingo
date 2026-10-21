@@ -1,165 +1,192 @@
 # M2.3 — trần chi phí vùng và phiên được thực thi trên server (thiết kế, chờ duyệt)
 
-Đề xuất 2026-10-21. **Chưa duyệt, chưa code.** Thực hiện mục 4.2 của
-[M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md): trần chuẩn bị một vùng và trần chi phí phiên được thực thi trên server,
-vượt trần thì từ chối có thông báo, không làm lỗi phiên; báo cáo chi phí theo ngày. Tài liệu này không chọn ngưỡng
-tiền, không đổi runtime, không gọi AI, không ghi DB.
+Đề xuất 2026-10-21, sửa 2026-10-21 theo rà soát Codex (quy tắc phiên, giữ chỗ theo từng HTTP attempt, giao thức
+reserve/settle, sổ theo lời gọi, chứng minh chặn trên token). **Chưa duyệt, chưa code, chưa migration.** Thực hiện mục
+4.2 của [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md): trần chuẩn bị một vùng và trần chi phí phiên được thực thi trên
+server, vượt trần thì từ chối có thông báo, không làm lỗi phiên; báo cáo chi phí theo ngày. Tài liệu này không chọn
+ngưỡng tiền, không đổi runtime, không gọi AI, không ghi DB. Báo cáo offline và runbook pilot do Antigravity sở hữu; tài
+liệu này chỉ nêu dữ liệu bàn giao cho họ (mục 6.3), không sửa các file đó.
 
 ## 1. Hiện trạng (đọc từ code ngày 2026-10-21)
 
 - **Đo, không chặn.** Mỗi lời gọi OpenAI-compatible ghi một dòng log `llm_usage ... scope=<kind>:<id> at=<UTC>`
   ([openai_compatible.py](../../backend/app/platform/llm/openai_compatible.py) `_log_usage`). Không lưu DB. Phản hồi
-  không có `usage` thì **không ghi gì** (chi phí chưa rõ bị bỏ qua, không bị tính). Không có `total_tokens`.
-- **Scope có sẵn** ([usage.py](../../backend/app/platform/llm/usage.py)): `region_preparation:<vùng>` (task chuẩn bị vùng),
-  `companion:<Library item>` (chỉ `_model_turn` và `_remember`), `lookup:<Library item>` (tra từ).
-- **Giới hạn hiện có đều là đếm, không phải tiền:** `REGION_PREPARATION_LIMIT` 20 vùng mới/người học/24 giờ (DB);
-  `NEW_VIDEO_IMPORT_LIMIT` 5 video mới/24 giờ (DB); `SlidingWindowLimiter` trong bộ nhớ từng tiến trình
-  (`companion_turn` 200/giờ, `lookup` 120/giờ…; mất khi khởi động lại, không chia giữa các instance); companion tối đa
-  `MAX_TURNS` lượt mỗi hội thoại; companion realtime giới hạn theo thời gian (`COMPANION_REALTIME_MAX_SESSION_SECONDS`,
-  `..._DAILY_SECONDS`, `..._MAX_CONCURRENT`).
-- **Định nghĩa đo đã có** ([pilot-measurement](../runbooks/pilot-measurement.md)): phiên = sự kiện luyện của một người
-  học trong một video Thư viện, không nghỉ quá 30 phút, tóm tắt kết thúc phiên; chi phí phiên = lời gọi companion và
-  tra từ của video đó; chi phí vùng = mọi lời gọi của một lần chuẩn bị vùng, tính một lần mỗi vùng mới. Mục tiêu pilot
-  ≤ 0,03 USD mỗi phiên văn bản (chưa phải trần đã chốt).
-- **Trần của harness benchmark** (`scripts/content/benchmark_*.py`) chỉ bảo vệ tiến trình benchmark: sổ là file JSON
-  một tiến trình, không bảo vệ runtime sản phẩm.
+  không có `usage` thì không ghi gì. Không ghi `total_tokens`.
+- **Mỗi lời gọi service là một HTTP attempt hôm nay:** client OpenAI được tạo với `max_retries=0` ở cả hai nhánh (khóa
+  API và ADC). Retry nằm ở tầng service (trích candidate `max_retries`, claim mới sau khi mất lease, người học bấm lại
+  lượt companion sau lỗi provider).
+- **Scope có sẵn** ([usage.py](../../backend/app/platform/llm/usage.py)): `region_preparation:<vùng>`,
+  `companion:<Library item>` (chỉ `_model_turn` và `_remember`), `lookup:<Library item>`.
+- **Giới hạn hiện có đều là đếm, không phải tiền:** 20 vùng mới/người học/24 giờ và 5 video mới/24 giờ (DB);
+  `SlidingWindowLimiter` trong bộ nhớ từng tiến trình (mất khi khởi động lại, không chia giữa các instance); companion
+  tối đa `MAX_TURNS` lượt; companion realtime giới hạn theo giây.
+- **Sự kiện luyện:** sự kiện tra từ (`lookup`) do client gửi bằng một request riêng, không do lời gọi AI tra từ ghi;
+  sự kiện `companion_turn` chỉ ghi sau khi lượt thành công. Vì vậy "phiên theo sự kiện luyện" và "phiên theo lời gọi AI"
+  có thể khác nhau (mục 3).
+- **Định nghĩa đo của pilot:** phiên = sự kiện luyện của một người học trong một video Thư viện, không nghỉ quá 30 phút,
+  tóm tắt kết thúc phiên; chi phí phiên = lời gọi companion và tra từ của video đó (gán vào phiên chứa nó hoặc phiên
+  gần nhất trong 5 phút); chi phí vùng tính một lần mỗi vùng mới.
+- **Trần của harness benchmark** chỉ bảo vệ tiến trình benchmark (sổ file JSON một tiến trình).
 
 ## 2. Mọi đường gọi AI và trần sẽ áp
 
-| Đường gọi | Nơi gọi | Đơn vị chi phí | Scope hôm nay | Trần đề xuất |
+| Đường gọi | Nơi gọi | Đơn vị | Scope hôm nay | Trần |
 |---|---|---|---|---|
-| Trích candidate + chọn ngữ pháp (vùng) | task `prepare_video_region` → `CandidateExtractionService`, `GrammarSelectionService` | token LLM | `region_preparation` | **vùng** |
-| Enrichment occurrence (vùng) | `LearningObjectEnrichmentService` | token LLM | `region_preparation` | **vùng** |
-| Câu hỏi của vùng | `RegionQuestionGenerationService` | token LLM | `region_preparation` | **vùng** |
-| Chuẩn bị cả video (20 đoạn đầu) | task `prepare_video_learning_content`, cùng 3 service trên | token LLM | **không có** (`none`) | trần riêng `video_preparation:<video>` cùng cơ chế (đề xuất) |
-| Lượt companion văn bản | `CompanionService._model_turn` (gồm `lookup_word` của agent) | token LLM | `companion` | **phiên** |
-| Nghe lời người học trong companion | `CompanionService.turn` → `transcriber.transcribe` (model audio OpenAI-compatible) | token LLM audio | **không có**: nằm ngoài `_spent_on_video` | **phiên** (sửa scope) |
-| Ghi nhớ cuối hội thoại | `CompanionService._remember` | token LLM | `companion` | **phiên** (nếu hết trần: bỏ qua ghi nhớ, không lỗi) |
-| Giọng đọc companion | `AzureSpeechSynthesizer` | ký tự | không đo | ngoài trần token; đề xuất đếm ký tự, chủ dự án quyết định có tính vào phiên không |
+| Trích candidate + chọn ngữ pháp, enrichment, câu hỏi của vùng | task `prepare_video_region` | token LLM | `region_preparation` | **vùng** |
+| Cùng các service cho cả video (20 đoạn đầu) | task `prepare_video_learning_content` | token LLM | **không có** | **chuẩn bị video** (cùng cơ chế) |
+| Lượt companion văn bản (gồm `lookup_word` của agent) | `CompanionService._model_turn` | token LLM | `companion` | **phiên** |
+| Nghe lời người học trong companion | `CompanionService.turn` → model audio OpenAI-compatible | token LLM audio | **không có** (ngoài `_spent_on_video`) | **phiên** |
+| Ghi nhớ cuối hội thoại | `CompanionService._remember` | token LLM | `companion` | **phiên** |
 | Tra từ (chọn sense, ADR-017) | `WordLookupService` | token LLM | `lookup` | **phiên** |
-| Companion realtime (Gemini Live) | `GeminiLiveVoice` | giây audio | không đo token | đã có trần thời gian; đề xuất giữ, quy đổi sau |
-| Câu ví dụ / luyện ví dụ | `ExampleSentenceService` | token LLM | không có | ngoài phạm vi M2.3 (ghi nhận) |
-| Shadowing / jam (speaking) | `_language_model(SPEAKING_*)`, Azure pronunciation | token LLM / giây | không có | ngoài phạm vi M2.3 (ADR-014; ghi nhận) |
-| Sinh bài, chấm tự luận | `learning.py:104`, `assessment.py:44` | token LLM | không có | ngoài phạm vi M2.3 (Ôn nhanh không gọi model) |
-| Chép lời Gemini khi nhập video | `GeminiYouTubeTranscriber` (httpx native) | token video | không | đã có ngân sách import theo số video; trần tiền là việc riêng |
+| Giọng đọc companion | Azure TTS | ký tự | không đo | quyết định của chủ dự án (mục 10) |
+| Companion realtime | Gemini Live (websocket) | giây audio | không đo token | giữ trần thời gian hiện có |
+| Câu ví dụ, shadowing/jam, sinh bài, chấm tự luận | các service khác | token LLM | không có | ngoài M2.3; sổ vẫn ghi lời gọi (mục 6), không chặn |
+| Chép lời Gemini khi nhập | `GeminiYouTubeTranscriber` (httpx native) | token video | không có | ngoài M2.3 (đã có ngân sách số video) |
 
-## 3. Thiết kế đề xuất
+## 3. Phiên: một quy tắc server thực thi được và đối chiếu được
 
-### 3.1 Sổ ngân sách bền trong PostgreSQL (migration mới, cần duyệt)
+**Quy tắc đề xuất — "phiên học" (activity session):** một chuỗi hoạt động liên tục của một người học trong một video
+Thư viện (`library_item_id`, hoặc "không video" cho companion mở từ Home), trong đó **hoạt động** là (a) mọi sự kiện
+luyện được ghi (server hay client) và (b) mọi lần **giữ chỗ ngân sách** của đường có trần phiên. Hai hoạt động liên tiếp
+cách nhau không quá 30 phút; sự kiện `session_summarized` kết thúc phiên; hoạt động kế tiếp mở phiên mới.
 
-Sổ của harness là một file của một tiến trình; runtime có nhiều tiến trình API và worker, nên sổ phải ở DB và giữ chỗ
-phải là một lệnh nguyên tử.
+Thực thi: bảng `v3.learner_activity_sessions` (một dòng mỗi phiên: người học, video, `started_at`, `last_activity_at`,
+`summarized_at`). Một RPC duy nhất `touch_activity_session(user, item, kind, at)` khóa phiên mở mới nhất của
+`(user, item)`, nối nếu `at - last_activity_at ≤ 30 phút` và chưa tóm tắt, ngược lại mở phiên mới; trả `session_id`.
+Được gọi (1) trong cùng transaction ghi sự kiện luyện và (2) trong `reserve_ai_budget` của đường có trần phiên. Mỗi sự
+kiện luyện và mỗi lời gọi AI lưu `session_id` mà nó thuộc về.
 
-- `v3.ai_budget_scopes`: `id`, `kind` (`region_preparation` / `video_preparation` / `session`), `scope_key` (id vùng,
-  id video, hoặc id phiên ngân sách), `user_id` (chỉ với `session`), `cap_usd` (chụp lúc tạo, không đổi theo cấu hình
-  sau đó), `charged_usd`, `reserved_usd`, `exhausted_at`, `created_at`, `updated_at`. Duy nhất theo `(kind, scope_key)`.
-- `v3.ai_budget_reservations`: `id`, `scope_id`, `amount_usd`, `created_at`, `expires_at`, `settled_at`,
-  `actual_usd` (null = chưa rõ), `outcome`.
-- RPC chỉ `service_role`, `security invoker`, `search_path ''`:
-  - `reserve_ai_budget(kind, scope_key, user_id, cap_usd, amount_usd, ttl_seconds)` → id giữ chỗ hoặc từ chối
-    (`ai_budget_exhausted`); khóa dòng scope, từ chối nếu `charged + reserved + amount > cap`; số tiền phải hữu hạn,
-    dương.
-  - `settle_ai_budget(reservation_id, actual_usd)` → idempotent; `actual_usd` null hoặc không hợp lệ thì tính **cả
-    phần đã giữ**; `actual > amount` thì tính `actual` và ghi cờ để báo (giới hạn khai báo sai).
-  - Phần giữ chỗ quá `expires_at` (tiến trình chết, lease mất) được chuyển thành **đã tính** khi có lời gọi tiếp theo
-    trên scope hoặc trong một hàm dọn định kỳ, không bao giờ thành 0.
-- RLS bật, không policy cho client; dòng `session` là dữ liệu của người học (xóa theo người học, theo chính sách giữ dữ
-  liệu); dòng vùng/video là nội dung dùng chung.
+**Đối chiếu với định nghĩa đo hiện tại:** phiên học ⊇ phiên pilot: thêm lời gọi AI vào hoạt động chỉ có thể nối hoặc
+kéo dài phiên (ví dụ lượt companion lỗi không ghi sự kiện nhưng có giữ chỗ), không thể chia nhỏ một phiên pilot. Vì mỗi
+lời gọi lưu `session_id`, báo cáo có thể gán chính xác thay cho luật "phiên gần nhất trong 5 phút". Đến khi người sở hữu
+báo cáo chuyển sang `session_id`, hai cách có thể lệch ở các trường hợp: lượt companion lỗi bắc cầu qua khoảng nghỉ > 30
+phút giữa hai nhóm sự kiện; tra từ mà client không gửi sự kiện. Báo cáo đối chiếu nên đếm số phiên pilot bị gộp.
 
-### 3.2 Chi phí xấu nhất của một lời gọi
+## 4. Giữ chỗ cho từng HTTP attempt
 
-- Đầu vào: chặn trên từ số byte UTF-8 của prompt và system prompt (token ≤ byte), cộng số token audio theo thời lượng
-  âm thanh cho lời gọi audio (Gemini 32 token/giây, theo tài liệu Google đã dẫn trong kế hoạch benchmark).
-- Đầu ra: `max_tokens` mà chính lời gọi đặt (enrichment 1600, câu hỏi vùng 1600, mặc định 2000). Cần xác nhận
-  (bằng tài liệu nhà cung cấp, trước khi chốt) rằng với endpoint OpenAI-compatible của Gemini, `max_tokens` chặn cả
-  token suy nghĩ; nếu không, dùng giới hạn output của model như harness.
-- Bảng giá theo model trong cấu hình backend (input/output USD mỗi triệu token); model không có giá thì **từ chối gọi**
-  (fail closed), giống cổng egress của harness.
-- Chi phí thật: `prompt_tokens`, `completion_tokens`, `total_tokens` đều là số nguyên không âm và nhất quán; output =
-  total − prompt (gồm suy nghĩ). Thiếu hoặc không nhất quán thì giữ nguyên phần đã giữ (quy tắc đã test ở harness).
+Bọc ở mức service chỉ chắc chắn khi một lời gọi service đúng bằng một request. Để không phụ thuộc giả định đó, giữ chỗ
+đặt ở **tầng transport httpx** của client AI (như cổng egress của harness, nhưng là thành phần runtime):
 
-### 3.3 Điểm chặn
+- `create_openai_compatible_client` nhận một `httpx.Client` có transport `BudgetedTransport` (cả nhánh khóa API và ADC;
+  với ADC, request lấy token tới host OAuth đi thẳng, không tính).
+- Mỗi request tới host AI đã khai báo (`generativelanguage.googleapis.com` hoặc base URL cấu hình) đi qua
+  `reserve → gửi → settle`. Mọi retry của SDK (nếu sau này bật), của service, hay của người học đều là request mới nên
+  có giữ chỗ mới.
+- Ngữ cảnh ngân sách (scope, trần, `session_id`) đọc từ một `ContextVar` do task/service đặt; request tới host AI mà
+  không có ngữ cảnh: ghi sổ không trần (mục 6), không chặn.
+- Model lấy từ body request (OpenAI-compatible) hoặc path (native); model không có giá thì từ chối trước khi gửi.
 
-Một lớp bọc `BudgetedLLMProvider` trong `app/platform/llm` cài đặt cùng port `LLMProvider`, được wiring bọc quanh mọi
-provider của các đường có trần. Nó đọc **ngữ cảnh ngân sách** từ một `ContextVar` (cùng kiểu `usage_scope`):
+Lớp ứng dụng (`BudgetedLLMProvider` ở bản trước) chỉ còn đặt ngữ cảnh và chuyển lỗi `AIBudgetExhausted` thành kết quả có
+kiểu; nó không phải nơi giữ chỗ.
 
-1. Không có ngữ cảnh ngân sách → gọi như cũ (đường ngoài phạm vi), vẫn ghi `llm_usage`.
-2. Có ngữ cảnh → `reserve_ai_budget` với chi phí xấu nhất → gọi → `settle_ai_budget` với chi phí thật → trả kết quả.
-3. Bị từ chối → ném `AIBudgetExhausted` (lỗi có kiểu, **không** để rơi vào `unknown_failure`: bài học A26).
-4. Lỗi mạng/hết giờ sau khi đã giữ → settle với chi phí chưa rõ (tính cả phần giữ) rồi ném lại lỗi như cũ.
+## 5. Giao thức reserve/settle
 
-Đặt ngữ cảnh: task vùng (đã có `usage_scope`) và task chuẩn bị video đặt `budget_scope(kind, key, cap)`;
-`CompanionService.turn`, `finish` và `WordLookupService` đặt ngữ cảnh phiên **bao cả lời gọi nghe lời người học** (sửa luôn
-lỗ hổng scope ở mục 2).
+Mỗi lời gọi là một dòng `v3.ai_cost_calls` với `id` do client sinh (UUID) trước khi gọi RPC; mọi RPC idempotent theo id.
+Trạng thái chỉ đi một chiều, đổi bằng compare-and-swap:
 
-### 3.4 Khóa của "phiên" khi thực thi
+```
+reserved ──settle──▶ settled
+   │ └──release (chưa gửi AI)──▶ released
+   └──hết hạn (TTL)──▶ expired ──settle muộn──▶ expired (chỉ ghi số thật để báo cáo)
+```
 
-Phiên đo hiện được dựng lại từ nhật ký luyện sau sự việc. Để chặn lúc chạy, server mở hoặc nối một **phiên ngân sách**
-theo `(user_id, library_item_id)`: dùng lại phiên đang mở nếu lần dùng AI cuối cách dưới 30 phút và chưa có tóm tắt
-phiên, ngược lại mở phiên mới (RPC `open_or_continue_ai_session`). Quy tắc 30 phút khớp định nghĩa đo, nên báo cáo
-và thực thi nói về cùng một phiên. Companion không gắn video (`library_item_id` null) dùng khóa `(user_id, none)`.
-
-### 3.5 Hành vi khi hết ngân sách (không làm lỗi phiên)
-
-| Đường | Hành vi đề xuất |
+| Tình huống | Xử lý |
 |---|---|
-| Chuẩn bị vùng | dừng gọi thêm; nếu đã có occurrence dùng được → vùng `ready` một phần (`partial_preparation` như hiện có); nếu chưa có → vùng `failed` với mã có kiểu `budget_exhausted`, **không retry tự động** (không đốt thêm claim); web hiện "Phần này dài quá để chuẩn bị, hãy chọn phần ngắn hơn". Cần ánh xạ mới trong `classify_content_failure`. |
-| Chuẩn bị cả video | như trên ở mức video (`learning_status` failed/partial với mã có kiểu). |
-| Lượt companion | không gọi model; trả lượt kết thúc hợp lệ do server soạn sẵn ("Hôm nay mình dừng ở đây nhé…"), `finished = true`, không 5xx; bỏ qua ghi nhớ cuối hội thoại. |
-| Tra từ | trả mã có kiểu (`session_ai_budget_exhausted`, HTTP 429) kèm thông báo. Đề xuất thêm: trả các sense từ điển mà không chọn bằng AI (ADR-017) — **chưa kiểm tra** đường tra từ có hỗ trợ được không; xác minh khi code. |
+| Reserve bị từ chối (vượt trần) | không gửi AI; `AIBudgetExhausted` |
+| Reserve **mất phản hồi** | gọi lại reserve cùng `id` (idempotent) để biết kết quả. Vẫn không biết → **không gửi AI**; gọi `release(id)` (idempotent); release cũng không biết → dòng (nếu có) hết hạn và bị tính đủ (bảo thủ, có thể tính dư, không tính thiếu); lỗi có kiểu `budget_unavailable` (tạm thời, khác hết ngân sách) |
+| Gửi AI xong, settle **mất phản hồi** | gọi lại settle cùng `id` cho tới hạn; settle lặp cùng số trả lại kết quả cũ; settle lặp khác số giữ số đầu tiên và ghi cờ xung đột |
+| Settle tới sau khi đã `expired` | dòng giữ trạng thái `expired`, phần tính vào trần vẫn là số đã giữ; số thật được lưu ở `late_actual_usd` cho báo cáo. Không trừ ngược trần, không tính hai lần |
+| Tiến trình chết sau reserve | dòng hết hạn theo TTL (TTL > timeout request + biên) → tính đủ |
+| Không có usage / usage không nhất quán | settle với `actual_usd = null` → tính đủ phần đã giữ; đếm "chi phí chưa rõ" |
+| Chi phí thật > phần giữ | settle tính số thật, đặt cờ `bound_violation`; scope bị khóa (không giữ thêm) cho tới khi vận hành xem xét; cảnh báo |
 
-### 3.6 Đồng thời, retry, thiếu token
+**Không tính hai lần:** tổng của scope là tổng theo dòng (`charged_usd` của từng dòng, mỗi dòng đổi trạng thái đúng một
+lần), không phải một bộ đếm cộng dồn độc lập. Giữ chỗ khóa dòng scope rồi so `tổng đã tính + tổng đang giữ còn hạn +
+số mới ≤ trần`.
 
-- **Đồng thời:** hai tab hay hai worker cùng scope bị tuần tự hóa bởi khóa dòng trong `reserve_ai_budget`; phần
-  đang giữ của request khác được tính trước khi cho thêm (như sổ harness, nhưng ở DB).
-- **Retry:** mỗi lần gửi HTTP (kể cả retry của service, lượt companion người học bấm lại sau lỗi provider, claim mới sau
-  khi mất lease) giữ chỗ riêng. Phần giữ của lần chết được tính đủ khi hết hạn, nên retry không làm sổ thấp hơn thực tế.
-- **Thiếu token:** giữ nguyên phần đã giữ, ghi `actual_usd = null`; báo cáo đếm riêng số lời gọi chưa rõ chi phí.
-- **Giới hạn khai báo sai** (chi phí thật > phần giữ): tính đúng số thật, đánh dấu để báo; không chặn ngay (khác harness)
-  nhưng cảnh báo vận hành.
+## 6. Sổ theo từng lời gọi và báo cáo ngày
 
-### 3.7 Báo cáo chi phí theo ngày
+### 6.1 Một dòng mỗi lời gọi (`v3.ai_cost_calls`)
 
-Sổ DB là nguồn cho các đường có trần (tổng `charged_usd` theo ngày, kind, model), thay cho việc dò log; log `llm_usage`
-giữ cho đường ngoài phạm vi. Đối chiếu ±10% với số liệu nhà cung cấp theo spec M2.
+`id`, `scope_id` (null nếu không có trần), `session_id` (nếu là đường phiên), `kind`, `provider`, `model`,
+`price_version`, `requested_at`, `reserved_usd`, `expires_at`, `state`, `settled_at`, `http_status`,
+`prompt_tokens`, `output_tokens` (= total − prompt), `total_tokens`, `actual_usd` (null = chưa rõ), `charged_usd`
+(số tính vào trần: thật nếu biết, ngược lại số đã giữ), `late_actual_usd`, `bound_violation`. Không lưu prompt, câu
+trả lời, nội dung người học hay khóa.
 
-## 4. Tái sử dụng từ harness và phần mới cho runtime
+### 6.2 Giá có phiên bản
 
-| Từ harness benchmark (giữ nguyên quy tắc, đã có test) | Mới cho runtime |
-|---|---|
-| giữ chỗ theo chi phí xấu nhất trước khi gửi; tính cả request đang chạy | sổ ở PostgreSQL, RPC nguyên tử, nhiều tiến trình |
-| chi phí thật = total − prompt; usage thiếu/không nhất quán → giữ cả phần đã giữ | chặn trên đầu vào theo byte prompt / thời lượng audio; output theo `max_tokens` của từng lời gọi |
-| từ chối số không hữu hạn/không dương; model không có giá → từ chối | bảng giá trong cấu hình backend, không truyền từ client |
-| phần giữ của tiến trình chết được tính đủ | hết hạn theo thời gian (TTL), không theo file |
-| mô tả lỗi an toàn (loại, mã, vị trí; không nội dung) | lỗi có kiểu `AIBudgetExhausted` và ánh xạ phân loại lỗi content |
+Bảng giá theo model trong cấu hình backend có `price_version` (ví dụ `gemini-2026-10-20`) và ngày hiệu lực; mỗi dòng ghi
+phiên bản dùng lúc giữ chỗ, nên báo cáo tính lại được khi giá đổi (ví dụ hết giá khuyến mại 2027-01-01).
 
-Không tái sử dụng: cổng egress `httpx` (công cụ benchmark, không phải runtime); sổ file JSON.
+### 6.3 Báo cáo ngày (bàn giao cho người sở hữu báo cáo)
 
-## 5. Test offline (trước khi code, theo thứ tự)
+Theo ngày UTC, model, kind: số lời gọi, **chi phí thật đã biết** (tổng `actual_usd`), **khoản bảo thủ** (phần đã tính mà
+chưa rõ chi phí thật), số lời gọi chưa rõ, số `bound_violation`, số lời gọi bị từ chối vì hết trần. Đối chiếu ±10% với
+số liệu nhà cung cấp theo spec. Phiên lấy từ `session_id` (mục 3).
 
-1. Quy tắc giá: chi phí thật, usage thiếu/không nhất quán, NaN/âm, model không có giá.
-2. `BudgetedLLMProvider` với sổ giả: giữ trước khi gọi; từ chối thì không gọi; lỗi mạng tính cả phần giữ; không có
-   ngữ cảnh thì đi thẳng.
-3. Đồng thời: hai luồng cùng scope không vượt trần (sổ giả có khóa); phần đang giữ được tính.
-4. Chuẩn bị vùng hết trần: vùng `ready` một phần hoặc `failed` `budget_exhausted`, không retry, không `unknown_failure`.
-5. Companion hết trần: lượt kết thúc hợp lệ, không 5xx, không gọi model, bỏ qua ghi nhớ; lời gọi nghe lời người học
-   nằm trong scope phiên.
-6. Tra từ hết trần: 429 có kiểu, nghĩa từ điển vẫn trả.
-7. Phiên ngân sách: nối trong 30 phút, mở mới sau 30 phút hoặc sau tóm tắt.
-8. Kiểm tra tĩnh migration: `security invoker`, `search_path ''`, quyền chỉ `service_role`, khóa dòng trước khi so trần.
-9. Sau khi duyệt áp migration: kiểm chứng trong transaction rollback trên dev (như A26), rồi mới chạy thật.
+## 7. Chặn trên token: đã chứng minh gì
 
-## 6. Cần chủ dự án quyết định trước khi code
+| Phần | Bằng chứng | Kết luận |
+|---|---|---|
+| Output gồm thinking, API native | tài liệu Thinking của Google: `maxOutputTokens` "sets the maximum number of tokens a response can generate, including thought tokens"; trang model ghi output tối đa 65 536 | chứng minh cho API native |
+| Output gồm thinking, endpoint OpenAI-compatible (đường đang dùng) | trang [OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai) **không** nói `max_tokens` ánh xạ thế nào, có chặn thinking không; thinking của Gemini 3 không tắt được | **chưa chứng minh** |
+| Usage của endpoint OpenAI-compatible | trang đó không định nghĩa `prompt_tokens`/`completion_tokens`/`total_tokens`; pha B quan sát `total ≥ prompt + completion` | dùng total − prompt; thiếu hoặc không nhất quán thì giữ cả phần đã giữ |
+| Input | token ≤ byte của payload thật chỉ là ước lượng; nhà cung cấp còn thêm token khuôn chat không công bố | **chưa chứng minh** |
 
-1. **Ngưỡng tiền:** trần một vùng, trần một phiên (pilot đặt mục tiêu ≤ 0,03 USD/phiên văn bản), có trần chuẩn bị cả
-   video riêng không. Số liệu tham khảo đã đo: vùng 2 phút cuối video 58,6 phút 0,058 USD; chuẩn bị video (20 đoạn đầu)
-   0,05 USD.
-2. **Phạm vi phiên:** có tính giọng đọc Azure (ký tự), companion realtime (giây) và speaking vào trần phiên không.
-3. **Trần theo người học theo ngày** (ngoài trần phiên) có cần ở M2.3 không.
-4. **Câu chữ** khi hết trần (vùng, companion, tra từ) và có cho người học biết số còn lại không.
-5. Duyệt **migration** của mục 3.1 (tên lát, môi trường áp).
+**Gọi tên đúng:** cho tới khi cả hai chặn trên được chứng minh, cơ chế là **trần có giữ chỗ và phát hiện vượt
+(reservation cap)**, không phải trần tiền cứng: nó từ chối gửi khi phần giữ vượt trần, và khi một lời gọi tốn hơn phần
+giữ thì khóa scope và báo. Hai cách để có trần cứng (chủ dự án chọn, mục 10):
 
-## 7. Không thuộc bước này
+- **(H1) Dùng API native cho các đường có trần:** đặt `maxOutputTokens` cho mỗi lời gọi (đã chứng minh gồm thinking) và
+  dùng `countTokens` (miễn phí) trên đúng payload để có số token input trước khi gửi; đổi adapter, cần qualify lại
+  schema/prompt (quy tắc prompt có phiên bản và test hợp đồng).
+- **(H2) Giữ OpenAI-compatible, giữ chỗ theo giới hạn output của model** (65 536 cho các model đang dùng, mỗi lời gọi
+  ~0,17 USD với flash-lite) và input theo `countTokens`/hệ số đã đo; vẫn phụ thuộc giả định "giới hạn output của model
+  bao gồm thinking trên endpoint này" cho tới khi Google xác nhận.
 
-Không chọn ngưỡng, không đổi runtime hay cấu hình, không gọi AI, không ghi DB, không migration. Video dev lỗi ngày
-2026-10-15, C-dev và việc triển khai A26 là việc riêng (điều kiện phát hành của M2.2).
+## 8. Hành vi và câu chữ khi hết ngân sách
+
+Không có trần ngày nên câu chữ nói về **phần học** (vùng) và **phiên học**, không nói "hôm nay". Bản tiếng Anh cho web
+(giao diện web hiện bằng tiếng Anh), bản tiếng Việt tham khảo cho ứng dụng; companion nói câu cuối bằng ngôn ngữ đang
+học như mọi lượt.
+
+| Đường | Hành vi | Câu chữ đề xuất |
+|---|---|---|
+| Chuẩn bị vùng | dừng gọi thêm; có occurrence dùng được → vùng `ready` một phần (`partial_preparation`); chưa có → vùng `failed` mã `budget_exhausted`, không retry tự động; cần ánh xạ có kiểu trong `classify_content_failure` (không rơi vào `unknown_failure`) | EN: "This part is too long to prepare. Choose a shorter part of the video." · VI: "Phần này quá dài để chuẩn bị. Hãy chọn một đoạn ngắn hơn." |
+| Chuẩn bị cả video | như trên ở mức video | EN: "We couldn't finish preparing this video. You can still choose a part to study." |
+| Lượt companion | không gọi model; server trả lượt kết thúc hợp lệ, `finished = true`, không 5xx; bỏ qua ghi nhớ cuối hội thoại | EN: "Let's stop this conversation here: this study session has reached its limit. Keep practising with the video, or talk again in your next session." · VI: "Mình dừng cuộc trò chuyện ở đây nhé: phiên học này đã tới giới hạn. Bạn có thể luyện tiếp với video, hoặc trò chuyện lại ở phiên sau." |
+| Tra từ | mã có kiểu `session_ai_budget_exhausted` (HTTP 429) | EN: "Word help has reached the limit for this study session. A new session starts after you finish or take a 30-minute break." |
+| Không giữ chỗ được (`budget_unavailable`) | lỗi tạm thời, thử lại được; không phải hết ngân sách | EN: "This is unavailable right now. Please try again." |
+
+Có thể trả về tra từ các sense từ điển mà không chọn bằng AI — **chưa kiểm tra** đường tra từ có hỗ trợ không.
+
+## 9. Lát triển khai và migration dự kiến
+
+| Lát | Nội dung | Migration | Ghi chú |
+|---|---|---|---|
+| **M2.3a** sổ | bảng `ai_cost_calls`, `ai_budget_scopes`, `learner_activity_sessions`; RPC `reserve_ai_budget`, `settle_ai_budget`, `release_ai_budget`, `expire_ai_budget`, `touch_activity_session`; repository + test offline; chưa ai dùng | 1 (`ai_cost_ledger_m2_3a`) | kiểm chứng rollback trên dev rồi mới áp |
+| **M2.3b** đo, không chặn | `BudgetedTransport` ghi mọi lời gọi tới host AI vào sổ (trần = không); sửa scope nghe lời người học của companion; ghi `session_id` cho sự kiện luyện | 1: sự kiện luyện hôm nay ghi bằng insert bảng (`practice_events.py`), nên muốn nối phiên trong cùng transaction phải có RPC ghi sự kiện mới gọi `touch_activity_session` | sau cờ bật/tắt; cho số liệu `bound_violation` thật trước khi chặn |
+| **M2.3c** trần vùng và chuẩn bị video | giữ chỗ có trần trong hai task; kết quả có kiểu; ánh xạ lỗi; câu chữ web | 0 | cần ngưỡng (mục 10) |
+| **M2.3d** trần phiên | companion và tra từ; lượt kết thúc do server soạn; 429 có kiểu; câu chữ web (Flutter theo D1) | 0 | cần ngưỡng và phạm vi phiên |
+| **M2.3e** báo cáo ngày | truy vấn chỉ đọc trên sổ; bàn giao cho người sở hữu báo cáo | 0 | không sửa file của Antigravity |
+
+Mỗi lát: test offline trước, cổng backend/web đầy đủ, migration xin duyệt riêng và kiểm chứng trong transaction rollback
+trên dev như A26.
+
+## 10. Quyết định cần chủ dự án chốt
+
+1. **Trần cứng hay trần có giữ chỗ:** chấp nhận "trần có giữ chỗ và phát hiện vượt" cho M2.3, hay yêu cầu trần cứng
+   theo H1 (chuyển đường có trần sang API native) hoặc H2 (giữ chỗ theo giới hạn output của model).
+2. **Ngưỡng tiền:** trần một vùng, trần chuẩn bị một video, trần một phiên. Tham khảo đã đo: vùng 2 phút cuối video 58,6
+   phút 0,058 USD; chuẩn bị video 0,05 USD; mục tiêu pilot ≤ 0,03 USD/phiên văn bản.
+3. **Phạm vi phiên:** giọng đọc Azure và companion realtime có tính vào trần phiên không (nghe lời người học thì có, vì
+   là lời gọi LLM).
+4. **Quy tắc phiên học** của mục 3 làm định nghĩa chung cho thực thi và báo cáo (cần người sở hữu báo cáo đồng ý).
+5. **Duyệt migration** M2.3a (và M2.3b nếu cần) khi tới lát đó.
+
+## 11. Không thuộc bước này
+
+Không chọn ngưỡng, không đổi runtime hay cấu hình, không gọi AI, không ghi DB, không migration, không sửa báo cáo offline
+hay runbook pilot. Video dev lỗi ngày 2026-10-15, C-dev và việc triển khai A26 là việc riêng (điều kiện phát hành của
+M2.2).
