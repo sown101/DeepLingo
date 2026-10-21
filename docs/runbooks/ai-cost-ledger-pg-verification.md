@@ -90,9 +90,15 @@ Expiry is real time: a 1 s TTL followed by a 1.3 s sleep.
 - a login role `authenticator` that is a member of all three;
 - schemas `extensions` (with pgcrypto) and `v3`, with usage granted to the three roles.
 
-Default privileges in `v3` are made deliberately permissive: every new table and function is granted to anon and
-authenticated. That way the migration's own revokes are what deny those roles. The migration is then applied in
-one transaction as `postgres`.
+Default privileges in `v3` are set to test both directions:
+- **anon and authenticated:** deliberately permissive. Every new table and function is granted to them, so the
+  migration's own revokes are what deny them.
+- **service_role:** deliberately empty, and PUBLIC execute is revoked. service_role holds only what the migration
+  grants explicitly, so a function or table the migration forgets to grant fails. A default that included
+  service_role hid the missing helper grant of `61bdc9e`.
+
+The test database is created as UTF8 and every connection sets `client_encoding=UTF8`. The migration is then
+applied in one transaction as `postgres`.
 
 **Commands**, run in WSL from `backend/`:
 
@@ -110,6 +116,15 @@ bash scripts/platform/ledger_pg_runtime_m2_3a.sh stop /tmp/deeplingo-m23a-pg.XXX
 
 `stop` removes exactly that validated directory. Results go to `it-m23a-<run id>-results.json`. Use `--cases a,b`
 to run a subset.
+
+Started from Windows Git Bash, `wsl -e bash ... stop /tmp/...` has its path rewritten to a Windows path, and the
+guard refuses it. Prefix the command with `MSYS_NO_PATHCONV=1`, or run it from a WSL shell.
+
+**Negative control (local only).** `--migration <file>` applies another migration file, to prove the harness fails
+on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail:
+- `overdue_paths`, `late_overrun_locks`, `expiry_between` and `sweep_vs_settle` fail with 42501
+  `permission denied for function expire_ai_cost_call`;
+- `replay_after_expiry` fails because the replay was answered `reserved`.
 
 ## Expected results
 

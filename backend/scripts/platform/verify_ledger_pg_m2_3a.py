@@ -23,7 +23,8 @@ remain. Targets:
 
   local  a disposable cluster from ledger_pg_runtime_m2_3a.sh (UNIX socket under /tmp/deeplingo-m23a-pg.*):
          creates Supabase-like roles, applies the migration file, runs the cases. Default privileges in v3 are made
-         deliberately PERMISSIVE so the migration's own revokes are what deny anon and authenticated.
+         deliberately PERMISSIVE for anon and authenticated (the migration's revokes must deny them) and EMPTY for
+         service_role (the migration's explicit grants must be enough).
   dev    an already-migrated development database (DEEPLINGO_LEDGER_PG_DSN, direct or session-pooler connection).
          Never applies the migration. Refuses unless --confirm-dev, the DSN names DEEPLINGO_IT_PROJECT_REF, and the
          ledger tables hold no rows at start (the expiry sweep is global).
@@ -88,9 +89,12 @@ create extension pgcrypto with schema extensions;
 grant usage on schema extensions to anon, authenticated, service_role;
 create schema v3;
 grant usage on schema v3 to anon, authenticated, service_role;
--- Deliberately permissive: the migration's own revokes must be what denies anon and authenticated.
-alter default privileges for role postgres in schema v3 grant all on tables to anon, authenticated, service_role;
-alter default privileges for role postgres in schema v3 grant execute on functions to anon, authenticated, service_role;
+-- Deliberately permissive for anon and authenticated: the migration's own revokes must be what denies them.
+-- Deliberately NOTHING by default for service_role: it holds only what the migration grants explicitly, so a
+-- function or table the migration forgets to grant fails here (a default would hide it, as the 61bdc9e helper showed).
+alter default privileges for role postgres in schema v3 grant all on tables to anon, authenticated;
+alter default privileges for role postgres in schema v3 grant execute on functions to anon, authenticated;
+alter default privileges for role postgres in schema v3 revoke execute on functions from public;
 """
 
 
@@ -127,8 +131,8 @@ def resolve_target(name: str, *, runtime: str | None = None, env: dict[str, str]
         if not runtime or not LOCAL_SOCKET_DIR.match(runtime):
             raise RefusedTarget("local needs --runtime /tmp/deeplingo-m23a-pg.XXXXXX from ledger_pg_runtime_m2_3a.sh")
         host = f"{runtime}/socket"
-        return Target("local", f"host={host} port={LOCAL_PORT} dbname={LOCAL_DB} user=authenticator",
-                      f"host={host} port={LOCAL_PORT} dbname=postgres user=postgres")
+        return Target("local", f"host={host} port={LOCAL_PORT} dbname={LOCAL_DB} user=authenticator client_encoding=UTF8",
+                      f"host={host} port={LOCAL_PORT} dbname=postgres user=postgres client_encoding=UTF8")
     if name == "dev":
         dsn, ref = env.get("DEEPLINGO_LEDGER_PG_DSN", ""), env.get("DEEPLINGO_IT_PROJECT_REF", "")
         if not confirm_dev:
@@ -783,7 +787,7 @@ CASES: tuple[Case, ...] = (
 
 # --- run ----------------------------------------------------------------------------------------------------------
 
-def bootstrap_local(target: Target) -> None:
+def bootstrap_local(target: Target, migration: Path = MIGRATION) -> None:
     admin = psycopg2.connect(target.admin_dsn)
     admin.autocommit = True
     with admin.cursor() as cur:
@@ -792,12 +796,12 @@ def bootstrap_local(target: Target) -> None:
         if cur.fetchone()[0]:
             raise RefusedTarget("the local cluster is not fresh (roles exist); start a new runtime")
         cur.execute(LOCAL_BOOTSTRAP_ROLES)
-        cur.execute(f"create database {LOCAL_DB}")
+        cur.execute(f"create database {LOCAL_DB} encoding 'UTF8' template template0")
     admin.close()
     db = psycopg2.connect(target.admin_dsn.replace("dbname=postgres", f"dbname={LOCAL_DB}"))
     with db, db.cursor() as cur:
         cur.execute(LOCAL_BOOTSTRAP_DB)
-        cur.execute(MIGRATION.read_text(encoding="utf-8"))  # one transaction, as the migration owner
+        cur.execute(migration.read_text(encoding="utf-8"))  # one transaction, as the migration owner
     db.close()
 
 
@@ -807,15 +811,15 @@ def preflight(target: Target) -> dict:
     with probe.cursor() as cur:
         cur.execute("select current_setting('server_version'), session_user")
         version, login = cur.fetchone()
-        for name, types in FUNCTIONS.items():
-            cur.execute("select to_regprocedure(%s) is not null", (f"v3.{name}({', '.join(types)})",))
-            if not cur.fetchone()[0]:
-                raise RefusedTarget(f"v3.{name} is missing: the M2.3a migration is not applied on this target")
     probe.close()
     for role in APP_ROLES:
         Run.connect(SimpleRun(target), role).close()  # each role connects and is not superuser
     conn = Run.connect(SimpleRun(target), "service_role")
     with conn.cursor() as cur:
+        for name, types in FUNCTIONS.items():
+            cur.execute("select to_regprocedure(%s) is not null", (f"v3.{name}({', '.join(types)})",))
+            if not cur.fetchone()[0]:
+                raise RefusedTarget(f"v3.{name} is missing: the M2.3a migration is not applied on this target")
         cur.execute("select (select count(*) from v3.ai_cost_calls), (select count(*) from v3.ai_budget_scopes)")
         calls, scopes = cur.fetchone()
     conn.close()
@@ -873,11 +877,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cases", help="comma-separated case ids (default: all 13)")
     ap.add_argument("--out-dir", default=".", type=Path)
     ap.add_argument("--cleanup", type=Path, help="only clean up the run of this manifest, then verify")
+    ap.add_argument("--migration", type=Path, default=MIGRATION,
+                    help="local only: another migration file, to prove the harness fails on a known-bad version")
     args = ap.parse_args(argv)
     try:
         target = resolve_target(args.target, runtime=args.runtime, confirm_dev=args.confirm_dev)
     except RefusedTarget as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    if args.migration != MIGRATION and target.name != "local":
+        print("REFUSED: --migration is for the local target only", file=sys.stderr)
         return 2
     driver = args.driver_path or (f"{args.runtime}/runtime/usr/lib/python3/dist-packages" if args.runtime else None)
     load_driver(driver)
@@ -891,7 +900,7 @@ def main(argv: list[str] | None = None) -> int:
     selected = [c for c in CASES if not args.cases or c.id in args.cases.split(",")]
     try:
         if target.name == "local":
-            bootstrap_local(target)
+            bootstrap_local(target, args.migration)
         pre = preflight(target)
     except (RefusedTarget, CaseFailed) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)

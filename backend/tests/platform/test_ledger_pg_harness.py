@@ -124,8 +124,12 @@ def test_every_wait_has_a_timeout():
 
 
 def test_the_local_bootstrap_is_permissive_so_the_migration_revokes_are_tested():
-    assert "grant all on tables to anon, authenticated, service_role" in harness.LOCAL_BOOTSTRAP_DB
-    assert "grant execute on functions to anon, authenticated, service_role" in harness.LOCAL_BOOTSTRAP_DB
+    assert "grant all on tables to anon, authenticated;" in harness.LOCAL_BOOTSTRAP_DB
+    assert "grant execute on functions to anon, authenticated;" in harness.LOCAL_BOOTSTRAP_DB
+    # service_role gets nothing by default: a grant the migration forgets must fail (61bdc9e helper).
+    assert "revoke execute on functions from public" in harness.LOCAL_BOOTSTRAP_DB
+    assert "service_role" not in "".join(line for line in harness.LOCAL_BOOTSTRAP_DB.splitlines()
+                                         if line.startswith("alter default privileges"))
     assert "service_role nologin noinherit bypassrls" in harness.LOCAL_BOOTSTRAP_ROLES  # as on Supabase
     assert "authenticator login noinherit" in harness.LOCAL_BOOTSTRAP_ROLES
 
