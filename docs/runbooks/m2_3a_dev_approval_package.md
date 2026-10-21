@@ -11,6 +11,7 @@
 - **Môi trường đích:** Supabase Hosted Development (`ENVIRONMENT=development`).
 - **Project Reference bắt buộc:** `sqlcckgdfxyrepqawahn` (biến môi trường `DEEPLINGO_IT_PROJECT_REF`).
 - **Target DSN:** `DEEPLINGO_LEDGER_PG_DSN` kết nối trực tiếp hoặc Session Pooler (`port 5432`) dưới quyền `postgres`. *(Cấm cổng `6543` Transaction Pooler vì không duy trì được session role).*
+- **Định danh phiên áp migration:** `application_name = 'm23a-migration-apply'` (gán qua `PGAPPNAME`).
 - **File migration duy nhất:** `supabase/migrations/20261021130000_ai_cost_ledger_m2_3a.sql`.
 - **Harness:** `scripts/platform/verify_ledger_pg_m2_3a.py`.
 - **Runtime công cụ bổ trợ:** `scripts/platform/ledger_pg_runtime_m2_3a.sh`.
@@ -36,6 +37,7 @@ export TASK_DIR="/tmp/deeplingo-m23a-pg.XXXXXX"   # Thay XXXXXX bằng mã thự
 export PSQL="$TASK_DIR/runtime/usr/lib/postgresql/16/bin/psql"
 export DRIVER_PATH="$TASK_DIR/runtime/usr/lib/python3/dist-packages"
 export DEEPLINGO_IT_PROJECT_REF="sqlcckgdfxyrepqawahn"
+export PGAPPNAME="m23a-migration-apply"
 ```
 
 ---
@@ -64,7 +66,7 @@ SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('v3', 
 ```
 *Yêu cầu:* Đủ 3 role (`service_role` có `rolbypassrls = t`), đủ 2 schema.
 
-#### 1.3. Ghi nhận Baseline đối tượng và lịch sử migration
+#### 1.3. Ghi nhận Baseline đối tượng và lịch sử migration (Bộ 8 mục kiểm tra an toàn)
 Truy vấn trạng thái hiện tại trên DB dev:
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
@@ -80,9 +82,29 @@ SELECT
 "
 ```
 
-- **Trường hợp A (Baseline sạch - Chuẩn):** Kết quả là `f|f|f|f|f|f|f|f` (chưa có bảng, hàm, chưa có bản ghi ledger). $\rightarrow$ Chuyển sang Bước 2.
+- **Trường hợp A (Baseline sạch - Chuẩn):** Kết quả là `f|f|f|f|f|f|f|f` (chưa có bảng, hàm, chưa có bản ghi ledger). $\rightarrow$ Chuyển sang Bước 1.4.
 - **Trường hợp B (Bất thường / Lệch pha):** Một số trường là `t` và một số là `f`, hoặc bảng đã có dòng dữ liệu $> 0$. $\rightarrow$ **DỪNG NGAY ĐỂ ĐỐI SOÁT**, không chạy tiếp.
 - **Trường hợp C (Đã áp dụng đồng bộ từ trước):** Kết quả là `t|t|t|t|t|t|t|t` và 2 bảng đều có 0 dòng. $\rightarrow$ Bỏ qua Bước 2 & 3, chuyển thẳng sang Bước 4 (chạy 13 ca).
+
+#### 1.4. Kiểm tra chỉ đọc cấu trúc bảng `supabase_migrations.schema_migrations`
+Trước khi ghi lịch sử migration, xác nhận cấu trúc bảng hỗ trợ câu lệnh `INSERT INTO supabase_migrations.schema_migrations (version, name)` đã chuẩn bị:
+```bash
+"$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
+SELECT column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'supabase_migrations' AND table_name = 'schema_migrations'
+ORDER BY ordinal_position;
+"
+```
+*Điều kiện kiểm tra:*
+1. Bảng `supabase_migrations.schema_migrations` tồn tại.
+2. Có cột `version` (kiểu chuỗi, khóa chính/duy nhất).
+3. Có cột `name` (kiểu chuỗi).
+4. Mọi cột khác trong bảng (nếu có) phải là có giá trị mặc định (`column_default IS NOT NULL`) hoặc cho phép null (`is_nullable = 'YES'`).
+
+> [!CRITICAL]
+> Nếu cấu trúc bảng khác dự kiến (thiếu cột `name`, có cột bắt buộc `NOT NULL` khác mà không có default, v.v.):  
+> **DỪNG NGAY LẬP TỨC. TUYỆT ĐỐI KHÔNG TỰ SỬA BẢNG LỊCH SỬ MIGRATION.** Báo cáo cấu trúc thực tế cho Codex và chủ dự án để thống nhất câu lệnh ghi nhận.
 
 ---
 
@@ -113,7 +135,7 @@ EOF
 ```
 
 #### Xác nhận sau rollback khôi phục đúng Baseline:
-Chạy lại truy vấn Baseline từ mục 1.3:
+Chạy lại truy vấn Baseline 8 mục từ mục 1.3:
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
 SELECT
@@ -133,7 +155,7 @@ SELECT
 
 ### Bước 3: Áp migration chính thức và ghi Supabase Migration Ledger
 
-Áp dụng đúng file migration này và ghi nhận lịch sử vào bảng `supabase_migrations.schema_migrations` trong cùng một transaction nguyên tử:
+Áp dụng đúng file migration này và ghi nhận lịch sử vào bảng `supabase_migrations.schema_migrations` trong cùng một transaction nguyên tử (với `PGAPPNAME="m23a-migration-apply"`):
 
 > [!WARNING]
 > Tuyệt đối KHÔNG dùng `supabase db push` vì repository có các migration lịch sử (001–029) chưa được đồng bộ vào ledger, lệnh push hàng loạt sẽ cố chạy lại migration cũ và gây lỗi.
@@ -153,18 +175,31 @@ COMMIT;
 EOF
 ```
 
-#### Đối chiếu xác nhận ngay sau khi áp dụng:
+#### Bộ kiểm tra sau áp dụng bắt buộc (Post-apply verification):
+Chạy đầy đủ 4 truy vấn xác nhận sau áp dụng:
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
+-- 1. Xác nhận bản ghi lịch sử migration
 SELECT version, name FROM supabase_migrations.schema_migrations WHERE version = '20261021130000';
+
+-- 2. Xác nhận RLS đã được bật
 SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('ai_budget_scopes', 'ai_cost_calls') AND relnamespace = 'v3'::regnamespace;
+
+-- 3. Xác nhận số dòng khởi tạo là 0
 SELECT (SELECT count(*) FROM v3.ai_budget_scopes) AS scopes_count, (SELECT count(*) FROM v3.ai_cost_calls) AS calls_count;
+
+-- 4. Xác nhận phân quyền: anon/authenticated bị thu hồi, service_role được cấp quyền
+SELECT has_table_privilege('anon', 'v3.ai_cost_calls', 'select') AS anon_table_access,
+       has_table_privilege('service_role', 'v3.ai_cost_calls', 'select') AS service_table_access,
+       has_function_privilege('anon', 'v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer)', 'execute') AS anon_func_access,
+       has_function_privilege('service_role', 'v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer)', 'execute') AS service_func_access;
 "
 ```
 *Yêu cầu kết quả:*
 - `version = '20261021130000'`, `name = 'ai_cost_ledger_m2_3a'`.
 - `relrowsecurity = t` trên cả 2 bảng.
 - `scopes_count = 0` và `calls_count = 0`.
+- Quyền: `anon_table_access = f`, `service_table_access = t`, `anon_func_access = f`, `service_func_access = t`.
 
 ---
 
@@ -224,21 +259,48 @@ bash scripts/platform/ledger_pg_runtime_m2_3a.sh stop "$TASK_DIR"
 
 Nếu kết nối bị rớt hoặc timeout đúng lúc gửi lệnh `COMMIT` ở Bước 3:
 > [!CAUTION]
-> **CẤM CHẠY LẠI LỆNH NGAY LẬP TỨC.** Mất phản hồi lúc commit có thể do mạng đứt sau khi DB đã commit thành công hoặc DB đã tự động rollback.
+> **CẤM CHẠY LẠI LỆNH NGAY LẬP TỨC.** Mất phản hồi lúc commit có thể do mạng đứt sau khi DB đã commit thành công hoặc DB đang xử lý giao dịch.
 
-Chạy truy vấn đối soát trạng thái (Reconciliation Query):
+### 3.1. Xác nhận giao dịch cũ đã kết thúc chưa qua `application_name`
+Kiểm tra xem phiên áp migration cũ (`m23a-migration-apply`) có còn đang chạy hoặc treo trên server hay không:
+```bash
+"$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
+SELECT pid, state, query, age(clock_timestamp(), query_start) AS age
+FROM pg_stat_activity
+WHERE application_name = 'm23a-migration-apply'
+  AND pid <> pg_backend_pid();
+"
+```
+- **Nếu có dòng trả về (phiên cũ vẫn đang active/idle in transaction):**  
+  $\rightarrow$ **DỪNG NGAY**, KHÔNG chạy bất kỳ lệnh nào. Chờ phiên kết thúc hoặc timeout. Nếu phiên bị treo, báo cáo chủ dự án để kill phiên an toàn trước khi xử lý tiếp.
+- **Nếu không có dòng nào (xác nhận phiên cũ đã kết thúc hoàn toàn):**  
+  $\rightarrow$ Chuyển sang bước 3.2 để đối soát trạng thái 8 mục.
+
+### 3.2. Truy vấn đối soát trạng thái đầy đủ 8 mục (Reconciliation Query)
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
 SELECT
-  to_regclass('v3.ai_budget_scopes') IS NOT NULL AS scopes_ok,
-  to_regclass('v3.ai_cost_calls') IS NOT NULL AS calls_ok,
-  to_regprocedure('v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer)') IS NOT NULL AS func_ok,
+  (to_regclass('v3.ai_budget_scopes') IS NOT NULL) AS scopes_ok,
+  (to_regclass('v3.ai_cost_calls') IS NOT NULL) AS calls_ok,
+  (to_regprocedure('v3.ensure_ai_budget_scope(text, uuid, numeric)') IS NOT NULL) AS f1_ok,
+  (to_regprocedure('v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer)') IS NOT NULL) AS f2_ok,
+  (to_regprocedure('v3.settle_ai_budget(uuid, numeric, integer, bigint, bigint, bigint)') IS NOT NULL) AS f3_ok,
+  (to_regprocedure('v3.release_ai_budget(uuid)') IS NOT NULL) AS f4_ok,
+  (to_regprocedure('v3.expire_ai_budget(integer)') IS NOT NULL) AS f5_ok,
   EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261021130000') AS ledger_ok;
 "
 ```
-- **Kịch bản 1 (`t|t|t|t`):** Giao dịch đã commit thành công trên server. Không áp lại; tiếp tục sang Bước 4.
-- **Kịch bản 2 (`f|f|f|f`):** Giao dịch đã rollback trọn vẹn trên server. Kiểm tra lại đường truyền mạng rồi thực hiện lại Bước 3.
-- **Kịch bản 3 (Trạng thái hỗn hợp `t/f`):** DB rơi vào trạng thái phân mảnh. **DỪNG TOÀN BỘ TIẾN TRÌNH**, giữ nguyên hiện trường và báo cáo chủ dự án / Codex rà soát thủ công.
+
+- **Kịch bản 1 (Commit thành công trọn vẹn `t|t|t|t|t|t|t|t`):**  
+  Giao dịch đã commit thành công trên server.  
+  $\rightarrow$ **BẮT BUỘC CHẠY BỘ KIỂM TRA SAU ÁP DỤNG CỦA BƯỚC 3** (RLS, count=0, permissions) để đảm bảo toàn vẹn. Sau khi các kiểm tra này đạt, mới tiếp tục sang Bước 4 (Harness).
+- **Kịch bản 2 (Xác nhận rollback sạch `f|f|f|f|f|f|f|f` VÀ đã xác nhận phiên cũ kết thúc ở mục 3.1):**  
+  Server đã tự động rollback trọn vẹn khi đứt kết nối.  
+  $\rightarrow$ Kiểm tra lại đường truyền mạng rồi thực hiện lại Bước 3.  
+  *(Lưu ý: Nếu mọi đối tượng đều chưa thấy `f|f|...` nhưng KHÔNG xác nhận được phiên cũ kết thúc ở mục 3.1, phải coi kết quả là chưa rõ và DỪNG LẠI).*
+- **Kịch bản 3 (Trạng thái phân mảnh / Lệch pha):**  
+  Một số trường `t`, một số trường `f`.  
+  $\rightarrow$ **DỪNG TOÀN BỘ TIẾN TRÌNH**, giữ nguyên hiện trường và báo cáo chủ dự án / Codex rà soát thủ công, không tự ý can thiệp.
 
 ---
 
