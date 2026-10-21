@@ -21,7 +21,7 @@ from app.modules.content.application.preparation import LearningContentPreparati
 from app.modules.content.application.region_preparation import PARTIAL_PREPARATION
 from app.modules.content.worker import tasks as worker
 from app.modules.content.worker.failure_classification import classify_content_failure
-from app.platform.llm.cost_context import ledger_scope
+from app.platform.llm.cost_context import current_scope_budget, ledger_scope
 from app.platform.llm.cost_ledger import (
     AIBudgetExhausted,
     AIBudgetMisconfigured,
@@ -63,14 +63,18 @@ def budgeted_provider(host, ledger, caps=PLENTY, *, enforce=True):
 
 
 class BudgetedEnrichment:
-    """One real provider call per object, with the production error mapping (enrichment.py)."""
+    """One real provider call per object, with the production error mapping (enrichment.py). A stored meaning is
+    reused before any provider call, as the production service does."""
 
-    def __init__(self, provider):
+    def __init__(self, provider, cached=()):
         self.provider = provider
+        self.cached = set(cached)
         self.calls = []
 
     def enrich(self, object_id, *, target_language_code):
         self.calls.append(object_id)
+        if object_id in self.cached:
+            return SimpleNamespace(contextual_meaning="đã lưu")
         try:
             self.provider.generate_structured("enrich this LearningObject", Probe)
         except LLMProviderError as exc:
@@ -78,12 +82,20 @@ class BudgetedEnrichment:
         return SimpleNamespace(contextual_meaning="cuối cùng thì")
 
 
-def video_service(provider, *, results=None, propagate=True):
+class RefusedExtraction:
+    """Extraction whose AI request the budget refused: the typed refusal is on the error's cause chain."""
+
+    def extract_and_resolve_by_segment_id(self, segment_id, **context):
+        current_scope_budget().mark_stop("exhausted")
+        raise LLMProviderError("extraction refused by the budget", category=P.BUDGET_EXHAUSTED)
+
+
+def video_service(provider, *, results=None, propagate=True, existing=(), cached=(), extraction=None):
     videos = Videos()
     videos.claim_learning_preparation(VIDEO_ID, version="v")
     built = LearningContentPreparationService(
-        videos=videos, transcripts=Transcripts(), segments=Segments(), learning_objects=Objects(()),
-        resolution=VideoResolution(results or {}), enrichment=BudgetedEnrichment(provider),
+        videos=videos, transcripts=Transcripts(), segments=Segments(), learning_objects=Objects(existing),
+        resolution=extraction or VideoResolution(results or {}), enrichment=BudgetedEnrichment(provider, cached),
         support_language_code="vi", max_segments=20, propagate_failures=propagate,
     )
     return built, videos
@@ -187,14 +199,14 @@ def test_a_malformed_scope_sends_nothing_under_enforcement():
                                   ledger=lambda: ledger, provider="gemini", timeout_seconds=30, enforce=True,
                                   caps=PLENTY)
     with ledger_scope("region_preparation", "not-a-uuid") as budget:
-        assert budget.valid is False and budget_stopped()
+        assert budget.valid is False and not budget_stopped()  # a malformed scope stops nothing by itself
         with pytest.raises(openai.APIConnectionError) as info:  # the SDK wraps the typed refusal
             rec.client(transport).chat.completions.create(model=rec.MODEL, messages=[{"role": "user", "content": "x"}])
     assert isinstance(info.value.__cause__, AIBudgetMisconfigured)
-    assert host.requests == [] and ledger.calls_made == []
+    assert budget.stop == "configuration" and host.requests == [] and ledger.calls_made == []
 
 
-def test_a_malformed_scope_runs_no_enrichment_and_the_worker_names_a_configuration_fault(monkeypatch):
+def test_a_malformed_scope_has_every_request_refused_and_the_worker_names_a_configuration_fault(monkeypatch):
     host, ledger = rec.FakeHost(rec.completion()), ReferenceLedger()
     target = region(5, 5)
     built, _, _ = service(target, existing=(occurrence(5),), propagate=True)
@@ -211,7 +223,8 @@ def test_a_malformed_scope_runs_no_enrichment_and_the_worker_names_a_configurati
 
     monkeypatch.setattr(worker, "ledger_scope", malformed)
     worker.prepare_video_region.run(str(claim.intent_id))
-    assert built.enrichment.calls == [] and host.requests == []
+    assert host.requests == []  # refused at the transport, before any send
+    assert len(built.enrichment.calls) == 1  # the first attempt stopped the task; nothing after it ran
     kwargs = intents.record_failure.call_args.kwargs
     assert kwargs["failure_code"] == "configuration_error" and kwargs["failure_class"] == "permanent"
 
@@ -269,3 +282,63 @@ def test_the_provider_error_of_a_refusal_carries_the_budget_category_not_transpo
 
 def test_a_dictionary_sense_mismatch_is_still_not_a_budget_stop():
     assert not stopped_by_budget(DictionarySenseMismatch("no sense"))
+
+
+# --- round 2: extraction refusals and stored meanings; a malformed scope blocks only under enforce ----------------
+
+def test_a_budget_refusal_during_extraction_still_reuses_the_stored_meanings():
+    stored = [object_for(SEGMENT_1, 18, 22, concept_id=uuid4()), object_for(SEGMENT_1, 0, 4, concept_id=uuid4())]
+    host, ledger = rec.FakeHost(rec.completion()), ReferenceLedger()
+    built, _ = video_service(budgeted_provider(host, ledger, ONE_REQUEST), existing=stored,
+                             cached={row.id for row in stored}, extraction=RefusedExtraction())
+    with ledger_scope("video_preparation", VIDEO_ID) as budget:
+        outcome = built.prepare_claimed(VIDEO_ID, persist_terminal=False)
+    assert outcome.status == "ready" and outcome.usable_count == 2
+    assert host.requests == [] and budget.stop == "exhausted"
+
+
+def test_a_region_extraction_refusal_still_reuses_its_stored_meanings():
+    target = region(5, 6)
+    stored_a, stored_b = occurrence(5), occurrence(6, concept=CONCEPT_B)
+    host, ledger = rec.FakeHost(rec.completion()), ReferenceLedger()
+    built, _, _ = service(target, existing=(stored_a, stored_b), propagate=True)
+    built.resolution = RefusedExtraction()
+    built.enrichment = BudgetedEnrichment(budgeted_provider(host, ledger, ONE_REQUEST), cached={stored_a.id, stored_b.id})
+    with ledger_scope("region_preparation", target.id) as budget:
+        outcome = built.prepare_claimed(claim_for(target))
+    assert outcome.status == "ready" and outcome.usable_count == 2
+    assert outcome.failure_code == PARTIAL_PREPARATION and host.requests == [] and budget.stop == "exhausted"
+
+
+def test_a_stored_meaning_after_a_refused_object_is_still_read():
+    fresh_a = object_for(SEGMENT_1, 18, 22, concept_id=uuid4())   # admitted: the one request the cap allows
+    refused = object_for(SEGMENT_1, 0, 4, concept_id=uuid4())     # refused by the budget
+    stored = object_for(SEGMENT_1, 5, 9, concept_id=uuid4())      # already prepared: must still count
+    host, ledger = rec.FakeHost(rec.completion()), ReferenceLedger()
+    built, _ = video_service(budgeted_provider(host, ledger, ONE_REQUEST), existing=[fresh_a, refused, stored],
+                             cached={stored.id})
+    with ledger_scope("video_preparation", VIDEO_ID) as budget:
+        outcome = built.prepare_claimed(VIDEO_ID, persist_terminal=False)
+    assert outcome.status == "ready" and outcome.usable_count == 2
+    assert len(host.requests) == 1 and budget.stop == "exhausted"
+
+
+@pytest.mark.parametrize("mode", ["off", "record", "enforce"])
+def test_a_malformed_scope_blocks_only_under_enforce(mode):
+    host, ledger = rec.FakeHost(rec.completion()), ReferenceLedger()
+    if mode == "off":
+        client = rec.client(httpx.MockTransport(host))  # no ledger at all
+    else:
+        transport = BudgetedTransport(httpx.MockTransport(host), ai_host=rec.HOST, prices={rec.MODEL: rec.BOUND},
+                                      ledger=lambda: ledger, provider="gemini", timeout_seconds=30,
+                                      enforce=mode == "enforce", caps=PLENTY)
+        client = rec.client(transport)
+    provider = OpenAICompatibleLLMProvider(api_key="k", base_url=rec.BASE_URL, model_name=rec.MODEL)
+    provider.client = client
+    built, _ = video_service(provider, results={SEGMENT_1.id: ([object_for(SEGMENT_1, 18, 22, concept_id=uuid4())], [])})
+    with ledger_scope("video_preparation", "not-a-uuid"):
+        outcome = built.prepare_claimed(VIDEO_ID, persist_terminal=False)
+    if mode == "enforce":
+        assert outcome.status == "failed" and host.requests == []
+    else:
+        assert outcome.status == "ready" and len(host.requests) == 1  # unchanged behaviour outside enforce

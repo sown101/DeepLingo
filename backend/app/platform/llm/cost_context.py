@@ -35,7 +35,8 @@ class ScopeBudget:
 
     @property
     def stopped(self) -> bool:
-        return self.stop is not None or not self.valid
+        # A malformed scope stops nothing by itself: enforcement turns it into a stop when a request arrives.
+        return self.stop is not None
 
     def mark_stop(self, reason: str) -> None:
         if self.stop is None:

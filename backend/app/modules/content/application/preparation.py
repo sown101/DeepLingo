@@ -95,9 +95,16 @@ class LearningContentPreparationService:
                 break
             previous = segments[index - 1].text if index > 0 else None
             following = segments[index + 1].text if index + 1 < len(segments) else None
-            result = self.resolution.extract_and_resolve_by_segment_id(
-                segment.id, previous_context=previous, next_context=following,
-            )
+            try:
+                result = self.resolution.extract_and_resolve_by_segment_id(
+                    segment.id, previous_context=previous, next_context=following,
+                )
+            except Exception as exc:
+                if not (stopped_by_budget(exc) or budget_stopped()):
+                    raise
+                # M2.3c: extraction was refused by the budget. No more AI requests; the stored objects still count.
+                stopped = True
+                break
             if result is None:
                 failures += 1
                 continue
@@ -110,9 +117,6 @@ class LearningContentPreparationService:
         object_ids = first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT)
         usable = 0
         for object_id in object_ids:
-            if budget_stopped():
-                stopped = True
-                break
             try:
                 prepared = self.enrichment.enrich(
                     object_id, target_language_code=self.support_language_code,
@@ -127,9 +131,9 @@ class LearningContentPreparationService:
                             video_id, object_id)
             except LearningObjectEnrichmentError as exc:
                 if stopped_by_budget(exc) or budget_stopped():
-                    # A budget stop keeps what is usable (partial ready); it is not a propagated failure.
+                    # The budget refused this object's AI request. Later stored meanings are still read (no AI).
                     stopped = True
-                    break
+                    continue
                 if self.propagate_failures:
                     raise
                 failures += 1

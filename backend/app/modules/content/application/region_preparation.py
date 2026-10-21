@@ -118,9 +118,16 @@ class RegionPreparationService:
                 continue
             previous = ordered[index - 1].text if index > 0 else None
             following = ordered[index + 1].text if index + 1 < len(ordered) else None
-            result = self.resolution.extract_and_resolve_by_segment_id(
-                segment.id, previous_context=previous, next_context=following,
-            )
+            try:
+                result = self.resolution.extract_and_resolve_by_segment_id(
+                    segment.id, previous_context=previous, next_context=following,
+                )
+            except Exception as exc:
+                if not (stopped_by_budget(exc) or budget_stopped()):
+                    raise
+                # M2.3c: extraction was refused by the budget. No more AI requests; the stored objects still count.
+                stopped = True
+                break
             extracted += 1
             if result is None:
                 failures += 1
@@ -135,9 +142,6 @@ class RegionPreparationService:
 
         usable = 0
         for object_id in first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT):
-            if budget_stopped():
-                stopped = True
-                break
             try:
                 prepared = self.enrichment.enrich(object_id, target_language_code=region.support_language_code)
                 if prepared is None or not prepared.contextual_meaning.strip():
@@ -150,9 +154,9 @@ class RegionPreparationService:
                             region.id, object_id)
             except LearningObjectEnrichmentError as exc:
                 if stopped_by_budget(exc) or budget_stopped():
-                    # A budget stop keeps what is usable (partial ready); it is not a propagated failure.
+                    # The budget refused this object's AI request. Later stored meanings are still read (no AI).
                     stopped = True
-                    break
+                    continue
                 if self.propagate_failures:
                     raise
                 failures += 1
