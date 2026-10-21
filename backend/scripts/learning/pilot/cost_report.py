@@ -18,7 +18,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterable, TextIO
 
-from scripts.learning.pilot.usage_log import Price, UsageLine, cost
+from scripts.learning.pilot.usage_log import Price, UsageLine, cost, has_price
 
 CSV_FIELDS = (
     "day", "model", "task", "scope", "calls", "prompt_tokens", "completion_tokens",
@@ -50,7 +50,7 @@ class _Totals:
             self.completion_tokens += line.completion_tokens
         if getattr(line, "invalid_tokens", ()):
             self.calls_invalid_tokens += 1
-        price_known = (line.model in prices) or ("*" in prices)
+        price_known = has_price(line, prices)
         if not price_known:
             self.calls_missing_price += 1
         if line.missing_tokens or not price_known:
@@ -107,7 +107,7 @@ def cost_report(lines: Iterable[UsageLine], prices: dict[str, Price]) -> dict:
         totals.add(line, prices)
         if line.at is None:
             lines_without_time += 1
-        if line.model not in prices and "*" not in prices:
+        if not has_price(line, prices):
             unpriced_models.add(line.model)
     rows = [
         {"day": day, "model": model, "task": task, "scope": scope, **groups[(day, model, task, scope)].as_dict()}

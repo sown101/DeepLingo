@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from app.modules.learning.domain.practice_log import SESSION_GAP, PracticeEvent, PracticeKind, TOOL_KINDS
-from scripts.learning.pilot.usage_log import Price, UsageLine, cost
+from scripts.learning.pilot.usage_log import Price, UsageLine, cost, has_price
 
 # Usage logged a little after the last practice event (the model reply) still belongs to the session.
 USAGE_GRACE = timedelta(minutes=5)
@@ -133,7 +133,7 @@ def session_unpriced_reasons(session: Session, lines: list[UsageLine], prices: d
         reasons.append("missing_tokens")
     if any(getattr(line, "invalid_tokens", ()) for line in lines):
         reasons.append("invalid_tokens")
-    if any(line.model not in prices and "*" not in prices for line in lines):
+    if any(not has_price(line, prices) for line in lines):
         reasons.append("missing_price")
     return reasons
 
@@ -181,7 +181,7 @@ def region_unpriced_reasons(usage: list[UsageLine], prices: dict[str, Price]) ->
             reasons[rid].add("missing_tokens")
         if getattr(line, "invalid_tokens", ()):
             reasons[rid].add("invalid_tokens")
-        if line.model not in prices and "*" not in prices:
+        if not has_price(line, prices):
             reasons[rid].add("missing_price")
     return {rid: sorted(r) for rid, r in reasons.items() if r}
 
@@ -249,14 +249,40 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
             for r in r_list:
                 reg_unpriced_reasons_count[r] += 1
 
+        session_item_ids = {str(session.library_item_id) for session in sessions}
+        unassigned_session_calls = 0
+        unassigned_missing_time = 0
+        unassigned_missing_scope = 0
+        unassigned_affects_sessions = False
+
+        for line in usage:
+            is_session_scope = line.scope_kind in SESSION_SCOPES
+            corrupted_scope = line.scope_kind not in ("companion", "lookup", "region_preparation", "none")
+            missing_time = (line.at is None or "at" in getattr(line, "invalid_tokens", ()))
+            missing_scope = (line.scope_id is None or "scope" in getattr(line, "invalid_tokens", ()))
+
+            if is_session_scope and (missing_time or missing_scope):
+                unassigned_session_calls += 1
+                if missing_time:
+                    unassigned_missing_time += 1
+                if missing_scope:
+                    unassigned_missing_scope += 1
+                if line.scope_id is None or line.scope_id in session_item_ids:
+                    unassigned_affects_sessions = True
+            elif corrupted_scope:
+                unassigned_session_calls += 1
+                unassigned_missing_scope += 1
+                unassigned_affects_sessions = True
+
         session_mean = round(sum(priced) / len(priced), 5) if priced else None
         session_p95 = round(_percentile(priced, 0.95), 5) if priced else None
         session_max = round(max(priced), 5) if priced else None
         sessions_over_cap = sum(1 for value in priced if value > 0.03)
 
-        # Cannot conclude cost target met if any sessions were unpriced OR if any log lines were malformed/dropped!
+        # Cannot conclude cost target met if any sessions were unpriced, any lines were malformed,
+        # or any unassigned session calls could affect the evaluated sessions!
         session_target_met: bool | None = None
-        if len(costs) > 0 and unpriced_count == 0 and malformed == 0:
+        if len(costs) > 0 and unpriced_count == 0 and malformed == 0 and not unassigned_affects_sessions:
             session_target_met = bool(priced and (session_p95 is not None and session_p95 <= 0.03) and sessions_over_cap == 0)
 
         report["cost_usd"] = {
@@ -283,6 +309,9 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
             "region_mean": round(sum(region_values) / len(region_values), 5) if region_values else None,
             "region_max": round(max(region_values), 5) if region_values else None,
             "malformed_llm_usage_lines": malformed,
+            "unassigned_session_calls": unassigned_session_calls,
+            "unassigned_session_calls_missing_time": unassigned_missing_time,
+            "unassigned_session_calls_missing_scope": unassigned_missing_scope,
             "unscoped_calls": sum(1 for line in usage if line.scope_kind == "none"),
         }
     return report

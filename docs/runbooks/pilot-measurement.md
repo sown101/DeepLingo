@@ -76,9 +76,18 @@ missed.
   and `cost_usd.regions_unpriced` report how many were excluded, with reasons broken down by `missing_usage`,
   `missing_tokens`, `invalid_tokens`, and `missing_price`. Lines with `llm_usage` that cannot be parsed
   at all are tracked in `cost_usd.malformed_llm_usage_lines`.
-- **Target conclusion:** If any session is unpriced (`sessions_unpriced > 0`) or any `llm_usage` line is
-  malformed (`malformed_llm_usage_lines > 0`), the report cannot conclude that the cost target was met
-  (`session_target_met` is `null`), because uncomputed sessions or omitted calls could exceed the cap.
+- **Target conclusion:** If any session is unpriced (`sessions_unpriced > 0`), any `llm_usage` line is
+  malformed (`malformed_llm_usage_lines > 0`), or any companion/lookup call could not be assigned to a session
+  due to missing or corrupted timestamp or scope (`unassigned_session_calls > 0` matching evaluated videos),
+  the report cannot conclude that the cost target was met (`session_target_met` is `null`), because uncomputed
+  sessions, omitted calls, or unassigned usage could exceed the cap.
+- **Unassigned session calls:** Companion and lookup calls that lack a valid UTC timestamp (`at`) or scope ID
+  cannot be assigned to a session by the 5-minute grace window algorithm. They are counted separately under
+  `cost_usd.unassigned_session_calls` (with breakdowns `unassigned_session_calls_missing_time` and
+  `unassigned_session_calls_missing_scope`).
+- **Missing models and wildcard pricing:** A call with a missing or unidentifiable model (`model="unknown"`)
+  cannot be priced, even when a wildcard price (`*`) is configured. Wildcard prices apply only to valid named
+  models that do not have their own specific price entry.
 - **Valid 0 USD costs:** Sessions without model calls (e.g. dictation/shadowing only) or calls with 0 tokens
   have a legitimate cost of 0.0 USD and are included in averages and target checks.
 - **Unlogged call limitation:** Offline log analysis relies entirely on logged `llm_usage` lines. It cannot
@@ -101,10 +110,11 @@ venv/Scripts/python.exe -m scripts.learning.llm_cost_report --usage-log app.log 
   NaN, infinite prices, or invalid tokens.
 - A call is priced only if its model has a price and the line logged both `prompt_tokens` and
   `completion_tokens`. Empty, negative, or NaN tokens keep the call as uncomputed in `calls_missing_tokens`
-  and `calls_invalid_tokens`, never as 0 USD. Unclassifiable lines containing `llm_usage` are counted in
-  `malformed_llm_usage_lines` and prevent a `complete` status. Each row has `status`: `complete` (`cost_usd` set),
-  `partial` (`cost_usd` empty, `cost_usd_computed` is the priced part only) or `not_computed`.
-  `totals.models_without_price` lists models to add a price for.
+  and `calls_invalid_tokens`, never as 0 USD. A missing model name cannot be priced even with a wildcard `*`.
+  Unclassifiable lines containing `llm_usage` are counted in `malformed_llm_usage_lines` and prevent a
+  `complete` status. Each row has `status`: `complete` (`cost_usd` set), `partial` (`cost_usd` empty,
+  `cost_usd_computed` is the priced part only) or `not_computed`. `totals.models_without_price` lists
+  models to add a price for (including `unknown` if any model was missing).
 - Lines written before S7 have no time and are grouped under an empty `day`.
 - Token sums cover only calls whose two counts were logged. Calls with missing counts are uncomputed,
   never treated as 0 USD. The tool cannot detect calls that never appeared in the log.

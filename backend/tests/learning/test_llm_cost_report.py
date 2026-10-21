@@ -276,3 +276,64 @@ def test_end_to_end_log_file_with_only_corrupted_lines(tmp_path):
     assert totals["cost_usd"] is None
     assert totals["cost_usd_computed"] is None
 
+
+def test_missing_model_with_wildcard_price_cannot_be_computed_in_json_and_csv(tmp_path):
+    """Missing model cannot be priced even if wildcard * is given; wildcard works for valid named models."""
+    log_content = "\n".join([
+        # Call with missing model (has scope and valid tokens)
+        "2026-10-20 07:00:00 - app - INFO - llm_usage provider=openai_compatible response_model=CompanionTurnOutput "
+        f"prompt_tokens=1000 completion_tokens=200 reasoning_tokens=None scope=companion:{ITEM} at=2026-10-20T01:00:00Z",
+        # Call with valid named model that relies on wildcard *
+        "2026-10-20 07:00:00 - app - INFO - llm_usage provider=openai_compatible model=named-model response_model=CompanionTurnOutput "
+        f"prompt_tokens=2000 completion_tokens=100 reasoning_tokens=None scope=companion:{ITEM} at=2026-10-20T02:00:00Z",
+        "",
+    ])
+    log_path = tmp_path / "wildcard.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    out_json, out_csv = tmp_path / "out.json", tmp_path / "out.csv"
+    ret = llm_cost_report.main([
+        "--usage-log", str(log_path),
+        "--price", "*=0.50,2.00",
+        "--json", str(out_json),
+        "--csv", str(out_csv),
+    ])
+    assert ret == 0
+
+    # JSON report check
+    report = json.loads(out_json.read_text(encoding="utf-8"))
+    totals = report["totals"]
+    assert totals["calls"] == 2
+    assert totals["uncomputed_calls"] == 1  # only unknown model is uncomputed
+    assert totals["calls_missing_price"] == 1
+    assert totals["calls_invalid_tokens"] == 1
+    assert totals["models_without_price"] == ["unknown"]
+    assert totals["status"] == "partial"
+    assert totals["cost_usd"] is None
+    # named-model is priced via wildcard: (2000 * 0.50 + 100 * 2.00) / 1_000_000 = 0.0012
+    assert totals["cost_usd_computed"] == pytest.approx(0.0012)
+
+    rows = report["rows"]
+    assert len(rows) == 2
+    row_unknown = next(r for r in rows if r["model"] == "unknown")
+    assert row_unknown["status"] == "not_computed"
+    assert row_unknown["cost_usd"] is None
+    assert row_unknown["calls_missing_price"] == 1
+
+    row_named = next(r for r in rows if r["model"] == "named-model")
+    assert row_named["status"] == "complete"
+    assert row_named["cost_usd"] == pytest.approx(0.0012)
+
+    # CSV report check: verify consistency between JSON and CSV
+    with out_csv.open(encoding="utf-8", newline="") as handle:
+        csv_rows = list(csv.DictReader(handle))
+    assert len(csv_rows) == 2
+    csv_unknown = next(r for r in csv_rows if r["model"] == "unknown")
+    assert csv_unknown["status"] == "not_computed"
+    assert csv_unknown["cost_usd"] == ""
+    assert csv_unknown["calls_missing_price"] == "1"
+
+    csv_named = next(r for r in csv_rows if r["model"] == "named-model")
+    assert csv_named["status"] == "complete"
+    assert float(csv_named["cost_usd"]) == pytest.approx(0.0012)
+

@@ -370,3 +370,128 @@ def test_end_to_end_log_file_to_pilot_report_with_only_corrupted_lines(tmp_path)
     assert cost_info["sessions_missing_usage"] == 1
     assert cost_info["session_target_met"] is None
 
+
+def test_corrupted_timestamp_on_session_call_is_counted_as_unassigned_and_blocks_target_met(tmp_path):
+    """Codex P2 case 1: corrupted timestamp prevents assigning call to session;
+    it must be counted separately and block concluding target met when it could affect session metrics."""
+    s0 = full_session(ANNA, EN_ITEM, 0)
+
+    log_content = "\n".join([
+        # 1 valid companion call for session 0 (0.01 USD)
+        f"2026-10-20 08:03:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput "
+        f"prompt_tokens=1000000 completion_tokens=0 reasoning_tokens=None scope=companion:{EN_ITEM} at=2026-10-20T08:03:00Z",
+        # 1 companion call for the same video with corrupted tokens AND corrupted timestamp
+        f"2026-10-20 08:05:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput "
+        f"prompt_tokens=-10 completion_tokens=50 reasoning_tokens=None scope=companion:{EN_ITEM} at=corrupted_timestamp",
+        "",
+    ])
+    log_path = tmp_path / "corrupted_ts.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    batch = read_usage([log_path])
+    assert len(batch) == 2
+    assert batch[1].at is None
+    assert "at" in batch[1].invalid_tokens
+    assert "prompt_tokens" in batch[1].invalid_tokens
+
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report(s0, videos=VIDEOS, salt="s", usage=batch, prices=prices)
+    cost_info = report["cost_usd"]
+
+    # Session 0 itself had line 1 assigned to it and was priced at 0.01
+    assert cost_info["sessions_priced"] == 1
+    assert cost_info["session_mean"] == 0.01
+    assert cost_info["session_p95"] == 0.01
+
+    # Unassigned call is tracked separately
+    assert cost_info["unassigned_session_calls"] == 1
+    assert cost_info["unassigned_session_calls_missing_time"] == 1
+    assert cost_info["unassigned_session_calls_missing_scope"] == 0
+
+    # Target conclusion CANNOT be True because the unassigned session call could affect session metrics!
+    assert cost_info["session_target_met"] is None
+
+
+def test_unassigned_session_call_with_missing_scope_blocks_target_met(tmp_path):
+    """Session call with missing scope ID is unassignable and blocks target met."""
+    s0 = full_session(ANNA, EN_ITEM, 0)
+
+    log_content = "\n".join([
+        # Valid companion call for session 0
+        f"2026-10-20 08:03:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput "
+        f"prompt_tokens=1000000 completion_tokens=0 reasoning_tokens=None scope=companion:{EN_ITEM} at=2026-10-20T08:03:00Z",
+        # Companion call without scope ID (scope=companion)
+        "2026-10-20 08:05:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput "
+        "prompt_tokens=500000 completion_tokens=0 reasoning_tokens=None scope=companion at=2026-10-20T08:05:00Z",
+        "",
+    ])
+    log_path = tmp_path / "missing_scope.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    batch = read_usage([log_path])
+    assert len(batch) == 2
+    assert batch[1].scope_id is None
+
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report(s0, videos=VIDEOS, salt="s", usage=batch, prices=prices)
+    cost_info = report["cost_usd"]
+
+    assert cost_info["unassigned_session_calls"] == 1
+    assert cost_info["unassigned_session_calls_missing_scope"] == 1
+    assert cost_info["session_target_met"] is None
+
+
+def test_unassigned_call_for_unrelated_video_does_not_block_target_met(tmp_path):
+    """Unassigned call for an item with no sessions in this run does not block target met of other items."""
+    s0 = full_session(ANNA, EN_ITEM, 0)
+    unrelated_item = uuid4()
+
+    log_content = "\n".join([
+        # Valid companion call for session 0 (0.01 USD <= 0.03 cap)
+        f"2026-10-20 08:03:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput "
+        f"prompt_tokens=1000000 completion_tokens=0 reasoning_tokens=None scope=companion:{EN_ITEM} at=2026-10-20T08:03:00Z",
+        # Unassigned call for an unrelated video
+        f"2026-10-20 08:05:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput "
+        f"prompt_tokens=500000 completion_tokens=0 reasoning_tokens=None scope=companion:{unrelated_item} at=corrupted_time",
+        "",
+    ])
+    log_path = tmp_path / "unrelated.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    batch = read_usage([log_path])
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report(s0, videos=VIDEOS, salt="s", usage=batch, prices=prices)
+    cost_info = report["cost_usd"]
+
+    assert cost_info["unassigned_session_calls"] == 1
+    assert cost_info["sessions_priced"] == 1
+    assert cost_info["session_target_met"] is True
+
+
+def test_missing_model_in_session_call_with_wildcard_price_is_unpriced(tmp_path):
+    """Codex P2 case 2 in session context: missing model cannot be priced by wildcard *."""
+    s0 = full_session(ANNA, EN_ITEM, 0)
+
+    log_content = "\n".join([
+        # Companion call missing model=... but with wildcard price provided
+        f"2026-10-20 08:03:00 - app - INFO - llm_usage provider=openai_compatible response_model=CompanionTurnOutput "
+        f"prompt_tokens=1000000 completion_tokens=0 reasoning_tokens=None scope=companion:{EN_ITEM} at=2026-10-20T08:03:00Z",
+        "",
+    ])
+    log_path = tmp_path / "no_model.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    batch = read_usage([log_path])
+    assert len(batch) == 1
+    assert batch[0].model == "unknown"
+
+    prices = {"*": Price(0.01, 0.0)}
+    report = pilot_report(s0, videos=VIDEOS, salt="s", usage=batch, prices=prices)
+    cost_info = report["cost_usd"]
+
+    assert cost_info["sessions_priced"] == 0
+    assert cost_info["sessions_unpriced"] == 1
+    assert cost_info["sessions_missing_price"] == 1
+    assert cost_info["sessions_invalid_tokens"] == 1
+    assert cost_info["session_target_met"] is None
+

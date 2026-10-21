@@ -87,6 +87,9 @@ def parse_line(line: str) -> UsageLine | None:
     response_model = pairs.get("response_model") or "unknown"
     kind, _, scope_id = (scope_raw or "none").partition(":")
 
+    missing: list[str] = []
+    invalid: list[str] = []
+
     at_str = pairs.get("at")
     at = None
     if at_str and at_str != "None":
@@ -94,13 +97,12 @@ def parse_line(line: str) -> UsageLine | None:
             at = datetime.strptime(at_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         except ValueError:
             at = None
+            invalid.append("at")
 
     p_count, p_missing, p_invalid = _parse_token(pairs.get("prompt_tokens"))
     c_count, c_missing, c_invalid = _parse_token(pairs.get("completion_tokens"))
     r_count, r_missing, r_invalid = _parse_token(pairs.get("reasoning_tokens"))
 
-    missing: list[str] = []
-    invalid: list[str] = []
     if p_missing:
         missing.append("prompt_tokens")
     if p_invalid:
@@ -114,6 +116,8 @@ def parse_line(line: str) -> UsageLine | None:
         invalid.append("reasoning_tokens")
     if model_name == "unknown":
         invalid.append("model")
+    if kind in ("companion", "lookup") and (not scope_id or scope_id == "none"):
+        invalid.append("scope")
 
     return UsageLine(
         model=model_name,
@@ -162,8 +166,16 @@ def parse_prices(values: list[str]) -> dict[str, Price]:
     return prices
 
 
+def has_price(line: UsageLine, prices: dict[str, Price]) -> bool:
+    """Returns True if the line has a valid model name and an applicable price (direct or wildcard).
+    Missing/unknown models cannot be priced, even if a wildcard price is present."""
+    if line.model == "unknown" or "model" in getattr(line, "invalid_tokens", ()):
+        return False
+    return (line.model in prices) or ("*" in prices)
+
+
 def cost(line: UsageLine, prices: dict[str, Price]) -> float | None:
-    if line.missing_tokens:
+    if line.missing_tokens or not has_price(line, prices):
         return None
     price = prices.get(line.model) or prices.get("*")
     if price is None:
