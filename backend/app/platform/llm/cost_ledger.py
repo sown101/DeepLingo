@@ -207,6 +207,25 @@ def reserve_confirmed(ledger: AICostLedger, reservation: Reservation, *, attempt
     raise AIBudgetUnavailable(str(reservation.id))
 
 
+def reserve_for_recording(ledger: AICostLedger, reservation: Reservation, *, attempts: int = 3,
+                          stats: ProtocolStats | None = None) -> CostCall | None:
+    """M2.3b (record, no cap): reserve with retries on the same id but NEVER block the request and never release,
+    because the request is sent whatever happens. Returns the call, or None when the outcome stayed unknown or failed;
+    the caller still settles the same id afterwards, which settles a reservation that did land unseen."""
+    stats = stats or ProtocolStats()
+    for _ in range(attempts):
+        stats.reserve_attempts += 1
+        try:
+            return ledger.reserve(reservation)
+        except LedgerOutcomeUnknown:
+            continue
+        except Exception as exc:  # a definite refusal or error: nothing to record, the request still goes out
+            stats.notes.append(type(exc).__name__)
+            break
+    logger.warning("ai_cost_record_reserve_unconfirmed call=%s", reservation.id)
+    return None
+
+
 def settle_reliably(ledger: AICostLedger, call_id: UUID, settlement: Settlement, *, attempts: int = 3,
                     stats: ProtocolStats | None = None) -> CostCall | None:
     """Settle with retries on the same id. When the outcome stays unknown, return None: the reservation expires and

@@ -8,10 +8,12 @@ from datetime import UTC, datetime
 from typing import Callable
 
 import httpx
-from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
+from openai import DEFAULT_CONNECTION_LIMITS, APIConnectionError, APIStatusError, APITimeoutError, DefaultHttpxClient, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from app.platform.config import settings
+from app.platform.llm.cost_ledger import SupabaseAICostLedger
+from app.platform.llm.cost_recording import recording_mounts
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
     LLMProvider,
@@ -101,20 +103,34 @@ def create_openai_compatible_client(
     """Build the configured OpenAI-compatible client; Vertex authenticates via ADC."""
     resolved_base_url = base_url or settings.ai_runtime_base_url
     resolved_timeout = timeout_seconds or settings.AI_PROVIDER_TIMEOUT_SECONDS
+    # M2.3b: with AI_COST_LEDGER_MODE=record the AI host is routed through the cost-recording transport.
+    mounts = recording_mounts(
+        resolved_base_url, resolved_timeout, mode=settings.AI_COST_LEDGER_MODE, prices_raw=settings.AI_COST_PRICES,
+        provider=settings.AI_PROVIDER, ledger=_cost_ledger, limits=DEFAULT_CONNECTION_LIMITS,
+    )
     if settings.ai_uses_application_default_credentials and api_key is None:
         return OpenAI(
             api_key=_ADC_PLACEHOLDER_API_KEY,
             base_url=resolved_base_url,
             timeout=resolved_timeout,
             max_retries=0,
-            http_client=httpx.Client(auth=_application_default_auth(), timeout=resolved_timeout),
+            http_client=httpx.Client(auth=_application_default_auth(), timeout=resolved_timeout, mounts=mounts),
         )
     return OpenAI(
         api_key=api_key or settings.ai_runtime_api_key,
         base_url=resolved_base_url,
         timeout=resolved_timeout,
         max_retries=0,
+        **({"http_client": DefaultHttpxClient(timeout=resolved_timeout, mounts=mounts)} if mounts else {}),
     )
+
+
+def _cost_ledger() -> SupabaseAICostLedger:
+    from app.platform.supabase import supabase_service
+
+    if supabase_service is None:
+        raise RuntimeError("Supabase service client is not configured")
+    return SupabaseAICostLedger(supabase_service)
 
 
 class OpenAICompatibleLLMProvider:

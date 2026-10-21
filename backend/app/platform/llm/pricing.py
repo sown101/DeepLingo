@@ -6,6 +6,7 @@ as total - prompt, which includes thinking whether or not it is reported apart.
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 
@@ -75,3 +76,41 @@ def gemini_usage(price: ModelPrice, usage_metadata: object) -> MeasuredUsage:
         return MeasuredUsage(prompt, None, total, None)
     output = total - prompt
     return MeasuredUsage(prompt, output, total, price.cost(prompt, output))
+
+
+@dataclass(frozen=True)
+class ModelBound:
+    """A priced model and the token bounds one request is reserved at (design section 7: a reservation, not a
+    proven hard bound; a cost above it is a `bound_violation`)."""
+
+    price: ModelPrice
+    max_input_tokens: int
+    max_output_tokens: int
+
+    @property
+    def reservation_usd(self) -> float:
+        return self.price.worst_case(self.max_input_tokens, self.max_output_tokens)
+
+
+def parse_price_table(raw: str) -> dict[str, ModelBound]:
+    """`AI_COST_PRICES`: {"price_version": "...", "models": {"<model>": {"input_usd_per_million": .., "output_usd_per_million":
+    .., "max_input_tokens": .., "max_output_tokens": ..}}}. Empty means no model is priced. Anything malformed raises."""
+    if not raw.strip():
+        return {}
+    data = json.loads(raw)
+    if not isinstance(data, dict) or set(data) != {"price_version", "models"} or not isinstance(data["models"], dict):
+        raise ValueError("a price table has exactly price_version and models")
+    version = data["price_version"]
+    if not isinstance(version, str):
+        raise ValueError("price_version must be a string")
+    table = {}
+    fields = {"input_usd_per_million", "output_usd_per_million", "max_input_tokens", "max_output_tokens"}
+    for model, entry in data["models"].items():
+        if not isinstance(entry, dict) or set(entry) != fields:
+            raise ValueError(f"price of {model!r} must have exactly {sorted(fields)}")
+        bound = ModelBound(ModelPrice(model, entry["input_usd_per_million"], entry["output_usd_per_million"], version),
+                           entry["max_input_tokens"], entry["max_output_tokens"])
+        if not 0 < bound.reservation_usd < 1000:  # the ledger refuses anything else
+            raise ValueError(f"the reservation of {model!r} must be below 1000 USD")
+        table[model] = bound
+    return table

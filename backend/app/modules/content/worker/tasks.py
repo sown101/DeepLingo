@@ -4,6 +4,7 @@ from uuid import UUID
 
 from app.platform.celery import celery_app
 from app.platform.config import settings
+from app.platform.llm.cost_context import ledger_scope
 from app.platform.llm.usage import usage_scope
 from app.platform.supabase import supabase_service
 from app.modules.content.domain.work_claims import StaleContentClaim
@@ -114,7 +115,8 @@ def prepare_video_learning_content(self, work_intent_id: str):
                 claim.intent_id, claim.stage, claim.generation, claim.epoch, claim.lease_expires_at.isoformat())
     try:
         service = build_learning_content_preparation_service(supabase_service, claim=claim)
-        outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
+        with ledger_scope("video_preparation", claim.video_id):  # M2.3b: cost ledger (records only when enabled)
+            outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
         if outcome.status != "failed":
             intents.finish_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
                                        support_language_code=service.support_language_code if outcome.usable_count else None,
@@ -149,7 +151,7 @@ def prepare_video_region(self, work_intent_id: str):
                 claim.lease_expires_at.isoformat())
     try:
         service = build_region_preparation_service(supabase_service, claim=claim)
-        with usage_scope("region_preparation", claim.region_preparation_id):  # M1 S7: cost per region
+        with usage_scope("region_preparation", claim.region_preparation_id),                 ledger_scope("region_preparation", claim.region_preparation_id):  # M1 S7 log; M2.3b ledger
             outcome = service.prepare_claimed(claim)
         if outcome.status != "failed":
             intents.finish_region_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
