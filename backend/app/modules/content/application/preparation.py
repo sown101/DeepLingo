@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from uuid import UUID
 
+from app.modules.content.application.budget_stop import budget_stopped, stopped_by_budget
 from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
 from app.modules.content.application.enrichment import (
     DictionarySenseMismatch,
@@ -87,7 +88,11 @@ class LearningContentPreparationService:
             if trusted(row)
         }
         failures = 0
+        stopped = False  # M2.3c: the cost budget stopped this task; no further AI request is made
         for index, segment in enumerate(segments):
+            if budget_stopped():
+                stopped = True
+                break
             previous = segments[index - 1].text if index > 0 else None
             following = segments[index + 1].text if index + 1 < len(segments) else None
             result = self.resolution.extract_and_resolve_by_segment_id(
@@ -105,6 +110,9 @@ class LearningContentPreparationService:
         object_ids = first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT)
         usable = 0
         for object_id in object_ids:
+            if budget_stopped():
+                stopped = True
+                break
             try:
                 prepared = self.enrichment.enrich(
                     object_id, target_language_code=self.support_language_code,
@@ -117,7 +125,11 @@ class LearningContentPreparationService:
                 # ADR-017: excluded from practice and recorded for review; not a preparation failure.
                 logger.info("LearningObject excluded: no dictionary sense fits video_id=%s object_id=%s",
                             video_id, object_id)
-            except LearningObjectEnrichmentError:
+            except LearningObjectEnrichmentError as exc:
+                if stopped_by_budget(exc) or budget_stopped():
+                    # A budget stop keeps what is usable (partial ready); it is not a propagated failure.
+                    stopped = True
+                    break
                 if self.propagate_failures:
                     raise
                 failures += 1
@@ -125,7 +137,7 @@ class LearningContentPreparationService:
 
         if usable:
             outcome = LearningPreparationOutcome("ready", usable, partial_failures=failures)
-        elif failures:
+        elif failures or stopped:
             outcome = LearningPreparationOutcome("failed", 0, "preparation_incomplete", failures)
         else:
             outcome = LearningPreparationOutcome("no_content", 0)

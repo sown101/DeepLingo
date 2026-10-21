@@ -44,6 +44,11 @@ class AIBudgetUnavailable(AIBudgetError):
     """The ledger could not confirm a reservation; temporary, the request was not sent."""
 
 
+class AIBudgetMisconfigured(AIBudgetError):
+    """A request that cannot be budgeted at all (unpriced model, streaming, invalid scope, missing cap or ledger).
+    A configuration fault, not a transient one: retrying the same work will be refused the same way."""
+
+
 class LedgerOutcomeUnknown(Exception):
     """The RPC may or may not have committed (lost response, timeout): retry with the same id."""
 

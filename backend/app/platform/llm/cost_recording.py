@@ -35,6 +35,7 @@ from openai import DefaultHttpxClient
 from app.platform.llm.cost_context import ScopeBudget, current_scope_budget
 from app.platform.llm.cost_ledger import (
     AIBudgetExhausted,
+    AIBudgetMisconfigured,
     AIBudgetScopeLocked,
     AIBudgetUnavailable,
     AICostLedger,
@@ -143,7 +144,7 @@ class BudgetedTransport(httpx.BaseTransport):
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         scope = current_scope_budget()
-        if scope is None or request.url.host != self._ai_host:
+        if scope is None or request.url.host != self._ai_host:  # outside any preparation task: not budgeted
             return self.inner.handle_request(request)
         body = _json_body(request)
         model = body.get("model") if isinstance(body.get("model"), str) else None
@@ -151,11 +152,11 @@ class BudgetedTransport(httpx.BaseTransport):
         reason = ("unpriced_model" if bound is None else "streaming" if body.get("stream") is True else None)
         if self._enforce:
             return self._enforced(request, scope, body, model, bound, reason)
-        ledger = self._resolve_ledger() if reason is None else None
+        ledger = self._resolve_ledger() if reason is None and scope.valid else None
         if reason is None and ledger is None:
-            reason = "ledger_unavailable"
+            reason = "ledger_unavailable" if scope.valid else "invalid_scope"
         if reason is not None:
-            logger.warning("ai_cost_unrecorded reason=%s kind=%s work_key=%s model=%s", reason, scope.kind, scope.key, model)
+            logger.warning("ai_cost_unrecorded reason=%s kind=%s model=%s", reason, scope.kind, model)
             return self.inner.handle_request(request)
         call_id = uuid4()
         stats = ProtocolStats()
@@ -168,29 +169,38 @@ class BudgetedTransport(httpx.BaseTransport):
 
     def _enforced(self, request: httpx.Request, scope: ScopeBudget, body: dict, model: str | None,
                   bound: ModelBound | None, reason: str | None) -> httpx.Response:
-        # Every refusal below happens before the request is sent: nothing is spent on a refused request.
-        if scope.refusal is not None:
+        # Every refusal below happens before the request is sent: nothing is spent on a refused request. Each refusal
+        # also stops the task (scope.stop), so the service makes no further AI request and keeps what it has.
+        if scope.stopped:
             raise _refusal(scope)
+        if not scope.valid:
+            scope.mark_stop("configuration")
+            raise AIBudgetMisconfigured(f"preparation scope is malformed; the request was not sent")
         if reason is not None:
-            raise AIBudgetUnavailable(f"{reason}: the request cannot be budgeted")
+            scope.mark_stop("configuration")
+            raise AIBudgetMisconfigured(f"{reason}: the request cannot be budgeted; it was not sent")
         ledger = self._resolve_ledger()
         cap = self._caps.get(scope.kind)
         if ledger is None or cap is None:
-            raise AIBudgetUnavailable("ledger or cap unavailable for this scope")
+            scope.mark_stop("configuration")
+            raise AIBudgetMisconfigured("ledger or cap unavailable for this scope; the request was not sent")
         bounded = _BoundedLedger(ledger, per_call=LEDGER_CALL_SECONDS, total=LEDGER_ATTEMPT_SECONDS)
-        scope_id = self._scope(bounded, scope, cap)
         call_id = uuid4()
         stats = ProtocolStats()
         try:
+            scope_id = self._scope(bounded, scope, cap)
             reserved = reserve_confirmed(bounded, Reservation(
                 id=call_id, scope_id=scope_id, kind=scope.kind, provider=self._provider, model=model,
                 price_version=bound.price.price_version, amount_usd=reservation_usd(bound, body), ttl_seconds=self._ttl,
                 work_key=scope.key), stats=stats)
         except AIBudgetExhausted:
-            scope.refusal = "exhausted"
+            scope.mark_stop("exhausted")
             raise
         except AIBudgetScopeLocked:
-            scope.refusal = "locked"
+            scope.mark_stop("locked")
+            raise
+        except AIBudgetUnavailable:
+            scope.mark_stop("unavailable")
             raise
         return self._send_and_settle(request, bounded, call_id, stats, scope, model, bound, reserved)
 
@@ -248,11 +258,14 @@ class BudgetedTransport(httpx.BaseTransport):
 
 
 def _refusal(scope: ScopeBudget) -> Exception:
-    if scope.refusal == "exhausted":
-        return AIBudgetExhausted(f"{scope.kind} budget is exhausted")
-    if scope.refusal == "locked":
-        return AIBudgetScopeLocked(f"{scope.kind} budget is locked")
-    return AIBudgetUnavailable(f"{scope.kind} budget refused the request")
+    """The same typed error the task saw when it stopped, so a later request reports the true cause."""
+    if scope.stop == "exhausted":
+        return AIBudgetExhausted(f"{scope.kind} budget is exhausted; the request was not sent")
+    if scope.stop == "locked":
+        return AIBudgetScopeLocked(f"{scope.kind} budget is locked; the request was not sent")
+    if scope.stop == "unavailable":
+        return AIBudgetUnavailable(f"{scope.kind} budget could not be confirmed; the request was not sent")
+    return AIBudgetMisconfigured(f"{scope.kind} request cannot be budgeted; the request was not sent")
 
 
 class RecordingHttpxClient(DefaultHttpxClient):

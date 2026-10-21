@@ -16,6 +16,7 @@ from app.platform.llm.cost_ledger import (
     AIBudgetError,
     AIBudgetExhausted,
     AIBudgetIdConflict,
+    AIBudgetMisconfigured,
     AIBudgetScopeLocked,
     AIBudgetUnavailable,
     SupabaseAICostLedger,
@@ -143,7 +144,9 @@ def _budget_category(error: BaseException) -> LLMProviderFailureCategory | None:
     while current is not None:
         if isinstance(current, (AIBudgetExhausted, AIBudgetScopeLocked)):
             return LLMProviderFailureCategory.BUDGET_EXHAUSTED
-        if isinstance(current, (AIBudgetUnavailable, AIBudgetIdConflict, AIBudgetError)):
+        if isinstance(current, (AIBudgetMisconfigured, AIBudgetIdConflict)):
+            return LLMProviderFailureCategory.CONFIGURATION
+        if isinstance(current, (AIBudgetUnavailable, AIBudgetError)):
             return LLMProviderFailureCategory.BUDGET_UNAVAILABLE
         current = current.__cause__
     return None

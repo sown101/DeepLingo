@@ -1,4 +1,4 @@
-"""M2.3b/M2.3c: which budgeted piece of work an AI request belongs to, and what the ledger has decided for it.
+"""M2.3b/M2.3c: which budgeted piece of work an AI request belongs to, and whether its budget has stopped it.
 
 Kept apart from `usage.py`: that scope feeds the `llm_usage` log line read by the pilot report, whose kinds must not
 change. Only region preparation and video preparation set a ledger scope; the study session (M2.3s) is not decided.
@@ -19,29 +19,40 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ScopeBudget:
-    """The state of one preparation task's budget scope, shared by every AI request the task makes.
+    """The state of one preparation task, shared by every AI request the task makes.
 
-    `scope_id` is the ledger scope once it exists (cached so a task makes one ensure call). `refusal` is set when the
-    ledger refused a reservation for this scope (exhausted, locked, or unavailable); every later request of the task
-    is then refused locally, before any RPC or AI call. Enforcement reads it; record mode never sets it."""
+    A task inside a preparation scope is always budgeted: `valid` is False when its scope is malformed, and that is a
+    refusal in enforce mode, never a pass-through. `scope_id` caches the ledger scope (one ensure call per task).
+    `stop` is the first reason the task must make no more AI requests: "exhausted" or "locked" (the budget refused),
+    "unavailable" (the ledger could not confirm a reservation; a retry may succeed), or "configuration" (a request that
+    cannot be budgeted). It is sticky for the rest of the task; the service stops calling and keeps what it has."""
 
     kind: str
-    key: UUID
+    key: UUID | None
+    valid: bool = True
     scope_id: UUID | None = None
-    refusal: str | None = None
+    stop: str | None = None
+
+    @property
+    def stopped(self) -> bool:
+        return self.stop is not None or not self.valid
+
+    def mark_stop(self, reason: str) -> None:
+        if self.stop is None:
+            self.stop = reason
 
 
 _LEDGER_SCOPE: ContextVar[ScopeBudget | None] = ContextVar("ai_cost_ledger_scope", default=None)
 
 
 @contextmanager
-def ledger_scope(kind: str, scope_key: UUID) -> Iterator[ScopeBudget | None]:
-    """Yields the scope's state, or None when the scope is invalid. An invalid scope is logged and nothing inside it is
-    recorded or enforced: measurement never fails the work by itself."""
+def ledger_scope(kind: str, scope_key: UUID) -> Iterator[ScopeBudget]:
+    """Puts a preparation task inside its budget scope. A malformed scope is still a preparation task: the state is
+    marked invalid, so enforcement refuses its requests instead of letting them through unbudgeted."""
     valid = kind in SCOPE_KINDS and isinstance(scope_key, UUID)
     if not valid:
         logger.warning("ai_cost_ledger_scope_invalid kind=%s", kind)
-    state = ScopeBudget(kind=kind, key=scope_key) if valid else None
+    state = ScopeBudget(kind=kind, key=scope_key if valid else None, valid=valid)
     token = _LEDGER_SCOPE.set(state)
     try:
         yield state
@@ -50,8 +61,9 @@ def ledger_scope(kind: str, scope_key: UUID) -> Iterator[ScopeBudget | None]:
 
 
 def current_ledger_scope() -> tuple[str, UUID] | None:
+    """The valid scope of the running task, for logs and the record mode; None outside a task or for a malformed one."""
     state = _LEDGER_SCOPE.get()
-    return (state.kind, state.key) if state is not None else None
+    return (state.kind, state.key) if state is not None and state.valid else None
 
 
 def current_scope_budget() -> ScopeBudget | None:

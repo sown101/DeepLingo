@@ -16,6 +16,7 @@ from app.modules.content.application.enrichment import (
     LearningObjectEnrichmentError,
     LearningObjectEnrichmentService,
 )
+from app.modules.content.application.budget_stop import budget_stopped, stopped_by_budget
 from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
 from app.modules.content.application.preparation import LearningPreparationOutcome
 from app.modules.content.domain.occurrence_spans import (
@@ -107,7 +108,11 @@ class RegionPreparationService:
         rows: dict[UUID, object] = {}
         failures = 0
         extracted = 0
+        stopped = False  # M2.3c: the cost budget stopped this task; no further AI request is made
         for index in indexes:
+            if budget_stopped():
+                stopped = True
+                break
             segment = ordered[index]
             if segment.sequence_number in covered:
                 continue
@@ -130,6 +135,9 @@ class RegionPreparationService:
 
         usable = 0
         for object_id in first_occurrences_per_concept(rows.values(), MAX_PREPARED_OCCURRENCES_PER_CONCEPT):
+            if budget_stopped():
+                stopped = True
+                break
             try:
                 prepared = self.enrichment.enrich(object_id, target_language_code=region.support_language_code)
                 if prepared is None or not prepared.contextual_meaning.strip():
@@ -140,7 +148,11 @@ class RegionPreparationService:
                 # ADR-017: excluded from practice and recorded for review; not a preparation failure.
                 logger.info("LearningObject excluded: no dictionary sense fits region_id=%s object_id=%s",
                             region.id, object_id)
-            except LearningObjectEnrichmentError:
+            except LearningObjectEnrichmentError as exc:
+                if stopped_by_budget(exc) or budget_stopped():
+                    # A budget stop keeps what is usable (partial ready); it is not a propagated failure.
+                    stopped = True
+                    break
                 if self.propagate_failures:
                     raise
                 failures += 1
@@ -149,14 +161,14 @@ class RegionPreparationService:
         if usable:
             # M1 S7b: a part with failed sentences is usable but not "covered": another part over
             # the same sentences extracts them again (PARTIAL_PREPARATION is excluded from coverage).
-            outcome = LearningPreparationOutcome("ready", usable, PARTIAL_PREPARATION if failures else None,
+            outcome = LearningPreparationOutcome("ready", usable, PARTIAL_PREPARATION if failures or stopped else None,
                                                  partial_failures=failures)
-        elif failures:
+        elif failures or stopped:
             outcome = LearningPreparationOutcome("failed", 0, "preparation_incomplete", failures)
         else:
             outcome = LearningPreparationOutcome("no_content", 0)
         questions_status = None
-        if outcome.status != "failed" and self.questions is not None:
+        if outcome.status != "failed" and self.questions is not None and not budget_stopped():
             questions_status = self.questions.generate(
                 sentences=[RegionSentence(ref=f"s{number}", segment_id=ordered[index].id, text=ordered[index].text)
                            for number, index in enumerate(indexes, start=1)],

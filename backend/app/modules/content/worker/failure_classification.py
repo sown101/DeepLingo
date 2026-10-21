@@ -8,8 +8,27 @@ from requests.exceptions import Timeout as RequestsTimeout, ConnectionError as R
 from app.modules.content.domain.failures import ContentFailure, ContentFailureClass as C
 from app.modules.content.application.ingestion import ContentIngestionError
 from app.modules.content.application.ports import ContentProviderFailure
-from app.platform.llm.cost_ledger import AIBudgetError, AIBudgetExhausted, AIBudgetScopeLocked
+from app.platform.llm.cost_ledger import (
+    AIBudgetError,
+    AIBudgetExhausted,
+    AIBudgetMisconfigured,
+    AIBudgetScopeLocked,
+)
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory as P
+
+
+def _budget_failure(chain: list[BaseException]) -> ContentFailure | None:
+    """M2.3c: a budget refusal anywhere on the chain decides the class. It is checked before the deepest-first walk,
+    because a refusal can wrap a ValueError or a connection error that would otherwise name the failure first."""
+    if any(isinstance(item, (AIBudgetExhausted, AIBudgetScopeLocked))
+           or (isinstance(item, LLMProviderError) and item.category == P.BUDGET_EXHAUSTED) for item in chain):
+        return ContentFailure(C.PERMANENT, "budget_exhausted")
+    if any(isinstance(item, AIBudgetMisconfigured) for item in chain):
+        return ContentFailure(C.PERMANENT, "configuration_error")
+    if any(isinstance(item, AIBudgetError)
+           or (isinstance(item, LLMProviderError) and item.category == P.BUDGET_UNAVAILABLE) for item in chain):
+        return ContentFailure(C.TRANSIENT, "budget_unavailable", True)
+    return None
 
 
 def classify_content_failure(error: Exception) -> ContentFailure:
@@ -17,12 +36,10 @@ def classify_content_failure(error: Exception) -> ContentFailure:
     while current is not None and id(current) not in {id(item) for item in chain}:
         chain.append(current)
         current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+    budget = _budget_failure(chain)
+    if budget is not None:
+        return budget
     for item in reversed(chain):
-        # M2.3c: a budget refusal is typed and checked first: it arrives wrapped in a connection error.
-        if isinstance(item, (AIBudgetExhausted, AIBudgetScopeLocked)):
-            return ContentFailure(C.PERMANENT, "budget_exhausted")
-        if isinstance(item, AIBudgetError):
-            return ContentFailure(C.TRANSIENT, "budget_unavailable", True)
         if isinstance(item, ContentProviderFailure):
             return ContentFailure(C.TRANSIENT if item.transient else C.PERMANENT, item.code, item.transient)
         if isinstance(item, (httpx.TimeoutException, TimeoutError, SoftTimeLimitExceeded, RequestsTimeout)):
@@ -33,10 +50,6 @@ def classify_content_failure(error: Exception) -> ContentFailure:
             status = item.status_code if isinstance(item, APIStatusError) else item.response.status_code
             return _http_failure(status)
         if isinstance(item, LLMProviderError):
-            if item.category == P.BUDGET_EXHAUSTED:
-                return ContentFailure(C.PERMANENT, "budget_exhausted")
-            if item.category == P.BUDGET_UNAVAILABLE:
-                return ContentFailure(C.TRANSIENT, "budget_unavailable", True)
             if item.http_status is not None:
                 return _http_failure(item.http_status)
             if item.category == P.TRANSPORT:

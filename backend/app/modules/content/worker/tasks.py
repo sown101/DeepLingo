@@ -46,6 +46,21 @@ def _claim(intents, persistent_id, stage):
         return None
 
 
+def _budget_stop_failure(budget) -> ContentFailure | None:
+    """M2.3c: the failure a stopped budget task records; None when the budget did not stop it."""
+    if budget is None:
+        return None
+    if not budget.valid:  # a malformed preparation scope is a programming fault, never retried
+        return ContentFailure(ContentFailureClass.PERMANENT, "configuration_error")
+    if budget.stop is None:
+        return None
+    if budget.stop in ("exhausted", "locked"):
+        return ContentFailure(ContentFailureClass.PERMANENT, "budget_exhausted")
+    if budget.stop == "unavailable":
+        return ContentFailure(ContentFailureClass.TRANSIENT, "budget_unavailable", True)
+    return ContentFailure(ContentFailureClass.PERMANENT, "configuration_error")
+
+
 def _failure(intents, claim, *, failure):
     # PostgreSQL owns the total claim budget and due time, including worker loss.
     try:
@@ -127,8 +142,9 @@ def prepare_video_learning_content(self, work_intent_id: str):
     except Exception as exc:
         return _failure(intents, claim, failure=classify_content_failure(exc))
     if outcome.status == "failed":
-        if budget is not None and budget.refusal is not None:  # M2.3c: the budget stopped the work; nothing unsent
-            return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "budget_exhausted"))
+        stopped = _budget_stop_failure(budget)  # M2.3c: a stopped budget names the failure; nothing was left unsent
+        if stopped is not None:
+            return _failure(intents, claim, failure=stopped)
         # Provider/transport errors propagate from the async factory. A completed
         # failed outcome here represents rejected/missing trusted usable content.
         return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
@@ -165,8 +181,9 @@ def prepare_video_region(self, work_intent_id: str):
     except Exception as exc:
         return _failure(intents, claim, failure=classify_content_failure(exc))
     if outcome.status == "failed":
-        if budget is not None and budget.refusal is not None:  # M2.3c: the budget stopped the work; nothing unsent
-            return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "budget_exhausted"))
+        stopped = _budget_stop_failure(budget)  # M2.3c: a stopped budget names the failure; nothing was left unsent
+        if stopped is not None:
+            return _failure(intents, claim, failure=stopped)
         return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
     return {"status": outcome.status, "video_id": str(claim.video_id),
             "region_preparation_id": str(claim.region_preparation_id),

@@ -19,6 +19,7 @@ from app.platform.llm.cost_context import ledger_scope
 from app.platform.llm.cost_ledger import (
     AIBudgetExhausted,
     AIBudgetScopeLocked,
+    AIBudgetMisconfigured,
     AIBudgetUnavailable,
 )
 from app.platform.llm.cost_recording import BudgetedTransport, reservation_usd
@@ -63,7 +64,7 @@ def test_an_exhausted_budget_refuses_the_next_request_before_it_is_sent():
             budgeted_ask(c)
     refused(AIBudgetExhausted)(info)
     assert len(host.requests) == 1  # the refused request never reached the host
-    assert budget.refusal == "exhausted"
+    assert budget.stop == "exhausted"
 
 
 def test_after_a_refusal_the_task_makes_no_more_ledger_calls_and_no_requests():
@@ -93,7 +94,7 @@ def test_a_new_task_on_the_same_scope_is_refused_by_the_database_sum_not_by_loca
         with pytest.raises(openai.APIConnectionError) as info:
             budgeted_ask(c)
     refused(AIBudgetExhausted)(info)
-    assert fresh.refusal == "exhausted" and len(host.requests) == 1
+    assert fresh.stop == "exhausted" and len(host.requests) == 1
 
 
 def test_a_bound_violation_locks_the_scope_and_the_next_request_is_refused_as_locked():
@@ -103,11 +104,11 @@ def test_a_bound_violation_locks_the_scope_and_the_next_request_is_refused_as_lo
     c = rec.client(enforcer(host, ledger))
     with ledger_scope("region_preparation", REGION) as budget:
         budgeted_ask(c)
-        assert budget.refusal is None  # the call itself succeeded; the overrun locks the scope in the ledger
+        assert budget.stop is None  # the call itself succeeded; the overrun locks the scope in the ledger
         with pytest.raises(openai.APIConnectionError) as info:
             budgeted_ask(c)
     refused(AIBudgetScopeLocked)(info)
-    assert budget.refusal == "locked" and len(host.requests) == 1
+    assert budget.stop == "locked" and len(host.requests) == 1
 
 
 def test_an_unconfirmed_reservation_sends_nothing_and_is_not_sticky():
@@ -119,7 +120,7 @@ def test_an_unconfirmed_reservation_sends_nothing_and_is_not_sticky():
         with pytest.raises(openai.APIConnectionError) as info:
             budgeted_ask(c)
     refused(AIBudgetUnavailable)(info)
-    assert host.requests == [] and budget.refusal is None  # temporary: the next request may try again
+    assert host.requests == [] and budget.stop == "unavailable"  # sticky: one unconfirmed reservation stops the task
 
 
 # --- fail closed: nothing unbudgeted is sent in enforce mode ------------------------------------------------------
@@ -130,7 +131,7 @@ def test_an_unpriced_model_is_refused_not_sent_unrecorded():
     with ledger_scope("region_preparation", REGION):
         with pytest.raises(openai.APIConnectionError) as info:
             budgeted_ask(c)
-    refused(AIBudgetUnavailable)(info)
+    refused(AIBudgetMisconfigured)(info)
     assert host.requests == []
 
 
@@ -138,7 +139,7 @@ def test_a_streaming_request_is_refused_not_sent_unrecorded():
     host = rec.FakeHost(rec.completion())
     transport = enforcer(host, ReferenceLedger())
     with ledger_scope("region_preparation", REGION):
-        with pytest.raises(AIBudgetUnavailable):
+        with pytest.raises(AIBudgetMisconfigured):
             transport.handle_request(httpx.Request("POST", f"https://{rec.HOST}/v1/chat/completions",
                                                    json={"model": rec.MODEL, "stream": True}))
     assert host.requests == []
@@ -153,7 +154,7 @@ def test_no_ledger_means_no_request():
     with ledger_scope("region_preparation", REGION):
         with pytest.raises(openai.APIConnectionError) as info:
             budgeted_ask(c)
-    refused(AIBudgetUnavailable)(info)
+    refused(AIBudgetMisconfigured)(info)
     assert host.requests == []
 
 
@@ -163,7 +164,7 @@ def test_a_kind_without_a_cap_is_refused_not_sent():
     with ledger_scope("region_preparation", REGION):
         with pytest.raises(openai.APIConnectionError) as info:
             budgeted_ask(c)
-    refused(AIBudgetUnavailable)(info)
+    refused(AIBudgetMisconfigured)(info)
     assert host.requests == []
 
 
@@ -259,7 +260,7 @@ def test_a_region_stopped_by_its_budget_records_budget_exhausted(monkeypatch):
     intents.claim.return_value = claim
 
     def stopped(_):
-        current_scope_budget().refusal = "exhausted"
+        current_scope_budget().stop = "exhausted"
         return SimpleNamespace(status="failed", usable_count=0, failure_code=None)
 
     service = Mock()
@@ -296,7 +297,7 @@ def test_a_video_stopped_by_its_budget_records_budget_exhausted(monkeypatch):
     intents.claim.return_value = claim
 
     def stopped(*args, **kwargs):
-        current_scope_budget().refusal = "exhausted"
+        current_scope_budget().stop = "exhausted"
         return SimpleNamespace(status="failed", usable_count=0, failure_code=None)
 
     service = Mock(support_language_code="vi")
