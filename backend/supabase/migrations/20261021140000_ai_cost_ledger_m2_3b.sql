@@ -91,15 +91,20 @@ grant execute on function v3.reserve_ai_budget(uuid, uuid, text, text, text, tex
 -- Reporting read rule (design section 5): a reservation past expires_at that was never settled is charged in full,
 -- whether or not the sweep has run. `open` = reserved and not yet expired (in flight or unknown); it is charged as
 -- nothing yet and reports must count it as unknown. Nothing in this view changes a row.
+-- One as-of time per statement (statement_timestamp), and charged_usd is derived FROM charge_basis, so the two columns
+-- of one row can never disagree, even exactly at expires_at.
 create or replace view v3.ai_cost_call_charges with (security_invoker = true) as
-select c.id, c.kind, c.work_key, c.scope_id, c.provider, c.model, c.price_version, c.requested_at, c.expires_at,
-  case when c.state = 'reserved' and c.expires_at <= clock_timestamp() then 'overdue_reserved'
-       when c.state = 'reserved' then 'open'
-       else c.state end as charge_basis,
-  c.reserved_usd, c.actual_usd, c.late_actual_usd, c.bound_violation,
-  case when c.state = 'reserved' and c.expires_at <= clock_timestamp() then c.reserved_usd
-       else c.charged_usd end as charged_usd
-from v3.ai_cost_calls c;
+select x.id, x.kind, x.work_key, x.scope_id, x.provider, x.model, x.price_version, x.requested_at, x.expires_at,
+  x.charge_basis, x.reserved_usd, x.actual_usd, x.late_actual_usd, x.bound_violation,
+  case when x.charge_basis = 'overdue_reserved' then x.reserved_usd else x.stored_charged_usd end as charged_usd
+from (
+  select c.id, c.kind, c.work_key, c.scope_id, c.provider, c.model, c.price_version, c.requested_at, c.expires_at,
+    case when c.state = 'reserved' and c.expires_at <= statement_timestamp() then 'overdue_reserved'
+         when c.state = 'reserved' then 'open'
+         else c.state end as charge_basis,
+    c.reserved_usd, c.actual_usd, c.late_actual_usd, c.bound_violation, c.charged_usd as stored_charged_usd
+  from v3.ai_cost_calls c
+) x;
 
 revoke all on v3.ai_cost_call_charges from public, anon, authenticated;
 grant select on v3.ai_cost_call_charges to service_role;

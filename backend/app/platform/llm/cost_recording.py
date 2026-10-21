@@ -11,10 +11,11 @@ video id, `work_key`), so the ledger answers "what did this region cost" by itse
 landed stay `reserved` until they expire: readers use `v3.ai_cost_call_charges`, which charges them in full
 (migration `ai_cost_ledger_m2_3b`, draft, not applied). Nothing in the runtime transitions them.
 
-Ledger time is bounded per attempt: each ledger call runs on a helper thread with `LEDGER_CALL_SECONDS`, and all ledger
-calls of one attempt share `LEDGER_ATTEMPT_SECONDS`. A call that does not return in time is an unknown outcome; its
-thread finishes (or fails) on its own, and the reservation rules above cover it. The application's database timeouts
-are not changed.
+Ledger time is bounded: each ledger call runs on a helper thread and waits at most `LEDGER_CALL_SECONDS`; the waiting of
+one attempt's ledger calls is charged against `LEDGER_ATTEMPT_SECONDS` (the AI request's own time is not charged). At most
+`LEDGER_MAX_IN_FLIGHT` ledger RPCs run at once process-wide; a call that finds no free slot is skipped. A call that does
+not return in time is an unknown outcome; its thread finishes (or fails) on its own, still holding its slot, and the
+reservation rules above cover it. The application's database timeouts are not changed.
 """
 from __future__ import annotations
 
@@ -47,20 +48,27 @@ logger = logging.getLogger(__name__)
 _TTL_MARGIN_SECONDS = 120
 LEDGER_CALL_SECONDS = 2.0
 LEDGER_ATTEMPT_SECONDS = 4.0
+# Ledger RPCs in flight at once, process-wide. A call that finds no free slot is skipped (warning, unknown outcome);
+# a timed-out RPC keeps its slot until it really returns, so a hung database cannot pile up threads or connections.
+LEDGER_MAX_IN_FLIGHT = 4
+_LEDGER_SLOTS = threading.BoundedSemaphore(LEDGER_MAX_IN_FLIGHT)
 
 
 class _BoundedLedger:
-    """One attempt's view of the ledger: every call waits at most `per_call` seconds and the attempt's calls together
-    at most `total` seconds. A call that does not finish is `LedgerOutcomeUnknown`, the same as a lost response."""
+    """One attempt's view of the ledger. Only time spent WAITING ON THE LEDGER is charged: the AI request's own time is
+    not, so a slow model never starves the settle. Each call waits at most `per_call` seconds, and the attempt's calls
+    together at most `total`. A call that does not finish, or finds no free slot, is `LedgerOutcomeUnknown`."""
 
     def __init__(self, ledger: AICostLedger, *, per_call: float, total: float, clock: Callable[[], float] = time.monotonic):
         self._ledger, self._per_call, self._clock = ledger, per_call, clock
-        self._deadline = clock() + total
+        self._remaining = total
 
     def _run(self, name: str, fn: Callable[..., Any], *args: Any) -> Any:
-        remaining = self._deadline - self._clock()
-        if remaining <= 0:
+        if self._remaining <= 0:
             raise LedgerOutcomeUnknown(f"{name}: attempt budget spent")
+        if not _LEDGER_SLOTS.acquire(blocking=False):
+            logger.warning("ai_cost_ledger_busy call=%s in_flight_limit=%s", name, LEDGER_MAX_IN_FLIGHT)
+            raise LedgerOutcomeUnknown(f"{name}: ledger calls in flight are at the limit")
         box: dict[str, Any] = {}
 
         def body() -> None:
@@ -68,10 +76,18 @@ class _BoundedLedger:
                 box["value"] = fn(*args)
             except BaseException as exc:  # noqa: BLE001 - handed back to the caller's thread
                 box["error"] = exc
+            finally:
+                _LEDGER_SLOTS.release()
 
-        thread = threading.Thread(target=body, name=f"ai-cost-{name}", daemon=True)
-        thread.start()
-        thread.join(min(self._per_call, remaining))
+        try:
+            thread = threading.Thread(target=body, name=f"ai-cost-{name}", daemon=True)
+            thread.start()
+        except BaseException:  # the thread never ran: give the slot back
+            _LEDGER_SLOTS.release()
+            raise
+        started = self._clock()
+        thread.join(min(self._per_call, self._remaining))
+        self._remaining -= self._clock() - started
         if thread.is_alive():
             raise LedgerOutcomeUnknown(f"{name}: no answer within the bound")
         if "error" in box:

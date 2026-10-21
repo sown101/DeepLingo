@@ -44,8 +44,16 @@ def test_the_read_rule_is_a_view_with_security_invoker_that_changes_no_row():
     assert "with (security_invoker = true)" in SQL
     assert "from v3.ai_cost_calls c" in view
     assert "'overdue_reserved'" in view and "'open'" in view
-    assert re.search(r"when c\.state = 'reserved' and c\.expires_at <= clock_timestamp\(\) then c\.reserved_usd", view)
+    assert re.search(r"when x\.charge_basis = 'overdue_reserved' then x\.reserved_usd", view)
     assert not re.search(r"\b(insert|update|delete)\b", view, re.IGNORECASE)  # a read rule, never a transition
+
+
+def test_both_view_columns_read_one_as_of_time_and_charged_follows_the_basis():
+    # Two clock_timestamp() calls could land on opposite sides of expires_at within one row; statement_timestamp()
+    # is one value per statement, and charged_usd is derived from charge_basis, so the pair cannot disagree.
+    view = SQL.split("create or replace view v3.ai_cost_call_charges")[1].split(";")[0]
+    assert "clock_timestamp" not in view and view.count("statement_timestamp()") == 1
+    assert "stored_charged_usd" in view and "x.charge_basis = 'overdue_reserved'" in view
 
 
 def test_the_view_is_for_the_service_role_only_and_the_schema_reloads():

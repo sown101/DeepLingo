@@ -475,9 +475,8 @@ def test_the_attempt_budget_is_shared_between_reserve_and_settle(monkeypatch):
 
 
 def test_once_the_attempt_budget_is_spent_no_ledger_call_is_made():
-    ticks = iter([0.0, 10.0, 10.0, 10.0, 10.0])
     ledger = ReferenceLedger()
-    bounded = cost_recording._BoundedLedger(ledger, per_call=1.0, total=1.0, clock=lambda: next(ticks))
+    bounded = cost_recording._BoundedLedger(ledger, per_call=1.0, total=0.0)
     with pytest.raises(LedgerOutcomeUnknown):
         bounded.reserve(reservation(None, uuid4()))
     assert ledger.calls_made == []
