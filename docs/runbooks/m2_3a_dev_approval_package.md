@@ -61,14 +61,17 @@ print('GUARD_CHECK_PASSED')
 "
 ```
 
-#### 1.2. Kiểm tra quyền role và schema nền tảng
+#### 1.2. Kiểm tra định danh kết nối (`application_name`), quyền role và schema nền tảng
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
+SELECT current_setting('application_name') AS app_name;
 SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role') ORDER BY rolname;
 SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('v3', 'extensions');
 "
 ```
-*Yêu cầu:* Đủ 3 role (`service_role` có `rolbypassrls = t`), đủ 2 schema.
+*Yêu cầu:*
+- `app_name` phải đúng bằng `'m23a-migration-apply'` (chỉ đặt `PGAPPNAME` chưa đủ nếu `DEEPLINGO_LEDGER_PG_DSN` có tham số `application_name=...` ghi đè; nếu khác phải sửa lại DSN trước khi chạy để đảm bảo bước đối soát khi mất phản hồi hoạt động đúng).
+- Đủ 3 role (`service_role` có `rolbypassrls = t`), đủ 2 schema.
 
 #### 1.3. Ghi nhận Baseline đối tượng và lịch sử migration (Bộ 11 mục kiểm tra an toàn)
 Truy vấn trạng thái hiện tại trên DB dev (2 bảng + cột `work_key` + view `ai_cost_call_charges` + 5 hàm RPC theo chữ ký M2.3b + 2 bản ghi lịch sử migration):
@@ -94,7 +97,7 @@ SELECT
 
 - **Trường hợp A (Baseline sạch - Chuẩn, do chưa chạy gói cũ trên dev):** Kết quả là `f|f|f|f|f|f|f|f|f|f|f` (11 trường `f`: chưa có bảng, cột, view, hàm, chưa có bản ghi ledger nào). $\rightarrow$ Chuyển sang Bước 1.4.
 - **Trường hợp B (Bất thường / Lệch pha, kể cả chỉ mới có M2.3a):** Một số trường là `t` và một số là `f`, hoặc bảng đã có dòng dữ liệu $> 0$. $\rightarrow$ **DỪNG NGAY ĐỂ ĐỐI SOÁT**, không chạy tiếp.
-- **Trường hợp C (Đã áp dụng đồng bộ cả M2.3a và M2.3b từ trước):** Kết quả là `t|t|t|t|t|t|t|t|t|t|t` (11 trường `t`), chữ ký 8 tham số cũ không tồn tại và 2 bảng đều có 0 dòng. $\rightarrow$ Bỏ qua Bước 2 & 3, chuyển thẳng sang Bước 4 (chạy 14 ca).
+- **Trường hợp C (Đã áp dụng đồng bộ cả M2.3a và M2.3b từ trước):** Kết quả là `t|t|t|t|t|t|t|t|t|t|t` (11 trường `t`), chữ ký 8 tham số cũ không tồn tại và 2 bảng đều có 0 dòng. $\rightarrow$ Bỏ qua Bước 2 và phần thực thi DDL/INSERT của Bước 3, nhưng **BẮT BUỘC CHẠY BỘ KIỂM TRA SAU ÁP DỤNG CỦA BƯỚC 3** (RLS, `security_invoker`, chữ ký hàm, count=0, phân quyền). Chỉ khi bộ kiểm tra sau áp dụng đạt đầy đủ mới chuyển sang Bước 4 (chạy 14 ca).
 
 #### 1.4. Kiểm tra chỉ đọc cấu trúc bảng `supabase_migrations.schema_migrations`
 Trước khi ghi lịch sử migration, xác nhận cấu trúc bảng hỗ trợ câu lệnh `INSERT INTO supabase_migrations.schema_migrations (version, name)` đã chuẩn bị:
@@ -186,6 +189,14 @@ SELECT
 
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 << 'EOF'
+-- 0. Xác nhận định danh kết nối trước khi mở transaction (chặn trường hợp DSN ghi đè PGAPPNAME)
+DO $$
+BEGIN
+  IF current_setting('application_name') <> 'm23a-migration-apply' THEN
+    RAISE EXCEPTION 'Sai application_name: %, yêu cầu m23a-migration-apply', current_setting('application_name');
+  END IF;
+END $$;
+
 BEGIN;
 
 -- 1. Thực thi tuần tự DDL M2.3a -> M2.3b
@@ -368,13 +379,12 @@ Sau khi hoàn tất toàn bộ quy trình, cơ sở dữ liệu development sẽ
    - `ai_cost_calls_open_idx` (partial index `state = 'reserved'`).
    - `ai_cost_calls_requested_at_idx`.
    - `ai_cost_calls_work_key_idx` (partial index `work_key IS NOT NULL`).
-4. **Hàm RPC (5 hàm ứng dụng + 1 hàm nội bộ, `SECURITY INVOKER`, `search_path = ''`):**
+4. **Hàm RPC (5 hàm RPC, `SECURITY INVOKER`, `search_path = ''`):**
    - `v3.ensure_ai_budget_scope(text, uuid, numeric) -> jsonb`
    - `v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer, uuid) -> jsonb` *(chữ ký 9 tham số có `p_work_key uuid default null`; chữ ký 8 tham số cũ đã được drop)*
    - `v3.settle_ai_budget(uuid, numeric, integer, bigint, bigint, bigint) -> jsonb`
    - `v3.release_ai_budget(uuid) -> jsonb`
    - `v3.expire_ai_budget(integer) -> integer`
-   - *(Hàm nội bộ `v3.expire_ai_cost_call(uuid, timestamptz) -> v3.ai_cost_calls`)*
 5. **Phân quyền:**
    - Thu hồi toàn bộ quyền bảng, view và hàm khỏi `public`, `anon`, `authenticated`.
    - Cấp toàn quyền bảng, quyền `SELECT` trên view `v3.ai_cost_call_charges` và quyền `EXECUTE` các hàm cho `service_role`.
