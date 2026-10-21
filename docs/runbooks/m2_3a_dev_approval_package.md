@@ -64,13 +64,14 @@ print('GUARD_CHECK_PASSED')
 #### 1.2. Kiểm tra định danh kết nối (`application_name`), quyền role và schema nền tảng
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
+SET application_name = 'm23a-migration-apply';
 SELECT current_setting('application_name') AS app_name;
 SELECT rolname, rolbypassrls FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role') ORDER BY rolname;
 SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('v3', 'extensions');
 "
 ```
 *Yêu cầu:*
-- `app_name` phải đúng bằng `'m23a-migration-apply'` (chỉ đặt `PGAPPNAME` chưa đủ nếu `DEEPLINGO_LEDGER_PG_DSN` có tham số `application_name=...` ghi đè; nếu khác phải sửa lại DSN trước khi chạy để đảm bảo bước đối soát khi mất phản hồi hoạt động đúng).
+- `app_name` sau lệnh `SET` phải đúng bằng `'m23a-migration-apply'` (Supavisor Session Pooler khởi tạo kết nối upstream với `application_name = 'Supavisor'` và bỏ qua `PGAPPNAME`; do đó ở Bước 3 bắt buộc phải chạy `SET application_name = 'm23a-migration-apply';` rồi kiểm tra lại ngay trong **cùng phiên `psql`** sẽ chạy migration, trước `BEGIN`).
 - Đủ 3 role (`service_role` có `rolbypassrls = t`), đủ 2 schema.
 
 #### 1.3. Ghi nhận Baseline đối tượng và lịch sử migration (Bộ 11 mục kiểm tra an toàn)
@@ -189,7 +190,8 @@ SELECT
 
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 << 'EOF'
--- 0. Xác nhận định danh kết nối trước khi mở transaction (chặn trường hợp DSN ghi đè PGAPPNAME)
+-- 0. Đặt và xác nhận định danh kết nối ngay trong cùng phiên psql sẽ chạy migration, trước BEGIN
+SET application_name = 'm23a-migration-apply';
 DO $$
 BEGIN
   IF current_setting('application_name') <> 'm23a-migration-apply' THEN
