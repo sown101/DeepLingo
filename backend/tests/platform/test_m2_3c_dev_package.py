@@ -14,6 +14,9 @@ Covers:
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -215,3 +218,137 @@ def test_verify_cleanup_uses_fixture_ids_and_markers_not_whole_table_counts(tmp_
     conn_dirty = _make_fake_conn(fixture_residue=(0, 1, 0, 0, 0), table_counts=(50, 121, 15, 50, 800))
     with pytest.raises(pkg.VerificationFailed, match="fixture residue is non-zero"):
         pkg.verify_cleanup(conn_dirty, manifest_path=manifest)
+
+
+def test_cli_subprocess_isolated_mode_loads_fixture_module(tmp_path: Path):
+    """Running `python -I scripts/platform/verify_m2_3c_dev_package.py` in a subprocess must load the fixture module."""
+    exp = pkg.expected_definitions()
+    driver_dir = tmp_path / "fake_driver"
+    driver_dir.mkdir()
+    (driver_dir / "psycopg2.py").write_text(
+        f"""
+BASE_CONSTRAINT = {exp["base_constraint"]!r}
+BASE_PROSRC = {exp["base_prosrc"]!r}
+EXPECTED_ARGS = {pkg.EXPECTED_RPC_ARGS!r}
+
+
+class _Cursor:
+    def __init__(self):
+        self._rows = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def execute(self, query, params=None):
+        q = " ".join(query.split())
+        if "FROM pg_stat_activity" in q:
+            self._rows = []
+        elif "AS m1s2_ok" in q:
+            self._rows = [(True, True, True, False)]
+        elif "WHERE version = '20261021150000' OR name = 'ai_budget_failure_codes_m2_3c'" in q:
+            self._rows = []
+        elif "FROM pg_constraint c" in q:
+            self._rows = [("c", True, BASE_CONSTRAINT)]
+        elif "FROM pg_proc p" in q:
+            self._rows = [(BASE_PROSRC, False, ['search_path=""'], "plpgsql", EXPECTED_ARGS, "text", True)]
+        elif "has_function_privilege('public'" in q:
+            self._rows = [(False, False, False, True)]
+        elif "WHERE id = ANY(" in q:
+            self._rows = [(0, 0, 0, 0, 0)]
+        elif "select (select count(*) from v3.videos)" in q:
+            self._rows = [(7, 14, 3, 7, 42)]
+        else:
+            self._rows = [(1,)]
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class _Conn:
+    autocommit = True
+
+    def set_session(self, **kwargs):
+        pass
+
+    def cursor(self):
+        return _Cursor()
+
+    def close(self):
+        pass
+
+
+def connect(dsn, **kwargs):
+    return _Conn()
+""",
+        encoding="utf-8",
+    )
+
+    manifest = tmp_path / "it-m23c-manifest.json"
+    script_path = Path(pkg.__file__).resolve()
+    local_dsn = "host=/tmp/deeplingo-m23a-pg.Ab12Cd/socket port=55433 dbname=postgres user=postgres"
+
+    for mode in ("preflight", "reconcile", "verify-cleanup"):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(script_path),
+                "--target",
+                "local",
+                "--local-dsn",
+                local_dsn,
+                "--driver-path",
+                str(driver_dir),
+                "--mode",
+                mode,
+                "--manifest",
+                str(manifest),
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"mode={mode} failed: stdout={proc.stdout}\nstderr={proc.stderr}"
+        payload = json.loads(proc.stdout)
+        if mode == "verify-cleanup":
+            assert payload["clean"] is True
+            assert payload["supplementary_table_counts"]["videos"] == 7
+        elif mode == "preflight":
+            assert payload["overall"] == "BASE"
+        elif mode == "reconcile":
+            assert payload["decision"] == "SAFE_TO_RETRY_APPLY"
+
+    # Also verify `post-apply` in `python -I` subprocess loads `verify_content_failure_pg_m2_3c`
+    # and reaches `inspect_state` (returning rc=2 VERIFICATION_FAILED on BASE, never ModuleNotFoundError).
+    proc_post = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(script_path),
+            "--target",
+            "local",
+            "--local-dsn",
+            local_dsn,
+            "--driver-path",
+            str(driver_dir),
+            "--mode",
+            "post-apply",
+            "--manifest",
+            str(manifest),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_post.returncode == 2
+    assert "ModuleNotFoundError" not in proc_post.stderr
+    assert "expected M23C_APPLIED, got BASE" in proc_post.stderr
+

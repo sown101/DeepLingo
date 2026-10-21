@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -31,6 +32,10 @@ import sys
 from typing import Any
 
 BACKEND = Path(__file__).resolve().parents[2]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+FIXTURE_MODULE_NAME = "scripts.platform.verify_content_failure_pg_m2_3c"
+FIXTURE_MODULE_PATH = Path(__file__).resolve().with_name("verify_content_failure_pg_m2_3c.py")
 MIGRATIONS = BACKEND / "supabase" / "migrations"
 BASE_CONSTRAINT_FILE = MIGRATIONS / "20261001115831_content_retry_policy_v6b2e_corrective.sql"
 BASE_RPC_FILE = MIGRATIONS / "20261019120000_region_preparation_m1s2.sql"
@@ -94,6 +99,21 @@ def load_driver(driver_path: str | None) -> None:
     import psycopg2 as drv  # noqa: PLC0415
 
     psycopg2 = drv
+
+
+def load_fixture_module() -> Any:
+    """Load `verify_content_failure_pg_m2_3c` deterministically from `__file__` (safe under `python -I`)."""
+    if str(BACKEND) not in sys.path:
+        sys.path.insert(0, str(BACKEND))
+    existing = sys.modules.get(FIXTURE_MODULE_NAME)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(FIXTURE_MODULE_NAME, FIXTURE_MODULE_PATH)
+    check(spec is not None and spec.loader is not None, f"Cannot load fixture module from {FIXTURE_MODULE_PATH}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[FIXTURE_MODULE_NAME] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def norm_sql(text: str) -> str:
@@ -456,7 +476,7 @@ def supplementary_counts(cur, m23c_mod: Any) -> dict[str, int]:
 
 def run_rollback_rehearsal(conn, manifest_path: Path | None = None) -> dict[str, Any]:
     """Step 2: Apply M2.3c DDL and run all 19 cases inside one rolled-back transaction."""
-    from scripts.platform import verify_content_failure_pg_m2_3c as m23c  # noqa: PLC0415
+    m23c = load_fixture_module()
 
     m23c.psycopg2 = psycopg2
     tracked_ids = load_tracked_ids(manifest_path)
@@ -533,7 +553,7 @@ def run_rollback_rehearsal(conn, manifest_path: Path | None = None) -> dict[str,
 
 def run_post_apply(conn, manifest_path: Path | None = None, report_path: Path | None = None) -> dict[str, Any]:
     """Step 4: Verify full M23C_APPLIED state and run all 19 cases in per-case rolled-back transactions."""
-    from scripts.platform import verify_content_failure_pg_m2_3c as m23c  # noqa: PLC0415
+    m23c = load_fixture_module()
 
     m23c.psycopg2 = psycopg2
     tracked_ids = load_tracked_ids(manifest_path)
@@ -618,7 +638,7 @@ def reconcile_uncertain_commit(conn, tracked_ids: dict[str, list[str]] | None = 
 
 def verify_cleanup(conn, manifest_path: Path | None = None) -> dict[str, Any]:
     """Step 5.1: Verify 0 fixture residue by tracked fixture UUIDs and fixture markers."""
-    from scripts.platform import verify_content_failure_pg_m2_3c as m23c  # noqa: PLC0415
+    m23c = load_fixture_module()
 
     tracked_ids = load_tracked_ids(manifest_path)
 

@@ -237,8 +237,8 @@ Quy tắc quyết định tự động của `reconcile_uncertain_commit(state)`
 Trước khi trình duyệt lại, `scripts/platform/verify_m2_3c_dev_package.py` đã được kiểm chứng qua 2 tầng:
 
 1. **Unit test offline (`backend/tests/platform/test_m2_3c_dev_package.py`):**
-   - Kiểm tra phân loại `inspect_state`, máy trạng thái `reconcile_uncertain_commit` và `verify_cleanup` tách biệt dữ liệu ngoài fixture.
-2. **Thực thi trực tiếp trên PostgreSQL 16.15 local tạm (`ledger_pg_runtime_m2_3a.sh` replay 72 migration tiền-M2.3c):**
+   - Kiểm tra phân loại `inspect_state`, máy trạng thái `reconcile_uncertain_commit`, `verify_cleanup` tách biệt dữ liệu ngoài fixture, và test subprocess chạy `python -I scripts/platform/verify_m2_3c_dev_package.py` từ thư mục ngoài `backend/` để xác nhận nạp module fixture từ `__file__` không phụ thuộc `cwd`.
+2. **Thực thi trực tiếp chính các lệnh CLI (`python3 -I scripts/platform/verify_m2_3c_dev_package.py --target local ...`) trên PostgreSQL 16.15 local tạm (`ledger_pg_runtime_m2_3a.sh`):**
    - **Check 1 (`preflight` trên bản nền sạch):** `overall == "BASE"`, `rc = 0`.
    - **Check 2a–2e (5 trường hợp lệch bản nền đều bị chặn với `rc = 2`):**
      - `2a`: Thiếu migration tiền điều kiện `20261021140000` $\rightarrow$ chặn (`missing_prerequisite:m23b`).
