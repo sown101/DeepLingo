@@ -1,0 +1,953 @@
+diff --git a/backend/app/platform/llm/cost_ledger.py b/backend/app/platform/llm/cost_ledger.py
+index c7e8ba2..643593a 100644
+--- a/backend/app/platform/llm/cost_ledger.py
++++ b/backend/app/platform/llm/cost_ledger.py
+@@ -81,6 +81,8 @@ class Reservation:
+     price_version: str
+     amount_usd: float
+     ttl_seconds: int
++    # M2.3b: the region or video a recorded call is spent on (null for budget-scoped calls). Stored, never a cap.
++    work_key: UUID | None = None
+ 
+     def __post_init__(self):
+         if not (isinstance(self.amount_usd, (int, float)) and math.isfinite(self.amount_usd)
+@@ -145,7 +147,8 @@ class SupabaseAICostLedger:
+             "p_id": str(reservation.id), "p_scope_id": str(reservation.scope_id) if reservation.scope_id else None,
+             "p_kind": reservation.kind, "p_provider": reservation.provider, "p_model": reservation.model,
+             "p_price_version": reservation.price_version, "p_amount_usd": reservation.amount_usd,
+-            "p_ttl_seconds": reservation.ttl_seconds}))
++            "p_ttl_seconds": reservation.ttl_seconds,
++            "p_work_key": str(reservation.work_key) if reservation.work_key else None}))
+ 
+     def settle(self, call_id: UUID, settlement: Settlement) -> CostCall:
+         actual = settlement.actual_usd
+diff --git a/backend/app/platform/llm/cost_recording.py b/backend/app/platform/llm/cost_recording.py
+index 7b193aa..a8966ff 100644
+--- a/backend/app/platform/llm/cost_recording.py
++++ b/backend/app/platform/llm/cost_recording.py
+@@ -1,58 +1,113 @@
+ """M2.3b: record every HTTP attempt to the AI host in the per-call cost ledger. Measures only: nothing is capped or
+-blocked, and a ledger failure never stops the request.
++blocked, and a ledger failure never stops or fails a request.
+ 
+ Design: docs/product/M2_3_COST_CAPS_DESIGN.md sections 4-6. Only requests made under a `ledger_scope` (region
+ preparation, video preparation) are recorded; the study session paths wait for M2.3s. Each attempt is its own call:
+ reserve (the model's configured worst case) -> send -> settle with the measured cost, or with an unknown cost (charged
+ as the full reservation) when the request failed, the response had no usable usage, or it could not be read.
+ 
+-Calls are recorded WITHOUT a scope row (`scope_id` null, `kind` = the work kind): a measurement scope would need a cap,
+-and `ensure_ai_budget_scope` keeps the first cap, so a placeholder cap could never be lowered by M2.3c. The scope key
+-(region or video id) is in the `ai_cost_recorded` log line. Requires migration `ai_cost_ledger_m2_3a` (not applied).
++Calls are recorded WITHOUT a budget scope (`scope_id` null, so no cap is created) but WITH their work key (the region or
++video id, `work_key`), so the ledger answers "what did this region cost" by itself. Reservations whose settle never
++landed stay `reserved` until they expire: readers use `v3.ai_cost_call_charges`, which charges them in full
++(migration `ai_cost_ledger_m2_3b`, draft, not applied). Nothing in the runtime transitions them.
++
++Ledger time is bounded per attempt: each ledger call runs on a helper thread with `LEDGER_CALL_SECONDS`, and all ledger
++calls of one attempt share `LEDGER_ATTEMPT_SECONDS`. A call that does not return in time is an unknown outcome; its
++thread finishes (or fails) on its own, and the reservation rules above cover it. The application's database timeouts
++are not changed.
+ """
+ from __future__ import annotations
+ 
+ import json
+ import logging
+ import math
+-from typing import Callable
++import threading
++import time
++from typing import Any, Callable
+ from uuid import UUID, uuid4
+ 
+ import httpx
++from openai import DefaultHttpxClient
+ 
+ from app.platform.llm.cost_context import current_ledger_scope
+ from app.platform.llm.cost_ledger import (
+     AICostLedger,
++    LedgerOutcomeUnknown,
+     ProtocolStats,
+     Reservation,
+     Settlement,
+     reserve_for_recording,
+     settle_reliably,
+ )
+-from app.platform.llm.pricing import MeasuredUsage, ModelBound, openai_compatible_usage
++from app.platform.llm.pricing import MeasuredUsage, ModelBound, openai_compatible_usage, parse_price_table
+ 
+ logger = logging.getLogger(__name__)
+ 
+ # The reservation outlives the request (timeout) with a margin, so a slow settle is not an expiry.
+ _TTL_MARGIN_SECONDS = 120
++LEDGER_CALL_SECONDS = 2.0
++LEDGER_ATTEMPT_SECONDS = 4.0
++
++
++class _BoundedLedger:
++    """One attempt's view of the ledger: every call waits at most `per_call` seconds and the attempt's calls together
++    at most `total` seconds. A call that does not finish is `LedgerOutcomeUnknown`, the same as a lost response."""
++
++    def __init__(self, ledger: AICostLedger, *, per_call: float, total: float, clock: Callable[[], float] = time.monotonic):
++        self._ledger, self._per_call, self._clock = ledger, per_call, clock
++        self._deadline = clock() + total
++
++    def _run(self, name: str, fn: Callable[..., Any], *args: Any) -> Any:
++        remaining = self._deadline - self._clock()
++        if remaining <= 0:
++            raise LedgerOutcomeUnknown(f"{name}: attempt budget spent")
++        box: dict[str, Any] = {}
++
++        def body() -> None:
++            try:
++                box["value"] = fn(*args)
++            except BaseException as exc:  # noqa: BLE001 - handed back to the caller's thread
++                box["error"] = exc
++
++        thread = threading.Thread(target=body, name=f"ai-cost-{name}", daemon=True)
++        thread.start()
++        thread.join(min(self._per_call, remaining))
++        if thread.is_alive():
++            raise LedgerOutcomeUnknown(f"{name}: no answer within the bound")
++        if "error" in box:
++            raise box["error"]
++        return box.get("value")
++
++    def reserve(self, reservation: Reservation):
++        return self._run("reserve", self._ledger.reserve, reservation)
++
++    def settle(self, call_id: UUID, settlement: Settlement):
++        return self._run("settle", self._ledger.settle, call_id, settlement)
++
++    def release(self, call_id: UUID):
++        return self._run("release", self._ledger.release, call_id)
++
++    def expire(self, limit: int = 100):
++        return self._run("expire", self._ledger.expire, limit)
+ 
+ 
+ class BudgetedTransport(httpx.BaseTransport):
+     def __init__(self, inner: httpx.BaseTransport, *, ai_host: str, prices: dict[str, ModelBound],
+                  ledger: Callable[[], AICostLedger], provider: str, timeout_seconds: float):
+-        self._inner, self._ai_host, self._prices = inner, ai_host, prices
++        self.inner = inner
++        self._ai_host, self._prices = ai_host, prices
+         self._ledger_factory, self._ledger = ledger, None
+         self._provider = provider
+         self._ttl = min(86400, math.ceil(timeout_seconds) + _TTL_MARGIN_SECONDS)
+ 
+     def close(self) -> None:
+-        self._inner.close()
++        self.inner.close()
+ 
+     def handle_request(self, request: httpx.Request) -> httpx.Response:
+         scope = current_ledger_scope()
+         if scope is None or request.url.host != self._ai_host:
+-            return self._inner.handle_request(request)
+-        kind, scope_key = scope
++            return self.inner.handle_request(request)
++        kind, work_key = scope
+         body = _json_body(request)
+         model = body.get("model") if isinstance(body.get("model"), str) else None
+         bound = self._prices.get(model) if model else None
+@@ -61,26 +116,27 @@ class BudgetedTransport(httpx.BaseTransport):
+         if reason is None and ledger is None:
+             reason = "ledger_unavailable"
+         if reason is not None:
+-            logger.warning("ai_cost_unrecorded reason=%s kind=%s scope_key=%s model=%s", reason, kind, scope_key, model)
+-            return self._inner.handle_request(request)
++            logger.warning("ai_cost_unrecorded reason=%s kind=%s work_key=%s model=%s", reason, kind, work_key, model)
++            return self.inner.handle_request(request)
+         call_id = uuid4()
+         stats = ProtocolStats()
+-        reserved = reserve_for_recording(ledger, Reservation(
++        bounded = _BoundedLedger(ledger, per_call=LEDGER_CALL_SECONDS, total=LEDGER_ATTEMPT_SECONDS)
++        reserved = reserve_for_recording(bounded, Reservation(
+             id=call_id, scope_id=None, kind=kind, provider=self._provider, model=model,
+-            price_version=bound.price.price_version, amount_usd=bound.reservation_usd, ttl_seconds=self._ttl),
+-            stats=stats)
++            price_version=bound.price.price_version, amount_usd=bound.reservation_usd, ttl_seconds=self._ttl,
++            work_key=work_key), stats=stats)
+         try:
+-            response = _buffered(self._inner.handle_request(request), request)
++            response = _buffered(self.inner.handle_request(request), request)
+         except Exception as exc:
+             # Sent or not, the provider may have billed it: an unknown cost, charged as the reservation.
+-            self._settle(ledger, call_id, Settlement(actual_usd=None), stats, kind, scope_key, model, reserved,
++            self._settle(bounded, call_id, Settlement(actual_usd=None), stats, kind, work_key, model, reserved,
+                          outcome=type(exc).__name__)
+             raise
+         measured = _measure(bound, response)
+-        self._settle(ledger, call_id, Settlement(
++        self._settle(bounded, call_id, Settlement(
+             actual_usd=measured.cost_usd, http_status=response.status_code, prompt_tokens=measured.prompt_tokens,
+             output_tokens=measured.output_tokens, total_tokens=measured.total_tokens),
+-            stats, kind, scope_key, model, reserved, outcome=str(response.status_code))
++            stats, kind, work_key, model, reserved, outcome=str(response.status_code))
+         return response
+ 
+     def _resolve_ledger(self) -> AICostLedger | None:
+@@ -93,12 +149,12 @@ class BudgetedTransport(httpx.BaseTransport):
+         return self._ledger
+ 
+     def _settle(self, ledger, call_id: UUID, settlement: Settlement, stats: ProtocolStats, kind: str,
+-                scope_key: UUID, model: str, reserved, *, outcome: str) -> None:
++                work_key: UUID, model: str, reserved, *, outcome: str) -> None:
+         settled = settle_reliably(ledger, call_id, settlement, stats=stats)
+         logger.info(
+-            "ai_cost_recorded call=%s kind=%s scope_key=%s model=%s outcome=%s reserve=%s settle=%s actual_usd=%s"
++            "ai_cost_recorded call=%s kind=%s work_key=%s model=%s outcome=%s reserve=%s settle=%s actual_usd=%s"
+             " charged_usd=%s bound_violation=%s attempts=%s/%s",
+-            call_id, kind, scope_key, model, outcome,
++            call_id, kind, work_key, model, outcome,
+             reserved.state if reserved else "unconfirmed",
+             settled.state if settled else "left_to_expiry",
+             settlement.actual_usd, settled.charged_usd if settled else None,
+@@ -106,6 +162,42 @@ class BudgetedTransport(httpx.BaseTransport):
+         )
+ 
+ 
++class RecordingHttpxClient(DefaultHttpxClient):
++    """The client the AI SDK uses when recording is on. For the AI host it wraps whatever transport httpx would choose
++    for that URL (direct, or the environment proxy with NO_PROXY honoured) in `BudgetedTransport`; other hosts are not
++    touched. Overriding the selection, not mounting a new transport, keeps every proxy the unrecorded client uses."""
++
++    def __init__(self, *, ai_host: str, budget: Callable[[httpx.BaseTransport], BudgetedTransport], **kwargs: Any):
++        super().__init__(**kwargs)
++        self._ai_host, self._budget = ai_host, budget
++        self._recorder: BudgetedTransport | None = None
++
++    def _transport_for_url(self, url: httpx.URL) -> httpx.BaseTransport:
++        transport = super()._transport_for_url(url)
++        if url.host != self._ai_host or isinstance(transport, BudgetedTransport):
++            return transport
++        if self._recorder is None or self._recorder.inner is not transport:
++            self._recorder = self._budget(transport)
++        return self._recorder
++
++
++def build_recording_client(*, base_url: str, mode: str, prices_raw: str, provider: str,
++                           ledger: Callable[[], AICostLedger], timeout_seconds: float,
++                           **client_kwargs: Any) -> RecordingHttpxClient | None:
++    """A recording client for the AI host of `base_url`, or None when recording is off (the caller then builds its
++    client exactly as before). `client_kwargs` are httpx.Client options, such as auth and timeout."""
++    if mode != "record":
++        return None
++    host = httpx.URL(base_url).host
++    prices = parse_price_table(prices_raw)
++
++    def budget(inner: httpx.BaseTransport) -> BudgetedTransport:
++        return BudgetedTransport(inner, ai_host=host, prices=prices, ledger=ledger, provider=provider,
++                                 timeout_seconds=timeout_seconds)
++
++    return RecordingHttpxClient(ai_host=host, budget=budget, **client_kwargs)
++
++
+ def _json_body(request: httpx.Request) -> dict:
+     try:
+         body = json.loads(request.content or b"{}")
+@@ -135,18 +227,3 @@ def _measure(bound: ModelBound, response: httpx.Response) -> MeasuredUsage:
+     except ValueError:
+         return MeasuredUsage(None, None, None, None)
+     return openai_compatible_usage(bound.price, body.get("usage") if isinstance(body, dict) else None)
+-
+-
+-def recording_mounts(base_url: str, timeout_seconds: float, *, mode: str, prices_raw: str, provider: str,
+-                     ledger: Callable[[], AICostLedger], limits: httpx.Limits) -> dict[str, httpx.BaseTransport]:
+-    """httpx mounts that route the AI host through `BudgetedTransport` when recording is on; empty otherwise. A host
+-    mount outranks scheme-wide (environment proxy) mounts, so no request to the AI host bypasses recording."""
+-    if mode != "record":
+-        return {}
+-    from app.platform.llm.pricing import parse_price_table
+-
+-    host = httpx.URL(base_url).host
+-    transport = BudgetedTransport(httpx.HTTPTransport(limits=limits), ai_host=host,
+-                                  prices=parse_price_table(prices_raw), ledger=ledger, provider=provider,
+-                                  timeout_seconds=timeout_seconds)
+-    return {f"all://{host}": transport}
+diff --git a/backend/app/platform/llm/openai_compatible.py b/backend/app/platform/llm/openai_compatible.py
+index e6c750a..016deda 100644
+--- a/backend/app/platform/llm/openai_compatible.py
++++ b/backend/app/platform/llm/openai_compatible.py
+@@ -8,12 +8,12 @@ from datetime import UTC, datetime
+ from typing import Callable
+ 
+ import httpx
+-from openai import DEFAULT_CONNECTION_LIMITS, APIConnectionError, APIStatusError, APITimeoutError, DefaultHttpxClient, OpenAI
++from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
+ from pydantic import BaseModel, ValidationError
+ 
+ from app.platform.config import settings
+ from app.platform.llm.cost_ledger import SupabaseAICostLedger
+-from app.platform.llm.cost_recording import recording_mounts
++from app.platform.llm.cost_recording import build_recording_client
+ from app.platform.llm.usage import current_usage_scope
+ from app.platform.llm.port import (
+     LLMProvider,
+@@ -103,25 +103,28 @@ def create_openai_compatible_client(
+     """Build the configured OpenAI-compatible client; Vertex authenticates via ADC."""
+     resolved_base_url = base_url or settings.ai_runtime_base_url
+     resolved_timeout = timeout_seconds or settings.AI_PROVIDER_TIMEOUT_SECONDS
+-    # M2.3b: with AI_COST_LEDGER_MODE=record the AI host is routed through the cost-recording transport.
+-    mounts = recording_mounts(
+-        resolved_base_url, resolved_timeout, mode=settings.AI_COST_LEDGER_MODE, prices_raw=settings.AI_COST_PRICES,
+-        provider=settings.AI_PROVIDER, ledger=_cost_ledger, limits=DEFAULT_CONNECTION_LIMITS,
+-    )
++    # M2.3b: with AI_COST_LEDGER_MODE=record the AI host's transport is wrapped, proxies included (cost_recording.py).
++    recording = {
++        "base_url": resolved_base_url, "timeout_seconds": resolved_timeout, "mode": settings.AI_COST_LEDGER_MODE,
++        "prices_raw": settings.AI_COST_PRICES, "provider": settings.AI_PROVIDER, "ledger": _cost_ledger,
++    }
+     if settings.ai_uses_application_default_credentials and api_key is None:
++        adc_options = {"auth": _application_default_auth(), "timeout": resolved_timeout}
++        http_client = build_recording_client(**recording, **adc_options) or httpx.Client(**adc_options)
+         return OpenAI(
+             api_key=_ADC_PLACEHOLDER_API_KEY,
+             base_url=resolved_base_url,
+             timeout=resolved_timeout,
+             max_retries=0,
+-            http_client=httpx.Client(auth=_application_default_auth(), timeout=resolved_timeout, mounts=mounts),
++            http_client=http_client,
+         )
++    http_client = build_recording_client(**recording, timeout=resolved_timeout)
+     return OpenAI(
+         api_key=api_key or settings.ai_runtime_api_key,
+         base_url=resolved_base_url,
+         timeout=resolved_timeout,
+         max_retries=0,
+-        **({"http_client": DefaultHttpxClient(timeout=resolved_timeout, mounts=mounts)} if mounts else {}),
++        **({"http_client": http_client} if http_client is not None else {}),
+     )
+ 
+ 
+diff --git a/backend/scripts/platform/verify_ledger_pg_m2_3a.py b/backend/scripts/platform/verify_ledger_pg_m2_3a.py
+index 13ca87f..a732212 100644
+--- a/backend/scripts/platform/verify_ledger_pg_m2_3a.py
++++ b/backend/scripts/platform/verify_ledger_pg_m2_3a.py
+@@ -51,18 +51,20 @@ from typing import Any, Callable
+ 
+ BACKEND = Path(__file__).resolve().parents[2]
+ MIGRATION = BACKEND / "supabase" / "migrations" / "20261021130000_ai_cost_ledger_m2_3a.sql"
++MIGRATION_B = BACKEND / "supabase" / "migrations" / "20261021140000_ai_cost_ledger_m2_3b.sql"
+ LOCAL_SOCKET_DIR = re.compile(r"^/tmp/deeplingo-m23a-pg\.[A-Za-z0-9]{6}$")
+ LOCAL_PORT = 55433
+ LOCAL_DB = "deeplingo_m23a_it"
+ NAMESPACE = uuid.UUID("6f1c2a9e-4d3b-4f0a-9a57-2e8d5c1b7a30")
+ APP_ROLES = ("service_role", "anon", "authenticated")
+ TABLES = ("v3.ai_budget_scopes", "v3.ai_cost_calls")
++VIEWS = ("v3.ai_cost_call_charges",)  # M2.3b reporting read rule: service_role only
+ KIND = "video_preparation"
+ 
+ # Exact signatures and the SQL type of every argument (explicit casts pin the function and keep NaN numeric).
+ FUNCTIONS: dict[str, tuple[str, ...]] = {
+     "ensure_ai_budget_scope": ("text", "uuid", "numeric"),
+-    "reserve_ai_budget": ("uuid", "uuid", "text", "text", "text", "text", "numeric", "integer"),
++    "reserve_ai_budget": ("uuid", "uuid", "text", "text", "text", "text", "numeric", "integer", "uuid"),
+     "settle_ai_budget": ("uuid", "numeric", "integer", "bigint", "bigint", "bigint"),
+     "release_ai_budget": ("uuid",),
+     "expire_ai_budget": ("integer",),
+@@ -270,8 +272,9 @@ class Run:
+     def ensure(self, cur, key: str, cap: Any) -> dict:
+         return rpc(cur, "ensure_ai_budget_scope", KIND, key, cap)
+ 
+-    def reserve(self, cur, call: str, scope: str | None, amount: Any, ttl: int = 600) -> dict:
+-        return rpc(cur, "reserve_ai_budget", call, scope, KIND, self.manifest.marker, "it-model", "it-p1", amount, ttl)
++    def reserve(self, cur, call: str, scope: str | None, amount: Any, ttl: int = 600, work_key: str | None = None) -> dict:
++        return rpc(cur, "reserve_ai_budget", call, scope, KIND, self.manifest.marker, "it-model", "it-p1", amount, ttl,
++                   work_key)
+ 
+     def settle(self, cur, call: str, actual: Any) -> dict:
+         return rpc(cur, "settle_ai_budget", call, actual, 200, 10, 5, 15)
+@@ -496,6 +499,31 @@ def case_definite_error(run: Run, cid: str) -> dict:
+         conn.close()
+ 
+ 
++def case_work_key_and_read_rule(run: Run, cid: str) -> dict:
++    conn = in_rollback(run)
++    try:
++        cur = conn.cursor()
++        work = uuid.uuid4()
++        call = run.manifest.call_id(cid, "rollback")
++        first = run.reserve(cur, call, None, 0.1, EXPIRY_TTL_S, work_key=str(work))
++        check(first["work_key"] == str(work) and first["scope_id"] is None, f"work key not stored: {first}")
++        code = expect_error(conn, "DL102", lambda c: run.reserve(c, call, None, 0.1, EXPIRY_TTL_S,
++                                                                 work_key=str(uuid.uuid4())))
++        cur.execute("select pg_sleep(%s)", (EXPIRY_SLEEP_S,))
++        raw = run.call_row(cur, call)
++        check(raw["state"] == "reserved" and same(raw["charged_usd"], 0),
++              f"a read changed the raw row (no self transition allowed): {raw}")
++        cur.execute("select charge_basis, charged_usd, work_key from v3.ai_cost_call_charges where id = %s", (call,))
++        basis, charged, stored = cur.fetchone()
++        check(basis == "overdue_reserved" and same(charged, 0.1) and str(stored) == str(work),
++              f"the read rule did not charge the overdue reservation in full: {basis} {charged}")
++        return {"replay_other_work_key": code, "view_basis": basis, "view_charged": float(charged),
++                "raw_state": raw["state"]}
++    finally:
++        conn.rollback()
++        conn.close()
++
++
+ def case_scope_serializes(run: Run, cid: str) -> dict:
+     setup = run.connect("service_role")
+     with setup.cursor() as cur:
+@@ -718,7 +746,7 @@ def case_non_finite(run: Run, cid: str) -> dict:
+ 
+ def case_grants(run: Run, cid: str) -> dict:
+     dummy = {"ensure_ai_budget_scope": (KIND, str(uuid.uuid4()), 1),
+-             "reserve_ai_budget": (str(uuid.uuid4()), None, KIND, run.manifest.marker, "m", "p", 0.1, 60),
++             "reserve_ai_budget": (str(uuid.uuid4()), None, KIND, run.manifest.marker, "m", "p", 0.1, 60, None),
+              "settle_ai_budget": (str(uuid.uuid4()), 0.1, 200, 1, 1, 2),
+              "release_ai_budget": (str(uuid.uuid4()),),
+              "expire_ai_budget": (1,)}
+@@ -728,7 +756,7 @@ def case_grants(run: Run, cid: str) -> dict:
+         for name, args in dummy.items():
+             msg = expect_error(conn, "42501", lambda c, n=name, a=args: rpc(c, n, *a))
+             seen[f"{role}:{name}"] = msg
+-        for table in TABLES:
++        for table in TABLES + VIEWS:
+             seen[f"{role}:select {table}"] = expect_error(conn, "42501",
+                                                           lambda c, t=table: c.execute(f"select count(*) from {t}"))
+         conn.close()
+@@ -746,6 +774,11 @@ def case_grants(run: Run, cid: str) -> dict:
+             cur.execute("select relrowsecurity from pg_class where oid = %s::regclass", (table,))
+             check(cur.fetchone()[0] is True, f"RLS is off on {table}")
+     conn.close()
++    conn = run.connect("service_role")
++    with conn.cursor() as cur:
++        cur.execute("select has_table_privilege('service_role', 'v3.ai_cost_call_charges', 'select')")
++        check(cur.fetchone()[0] is True, "service_role cannot read the M2.3b charge view")
++    conn.close()
+     return {"denied": len(seen), "catalog": "anon/authenticated none, service_role all, RLS on"}
+ 
+ 
+@@ -767,6 +800,9 @@ CASES: tuple[Case, ...] = (
+          "a reservation reaching expires_at between reserve and settle: settle records late_actual_usd only",
+          case_expiry_between),
+     Case("non_finite", "rollback", "NaN and Infinity numeric arguments are refused by every function", case_non_finite),
++    Case("work_key_and_read_rule", "rollback",
++         "record: the work key is stored and checked on replay; an overdue reservation is read as its full "
++         "reservation through the view, never self-transitioned", case_work_key_and_read_rule),
+     Case("scope_serializes", "commit",
+          "two sessions reserve on one scope at the same time: the row lock serializes them and the cap holds",
+          case_scope_serializes),
+@@ -802,6 +838,7 @@ def bootstrap_local(target: Target, migration: Path = MIGRATION) -> None:
+     with db, db.cursor() as cur:
+         cur.execute(LOCAL_BOOTSTRAP_DB)
+         cur.execute(migration.read_text(encoding="utf-8"))  # one transaction, as the migration owner
++        cur.execute(MIGRATION_B.read_text(encoding="utf-8"))  # M2.3b: work key and read rule, after M2.3a
+     db.close()
+ 
+ 
+diff --git a/backend/supabase/migrations/20261021140000_ai_cost_ledger_m2_3b.sql b/backend/supabase/migrations/20261021140000_ai_cost_ledger_m2_3b.sql
+new file mode 100644
+index 0000000..13761c5
+--- /dev/null
++++ b/backend/supabase/migrations/20261021140000_ai_cost_ledger_m2_3b.sql
+@@ -0,0 +1,107 @@
++-- M2.3b DRAFT — NOT APPLIED ANYWHERE. Depends on migration 20261021130000_ai_cost_ledger_m2_3a (apply that first).
++-- Applying it needs separate owner approval and a rollback check on development first.
++-- Design: docs/product/M2_3_COST_CAPS_DESIGN.md sections 4-6; runbook: docs/runbooks/ai-cost-ledger-pg-verification.md.
++--
++-- Adds two things the recording transport needs and nothing that caps:
++-- 1. `work_key`: the region or video a call is spent on. Stored on the call, so the ledger alone answers
++--    "what did this region cost". It is not a budget scope and never limits anything.
++-- 2. `v3.ai_cost_call_charges`: the read rule for reporting. A reservation whose settle never landed stays `reserved`
++--    in the table (nothing in the runtime transitions it); the view charges it in full once it is past expires_at, as
++--    design section 5 says. Reports must read this view, not `charged_usd` of the table.
++
++alter table v3.ai_cost_calls add column if not exists work_key uuid;
++create index if not exists ai_cost_calls_work_key_idx on v3.ai_cost_calls (work_key) where work_key is not null;
++
++-- The reserve signature gains p_work_key (defaulted, so existing named callers keep working). The old signature is
++-- dropped first so PostgREST sees exactly one function.
++drop function if exists v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer);
++
++create or replace function v3.reserve_ai_budget(
++  p_id uuid, p_scope_id uuid, p_kind text, p_provider text, p_model text, p_price_version text,
++  p_amount_usd numeric, p_ttl_seconds integer, p_work_key uuid default null
++) returns jsonb language plpgsql security invoker set search_path = '' as $$
++declare s v3.ai_budget_scopes%rowtype; c v3.ai_cost_calls%rowtype; used numeric;
++begin
++  if p_id is null or coalesce(btrim(p_kind), '') = '' or coalesce(btrim(p_provider), '') = ''
++     or coalesce(btrim(p_model), '') = '' or coalesce(btrim(p_price_version), '') = ''
++     or p_amount_usd is null or not (p_amount_usd > 0 and p_amount_usd < 1000)
++     or p_ttl_seconds is null or p_ttl_seconds < 1 or p_ttl_seconds > 86400 then
++    raise exception 'Invalid AI cost reservation' using errcode = '22023';
++  end if;
++  if p_scope_id is not null then
++    -- Lock order: scope first. Concurrent reserves of one scope (or one id) are serialized here.
++    select * into s from v3.ai_budget_scopes where id = p_scope_id for update;
++    if not found or s.kind <> p_kind then
++      raise exception 'Unknown AI budget scope' using errcode = '22023';
++    end if;
++  end if;
++  -- Idempotency is answered BEFORE any budget check: a retried reservation is never refused as exhausted.
++  -- A replay past its expiry is answered as expired (charged in full), never confirmed as reserved.
++  select * into c from v3.ai_cost_calls where id = p_id for update;
++  if found then
++    if c.scope_id is distinct from p_scope_id or c.kind <> p_kind or c.provider <> p_provider
++       or c.model <> p_model or c.price_version <> p_price_version or c.reserved_usd <> p_amount_usd
++       or c.work_key is distinct from p_work_key then
++      raise exception 'AI cost call id reused for another request' using errcode = 'DL102';
++    end if;
++    if c.state = 'reserved' and c.expires_at <= clock_timestamp() then
++      update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
++      where id = c.id returning * into c;
++    end if;
++    return to_jsonb(c);
++  end if;
++  if p_scope_id is not null then
++    if s.locked_at is not null then
++      raise exception 'AI budget scope is locked' using errcode = 'DL103';
++    end if;
++    -- Overdue reservations are charged in full before the sum.
++    update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
++      where scope_id = s.id and state = 'reserved' and expires_at <= clock_timestamp();
++    select coalesce(sum(charged_usd), 0) + coalesce(sum(reserved_usd) filter (where state = 'reserved'), 0)
++      into used from v3.ai_cost_calls where scope_id = s.id;
++    if used + p_amount_usd > s.cap_usd then
++      raise exception 'AI budget exhausted' using errcode = 'DL101';
++    end if;
++  end if;
++  insert into v3.ai_cost_calls (id, scope_id, kind, provider, model, price_version, reserved_usd, expires_at, work_key)
++    values (p_id, p_scope_id, p_kind, p_provider, p_model, p_price_version, p_amount_usd,
++            clock_timestamp() + make_interval(secs => p_ttl_seconds), p_work_key)
++    on conflict (id) do nothing
++    returning * into c;
++  if not found then  -- an unscoped twin committed first; same rules as above
++    select * into c from v3.ai_cost_calls where id = p_id for update;
++    if c.scope_id is distinct from p_scope_id or c.kind <> p_kind or c.provider <> p_provider
++       or c.model <> p_model or c.price_version <> p_price_version or c.reserved_usd <> p_amount_usd
++       or c.work_key is distinct from p_work_key then
++      raise exception 'AI cost call id reused for another request' using errcode = 'DL102';
++    end if;
++    if c.state = 'reserved' and c.expires_at <= clock_timestamp() then
++      update v3.ai_cost_calls set state = 'expired', charged_usd = reserved_usd, closed_at = clock_timestamp()
++      where id = c.id returning * into c;
++    end if;
++  end if;
++  return to_jsonb(c);
++end $$;
++
++revoke all on function v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer, uuid)
++  from public, anon, authenticated;
++grant execute on function v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer, uuid)
++  to service_role;
++
++-- Reporting read rule (design section 5): a reservation past expires_at that was never settled is charged in full,
++-- whether or not the sweep has run. `open` = reserved and not yet expired (in flight or unknown); it is charged as
++-- nothing yet and reports must count it as unknown. Nothing in this view changes a row.
++create or replace view v3.ai_cost_call_charges with (security_invoker = true) as
++select c.id, c.kind, c.work_key, c.scope_id, c.provider, c.model, c.price_version, c.requested_at, c.expires_at,
++  case when c.state = 'reserved' and c.expires_at <= clock_timestamp() then 'overdue_reserved'
++       when c.state = 'reserved' then 'open'
++       else c.state end as charge_basis,
++  c.reserved_usd, c.actual_usd, c.late_actual_usd, c.bound_violation,
++  case when c.state = 'reserved' and c.expires_at <= clock_timestamp() then c.reserved_usd
++       else c.charged_usd end as charged_usd
++from v3.ai_cost_calls c;
++
++revoke all on v3.ai_cost_call_charges from public, anon, authenticated;
++grant select on v3.ai_cost_call_charges to service_role;
++
++notify pgrst, 'reload schema';
+diff --git a/backend/tests/platform/test_ai_cost_ledger.py b/backend/tests/platform/test_ai_cost_ledger.py
+index 61774f6..d3eaa4a 100644
+--- a/backend/tests/platform/test_ai_cost_ledger.py
++++ b/backend/tests/platform/test_ai_cost_ledger.py
+@@ -121,7 +121,8 @@ class ReferenceLedger:
+             existing = self.calls.get(r.id)
+             if existing is not None:
+                 if (existing["scope_id"], existing["kind"], existing["model"], existing["price_version"],
+-                        existing["reserved"]) != (r.scope_id, r.kind, r.model, r.price_version, r.amount_usd):
++                        existing["reserved"], existing["work_key"]) != (
++                        r.scope_id, r.kind, r.model, r.price_version, r.amount_usd, r.work_key):
+                     raise AIBudgetIdConflict("reused")
+                 if existing["state"] == "reserved" and existing["expires_at"] <= self.now:
+                     existing.update(state="expired", charged=existing["reserved"])  # replay checks expiry
+@@ -138,7 +139,8 @@ class ReferenceLedger:
+                         raise AIBudgetExhausted("cap")
+                 self.calls[r.id] = {"id": r.id, "scope_id": r.scope_id, "kind": r.kind, "model": r.model,
+                                     "price_version": r.price_version, "reserved": r.amount_usd,
+-                                    "expires_at": self.now + r.ttl_seconds, "state": "reserved", "charged": 0.0}
++                                    "expires_at": self.now + r.ttl_seconds, "state": "reserved", "charged": 0.0,
++                                    "work_key": r.work_key}
+                 result = self._view(self.calls[r.id])
+         if self.lose_reserve:
+             self.lose_reserve -= 1
+@@ -410,7 +412,8 @@ def test_the_repository_sends_exactly_the_rpc_parameters():
+     assert call.state == "reserved" and call.reserved_usd == pytest.approx(0.10)
+     name, params = client.calls[0]
+     assert name == "reserve_ai_budget" and set(params) == {"p_id", "p_scope_id", "p_kind", "p_provider", "p_model",
+-                                                         "p_price_version", "p_amount_usd", "p_ttl_seconds"}
++                                                         "p_price_version", "p_amount_usd", "p_ttl_seconds",
++                                                         "p_work_key"}
+     client.data = row(state="settled", charged_usd="0.02", actual_usd="0.02")
+     repo.settle(r.id, Settlement(float("nan"), http_status=200))
+     assert client.calls[-1][1]["p_actual_usd"] is None  # an impossible cost is sent as unknown
+@@ -517,6 +520,8 @@ DB_ONLY_CASES = (
+     "as service_role: replaying an id past its expiry returns state expired, charged once, never reserved",
+     "as service_role: a late settle above the reservation sets bound_violation, locks the scope, next reserve DL103",
+     "as service_role: a definite error (22023) aborts the call without leaving a partial row",
++    "record: the work key is stored and checked on replay; an overdue reservation is read as its full "
++    "reservation through the view, never self-transitioned",
+     "two sessions reserve on one scope at the same time: the row lock serializes them and the cap holds",
+     "two sessions reserve the same id at the same time: one row, the second gets the same answer or DL102",
+     "two unscoped reserves of one id race: insert on conflict then compare, never two rows",
+@@ -530,7 +535,7 @@ DB_ONLY_CASES = (
+ 
+ 
+ def test_the_database_only_cases_are_listed():
+-    assert len(DB_ONLY_CASES) == 13 and all(isinstance(case, str) and case for case in DB_ONLY_CASES)
++    assert len(DB_ONLY_CASES) == 14 and all(isinstance(case, str) and case for case in DB_ONLY_CASES)
+ 
+ 
+ # --- Codex review of 61bdc9e: regressions -----------------------------------------------------------
+diff --git a/backend/tests/platform/test_ai_cost_ledger_m2_3b.py b/backend/tests/platform/test_ai_cost_ledger_m2_3b.py
+new file mode 100644
+index 0000000..494a8f5
+--- /dev/null
++++ b/backend/tests/platform/test_ai_cost_ledger_m2_3b.py
+@@ -0,0 +1,64 @@
++"""M2.3b: static checks of the draft migration `20261021140000_ai_cost_ledger_m2_3b` (not applied). The behaviour is in
++the PostgreSQL harness (`work_key_and_read_rule`, run on a local cluster); this file keeps the SQL honest offline."""
++import re
++
++from scripts.platform import verify_ledger_pg_m2_3a as harness
++
++SQL = harness.MIGRATION_B.read_text(encoding="utf-8")
++SQL_A = harness.MIGRATION.read_text(encoding="utf-8")
++RESERVE_SIG = "v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer, uuid)"
++
++
++def test_it_is_a_draft_that_follows_the_m2_3a_migration():
++    assert "DRAFT" in SQL and "NOT APPLIED" in SQL
++    assert "20261021130000_ai_cost_ledger_m2_3a" in SQL
++    assert harness.MIGRATION_B.name > harness.MIGRATION.name  # applied after M2.3a
++
++
++def test_the_old_reserve_signature_is_dropped_and_the_new_one_has_a_defaulted_work_key():
++    assert "drop function if exists v3.reserve_ai_budget(uuid, uuid, text, text, text, text, numeric, integer);" in SQL
++    assert "p_ttl_seconds integer, p_work_key uuid default null" in SQL
++    assert SQL.count("create or replace function v3.reserve_ai_budget(") == 1
++
++
++def test_the_work_key_is_stored_and_checked_on_replay_in_both_branches():
++    assert SQL.count("c.work_key is distinct from p_work_key") == 2
++    insert = SQL.split("insert into v3.ai_cost_calls (")[1].split(";")[0]
++    assert "work_key" in insert and "p_work_key" in insert
++
++
++def test_no_budget_scope_is_created_for_recording_and_the_cap_logic_is_unchanged():
++    # Recorded calls carry no scope; the cap path is the M2.3a one, byte for byte apart from the new column.
++    cap_block = SQL_A.split("if p_scope_id is not null then\n    if s.locked_at")[1].split("end if;\n  insert")[0]
++    assert cap_block in SQL.replace("\r\n", "\n")
++
++
++def test_the_reserve_grants_name_the_new_signature_and_only_the_service_role_gets_it():
++    assert f"revoke all on function {RESERVE_SIG}\n  from public, anon, authenticated;" in SQL
++    assert f"grant execute on function {RESERVE_SIG}\n  to service_role;" in SQL
++    assert "grant execute on function v3.reserve_ai_budget(" not in SQL.replace(RESERVE_SIG, "")
++
++
++def test_the_read_rule_is_a_view_with_security_invoker_that_changes_no_row():
++    view = SQL.split("create or replace view v3.ai_cost_call_charges")[1].split(";")[0]
++    assert "with (security_invoker = true)" in SQL
++    assert "from v3.ai_cost_calls c" in view
++    assert "'overdue_reserved'" in view and "'open'" in view
++    assert re.search(r"when c\.state = 'reserved' and c\.expires_at <= clock_timestamp\(\) then c\.reserved_usd", view)
++    assert not re.search(r"\b(insert|update|delete)\b", view, re.IGNORECASE)  # a read rule, never a transition
++
++
++def test_the_view_is_for_the_service_role_only_and_the_schema_reloads():
++    assert "revoke all on v3.ai_cost_call_charges from public, anon, authenticated;" in SQL
++    assert "grant select on v3.ai_cost_call_charges to service_role;" in SQL
++    assert "notify pgrst, 'reload schema';" in SQL
++
++
++def test_the_new_column_is_nullable_and_indexed_only_where_present():
++    assert "add column if not exists work_key uuid;" in SQL
++    assert "where work_key is not null" in SQL
++
++
++def test_the_harness_reserve_takes_the_work_key_as_its_ninth_argument():
++    assert harness.FUNCTIONS["reserve_ai_budget"][-1] == "uuid"
++    assert len(harness.FUNCTIONS["reserve_ai_budget"]) == 9
+diff --git a/backend/tests/platform/test_ai_cost_recording.py b/backend/tests/platform/test_ai_cost_recording.py
+index 0e1f268..be44849 100644
+--- a/backend/tests/platform/test_ai_cost_recording.py
++++ b/backend/tests/platform/test_ai_cost_recording.py
+@@ -5,6 +5,8 @@ fail the request, and an unknown cost is charged as the full reservation. Nothin
+ """
+ import gzip
+ import json
++import threading
++import time
+ from datetime import UTC, datetime
+ from types import SimpleNamespace
+ from unittest.mock import Mock
+@@ -20,7 +22,8 @@ from app.platform.llm import cost_recording, openai_compatible
+ from app.platform.llm.cost_context import current_ledger_scope, ledger_scope
+ from app.platform.llm.cost_recording import BudgetedTransport
+ from app.platform.llm.pricing import ModelBound, ModelPrice, parse_price_table
+-from tests.platform.test_ai_cost_ledger import ReferenceLedger
++from app.platform.llm.cost_ledger import LedgerOutcomeUnknown
++from tests.platform.test_ai_cost_ledger import ReferenceLedger, reservation
+ 
+ HOST = "ai.example.test"
+ BASE_URL = f"https://{HOST}/v1"
+@@ -360,21 +363,145 @@ def test_when_off_the_client_is_built_exactly_as_before(monkeypatch):
+ 
+ 
+ @pytest.mark.parametrize("adc", [False, True])
+-def test_when_recording_the_ai_host_goes_through_the_transport(monkeypatch, adc):
++def test_when_recording_the_ai_host_is_wrapped_and_no_other_host_is(monkeypatch, adc):
+     monkeypatch.setattr(settings, "AI_COST_LEDGER_MODE", "record")
+     monkeypatch.setattr(settings, "AI_COST_PRICES", PRICES)
+     monkeypatch.setattr(type(settings), "ai_uses_application_default_credentials", property(lambda _: adc))
+     c = openai_compatible.create_openai_compatible_client(api_key=None if adc else "k", base_url=BASE_URL,
+                                                           timeout_seconds=30)
+-    mounted = [t for t in c._client._mounts.values() if isinstance(t, BudgetedTransport)]
+-    assert len(mounted) == 1 and mounted[0]._ai_host == HOST and c.max_retries == 0
+-    assert c._client._transport_for_url(httpx.URL(f"{BASE_URL}/chat/completions")) is mounted[0]
+-    assert c._client._transport_for_url(httpx.URL("https://oauth2.googleapis.com/token")) is not mounted[0]
++    assert c.max_retries == 0 and isinstance(c._client, cost_recording.RecordingHttpxClient)
++    assert isinstance(c._client._transport_for_url(httpx.URL(f"{BASE_URL}/chat/completions")), BudgetedTransport)
++    assert not isinstance(c._client._transport_for_url(httpx.URL("https://oauth2.googleapis.com/token")),
++                          BudgetedTransport)
+ 
+ 
+-def test_recording_mounts_are_empty_when_off():
+-    assert cost_recording.recording_mounts(BASE_URL, 30, mode="off", prices_raw="", provider="gemini",
+-                                           ledger=lambda: None, limits=httpx.Limits()) == {}
++def test_when_off_the_factory_builds_no_recording_client():
++    assert cost_recording.build_recording_client(base_url=BASE_URL, mode="off", prices_raw=PRICES, provider="gemini",
++                                                 ledger=lambda: None, timeout_seconds=30) is None
++
++
++def _clear_proxy_env(monkeypatch):
++    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy",
++                 "no_proxy"):
++        monkeypatch.delenv(name, raising=False)
++
++
++def _recording_client(**kwargs):
++    return cost_recording.build_recording_client(base_url=BASE_URL, mode="record", prices_raw=PRICES,
++                                                 provider="gemini", ledger=lambda: None, timeout_seconds=30,
++                                                 **kwargs)
++
++
++@pytest.mark.parametrize("env", [{"HTTPS_PROXY": "http://proxy.test:3128"},
++                                 {"ALL_PROXY": "http://proxy.test:3128"}])
++def test_the_ai_host_keeps_the_environment_proxy_an_unrecorded_client_would_use(monkeypatch, env):
++    _clear_proxy_env(monkeypatch)
++    for name, value in env.items():
++        monkeypatch.setenv(name, value)
++    url = httpx.URL(f"{BASE_URL}/chat/completions")
++    plain = openai.DefaultHttpxClient(timeout=30)
++    expected = plain._transport_for_url(url)
++    assert expected is not plain._transport  # the proxy really is in use
++    wrapped = _recording_client(timeout=30)._transport_for_url(url)
++    assert isinstance(wrapped, BudgetedTransport)
++    assert type(wrapped.inner) is type(expected) and type(wrapped.inner._pool) is type(expected._pool)
++
++
++def test_no_proxy_still_bypasses_the_proxy_for_the_ai_host(monkeypatch):
++    _clear_proxy_env(monkeypatch)
++    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.test:3128")
++    monkeypatch.setenv("NO_PROXY", HOST)
++    recorded = _recording_client(timeout=30)
++    assert recorded._transport_for_url(httpx.URL(f"{BASE_URL}/x")).inner is recorded._transport
++
++
++def test_the_recording_client_keeps_the_sdk_defaults_and_the_auth_hook(monkeypatch):
++    _clear_proxy_env(monkeypatch)
++    recorded = _recording_client(auth=httpx.BasicAuth("u", "p"), timeout=30)
++    assert recorded._auth is not None and recorded.follow_redirects is True and recorded.timeout.read == 30
++
++
++# --- ledger time is bounded per attempt -----------------------------------------------------------------------------
++
++def test_a_ledger_call_that_never_answers_is_an_unknown_outcome_and_the_request_is_not_held(monkeypatch):
++    monkeypatch.setattr(cost_recording, "LEDGER_CALL_SECONDS", 0.05)
++    monkeypatch.setattr(cost_recording, "LEDGER_ATTEMPT_SECONDS", 0.2)
++    release = threading.Event()
++
++    class Stuck(ReferenceLedger):
++        def reserve(self, r):
++            release.wait(5)
++            return super().reserve(r)
++
++        def settle(self, call_id, s):
++            release.wait(5)
++            return super().settle(call_id, s)
++
++    host = FakeHost(completion())
++    started = time.monotonic()
++    try:
++        with ledger_scope("region_preparation", REGION):
++            answer = ask(client(recorder(host, Stuck())))
++        elapsed = time.monotonic() - started
++    finally:
++        release.set()
++    assert answer.choices and len(host.requests) == 1
++    assert elapsed < 2.0, f"the request waited {elapsed:.2f}s for the ledger"
++
++
++def test_the_attempt_budget_is_shared_between_reserve_and_settle(monkeypatch):
++    monkeypatch.setattr(cost_recording, "LEDGER_CALL_SECONDS", 0.5)
++    monkeypatch.setattr(cost_recording, "LEDGER_ATTEMPT_SECONDS", 0.6)
++    calls = []
++
++    class Slow(ReferenceLedger):
++        def reserve(self, r):
++            calls.append("reserve")
++            time.sleep(0.4)
++            return super().reserve(r)
++
++        def settle(self, call_id, s):
++            calls.append("settle")
++            time.sleep(0.4)
++            return super().settle(call_id, s)
++
++    host = FakeHost(completion())
++    started = time.monotonic()
++    with ledger_scope("region_preparation", REGION):
++        ask(client(recorder(host, Slow())))
++    # reserve takes 0.4 s of the 0.6 s budget; settle gets the 0.2 s left, so it is abandoned, not waited for.
++    assert time.monotonic() - started < 1.5
++    assert calls == ["reserve", "settle"]
++
++
++def test_once_the_attempt_budget_is_spent_no_ledger_call_is_made():
++    ticks = iter([0.0, 10.0, 10.0, 10.0, 10.0])
++    ledger = ReferenceLedger()
++    bounded = cost_recording._BoundedLedger(ledger, per_call=1.0, total=1.0, clock=lambda: next(ticks))
++    with pytest.raises(LedgerOutcomeUnknown):
++        bounded.reserve(reservation(None, uuid4()))
++    assert ledger.calls_made == []
++
++
++def test_a_ledger_error_inside_the_bound_is_raised_to_the_protocol():
++    class Refused(ReferenceLedger):
++        def reserve(self, r):
++            raise PermissionError("42501")
++
++    bounded = cost_recording._BoundedLedger(Refused(), per_call=1.0, total=2.0)
++    with pytest.raises(PermissionError):
++        bounded.reserve(reservation(None, uuid4()))
++
++
++# --- the work key is stored with the call ----------------------------------------------------------------------------
++
++def test_each_recorded_call_carries_its_region_or_video_as_work_key():
++    ledger = ReferenceLedger()
++    key = uuid4()
++    with ledger_scope("video_preparation", key):
++        ask(client(recorder(FakeHost(completion()), ledger)))
++    (call,) = rows(ledger)
++    assert call["work_key"] == key and call["scope_id"] is None and call["kind"] == "video_preparation"
+ 
+ 
+ # --- the two preparation tasks set the ledger scope ----------------------------------------------------------------
+diff --git a/backend/tests/platform/test_ledger_pg_harness.py b/backend/tests/platform/test_ledger_pg_harness.py
+index 8a32c37..14f40e9 100644
+--- a/backend/tests/platform/test_ledger_pg_harness.py
++++ b/backend/tests/platform/test_ledger_pg_harness.py
+@@ -15,7 +15,7 @@ REF = "abcdefghijklmnopqrst"
+ 
+ def test_the_harness_covers_every_database_only_case_exactly_once():
+     assert sorted(case.covers for case in harness.CASES) == sorted(DB_ONLY_CASES)
+-    assert len({case.id for case in harness.CASES}) == len(harness.CASES) == 13
++    assert len({case.id for case in harness.CASES}) == len(harness.CASES) == 14
+ 
+ 
+ def test_every_case_declares_whether_it_writes_and_how():
+@@ -29,7 +29,7 @@ def test_every_case_declares_whether_it_writes_and_how():
+ 
+ 
+ def test_the_harness_calls_exactly_the_functions_the_migration_defines():
+-    sql = harness.MIGRATION.read_text(encoding="utf-8")
++    sql = harness.MIGRATION.read_text(encoding="utf-8") + harness.MIGRATION_B.read_text(encoding="utf-8")
+     defined = set(re.findall(r"create or replace function v3\.(\w+)\(", sql))
+     assert set(harness.FUNCTIONS) == defined
+     for name, types in harness.FUNCTIONS.items():
+diff --git a/docs/product/M2_3_COST_CAPS_DESIGN.md b/docs/product/M2_3_COST_CAPS_DESIGN.md
+index 90fe51f..ed278db 100644
+--- a/docs/product/M2_3_COST_CAPS_DESIGN.md
++++ b/docs/product/M2_3_COST_CAPS_DESIGN.md
+@@ -166,7 +166,7 @@ Có thể trả về tra từ các sense từ điển mà không chọn bằng A
+ | Lát | Nội dung | Migration | Ghi chú |
+ |---|---|---|---|
+ | **M2.3a** sổ | **viết offline 2026-10-21, chưa áp, chưa nối:** bảng `ai_cost_calls`, `ai_budget_scopes` (kind `region_preparation`, `video_preparation`); RPC `ensure_ai_budget_scope`, `reserve_ai_budget`, `settle_ai_budget`, `release_ai_budget`, `expire_ai_budget`; `app/platform/llm/pricing.py`, `cost_ledger.py` (port, repository, `reserve_confirmed`, `settle_reliably`); test offline `tests/platform/test_ai_cost_ledger.py`. Không có phần phiên học (chưa chốt quy tắc) | 1 (`20261021130000_ai_cost_ledger_m2_3a`, bản nháp) | kiểm chứng rollback trên dev rồi mới áp; các ca chỉ DB chứng minh được ở cuối mục này |
+-| **M2.3b** đo, không chặn | **viết 2026-10-21, chưa bật ở đâu:** `BudgetedTransport` (`app/platform/llm/cost_recording.py`) gắn vào host AI của client OpenAI-compatible (cả nhánh khóa API và ADC), mỗi HTTP attempt là một lời gọi reserve → gửi → settle; chỉ ghi trong `ledger_scope` của task chuẩn bị vùng và chuẩn bị video (`cost_context.py`, tách khỏi scope log `llm_usage` mà báo cáo pilot đọc). Ghi **không có dòng scope** (`scope_id` null, `kind` = loại việc; khóa vùng/video nằm trong log `ai_cost_recorded`): một scope đo đạc phải có trần, và `ensure_ai_budget_scope` giữ trần đầu tiên nên M2.3c không hạ được. Không bao giờ chặn: lỗi sổ vẫn gửi request, không release. Lỗi mạng, usage thiếu hoặc không nhất quán, thân phản hồi đọc hỏng → chi phí chưa rõ, tính đủ phần giữ. Cờ `AI_COST_LEDGER_MODE=off\|record` (mặc định off) và bảng giá `AI_COST_PRICES` (bắt buộc khi record). Sửa scope nghe lời người học của companion **hoãn** cùng phần phiên (M2.3s) | 0 | cần migration M2.3a đã áp trước khi bật; cho số liệu `bound_violation` thật trước khi chặn |
++| **M2.3b** đo, không chặn | **viết 2026-10-21, chưa bật ở đâu; sửa theo rà soát Codex của `8ffb108`:** giữ proxy môi trường (bộ ghi chỉ bọc transport mà httpx đã chọn cho host AI, không gắn transport mới); mỗi lần sổ gọi chạy trên luồng riêng với giới hạn 2 s và tổng 4 s cho một HTTP attempt, hết giờ là kết quả chưa rõ (không đổi timeout DB chung); reservation chưa đối soát đọc qua `v3.ai_cost_call_charges` (tính đủ khi quá hạn, không tự đổi trạng thái); lời gọi lưu `work_key` (vùng/video) để trả lời "vùng này tốn bao nhiêu" từ DB, vẫn không có scope và không có trần. Migration nháp `20261021140000_ai_cost_ledger_m2_3b` (chưa áp, sau M2.3a). Trước đó: `BudgetedTransport` (`app/platform/llm/cost_recording.py`) gắn vào host AI của client OpenAI-compatible (cả nhánh khóa API và ADC), mỗi HTTP attempt là một lời gọi reserve → gửi → settle; chỉ ghi trong `ledger_scope` `BudgetedTransport` (`app/platform/llm/cost_recording.py`) gắn vào host AI của client OpenAI-compatible (cả nhánh khóa API và ADC), mỗi HTTP attempt là một lời gọi reserve → gửi → settle; chỉ ghi trong `ledger_scope` của task chuẩn bị vùng và chuẩn bị video (`cost_context.py`, tách khỏi scope log `llm_usage` mà báo cáo pilot đọc). Ghi **không có dòng scope** (`scope_id` null, `kind` = loại việc; khóa vùng/video nằm trong log `ai_cost_recorded`): một scope đo đạc phải có trần, và `ensure_ai_budget_scope` giữ trần đầu tiên nên M2.3c không hạ được. Không bao giờ chặn: lỗi sổ vẫn gửi request, không release. Lỗi mạng, usage thiếu hoặc không nhất quán, thân phản hồi đọc hỏng → chi phí chưa rõ, tính đủ phần giữ. Cờ `AI_COST_LEDGER_MODE=off\|record` (mặc định off) và bảng giá `AI_COST_PRICES` (bắt buộc khi record). Sửa scope nghe lời người học của companion **hoãn** cùng phần phiên (M2.3s) | 0 | cần migration M2.3a đã áp trước khi bật; cho số liệu `bound_violation` thật trước khi chặn |
+ | **M2.3s** phiên học | `learner_activity_sessions`, `touch_activity_session`; RPC ghi sự kiện luyện gọi `touch_activity_session` trong cùng transaction (hôm nay sự kiện ghi bằng insert bảng, `practice_events.py`); cột `session_id` cho sổ và sự kiện; kind `session` cho scope | 1 | **chỉ bắt đầu sau khi chủ dự án chốt quy tắc phiên** (mục 10.4) và người sở hữu báo cáo đồng ý |
+ | **M2.3c** trần vùng và chuẩn bị video | giữ chỗ có trần trong hai task; kết quả có kiểu; ánh xạ lỗi; câu chữ web | 0 | cần ngưỡng (mục 10) |
+ | **M2.3d** trần phiên (sau M2.3s) | companion và tra từ; lượt kết thúc do server soạn; 429 có kiểu; câu chữ web (Flutter theo D1) | 0 | cần ngưỡng và phạm vi phiên |
+diff --git a/docs/product/STATUS.md b/docs/product/STATUS.md
+index 16413f0..3bf9e33 100644
+--- a/docs/product/STATUS.md
++++ b/docs/product/STATUS.md
+@@ -33,7 +33,7 @@ client pilot. Nguồn: [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md), [
+ 
+ ## Mốc kế tiếp: M2 — video dùng ổn định
+ 
+-Đặc tả: [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md). **2026-10-20, chủ dự án duyệt:** bắt đầu M2 trước khi M1 qua hết cổng; **M1 chưa nghiệm thu**, pilot web, đo độ trễ web đầu cuối và kiểm chứng Gemini thành điều kiện phát hành còn mở; M1 chỉ nhận sửa lỗi quyền truy cập, dữ liệu hoặc chấm điểm. D5 chốt (thử 5/10/20/60 phút, mặc định chặn trên 60 phút). Lát bắt đầu: M2.2 phần web (video dài, "Tiếp tục học") cùng báo cáo chi phí của M2.1. D1–D4 (Flutter, môi trường phát hành, cờ) còn chờ. **M2.3 (trần chi phí vùng và phiên):** thiết kế ([M2_3_COST_CAPS_DESIGN](M2_3_COST_CAPS_DESIGN.md)); **M2.3a viết offline 2026-10-21:** sổ chi phí theo lời gọi (migration nháp `ai_cost_ledger_m2_3a` chưa áp), repository và phía client của giao thức reserve/settle trong `app/platform/llm`, test offline (mô hình trong bộ nhớ, không chứng minh đồng thời PostgreSQL; ca chỉ DB liệt kê trong thiết kế). Harness PostgreSQL cho 13 ca chỉ DB ([runbook](../runbooks/ai-cost-ledger-pg-verification.md)) **chạy local 2026-10-21** trên PostgreSQL 16.15 dùng một lần (đã gỡ): 13/13 PASS, cleanup sạch; đối chứng trên migration trước sửa (`61bdc9e`) 5 ca FAIL như mong đợi. Chưa chạy trên dev: cần duyệt áp migration và duyệt lần chạy. **M2.3b viết 2026-10-21:** ghi chi phí từng HTTP attempt tại transport cho chuẩn bị vùng và chuẩn bị video, không chặn, sau cờ `AI_COST_LEDGER_MODE` (mặc định off); chưa bật ở môi trường nào, cần migration M2.3a đã áp trên môi trường đó. Chưa nối transport, chưa chặn, chưa ngưỡng; phần phiên học tách sang lát M2.3s chờ chủ dự án chốt quy tắc.
++Đặc tả: [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md). **2026-10-20, chủ dự án duyệt:** bắt đầu M2 trước khi M1 qua hết cổng; **M1 chưa nghiệm thu**, pilot web, đo độ trễ web đầu cuối và kiểm chứng Gemini thành điều kiện phát hành còn mở; M1 chỉ nhận sửa lỗi quyền truy cập, dữ liệu hoặc chấm điểm. D5 chốt (thử 5/10/20/60 phút, mặc định chặn trên 60 phút). Lát bắt đầu: M2.2 phần web (video dài, "Tiếp tục học") cùng báo cáo chi phí của M2.1. D1–D4 (Flutter, môi trường phát hành, cờ) còn chờ. **M2.3 (trần chi phí vùng và phiên):** thiết kế ([M2_3_COST_CAPS_DESIGN](M2_3_COST_CAPS_DESIGN.md)); **M2.3a viết offline 2026-10-21:** sổ chi phí theo lời gọi (migration nháp `ai_cost_ledger_m2_3a` chưa áp), repository và phía client của giao thức reserve/settle trong `app/platform/llm`, test offline (mô hình trong bộ nhớ, không chứng minh đồng thời PostgreSQL; ca chỉ DB liệt kê trong thiết kế). Harness PostgreSQL cho 13 ca chỉ DB ([runbook](../runbooks/ai-cost-ledger-pg-verification.md)) **chạy local 2026-10-21** trên PostgreSQL 16.15 dùng một lần (đã gỡ): 13/13 PASS, cleanup sạch; đối chứng trên migration trước sửa (`61bdc9e`) 5 ca FAIL như mong đợi. Chưa chạy trên dev: cần duyệt áp migration và duyệt lần chạy. **M2.3b viết 2026-10-21:** ghi chi phí từng HTTP attempt tại transport cho chuẩn bị vùng và chuẩn bị video, không chặn, sau cờ `AI_COST_LEDGER_MODE` (mặc định off); chưa bật ở môi trường nào. Rà soát Codex của `8ffb108` đã sửa: giữ proxy môi trường, giới hạn thời gian ghi sổ theo attempt, đọc reservation chưa đối soát qua view (tính đủ khi quá hạn), lưu `work_key`; migration nháp `20261021140000_ai_cost_ledger_m2_3b` chưa áp, chưa chạy trên PostgreSQL. Cần migration M2.3a và M2.3b đã áp trên môi trường đó trước khi bật. Chưa nối transport, chưa chặn, chưa ngưỡng; phần phiên học tách sang lát M2.3s chờ chủ dự án chốt quy tắc.
+ 
+ | Lát | Nội dung | Trạng thái |
+ |---|---|---|
+diff --git a/docs/runbooks/ai-cost-ledger-pg-verification.md b/docs/runbooks/ai-cost-ledger-pg-verification.md
+index fac9e8a..2dbdb2f 100644
+--- a/docs/runbooks/ai-cost-ledger-pg-verification.md
++++ b/docs/runbooks/ai-cost-ledger-pg-verification.md
+@@ -3,7 +3,7 @@
+ Runs the 13 database-only cases of the per-call AI cost ledger (`DB_ONLY_CASES` in
+ `backend/tests/platform/test_ai_cost_ledger.py`) against a real PostgreSQL. It calls no AI and wires nothing into
+ the application. Harness: `backend/scripts/platform/verify_ledger_pg_m2_3a.py`; disposable runtime:
+-`backend/scripts/platform/ledger_pg_runtime_m2_3a.sh`; migration: `20261021130000_ai_cost_ledger_m2_3a.sql`.
++`backend/scripts/platform/ledger_pg_runtime_m2_3a.sh`; migrations: `20261021130000_ai_cost_ledger_m2_3a.sql`, then `20261021140000_ai_cost_ledger_m2_3b.sql` (M2.3b: work key and the reporting read rule `v3.ai_cost_call_charges`).
+ Design: [M2_3_COST_CAPS_DESIGN](../product/M2_3_COST_CAPS_DESIGN.md).
+ 
+ Each run needs its own approval: the local run downloads packages, and the dev run writes to the development
+@@ -25,7 +25,8 @@ database. Being written down here authorizes neither.
+ 
+ | Mode | Cases | What it means |
+ |---|---|---|
+-| no-write | `grants` | The case writes nothing. |
++| no-write | `grants` | The case writes nothing. It also checks that anon and authenticated cannot read the M2.3b view. |
++| rollback | `work_key_and_read_rule` | M2.3b: the work key is stored; a replay with another work key is DL102; an overdue, unsettled reservation is read through the view as its full reservation, and its raw row is NOT changed (no self-transition). |
+ | rollback | `overdue_paths`, `replay_after_expiry`, `late_overrun_locks`, `definite_error`, `expiry_between`, `non_finite` | One connection, one transaction, always rolled back. Expected errors run inside savepoints. A fresh connection then confirms none of the case's ids or scope keys exist. |
+ | commit | `scope_serializes`, `same_id_scoped`, `same_id_unscoped`, `ensure_twins`, `settle_vs_reserve`, `sweep_vs_settle` | The fixture is committed so that a second, independent connection can see it. These cases are not one rolled-back transaction: their rows exist until cleanup removes them. |
+ 
+@@ -120,8 +121,7 @@ to run a subset.
+ Started from Windows Git Bash, `wsl -e bash ... stop /tmp/...` has its path rewritten to a Windows path, and the
+ guard refuses it. Prefix the command with `MSYS_NO_PATHCONV=1`, or run it from a WSL shell.
+ 
+-**Negative control (local only).** `--migration <file>` applies another migration file, to prove the harness fails
+-on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail:
++**Negative control (local only).** `--migration <file>` replaces the M2.3a file only (M2.3b is always applied after it), to prove the harness fails on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail:
+ - `overdue_paths`, `late_overrun_locks`, `expiry_between` and `sweep_vs_settle` fail with 42501
+   `permission denied for function expire_ai_cost_call`;
+ - `replay_after_expiry` fails because the replay was answered `reserved`.
+@@ -129,7 +129,7 @@ on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail
+ ## Expected results
+ 
+ Each line prints `PASS <mode> <id> <seconds>`, followed by
+-`13/13 passed; cleanup clean=True residue={... all 0}`. Exit code 0.
++`14/14 passed; cleanup clean=True residue={... all 0}`. Exit code 0. The 14/14 run is still to be done: the M2.3b migration has not been run against PostgreSQL yet.
+ 
+ | Case | Expected |
+ |---|---|
+diff --git a/docs/runbooks/m2_3a_dev_approval_package.md b/docs/runbooks/m2_3a_dev_approval_package.md
+index 16aee9b..c96cc5c 100644
+--- a/docs/runbooks/m2_3a_dev_approval_package.md
++++ b/docs/runbooks/m2_3a_dev_approval_package.md
+@@ -36,6 +36,7 @@ Gán biến môi trường cho phiên làm việc:
+ export TASK_DIR="/tmp/deeplingo-m23a-pg.XXXXXX"   # Thay XXXXXX bằng mã thực tế
+ export PSQL="$TASK_DIR/runtime/usr/lib/postgresql/16/bin/psql"
+ export DRIVER_PATH="$TASK_DIR/runtime/usr/lib/python3/dist-packages"
++export LD_LIBRARY_PATH="$TASK_DIR/runtime/usr/lib/x86_64-linux-gnu"
+ export DEEPLINGO_IT_PROJECT_REF="sqlcckgdfxyrepqawahn"
+ export PGAPPNAME="m23a-migration-apply"
+ ```
