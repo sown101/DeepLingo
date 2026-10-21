@@ -2,6 +2,7 @@
 write-ahead manifest and cleanup scoping. Nothing here connects to a database (psycopg2 is never imported)."""
 import json
 import re
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -142,106 +143,213 @@ def test_the_runtime_script_stays_socket_only_and_removes_only_its_directory():
     assert str(harness.LOCAL_PORT) in script
 
 
-def test_contention_uses_sql_backend_pid_and_refuses_foreign_cancel(tmp_path):
-    """Simulate a pooler (like Supavisor) where the driver-reported backend PID differs from PostgreSQL's
-    actual pg_backend_pid(). Contention tracking must query pg_blocking_pids with the SQL PID, and cancel must
-    refuse any PID not actively held by the harness."""
+class FakeCursor:
+    def __init__(self, conn: "FakeConnection"):
+        self.conn = conn
+        self.pooler = conn.pooler
+        self._last_row: Any = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+    def execute(self, query: str, params: tuple = ()):
+        self.pooler.executed_queries.append((query, params))
+        if "select pg_backend_pid()" in query:
+            self._last_row = (self.conn.sql_pid,)
+        elif "select current_user, current_setting('is_superuser'), pg_backend_pid()" in query:
+            role = self.conn.current_role or "service_role"
+            self._last_row = (role, "off", self.conn.sql_pid)
+        elif "pg_blocking_pids" in query:
+            # Query in harness: "select %s = any(pg_blocking_pids(%s))" -> params: (holder_pid, waiter_pid)
+            h_arg, w_arg = params[0], params[1]
+            self._last_row = ((h_arg, w_arg) in self.pooler.blocking_relations,)
+        elif "pg_cancel_backend" in query:
+            self.pooler.cancelled_pids.append(params[0])
+            self._last_row = (True,)
+        elif query.startswith("set role "):
+            self.conn.current_role = query.split("set role ")[1].strip()
+        else:
+            self._last_row = (1,)
+
+    def fetchone(self):
+        return self._last_row
+
+
+class FakeConnection:
+    def __init__(self, pooler: "FakePooler", driver_pid: int, sql_pid: int, app_name: str | None):
+        self.pooler = pooler
+        self.driver_pid = driver_pid
+        self.sql_pid = sql_pid
+        self.app_name = app_name
+        self.current_role: str | None = None
+        self.autocommit = True
+        self.closed = False
+        self.committed = False
+        self.rolled_back = False
+
+    def get_backend_pid(self):
+        return self.driver_pid
+
+    def cursor(self):
+        return FakeCursor(self)
+
+    def close(self):
+        self.closed = True
+
+    def commit(self):
+        self.committed = True
+
+    def rollback(self):
+        self.rolled_back = True
+
+
+class FakePooler:
+    def __init__(self):
+        self.conn_count = 0
+        self.connections: list[FakeConnection] = []
+        self.executed_queries: list[tuple[str, tuple]] = []
+        self.blocking_relations: set[tuple[int, int]] = set()  # (holder_sql_pid, waiter_sql_pid)
+        self.cancelled_pids: list[int] = []
+
+    def connect(self, dsn: str, application_name: str | None = None):
+        self.conn_count += 1
+        driver_pid = 1000 + self.conn_count  # Virtual proxy PID from pooler (1001, 1002...)
+        sql_pid = 5000 + self.conn_count     # Real PostgreSQL server backend PID (5001, 5002...)
+        conn = FakeConnection(self, driver_pid, sql_pid, application_name)
+        self.connections.append(conn)
+        return conn
+
+
+def test_harness_connect_and_contend_use_sql_pids_through_pooler(tmp_path, monkeypatch):
+    """Prove that connect() records both driver proxy PIDs and real SQL PIDs, contend() passes SQL
+    backend PIDs (not driver proxy PIDs) to blocked_by(), records divergence in box evidence, and
+    cancels stuck contenders using the SQL backend PID."""
     run_id = harness.new_run_id(datetime(2026, 10, 21, 12, 0, tzinfo=UTC))
     manifest = harness.Manifest.create(tmp_path, run_id, "local")
     target = harness.resolve_target("local", runtime="/tmp/deeplingo-m23a-pg.Ab12Cd", env={})
 
-    executed_queries: list[tuple[str, tuple]] = []
+    pooler = FakePooler()
+    monkeypatch.setattr(harness, "psycopg2", pooler)
+    monkeypatch.setattr(harness, "BLOCK_WAIT_S", 0.05)
+    monkeypatch.setattr(harness, "JOIN_S", 0.05)
 
-    class FakeCursor:
-        def __init__(self, responses: list[Any]):
-            self._responses = list(responses)
-            self._last_row: Any = None
+    run = harness.Run(target, manifest)
+    # Observer connection (conn 1): driver 1001, SQL 5001
+    assert run.observer.driver_pid == 1001
+    assert run.sql_pids[run.observer] == 5001
+    assert run.driver_pids[run.observer] == 1001
+    assert run.pid_evidence[0] == {"role": "observer", "driver_pid": 1001, "sql_pid": 5001, "differs": True}
 
-        def __enter__(self):
-            return self
+    holder = run.connect("service_role")
+    # Holder connection (conn 2): driver 1002, SQL 5002
+    assert holder.driver_pid == 1002
+    assert run.sql_pids[holder] == 5002
+    assert run.driver_pids[holder] == 1002
+    assert 5002 in run.active_test_pids
+    assert 1002 not in run.active_test_pids
 
-        def __exit__(self, *args):
-            pass
+    # Contender created inside contend() will be conn 3: driver 1003, SQL 5003.
+    # In PostgreSQL catalogs, only real SQL PIDs block each other: (5002 blocks 5003).
+    pooler.blocking_relations.add((5002, 5003))
 
-        def execute(self, query: str, params: tuple = ()):
-            executed_queries.append((query, params))
-            if "select pg_backend_pid()" in query:
-                self._last_row = (501,)
-            elif "select current_user, current_setting('is_superuser'), pg_backend_pid()" in query:
-                # Alternate between holder (502) and waiter (503)
-                pid = 502 if 502 not in [p[1] for p in run.pid_evidence if p["role"] == "service_role"] else 503
-                self._last_row = ("service_role", "off", pid)
-            elif "pg_blocking_pids" in query:
-                # Return True when checking holder 502 blocking waiter 503
-                self._last_row = (params[0] == 502 and params[1] == 503,)
-            elif "pg_cancel_backend" in query:
-                self._last_row = (True,)
+    def successful_contender(cur):
+        while not holder.committed:
+            time.sleep(0.005)
+        return {"contended": True}
 
-        def fetchone(self):
-            return self._last_row
+    box = run.contend(holder, successful_contender, finish="commit")
+    assert box["result"] == {"contended": True}
+    assert box["holder_pid"] == {"sql": 5002, "driver": 1002, "differs": True}
+    assert box["waiter_pid"] == {"sql": 5003, "driver": 1003, "differs": True}
 
-    class FakeConn:
-        def __init__(self, driver_pid: int):
-            self._driver_pid = driver_pid
-            self.closed = False
+    # Verify pg_blocking_pids was queried with SQL PIDs (5002, 5003), NOT proxy PIDs (1002, 1003)
+    assert any("pg_blocking_pids" in q and p == (5002, 5003) for q, p in pooler.executed_queries)
+    assert not any("pg_blocking_pids" in q and (1002 in p or 1003 in p) for q, p in pooler.executed_queries)
 
-        def get_backend_pid(self):
-            return self._driver_pid
+    # Negative proof 1: passing driver proxy PIDs (1002, 1003) directly to blocked_by() fails to establish contention
+    blocked, _ = run.blocked_by(waiter=1003, holder=1002)
+    assert blocked is False
 
-        def cursor(self):
-            return FakeCursor([])
+    # Negative proof 2: if contention in contend() were evaluated against driver proxy PIDs (1004, 1005),
+    # contend() fails with CaseFailed because contend() sends real SQL PIDs (5004, 5005)
+    holder2 = run.connect("service_role")  # conn 4: driver 1004, SQL 5004
+    pooler.blocking_relations = {(1004, 1005)}  # Only proxy PIDs in mock
+    with pytest.raises(harness.CaseFailed, match="contention not established"):
+        run.contend(holder2, lambda cur: {"done": True})
 
-        def close(self):
-            self.closed = True
+    # Test stuck contender in contend():
+    # When holder2 finishes, contender 6 hangs past JOIN_S. contend() must cancel it using its SQL PID (5006).
+    pooler.blocking_relations = {(5004, 5006)}
 
-        def commit(self):
-            pass
+    def hanging_contender(cur):
+        time.sleep(1.0)
 
-        def rollback(self):
-            pass
+    with pytest.raises(harness.CaseFailed, match="the contender did not finish within"):
+        run.contend(holder2, hanging_contender)
 
-    # Instantiate Run without connecting to real DB by stubbing plain()
-    run = harness.Run.__new__(harness.Run)
-    run.target, run.manifest = target, manifest
-    run.sql_pids = {}
-    run.driver_pids = {}
-    run.active_test_pids = set()
-    run.pid_evidence = []
+    # Verify cancellation was issued for SQL PID 5006, NOT driver proxy PID 1006
+    assert 5006 in pooler.cancelled_pids
+    assert 1006 not in pooler.cancelled_pids
 
-    obs_conn = FakeConn(driver_pid=101)  # Driver sees proxy PID 101, SQL returns 501
-    run.observer = obs_conn
-    with obs_conn.cursor() as cur:
-        cur.execute("select pg_backend_pid()")
-        sql_pid = int(cur.fetchone()[0])
-    run.sql_pids[obs_conn] = sql_pid
-    run.driver_pids[obs_conn] = 101
-    run.pid_evidence.append({"role": "observer", "driver_pid": 101, "sql_pid": sql_pid, "differs": 101 != sql_pid})
 
-    assert run.pid_evidence[0] == {"role": "observer", "driver_pid": 101, "sql_pid": 501, "differs": True}
+def test_harness_race_uses_sql_pids_for_cleanup_and_cancel(tmp_path, monkeypatch):
+    """Prove that race() establishes connections via connect(), tracks their SQL backend PIDs,
+    and cancels any stuck race thread using its SQL backend PID (not driver proxy PID)."""
+    run_id = harness.new_run_id(datetime(2026, 10, 21, 12, 0, tzinfo=UTC))
+    manifest = harness.Manifest.create(tmp_path, run_id, "local")
+    target = harness.resolve_target("local", runtime="/tmp/deeplingo-m23a-pg.Ab12Cd", env={})
 
-    # Connect holder (driver 102, SQL 502)
-    holder = FakeConn(driver_pid=102)
-    with holder.cursor() as cur:
-        cur.execute("select current_user, current_setting('is_superuser'), pg_backend_pid()")
-        user, superuser, h_pid = cur.fetchone()
-    run.sql_pids[holder] = h_pid
-    run.driver_pids[holder] = 102
-    run.active_test_pids.add(h_pid)
-    run.pid_evidence.append({"role": "service_role", "driver_pid": 102, "sql_pid": h_pid, "differs": True})
+    pooler = FakePooler()
+    monkeypatch.setattr(harness, "psycopg2", pooler)
+    monkeypatch.setattr(harness, "JOIN_S", 0.05)
+    monkeypatch.setattr(harness, "BARRIER_S", 0.5)
 
-    # Test cancel:
-    # 1. Foreign PID or driver proxy PID (102, 999) must be refused
-    with pytest.raises(harness.CaseFailed, match="refusing to cancel unknown or non-test pid"):
-        run.cancel(102)  # Driver proxy PID is not a test backend PID
-    with pytest.raises(harness.CaseFailed, match="refusing to cancel unknown or non-test pid"):
-        run.cancel(999)
+    run = harness.Run(target, manifest)
 
-    # 2. Known SQL PID held by harness (502) must succeed
-    run.cancel(502)
-    assert any("pg_cancel_backend" in q and p == (502,) for q, p in executed_queries)
+    def fast_body(cur):
+        return {"fast": True}
 
-    # Test blocked_by with SQL PIDs (503 waiter, 502 holder)
-    blocked, _ = run.blocked_by(waiter=503, holder=502)
-    assert blocked is True
-    # Verify pg_blocking_pids was invoked with SQL PIDs (502, 503), not driver proxy PIDs (102, 103)
-    assert any("pg_blocking_pids" in q and p == (502, 503) for q, p in executed_queries)
+    def stuck_body(cur):
+        time.sleep(1.0)
+        return {"stuck": True}
+
+    # conns: observer (1001, 5001), fast body (1002, 5002), stuck body (1003, 5003)
+    with pytest.raises(harness.CaseFailed, match=r"race threads \[1\] did not finish"):
+        run.race([fast_body, stuck_body])
+
+    # The stuck thread was index 1 (conn 3: SQL PID 5003, driver proxy PID 1003)
+    assert 5003 in pooler.cancelled_pids
+    assert 1003 not in pooler.cancelled_pids
+
+
+def test_harness_cancel_refuses_foreign_or_driver_proxy_pids(tmp_path, monkeypatch):
+    """Prove that cancel() strictly verifies the PID is an active test connection SQL PID,
+    and refuses driver proxy PIDs or foreign backend PIDs."""
+    run_id = harness.new_run_id(datetime(2026, 10, 21, 12, 0, tzinfo=UTC))
+    manifest = harness.Manifest.create(tmp_path, run_id, "local")
+    target = harness.resolve_target("local", runtime="/tmp/deeplingo-m23a-pg.Ab12Cd", env={})
+
+    pooler = FakePooler()
+    monkeypatch.setattr(harness, "psycopg2", pooler)
+
+    run = harness.Run(target, manifest)
+    conn = run.connect("service_role")
+    sql_pid = run.sql_pids[conn]
+    driver_pid = run.driver_pids[conn]
+
+    assert sql_pid != driver_pid
+
+    # Foreign PID (not in active_test_pids)
+    with pytest.raises(harness.CaseFailed, match="refusing to cancel unknown or non-test pid 9999"):
+        run.cancel(9999)
+
+    # Driver proxy PID (not in active_test_pids)
+    with pytest.raises(harness.CaseFailed, match=f"refusing to cancel unknown or non-test pid {driver_pid}"):
+        run.cancel(driver_pid)
+
+    # Known active SQL PID
+    run.cancel(sql_pid)
+    assert sql_pid in pooler.cancelled_pids
