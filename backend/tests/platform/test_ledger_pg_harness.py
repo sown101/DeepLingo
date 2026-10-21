@@ -3,6 +3,7 @@ write-ahead manifest and cleanup scoping. Nothing here connects to a database (p
 import json
 import re
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -139,3 +140,108 @@ def test_the_runtime_script_stays_socket_only_and_removes_only_its_directory():
     assert "-h ''" in script and "apt-get install" not in script and "sudo" not in script
     assert r"^/tmp/deeplingo-m23a-pg\.[A-Za-z0-9]{6}$" in script
     assert str(harness.LOCAL_PORT) in script
+
+
+def test_contention_uses_sql_backend_pid_and_refuses_foreign_cancel(tmp_path):
+    """Simulate a pooler (like Supavisor) where the driver-reported backend PID differs from PostgreSQL's
+    actual pg_backend_pid(). Contention tracking must query pg_blocking_pids with the SQL PID, and cancel must
+    refuse any PID not actively held by the harness."""
+    run_id = harness.new_run_id(datetime(2026, 10, 21, 12, 0, tzinfo=UTC))
+    manifest = harness.Manifest.create(tmp_path, run_id, "local")
+    target = harness.resolve_target("local", runtime="/tmp/deeplingo-m23a-pg.Ab12Cd", env={})
+
+    executed_queries: list[tuple[str, tuple]] = []
+
+    class FakeCursor:
+        def __init__(self, responses: list[Any]):
+            self._responses = list(responses)
+            self._last_row: Any = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def execute(self, query: str, params: tuple = ()):
+            executed_queries.append((query, params))
+            if "select pg_backend_pid()" in query:
+                self._last_row = (501,)
+            elif "select current_user, current_setting('is_superuser'), pg_backend_pid()" in query:
+                # Alternate between holder (502) and waiter (503)
+                pid = 502 if 502 not in [p[1] for p in run.pid_evidence if p["role"] == "service_role"] else 503
+                self._last_row = ("service_role", "off", pid)
+            elif "pg_blocking_pids" in query:
+                # Return True when checking holder 502 blocking waiter 503
+                self._last_row = (params[0] == 502 and params[1] == 503,)
+            elif "pg_cancel_backend" in query:
+                self._last_row = (True,)
+
+        def fetchone(self):
+            return self._last_row
+
+    class FakeConn:
+        def __init__(self, driver_pid: int):
+            self._driver_pid = driver_pid
+            self.closed = False
+
+        def get_backend_pid(self):
+            return self._driver_pid
+
+        def cursor(self):
+            return FakeCursor([])
+
+        def close(self):
+            self.closed = True
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+    # Instantiate Run without connecting to real DB by stubbing plain()
+    run = harness.Run.__new__(harness.Run)
+    run.target, run.manifest = target, manifest
+    run.sql_pids = {}
+    run.driver_pids = {}
+    run.active_test_pids = set()
+    run.pid_evidence = []
+
+    obs_conn = FakeConn(driver_pid=101)  # Driver sees proxy PID 101, SQL returns 501
+    run.observer = obs_conn
+    with obs_conn.cursor() as cur:
+        cur.execute("select pg_backend_pid()")
+        sql_pid = int(cur.fetchone()[0])
+    run.sql_pids[obs_conn] = sql_pid
+    run.driver_pids[obs_conn] = 101
+    run.pid_evidence.append({"role": "observer", "driver_pid": 101, "sql_pid": sql_pid, "differs": 101 != sql_pid})
+
+    assert run.pid_evidence[0] == {"role": "observer", "driver_pid": 101, "sql_pid": 501, "differs": True}
+
+    # Connect holder (driver 102, SQL 502)
+    holder = FakeConn(driver_pid=102)
+    with holder.cursor() as cur:
+        cur.execute("select current_user, current_setting('is_superuser'), pg_backend_pid()")
+        user, superuser, h_pid = cur.fetchone()
+    run.sql_pids[holder] = h_pid
+    run.driver_pids[holder] = 102
+    run.active_test_pids.add(h_pid)
+    run.pid_evidence.append({"role": "service_role", "driver_pid": 102, "sql_pid": h_pid, "differs": True})
+
+    # Test cancel:
+    # 1. Foreign PID or driver proxy PID (102, 999) must be refused
+    with pytest.raises(harness.CaseFailed, match="refusing to cancel unknown or non-test pid"):
+        run.cancel(102)  # Driver proxy PID is not a test backend PID
+    with pytest.raises(harness.CaseFailed, match="refusing to cancel unknown or non-test pid"):
+        run.cancel(999)
+
+    # 2. Known SQL PID held by harness (502) must succeed
+    run.cancel(502)
+    assert any("pg_cancel_backend" in q and p == (502,) for q, p in executed_queries)
+
+    # Test blocked_by with SQL PIDs (503 waiter, 502 holder)
+    blocked, _ = run.blocked_by(waiter=503, holder=502)
+    assert blocked is True
+    # Verify pg_blocking_pids was invoked with SQL PIDs (502, 503), not driver proxy PIDs (102, 103)
+    assert any("pg_blocking_pids" in q and p == (502, 503) for q, p in executed_queries)

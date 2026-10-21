@@ -245,11 +245,27 @@ def load_driver(extra_path: str | None) -> None:
 class Run:
     def __init__(self, target: Target, manifest: Manifest):
         self.target, self.manifest = target, manifest
+        self.sql_pids: dict[Any, int] = {}
+        self.driver_pids: dict[Any, int] = {}
+        self.active_test_pids: set[int] = set()
+        self.pid_evidence: list[dict[str, Any]] = []
         self.observer = self.plain()
 
     def plain(self):
         conn = psycopg2.connect(self.target.app_dsn, application_name="it-m23a-observer")
         conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("select pg_backend_pid()")
+            sql_pid = int(cur.fetchone()[0])
+        driver_pid = conn.get_backend_pid()
+        self.sql_pids[conn] = sql_pid
+        self.driver_pids[conn] = driver_pid
+        self.pid_evidence.append({
+            "role": "observer",
+            "driver_pid": driver_pid,
+            "sql_pid": sql_pid,
+            "differs": driver_pid != sql_pid,
+        })
         return conn
 
     def connect(self, role: str):
@@ -261,11 +277,22 @@ class Run:
             cur.execute(f"set role {role}")
             cur.execute(f"set lock_timeout = {LOCK_TIMEOUT_MS}")
             cur.execute(f"set statement_timeout = {STATEMENT_TIMEOUT_MS}")
-            cur.execute("select current_user, current_setting('is_superuser')")
-            user, superuser = cur.fetchone()
+            cur.execute("select current_user, current_setting('is_superuser'), pg_backend_pid()")
+            user, superuser, sql_pid = cur.fetchone()
+            sql_pid = int(sql_pid)
         if user != role or superuser != "off":
             conn.close()
             raise CaseFailed(f"connection runs as {user} (superuser={superuser}), not {role}")
+        driver_pid = conn.get_backend_pid()
+        self.sql_pids[conn] = sql_pid
+        self.driver_pids[conn] = driver_pid
+        self.active_test_pids.add(sql_pid)
+        self.pid_evidence.append({
+            "role": role,
+            "driver_pid": driver_pid,
+            "sql_pid": sql_pid,
+            "differs": driver_pid != sql_pid,
+        })
         return conn
 
     # The marker is the provider of every call row this run creates.
@@ -309,6 +336,7 @@ class Run:
         return False, BLOCK_WAIT_S
 
     def cancel(self, pid: int) -> None:
+        check(pid in self.active_test_pids, f"refusing to cancel unknown or non-test pid {pid}")
         with self.observer.cursor() as cur:
             cur.execute("select pg_cancel_backend(%s)", (pid,))
 
@@ -316,7 +344,12 @@ class Run:
         """`holder` has an open transaction holding the lock. Start the contender, PROVE it waits on the holder,
         then finish the holder; return the contender's result or SQLSTATE."""
         waiter = self.connect("service_role")
-        box: dict = {}
+        waiter_pid = self.sql_pids[waiter]
+        holder_pid = self.sql_pids[holder]
+        box: dict = {
+            "holder_pid": {"sql": holder_pid, "driver": self.driver_pids.get(holder), "differs": holder_pid != self.driver_pids.get(holder)},
+            "waiter_pid": {"sql": waiter_pid, "driver": self.driver_pids.get(waiter), "differs": waiter_pid != self.driver_pids.get(waiter)},
+        }
 
         def body():
             try:
@@ -327,24 +360,29 @@ class Run:
 
         thread = threading.Thread(target=body, daemon=True)
         thread.start()
-        blocked, waited = self.blocked_by(waiter.get_backend_pid(), holder.get_backend_pid())
+        blocked, waited = self.blocked_by(waiter_pid, holder_pid)
         if not blocked:
             holder.rollback()
             thread.join(JOIN_S)
+            self.active_test_pids.discard(waiter_pid)
             waiter.close()
             raise CaseFailed(f"contention not established: the contender never waited on the holder ({box})")
         getattr(holder, finish)()
         thread.join(JOIN_S)
         if thread.is_alive():
-            self.cancel(waiter.get_backend_pid())
+            self.cancel(waiter_pid)
             thread.join(5)
+            self.active_test_pids.discard(waiter_pid)
+            waiter.close()
             raise CaseFailed(f"the contender did not finish within {JOIN_S}s after the holder's {finish}")
+        self.active_test_pids.discard(waiter_pid)
         waiter.close()
         box["waited_s"] = waited
         return box
 
     def race(self, bodies: list[Callable[[Any], Any]]) -> list[dict]:
         conns = [self.connect("service_role") for _ in bodies]
+        sql_pids = [self.sql_pids[c] for c in conns]
         barrier = threading.Barrier(len(bodies), timeout=BARRIER_S)
         out: list[dict] = [{} for _ in bodies]
 
@@ -364,8 +402,9 @@ class Run:
             t.join(max(0.0, deadline - time.monotonic()))
         stuck = [i for i, t in enumerate(threads) if t.is_alive()]
         for i in stuck:
-            self.cancel(conns[i].get_backend_pid())
+            self.cancel(sql_pids[i])
         for c in conns:
+            self.active_test_pids.discard(self.sql_pids.get(c))
             c.close()
         check(not stuck, f"race threads {stuck} did not finish within {JOIN_S}s")
         check(not any(o.get("code") == "40P01" for o in out), "a deadlock (40P01) was raised")
@@ -871,6 +910,10 @@ class SimpleRun:
 
     def __init__(self, target: Target):
         self.target = target
+        self.sql_pids: dict[Any, int] = {}
+        self.driver_pids: dict[Any, int] = {}
+        self.active_test_pids: set[int] = set()
+        self.pid_evidence: list[dict[str, Any]] = []
 
 
 def cleanup(target: Target, manifest: Manifest) -> dict:
@@ -967,7 +1010,8 @@ def main(argv: list[str] | None = None) -> int:
         run.observer.close()
         cleaned = cleanup(target, manifest)
     report = {"run_id": run_id, "target": target.name, "preflight": pre, "cases": results, "cleanup": cleaned,
-              "manifest": str(manifest.path)}
+              "manifest": str(manifest.path), "pid_evidence": run.pid_evidence,
+              "pooler_pid_divergence": any(e.get("differs") for e in run.pid_evidence)}
     out = args.out_dir / f"it-m23a-{run_id}-results.json"
     out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     passed = sum(1 for r in results if r["status"] == "PASS")
