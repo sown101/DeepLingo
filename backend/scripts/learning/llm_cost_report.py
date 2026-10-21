@@ -52,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.json and not args.csv:
         print(text)
     totals = report["totals"]
+    if totals.get("malformed_llm_usage_lines"):
+        print(f"warning: {totals['malformed_llm_usage_lines']} malformed llm_usage line(s) could not be parsed", file=sys.stderr)
     print(f"{totals['calls']} calls, status={totals['status']}, cost_usd={totals['cost_usd']}, "
           f"computed={totals['cost_usd_computed']}, uncomputed_calls={totals['uncomputed_calls']}, "
           f"models_without_price={totals['models_without_price']}", file=sys.stderr)

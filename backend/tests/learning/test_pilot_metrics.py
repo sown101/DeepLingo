@@ -15,7 +15,7 @@ from scripts.learning.pilot.metrics import (
     session_unpriced_reasons,
     sessions_of,
 )
-from scripts.learning.pilot.usage_log import Price, UsageLine, cost, parse_line, parse_prices
+from scripts.learning.pilot.usage_log import Price, UsageLine, cost, parse_line, parse_prices, read_usage
 
 T0 = datetime(2026, 10, 20, 8, 0, tzinfo=UTC)
 ANNA, BAO = uuid4(), uuid4()
@@ -289,4 +289,84 @@ def test_offline_tool_limitation_cannot_detect_calls_absent_from_log():
     session = sessions_of(rows)[0]
     # No companion turns -> session_cost assumes 0 model calls because no usage was logged
     assert session_cost(session, [], {"m": Price(0.01, 0.0)}) == 0.0
+
+
+def test_end_to_end_log_file_to_pilot_report_with_mixed_valid_and_corrupted_and_empty_tokens(tmp_path):
+    """File -> parser -> pilot_report: sessions and regions with mixed valid, empty, negative tokens and malformed lines."""
+    s0 = full_session(ANNA, EN_ITEM, 0)  # minute 0..10
+    s1 = full_session(ANNA, ZH_ITEM, 60)  # minute 60..70
+    region_valid = uuid4()
+    region_corrupted = uuid4()
+
+    log_content = "\n".join([
+        # Session 0: valid companion call (1,000,000 prompt tokens -> 0.01 USD)
+        f"2026-10-20 08:03:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput prompt_tokens=1000000 completion_tokens=0 reasoning_tokens=None scope=companion:{EN_ITEM} at=2026-10-20T08:03:00Z",
+        # Session 1: companion call with empty prompt tokens -> missing_tokens
+        f"2026-10-20 09:03:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=CompanionTurnOutput prompt_tokens= completion_tokens=100 reasoning_tokens=None scope=companion:{ZH_ITEM} at=2026-10-20T09:03:00Z",
+        # Region valid: 1,000,000 prompt tokens -> 0.01 USD
+        f"2026-10-20 08:02:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=RegionQuestions prompt_tokens=1000000 completion_tokens=0 reasoning_tokens=None scope=region_preparation:{region_valid} at=2026-10-20T08:02:00Z",
+        # Region corrupted: negative prompt tokens -> missing_tokens & invalid_tokens
+        f"2026-10-20 08:04:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=RegionQuestions prompt_tokens=-50 completion_tokens=100 reasoning_tokens=None scope=region_preparation:{region_corrupted} at=2026-10-20T08:04:00Z",
+        # Completely corrupted llm_usage line without model or scope
+        "2026-10-20 08:05:00 - app - INFO - llm_usage malformed_garbage_without_model_or_scope",
+        "",
+    ])
+    log_path = tmp_path / "mixed_pilot.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    usage_batch = read_usage([log_path])
+    assert len(usage_batch) == 4
+    assert usage_batch.malformed_lines == 1
+
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report([*s0, *s1], videos=VIDEOS, salt="s", usage=usage_batch, prices=prices)
+    cost_info = report["cost_usd"]
+
+    # Session metrics
+    assert cost_info["sessions_priced"] == 1
+    assert cost_info["sessions_unpriced"] == 1
+    assert cost_info["sessions_missing_tokens"] == 1
+    assert cost_info["session_mean"] == 0.01
+    assert cost_info["session_p95"] == 0.01
+
+    # Region metrics
+    assert cost_info["regions"] == 2
+    assert cost_info["regions_priced"] == 1
+    assert cost_info["regions_unpriced"] == 1
+    assert cost_info["regions_missing_tokens"] == 1
+    assert cost_info["regions_invalid_tokens"] == 1
+    assert cost_info["region_mean"] == 0.01
+
+    # Malformed lines and target
+    assert cost_info["malformed_llm_usage_lines"] == 1
+    assert cost_info["session_target_met"] is None  # Never concludes target met when data is unpriced or malformed!
+
+
+def test_end_to_end_log_file_to_pilot_report_with_only_corrupted_lines(tmp_path):
+    """File -> parser -> pilot_report: file with only unparseable llm_usage lines tracks malformed count."""
+    s0 = [ev(ANNA, EN_ITEM, PracticeKind.REGION_OPENED, 0),
+          ev(ANNA, EN_ITEM, PracticeKind.COMPANION_TURN, 3),
+          ev(ANNA, EN_ITEM, PracticeKind.SESSION_SUMMARIZED, 10, completed=True)]
+
+    log_content = "\n".join([
+        "2026-10-20 08:00:00 - app - INFO - llm_usage corrupted_line_1",
+        "2026-10-20 08:01:00 - app - INFO - llm_usage corrupted_line_2",
+        "",
+    ])
+    log_path = tmp_path / "corrupted_only.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    usage_batch = read_usage([log_path])
+    assert len(usage_batch) == 0
+    assert usage_batch.malformed_lines == 2
+
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report(s0, videos=VIDEOS, salt="s", usage=usage_batch, prices=prices)
+    cost_info = report["cost_usd"]
+
+    assert cost_info["malformed_llm_usage_lines"] == 2
+    assert cost_info["sessions_priced"] == 0
+    assert cost_info["sessions_unpriced"] == 1
+    assert cost_info["sessions_missing_usage"] == 1
+    assert cost_info["session_target_met"] is None
 

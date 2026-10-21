@@ -33,10 +33,12 @@ class _Totals:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     calls_missing_tokens: int = 0
+    calls_invalid_tokens: int = 0
     calls_missing_price: int = 0
     uncomputed_calls: int = 0
     priced_calls: int = 0
     cost: float = 0.0
+    malformed_llm_usage_lines: int = 0
 
     def add(self, line: UsageLine, prices: dict[str, Price]) -> None:
         self.calls += 1
@@ -46,6 +48,8 @@ class _Totals:
             # Token sums cover only calls whose billed counts were both logged.
             self.prompt_tokens += line.prompt_tokens
             self.completion_tokens += line.completion_tokens
+        if getattr(line, "invalid_tokens", ()):
+            self.calls_invalid_tokens += 1
         price_known = (line.model in prices) or ("*" in prices)
         if not price_known:
             self.calls_missing_price += 1
@@ -59,7 +63,7 @@ class _Totals:
 
     def as_dict(self) -> dict:
         computed = round(self.cost, 8) if self.priced_calls else None
-        if self.uncomputed_calls == 0:
+        if self.uncomputed_calls == 0 and self.malformed_llm_usage_lines == 0:
             status = "complete"
         elif self.priced_calls:
             status = "partial"
@@ -70,8 +74,10 @@ class _Totals:
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "calls_missing_tokens": self.calls_missing_tokens,
+            "calls_invalid_tokens": self.calls_invalid_tokens,
             "calls_missing_price": self.calls_missing_price,
             "uncomputed_calls": self.uncomputed_calls,
+            "malformed_llm_usage_lines": self.malformed_llm_usage_lines,
             "cost_usd_computed": computed,
             "cost_usd": computed if status == "complete" else None,
             "status": status,
@@ -91,6 +97,9 @@ def _sort_key(key: tuple[str | None, str, str, str]) -> tuple:
 def cost_report(lines: Iterable[UsageLine], prices: dict[str, Price]) -> dict:
     groups: dict[tuple[str | None, str, str, str], _Totals] = defaultdict(_Totals)
     totals = _Totals()
+    malformed = getattr(lines, "malformed_lines", 0)
+    totals.malformed_llm_usage_lines = malformed
+    totals.uncomputed_calls += malformed
     lines_without_time = 0
     unpriced_models: set[str] = set()
     for line in lines:

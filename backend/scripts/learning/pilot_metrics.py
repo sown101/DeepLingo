@@ -23,7 +23,7 @@ from uuid import UUID
 from app.modules.learning.infrastructure.practice_events import _event
 from app.platform.config import settings
 from scripts.learning.pilot.metrics import pilot_report
-from scripts.learning.pilot.usage_log import parse_prices, read_usage
+from scripts.learning.pilot.usage_log import UsageBatch, parse_prices, read_usage
 
 PAGE = 1000
 OUT_DIR = Path(__file__).resolve().parents[2] / ".qualification_runs"
@@ -78,7 +78,9 @@ def main() -> int:
     events = [_event(row) for row in _rows(client.table("learner_practice_events"), since=since)]
     videos = _videos(client, {event.library_item_id for event in events})
     usage = read_usage(args.usage_log) if args.usage_log else None
-    usage = [line for line in usage if line.at is None or line.at >= since] if usage is not None else None
+    if usage is not None:
+        malformed = getattr(usage, "malformed_lines", 0)
+        usage = UsageBatch([line for line in usage if line.at is None or line.at >= since], malformed_lines=malformed)
     report = pilot_report(
         events, videos=videos, salt=args.salt or secrets.token_hex(8),
         usage=usage, prices=prices, min_sessions=args.min_sessions,

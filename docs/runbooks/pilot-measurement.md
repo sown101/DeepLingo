@@ -69,12 +69,16 @@ missed.
 
 - **Incomplete data and exclusions:** If token counts or prices are missing for any calls in a session
   or region, or if a session had companion turns but no companion calls were logged, its full cost is
-  undetermined (`null`), never treated as 0 or a complete sum. Unpriced sessions and regions are excluded
+  undetermined (`null`), never treated as 0 or a complete sum. Corrupted, negative, NaN or empty token
+  counts are not silently dropped; calls with identifiable scope/model are preserved as uncomputed and
+  tracked under `missing_tokens` and `invalid_tokens`. Unpriced sessions and regions are excluded
   from `session_mean`, `session_p95`, `region_mean`, and cost target conclusions. `cost_usd.sessions_unpriced`
   and `cost_usd.regions_unpriced` report how many were excluded, with reasons broken down by `missing_usage`,
-  `missing_tokens`, and `missing_price`.
-- **Target conclusion:** If any session is unpriced (`sessions_unpriced > 0`), the report cannot conclude
-  that the cost target was met (`session_target_met` is `null`), because uncomputed sessions could exceed the cap.
+  `missing_tokens`, `invalid_tokens`, and `missing_price`. Lines with `llm_usage` that cannot be parsed
+  at all are tracked in `cost_usd.malformed_llm_usage_lines`.
+- **Target conclusion:** If any session is unpriced (`sessions_unpriced > 0`) or any `llm_usage` line is
+  malformed (`malformed_llm_usage_lines > 0`), the report cannot conclude that the cost target was met
+  (`session_target_met` is `null`), because uncomputed sessions or omitted calls could exceed the cap.
 - **Valid 0 USD costs:** Sessions without model calls (e.g. dictation/shadowing only) or calls with 0 tokens
   have a legitimate cost of 0.0 USD and are included in averages and target checks.
 - **Unlogged call limitation:** Offline log analysis relies entirely on logged `llm_usage` lines. It cannot
@@ -96,10 +100,11 @@ venv/Scripts/python.exe -m scripts.learning.llm_cost_report --usage-log app.log 
   Both `pilot_metrics` and `llm_cost_report` enforce finite non-negative numbers and reject negative,
   NaN, infinite prices, or invalid tokens.
 - A call is priced only if its model has a price and the line logged both `prompt_tokens` and
-  `completion_tokens`. Otherwise it is counted in `calls_missing_price` / `calls_missing_tokens`,
-  never as 0 USD. Each row has `status`: `complete` (`cost_usd` set), `partial` (`cost_usd` empty,
-  `cost_usd_computed` is the priced part only) or `not_computed`. `totals.models_without_price`
-  lists models to add a price for.
+  `completion_tokens`. Empty, negative, or NaN tokens keep the call as uncomputed in `calls_missing_tokens`
+  and `calls_invalid_tokens`, never as 0 USD. Unclassifiable lines containing `llm_usage` are counted in
+  `malformed_llm_usage_lines` and prevent a `complete` status. Each row has `status`: `complete` (`cost_usd` set),
+  `partial` (`cost_usd` empty, `cost_usd_computed` is the priced part only) or `not_computed`.
+  `totals.models_without_price` lists models to add a price for.
 - Lines written before S7 have no time and are grouped under an empty `day`.
 - Token sums cover only calls whose two counts were logged. Calls with missing counts are uncomputed,
   never treated as 0 USD. The tool cannot detect calls that never appeared in the log.

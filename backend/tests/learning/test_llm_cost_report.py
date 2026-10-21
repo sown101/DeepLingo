@@ -142,15 +142,50 @@ def test_parse_line_rejects_negative_or_non_integer_tokens_and_keeps_valid_zero(
     assert parsed is not None
     assert parsed.prompt_tokens == 0 and parsed.completion_tokens == 0
     assert parsed.missing_tokens == ()
+    assert parsed.invalid_tokens == ()
 
-    # Negative tokens: rejected (returns None)
-    assert parse_line(usage_line("m", "R", -5, 10, None, None)) is None
-    assert parse_line(usage_line("m", "R", 10, -1, None, None)) is None
+    # Negative tokens: kept as uncomputed/invalid UsageLine, not dropped as None
+    neg_prompt = parse_line(usage_line("m", "R", -5, 10, None, None))
+    assert neg_prompt is not None
+    assert neg_prompt.prompt_tokens == 0 and neg_prompt.completion_tokens == 10
+    assert neg_prompt.missing_tokens == ("prompt_tokens",)
+    assert neg_prompt.invalid_tokens == ("prompt_tokens",)
 
-    # Non-integer / NaN tokens: rejected (returns None)
-    assert parse_line(usage_line("m", "R", "nan", 10, None, None)) is None
-    assert parse_line(usage_line("m", "R", 10, "abc", None, None)) is None
-    assert parse_line(usage_line("m", "R", "1.5", 10, None, None)) is None
+    neg_comp = parse_line(usage_line("m", "R", 10, -1, None, None))
+    assert neg_comp is not None
+    assert neg_comp.prompt_tokens == 10 and neg_comp.completion_tokens == 0
+    assert neg_comp.missing_tokens == ("completion_tokens",)
+    assert neg_comp.invalid_tokens == ("completion_tokens",)
+
+    # Empty token count: kept as uncomputed UsageLine with missing_tokens
+    empty_token = parse_line(
+        "2026-10-20 07:00:00 - app - INFO - llm_usage provider=openai_compatible model=m response_model=R "
+        "prompt_tokens= completion_tokens=50 reasoning_tokens=None"
+    )
+    assert empty_token is not None
+    assert empty_token.prompt_tokens == 0 and empty_token.completion_tokens == 50
+    assert empty_token.missing_tokens == ("prompt_tokens",)
+    assert empty_token.invalid_tokens == ()
+
+    # Non-integer / NaN tokens: kept as uncomputed/invalid UsageLine
+    nan_prompt = parse_line(usage_line("m", "R", "nan", 10, None, None))
+    assert nan_prompt is not None
+    assert nan_prompt.prompt_tokens == 0 and nan_prompt.completion_tokens == 10
+    assert nan_prompt.missing_tokens == ("prompt_tokens",)
+    assert nan_prompt.invalid_tokens == ("prompt_tokens",)
+
+    str_comp = parse_line(usage_line("m", "R", 10, "abc", None, None))
+    assert str_comp is not None
+    assert str_comp.missing_tokens == ("completion_tokens",)
+    assert str_comp.invalid_tokens == ("completion_tokens",)
+
+    float_prompt = parse_line(usage_line("m", "R", "1.5", 10, None, None))
+    assert float_prompt is not None
+    assert float_prompt.missing_tokens == ("prompt_tokens",)
+    assert float_prompt.invalid_tokens == ("prompt_tokens",)
+
+    # Completely corrupted line without model or scope returns None
+    assert parse_line("2026-10-20 07:00:00 - app - INFO - llm_usage corrupted_data_no_model_or_scope") is None
 
 
 def test_cost_distinguishes_missing_tokens_from_valid_zero():
@@ -177,4 +212,67 @@ def test_offline_tool_cannot_detect_calls_absent_from_log(tmp_path):
     report = cost_report(read_usage([empty_log]), PRICES)
     assert report["totals"]["calls"] == 0
     assert report["totals"]["cost_usd"] is None
+
+
+def test_end_to_end_log_file_with_mixed_valid_and_corrupted_and_empty_tokens(tmp_path):
+    """File -> parser -> cost_report: handles mixed valid, empty, negative, NaN tokens and unparseable lines."""
+    log_content = "\n".join([
+        # Valid call: 1000 prompt, 200 completion ($0.30/2.50) -> 0.0008 USD
+        usage_line("gemini-x", "CompanionTurnOutput", 1000, 200, f"companion:{ITEM}", "2026-10-20T01:00:00Z"),
+        # Empty prompt tokens: prompt_tokens= 
+        "2026-10-20 07:00:00 - app - INFO - llm_usage provider=openai_compatible model=gemini-x "
+        f"response_model=CompanionTurnOutput prompt_tokens= completion_tokens=100 reasoning_tokens=None scope=companion:{ITEM} at=2026-10-20T02:00:00Z",
+        # Negative tokens: prompt_tokens=-50
+        usage_line("gemini-x", "CompanionTurnOutput", -50, 100, f"companion:{ITEM}", "2026-10-20T03:00:00Z"),
+        # NaN tokens: completion_tokens=nan
+        usage_line("gemini-x", "CompanionTurnOutput", 500, "nan", f"companion:{ITEM}", "2026-10-20T04:00:00Z"),
+        # Completely corrupted llm_usage line without identifiable model or scope
+        "2026-10-20 07:00:00 - app - INFO - llm_usage corrupted_gibberish_without_model_or_scope",
+        # Non-usage log line (ignored completely)
+        "2026-10-20 07:00:00 - app - INFO - companion_trace phase=turn outcome=ok",
+        "",
+    ])
+    log_path = tmp_path / "mixed.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    batch = read_usage([log_path])
+    assert len(batch) == 4  # 4 classified lines
+    assert batch.malformed_lines == 1  # 1 unclassified llm_usage line
+
+    report = cost_report(batch, PRICES)
+    totals = report["totals"]
+
+    assert totals["calls"] == 4
+    assert totals["calls_missing_tokens"] == 3
+    assert totals["calls_invalid_tokens"] == 2  # negative and nan
+    assert totals["malformed_llm_usage_lines"] == 1
+    assert totals["uncomputed_calls"] == 4  # 3 incomplete calls + 1 malformed line
+    assert totals["status"] == "partial"
+    assert totals["cost_usd"] is None
+    assert totals["cost_usd_computed"] == pytest.approx(0.0008)
+
+
+def test_end_to_end_log_file_with_only_corrupted_lines(tmp_path):
+    """File -> parser -> cost_report: file with only unparseable llm_usage lines is marked not_computed."""
+    log_content = "\n".join([
+        "2026-10-20 07:00:00 - app - INFO - llm_usage unparseable_line_1",
+        "2026-10-20 07:00:00 - app - INFO - llm_usage unparseable_line_2",
+        "",
+    ])
+    log_path = tmp_path / "corrupted_only.log"
+    log_path.write_text(log_content, encoding="utf-8")
+
+    batch = read_usage([log_path])
+    assert len(batch) == 0
+    assert batch.malformed_lines == 2
+
+    report = cost_report(batch, PRICES)
+    totals = report["totals"]
+
+    assert totals["calls"] == 0
+    assert totals["malformed_llm_usage_lines"] == 2
+    assert totals["uncomputed_calls"] == 2
+    assert totals["status"] == "not_computed"
+    assert totals["cost_usd"] is None
+    assert totals["cost_usd_computed"] is None
 

@@ -131,6 +131,8 @@ def session_unpriced_reasons(session: Session, lines: list[UsageLine], prices: d
         reasons.append("missing_usage")
     if any(line.missing_tokens for line in lines):
         reasons.append("missing_tokens")
+    if any(getattr(line, "invalid_tokens", ()) for line in lines):
+        reasons.append("invalid_tokens")
     if any(line.model not in prices and "*" not in prices for line in lines):
         reasons.append("missing_price")
     return reasons
@@ -177,6 +179,8 @@ def region_unpriced_reasons(usage: list[UsageLine], prices: dict[str, Price]) ->
         rid = line.scope_id
         if line.missing_tokens:
             reasons[rid].add("missing_tokens")
+        if getattr(line, "invalid_tokens", ()):
+            reasons[rid].add("invalid_tokens")
         if line.model not in prices and "*" not in prices:
             reasons[rid].add("missing_price")
     return {rid: sorted(r) for rid, r in reasons.items() if r}
@@ -224,6 +228,7 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
                                 "videos": len(row["videos"])} for label, row in sorted(per_learner.items())},
     }
     if usage is not None and prices is not None:
+        malformed = getattr(usage, "malformed_lines", 0)
         assigned = assign_usage(sessions, usage)
         costs = [session_cost(session, assigned.get(index, []), prices) for index, session in enumerate(sessions)]
         priced = [value for value in costs if value is not None]
@@ -249,9 +254,9 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
         session_max = round(max(priced), 5) if priced else None
         sessions_over_cap = sum(1 for value in priced if value > 0.03)
 
-        # Cannot conclude cost target met if any sessions were unpriced
+        # Cannot conclude cost target met if any sessions were unpriced OR if any log lines were malformed/dropped!
         session_target_met: bool | None = None
-        if len(costs) > 0 and unpriced_count == 0:
+        if len(costs) > 0 and unpriced_count == 0 and malformed == 0:
             session_target_met = bool(priced and (session_p95 is not None and session_p95 <= 0.03) and sessions_over_cap == 0)
 
         report["cost_usd"] = {
@@ -259,6 +264,7 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
             "sessions_unpriced": unpriced_count,
             "sessions_missing_usage": unpriced_reasons_count["missing_usage"],
             "sessions_missing_tokens": unpriced_reasons_count["missing_tokens"],
+            "sessions_invalid_tokens": unpriced_reasons_count["invalid_tokens"],
             "sessions_missing_price": unpriced_reasons_count["missing_price"],
             "sessions_unpriced_reasons": dict(unpriced_reasons_count),
             "session_mean": session_mean,
@@ -272,9 +278,11 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
             "regions_unpriced": unpriced_regions_count,
             "regions_missing_price": reg_unpriced_reasons_count["missing_price"],
             "regions_missing_tokens": reg_unpriced_reasons_count["missing_tokens"],
+            "regions_invalid_tokens": reg_unpriced_reasons_count["invalid_tokens"],
             "regions_unpriced_reasons": dict(reg_unpriced_reasons_count),
             "region_mean": round(sum(region_values) / len(region_values), 5) if region_values else None,
             "region_max": round(max(region_values), 5) if region_values else None,
+            "malformed_llm_usage_lines": malformed,
             "unscoped_calls": sum(1 for line in usage if line.scope_kind == "none"),
         }
     return report

@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Iterable
 
 _LINE = re.compile(
     r"llm_usage provider=(?P<provider>\S+) model=(?P<model>\S+) response_model=(?P<response_model>\S+) "
@@ -31,9 +32,18 @@ class UsageLine:
     scope_kind: str
     scope_id: str | None
     at: datetime | None
-    # Billed counts the line logged as `None`/empty (read as 0 above); the cost report treats such a
+    # Billed counts the line logged as `None`/empty or corrupted; the cost report treats such a
     # call as not priceable instead of free.
     missing_tokens: tuple[str, ...] = ()
+    invalid_tokens: tuple[str, ...] = ()
+
+
+class UsageBatch(list):
+    """A list of UsageLine with metadata on lines that could not be parsed."""
+
+    def __init__(self, lines: Iterable[UsageLine] = (), malformed_lines: int = 0) -> None:
+        super().__init__(lines)
+        self.malformed_lines = malformed_lines
 
 
 @dataclass(frozen=True)
@@ -45,58 +55,91 @@ class Price:
     output: float
 
 
-def _parse_token(value: str) -> tuple[int, bool] | None:
-    """Returns (count, is_missing), or None if the token count is invalid (e.g. negative or non-integer)."""
-    if value in ("None", ""):
-        return 0, True
+def _parse_token(value: str | None) -> tuple[int, bool, bool]:
+    """Returns (count, is_missing, is_invalid).
+    - If value is 'None' or '' or None: (0, True, False)  # missing
+    - If value is non-negative int: (count, False, False)  # valid
+    - If value is negative, NaN, non-integer: (0, True, True)  # invalid/corrupted
+    """
+    if value is None or value in ("None", ""):
+        return 0, True, False
     try:
         count = int(value)
         if count < 0:
-            return None
-        return count, False
+            return 0, True, True
+        return count, False, False
     except (ValueError, TypeError):
-        return None
+        return 0, True, True
 
 
 def parse_line(line: str) -> UsageLine | None:
-    match = _LINE.search(line)
-    if not match:
+    if "llm_usage" not in line:
         return None
-    prompt_info = _parse_token(match.group("prompt"))
-    if prompt_info is None:
+    after = line[line.find("llm_usage") + len("llm_usage"):]
+    pairs = dict(re.findall(r"(\w+)=(\S*)", after))
+    model = pairs.get("model")
+    scope_raw = pairs.get("scope")
+    # If neither model nor scope can be identified, the line cannot be classified.
+    if not model and not scope_raw:
         return None
-    completion_info = _parse_token(match.group("completion"))
-    if completion_info is None:
-        return None
-    reasoning = match.group("reasoning")
-    if reasoning not in ("None", ""):
+
+    model_name = model or "unknown"
+    response_model = pairs.get("response_model") or "unknown"
+    kind, _, scope_id = (scope_raw or "none").partition(":")
+
+    at_str = pairs.get("at")
+    at = None
+    if at_str and at_str != "None":
         try:
-            if int(reasoning) < 0:
-                return None
-        except (ValueError, TypeError):
-            return None
+            at = datetime.strptime(at_str, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        except ValueError:
+            at = None
 
-    kind, _, scope_id = (match.group("scope") or "none").partition(":")
-    at = match.group("at")
-    missing = tuple(
-        name for name, is_m in (("prompt_tokens", prompt_info[1]), ("completion_tokens", completion_info[1]))
-        if is_m
-    )
+    p_count, p_missing, p_invalid = _parse_token(pairs.get("prompt_tokens"))
+    c_count, c_missing, c_invalid = _parse_token(pairs.get("completion_tokens"))
+    r_count, r_missing, r_invalid = _parse_token(pairs.get("reasoning_tokens"))
+
+    missing: list[str] = []
+    invalid: list[str] = []
+    if p_missing:
+        missing.append("prompt_tokens")
+    if p_invalid:
+        invalid.append("prompt_tokens")
+    if c_missing:
+        missing.append("completion_tokens")
+    if c_invalid:
+        invalid.append("completion_tokens")
+    if r_invalid:
+        missing.append("reasoning_tokens")
+        invalid.append("reasoning_tokens")
+    if model_name == "unknown":
+        invalid.append("model")
+
     return UsageLine(
-        model=match.group("model"), response_model=match.group("response_model"),
-        prompt_tokens=prompt_info[0], completion_tokens=completion_info[0],
-        scope_kind=kind, scope_id=scope_id if scope_id and scope_id != "none" else None,
-        at=datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC) if at else None,
-        missing_tokens=missing,
+        model=model_name,
+        response_model=response_model,
+        prompt_tokens=p_count,
+        completion_tokens=c_count,
+        scope_kind=kind,
+        scope_id=scope_id if scope_id and scope_id != "none" else None,
+        at=at,
+        missing_tokens=tuple(missing),
+        invalid_tokens=tuple(invalid),
     )
 
 
-def read_usage(paths: list[Path]) -> list[UsageLine]:
+def read_usage(paths: list[Path]) -> UsageBatch:
     lines: list[UsageLine] = []
+    malformed_lines = 0
     for path in paths:
         with path.open(encoding="utf-8", errors="replace") as handle:
-            lines.extend(item for item in (parse_line(line) for line in handle) if item is not None)
-    return lines
+            for raw_line in handle:
+                parsed = parse_line(raw_line)
+                if parsed is not None:
+                    lines.append(parsed)
+                elif "llm_usage" in raw_line:
+                    malformed_lines += 1
+    return UsageBatch(lines, malformed_lines=malformed_lines)
 
 
 def parse_prices(values: list[str]) -> dict[str, Price]:
