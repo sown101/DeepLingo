@@ -7,3 +7,5 @@ it-a25-*.json
 it-tg-*.json
 # M2.3a ledger PostgreSQL harness manifests and results (scripts/platform/verify_ledger_pg_m2_3a.py)
 it-m23a-*.json
+# M2.3c failure-code PostgreSQL dev check results
+it-m23c-*.json

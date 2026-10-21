@@ -1,8 +1,7 @@
 # Gói duyệt vận hành: Áp migration M2.3c (Mã lỗi chi phí Content & Ràng buộc an toàn) trên Dev
 
-> **Trạng thái:** Bản chuẩn bị tài liệu — **CHƯA ĐƯỢC CHẠY TRÊN DEV / CHƯA ÁP MIGRATION / CHƯA BẬT ENFORCE**.  
-> **Điều kiện tiên quyết:** Chờ Claude hoàn thiện kiểm chứng local nhánh vùng (`test_prefork` / qualification worker) trước khi chốt gói và trình chủ dự án phê duyệt. Tuyệt đối không tự ý áp migration hay bật cờ `enforce` trước khi có lệnh duyệt.  
-> **Tài liệu tham chiếu:** [M2_3_COST_CAPS_DESIGN.md](../product/M2_3_COST_CAPS_DESIGN.md) mục 8–9, [m2_3a_dev_approval_package.md](m2_3a_dev_approval_package.md), [STATUS.md](../product/STATUS.md).  
+> **Trạng thái:** Bản chuẩn bị trình duyệt (đã cập nhật theo bộ 19 ca kiểm chứng của Claude tại `4dbc45d` và đối chiếu chỉ đọc trên dev) — **CHƯA ÁP MIGRATION / CHƯA BẬT ENFORCE**.
+> **Tài liệu tham chiếu:** [M2_3_COST_CAPS_DESIGN.md](../product/M2_3_COST_CAPS_DESIGN.md) mục 8–9, [m23c-failure-codes-pg-local-run.md](../review/m23c-failure-codes-pg-local-run.md), [m2_3a_dev_approval_package.md](m2_3a_dev_approval_package.md), [STATUS.md](../product/STATUS.md).
 > **Thư mục làm việc thống nhất:** `backend/`
 
 ---
@@ -16,56 +15,54 @@
 - **Phụ thuộc migration trước:** Đã áp dụng và kiểm chứng thành công trên dev 2 migration:
   1. `20261021130000_ai_cost_ledger_m2_3a`
   2. `20261021140000_ai_cost_ledger_m2_3b` (14/14 ca PASS, residue = 0 tại commit `8fd7e2f`).
-- **File migration M2.3c chuẩn bị:**
-  - `supabase/migrations/20261021150000_ai_budget_failure_codes_m2_3c.sql` (bản nháp).
-- **Phạm vi thay đổi database:**
-  1. `v3.video_work_intents`: Drop và tạo lại ràng buộc `video_work_failure_metadata_chk` để bổ sung thêm 2 mã lỗi chi phí: `'budget_exhausted'` (vĩnh viễn) và `'budget_unavailable'` (tạm thời) — nâng tổng số mã lỗi từ 12 lên 14.
-  2. `v3.record_content_work_failure`: Cập nhật thân hàm để cho phép ghi nhận 2 mã lỗi mới `'budget_exhausted'` và `'budget_unavailable'` — nâng tổng số mã lỗi RPC từ 10 lên 12. Giữ nguyên chữ ký 6 tham số, `security invoker`, `search_path = ''` và phân quyền chỉ dành riêng cho `service_role`.
-  3. Thông báo tải lại schema cache: `notify pgrst, 'reload schema'`.
+- **File migration M2.3c:**
+  - `supabase/migrations/20261021150000_ai_budget_failure_codes_m2_3c.sql` (ledger `20261021150000`, `ai_budget_failure_codes_m2_3c`).
+- **Bộ fixture/assertion chuẩn (19 ca):** Import trực tiếp `ALL_CASES`, `COUNTS_SQL`, `COUNT_NAMES` từ `scripts/platform/verify_content_failure_pg_m2_3c.py` (đã đạt 19/19 PASS trên PostgreSQL 16.15 local tại commit `4dbc45d`).
 - **Ranh giới an toàn tuyệt đối:**
+  - **CẤM chạy trực tiếp CLI `scripts/platform/verify_content_failure_pg_m2_3c.py` (`main()` / `replay()`) trên dev**, vì hàm `replay()` của runner local thực hiện `DROP DATABASE IF EXISTS`, tạo schema `auth` giả và replay lại 73 migration lịch sử. Trên dev chỉ import mảng `ALL_CASES` để chạy các ca kiểm chứng trong giao dịch rollback.
   - Giữ cờ `AI_COST_LEDGER_MODE=off`, không gọi bất kỳ mô hình AI nào.
-  - Không tự ý bật chế độ `enforce` của transport.
-  - Không để lại bất kỳ dữ liệu test rác nào trên DB dev sau khi thử nghiệm (tồn dư = 0).
+  - Không bật chế độ `enforce` của transport trong đợt này.
+  - Mọi ca kiểm chứng đều phải khôi phục số dòng của 5 bảng (`videos`, `video_work_intents`, `video_region_preparations`, `video_transcripts`, `transcript_segments`) về đúng baseline trước ca (`residue = 0`).
 
 ---
 
-## 2. Đối chiếu chi tiết RPC và Constraint (Hiện trạng Dev vs M2.3c)
+## 2. Đối chiếu chi tiết RPC và Constraint (Bản nền Repo vs Dev vs M2.3c)
 
 ### 2.1. Ràng buộc `video_work_failure_metadata_chk` trên `v3.video_work_intents`
 
-| Đặc điểm | Hiện trạng trên Dev (từ `20261001115831`) | Sau khi áp Migration M2.3c (`20261021150000`) |
+| Đặc điểm | Bản nền Repo (`20261001115831_..._corrective.sql`) | Sau khi áp Migration M2.3c (`20261021150000`) |
 |---|---|---|
 | **Điều kiện NULL** | `(failure_class IS NULL AND failure_code IS NULL AND last_error_at IS NULL)` | **Giữ nguyên** |
-| **Các failure_class cho phép** | `'transient'`, `'permanent'`, `'unknown'` | **Giữ nguyên** |
-| **Các failure_code cho phép** | **12 mã:**<br>• `transient_timeout`, `transient_network`<br>• `provider_rate_limit`, `provider_temporary`<br>• `database_temporary`, `content_unavailable`<br>• `validation_failed`, `invariant_violation`<br>• `configuration_error`, `unknown_failure`<br>• `lease_lost`, `retry_exhausted` | **14 mã** (bổ sung 2 mã chi phí):<br>• *12 mã cũ giữ nguyên*<br>• **`budget_exhausted`** (vĩnh viễn: vượt trần chi phí vùng/video)<br>• **`budget_unavailable`** (tạm thời: không thể giữ chỗ chi phí) |
+| **Các `failure_class` cho phép** | `'transient'`, `'permanent'`, `'unknown'` | **Giữ nguyên** |
+| **Các `failure_code` cho phép** | **12 mã:**<br>`transient_timeout`, `transient_network`, `provider_rate_limit`, `provider_temporary`, `database_temporary`, `content_unavailable`, `validation_failed`, `invariant_violation`, `configuration_error`, `unknown_failure`, `lease_lost`, `retry_exhausted` | **14 mã** (bổ sung 2 mã chi phí):<br>• *12 mã cũ giữ nguyên*<br>• **`budget_exhausted`** (vĩnh viễn: vượt trần chi phí vùng/video)<br>• **`budget_unavailable`** (tạm thời: không thể giữ chỗ chi phí) |
 | **Điều kiện `last_error_at`** | `last_error_at IS NOT NULL` khi có lỗi | **Giữ nguyên** |
-| **Đánh giá rủi ro tương thích** | — | **An toàn tuyệt đối (Widens constraint):** Chỉ mở rộng tập giá trị hợp lệ, mọi bản ghi hiện có trên dev đều thỏa mãn ràng buộc mới 100%. Không khóa bảng lâu. |
+| **Đánh giá tương thích** | — | **Chỉ mở rộng tập giá trị (Widens constraint):** Mọi dòng hiện hữu đều thỏa mãn ràng buộc mới 100%. |
 
 ### 2.2. Hàm RPC `v3.record_content_work_failure`
 
-| Đặc điểm | Hiện trạng trên Dev (từ `20261019120000`) | Sau khi áp Migration M2.3c (`20261021150000`) |
+| Đặc điểm | Bản nền Repo (`20261019120000_region_preparation_m1s2.sql`) | Sau khi áp Migration M2.3c (`20261021150000`) |
 |---|---|---|
 | **Chữ ký hàm** | `(p_intent_id uuid, p_claim_token uuid, p_claim_epoch bigint, p_failure_class text, p_failure_code text, p_explicit_retry boolean) RETURNS text` | **Giữ nguyên chữ ký** |
 | **Thuộc tính an toàn** | `LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''` | **Giữ nguyên** |
-| **Phân quyền thực thi** | Chỉ `service_role` được cấp quyền; thu hồi khỏi `public, anon, authenticated` | **Giữ nguyên** |
-| **Tập `p_failure_code` cho phép** | **10 mã** (không gồm `lease_lost` và `retry_exhausted` vì do scheduler xử lý nội bộ):<br>`transient_timeout`, `transient_network`, `provider_rate_limit`, `provider_temporary`, `database_temporary`, `content_unavailable`, `validation_failed`, `invariant_violation`, `configuration_error`, `unknown_failure` | **12 mã** (bổ sung 2 mã):<br>• *10 mã cũ giữ nguyên*<br>• **`budget_exhausted`**<br>• **`budget_unavailable`** |
+| **Phân quyền thực thi** | Chỉ `service_role` được cấp quyền `EXECUTE`; thu hồi khỏi `public, anon, authenticated` (`CREATE OR REPLACE` bảo toàn ACL hiện có) | **Giữ nguyên** |
+| **Tập `p_failure_code` cho phép** | **10 mã** (không gồm `lease_lost` và `retry_exhausted` vì do hàm thu hồi lease ghi nội bộ):<br>`transient_timeout`, `transient_network`, `provider_rate_limit`, `provider_temporary`, `database_temporary`, `content_unavailable`, `validation_failed`, `invariant_violation`, `configuration_error`, `unknown_failure` | **12 mã** (bổ sung 2 mã):<br>• *10 mã cũ giữ nguyên*<br>• **`budget_exhausted`**<br>• **`budget_unavailable`** |
 | **Quy tắc `p_explicit_retry`** | `p_explicit_retry IS NOT NULL AND NOT (p_failure_class = 'permanent' AND p_explicit_retry)` (nếu vi phạm văng lỗi `22023`) | **Giữ nguyên** (`budget_exhausted` là permanent nên bắt buộc `p_explicit_retry = false`) |
-| **Chuyển trạng thái khi gặp lỗi** | • `transient`: tính exponential backoff `60 * 2^(epoch - 1)` nếu dưới ngưỡng epoch; chuyển intent sang `pending` với `next_retry_at`.<br>• `permanent`: không có delay; cập nhật Video/Region sang `failed`, intent sang `failed`. | **Giữ nguyên luồng xử lý:**<br>• `budget_exhausted` (`permanent`): Region/Video và Intent chuyển `failed` ngay, không retry tự động.<br>• `budget_unavailable` (`transient`): Intent chuyển `pending` để Beat retry sau 60s/120s. |
+| **Nhánh xử lý theo `stage`** | • `transcript`: cập nhật `v3.videos.processing_*`<br>• `learning_preparation`: cập nhật `v3.videos.learning_*`<br>• `region_preparation` (`else`): cập nhật `v3.video_region_preparations` (`status`, `failure_code`, `retryable`, `completed_at`) | **Giữ nguyên hoàn toàn cả 3 nhánh:**<br>• `budget_exhausted` (`permanent`): Video/Region và Intent chuyển `failed` ngay, không lên lịch retry.<br>• `budget_unavailable` (`transient`): Intent chuyển `pending` kèm `next_retry_at` (khi `claim_epoch < 3`), Video chuyển `not_started` / Region chuyển `pending` (`retryable = false`); khi `claim_epoch = 3` (hết lượt) thì chuyển `failed` (`retryable = p_explicit_retry`). |
 
 ---
 
-## 3. Thứ tự quy trình 5 bước kiểm tra & thực thi
+## 3. Quy trình 5 bước kiểm tra & thực thi trên Dev
 
 Mọi thao tác dòng lệnh đều thực thi từ thư mục **`backend/`** trên WSL Ubuntu 24.04.
 
 ### Bước 0: Chuẩn bị runtime công cụ
 
-Khởi tạo công cụ client tách biệt:
+Khởi tạo công cụ client (`psql` và `psycopg2`) tách biệt:
 ```bash
 cd backend
 bash scripts/platform/ledger_pg_runtime_m2_3a.sh start
 ```
-Gán biến môi trường phiên làm việc:
+Gán biến môi trường phiên làm việc (không in DSN ra màn hình hay log):
 ```bash
 export TASK_DIR="/tmp/deeplingo-m23a-pg.XXXXXX"   # Thay XXXXXX bằng mã thực tế
 export PSQL="$TASK_DIR/runtime/usr/lib/postgresql/16/bin/psql"
@@ -77,217 +74,202 @@ export PGAPPNAME="m23c-migration-apply"
 
 ---
 
-### Bước 1: Kiểm tra trước (Preflight baseline) & 6 mục kiểm tra catalog
+### Bước 1: Đối chiếu chỉ đọc RPC/Constraint trên Dev với bản nền (Read-only Preflight)
 
-#### 1.1. Kiểm tra biến môi trường và project guard
+Kiểm tra biến môi trường, lịch sử migration, và **so khớp nguyên văn thân hàm RPC `v3.record_content_work_failure` cùng ràng buộc `video_work_failure_metadata_chk` đang sống trên dev với bản nền trong repository**:
+
 ```bash
-python3 -c "
-import os, sys
+python3 -I -c "
+import hashlib, os, re, sys
+from pathlib import Path
+sys.path.insert(0, os.environ['DRIVER_PATH'])
+import psycopg2
+
 dsn = os.environ.get('DEEPLINGO_LEDGER_PG_DSN', '')
 ref = os.environ.get('DEEPLINGO_IT_PROJECT_REF', '')
 assert ref == 'sqlcckgdfxyrepqawahn', f'Sai project ref: {ref}'
 assert ref in dsn, 'DSN không chứa project ref sqlcckgdfxyrepqawahn'
 assert ':6543' not in dsn and 'port=6543' not in dsn, 'Cấm dùng transaction pooler (port 6543)'
-print('GUARD_CHECK_PASSED')
+
+m1s2_sql = Path('supabase/migrations/20261019120000_region_preparation_m1s2.sql').read_text(encoding='utf-8')
+m23c_sql = Path('supabase/migrations/20261021150000_ai_budget_failure_codes_m2_3c.sql').read_text(encoding='utf-8')
+
+def extract_prosrc(sql_text: str) -> str:
+    marker = 'create or replace function v3.record_content_work_failure('
+    start = sql_text.index(marker)
+    body_start = sql_text.index('as \$\$', start) + len('as \$\$')
+    body_end = sql_text.index('end \$\$;', body_start) + len('end')
+    return sql_text[body_start:body_end].strip()
+
+expected_base_prosrc = extract_prosrc(m1s2_sql)
+expected_m23c_prosrc = extract_prosrc(m23c_sql)
+
+conn = psycopg2.connect(dsn, application_name='m23c-readonly-preflight')
+conn.set_session(readonly=True, autocommit=True)
+with conn.cursor() as cur:
+    cur.execute('''
+        SELECT version, name FROM supabase_migrations.schema_migrations
+        WHERE version IN ('20261001041627', '20261001115831', '20261019120000',
+                          '20261021130000', '20261021140000', '20261021150000')
+        ORDER BY version
+    ''')
+    migrations = cur.fetchall()
+
+    cur.execute('''
+        SELECT pg_get_constraintdef(c.oid)
+        FROM pg_constraint c
+        JOIN pg_class t ON c.conrelid = t.oid
+        JOIN pg_namespace n ON t.relnamespace = n.oid
+        WHERE n.nspname = 'v3' AND t.relname = 'video_work_intents'
+          AND c.conname = 'video_work_failure_metadata_chk'
+    ''')
+    constraint_def = cur.fetchone()[0]
+
+    cur.execute('''
+        SELECT p.prosrc, p.prosecdef, p.proconfig,
+               pg_get_function_identity_arguments(p.oid) AS args,
+               pg_get_function_result(p.oid) AS result_type
+        FROM pg_proc p
+        JOIN pg_namespace n ON p.pronamespace = n.oid
+        WHERE n.nspname = 'v3' AND p.proname = 'record_content_work_failure'
+    ''')
+    rows = cur.fetchall()
+    assert len(rows) == 1, f'Expected 1 overload of record_content_work_failure, found {len(rows)}'
+    live_prosrc, prosecdef, proconfig, args, result_type = rows[0]
+
+    cur.execute('''
+        SELECT has_function_privilege('anon', 'v3.record_content_work_failure(uuid,uuid,bigint,text,text,boolean)', 'execute'),
+               has_function_privilege('authenticated', 'v3.record_content_work_failure(uuid,uuid,bigint,text,text,boolean)', 'execute'),
+               has_function_privilege('service_role', 'v3.record_content_work_failure(uuid,uuid,bigint,text,text,boolean)', 'execute')
+    ''')
+    grants = cur.fetchone()
+conn.close()
+
+norm = lambda s: '\n'.join(line.rstrip() for line in s.strip().splitlines())
+base_match = (norm(live_prosrc) == norm(expected_base_prosrc))
+print('MIGRATIONS:', migrations)
+print('CONSTRAINT_DEF:', constraint_def)
+print('RPC_SIGNATURE:', args, '->', result_type)
+print('RPC_SECURITY_DEFINER:', prosecdef, 'PROCONFIG:', proconfig, 'GRANTS(anon,auth,service):', grants)
+print('LIVE_PROSRC_MD5:', hashlib.md5(norm(live_prosrc).encode()).hexdigest())
+print('BASE_M1S2_MD5:  ', hashlib.md5(norm(expected_base_prosrc).encode()).hexdigest())
+print('M23C_DRAFT_MD5: ', hashlib.md5(norm(expected_m23c_prosrc).encode()).hexdigest())
+print('BASE_EXACT_MATCH:', base_match)
+assert base_match, 'DỪNG: Thân hàm record_content_work_failure trên dev KHÁC bản nền 20261019120000!'
+assert 'budget_exhausted' not in constraint_def and 'budget_unavailable' not in constraint_def, 'DỪNG: Constraint đã có mã budget!'
+assert grants == (False, False, True), f'DỪNG: Quyền thực thi hàm sai: {grants}'
 "
 ```
 
-#### 1.2. Ghi nhận Baseline đối tượng và trạng thái constraint/RPC hiện tại
-Truy vấn trạng thái trên DB dev trước khi thao tác:
-```bash
-"$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
-SELECT
-  -- 1. Hai migration tiền đề M2.3a và M2.3b phải đã có trong ledger
-  EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261021130000') AS m23a_in_ledger,
-  EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261021140000') AS m23b_in_ledger,
-  -- 2. Migration M2.3c chưa được áp dụng
-  EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261021150000') AS m23c_in_ledger,
-  -- 3. Ràng buộc hiện tại CHƯA chứa 2 mã mới
-  EXISTS (
-    SELECT 1 FROM pg_constraint c
-    JOIN pg_class t ON c.conrelid = t.oid
-    WHERE t.relname = 'video_work_intents' AND c.conname = 'video_work_failure_metadata_chk'
-      AND pg_get_constraintdef(c.oid) LIKE '%budget_exhausted%'
-  ) AS constraint_has_budget_codes,
-  -- 4. Hàm hiện tại CHƯA chứa 2 mã mới trong prosrc
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    JOIN pg_namespace n ON p.pronamespace = n.oid
-    WHERE n.nspname = 'v3' AND p.proname = 'record_content_work_failure'
-      AND p.prosrc LIKE '%budget_exhausted%'
-  ) AS rpc_has_budget_codes,
-  -- 5. Hàm record_content_work_failure tồn tại và đúng chữ ký
-  (to_regprocedure('v3.record_content_work_failure(uuid, uuid, bigint, text, text, boolean)') IS NOT NULL) AS rpc_exists;
-"
-```
-*Kết quả Baseline chuẩn mong đợi:*
-`t|t|f|f|f|t`
-- Đã có M2.3a và M2.3b (`t|t`).
-- Chưa có M2.3c (`f`).
-- Constraint và RPC chưa có mã budget (`f|f`).
-- Hàm RPC hiện diện trên dev (`t`).
-
-> [!WARNING]
-> Nếu kết quả khác `t|t|f|f|f|t` (ví dụ M2.3c đã có trong ledger, hoặc mã lỗi đã xuất hiện), **DỪNG LẠI NGAY** để đối soát với chủ dự án.
+*Kết quả đã chạy đối chiếu chỉ đọc trên Dev (`sqlcckgdfxyrepqawahn`, 2026-10-21):*
+- `GUARD_CHECK_PASSED (dsn_present=True, project_ref_matches=True)`
+- `MIGRATIONS`: `[('20261021130000', 'ai_cost_ledger_m2_3a'), ('20261021140000', 'ai_cost_ledger_m2_3b')]` (chưa có `20261021150000`; `region_preparation_m1s2` được ghi ở version `20261018204617`).
+- `CONSTRAINT_DEF`: `CHECK ((((failure_class IS NULL) AND (failure_code IS NULL) AND (last_error_at IS NULL)) OR ((failure_class IS NOT NULL) AND (failure_class = ANY (ARRAY['transient'::text, 'permanent'::text, 'unknown'::text])) AND (failure_code IS NOT NULL) AND (failure_code = ANY (ARRAY['transient_timeout'::text, 'transient_network'::text, 'provider_rate_limit'::text, 'provider_temporary'::text, 'database_temporary'::text, 'content_unavailable'::text, 'validation_failed'::text, 'invariant_violation'::text, 'configuration_error'::text, 'unknown_failure'::text, 'lease_lost'::text, 'retry_exhausted'::text])) AND (last_error_at IS NOT NULL))))` — khớp 100% với 12 mã của bản nền `20261001115831_content_retry_policy_v6b2e_corrective.sql`, chưa có `budget_exhausted` và `budget_unavailable`.
+- `RPC_SIGNATURE`: `p_intent_id uuid, p_claim_token uuid, p_claim_epoch bigint, p_failure_class text, p_failure_code text, p_explicit_retry boolean -> text`
+- `RPC_SECURITY_DEFINER`: `False`, `PROCONFIG`: `['search_path=""']`, `GRANTS(anon,auth,service)`: `(False, False, True)`.
+- `LIVE_RAW_PROSRC_MD5`: `5988e8c665208ecec21b3abf503004e1`
+- `LIVE_NORM_PROSRC_MD5`: `289402119f7b57e998b505fe62e15449` == `BASE_M1S2_NORM_MD5`: `289402119f7b57e998b505fe62e15449` (`BASE_EXACT_MATCH: True`; bản đích M2.3c sau khi áp sẽ có MD5 chuẩn hóa là `124960a6a27475835138b75792fe37a8`).
+- **Nếu khi chạy lại ở thời điểm thực thi mà bất kỳ kiểm tra nào khác kết quả trên: DỪNG NGAY LẬP TỨC và báo cáo.**
 
 ---
 
-### Bước 2: Kịch bản thử migration trong Rollback (Rollback dry-run verification)
+### Bước 2: Thử migration M2.3c và chạy 19 ca của Claude trong một transaction ROLLBACK
 
-Chạy thử nghiệm toàn bộ DDL của migration `20261021150000_ai_budget_failure_codes_m2_3c.sql`, kèm theo các ca kiểm tra ràng buộc và hàm trong một transaction duy nhất rồi hủy bằng `ROLLBACK;`:
+Thực thi DDL của `20261021150000_ai_budget_failure_codes_m2_3c.sql` và chạy toàn bộ **19 ca kiểm chứng (`ALL_CASES`)** từ `scripts/platform/verify_content_failure_pg_m2_3c.py` bên trong **một transaction duy nhất**, mỗi ca bọc trong `SAVEPOINT` để kiểm tra `residue = 0`, sau đó **`ROLLBACK` toàn bộ transaction** để DB dev không thay đổi:
 
 ```bash
-"$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 << 'EOF'
-BEGIN;
+python3 -I -c "
+import os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ['DRIVER_PATH'])
+sys.path.insert(0, str(Path.cwd()))
+import psycopg2
+from scripts.platform import verify_content_failure_pg_m2_3c as m23c
 
--- 1. Áp DDL M2.3c tạm thời trong transaction
-\i supabase/migrations/20261021150000_ai_budget_failure_codes_m2_3c.sql
+m23c.psycopg2 = psycopg2
+dsn = os.environ['DEEPLINGO_LEDGER_PG_DSN']
+sql_ddl = Path('supabase/migrations/20261021150000_ai_budget_failure_codes_m2_3c.sql').read_text(encoding='utf-8')
 
--- 2. Kiểm tra catalog sau DDL
-SELECT
-  EXISTS (
-    SELECT 1 FROM pg_constraint c
-    JOIN pg_class t ON c.conrelid = t.oid
-    WHERE t.relname = 'video_work_intents' AND c.conname = 'video_work_failure_metadata_chk'
-      AND pg_get_constraintdef(c.oid) LIKE '%budget_exhausted%'
-      AND pg_get_constraintdef(c.oid) LIKE '%budget_unavailable%'
-  ) AS constraint_updated,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    JOIN pg_namespace n ON p.pronamespace = n.oid
-    WHERE n.nspname = 'v3' AND p.proname = 'record_content_work_failure'
-      AND p.prosrc LIKE '%budget_exhausted%'
-      AND p.prosrc LIKE '%budget_unavailable%'
-  ) AS rpc_updated;
+conn = psycopg2.connect(dsn, application_name='m23c-rollback-rehearsal')
+conn.autocommit = False
 
--- 3. Tạo dữ liệu mẫu tạm thời để thử nghiệm
-DO $$
-DECLARE
-  v_video_id uuid := extensions.gen_random_uuid();
-  v_intent_id uuid := extensions.gen_random_uuid();
-  v_intent_id2 uuid := extensions.gen_random_uuid();
-  v_claim_token uuid := extensions.gen_random_uuid();
-  v_claim_token2 uuid := extensions.gen_random_uuid();
-  v_res text;
-  v_caught boolean := false;
-BEGIN
-  -- Tạo video mẫu
-  INSERT INTO v3.videos (id, youtube_video_id, title, channel_title, duration_seconds, processing_status, learning_status)
-  VALUES (v_video_id, 'it_m23c_test', 'IT M23c Title', 'IT Channel', 120, 'pending', 'not_started');
+def get_counts(cur):
+    cur.execute(m23c.COUNTS_SQL)
+    return dict(zip(m23c.COUNT_NAMES, cur.fetchone()))
 
-  -- Thử nghiệm 3.1: Chèn intent với budget_exhausted (permanent) -> HỢP LỆ
-  INSERT INTO v3.video_work_intents (
-    id, video_id, stage, generation, state, failure_class, failure_code, last_error_at
-  ) VALUES (
-    v_intent_id, v_video_id, 'learning_preparation', 1, 'failed', 'permanent', 'budget_exhausted', clock_timestamp()
-  );
+try:
+    with conn.cursor() as cur:
+        baseline = get_counts(cur)
+        print('PRE_DDL_BASELINE:', baseline)
 
-  -- Thử nghiệm 3.2: Chèn intent với budget_unavailable (transient) -> HỢP LỆ
-  INSERT INTO v3.video_work_intents (
-    id, video_id, stage, generation, state, failure_class, failure_code, last_error_at
-  ) VALUES (
-    v_intent_id2, v_video_id, 'learning_preparation', 2, 'pending', 'transient', 'budget_unavailable', clock_timestamp()
-  );
+        # 1. Áp DDL M2.3c trong transaction tạm
+        cur.execute(sql_ddl)
 
-  -- Thử nghiệm 3.3: Chèn intent với mã lỗi lạ -> BỊ CHẶN BỞI CONSTRAINT (23514 check_violation)
-  v_caught := false;
-  BEGIN
-    INSERT INTO v3.video_work_intents (
-      video_id, stage, generation, state, failure_class, failure_code, last_error_at
-    ) VALUES (
-      v_video_id, 'learning_preparation', 3, 'failed', 'permanent', 'bogus_code', clock_timestamp()
-    );
-  EXCEPTION WHEN check_violation THEN
-    v_caught := true;
-  END;
-  IF NOT v_caught THEN
-    RAISE EXCEPTION 'Constraint không chặn được mã lỗi lạ!';
-  END IF;
+        # 2. Chạy toàn bộ 19 ca kiểm chứng (10 video + 7 region + 2 role denial)
+        results = []
+        for idx, (name, body) in enumerate(m23c.ALL_CASES, 1):
+            sp = f'm23c_case_{idx}'
+            cur.execute(f'SAVEPOINT {sp}')
+            try:
+                observed = body(cur)
+                status = 'PASS'
+                err = None
+            except Exception as exc:
+                status = 'FAIL'
+                err = f'{type(exc).__name__}: {exc}'
+            finally:
+                cur.execute(f'ROLLBACK TO SAVEPOINT {sp}')
+                cur.execute(f'RELEASE SAVEPOINT {sp}')
+                cur.execute('RESET ROLE')
+            after = get_counts(cur)
+            residue = {k: after[k] - baseline[k] for k in m23c.COUNT_NAMES}
+            if any(residue.values()):
+                status = 'FAIL'
+                err = f'{err or \"\"} | residue={residue}'
+            results.append((name, status, observed if status == 'PASS' else err))
+            print(f'[{idx:02d}/19] {status} {name}')
+finally:
+    conn.rollback()
 
-  -- Thiết lập intent chạy hợp lệ để gọi RPC
-  UPDATE v3.video_work_intents
-  SET state = 'running', failure_class = null, failure_code = null, last_error_at = null,
-      claim_token = v_claim_token, claim_epoch = 1, lease_expires_at = clock_timestamp() + interval '1 hour'
-  WHERE id = v_intent_id;
+with conn.cursor() as cur:
+    post_rollback_counts = get_counts(cur)
+    cur.execute('''
+        SELECT pg_get_constraintdef(c.oid) LIKE '%budget_exhausted%',
+               (SELECT p.prosrc LIKE '%budget_exhausted%' FROM pg_proc p
+                JOIN pg_namespace n ON p.pronamespace = n.oid
+                WHERE n.nspname = 'v3' AND p.proname = 'record_content_work_failure')
+        FROM pg_constraint c
+        JOIN pg_class t ON c.conrelid = t.oid
+        JOIN pg_namespace n ON t.relnamespace = n.oid
+        WHERE n.nspname = 'v3' AND t.relname = 'video_work_intents'
+          AND c.conname = 'video_work_failure_metadata_chk'
+    ''')
+    c_has, p_has = cur.fetchone()
+conn.rollback()
+conn.close()
 
-  -- Thử nghiệm 3.4: Gọi RPC với budget_exhausted (permanent, retry=false) -> THÀNH CÔNG, trả về 'failed'
-  v_res := v3.record_content_work_failure(v_intent_id, v_claim_token, 1, 'permanent', 'budget_exhausted', false);
-  IF v_res <> 'failed' THEN
-    RAISE EXCEPTION 'RPC không trả về failed cho budget_exhausted, nhận: %', v_res;
-  END IF;
-
-  -- Thiết lập intent 2 chạy hợp lệ để gọi RPC
-  UPDATE v3.video_work_intents
-  SET state = 'running', failure_class = null, failure_code = null, last_error_at = null,
-      claim_token = v_claim_token2, claim_epoch = 1, lease_expires_at = clock_timestamp() + interval '1 hour'
-  WHERE id = v_intent_id2;
-
-  -- Thử nghiệm 3.5: Gọi RPC với budget_unavailable (transient, retry=true) -> THÀNH CÔNG, trả về 'pending' (retry delay 60s)
-  v_res := v3.record_content_work_failure(v_intent_id2, v_claim_token2, 1, 'transient', 'budget_unavailable', true);
-  IF v_res <> 'pending' THEN
-    RAISE EXCEPTION 'RPC không trả về pending cho budget_unavailable, nhận: %', v_res;
-  END IF;
-
-  -- Thử nghiệm 3.6: Gọi RPC permanent với explicit_retry = true -> BỊ TỪ CHỐI (lỗi 22023)
-  v_caught := false;
-  BEGIN
-    PERFORM v3.record_content_work_failure(v_intent_id, v_claim_token, 1, 'permanent', 'budget_exhausted', true);
-  EXCEPTION WHEN sqlstate '22023' THEN
-    v_caught := true;
-  END;
-  IF NOT v_caught THEN
-    RAISE EXCEPTION 'RPC không từ chối permanent kèm explicit_retry=true!';
-  END IF;
-
-  -- Thử nghiệm 3.7: Gọi RPC với mã lỗi lạ -> BỊ TỪ CHỐI (lỗi 22023)
-  v_caught := false;
-  BEGIN
-    PERFORM v3.record_content_work_failure(v_intent_id, v_claim_token, 1, 'permanent', 'bogus_code', false);
-  EXCEPTION WHEN sqlstate '22023' THEN
-    v_caught := true;
-  END;
-  IF NOT v_caught THEN
-    RAISE EXCEPTION 'RPC không từ chối mã lỗi lạ!';
-  END IF;
-
-  RAISE NOTICE 'ROLLBACK_VERIFICATION_TESTS_PASSED';
-END $$;
-
--- 4. HỦY BỎ TOÀN BỘ TRANSACTION
-ROLLBACK;
-EOF
-```
-
-#### Xác nhận sau Rollback: DB trở về đúng Baseline mục 1.2
-```bash
-"$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
-SELECT
-  EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261021150000') AS m23c_in_ledger,
-  EXISTS (
-    SELECT 1 FROM pg_constraint c
-    JOIN pg_class t ON c.conrelid = t.oid
-    WHERE t.relname = 'video_work_intents' AND c.conname = 'video_work_failure_metadata_chk'
-      AND pg_get_constraintdef(c.oid) LIKE '%budget_exhausted%'
-  ) AS constraint_has_budget_codes,
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    JOIN pg_namespace n ON p.pronamespace = n.oid
-    WHERE n.nspname = 'v3' AND p.proname = 'record_content_work_failure'
-      AND p.prosrc LIKE '%budget_exhausted%'
-  ) AS rpc_has_budget_codes;
+passed = sum(1 for _, s, _ in results if s == 'PASS')
+print(f'SUMMARY: {passed}/19 passed; post_rollback_counts_match={post_rollback_counts == baseline}; leaked_ddl={(c_has, p_has)}')
+assert passed == 19, f'DỪNG: Có ca thất bại: {[r for r in results if r[1] != \"PASS\"]}'
+assert post_rollback_counts == baseline, f'DỪNG: Số dòng lệch sau rollback: {post_rollback_counts} != {baseline}'
+assert (c_has, p_has) == (False, False), 'DỪNG: DDL không được rollback sạch!'
 "
 ```
-*Yêu cầu bắt buộc:* Kết quả phải trả về `f|f|f`.
+
+*Yêu cầu bắt buộc ở Bước 2:*
+- Đạt **19/19 ca `PASS`** (10 ca nhánh video, 7 ca nhánh vùng, 2 ca từ chối quyền `anon`/`authenticated` `42501`).
+- `post_rollback_counts_match=True` (tồn dư bằng 0 trên cả 5 bảng).
+- `leaked_ddl=(False, False)` (ràng buộc và hàm khôi phục nguyên trạng bản nền sau `ROLLBACK`).
 
 ---
 
-### Bước 3: Áp migration chính thức & Ghi Supabase Migration Ledger
+### Bước 3: Áp migration M2.3c chính thức & Ghi Supabase Migration Ledger
 
-*(Chỉ thực thi khi chủ dự án đã phê duyệt lệnh áp dụng chính thức sau khi Claude hoàn thành kiểm chứng local)*
+*(Chỉ thực thi khi được chủ dự án phê duyệt và Bước 1 + Bước 2 đã đạt 100%)*
 
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 << 'EOF'
--- Đặt định danh kết nối trong cùng phiên
+-- Đặt và xác nhận định danh kết nối ngay trong cùng phiên psql sẽ chạy migration, trước BEGIN
 SET application_name = 'm23c-migration-apply';
 DO $$
 BEGIN
@@ -311,10 +293,9 @@ EOF
 
 ---
 
-### Bước 4: Bộ kiểm tra sau áp dụng bắt buộc (Post-apply verification)
+### Bước 4: Kiểm tra sau áp dụng & Chạy lại 19 ca kiểm chứng trên hàm đã commit
 
-Sau khi migration đã commit, thực hiện bộ kiểm tra độc lập 4 điểm để nghiệm thu cấu trúc:
-
+#### 4.1. Kiểm tra catalog, định nghĩa hàm, constraint và phân quyền
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
 -- 1. Bản ghi ledger M2.3c đã tồn tại
@@ -322,14 +303,18 @@ SELECT version, name FROM supabase_migrations.schema_migrations
 WHERE version = '20261021150000';
 
 -- 2. Ràng buộc video_work_failure_metadata_chk có đủ 14 mã lỗi
-SELECT pg_get_constraintdef(c.oid)
+SELECT pg_get_constraintdef(c.oid) LIKE '%budget_exhausted%'
+   AND pg_get_constraintdef(c.oid) LIKE '%budget_unavailable%' AS constraint_ok
 FROM pg_constraint c
 JOIN pg_class t ON c.conrelid = t.oid
-WHERE t.relname = 'video_work_intents' AND c.conname = 'video_work_failure_metadata_chk';
+JOIN pg_namespace n ON t.relnamespace = n.oid
+WHERE n.nspname = 'v3' AND t.relname = 'video_work_intents'
+  AND c.conname = 'video_work_failure_metadata_chk';
 
--- 3. Hàm v3.record_content_work_failure có security_invoker = true và prosrc chứa đủ 2 mã mới
+-- 3. Hàm v3.record_content_work_failure có security_invoker (prosecdef=f), search_path='' và chứa đủ 2 mã mới
 SELECT
   p.prosecdef AS is_security_definer,
+  p.proconfig,
   p.prosrc LIKE '%budget_exhausted%' AND p.prosrc LIKE '%budget_unavailable%' AS prosrc_has_new_codes
 FROM pg_proc p
 JOIN pg_namespace n ON p.pronamespace = n.oid
@@ -342,47 +327,98 @@ SELECT
   has_function_privilege('service_role', 'v3.record_content_work_failure(uuid, uuid, bigint, text, text, boolean)', 'execute') AS service_can_exec;
 "
 ```
-*Tiêu chuẩn nghiệm thu:*
+*Tiêu chuẩn nghiệm thu 4.1:*
 1. Dòng ledger: `20261021150000|ai_budget_failure_codes_m2_3c`.
-2. Định nghĩa constraint: Phải chứa đầy đủ chuỗi `'budget_exhausted', 'budget_unavailable'`.
-3. Hàm: `is_security_definer = f` (tức `security invoker`), `prosrc_has_new_codes = t`.
+2. `constraint_ok`: `t`.
+3. Hàm: `f|{search_path=""}|t`.
 4. Quyền thực thi: `f|f|t`.
+
+#### 4.2. Chạy bộ 19 ca kiểm chứng (`ALL_CASES`) trên hàm thật đã commit (mỗi ca tự `BEGIN ... ROLLBACK`)
+```bash
+python3 -I -c "
+import json, os, sys
+from datetime import UTC, datetime
+from pathlib import Path
+sys.path.insert(0, os.environ['DRIVER_PATH'])
+sys.path.insert(0, str(Path.cwd()))
+import psycopg2
+from scripts.platform import verify_content_failure_pg_m2_3c as m23c
+
+m23c.psycopg2 = psycopg2
+conn = psycopg2.connect(os.environ['DEEPLINGO_LEDGER_PG_DSN'], application_name='m23c-post-apply-verify')
+conn.autocommit = True
+
+baseline = m23c._counts(conn)
+results = []
+for name, body in m23c.ALL_CASES:
+    with conn.cursor() as cur:
+        cur.execute('BEGIN')
+        try:
+            observed = body(cur)
+            entry = {'case': name, 'status': 'PASS', 'observed': observed}
+        except Exception as exc:
+            entry = {'case': name, 'status': 'FAIL', 'error': f'{type(exc).__name__}: {exc}'}
+        finally:
+            cur.execute('ROLLBACK')
+    residue = {k: v - baseline[k] for k, v in m23c._counts(conn).items()}
+    entry['residue_after_rollback'] = residue
+    if any(residue.values()):
+        entry['status'] = 'FAIL'
+        entry['error'] = f\"{entry.get('error', '')} | residue: {residue}\".strip(' |')
+    results.append(entry)
+    print(f\"{entry['status']} {name}\")
+
+final_counts = m23c._counts(conn)
+conn.close()
+
+passed = sum(1 for r in results if r['status'] == 'PASS')
+report = {
+    'verified_utc': datetime.now(UTC).isoformat(),
+    'target': 'dev',
+    'project_ref': os.environ['DEEPLINGO_IT_PROJECT_REF'],
+    'migration': '20261021150000_ai_budget_failure_codes_m2_3c.sql',
+    'baseline_counts': baseline,
+    'final_counts': final_counts,
+    'passed': passed,
+    'failed': len(results) - passed,
+    'cases': results,
+}
+out = Path('it-m23c-dev-results.json')
+out.write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding='utf-8')
+print(f'POST_APPLY_CASES: {passed}/{len(results)} passed; final_counts_match={final_counts == baseline}')
+assert passed == 19 and final_counts == baseline
+"
+```
 
 ---
 
-### Bước 5: Kiểm tra tồn dư, Dọn dẹp & Phục hồi sự cố
+### Bước 5: Kiểm tra tồn dư, Phục hồi sự cố & Gỡ bỏ runtime công cụ
 
 #### 5.1. Xác nhận tồn dư bằng 0
-Kiểm tra đảm bảo không có bản ghi intent rác nào được tạo trong bảng:
 ```bash
 "$PSQL" "$DEEPLINGO_LEDGER_PG_DSN" -v ON_ERROR_STOP=1 -Atc "
 SELECT count(*) FROM v3.video_work_intents
 WHERE failure_code IN ('budget_exhausted', 'budget_unavailable');
 "
 ```
-*Yêu cầu:* Số đếm trả về phải bằng `0`.
+*Yêu cầu:* Trả về `0`.
 
-#### 5.2. Đối soát khi mất kết nối / phản hồi chưa rõ
-- Nếu lệnh `COMMIT` ở Bước 3 bị ngắt kết nối giữa chừng (mạng chập chờn hoặc pooler drop socket):
-  1. Kiểm tra qua `psql` với `application_name = 'm23c-migration-audit'`:
-  ```sql
-  SELECT version, name FROM supabase_migrations.schema_migrations WHERE version = '20261021150000';
-  ```
-  2. Nếu dòng `20261021150000` đã có: Transaction đã commit thành công. Chuyển sang Bước 4 để kiểm tra sau áp dụng.
-  3. Nếu dòng `20261021150000` chưa có: Transaction đã rollback an toàn. Chờ kết nối ổn định và thực hiện lại Bước 3.
+#### 5.2. Gỡ bỏ runtime tạm
+```bash
+bash scripts/platform/ledger_pg_runtime_m2_3a.sh stop "$TASK_DIR"
+```
 
----
-
-## 4. Trạng thái chờ và Phân công phối hợp
-
-1. **Antigravity (đã hoàn thành):**
-   - Soạn thảo và hoàn thiện đầy đủ tài liệu gói duyệt vận hành M2.3c tại [`docs/runbooks/m2_3c_dev_approval_package.md`](file:///d:/DeepLingo/docs/runbooks/m2_3c_dev_approval_package.md).
-   - Xác định rõ baseline, các ca thử nghiệm rollback và điều kiện kiểm tra sau áp dụng.
-2. **Claude (đang tiến hành):**
-   - Hoàn thiện kiểm chứng local nhánh vùng với các kịch bản worker, `test_prefork` và transport budget failure codes.
-3. **Chủ dự án (Gate phê duyệt):**
-   - Xem xét báo cáo local của Claude và gói tài liệu này trước khi ban hành lệnh duyệt chạy dev.
-4. **Quy định cấm trước khi duyệt:**
-   - **CẤM** tự ý áp migration `20261021150000_ai_budget_failure_codes_m2_3c.sql` lên dev.
-   - **CẤM** bật `AI_COST_LEDGER_MODE=enforce` trên bất kỳ môi trường nào.
-   - Giữ nguyên `AI_COST_LEDGER_MODE=off` và không gọi mô hình AI.
+#### 5.3. Đối soát khi mất kết nối / phản hồi chưa rõ ở Bước 3
+- Nếu phiên `psql` ở Bước 3 mất kết nối ngay lúc `COMMIT` và không rõ kết quả:
+  1. Mở kết nối chỉ đọc kiểm tra `pg_stat_activity` xem còn phiên `application_name = 'm23c-migration-apply'` đang chạy không:
+     ```sql
+     SELECT pid, state, xact_start, query FROM pg_stat_activity WHERE application_name = 'm23c-migration-apply';
+     ```
+  2. Kiểm tra bảng lịch sử migration và catalog:
+     ```sql
+     SELECT version, name FROM supabase_migrations.schema_migrations WHERE version = '20261021150000';
+     ```
+  3. Vì Bước 3 chạy DDL và `INSERT` trong cùng một `BEGIN ... COMMIT`:
+     - Nếu có dòng `20261021150000`: Transaction đã commit thành công $\rightarrow$ chuyển sang Bước 4.
+     - Nếu chưa có dòng `20261021150000` và không còn phiên `m23c-migration-apply`: Transaction đã rollback hoàn toàn $\rightarrow$ chạy lại Bước 3.
+     - Nếu phát hiện trạng thái lệch pha bất thường: **DỪNG NGAY LẬP TỨC** và báo cáo chủ dự án.
