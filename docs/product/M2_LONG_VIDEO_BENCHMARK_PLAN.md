@@ -256,5 +256,44 @@ venv/Scripts/python scripts/content/benchmark_phase_b.py retry --video-url "http
 
 **Pha B đạt sau retry (2026-10-21):** chi tiết ở STATUS. Bằng chứng nhập, lưu và chuẩn bị nội dung cho video 58,6 phút đã có (transcript 150 s ở lần đầu; chuẩn bị video 239 s; vùng cuối 232 s; tổng chi phí hai lần 0,80 USD).
 
+**Pha C — chuẩn bị (2026-10-21, chưa chạy).** Dùng harness Linux prefork sẵn có
+([runbook](../runbooks/content-worker.md#reproducible-local-wsl-qualification)): worker Celery prefork thật, Redis
+và PostgreSQL thật nhưng riêng trong WSL, dịch vụ giả, không AI (provider `fake`, mọi khóa AI để trống), không host nào
+ngoài loopback.
+
+Đối chiếu với code hiện tại:
+
+| Phần | Trước (harness 2026-10-01) | Nay |
+|---|---|---|
+| SQL của worker | bản 2026-10-01 của claim, ghi lỗi, phục hồi | bản mới nhất trong migration của 8 hàm worker (`current_worker_schema.py`); md5 thân hàm (`prosrc`) khớp DB dev cho cả 8, mỗi hàm một định nghĩa (kiểm 2026-10-21, chỉ đọc) |
+| Stage | transcript, chuẩn bị video | thêm chuẩn bị vùng (bảng vùng, cột và chỉ mục của intent, RPC hoàn tất vùng) |
+| Cổng | P0, P1, P2, treo lặp 4/3, lành sau khi bị giết | thêm vùng: lành; treo rồi phục hồi ở epoch 2; độc tới thất bại cuối ở claim 3 (vùng `failed`, `preparation_failed`, retry được), không sống lại sau nhiều vòng Beat; lành sau đó |
+| A26 | — | không chạy trong harness (dịch vụ giả thay cả service); đã kiểm ở pha B qua RPC claim thật; worker không đổi logic này |
+
+Giới hạn thời gian là bản thu nhỏ của harness (soft 5 / hard 10 / lease 15 s, Beat 2 s, cùng thứ tự với production
+1500/1800/2100) nên chứng minh cơ chế timeout, giết child, lease và retry của Celery, không chứng minh con số 1500 s;
+thời gian thật của video 58,6 phút đã đo ở pha B (transcript 150 s, chuẩn bị video 239 s, vùng 232 s).
+
+**Gói chạy C-local (xin duyệt):** máy dev, WSL Ubuntu đã có, venv `/var/tmp/deeplingo-prefork-v6b2fc2-env` có sẵn từ
+lần trước. **Cần tải về** (từ kho Ubuntu mà WSL đã cấu hình, vào thư mục tạm, không cài vào hệ thống):
+`postgresql-16`, `postgresql-client-16`, `libpq5`, `redis-server`, `redis-tools`, `libatomic1`, `liblzf1`,
+`libjemalloc2`; nếu `requirements.txt` đổi từ 2026-10-01 thì `pip install -r requirements.txt` vào venv đó (tải gói
+PyPI). Không chạm DB dev, không chi phí AI. Lệnh:
+
+```bash
+wsl -d Ubuntu -- bash /mnt/d/DeepLingo/backend/scripts/content/qualification/isolated_pg_runtime_v6b2e_corrective.sh
+wsl -d Ubuntu -- bash /mnt/d/DeepLingo/backend/scripts/content/qualification/setup_isolated_redis_v6b2fc2.sh
+wsl -d Ubuntu -- bash -lc 'cd /mnt/d/DeepLingo/backend && /var/tmp/deeplingo-prefork-v6b2fc2-env/bin/python -m scripts.content.qualification.qualify_prefork_v6b2fc2 --local-only --pg-runtime <emitted-pg-runtime> --redis-binary <emitted-redis-binary> --output <evidence.json>'
+```
+
+Đạt khi: P0, P1, P2, treo lặp 4/3, lành sau khi bị giết và cổng vùng đều PASS; tiến trình cha sống suốt; vân tay SQL
+trong bằng chứng khớp DB dev. Thời gian ước tính 20–30 phút (độc đợi các khoảng retry thật 60/120/240 s). Dọn: harness
+tự dừng tiến trình của nó; cluster PG dừng và xóa bằng `isolated_pg_runtime_v6b2e_corrective.sh stop <thư mục>`;
+xóa thư mục Redis tạm đúng tên đã in ra. **Không phải qualification trên môi trường dev.**
+
+**C-dev (gói sau, chưa chuẩn bị):** worker Linux prefork thật nối DB dev theo mục "Qualifying another environment"
+của runbook; cần script hosted (`qualify_hosted_prefork_v6b2f.py`) được cập nhật như trên (hiện chưa biết stage vùng),
+dữ liệu fixture có manifest, và duyệt riêng. Chủ dự án quyết định nâng mặc định lên 20 phút cần C-local hay cả C-dev.
+
 **Pha C** vẫn mở: B không chứng minh time limit, lease và retry của worker thật. Mặc định giữ 15 phút cho tới khi các
 bước trên xong và chủ dự án duyệt.

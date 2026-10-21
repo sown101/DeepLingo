@@ -100,6 +100,11 @@ but real production Content task/repository/dispatcher/claim/recovery execute.
   lease/backoff creates new epoch/token under same intent/generation, terminal.
 - Repeated hangs reach transcript4/preparation3 claims, finite terminal failure;
   additional real Beat cycles cannot resurrect, later healthy work completes.
+- M2 phase C (2026-10-21): the local cluster carries the CURRENT worker SQL (newest migration
+  definition of each claim/fencing/completion/failure/recovery function, `current_worker_schema.py`;
+  its body md5 fingerprints go into the evidence and must match the target database), and the
+  region-preparation stage passes healthy, hang-then-recover (epoch 2), poison-to-terminal at
+  claim 3 (region `failed`, retryable) without resurrection, and healthy-after.
 - Real Linux fork tests: parent not reused, same-child reuse, independent children,
   inherited locked mutex safely replaced; alias/repository PID tests.
 - Focused/full backend regression; cleanup only owned processes/private cluster.

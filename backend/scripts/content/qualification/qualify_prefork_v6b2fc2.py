@@ -5,6 +5,11 @@ recovery, failure and terminal RPCs. A tiny loopback REST test adapter bridges t
 actual Supabase SDK to an exclusive UNIX-socket PG fixture; not hosted role proof
 or complete content generation certification. Deterministic services replace only
 expensive content work; no production RPC/retry policy rewrite.
+
+M2 phase C (2026-10-21): the local database now carries the CURRENT worker SQL (newest migration
+definition of every claim/fencing/completion/failure/recovery function, see current_worker_schema),
+and the region-preparation stage has its own gates. Fake services only: no AI call is possible
+(the AI provider is `fake` and every AI key is blank).
 """
 import argparse
 from datetime import UTC, datetime
@@ -24,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[3]
+ROUND = 'M2-C'
 
 
 def source_hash():
@@ -47,7 +53,7 @@ def event(directory, name, **data):
 
 def configure(config):
     assert sys.platform == 'linux'
-    assert config['round'] == '6B-2F-C2'
+    assert config['round'] == ROUND
     assert urlsplit(config['broker']).hostname == '127.0.0.1'
     assert urlsplit(config['supabase_url']).hostname == '127.0.0.1'
     # Override hosted settings BEFORE ANY application import. All HTTP goes to
@@ -128,9 +134,16 @@ def actor(mode, manifest):
         def prepare_claimed(self, *args, **kwargs):
             work(self.claim, self.client)
             return SimpleNamespace(status='ready', usable_count=1, failure_code=None)
+    class RegionPreparation:
+        def __init__(self, client, claim):
+            self.client, self.claim = client, claim
+        def prepare_claimed(self, *args, **kwargs):
+            work(self.claim, self.client)
+            return SimpleNamespace(status='ready', usable_count=1, failure_code=None)
     worker.build_content_ingestion_service = lambda client, claim: Transcript(client, claim)
     worker.build_learning_content_preparation_service = lambda client, claim: Preparation(client, claim)
-    for task in (worker.process_prepared_video_v3, worker.prepare_video_learning_content):
+    worker.build_region_preparation_service = lambda client, claim: RegionPreparation(client, claim)
+    for task in (worker.process_prepared_video_v3, worker.prepare_video_learning_content, worker.prepare_video_region):
         task.soft_time_limit, task.time_limit = 5, 10
     celery_app.worker_main(['worker', '--pool=prefork', '--concurrency=2',
         '--prefetch-multiplier=1', '--hostname=v6b2fc2@%h', '--loglevel=WARNING'])
@@ -149,7 +162,7 @@ def literal(value):
 def serve_bridge(pg, port):
     rpc_names = {'claim_leased_content_work', 'recover_expired_content_work',
                  'complete_claimed_transcript', 'complete_claimed_preparation',
-                 'record_content_work_failure'}
+                 'record_content_work_failure', 'complete_claimed_region_preparation'}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -225,6 +238,8 @@ def proof(pg_runtime, redis_binary, output):
     c = (SOURCE / 'supabase/migrations/20260930040000_content_worker_lease_fencing_v6b2c.sql').read_text()
     completion = c[c.index('create function v3.complete_claimed_transcript('):c.index('create function v3.fail_claimed_content_work(')]
     pg.sql(completion + 'grant execute on function v3.complete_claimed_transcript(uuid,uuid,bigint),v3.complete_claimed_preparation(uuid,uuid,bigint,text,integer,text,text) to service_role;')
+    from scripts.content.qualification import current_worker_schema
+    current_sql = current_worker_schema.apply(pg)  # newest definitions; compare fingerprints with the target DB
     directory = Path(tempfile.mkdtemp(prefix='deeplingo-prefork-proof-'))
     # Kernel chooses unused loopback ports; Redis startup fails closed on conflict.
     import socket
@@ -233,10 +248,11 @@ def proof(pg_runtime, redis_binary, output):
             sock.bind(('127.0.0.1', 0))
             return sock.getsockname()[1]
     broker_port, http_port = port(), port()
-    config = {'round': '6B-2F-C2', 'source_sha256': source_hash(), 'broker': f'redis://127.0.0.1:{broker_port}/0',
+    config = {'round': ROUND, 'source_sha256': source_hash(), 'broker': f'redis://127.0.0.1:{broker_port}/0',
         'supabase_url': f'http://127.0.0.1:{http_port}', 'cases': {}}
     for case in ['smoke', 'hang_one', 'healthy_one', 'hang_all_a', 'hang_all_b',
-                 'healthy_after', 'poison_transcript', 'poison_preparation', 'healthy_final']:
+                 'healthy_after', 'poison_transcript', 'poison_preparation', 'healthy_final',
+                 'region_healthy', 'hang_region', 'poison_region', 'region_after']:
         config['cases'][str(uuid4())] = case
     manifest = directory / 'manifest.json'
     manifest.write_text(json.dumps(config))
@@ -251,17 +267,21 @@ def proof(pg_runtime, redis_binary, output):
     from redis import Redis
     # Producer headers override worker defaults. Guarded proof must set both,
     # including every Beat/Content automatic redispatch and downstream handoff.
-    for task in (worker.process_prepared_video_v3, worker.prepare_video_learning_content):
+    for task in (worker.process_prepared_video_v3, worker.prepare_video_learning_content, worker.prepare_video_region):
         task.soft_time_limit, task.time_limit = 5, 10
+    from app.modules.content.application.region_preparation import REGION_PREPARATION_VERSION
     client = Redis.from_url(config['broker'])
     server = serve_bridge(pg, http_port)
     processes, handles = [], []
-    evidence = {'round': '6B-2F-C2', 'environment': 'isolated Ubuntu WSL',
+    evidence = {'round': ROUND, 'environment': 'isolated Ubuntu WSL',
         'python': sys.version.split()[0], 'source_sha256': source_hash(),
         'scope': 'real local PG/Celery/Supabase SDK; fixture REST and deterministic work, NOT hosted',
         'runtime': str(directory), 'gates': {}, 'hosted_mutations': 0,
         'production_defaults': {'soft': 1500, 'hard': 1800, 'lease': 2100},
-        'test_overrides': {'soft': 5, 'hard': 10, 'lease': 15, 'beat_seconds': 2}}
+        'test_overrides': {'soft': 5, 'hard': 10, 'lease': 15, 'beat_seconds': 2},
+        'current_worker_sql': current_sql,
+        'ai': {'provider': os.environ.get('AI_PROVIDER'), 'keys_blank': not any(
+            os.environ.get(k) for k in ('AI_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'))}}
     def launch(args, name, env=None):
         handle = (directory / (name+'.log')).open('w')
         handles.append(handle)
@@ -292,6 +312,23 @@ def proof(pg_runtime, redis_binary, output):
         processing = 'transcript_ready' if stage == 'learning_preparation' else 'pending'
         pg.sql(f"insert into v3.videos(id,processing_status) values({literal(video)},{literal(processing)}); insert into v3.video_work_intents(id,video_id,stage,generation) values({literal(intent)},{literal(video)},{literal(stage)},1);")
         return intent
+    def region_fixture(case):
+        video = next(v for v,k in config['cases'].items() if k == case)
+        intent, transcript, segment, region = (str(uuid4()) for _ in range(4))
+        pg.sql(f"insert into v3.videos(id,processing_status) values({literal(video)},'transcript_ready'); "
+               f"insert into v3.video_transcripts(id,video_id) values({literal(transcript)},{literal(video)}); "
+               f"insert into v3.transcript_segments(id,transcript_id,sequence_number) values({literal(segment)},{literal(transcript)},1); "
+               f"insert into v3.video_region_preparations(id,video_id,transcript_id,start_segment_id,end_segment_id,"
+               f"start_sequence,end_sequence,support_language_code,preparation_version) values({literal(region)},"
+               f"{literal(video)},{literal(transcript)},{literal(segment)},{literal(segment)},1,1,'vi',"
+               f"{literal(REGION_PREPARATION_VERSION)}); "
+               f"insert into v3.video_work_intents(id,video_id,stage,generation,region_preparation_id) values("
+               f"{literal(intent)},{literal(video)},'region_preparation',1,{literal(region)});")
+        return intent
+    def region_row(intent):
+        return pg.data(f"select to_jsonb(r) - 'transcript_id' - 'start_segment_id' - 'end_segment_id' "
+                       f"from v3.video_region_preparations r join v3.video_work_intents i on i.region_preparation_id = r.id "
+                       f"where i.id={literal(intent)};")
     def dispatch(intent):
         return ContentWorkDispatcher(VideoWorkIntentRepository(db)).dispatch(__import__('uuid').UUID(intent))
     def complete(intent, timeout=180):
@@ -370,9 +407,37 @@ def proof(pg_runtime, redis_binary, output):
         assert parent.poll() is None
         evidence['gates']['repeated_hang'] = {'status': 'PASS', 'terminal': before, 'no_resurrection': True}
         evidence['gates']['healthy_after_kills'] = {'status': 'PASS', 'intent': snapshot(final)}
-        evidence['events'] = events()
-        evidence['verdict'] = 'READY FOR B2-05 HOSTED LIVE QUALIFICATION'
         print('Repeated-hang4/3 PASS; healthy-after-kills PASS', flush=True)
+        # M2 phase C: the region-preparation stage (3 claims, its own region row).
+        r_ok = region_fixture('region_healthy')
+        assert dispatch(r_ok)
+        complete(r_ok)
+        assert region_row(r_ok)['status'] == 'ready' and state(r_ok)['claim_epoch'] == 1
+        r_hang = region_fixture('hang_region')
+        assert dispatch(r_hang)
+        rh = hung(r_hang)
+        wait(lambda: not alive(rh['pid']), 30)
+        complete(r_hang, 240)
+        assert state(r_hang)['claim_epoch'] == 2 and region_row(r_hang)['status'] == 'ready'
+        r_poison = region_fixture('poison_region')
+        assert dispatch(r_poison)
+        wait(lambda: state(r_poison)['state'] == 'failed', 700)
+        poisoned = region_row(r_poison)
+        assert state(r_poison)['claim_epoch'] == 3 and poisoned['status'] == 'failed'
+        assert poisoned['failure_code'] == 'preparation_failed' and poisoned['retryable'] is True
+        before_region = snapshot(r_poison)
+        time.sleep(6)  # Several actual Beat cycles after exhaustion, no DB time rewrite.
+        assert before_region == snapshot(r_poison)
+        r_after = region_fixture('region_after')
+        assert dispatch(r_after)
+        complete(r_after)
+        assert parent.poll() is None
+        evidence['gates']['region'] = {'status': 'PASS', 'healthy': snapshot(r_ok), 'hang_recovered': snapshot(r_hang),
+                                       'hang': rh, 'poison_terminal': before_region, 'poison_region': poisoned,
+                                       'no_resurrection': True, 'healthy_after': snapshot(r_after)}
+        print('Region healthy/hang-recover/poison3/healthy-after PASS', flush=True)
+        evidence['events'] = events()
+        evidence['verdict'] = 'LOCAL M2-C PASS (isolated WSL; not a development-environment qualification)'
     except Exception as exc:
         evidence['verdict'] = 'BLOCKED'
         evidence['failure'] = type(exc).__name__ + ': ' + str(exc)
