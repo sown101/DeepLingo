@@ -1,6 +1,6 @@
 # Gói duyệt vận hành: Áp migration M2.3c (Mã lỗi chi phí Content & Ràng buộc an toàn) trên Dev
 
-> **Trạng thái:** Bản chuẩn bị trình duyệt (đã cập nhật bộ kiểm tra thống nhất `scripts/platform/verify_m2_3c_dev_package.py`, kiểm chứng local gồm cả nhánh lệch bản nền / `COMMIT` chưa rõ / cleanup theo fixture, và đối chiếu chỉ đọc trên dev) — **CHƯA ÁP MIGRATION / CHƯA BẬT ENFORCE**.
+> **Trạng thái:** Đã thực thi và kiểm chứng thành công trên Dev `sqlcckgdfxyrepqawahn` ngày 2026-10-22 (gói `a764a62`: preflight `BASE` đạt, diễn tập rollback 19/19 PASS, áp migration `20261021150000`, post-apply 19/19 PASS, `fixture_residue = 0`) — **GIỮ `AI_COST_LEDGER_MODE=off` / CHƯA BẬT ENFORCE**.
 > **Tài liệu tham chiếu:** [M2_3_COST_CAPS_DESIGN.md](../product/M2_3_COST_CAPS_DESIGN.md) mục 8–9, [m23c-failure-codes-pg-local-run.md](../review/m23c-failure-codes-pg-local-run.md), [m2_3a_dev_approval_package.md](m2_3a_dev_approval_package.md), [STATUS.md](../product/STATUS.md).
 > **Thư mục làm việc thống nhất:** `backend/`
 
