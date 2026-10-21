@@ -10,6 +10,7 @@ Run inside WSL from backend/, against a cluster from ledger_pg_runtime_m2_3a.sh:
 from __future__ import annotations
 
 import argparse
+from datetime import UTC, datetime
 import json
 import re
 import sys
@@ -241,45 +242,193 @@ CASES = (
 )
 
 
-def run_cases(runtime: Path) -> list[dict]:
-    """Each case runs in one transaction that is always rolled back; the fixtures never outlive the case."""
+def _region_intent(cur, *, epoch: int = 1, lease: str = FUTURE, claimed: str = "now() - interval '2 hours'"):
+    """A video with one transcript segment, one region over it (status processing), and its running region intent."""
+    video = _video(cur)
+    cur.execute("insert into v3.video_transcripts (video_id, language_code, is_original) values (%s, 'en', true) "
+                "returning id::text", (video,))
+    transcript = cur.fetchone()[0]
+    cur.execute("insert into v3.transcript_segments (transcript_id, sequence_number, start_ms, end_ms, text) "
+                "values (%s, 1, 0, 4000, 'ended up at') returning id::text", (transcript,))
+    segment = cur.fetchone()[0]
+    cur.execute("insert into v3.video_region_preparations (video_id, transcript_id, start_segment_id, end_segment_id, "
+                "start_sequence, end_sequence, support_language_code, preparation_version, status) "
+                "values (%s, %s, %s, %s, 1, 1, 'vi', 'm23c-check', 'processing') returning id::text",
+                (video, transcript, segment, segment))
+    region = cur.fetchone()[0]
+    cur.execute("insert into v3.video_work_intents (video_id, stage, generation, state, claim_token, claim_epoch, "
+                "claimed_at, lease_expires_at, region_preparation_id) values (%s, 'region_preparation', 1, 'running', "
+                "%s, " + str(epoch) + ", " + claimed + ", " + lease + ", %s) returning id::text",
+                (video, TOKEN, region))
+    return video, region, cur.fetchone()[0]
+
+
+def _region_row(cur, region) -> dict:
+    cur.execute("select status, failure_code, retryable from v3.video_region_preparations where id = %s", (region,))
+    status, code, retryable = cur.fetchone()
+    return {"status": status, "failure_code": code, "retryable": retryable}
+
+
+def case_region_budget_exhausted_fails_the_region(cur):
+    _video_id, region, intent = _region_intent(cur)
+    cur.execute("set local role service_role")
+    result = _call(cur, intent, TOKEN, 1, "permanent", "budget_exhausted", False)
+    intent_row, region_row = _intent_row(cur, intent), _region_row(cur, region)
+    assert result == "failed", result
+    assert intent_row == {"state": "failed", "failure_class": "permanent", "failure_code": "budget_exhausted",
+                          "retry_scheduled": False}, intent_row
+    assert region_row == {"status": "failed", "failure_code": "preparation_failed", "retryable": False}, region_row
+    return {"result": result, "intent": intent_row, "region": region_row}
+
+
+def case_region_budget_unavailable_is_retried_later(cur):
+    _video_id, region, intent = _region_intent(cur)
+    cur.execute("set local role service_role")
+    result = _call(cur, intent, TOKEN, 1, "transient", "budget_unavailable", True)
+    intent_row, region_row = _intent_row(cur, intent), _region_row(cur, region)
+    assert result == "pending", result
+    assert intent_row["state"] == "pending" and intent_row["failure_code"] == "budget_unavailable"
+    assert intent_row["retry_scheduled"] is True, intent_row
+    # retryable means "retry by hand after a terminal failure"; while the intent holds a scheduled retry it is false
+    assert region_row == {"status": "pending", "failure_code": None, "retryable": False}, region_row
+    return {"result": result, "intent": intent_row, "region": region_row}
+
+
+def case_region_retries_exhausted_fails_the_region(cur):
+    _video_id, region, intent = _region_intent(cur, epoch=3)  # the third claim: no retry budget left
+    cur.execute("set local role service_role")
+    result = _call(cur, intent, TOKEN, 3, "transient", "budget_unavailable", True)
+    intent_row, region_row = _intent_row(cur, intent), _region_row(cur, region)
+    assert result == "failed", result
+    assert intent_row["state"] == "failed" and intent_row["failure_code"] == "budget_unavailable"
+    assert intent_row["retry_scheduled"] is False, intent_row
+    assert region_row == {"status": "failed", "failure_code": "preparation_failed", "retryable": True}, region_row
+    return {"result": result, "intent": intent_row, "region": region_row}
+
+
+def case_region_expired_claim_loses_ownership(cur):
+    _video_id, region, intent = _region_intent(cur, lease=PAST_LEASE)
+    cur.execute("set local role service_role")
+    code = _refused(cur, "DL001", RPC, (intent, TOKEN, 1, "transient", "budget_unavailable", True))
+    cur.execute("reset role")
+    assert _intent_row(cur, intent)["state"] == "running"
+    assert _region_row(cur, region)["status"] == "processing"  # the region was not touched
+    return {"sqlstate": code}
+
+
+def case_region_wrong_token_loses_ownership(cur):
+    _video_id, region, intent = _region_intent(cur)
+    cur.execute("set local role service_role")
+    code = _refused(cur, "DL001", RPC, (intent, "22222222-2222-4222-8222-222222222222", 1, "permanent",
+                                        "budget_exhausted", False))
+    cur.execute("reset role")
+    assert _region_row(cur, region)["status"] == "processing"
+    return {"sqlstate": code}
+
+
+def case_region_permanent_with_explicit_retry_is_refused(cur):
+    _video_id, region, intent = _region_intent(cur)
+    cur.execute("set local role service_role")
+    return {"sqlstate": _refused(cur, "22023", RPC, (intent, TOKEN, 1, "permanent", "budget_exhausted", True))}
+
+
+def case_video_retries_exhausted_fails_the_video(cur):
+    video, intent = _learning_intent(cur, epoch=3)
+    cur.execute("set local role service_role")
+    result = _call(cur, intent, TOKEN, 3, "transient", "budget_unavailable", True)
+    assert result == "failed" and _intent_row(cur, intent)["state"] == "failed"
+    assert _video_status(cur, video) == "failed"
+    return {"result": result}
+
+
+def _denied_for(role: str):
+    def case(cur):
+        _video_id, intent = _learning_intent(cur)
+        cur.execute(f"set local role {role}")
+        code = _refused(cur, "42501", RPC, (intent, TOKEN, 1, "permanent", "budget_exhausted", False))
+        cur.execute("reset role")
+        assert _intent_row(cur, intent)["state"] == "running"  # the refused call changed nothing
+        return {"role": role, "sqlstate": code}
+    case.__name__ = f"case_{role}_cannot_call_the_rpc"
+    return case
+
+
+REGION_CASES = (
+    ("region_budget_exhausted_fails_the_region", case_region_budget_exhausted_fails_the_region),
+    ("region_budget_unavailable_is_retried_later", case_region_budget_unavailable_is_retried_later),
+    ("region_retries_exhausted_fails_the_region", case_region_retries_exhausted_fails_the_region),
+    ("region_expired_claim_loses_ownership", case_region_expired_claim_loses_ownership),
+    ("region_wrong_token_loses_ownership", case_region_wrong_token_loses_ownership),
+    ("region_permanent_with_explicit_retry_is_refused", case_region_permanent_with_explicit_retry_is_refused),
+    ("video_retries_exhausted_fails_the_video", case_video_retries_exhausted_fails_the_video),
+    ("anon_cannot_call_the_rpc", _denied_for("anon")),
+    ("authenticated_cannot_call_the_rpc", _denied_for("authenticated")),
+)
+ALL_CASES = CASES + REGION_CASES
+
+COUNTS_SQL = ("select (select count(*) from v3.videos), (select count(*) from v3.video_work_intents), "
+              "(select count(*) from v3.video_region_preparations), (select count(*) from v3.video_transcripts), "
+              "(select count(*) from v3.transcript_segments)")
+COUNT_NAMES = ("videos", "video_work_intents", "video_region_preparations", "video_transcripts", "transcript_segments")
+
+
+def _counts(db) -> dict:
+    with db.cursor() as cur:
+        cur.execute(COUNTS_SQL)
+        return dict(zip(COUNT_NAMES, cur.fetchone()))
+
+
+def run_cases(runtime: Path) -> tuple[list[dict], dict]:
+    """Each case runs in one transaction that is always rolled back. A case PASSES only when its assertions hold AND the
+    table counts after the rollback equal the baseline taken before any case: residue is a failure, never a note."""
     db = connect(f"host={runtime}/socket port={PORT} dbname={DB} user=postgres")
+    baseline = _counts(db)
     results = []
-    for name, body in CASES:
+    for name, body in ALL_CASES:
         with db.cursor() as cur:
             cur.execute("begin")
             try:
                 observed = body(cur)
-                results.append({"case": name, "status": "PASS", "observed": observed})
+                entry = {"case": name, "status": "PASS", "observed": observed}
             except Exception as exc:  # noqa: BLE001 - every case is reported; the run continues
-                results.append({"case": name, "status": "FAIL", "error": f"{type(exc).__name__}: {exc}"})
+                entry = {"case": name, "status": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
             finally:
                 cur.execute("rollback")
-            cur.execute("select (select count(*) from v3.videos where external_video_id = 'm23c'), "
-                        "(select count(*) from v3.video_work_intents)")
-            videos, intents = cur.fetchone()
-            results[-1]["rows_left_after_rollback"] = {"m23c_videos": videos, "intents": intents}
+        residue = {key: value - baseline[key] for key, value in _counts(db).items()}
+        entry["residue_after_rollback"] = residue
+        if any(residue.values()):
+            entry["status"] = "FAIL"
+            entry["error"] = (entry.get("error", "") + f" | residue left after rollback: {residue}").strip(" |")
+        results.append(entry)
     db.close()
-    return results
+    return results, baseline
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runtime", required=True, type=Path)
-    ap.add_argument("--out", type=Path, default=Path("."))
+    ap.add_argument("--report", required=True, type=Path, help="where the full JSON report is written")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"/tmp/deeplingo-m23a-pg\.[A-Za-z0-9]{6}", str(args.runtime)):
         print("REFUSED: --runtime must be the disposable /tmp/deeplingo-m23a-pg.XXXXXX directory", file=sys.stderr)
         return 2
     sys.path.insert(0, f"{args.runtime}/runtime/usr/lib/python3/dist-packages")  # the runtime's psycopg2
+    started = datetime.now(UTC).isoformat()
     log: list[dict] = []
     replay(args.runtime, log)
-    print(json.dumps(log, indent=2))
-    if not log or log[-1]["status"] != "applied":
-        return 1
-    results = run_cases(args.runtime)
-    print(json.dumps(results, indent=2, default=str))
-    return 0 if all(item["status"] == "PASS" for item in results) else 1
+    report = {"started_utc": started, "database": DB, "replay": log, "cases": [], "baseline_counts": None,
+              "passed": 0, "failed": 0, "ok": False}
+    if log and log[-1]["status"] == "applied":
+        results, baseline = run_cases(args.runtime)
+        report.update(cases=results, baseline_counts=baseline)
+        report["passed"] = sum(1 for item in results if item["status"] == "PASS")
+        report["failed"] = len(results) - report["passed"]
+        report["ok"] = report["failed"] == 0
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    print(f"replay: {[item['status'] for item in log][-1] if log else 'none'}; cases passed={report['passed']} "
+          f"failed={report['failed']}; report={args.report}")
+    return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,622 @@
+{
+  "started_utc": "2026-10-21T15:59:24.243834+00:00",
+  "database": "deeplingo_m23c_it",
+  "replay": [
+    {
+      "migration": "001_extensions.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "002_enums.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "003_languages.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "004_profiles.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "005_user_language_preferences.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "006_channels.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "007_videos.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "008_video_transcripts.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "009_transcript_segments.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "010_segment_translations.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "011_romanization_systems.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "012_segment_romanizations.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "013_dictionary_entries.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "014_concepts.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "015_concept_dictionary_links.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "016_learning_objects.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "017_learner_skill_states.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "018_concept_mastery.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "019_learning_sessions.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "020_session_activities.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "021_attempts.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "022_assessments.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "023_review_states.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "024_review_events.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "025_saved_concepts.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "026_word_groups.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "027_word_group_items.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "028_indexes.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "029_rls.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "030_review_transition_hardening.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "030_seed_data.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "031_assessment_application_transaction.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "032_review_materialization_reservation.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "033_review_session_orchestration.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "034_review_session_lifecycle_fix.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "035_learner_language_profile.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260920024136_repair_review_events_provenance.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260922044507_v6a1_content_library_contracts.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260924023458_v5l4_concept_sense_identity.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260924030255_trusted_transcript_occurrence_spans_v6a4.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260924084537_v6a6_learning_content_preparation.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260924134746_video_learning_session_v6a7.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260927145417_immutable_attempt_submission_v6b1c.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260929110100_durable_content_work_intents_v6b2b.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20260930040000_content_worker_lease_fencing_v6b2c.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261001090000_activity_materialization_cas_v6b2d.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261001115831_content_retry_policy_v6b2e_corrective.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261012150000_learner_companion_memory_adr018.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261015090000_curriculum_adr019.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261015120000_grammar_point_forms_adr019.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261016090000_known_words_adr020.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261016130000_example_sentences_adr020.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261016160000_example_practice_adr020.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261016180000_corpus_sentences_adr020.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261016200000_new_video_import_budget_o12.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261017090000_companion_study_plan_adr021.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261017120000_companion_follow_ups_adr021.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261017150000_revoke_direct_answer_reads_sec01.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261017170000_profile_lifecycle_server_only_sec03.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019090000_library_video_workspace_m1s1.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019120000_region_preparation_m1s2.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019150000_practice_log_m1s4.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019180000_quick_review_m1s5.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019190000_quick_review_m1s5_new_card_fix.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019200000_region_questions_m1s6.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019210000_pilot_events_m1s7.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261019220000_pilot_fixes_m1s7b.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261020090000_quick_review_completion_m1s7d.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261020120000_attempt_activity_closed_a25.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261020150000_example_practice_index_key_a24.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261020170000_quick_review_next_snapshot.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261021100000_claimed_sense_review_a26.sql",
+      "status": "applied"
+    },
+    {
+      "migration": "20261021150000_ai_budget_failure_codes_m2_3c.sql",
+      "status": "applied"
+    }
+  ],
+  "cases": [
+    {
+      "case": "permanent_budget_exhausted_fails_the_video",
+      "status": "PASS",
+      "observed": {
+        "result": "failed",
+        "state": "failed",
+        "failure_class": "permanent",
+        "failure_code": "budget_exhausted",
+        "retry_scheduled": false
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "transient_budget_unavailable_is_retried_later",
+      "status": "PASS",
+      "observed": {
+        "result": "pending",
+        "state": "pending",
+        "failure_class": "transient",
+        "failure_code": "budget_unavailable",
+        "retry_scheduled": true
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "permanent_configuration_error_fails_the_video",
+      "status": "PASS",
+      "observed": {
+        "result": "failed"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "permanent_with_explicit_retry_is_refused",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "22023"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "unknown_budget_code_is_refused",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "22023"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "expired_lease_loses_ownership",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "DL001"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "wrong_token_loses_ownership",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "DL001"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "wrong_epoch_loses_ownership",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "DL001"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "the_table_accepts_the_budget_codes_and_refuses_others",
+      "status": "PASS",
+      "observed": {
+        "budget_exhausted_accepted": true,
+        "budget_bogus_sqlstate": "23514"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "grants_keep_the_rpc_service_role_only",
+      "status": "PASS",
+      "observed": {
+        "anon": false,
+        "authenticated": false,
+        "service_role": true
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "region_budget_exhausted_fails_the_region",
+      "status": "PASS",
+      "observed": {
+        "result": "failed",
+        "intent": {
+          "state": "failed",
+          "failure_class": "permanent",
+          "failure_code": "budget_exhausted",
+          "retry_scheduled": false
+        },
+        "region": {
+          "status": "failed",
+          "failure_code": "preparation_failed",
+          "retryable": false
+        }
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "region_budget_unavailable_is_retried_later",
+      "status": "PASS",
+      "observed": {
+        "result": "pending",
+        "intent": {
+          "state": "pending",
+          "failure_class": "transient",
+          "failure_code": "budget_unavailable",
+          "retry_scheduled": true
+        },
+        "region": {
+          "status": "pending",
+          "failure_code": null,
+          "retryable": false
+        }
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "region_retries_exhausted_fails_the_region",
+      "status": "PASS",
+      "observed": {
+        "result": "failed",
+        "intent": {
+          "state": "failed",
+          "failure_class": "transient",
+          "failure_code": "budget_unavailable",
+          "retry_scheduled": false
+        },
+        "region": {
+          "status": "failed",
+          "failure_code": "preparation_failed",
+          "retryable": true
+        }
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "region_expired_claim_loses_ownership",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "DL001"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "region_wrong_token_loses_ownership",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "DL001"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "region_permanent_with_explicit_retry_is_refused",
+      "status": "PASS",
+      "observed": {
+        "sqlstate": "22023"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "video_retries_exhausted_fails_the_video",
+      "status": "PASS",
+      "observed": {
+        "result": "failed"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "anon_cannot_call_the_rpc",
+      "status": "PASS",
+      "observed": {
+        "role": "anon",
+        "sqlstate": "42501"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    },
+    {
+      "case": "authenticated_cannot_call_the_rpc",
+      "status": "PASS",
+      "observed": {
+        "role": "authenticated",
+        "sqlstate": "42501"
+      },
+      "residue_after_rollback": {
+        "videos": 0,
+        "video_work_intents": 0,
+        "video_region_preparations": 0,
+        "video_transcripts": 0,
+        "transcript_segments": 0
+      }
+    }
+  ],
+  "baseline_counts": {
+    "videos": 0,
+    "video_work_intents": 0,
+    "video_region_preparations": 0,
+    "video_transcripts": 0,
+    "transcript_segments": 0
+  },
+  "passed": 19,
+  "failed": 0,
+  "ok": true
+}
