@@ -371,11 +371,16 @@ def proof(pg_runtime, redis_binary, output):
         assert parent.poll() is None
         evidence['gates']['P1'] = {'status': 'PASS', 'hang': first, 'children_after': children(), 'healthy': snapshot(healthy)}
         print('P1 PASS', flush=True)
+        # M2-C: Beat is started and seen ticking BEFORE both children hang. Its start-up (importing the
+        # app) once fell inside the 10 s hang window, so the receipt reached a fresh child instead of
+        # being observed reserved under starvation; the gate itself is unchanged.
+        beat = launch([sys.executable, '-m', 'scripts.content.qualification.qualify_prefork_v6b2fc2',
+                       '--mode', 'beat', '--manifest', str(manifest)], 'beat')
+        wait(lambda: any(e['event'] == 'published' and e.get('task') == 'deeplingo.reconcile_content_work_intents'
+                         for e in events()), 120)
         a, b = fixture('hang_all_a'), fixture('hang_all_b', 'learning_preparation')
         assert dispatch(a) and dispatch(b)
         ah, bh = hung(a), hung(b)
-        beat = launch([sys.executable, '-m', 'scripts.content.qualification.qualify_prefork_v6b2fc2',
-                       '--mode', 'beat', '--manifest', str(manifest)], 'beat')
         reserved = wait(lambda: [r for rows in (inspect.reserved() or {}).values() for r in rows
                                 if r['name']=='deeplingo.reconcile_content_work_intents'], 8)
         evidence['reserved_under_starvation'] = reserved
