@@ -8,7 +8,11 @@ from scripts.learning.pilot.metrics import (
     learner_label,
     pilot_report,
     region_costs,
+    region_costs_computed,
+    region_unpriced_reasons,
     session_cost,
+    session_cost_computed,
+    session_unpriced_reasons,
     sessions_of,
 )
 from scripts.learning.pilot.usage_log import Price, UsageLine, cost, parse_line, parse_prices
@@ -113,3 +117,176 @@ def test_region_cost_adds_every_call_of_a_region_and_the_report_compares_with_th
     report = pilot_report(full_session(ANNA, EN_ITEM, 0), videos=VIDEOS, salt="s", usage=lines, prices=prices)
     assert report["cost_usd"]["session_mean"] == 0.04 and report["cost_usd"]["sessions_over_cap"] == 1
     assert report["cost_usd"]["regions"] == 1 and report["cost_usd"]["region_mean"] == 0.02
+
+
+def test_missing_tokens_or_price_makes_session_cost_none_and_computes_partial():
+    first = full_session(ANNA, EN_ITEM, 0)
+    session = sessions_of(first)[0]
+    prices = {"m": Price(0.01, 0.0)}
+
+    # Call with missing prompt tokens
+    line_missing_prompt = UsageLine("m", "R", 0, 100, "companion", str(EN_ITEM), T0 + timedelta(minutes=3),
+                                    missing_tokens=("prompt_tokens",))
+    # Valid call
+    line_valid = usage("companion", EN_ITEM, 5, prompt=1_000_000)
+
+    # Session cost is undetermined (None) when any call has missing tokens
+    assert session_cost(session, [line_valid, line_missing_prompt], prices) is None
+    # Partial computed cost is available under session_cost_computed
+    assert session_cost_computed(session, [line_valid, line_missing_prompt], prices) == 0.01
+    reasons = session_unpriced_reasons(session, [line_valid, line_missing_prompt], prices)
+    assert reasons == ["missing_tokens"]
+
+    # Call with unpriced model
+    line_unpriced_model = usage("companion", EN_ITEM, 6, model="unknown")
+    assert session_cost(session, [line_valid, line_unpriced_model], prices) is None
+    assert session_cost_computed(session, [line_valid, line_unpriced_model], prices) == 0.01
+    reasons_p = session_unpriced_reasons(session, [line_valid, line_unpriced_model], prices)
+    assert reasons_p == ["missing_price"]
+
+
+def test_missing_tokens_or_price_makes_region_cost_none_and_computes_partial():
+    region = uuid4()
+    prices = {"m": Price(0.01, 0.0)}
+
+    line_valid = usage("region_preparation", region, 1, prompt=1_000_000)
+    line_missing = UsageLine("m", "R", 100, 0, "region_preparation", str(region), T0 + timedelta(minutes=2),
+                             missing_tokens=("completion_tokens",))
+    lines = [line_valid, line_missing]
+
+    # Full cost is undetermined (None)
+    assert region_costs(lines, prices) == {str(region): None}
+    # Partial computed cost is preserved
+    assert region_costs_computed(lines, prices) == {str(region): 0.01}
+    assert region_unpriced_reasons(lines, prices) == {str(region): ["missing_tokens"]}
+
+    # Unpriced model
+    line_no_price = usage("region_preparation", region, 3, model="unknown")
+    assert region_costs([line_no_price], prices) == {str(region): None}
+    assert region_unpriced_reasons([line_no_price], prices) == {str(region): ["missing_price"]}
+
+
+def test_mixed_group_excludes_unpriced_sessions_from_mean_p95_and_leaves_target_undetermined():
+    # 4 sessions:
+    # Session 0: complete, cost = 0.02
+    # Session 1: complete, cost = 0.02
+    # Session 2: call with missing tokens -> unpriced
+    # Session 3: companion turns but no usage line -> missing_usage
+    s0 = full_session(ANNA, EN_ITEM, 0)
+    s1 = full_session(ANNA, ZH_ITEM, 60)
+    s2 = full_session(BAO, ZH_ITEM_BAO, 200)
+    s3 = [ev(BAO, EN_ITEM, PracticeKind.REGION_OPENED, 400),
+          ev(BAO, EN_ITEM, PracticeKind.COMPANION_TURN, 401),
+          ev(BAO, EN_ITEM, PracticeKind.SESSION_SUMMARIZED, 405, completed=True)]
+
+    sessions = sessions_of([*s0, *s1, *s2, *s3])
+    assert len(sessions) == 4
+
+    lines = [
+        # Session 0: 2 calls, each 0.01 -> 0.02
+        usage("companion", EN_ITEM, 3, prompt=1_000_000),
+        usage("lookup", EN_ITEM, 5, prompt=1_000_000),
+        # Session 1: 1 call, 0.02
+        usage("companion", ZH_ITEM, 63, prompt=2_000_000),
+        # Session 2: 1 valid call (0.01) + 1 call missing tokens
+        usage("companion", ZH_ITEM_BAO, 203, prompt=1_000_000),
+        UsageLine("m", "R", 0, 100, "lookup", str(ZH_ITEM_BAO), T0 + timedelta(minutes=205),
+                  missing_tokens=("prompt_tokens",)),
+        # Session 3: no usage lines at all!
+    ]
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report([*s0, *s1, *s2, *s3], videos=VIDEOS, salt="s", usage=lines, prices=prices)
+    cost_info = report["cost_usd"]
+
+    # Exclusions: only Session 0 and Session 1 are priced
+    assert cost_info["sessions_priced"] == 2
+    assert cost_info["sessions_unpriced"] == 2
+    # Mean and p95 computed ONLY from the 2 priced sessions (0.02 each -> mean 0.02)
+    assert cost_info["session_mean"] == 0.02
+    assert cost_info["session_p95"] == 0.02
+    assert cost_info["session_max"] == 0.02
+
+    # Reasons reported
+    assert cost_info["sessions_missing_tokens"] == 1
+    assert cost_info["sessions_missing_usage"] == 1
+    assert cost_info["sessions_unpriced_reasons"]["missing_tokens"] == 1
+    assert cost_info["sessions_unpriced_reasons"]["missing_usage"] == 1
+
+    # Target conclusion: cannot conclude target met when unpriced sessions exist!
+    assert cost_info["session_target_met"] is None
+
+
+def test_all_sessions_priced_under_cap_evaluates_target_met_true_or_false():
+    s0 = full_session(ANNA, EN_ITEM, 0)
+    s1 = full_session(ANNA, ZH_ITEM, 60)
+    prices = {"m": Price(0.01, 0.0)}
+
+    # Both under 0.03 cap (0.01 each)
+    lines_under = [
+        usage("companion", EN_ITEM, 3, prompt=1_000_000),
+        usage("companion", ZH_ITEM, 63, prompt=1_000_000),
+    ]
+    rep_under = pilot_report([*s0, *s1], videos=VIDEOS, salt="s", usage=lines_under, prices=prices)
+    assert rep_under["cost_usd"]["sessions_unpriced"] == 0
+    assert rep_under["cost_usd"]["sessions_over_cap"] == 0
+    assert rep_under["cost_usd"]["session_target_met"] is True
+
+    # One exceeds 0.03 cap (0.04)
+    lines_over = [
+        usage("companion", EN_ITEM, 3, prompt=4_000_000),
+        usage("companion", ZH_ITEM, 63, prompt=1_000_000),
+    ]
+    rep_over = pilot_report([*s0, *s1], videos=VIDEOS, salt="s", usage=lines_over, prices=prices)
+    assert rep_over["cost_usd"]["sessions_unpriced"] == 0
+    assert rep_over["cost_usd"]["sessions_over_cap"] == 1
+    assert rep_over["cost_usd"]["session_target_met"] is False
+
+
+def test_valid_zero_cost_session_and_calls_included_in_averages():
+    # Session without companion turns or model calls (dictation only): legitimately 0 USD
+    s_free = [ev(ANNA, EN_ITEM, PracticeKind.REGION_OPENED, 0),
+              ev(ANNA, EN_ITEM, PracticeKind.DICTATION_CHECKED, 5),
+              ev(ANNA, EN_ITEM, PracticeKind.SESSION_SUMMARIZED, 10, completed=True)]
+    # Session with companion call where prompt_tokens=0 and completion_tokens=0: legitimately 0 USD
+    s_zero = full_session(BAO, ZH_ITEM_BAO, 60)
+    lines = [
+        usage("companion", ZH_ITEM_BAO, 63, prompt=0, completion=0),
+    ]
+    prices = {"m": Price(0.01, 0.0)}
+    report = pilot_report([*s_free, *s_zero], videos=VIDEOS, salt="s", usage=lines, prices=prices)
+    cost_info = report["cost_usd"]
+
+    assert cost_info["sessions_priced"] == 2
+    assert cost_info["sessions_unpriced"] == 0
+    assert cost_info["session_mean"] == 0.0
+    assert cost_info["session_p95"] == 0.0
+    assert cost_info["session_target_met"] is True
+
+
+def test_parse_prices_shared_validation_rejects_negative_or_nan():
+    import pytest
+    with pytest.raises(ValueError, match="must be finite and >= 0"):
+        parse_prices(["m=-1,1"])
+    with pytest.raises(ValueError, match="must be finite and >= 0"):
+        parse_prices(["m=nan,1"])
+    with pytest.raises(ValueError, match="must be finite and >= 0"):
+        parse_prices(["m=inf,1"])
+    with pytest.raises(ValueError, match="expected model=input,output"):
+        parse_prices(["invalid"])
+
+    valid = parse_prices(["m=0.0,0.0", "*=0.5,1.5"])
+    assert valid["m"] == Price(0.0, 0.0)
+    assert valid["*"] == Price(0.5, 1.5)
+
+
+def test_offline_tool_limitation_cannot_detect_calls_absent_from_log():
+    """Offline log parsing cannot detect model calls that completely failed to log
+    unless practice events in the DB recorded companion activity."""
+    # A session with tool use (not companion) and no logged calls has no way to know
+    # if an unlogged model call took place.
+    rows = [ev(ANNA, EN_ITEM, PracticeKind.REGION_OPENED, 0),
+            ev(ANNA, EN_ITEM, PracticeKind.WORD_LOOKUP, 5)]
+    session = sessions_of(rows)[0]
+    # No companion turns -> session_cost assumes 0 model calls because no usage was logged
+    assert session_cost(session, [], {"m": Price(0.01, 0.0)}) == 0.0
+

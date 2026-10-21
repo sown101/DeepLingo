@@ -4,6 +4,8 @@ A session is a run of practice events of one learner in one Library video with n
 SESSION_GAP, closed by its summary (the same rule the end-of-session summary uses). It "went all the
 way" when the learner chose a part, used a tool or had three companion turns, and asked for the
 summary: that is the `completed` flag the server stored with the summary.
+
+Note: This tool cannot detect model calls that completely failed to log or never appeared in the log.
 """
 from __future__ import annotations
 
@@ -102,8 +104,8 @@ def assign_usage(sessions: list[Session], usage: list[UsageLine]) -> dict[int, l
 
 
 def session_cost(session: Session, lines: list[UsageLine], prices: dict[str, Price]) -> float | None:
-    """Cost of the calls assigned to this session. None when a call is unpriced, or when the session
-    had companion turns but no companion call was logged (missing data, not a free session)."""
+    """Cost of the calls assigned to this session. None when any call lacks a price or tokens, or
+    when the session had companion turns but no companion call was logged (missing data, not a free session)."""
     if session.companion_turns and not any(line.scope_kind == "companion" for line in lines):
         return None
     total = 0.0
@@ -115,17 +117,69 @@ def session_cost(session: Session, lines: list[UsageLine], prices: dict[str, Pri
     return total
 
 
+def session_cost_computed(session: Session, lines: list[UsageLine], prices: dict[str, Price]) -> float | None:
+    """Sum of priced calls for this session, or None if no calls could be priced."""
+    priced = [cost(line, prices) for line in lines]
+    valid = [v for v in priced if v is not None]
+    return sum(valid) if valid else None
+
+
+def session_unpriced_reasons(session: Session, lines: list[UsageLine], prices: dict[str, Price]) -> list[str]:
+    """Reasons why this session cannot be fully priced (if any)."""
+    reasons: list[str] = []
+    if session.companion_turns and not any(line.scope_kind == "companion" for line in lines):
+        reasons.append("missing_usage")
+    if any(line.missing_tokens for line in lines):
+        reasons.append("missing_tokens")
+    if any(line.model not in prices and "*" not in prices for line in lines):
+        reasons.append("missing_price")
+    return reasons
+
+
 def region_costs(usage: list[UsageLine], prices: dict[str, Price]) -> dict[str, float | None]:
     """Preparation cost of each region (extraction, enrichment, questions): shared content, so it is
-    counted once per new region, not per session."""
+    counted once per new region, not per session. Returns None for a region if any of its calls
+    lacked tokens or a price."""
     totals: dict[str, float | None] = defaultdict(float)
     for line in usage:
         if line.scope_kind != "region_preparation" or line.scope_id is None:
             continue
         amount = cost(line, prices)
-        totals[line.scope_id] = None if amount is None or totals[line.scope_id] is None \
-            else totals[line.scope_id] + amount
+        if amount is None or totals[line.scope_id] is None:
+            totals[line.scope_id] = None
+        else:
+            totals[line.scope_id] += amount
     return dict(totals)
+
+
+def region_costs_computed(usage: list[UsageLine], prices: dict[str, Price]) -> dict[str, float | None]:
+    """Sum of priced calls for each region, or None if no calls were priced for that region."""
+    totals: dict[str, float] = defaultdict(float)
+    has_priced: dict[str, bool] = defaultdict(bool)
+    for line in usage:
+        if line.scope_kind != "region_preparation" or line.scope_id is None:
+            continue
+        amount = cost(line, prices)
+        if amount is not None:
+            totals[line.scope_id] += amount
+            has_priced[line.scope_id] = True
+        elif line.scope_id not in has_priced:
+            has_priced[line.scope_id] = False
+    return {rid: (totals[rid] if has_priced[rid] else None) for rid in has_priced}
+
+
+def region_unpriced_reasons(usage: list[UsageLine], prices: dict[str, Price]) -> dict[str, list[str]]:
+    """Reasons why regions could not be fully priced."""
+    reasons: dict[str, set[str]] = defaultdict(set)
+    for line in usage:
+        if line.scope_kind != "region_preparation" or line.scope_id is None:
+            continue
+        rid = line.scope_id
+        if line.missing_tokens:
+            reasons[rid].add("missing_tokens")
+        if line.model not in prices and "*" not in prices:
+            reasons[rid].add("missing_price")
+    return {rid: sorted(r) for rid, r in reasons.items() if r}
 
 
 def _percentile(values: list[float], fraction: float) -> float | None:
@@ -173,21 +227,52 @@ def pilot_report(events: list[PracticeEvent], *, videos: dict[UUID, tuple[UUID, 
         assigned = assign_usage(sessions, usage)
         costs = [session_cost(session, assigned.get(index, []), prices) for index, session in enumerate(sessions)]
         priced = [value for value in costs if value is not None]
-        missing = sum(1 for index, session in enumerate(sessions)
-                      if session.companion_turns and not any(line.scope_kind == "companion"
-                                                             for line in assigned.get(index, [])))
+        unpriced_count = len(costs) - len(priced)
+
+        unpriced_reasons_count: dict[str, int] = defaultdict(int)
+        for index, session in enumerate(sessions):
+            if costs[index] is None:
+                for reason in session_unpriced_reasons(session, assigned.get(index, []), prices):
+                    unpriced_reasons_count[reason] += 1
+
         regions = region_costs(usage, prices)
         region_values = [value for value in regions.values() if value is not None]
+        unpriced_regions_count = len(regions) - len(region_values)
+        reg_reasons_map = region_unpriced_reasons(usage, prices)
+        reg_unpriced_reasons_count: dict[str, int] = defaultdict(int)
+        for r_list in reg_reasons_map.values():
+            for r in r_list:
+                reg_unpriced_reasons_count[r] += 1
+
+        session_mean = round(sum(priced) / len(priced), 5) if priced else None
+        session_p95 = round(_percentile(priced, 0.95), 5) if priced else None
+        session_max = round(max(priced), 5) if priced else None
+        sessions_over_cap = sum(1 for value in priced if value > 0.03)
+
+        # Cannot conclude cost target met if any sessions were unpriced
+        session_target_met: bool | None = None
+        if len(costs) > 0 and unpriced_count == 0:
+            session_target_met = bool(priced and (session_p95 is not None and session_p95 <= 0.03) and sessions_over_cap == 0)
+
         report["cost_usd"] = {
             "sessions_priced": len(priced),
-            "sessions_unpriced": len(costs) - len(priced),
-            "sessions_missing_usage": missing,
-            "session_mean": round(sum(priced) / len(priced), 5) if priced else None,
-            "session_p95": round(_percentile(priced, 0.95), 5) if priced else None,
-            "session_max": round(max(priced), 5) if priced else None,
+            "sessions_unpriced": unpriced_count,
+            "sessions_missing_usage": unpriced_reasons_count["missing_usage"],
+            "sessions_missing_tokens": unpriced_reasons_count["missing_tokens"],
+            "sessions_missing_price": unpriced_reasons_count["missing_price"],
+            "sessions_unpriced_reasons": dict(unpriced_reasons_count),
+            "session_mean": session_mean,
+            "session_p95": session_p95,
+            "session_max": session_max,
             "session_cap": 0.03,
-            "sessions_over_cap": sum(1 for value in priced if value > 0.03),
+            "sessions_over_cap": sessions_over_cap,
+            "session_target_met": session_target_met,
             "regions": len(regions),
+            "regions_priced": len(region_values),
+            "regions_unpriced": unpriced_regions_count,
+            "regions_missing_price": reg_unpriced_reasons_count["missing_price"],
+            "regions_missing_tokens": reg_unpriced_reasons_count["missing_tokens"],
+            "regions_unpriced_reasons": dict(reg_unpriced_reasons_count),
             "region_mean": round(sum(region_values) / len(region_values), 5) if region_values else None,
             "region_max": round(max(region_values), 5) if region_values else None,
             "unscoped_calls": sum(1 for line in usage if line.scope_kind == "none"),

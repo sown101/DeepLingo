@@ -60,9 +60,46 @@ given; keep the salt private if you need the same pseudonyms across runs.
 | ≥ 6 learners with ≥ 3 sessions in 2 weeks | `learners_with_min_sessions` (`--days 14`) |
 | ≥ 70% of sessions went all the way | `completion_rate`, with `funnel` to see where sessions stop |
 | ≥ 3 Chinese videos all the way | `zh_videos_completed` |
-| ≤ 0.03 USD per text session | `cost_usd.session_p95`, `session_max`, `sessions_over_cap` |
+| ≤ 0.03 USD per text session | `cost_usd.session_p95`, `session_max`, `sessions_over_cap`, `session_target_met` |
 | Region preparation cap (set after the first 10 regions) | `cost_usd.region_mean`, `region_max` |
 
 `cost_usd.unscoped_calls` counts calls outside any scope (example sentences, the whole-Video
 preparation path; Quick review makes no model calls). A large number means some session cost is
 missed.
+
+- **Incomplete data and exclusions:** If token counts or prices are missing for any calls in a session
+  or region, or if a session had companion turns but no companion calls were logged, its full cost is
+  undetermined (`null`), never treated as 0 or a complete sum. Unpriced sessions and regions are excluded
+  from `session_mean`, `session_p95`, `region_mean`, and cost target conclusions. `cost_usd.sessions_unpriced`
+  and `cost_usd.regions_unpriced` report how many were excluded, with reasons broken down by `missing_usage`,
+  `missing_tokens`, and `missing_price`.
+- **Target conclusion:** If any session is unpriced (`sessions_unpriced > 0`), the report cannot conclude
+  that the cost target was met (`session_target_met` is `null`), because uncomputed sessions could exceed the cap.
+- **Valid 0 USD costs:** Sessions without model calls (e.g. dictation/shadowing only) or calls with 0 tokens
+  have a legitimate cost of 0.0 USD and are included in averages and target checks.
+- **Unlogged call limitation:** Offline log analysis relies entirely on logged `llm_usage` lines. It cannot
+  detect model calls that completely failed to log or never appeared in the log files.
+
+## Daily cost report (offline)
+
+`scripts/learning/llm_cost_report.py` prices `llm_usage` lines on their own, without the database:
+it reads only the log files given and calls no model. It reuses the same parser and price rule as
+`pilot_metrics` and groups calls by UTC day (from `at`), model, task (`response_model`) and scope kind.
+
+```bash
+cd backend
+venv/Scripts/python.exe -m scripts.learning.llm_cost_report --usage-log app.log worker.log \
+    --price gemini-2.5-flash=0.30,2.50 --json cost.json --csv cost.csv
+```
+
+- Prices: same `--price model=input,output` (USD per 1M tokens, `*` for the rest) as above.
+  Both `pilot_metrics` and `llm_cost_report` enforce finite non-negative numbers and reject negative,
+  NaN, infinite prices, or invalid tokens.
+- A call is priced only if its model has a price and the line logged both `prompt_tokens` and
+  `completion_tokens`. Otherwise it is counted in `calls_missing_price` / `calls_missing_tokens`,
+  never as 0 USD. Each row has `status`: `complete` (`cost_usd` set), `partial` (`cost_usd` empty,
+  `cost_usd_computed` is the priced part only) or `not_computed`. `totals.models_without_price`
+  lists models to add a price for.
+- Lines written before S7 have no time and are grouped under an empty `day`.
+- Token sums cover only calls whose two counts were logged. Calls with missing counts are uncomputed,
+  never treated as 0 USD. The tool cannot detect calls that never appeared in the log.

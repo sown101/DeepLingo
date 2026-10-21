@@ -5,6 +5,8 @@ optionally prices `llm_usage` log lines (`--usage-log`, `--price model=in,out` i
 Learners appear only as salted pseudonyms. Refuses ENVIRONMENT=production. The report is printed and
 saved to `backend/.qualification_runs/pilot_metrics_<time>.json` (git-ignored, local only).
 
+Note: This tool cannot detect model calls that completely failed to log or never appeared in the log.
+
     venv/Scripts/python.exe -m scripts.learning.pilot_metrics --days 14 \
         --usage-log app.log worker.log --price gemini-2.5-flash=0.30,2.50
 """
@@ -59,6 +61,10 @@ def main() -> int:
     parser.add_argument("--price", nargs="*", default=[], help="model=input,output USD per 1M tokens; * = any")
     parser.add_argument("--salt", help="pseudonym salt; random per run unless given")
     args = parser.parse_args()
+    try:
+        prices = parse_prices(args.price) if args.price else None
+    except ValueError as exc:
+        parser.error(f"--price: {exc}")
     if settings.ENVIRONMENT == "production":
         print("refused: pilot measurement runs on a non-production environment only")
         return 2
@@ -75,7 +81,7 @@ def main() -> int:
     usage = [line for line in usage if line.at is None or line.at >= since] if usage is not None else None
     report = pilot_report(
         events, videos=videos, salt=args.salt or secrets.token_hex(8),
-        usage=usage, prices=parse_prices(args.price) if args.price else None, min_sessions=args.min_sessions,
+        usage=usage, prices=prices, min_sessions=args.min_sessions,
     )
     report = {"window_days": args.days, "generated_at": datetime.now(UTC).isoformat(), **report}
     print(json.dumps(report, indent=2, ensure_ascii=False))
