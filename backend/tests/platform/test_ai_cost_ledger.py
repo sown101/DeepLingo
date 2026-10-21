@@ -121,7 +121,8 @@ class ReferenceLedger:
             existing = self.calls.get(r.id)
             if existing is not None:
                 if (existing["scope_id"], existing["kind"], existing["model"], existing["price_version"],
-                        existing["reserved"]) != (r.scope_id, r.kind, r.model, r.price_version, r.amount_usd):
+                        existing["reserved"], existing["work_key"]) != (
+                        r.scope_id, r.kind, r.model, r.price_version, r.amount_usd, r.work_key):
                     raise AIBudgetIdConflict("reused")
                 if existing["state"] == "reserved" and existing["expires_at"] <= self.now:
                     existing.update(state="expired", charged=existing["reserved"])  # replay checks expiry
@@ -138,7 +139,8 @@ class ReferenceLedger:
                         raise AIBudgetExhausted("cap")
                 self.calls[r.id] = {"id": r.id, "scope_id": r.scope_id, "kind": r.kind, "model": r.model,
                                     "price_version": r.price_version, "reserved": r.amount_usd,
-                                    "expires_at": self.now + r.ttl_seconds, "state": "reserved", "charged": 0.0}
+                                    "expires_at": self.now + r.ttl_seconds, "state": "reserved", "charged": 0.0,
+                                    "work_key": r.work_key}
                 result = self._view(self.calls[r.id])
         if self.lose_reserve:
             self.lose_reserve -= 1
@@ -410,7 +412,8 @@ def test_the_repository_sends_exactly_the_rpc_parameters():
     assert call.state == "reserved" and call.reserved_usd == pytest.approx(0.10)
     name, params = client.calls[0]
     assert name == "reserve_ai_budget" and set(params) == {"p_id", "p_scope_id", "p_kind", "p_provider", "p_model",
-                                                         "p_price_version", "p_amount_usd", "p_ttl_seconds"}
+                                                         "p_price_version", "p_amount_usd", "p_ttl_seconds",
+                                                         "p_work_key"}
     client.data = row(state="settled", charged_usd="0.02", actual_usd="0.02")
     repo.settle(r.id, Settlement(float("nan"), http_status=200))
     assert client.calls[-1][1]["p_actual_usd"] is None  # an impossible cost is sent as unknown
@@ -517,6 +520,8 @@ DB_ONLY_CASES = (
     "as service_role: replaying an id past its expiry returns state expired, charged once, never reserved",
     "as service_role: a late settle above the reservation sets bound_violation, locks the scope, next reserve DL103",
     "as service_role: a definite error (22023) aborts the call without leaving a partial row",
+    "record: the work key is stored and checked on replay; an overdue reservation is read as its full "
+    "reservation through the view, never self-transitioned",
     "two sessions reserve on one scope at the same time: the row lock serializes them and the cap holds",
     "two sessions reserve the same id at the same time: one row, the second gets the same answer or DL102",
     "two unscoped reserves of one id race: insert on conflict then compare, never two rows",
@@ -530,7 +535,7 @@ DB_ONLY_CASES = (
 
 
 def test_the_database_only_cases_are_listed():
-    assert len(DB_ONLY_CASES) == 13 and all(isinstance(case, str) and case for case in DB_ONLY_CASES)
+    assert len(DB_ONLY_CASES) == 14 and all(isinstance(case, str) and case for case in DB_ONLY_CASES)
 
 
 # --- Codex review of 61bdc9e: regressions -----------------------------------------------------------

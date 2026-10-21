@@ -5,6 +5,8 @@ fail the request, and an unknown cost is charged as the full reservation. Nothin
 """
 import gzip
 import json
+import threading
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -20,7 +22,8 @@ from app.platform.llm import cost_recording, openai_compatible
 from app.platform.llm.cost_context import current_ledger_scope, ledger_scope
 from app.platform.llm.cost_recording import BudgetedTransport
 from app.platform.llm.pricing import ModelBound, ModelPrice, parse_price_table
-from tests.platform.test_ai_cost_ledger import ReferenceLedger
+from app.platform.llm.cost_ledger import LedgerOutcomeUnknown
+from tests.platform.test_ai_cost_ledger import ReferenceLedger, reservation
 
 HOST = "ai.example.test"
 BASE_URL = f"https://{HOST}/v1"
@@ -360,21 +363,145 @@ def test_when_off_the_client_is_built_exactly_as_before(monkeypatch):
 
 
 @pytest.mark.parametrize("adc", [False, True])
-def test_when_recording_the_ai_host_goes_through_the_transport(monkeypatch, adc):
+def test_when_recording_the_ai_host_is_wrapped_and_no_other_host_is(monkeypatch, adc):
     monkeypatch.setattr(settings, "AI_COST_LEDGER_MODE", "record")
     monkeypatch.setattr(settings, "AI_COST_PRICES", PRICES)
     monkeypatch.setattr(type(settings), "ai_uses_application_default_credentials", property(lambda _: adc))
     c = openai_compatible.create_openai_compatible_client(api_key=None if adc else "k", base_url=BASE_URL,
                                                           timeout_seconds=30)
-    mounted = [t for t in c._client._mounts.values() if isinstance(t, BudgetedTransport)]
-    assert len(mounted) == 1 and mounted[0]._ai_host == HOST and c.max_retries == 0
-    assert c._client._transport_for_url(httpx.URL(f"{BASE_URL}/chat/completions")) is mounted[0]
-    assert c._client._transport_for_url(httpx.URL("https://oauth2.googleapis.com/token")) is not mounted[0]
+    assert c.max_retries == 0 and isinstance(c._client, cost_recording.RecordingHttpxClient)
+    assert isinstance(c._client._transport_for_url(httpx.URL(f"{BASE_URL}/chat/completions")), BudgetedTransport)
+    assert not isinstance(c._client._transport_for_url(httpx.URL("https://oauth2.googleapis.com/token")),
+                          BudgetedTransport)
 
 
-def test_recording_mounts_are_empty_when_off():
-    assert cost_recording.recording_mounts(BASE_URL, 30, mode="off", prices_raw="", provider="gemini",
-                                           ledger=lambda: None, limits=httpx.Limits()) == {}
+def test_when_off_the_factory_builds_no_recording_client():
+    assert cost_recording.build_recording_client(base_url=BASE_URL, mode="off", prices_raw=PRICES, provider="gemini",
+                                                 ledger=lambda: None, timeout_seconds=30) is None
+
+
+def _clear_proxy_env(monkeypatch):
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy",
+                 "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def _recording_client(**kwargs):
+    return cost_recording.build_recording_client(base_url=BASE_URL, mode="record", prices_raw=PRICES,
+                                                 provider="gemini", ledger=lambda: None, timeout_seconds=30,
+                                                 **kwargs)
+
+
+@pytest.mark.parametrize("env", [{"HTTPS_PROXY": "http://proxy.test:3128"},
+                                 {"ALL_PROXY": "http://proxy.test:3128"}])
+def test_the_ai_host_keeps_the_environment_proxy_an_unrecorded_client_would_use(monkeypatch, env):
+    _clear_proxy_env(monkeypatch)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    url = httpx.URL(f"{BASE_URL}/chat/completions")
+    plain = openai.DefaultHttpxClient(timeout=30)
+    expected = plain._transport_for_url(url)
+    assert expected is not plain._transport  # the proxy really is in use
+    wrapped = _recording_client(timeout=30)._transport_for_url(url)
+    assert isinstance(wrapped, BudgetedTransport)
+    assert type(wrapped.inner) is type(expected) and type(wrapped.inner._pool) is type(expected._pool)
+
+
+def test_no_proxy_still_bypasses_the_proxy_for_the_ai_host(monkeypatch):
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.test:3128")
+    monkeypatch.setenv("NO_PROXY", HOST)
+    recorded = _recording_client(timeout=30)
+    assert recorded._transport_for_url(httpx.URL(f"{BASE_URL}/x")).inner is recorded._transport
+
+
+def test_the_recording_client_keeps_the_sdk_defaults_and_the_auth_hook(monkeypatch):
+    _clear_proxy_env(monkeypatch)
+    recorded = _recording_client(auth=httpx.BasicAuth("u", "p"), timeout=30)
+    assert recorded._auth is not None and recorded.follow_redirects is True and recorded.timeout.read == 30
+
+
+# --- ledger time is bounded per attempt -----------------------------------------------------------------------------
+
+def test_a_ledger_call_that_never_answers_is_an_unknown_outcome_and_the_request_is_not_held(monkeypatch):
+    monkeypatch.setattr(cost_recording, "LEDGER_CALL_SECONDS", 0.05)
+    monkeypatch.setattr(cost_recording, "LEDGER_ATTEMPT_SECONDS", 0.2)
+    release = threading.Event()
+
+    class Stuck(ReferenceLedger):
+        def reserve(self, r):
+            release.wait(5)
+            return super().reserve(r)
+
+        def settle(self, call_id, s):
+            release.wait(5)
+            return super().settle(call_id, s)
+
+    host = FakeHost(completion())
+    started = time.monotonic()
+    try:
+        with ledger_scope("region_preparation", REGION):
+            answer = ask(client(recorder(host, Stuck())))
+        elapsed = time.monotonic() - started
+    finally:
+        release.set()
+    assert answer.choices and len(host.requests) == 1
+    assert elapsed < 2.0, f"the request waited {elapsed:.2f}s for the ledger"
+
+
+def test_the_attempt_budget_is_shared_between_reserve_and_settle(monkeypatch):
+    monkeypatch.setattr(cost_recording, "LEDGER_CALL_SECONDS", 0.5)
+    monkeypatch.setattr(cost_recording, "LEDGER_ATTEMPT_SECONDS", 0.6)
+    calls = []
+
+    class Slow(ReferenceLedger):
+        def reserve(self, r):
+            calls.append("reserve")
+            time.sleep(0.4)
+            return super().reserve(r)
+
+        def settle(self, call_id, s):
+            calls.append("settle")
+            time.sleep(0.4)
+            return super().settle(call_id, s)
+
+    host = FakeHost(completion())
+    started = time.monotonic()
+    with ledger_scope("region_preparation", REGION):
+        ask(client(recorder(host, Slow())))
+    # reserve takes 0.4 s of the 0.6 s budget; settle gets the 0.2 s left, so it is abandoned, not waited for.
+    assert time.monotonic() - started < 1.5
+    assert calls == ["reserve", "settle"]
+
+
+def test_once_the_attempt_budget_is_spent_no_ledger_call_is_made():
+    ticks = iter([0.0, 10.0, 10.0, 10.0, 10.0])
+    ledger = ReferenceLedger()
+    bounded = cost_recording._BoundedLedger(ledger, per_call=1.0, total=1.0, clock=lambda: next(ticks))
+    with pytest.raises(LedgerOutcomeUnknown):
+        bounded.reserve(reservation(None, uuid4()))
+    assert ledger.calls_made == []
+
+
+def test_a_ledger_error_inside_the_bound_is_raised_to_the_protocol():
+    class Refused(ReferenceLedger):
+        def reserve(self, r):
+            raise PermissionError("42501")
+
+    bounded = cost_recording._BoundedLedger(Refused(), per_call=1.0, total=2.0)
+    with pytest.raises(PermissionError):
+        bounded.reserve(reservation(None, uuid4()))
+
+
+# --- the work key is stored with the call ----------------------------------------------------------------------------
+
+def test_each_recorded_call_carries_its_region_or_video_as_work_key():
+    ledger = ReferenceLedger()
+    key = uuid4()
+    with ledger_scope("video_preparation", key):
+        ask(client(recorder(FakeHost(completion()), ledger)))
+    (call,) = rows(ledger)
+    assert call["work_key"] == key and call["scope_id"] is None and call["kind"] == "video_preparation"
 
 
 # --- the two preparation tasks set the ledger scope ----------------------------------------------------------------

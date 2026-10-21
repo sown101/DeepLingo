@@ -81,6 +81,8 @@ class Reservation:
     price_version: str
     amount_usd: float
     ttl_seconds: int
+    # M2.3b: the region or video a recorded call is spent on (null for budget-scoped calls). Stored, never a cap.
+    work_key: UUID | None = None
 
     def __post_init__(self):
         if not (isinstance(self.amount_usd, (int, float)) and math.isfinite(self.amount_usd)
@@ -145,7 +147,8 @@ class SupabaseAICostLedger:
             "p_id": str(reservation.id), "p_scope_id": str(reservation.scope_id) if reservation.scope_id else None,
             "p_kind": reservation.kind, "p_provider": reservation.provider, "p_model": reservation.model,
             "p_price_version": reservation.price_version, "p_amount_usd": reservation.amount_usd,
-            "p_ttl_seconds": reservation.ttl_seconds}))
+            "p_ttl_seconds": reservation.ttl_seconds,
+            "p_work_key": str(reservation.work_key) if reservation.work_key else None}))
 
     def settle(self, call_id: UUID, settlement: Settlement) -> CostCall:
         actual = settlement.actual_usd

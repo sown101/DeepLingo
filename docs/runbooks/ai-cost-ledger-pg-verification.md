@@ -3,7 +3,7 @@
 Runs the 13 database-only cases of the per-call AI cost ledger (`DB_ONLY_CASES` in
 `backend/tests/platform/test_ai_cost_ledger.py`) against a real PostgreSQL. It calls no AI and wires nothing into
 the application. Harness: `backend/scripts/platform/verify_ledger_pg_m2_3a.py`; disposable runtime:
-`backend/scripts/platform/ledger_pg_runtime_m2_3a.sh`; migration: `20261021130000_ai_cost_ledger_m2_3a.sql`.
+`backend/scripts/platform/ledger_pg_runtime_m2_3a.sh`; migrations: `20261021130000_ai_cost_ledger_m2_3a.sql`, then `20261021140000_ai_cost_ledger_m2_3b.sql` (M2.3b: work key and the reporting read rule `v3.ai_cost_call_charges`).
 Design: [M2_3_COST_CAPS_DESIGN](../product/M2_3_COST_CAPS_DESIGN.md).
 
 Each run needs its own approval: the local run downloads packages, and the dev run writes to the development
@@ -25,7 +25,8 @@ database. Being written down here authorizes neither.
 
 | Mode | Cases | What it means |
 |---|---|---|
-| no-write | `grants` | The case writes nothing. |
+| no-write | `grants` | The case writes nothing. It also checks that anon and authenticated cannot read the M2.3b view. |
+| rollback | `work_key_and_read_rule` | M2.3b: the work key is stored; a replay with another work key is DL102; an overdue, unsettled reservation is read through the view as its full reservation, and its raw row is NOT changed (no self-transition). |
 | rollback | `overdue_paths`, `replay_after_expiry`, `late_overrun_locks`, `definite_error`, `expiry_between`, `non_finite` | One connection, one transaction, always rolled back. Expected errors run inside savepoints. A fresh connection then confirms none of the case's ids or scope keys exist. |
 | commit | `scope_serializes`, `same_id_scoped`, `same_id_unscoped`, `ensure_twins`, `settle_vs_reserve`, `sweep_vs_settle` | The fixture is committed so that a second, independent connection can see it. These cases are not one rolled-back transaction: their rows exist until cleanup removes them. |
 
@@ -120,8 +121,7 @@ to run a subset.
 Started from Windows Git Bash, `wsl -e bash ... stop /tmp/...` has its path rewritten to a Windows path, and the
 guard refuses it. Prefix the command with `MSYS_NO_PATHCONV=1`, or run it from a WSL shell.
 
-**Negative control (local only).** `--migration <file>` applies another migration file, to prove the harness fails
-on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail:
+**Negative control (local only).** `--migration <file>` replaces the M2.3a file only (M2.3b is always applied after it), to prove the harness fails on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail:
 - `overdue_paths`, `late_overrun_locks`, `expiry_between` and `sweep_vs_settle` fail with 42501
   `permission denied for function expire_ai_cost_call`;
 - `replay_after_expiry` fails because the replay was answered `reserved`.
@@ -129,7 +129,7 @@ on a known-bad version. Against the pre-fix migration of `61bdc9e`, 5 cases fail
 ## Expected results
 
 Each line prints `PASS <mode> <id> <seconds>`, followed by
-`13/13 passed; cleanup clean=True residue={... all 0}`. Exit code 0.
+`14/14 passed; cleanup clean=True residue={... all 0}`. Exit code 0. The 14/14 run is still to be done: the M2.3b migration has not been run against PostgreSQL yet.
 
 | Case | Expected |
 |---|---|

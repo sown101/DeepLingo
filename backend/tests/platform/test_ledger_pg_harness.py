@@ -15,7 +15,7 @@ REF = "abcdefghijklmnopqrst"
 
 def test_the_harness_covers_every_database_only_case_exactly_once():
     assert sorted(case.covers for case in harness.CASES) == sorted(DB_ONLY_CASES)
-    assert len({case.id for case in harness.CASES}) == len(harness.CASES) == 13
+    assert len({case.id for case in harness.CASES}) == len(harness.CASES) == 14
 
 
 def test_every_case_declares_whether_it_writes_and_how():
@@ -29,7 +29,7 @@ def test_every_case_declares_whether_it_writes_and_how():
 
 
 def test_the_harness_calls_exactly_the_functions_the_migration_defines():
-    sql = harness.MIGRATION.read_text(encoding="utf-8")
+    sql = harness.MIGRATION.read_text(encoding="utf-8") + harness.MIGRATION_B.read_text(encoding="utf-8")
     defined = set(re.findall(r"create or replace function v3\.(\w+)\(", sql))
     assert set(harness.FUNCTIONS) == defined
     for name, types in harness.FUNCTIONS.items():

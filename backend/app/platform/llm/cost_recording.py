@@ -1,58 +1,113 @@
 """M2.3b: record every HTTP attempt to the AI host in the per-call cost ledger. Measures only: nothing is capped or
-blocked, and a ledger failure never stops the request.
+blocked, and a ledger failure never stops or fails a request.
 
 Design: docs/product/M2_3_COST_CAPS_DESIGN.md sections 4-6. Only requests made under a `ledger_scope` (region
 preparation, video preparation) are recorded; the study session paths wait for M2.3s. Each attempt is its own call:
 reserve (the model's configured worst case) -> send -> settle with the measured cost, or with an unknown cost (charged
 as the full reservation) when the request failed, the response had no usable usage, or it could not be read.
 
-Calls are recorded WITHOUT a scope row (`scope_id` null, `kind` = the work kind): a measurement scope would need a cap,
-and `ensure_ai_budget_scope` keeps the first cap, so a placeholder cap could never be lowered by M2.3c. The scope key
-(region or video id) is in the `ai_cost_recorded` log line. Requires migration `ai_cost_ledger_m2_3a` (not applied).
+Calls are recorded WITHOUT a budget scope (`scope_id` null, so no cap is created) but WITH their work key (the region or
+video id, `work_key`), so the ledger answers "what did this region cost" by itself. Reservations whose settle never
+landed stay `reserved` until they expire: readers use `v3.ai_cost_call_charges`, which charges them in full
+(migration `ai_cost_ledger_m2_3b`, draft, not applied). Nothing in the runtime transitions them.
+
+Ledger time is bounded per attempt: each ledger call runs on a helper thread with `LEDGER_CALL_SECONDS`, and all ledger
+calls of one attempt share `LEDGER_ATTEMPT_SECONDS`. A call that does not return in time is an unknown outcome; its
+thread finishes (or fails) on its own, and the reservation rules above cover it. The application's database timeouts
+are not changed.
 """
 from __future__ import annotations
 
 import json
 import logging
 import math
-from typing import Callable
+import threading
+import time
+from typing import Any, Callable
 from uuid import UUID, uuid4
 
 import httpx
+from openai import DefaultHttpxClient
 
 from app.platform.llm.cost_context import current_ledger_scope
 from app.platform.llm.cost_ledger import (
     AICostLedger,
+    LedgerOutcomeUnknown,
     ProtocolStats,
     Reservation,
     Settlement,
     reserve_for_recording,
     settle_reliably,
 )
-from app.platform.llm.pricing import MeasuredUsage, ModelBound, openai_compatible_usage
+from app.platform.llm.pricing import MeasuredUsage, ModelBound, openai_compatible_usage, parse_price_table
 
 logger = logging.getLogger(__name__)
 
 # The reservation outlives the request (timeout) with a margin, so a slow settle is not an expiry.
 _TTL_MARGIN_SECONDS = 120
+LEDGER_CALL_SECONDS = 2.0
+LEDGER_ATTEMPT_SECONDS = 4.0
+
+
+class _BoundedLedger:
+    """One attempt's view of the ledger: every call waits at most `per_call` seconds and the attempt's calls together
+    at most `total` seconds. A call that does not finish is `LedgerOutcomeUnknown`, the same as a lost response."""
+
+    def __init__(self, ledger: AICostLedger, *, per_call: float, total: float, clock: Callable[[], float] = time.monotonic):
+        self._ledger, self._per_call, self._clock = ledger, per_call, clock
+        self._deadline = clock() + total
+
+    def _run(self, name: str, fn: Callable[..., Any], *args: Any) -> Any:
+        remaining = self._deadline - self._clock()
+        if remaining <= 0:
+            raise LedgerOutcomeUnknown(f"{name}: attempt budget spent")
+        box: dict[str, Any] = {}
+
+        def body() -> None:
+            try:
+                box["value"] = fn(*args)
+            except BaseException as exc:  # noqa: BLE001 - handed back to the caller's thread
+                box["error"] = exc
+
+        thread = threading.Thread(target=body, name=f"ai-cost-{name}", daemon=True)
+        thread.start()
+        thread.join(min(self._per_call, remaining))
+        if thread.is_alive():
+            raise LedgerOutcomeUnknown(f"{name}: no answer within the bound")
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")
+
+    def reserve(self, reservation: Reservation):
+        return self._run("reserve", self._ledger.reserve, reservation)
+
+    def settle(self, call_id: UUID, settlement: Settlement):
+        return self._run("settle", self._ledger.settle, call_id, settlement)
+
+    def release(self, call_id: UUID):
+        return self._run("release", self._ledger.release, call_id)
+
+    def expire(self, limit: int = 100):
+        return self._run("expire", self._ledger.expire, limit)
 
 
 class BudgetedTransport(httpx.BaseTransport):
     def __init__(self, inner: httpx.BaseTransport, *, ai_host: str, prices: dict[str, ModelBound],
                  ledger: Callable[[], AICostLedger], provider: str, timeout_seconds: float):
-        self._inner, self._ai_host, self._prices = inner, ai_host, prices
+        self.inner = inner
+        self._ai_host, self._prices = ai_host, prices
         self._ledger_factory, self._ledger = ledger, None
         self._provider = provider
         self._ttl = min(86400, math.ceil(timeout_seconds) + _TTL_MARGIN_SECONDS)
 
     def close(self) -> None:
-        self._inner.close()
+        self.inner.close()
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         scope = current_ledger_scope()
         if scope is None or request.url.host != self._ai_host:
-            return self._inner.handle_request(request)
-        kind, scope_key = scope
+            return self.inner.handle_request(request)
+        kind, work_key = scope
         body = _json_body(request)
         model = body.get("model") if isinstance(body.get("model"), str) else None
         bound = self._prices.get(model) if model else None
@@ -61,26 +116,27 @@ class BudgetedTransport(httpx.BaseTransport):
         if reason is None and ledger is None:
             reason = "ledger_unavailable"
         if reason is not None:
-            logger.warning("ai_cost_unrecorded reason=%s kind=%s scope_key=%s model=%s", reason, kind, scope_key, model)
-            return self._inner.handle_request(request)
+            logger.warning("ai_cost_unrecorded reason=%s kind=%s work_key=%s model=%s", reason, kind, work_key, model)
+            return self.inner.handle_request(request)
         call_id = uuid4()
         stats = ProtocolStats()
-        reserved = reserve_for_recording(ledger, Reservation(
+        bounded = _BoundedLedger(ledger, per_call=LEDGER_CALL_SECONDS, total=LEDGER_ATTEMPT_SECONDS)
+        reserved = reserve_for_recording(bounded, Reservation(
             id=call_id, scope_id=None, kind=kind, provider=self._provider, model=model,
-            price_version=bound.price.price_version, amount_usd=bound.reservation_usd, ttl_seconds=self._ttl),
-            stats=stats)
+            price_version=bound.price.price_version, amount_usd=bound.reservation_usd, ttl_seconds=self._ttl,
+            work_key=work_key), stats=stats)
         try:
-            response = _buffered(self._inner.handle_request(request), request)
+            response = _buffered(self.inner.handle_request(request), request)
         except Exception as exc:
             # Sent or not, the provider may have billed it: an unknown cost, charged as the reservation.
-            self._settle(ledger, call_id, Settlement(actual_usd=None), stats, kind, scope_key, model, reserved,
+            self._settle(bounded, call_id, Settlement(actual_usd=None), stats, kind, work_key, model, reserved,
                          outcome=type(exc).__name__)
             raise
         measured = _measure(bound, response)
-        self._settle(ledger, call_id, Settlement(
+        self._settle(bounded, call_id, Settlement(
             actual_usd=measured.cost_usd, http_status=response.status_code, prompt_tokens=measured.prompt_tokens,
             output_tokens=measured.output_tokens, total_tokens=measured.total_tokens),
-            stats, kind, scope_key, model, reserved, outcome=str(response.status_code))
+            stats, kind, work_key, model, reserved, outcome=str(response.status_code))
         return response
 
     def _resolve_ledger(self) -> AICostLedger | None:
@@ -93,17 +149,53 @@ class BudgetedTransport(httpx.BaseTransport):
         return self._ledger
 
     def _settle(self, ledger, call_id: UUID, settlement: Settlement, stats: ProtocolStats, kind: str,
-                scope_key: UUID, model: str, reserved, *, outcome: str) -> None:
+                work_key: UUID, model: str, reserved, *, outcome: str) -> None:
         settled = settle_reliably(ledger, call_id, settlement, stats=stats)
         logger.info(
-            "ai_cost_recorded call=%s kind=%s scope_key=%s model=%s outcome=%s reserve=%s settle=%s actual_usd=%s"
+            "ai_cost_recorded call=%s kind=%s work_key=%s model=%s outcome=%s reserve=%s settle=%s actual_usd=%s"
             " charged_usd=%s bound_violation=%s attempts=%s/%s",
-            call_id, kind, scope_key, model, outcome,
+            call_id, kind, work_key, model, outcome,
             reserved.state if reserved else "unconfirmed",
             settled.state if settled else "left_to_expiry",
             settlement.actual_usd, settled.charged_usd if settled else None,
             settled.bound_violation if settled else None, stats.reserve_attempts, stats.settle_attempts,
         )
+
+
+class RecordingHttpxClient(DefaultHttpxClient):
+    """The client the AI SDK uses when recording is on. For the AI host it wraps whatever transport httpx would choose
+    for that URL (direct, or the environment proxy with NO_PROXY honoured) in `BudgetedTransport`; other hosts are not
+    touched. Overriding the selection, not mounting a new transport, keeps every proxy the unrecorded client uses."""
+
+    def __init__(self, *, ai_host: str, budget: Callable[[httpx.BaseTransport], BudgetedTransport], **kwargs: Any):
+        super().__init__(**kwargs)
+        self._ai_host, self._budget = ai_host, budget
+        self._recorder: BudgetedTransport | None = None
+
+    def _transport_for_url(self, url: httpx.URL) -> httpx.BaseTransport:
+        transport = super()._transport_for_url(url)
+        if url.host != self._ai_host or isinstance(transport, BudgetedTransport):
+            return transport
+        if self._recorder is None or self._recorder.inner is not transport:
+            self._recorder = self._budget(transport)
+        return self._recorder
+
+
+def build_recording_client(*, base_url: str, mode: str, prices_raw: str, provider: str,
+                           ledger: Callable[[], AICostLedger], timeout_seconds: float,
+                           **client_kwargs: Any) -> RecordingHttpxClient | None:
+    """A recording client for the AI host of `base_url`, or None when recording is off (the caller then builds its
+    client exactly as before). `client_kwargs` are httpx.Client options, such as auth and timeout."""
+    if mode != "record":
+        return None
+    host = httpx.URL(base_url).host
+    prices = parse_price_table(prices_raw)
+
+    def budget(inner: httpx.BaseTransport) -> BudgetedTransport:
+        return BudgetedTransport(inner, ai_host=host, prices=prices, ledger=ledger, provider=provider,
+                                 timeout_seconds=timeout_seconds)
+
+    return RecordingHttpxClient(ai_host=host, budget=budget, **client_kwargs)
 
 
 def _json_body(request: httpx.Request) -> dict:
@@ -135,18 +227,3 @@ def _measure(bound: ModelBound, response: httpx.Response) -> MeasuredUsage:
     except ValueError:
         return MeasuredUsage(None, None, None, None)
     return openai_compatible_usage(bound.price, body.get("usage") if isinstance(body, dict) else None)
-
-
-def recording_mounts(base_url: str, timeout_seconds: float, *, mode: str, prices_raw: str, provider: str,
-                     ledger: Callable[[], AICostLedger], limits: httpx.Limits) -> dict[str, httpx.BaseTransport]:
-    """httpx mounts that route the AI host through `BudgetedTransport` when recording is on; empty otherwise. A host
-    mount outranks scheme-wide (environment proxy) mounts, so no request to the AI host bypasses recording."""
-    if mode != "record":
-        return {}
-    from app.platform.llm.pricing import parse_price_table
-
-    host = httpx.URL(base_url).host
-    transport = BudgetedTransport(httpx.HTTPTransport(limits=limits), ai_host=host,
-                                  prices=parse_price_table(prices_raw), ledger=ledger, provider=provider,
-                                  timeout_seconds=timeout_seconds)
-    return {f"all://{host}": transport}

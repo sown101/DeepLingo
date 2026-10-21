@@ -51,18 +51,20 @@ from typing import Any, Callable
 
 BACKEND = Path(__file__).resolve().parents[2]
 MIGRATION = BACKEND / "supabase" / "migrations" / "20261021130000_ai_cost_ledger_m2_3a.sql"
+MIGRATION_B = BACKEND / "supabase" / "migrations" / "20261021140000_ai_cost_ledger_m2_3b.sql"
 LOCAL_SOCKET_DIR = re.compile(r"^/tmp/deeplingo-m23a-pg\.[A-Za-z0-9]{6}$")
 LOCAL_PORT = 55433
 LOCAL_DB = "deeplingo_m23a_it"
 NAMESPACE = uuid.UUID("6f1c2a9e-4d3b-4f0a-9a57-2e8d5c1b7a30")
 APP_ROLES = ("service_role", "anon", "authenticated")
 TABLES = ("v3.ai_budget_scopes", "v3.ai_cost_calls")
+VIEWS = ("v3.ai_cost_call_charges",)  # M2.3b reporting read rule: service_role only
 KIND = "video_preparation"
 
 # Exact signatures and the SQL type of every argument (explicit casts pin the function and keep NaN numeric).
 FUNCTIONS: dict[str, tuple[str, ...]] = {
     "ensure_ai_budget_scope": ("text", "uuid", "numeric"),
-    "reserve_ai_budget": ("uuid", "uuid", "text", "text", "text", "text", "numeric", "integer"),
+    "reserve_ai_budget": ("uuid", "uuid", "text", "text", "text", "text", "numeric", "integer", "uuid"),
     "settle_ai_budget": ("uuid", "numeric", "integer", "bigint", "bigint", "bigint"),
     "release_ai_budget": ("uuid",),
     "expire_ai_budget": ("integer",),
@@ -270,8 +272,9 @@ class Run:
     def ensure(self, cur, key: str, cap: Any) -> dict:
         return rpc(cur, "ensure_ai_budget_scope", KIND, key, cap)
 
-    def reserve(self, cur, call: str, scope: str | None, amount: Any, ttl: int = 600) -> dict:
-        return rpc(cur, "reserve_ai_budget", call, scope, KIND, self.manifest.marker, "it-model", "it-p1", amount, ttl)
+    def reserve(self, cur, call: str, scope: str | None, amount: Any, ttl: int = 600, work_key: str | None = None) -> dict:
+        return rpc(cur, "reserve_ai_budget", call, scope, KIND, self.manifest.marker, "it-model", "it-p1", amount, ttl,
+                   work_key)
 
     def settle(self, cur, call: str, actual: Any) -> dict:
         return rpc(cur, "settle_ai_budget", call, actual, 200, 10, 5, 15)
@@ -491,6 +494,31 @@ def case_definite_error(run: Run, cid: str) -> dict:
         codes.append(expect_error(conn, "22023", lambda c: run.settle(c, call, 0.1)))  # unknown id
         check(run.count_calls(cur, call) == 0 and same(run.spend(cur, scope), 0), "a refused call left a row")
         return {"codes": codes}
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def case_work_key_and_read_rule(run: Run, cid: str) -> dict:
+    conn = in_rollback(run)
+    try:
+        cur = conn.cursor()
+        work = uuid.uuid4()
+        call = run.manifest.call_id(cid, "rollback")
+        first = run.reserve(cur, call, None, 0.1, EXPIRY_TTL_S, work_key=str(work))
+        check(first["work_key"] == str(work) and first["scope_id"] is None, f"work key not stored: {first}")
+        code = expect_error(conn, "DL102", lambda c: run.reserve(c, call, None, 0.1, EXPIRY_TTL_S,
+                                                                 work_key=str(uuid.uuid4())))
+        cur.execute("select pg_sleep(%s)", (EXPIRY_SLEEP_S,))
+        raw = run.call_row(cur, call)
+        check(raw["state"] == "reserved" and same(raw["charged_usd"], 0),
+              f"a read changed the raw row (no self transition allowed): {raw}")
+        cur.execute("select charge_basis, charged_usd, work_key from v3.ai_cost_call_charges where id = %s", (call,))
+        basis, charged, stored = cur.fetchone()
+        check(basis == "overdue_reserved" and same(charged, 0.1) and str(stored) == str(work),
+              f"the read rule did not charge the overdue reservation in full: {basis} {charged}")
+        return {"replay_other_work_key": code, "view_basis": basis, "view_charged": float(charged),
+                "raw_state": raw["state"]}
     finally:
         conn.rollback()
         conn.close()
@@ -718,7 +746,7 @@ def case_non_finite(run: Run, cid: str) -> dict:
 
 def case_grants(run: Run, cid: str) -> dict:
     dummy = {"ensure_ai_budget_scope": (KIND, str(uuid.uuid4()), 1),
-             "reserve_ai_budget": (str(uuid.uuid4()), None, KIND, run.manifest.marker, "m", "p", 0.1, 60),
+             "reserve_ai_budget": (str(uuid.uuid4()), None, KIND, run.manifest.marker, "m", "p", 0.1, 60, None),
              "settle_ai_budget": (str(uuid.uuid4()), 0.1, 200, 1, 1, 2),
              "release_ai_budget": (str(uuid.uuid4()),),
              "expire_ai_budget": (1,)}
@@ -728,7 +756,7 @@ def case_grants(run: Run, cid: str) -> dict:
         for name, args in dummy.items():
             msg = expect_error(conn, "42501", lambda c, n=name, a=args: rpc(c, n, *a))
             seen[f"{role}:{name}"] = msg
-        for table in TABLES:
+        for table in TABLES + VIEWS:
             seen[f"{role}:select {table}"] = expect_error(conn, "42501",
                                                           lambda c, t=table: c.execute(f"select count(*) from {t}"))
         conn.close()
@@ -745,6 +773,11 @@ def case_grants(run: Run, cid: str) -> dict:
                 check(cur.fetchone()[0] is want, f"{role} privileges on {table} are not {want}")
             cur.execute("select relrowsecurity from pg_class where oid = %s::regclass", (table,))
             check(cur.fetchone()[0] is True, f"RLS is off on {table}")
+    conn.close()
+    conn = run.connect("service_role")
+    with conn.cursor() as cur:
+        cur.execute("select has_table_privilege('service_role', 'v3.ai_cost_call_charges', 'select')")
+        check(cur.fetchone()[0] is True, "service_role cannot read the M2.3b charge view")
     conn.close()
     return {"denied": len(seen), "catalog": "anon/authenticated none, service_role all, RLS on"}
 
@@ -767,6 +800,9 @@ CASES: tuple[Case, ...] = (
          "a reservation reaching expires_at between reserve and settle: settle records late_actual_usd only",
          case_expiry_between),
     Case("non_finite", "rollback", "NaN and Infinity numeric arguments are refused by every function", case_non_finite),
+    Case("work_key_and_read_rule", "rollback",
+         "record: the work key is stored and checked on replay; an overdue reservation is read as its full "
+         "reservation through the view, never self-transitioned", case_work_key_and_read_rule),
     Case("scope_serializes", "commit",
          "two sessions reserve on one scope at the same time: the row lock serializes them and the cap holds",
          case_scope_serializes),
@@ -802,6 +838,7 @@ def bootstrap_local(target: Target, migration: Path = MIGRATION) -> None:
     with db, db.cursor() as cur:
         cur.execute(LOCAL_BOOTSTRAP_DB)
         cur.execute(migration.read_text(encoding="utf-8"))  # one transaction, as the migration owner
+        cur.execute(MIGRATION_B.read_text(encoding="utf-8"))  # M2.3b: work key and read rule, after M2.3a
     db.close()
 
 
