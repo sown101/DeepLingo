@@ -165,14 +165,17 @@ Có thể trả về tra từ các sense từ điển mà không chọn bằng A
 
 | Lát | Nội dung | Migration | Ghi chú |
 |---|---|---|---|
-| **M2.3a** sổ | bảng `ai_cost_calls`, `ai_budget_scopes`, `learner_activity_sessions`; RPC `reserve_ai_budget`, `settle_ai_budget`, `release_ai_budget`, `expire_ai_budget`, `touch_activity_session`; repository + test offline; chưa ai dùng | 1 (`ai_cost_ledger_m2_3a`) | kiểm chứng rollback trên dev rồi mới áp |
-| **M2.3b** đo, không chặn | `BudgetedTransport` ghi mọi lời gọi tới host AI vào sổ (trần = không); sửa scope nghe lời người học của companion; ghi `session_id` cho sự kiện luyện | 1: sự kiện luyện hôm nay ghi bằng insert bảng (`practice_events.py`), nên muốn nối phiên trong cùng transaction phải có RPC ghi sự kiện mới gọi `touch_activity_session` | sau cờ bật/tắt; cho số liệu `bound_violation` thật trước khi chặn |
+| **M2.3a** sổ | **viết offline 2026-10-21, chưa áp, chưa nối:** bảng `ai_cost_calls`, `ai_budget_scopes` (kind `region_preparation`, `video_preparation`); RPC `ensure_ai_budget_scope`, `reserve_ai_budget`, `settle_ai_budget`, `release_ai_budget`, `expire_ai_budget`; `app/platform/llm/pricing.py`, `cost_ledger.py` (port, repository, `reserve_confirmed`, `settle_reliably`); test offline `tests/platform/test_ai_cost_ledger.py`. Không có phần phiên học (chưa chốt quy tắc) | 1 (`20261021130000_ai_cost_ledger_m2_3a`, bản nháp) | kiểm chứng rollback trên dev rồi mới áp; các ca chỉ DB chứng minh được ở cuối mục này |
+| **M2.3b** đo, không chặn | `BudgetedTransport` ghi mọi lời gọi tới host AI vào sổ (trần = không); sửa scope nghe lời người học của companion | 0 | sau cờ bật/tắt; cho số liệu `bound_violation` thật trước khi chặn |
+| **M2.3s** phiên học | `learner_activity_sessions`, `touch_activity_session`; RPC ghi sự kiện luyện gọi `touch_activity_session` trong cùng transaction (hôm nay sự kiện ghi bằng insert bảng, `practice_events.py`); cột `session_id` cho sổ và sự kiện; kind `session` cho scope | 1 | **chỉ bắt đầu sau khi chủ dự án chốt quy tắc phiên** (mục 10.4) và người sở hữu báo cáo đồng ý |
 | **M2.3c** trần vùng và chuẩn bị video | giữ chỗ có trần trong hai task; kết quả có kiểu; ánh xạ lỗi; câu chữ web | 0 | cần ngưỡng (mục 10) |
-| **M2.3d** trần phiên | companion và tra từ; lượt kết thúc do server soạn; 429 có kiểu; câu chữ web (Flutter theo D1) | 0 | cần ngưỡng và phạm vi phiên |
+| **M2.3d** trần phiên (sau M2.3s) | companion và tra từ; lượt kết thúc do server soạn; 429 có kiểu; câu chữ web (Flutter theo D1) | 0 | cần ngưỡng và phạm vi phiên |
 | **M2.3e** báo cáo ngày | truy vấn chỉ đọc trên sổ; bàn giao cho người sở hữu báo cáo | 0 | không sửa file của Antigravity |
 
 Mỗi lát: test offline trước, cổng backend/web đầy đủ, migration xin duyệt riêng và kiểm chứng trong transaction rollback
 trên dev như A26.
+
+**Ca chỉ chạy trên DB mới chứng minh được (M2.3a)** — test offline dùng một mô hình trong bộ nhớ của các quy tắc SQL để kiểm phía client (mất phản hồi, retry, release); nó không chứng minh khóa hay đồng thời của PostgreSQL, và SQL chưa từng chạy: hai phiên giữ chỗ cùng scope cùng lúc (khóa dòng tuần tự hóa, trần giữ); hai phiên giữ cùng id (một dòng, phiên sau nhận cùng kết quả hoặc DL102); hai giữ chỗ không scope cùng id (insert on conflict rồi so); `ensure_ai_budget_scope` đồng thời (một dòng, trần đầu tiên); settle đua với reserve cùng scope (không deadlock nhờ thứ tự khóa scope rồi call); `expire_ai_budget` đua với settle cùng call (một lần chuyển trạng thái); hết hạn giữa reserve và settle (chỉ ghi `late_actual_usd`); NaN/Infinity bị từ chối ở mọi hàm; quyền: anon và authenticated không gọi hàm, không đọc bảng, RLS bật.
 
 ## 10. Quyết định cần chủ dự án chốt
 
