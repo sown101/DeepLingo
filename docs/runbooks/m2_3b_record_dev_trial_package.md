@@ -9,10 +9,10 @@
 | Hạng mục | Giá trị cố định |
 | :--- | :--- |
 | **Môi trường đích** | Development (`sqlcckgdfxyrepqawahn.supabase.co`) |
-| **Nhánh / Commit chạy** | `refactor/modular-architecture` (`fd08bfc` — trên nền `7d9d81c` / `3c1a719`, gồm [`smoke_ai_cost_record_dev.py`](../../backend/scripts/platform/smoke_ai_cost_record_dev.py) và [`test_smoke_ai_cost_record_dev.py`](../../backend/tests/platform/test_smoke_ai_cost_record_dev.py)) |
+| **Nhánh / Commit chạy** | `refactor/modular-architecture` (`4f67f96` / bản sửa schema/cleanup mới) |
 | **Chế độ sổ cái (chỉ đặt trong tiến trình chạy thử)** | `AI_COST_LEDGER_MODE=record` (M2.3b — ghi nhận qua `SupabaseAICostLedger` / PostgREST, `scope_id IS NULL`, không khóa/chặn theo ngân sách DB) |
 | **Harness thực thi** | [`backend/scripts/platform/smoke_ai_cost_record_dev.py`](../../backend/scripts/platform/smoke_ai_cost_record_dev.py) (tái sử dụng `EgressGate`, `BudgetLedger`, `Pricing`, `recording_classifier`, `log_to_file` từ [`benchmark_phase_b.py`](../../backend/scripts/content/benchmark_phase_b.py) và [`benchmark_long_video.py`](../../backend/scripts/content/benchmark_long_video.py)) |
-| **Kênh gọi Ledger** | PostgREST RPC (`v3.reserve_ai_budget`, `v3.settle_ai_budget`) và view `v3.ai_cost_call_charges` qua `SupabaseAICostLedger(supabase_service)` |
+| **Kênh gọi Ledger** | PostgREST RPC (`v3.reserve_ai_budget`, `v3.settle_ai_budget`), bảng `v3.ai_cost_calls` và view `v3.ai_cost_call_charges` qua `SupabaseAICostLedger(supabase_service)` |
 | **Kênh gọi AI** | `OpenAICompatibleLLMProvider` $\rightarrow$ `RecordingHttpxClient` (`BudgetedTransport`) $\rightarrow$ `BoundedEgressGate` $\rightarrow$ `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` |
 
 ---
@@ -66,7 +66,7 @@
      3. Chưa có dòng `v3.video_region_preparations` nào có `(start_segment_id, end_segment_id) == (segment_id, segment_id)`.
 3. **Chuỗi gọi trong tiến trình:**
    - Đảm bảo test learner có `learner_videos` cho video `B-yFC4n6nfA` (tái sử dụng nếu đã có; nếu chưa có thì gắn vào Library và xác nhận `0` work intent được sinh ra).
-   - Gọi `VideoWorkspaceService.save_region(CurrentUser(id=learner_id), library_item_id, StudyRegionRequest(start_segment_id=seg_id, end_segment_id=seg_id))` với `dispatch._publish` được chặn trong bộ nhớ để thu `intent_id` của stage `region_preparation`.
+   - Gọi `VideoWorkspaceService.save_region(CurrentUser(id=learner_id), library_item_id, StudyRegionRequest(start_segment_id=seg_id, end_segment_id=seg_id))` với `dispatch._publish` được chặn trong bộ nhớ để thu `intent_id` của stage `region_preparation`, đồng thời ghi nhận `practice_event_ids` (`region_opened`) vào manifest.
    - Gọi trực tiếp `tasks.prepare_video_region.run(str(intent.id))` (đi qua đúng `with usage_scope("region_preparation", claim.region_preparation_id), ledger_scope("region_preparation", claim.region_preparation_id):`).
 
 ---
@@ -94,7 +94,9 @@
      - `sqlcckgdfxyrepqawahn.supabase.co` (PostgREST — đi qua không tốn ngân sách AI và không tăng bộ đếm `ai_requests`).
      - `generativelanguage.googleapis.com` tại `/v1beta/openai/chat/completions` với đúng model `gemini-3.5-flash-lite`.
    - **Trần số lần gọi cứng (`--max-ai-requests 7`):** Trước khi gửi bất kỳ request nào tới `generativelanguage.googleapis.com`, nếu `gate.ai_requests >= 7`, cổng chặn ngay lập tức (không gửi qua mạng) và ném `BudgetExhausted`.
-   - **Trần tiền giữ chỗ local (`--cap-usd 1.25`):** Mỗi request tới Gemini phải giữ chỗ `$0.173440` USD trong `BudgetLedger` local trước khi gửi ($7 \times \$0.173440 = \$1.214080 \le \$1.25$).
+   - **Trần giữ chỗ an toàn local (`--cap-usd 1.25`):** Mỗi request tới Gemini phải giữ chỗ `$0.173440` USD trong `BudgetLedger` local trước khi gửi ($7 \times \$0.173440 = \$1.214080 \le \$1.25$).
+   - > [!IMPORTANT]
+     > **Lưu ý về trần ngân sách:** `--cap-usd 1.25` là **trần giữ chỗ an toàn cục bộ (local worst-case reservation cap)** của cổng `BoundedEgressGate` trong tiến trình harness để bảo đảm tiến trình không bao giờ gửi quá 7 request với kịch bản token tối đa. Đây **không phải là cam kết từ nhà cung cấp Google** rằng hóa đơn chắc chắn không vượt $1.25 dưới mọi điều kiện; hóa đơn thanh toán thực tế của nhà cung cấp được xác định dựa trên lượng token thực tế tiêu thụ trong phản hồi (dự kiến chỉ từ `$0.0015` đến `$0.0150` USD).
 3. **Cô lập tiến trình (`dispatch._publish` + preflight isolation):**
    - `dispatch._publish` chỉ ghi nhận intent vào mảng trong bộ nhớ, không đẩy lên Redis/Celery.
 
@@ -127,9 +129,10 @@ Bất kỳ điều kiện nào dưới đây xảy ra đều làm tiến trình 
      - `ai_cost_settle_unconfirmed`
      - `ai_cost_reserve_failed` / `ai_cost_reserve_unconfirmed`
    - Bất kỳ dòng `ai_cost_recorded` nào có `outcome != 200`, `reserve != reserved`, `settle != settled`, `bound_violation != False`, hoặc `actual_usd <= 0`.
-   - Tập `call_id` trong log `ai_cost_recorded` không khớp 1–1 với tập `id` trong `v3.ai_cost_call_charges` của `work_key = region_preparation_id`.
-   - Bất kỳ dòng nào trong `v3.ai_cost_call_charges` có `scope_id IS NOT NULL`, `state != 'settled'`, `charge_basis != 'settled'`, `bound_violation = true`, `settle_conflict = true`, `actual_usd IS NULL`, hoặc `charged_usd != actual_usd`.
-   - Tổng token (`prompt_tokens`, `output_tokens`) trong `v3.ai_cost_call_charges` không khớp với tổng token trong các dòng log `llm_usage` có `scope=region_preparation:<region_preparation_id>`.
+   - Tập `call_id` trong log `ai_cost_recorded` không khớp 1–1 với tập `id` trong `v3.ai_cost_call_charges` và `v3.ai_cost_calls` của `work_key = region_preparation_id`.
+   - Bất kỳ dòng nào trong view `v3.ai_cost_call_charges` có `scope_id IS NOT NULL`, `charge_basis != 'settled'`, `bound_violation = true`, `actual_usd IS NULL`, hoặc `charged_usd != actual_usd`.
+   - Bất kỳ dòng nào trong bảng `v3.ai_cost_calls` có `state != 'settled'`, `http_status != 200`, `settle_conflict = true`, hoặc token counts không hợp lệ.
+   - Tổng token (`prompt_tokens`, `output_tokens`) trong bảng `v3.ai_cost_calls` không khớp với tổng token trong các dòng log `llm_usage` có `scope=region_preparation:<region_preparation_id>`.
    - Tổng `charged_usd` trên `v3.ai_cost_call_charges` lệch quá `1e-6` USD so với `BudgetLedger.charged_usd` local.
 
 ---
@@ -163,46 +166,48 @@ python scripts/platform/smoke_ai_cost_record_dev.py run `
 ```
 
 Tập tin sinh ra ngoài repo tại `$OutDir`:
-- `manifest.json`: lưu `video_id`, `transcript_id`, `segment_id`, `library_item_id`, `created_library_item`, `previous_workspace`, `pre_existing_region_preparation_ids`, `region_preparation_ids`, và `call_ids`.
+- `manifest.json`: lưu `video_id`, `transcript_id`, `segment_id`, `library_item_id`, `created_library_item`, `previous_workspace`, `pre_existing_region_preparation_ids`, `region_preparation_ids`, `work_intent_ids`, `practice_event_ids`, và `call_ids`.
 - `backend.log`: toàn bộ log `Content claim`, `llm_usage`, `ai_cost_recorded`, `Region preparation outcome` (không ghi log URL của `httpx`).
 - `ledger.json`: sổ cái `BudgetLedger` local của cổng `BoundedEgressGate`.
 - `result.json`: kết quả từng stage (`ensure_library_item`, `region_admission`, `region_preparation`, `ledger_reconciliation`), số cuộc gọi AI, tổng chi phí và báo cáo đối soát 1–1.
 
-### Bước 6.3. Truy vấn SQL đối soát độc lập trên `v3.ai_cost_call_charges` (tùy chọn trước khi cleanup)
+### Bước 6.3. Truy vấn SQL đối soát độc lập (Ghép View `v3.ai_cost_call_charges` và Bảng `v3.ai_cost_calls`)
 
 Có thể kiểm tra trực tiếp các dòng ledger vừa ghi cho `region_preparation_id` trong `$OutDir\manifest.json`:
 
 ```sql
 SELECT
-    id,
-    kind,
-    work_key,
-    scope_id,
-    provider,
-    model,
-    price_version,
-    state,
-    charge_basis,
-    reserved_usd,
-    actual_usd,
-    charged_usd,
-    bound_violation,
-    settle_conflict,
-    http_status,
-    prompt_tokens,
-    output_tokens,
-    total_tokens,
-    (created_at AT TIME ZONE 'UTC') AS created_at_utc,
-    (settled_at AT TIME ZONE 'UTC') AS settled_at_utc
-FROM v3.ai_cost_call_charges
-WHERE kind = 'region_preparation'
-  AND work_key = '<region_preparation_id>'::uuid
-ORDER BY created_at;
+    v.id,
+    v.kind,
+    v.work_key,
+    v.scope_id,
+    v.provider,
+    v.model,
+    v.price_version,
+    t.state,
+    v.charge_basis,
+    v.reserved_usd,
+    v.actual_usd,
+    v.charged_usd,
+    v.bound_violation,
+    t.settle_conflict,
+    t.http_status,
+    t.prompt_tokens,
+    t.output_tokens,
+    t.total_tokens,
+    (v.requested_at AT TIME ZONE 'UTC') AS requested_at_utc,
+    (t.closed_at AT TIME ZONE 'UTC') AS closed_at_utc
+FROM v3.ai_cost_call_charges v
+JOIN v3.ai_cost_calls t ON t.id = v.id
+WHERE v.kind = 'region_preparation'
+  AND v.work_key = '<region_preparation_id>'::uuid
+ORDER BY v.requested_at;
 ```
 
 Kỳ vọng:
 - Số dòng bằng đúng `call_count` trong `result.json` (2..7 dòng).
-- Tất cả các dòng đều có `scope_id IS NULL`, `state = 'settled'`, `charge_basis = 'settled'`, `actual_usd IS NOT NULL`, `charged_usd = actual_usd`, `bound_violation = false`, `settle_conflict = false`, `http_status = 200`, `total_tokens = prompt_tokens + output_tokens`.
+- View `v`: `scope_id IS NULL`, `charge_basis = 'settled'`, `actual_usd IS NOT NULL`, `charged_usd = actual_usd <= reserved_usd`, `bound_violation = false`.
+- Bảng `t`: `state = 'settled'`, `settle_conflict = false`, `http_status = 200`, `total_tokens = prompt_tokens + output_tokens`.
 
 ### Bước 6.4. Dọn dẹp (`cleanup`) và xác nhận tồn dư bằng 0
 
@@ -214,8 +219,19 @@ python scripts/platform/smoke_ai_cost_record_dev.py cleanup `
 ```
 
 Hành vi của `cleanup`:
-1. Đối chiếu cả `manifest.json` và trạng thái thực tế trên DB (`find_run_rows`) để không bỏ sót dòng nếu có request bị đứt kết nối giữa chừng.
-2. Xóa các dòng `v3.learner_region_preparation_requests` của test learner đối với `region_preparation_id` mới tạo trong lượt chạy (bỏ qua `pre_existing_region_preparation_ids`).
-3. Xóa các dòng `v3.ai_cost_calls` của lượt chạy (`kind = 'region_preparation' AND work_key = <region_preparation_id>`), sau đó đọc lại `v3.ai_cost_call_charges` để xác nhận `remaining_ai_cost_calls_for_region == 0` (nếu khác 0 sẽ báo lỗi `SystemExit`).
-4. Nếu `created_library_item == true`, xóa dòng `v3.learner_videos` mới tạo; nếu `created_library_item == false` (test learner đã có sẵn video trong Library trước lượt chạy), giữ nguyên `v3.learner_videos` và khôi phục `v3.learner_video_workspaces` về đúng `previous_workspace`.
-5. Giữ nguyên toàn bộ nội dung dùng chung (`videos`, `video_transcripts`, `transcript_segments`, `concepts`, `learning_objects`, `video_region_preparations`, `video_region_questions`) theo đúng quy tắc dữ liệu của hiến pháp dự án.
+1. **Xử lý Open Work Intents (không tự gọi AI để dọn):**
+   - Thu thập mọi intent thuộc lượt chạy (`manifest.work_intent_ids` và các intent gắn với `region_preparation_ids`).
+   - Nếu có bất kỳ intent nào còn mở (`pending`, `dispatched`, `running` do ngắt giữa chừng hoặc lỗi): chuyển trạng thái sang `failed` (`failure_class = 'permanent'`, `failure_code = 'configuration_error'`).
+   - Đọc lại `v3.video_work_intents`: nếu còn bất kỳ open intent nào thì **dừng ngay và báo lỗi**, tuyệt đối không báo cleanup hoàn tất hoặc cho phép operator kết nối lại worker/Beat.
+2. **Dọn dẹp sự kiện luyện tập `region_opened`:**
+   - Xóa đúng các dòng trong `v3.learner_practice_events` được sinh ra bởi lượt thử (theo `manifest.practice_event_ids` hoặc `user_id`, `library_item_id`, `kind='region_opened'`, `segment_id`).
+   - Đọc lại xác nhận `remaining_practice_events == 0`. Bảo toàn toàn bộ sự kiện luyện tập cũ của người học.
+3. **Dọn dẹp yêu cầu chuẩn bị vùng:**
+   - Xóa các dòng `v3.learner_region_preparation_requests` của test learner đối với `region_preparation_id` mới tạo trong lượt chạy (bỏ qua `pre_existing_region_preparation_ids`).
+4. **Dọn dẹp cuộc gọi chi phí AI:**
+   - Xóa các dòng `v3.ai_cost_calls` của lượt chạy (`kind = 'region_preparation' AND work_key = <region_preparation_id>`).
+   - Truy vấn lại cả view `v3.ai_cost_call_charges` (theo `requested_at`) và bảng `v3.ai_cost_calls` để xác nhận `remaining_ai_cost_calls_for_region == 0`.
+5. **Khôi phục Workspace / Library Item:**
+   - Nếu `created_library_item == true`: xóa dòng `v3.learner_videos` mới tạo.
+   - Nếu `created_library_item == false` (test learner đã có sẵn video trong Library trước lượt chạy): giữ nguyên `v3.learner_videos` và khôi phục `v3.learner_video_workspaces` về đúng `previous_workspace`.
+6. Giữ nguyên toàn bộ nội dung dùng chung (`videos`, `video_transcripts`, `transcript_segments`, `concepts`, `learning_objects`, `video_region_preparations`, `video_region_questions`) theo đúng hiến pháp dữ liệu.

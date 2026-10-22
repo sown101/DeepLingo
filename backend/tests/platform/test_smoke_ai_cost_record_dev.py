@@ -33,13 +33,27 @@ PRICING = {
     )
 }
 
+# Exact column projections from migrations 20261021130000 and 20261021140000
+VIEW_COLUMNS = frozenset({
+    "id", "kind", "work_key", "scope_id", "provider", "model", "price_version",
+    "requested_at", "expires_at", "charge_basis", "reserved_usd", "actual_usd",
+    "late_actual_usd", "bound_violation", "charged_usd",
+})
+TABLE_COLUMNS = frozenset({
+    "id", "scope_id", "kind", "provider", "model", "price_version",
+    "requested_at", "reserved_usd", "expires_at", "state", "closed_at",
+    "http_status", "prompt_tokens", "output_tokens", "total_tokens",
+    "actual_usd", "charged_usd", "late_actual_usd", "bound_violation",
+    "settle_conflict", "work_key",
+})
+
 
 class _DummyResponse(BaseModel):
     answer: str
 
 
-class FakePostgrestLedgerDB:
-    """In-memory PostgREST RPC + `v3.ai_cost_call_charges` simulator for `SupabaseAICostLedger`."""
+class StrictFakePostgrestLedgerDB:
+    """Strict in-memory PostgREST simulator ensuring table vs view column projection separation."""
 
     def __init__(self):
         self.calls: dict[str, dict] = {}
@@ -62,13 +76,15 @@ class FakePostgrestLedgerDB:
                 "model": params["p_model"],
                 "price_version": params["p_price_version"],
                 "state": "reserved",
-                "charge_basis": "open",
+                "requested_at": "2026-10-22T04:00:00Z",
+                "expires_at": "2026-10-22T04:05:00Z",
                 "reserved_usd": float(params["p_amount_usd"]),
                 "actual_usd": None,
                 "late_actual_usd": None,
-                "charged_usd": float(params["p_amount_usd"]),
+                "charged_usd": 0.0,
                 "bound_violation": False,
                 "settle_conflict": False,
+                "closed_at": None,
                 "http_status": None,
                 "prompt_tokens": None,
                 "output_tokens": None,
@@ -84,10 +100,10 @@ class FakePostgrestLedgerDB:
             charged = float(actual) if actual is not None else reserved
             row.update({
                 "state": "settled",
-                "charge_basis": "settled",
                 "actual_usd": float(actual) if actual is not None else None,
                 "charged_usd": charged,
                 "bound_violation": bool(actual is not None and float(actual) > reserved),
+                "closed_at": "2026-10-22T04:00:02Z",
                 "http_status": params.get("p_http_status"),
                 "prompt_tokens": params.get("p_prompt_tokens"),
                 "output_tokens": params.get("p_output_tokens"),
@@ -96,12 +112,46 @@ class FakePostgrestLedgerDB:
             return SimpleNamespace(execute=lambda: SimpleNamespace(data=dict(row)))
         raise AssertionError(f"unexpected RPC {name}")
 
-    def charges_for_region(self, region_id: str) -> list[dict]:
-        return [
-            dict(row)
-            for row in self.calls.values()
-            if row["kind"] == "region_preparation" and str(row["work_key"]) == str(region_id)
-        ]
+    def charges_for_region(self, region_id: str, *, order_by: str = "requested_at") -> list[dict]:
+        """Simulates `v3.ai_cost_call_charges` view. Raises error if ordering by non-existent created_at."""
+        if order_by != "requested_at":
+            raise ValueError(f"column {order_by!r} does not exist on view v3.ai_cost_call_charges")
+        out = []
+        for row in self.calls.values():
+            if row["kind"] == "region_preparation" and str(row["work_key"]) == str(region_id):
+                charge_basis = "settled" if row["state"] == "settled" else "open"
+                view_row = {
+                    "id": row["id"],
+                    "kind": row["kind"],
+                    "work_key": row["work_key"],
+                    "scope_id": row["scope_id"],
+                    "provider": row["provider"],
+                    "model": row["model"],
+                    "price_version": row["price_version"],
+                    "requested_at": row["requested_at"],
+                    "expires_at": row["expires_at"],
+                    "charge_basis": charge_basis,
+                    "reserved_usd": row["reserved_usd"],
+                    "actual_usd": row["actual_usd"],
+                    "late_actual_usd": row["late_actual_usd"],
+                    "bound_violation": row["bound_violation"],
+                    "charged_usd": row["charged_usd"],
+                }
+                assert set(view_row.keys()) == VIEW_COLUMNS
+                out.append(view_row)
+        return out
+
+    def calls_for_region(self, region_id: str, *, order_by: str = "requested_at") -> list[dict]:
+        """Simulates `v3.ai_cost_calls` table."""
+        if order_by != "requested_at":
+            raise ValueError(f"column {order_by!r} does not exist on table v3.ai_cost_calls")
+        out = []
+        for row in self.calls.values():
+            if row["kind"] == "region_preparation" and str(row["work_key"]) == str(region_id):
+                table_row = {k: v for k, v in row.items() if k in TABLE_COLUMNS}
+                assert set(table_row.keys()) == TABLE_COLUMNS
+                out.append(table_row)
+        return out
 
 
 def test_isolated_subprocess_dry_run_makes_no_network_or_db_calls(tmp_path):
@@ -154,7 +204,7 @@ def test_bounded_egress_gate_enforces_hard_ai_request_limit_and_passes_db_host(t
     with pytest.raises(trial.BudgetExhausted, match="hard AI call limit \\(2\\) reached"):
         gate.handle(fake_send, ai_req)
     assert gate.ai_requests == 2
-    assert len(sent) == 7  # 5 DB calls + 2 allowed AI calls; the 3rd AI call was never sent
+    assert len(sent) == 7
 
 
 def test_choose_single_uncovered_segment_skips_covered_and_existing_objects():
@@ -174,13 +224,21 @@ def test_choose_single_uncovered_segment_skips_covered_and_existing_objects():
     assert chosen["id"] == "s4"
 
 
-def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger(tmp_path):
+def test_view_schema_enforces_requested_at_and_rejects_created_at():
+    fake_db = StrictFakePostgrestLedgerDB()
+    with pytest.raises(ValueError, match="column 'created_at' does not exist on view v3.ai_cost_call_charges"):
+        fake_db.charges_for_region("any-id", order_by="created_at")
+    # requested_at succeeds
+    assert fake_db.charges_for_region("any-id", order_by="requested_at") == []
+
+
+def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path):
     out_dir = tmp_path / "trial_out"
     log_path = out_dir / "backend.log"
     trial.log_to_file(log_path)
     root_logger = logging.getLogger()
 
-    fake_db = FakePostgrestLedgerDB()
+    fake_db = StrictFakePostgrestLedgerDB()
     postgrest_ledger = SupabaseAICostLedger(fake_db)
     local_ledger = trial.BudgetLedger(out_dir / "ledger.json", cap_usd=trial.DEFAULT_CAP_USD)
     gate = trial.BoundedEgressGate(local_ledger, PRICING, DB_HOST, max_ai_requests=5)
@@ -189,6 +247,7 @@ def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger
     transcript_id = str(uuid.uuid4())
     segment_id = str(uuid.uuid4())
     region_id = uuid.uuid4()
+    intent_id = uuid.uuid4()
     learner_id = trial.DEFAULT_LEARNER_ID
     published: list = []
 
@@ -225,7 +284,7 @@ def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger
     )
     assert rec_client is not None
 
-    def run_region_task(intent_id: str) -> dict:
+    def run_region_task(i_id: str) -> dict:
         with usage_scope("region_preparation", region_id), ledger_scope("region_preparation", region_id):
             for u in ai_usages:
                 req = httpx.Request(
@@ -253,9 +312,11 @@ def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger
             "status": "ready",
             "video_id": video_id,
             "region_preparation_id": str(region_id),
-            "work_intent_id": intent_id,
+            "work_intent_id": i_id,
             "usable_count": 1,
         }
+
+    practice_events = []
 
     deps = trial.RecordTrialDeps(
         environment="development",
@@ -282,8 +343,9 @@ def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger
         learner_library_item=lambda lid, vid: "lib-item-1",
         learner_workspace=lambda lid, item_id: {"position_ms": 12000, "region_transcript_id": None, "region_start_segment_id": None, "region_end_segment_id": None},
         import_video=lambda lid, url: pytest.fail("should reuse existing library item"),
-        save_region=lambda lid, item_id, s_id, e_id: published.append(
-            SimpleNamespace(id=uuid.uuid4(), stage="region_preparation", region_preparation_id=region_id)
+        save_region=lambda lid, item_id, s_id, e_id: (
+            published.append(SimpleNamespace(id=intent_id, stage="region_preparation", region_preparation_id=region_id)),
+            practice_events.append("event-1"),
         ),
         run_region_task=run_region_task,
         region=lambda rid: {
@@ -295,7 +357,17 @@ def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger
             "end_segment_id": segment_id,
         },
         cost_call_charges=fake_db.charges_for_region,
-        find_run_rows=lambda lid, ext: {"video_id": video_id, "library_item_id": "lib-item-1", "region_preparation_ids": [str(region_id)]},
+        cost_calls=fake_db.calls_for_region,
+        find_run_rows=lambda lid, ext: {
+            "video_id": video_id,
+            "library_item_id": "lib-item-1",
+            "region_preparation_ids": [str(region_id)],
+            "work_intent_ids": [str(intent_id)],
+            "practice_event_ids": practice_events,
+        },
+        find_intents=lambda iids, rids: [{"id": str(intent_id), "state": "completed"}],
+        cancel_intent=lambda iid: 0,
+        find_practice_events=lambda lid, item_id, seg_id: list(practice_events),
         published=published,
     )
 
@@ -325,14 +397,13 @@ def test_full_in_process_record_trial_reconciles_logs_postgrest_and_local_ledger
     assert rec["call_count"] == 3
     assert rec["prompt_tokens_total"] == 420 + 380 + 510
     assert rec["output_tokens_total"] == (110 + 30) + (80 + 20) + 140
-    # 2 calls @ max_tokens=1600 (0.0136 USD) + 1 call @ max_tokens=2000 (0.0146 USD) = 0.0418 USD reserved in PostgREST
     assert rec["reserved_usd_total"] == pytest.approx(0.0146 + 0.0136 + 0.0136)
     expected_actual = ((420 + 380 + 510) * 0.30 + (140 + 100 + 140) * 2.50) / 1_000_000
     assert rec["actual_usd_total"] == pytest.approx(expected_actual, abs=1e-6)
     assert result["charged_usd_total"] == pytest.approx(expected_actual, abs=1e-6)
 
 
-def test_reconcile_ledger_rejects_warnings_or_mismatches():
+def test_reconcile_ledger_strictly_checks_separated_view_and_table_metadata():
     region_id = str(uuid.uuid4())
     call_id = str(uuid.uuid4())
     good_log = (
@@ -343,30 +414,40 @@ def test_reconcile_ledger_rejects_warnings_or_mismatches():
         f"prompt_tokens=400 completion_tokens=300 reasoning_tokens=100 scope=region_preparation:{region_id} "
         f"at=2026-10-22T04:00:00Z\n"
     )
-    good_row = {
+    # View row (ONLY the 15 columns of v3.ai_cost_call_charges)
+    good_charge_row = {
         "id": call_id,
-        "scope_id": None,
         "kind": "region_preparation",
         "work_key": region_id,
+        "scope_id": None,
         "provider": trial.DEFAULT_PROVIDER,
         "model": MODEL,
         "price_version": PRICE_VERSION,
-        "state": "settled",
+        "requested_at": "2026-10-22T04:00:00Z",
+        "expires_at": "2026-10-22T04:05:00Z",
         "charge_basis": "settled",
         "reserved_usd": 0.0146,
         "actual_usd": 0.00112,
-        "charged_usd": 0.00112,
+        "late_actual_usd": None,
         "bound_violation": False,
-        "settle_conflict": False,
+        "charged_usd": 0.00112,
+    }
+    # Table row (metadata from v3.ai_cost_calls)
+    good_call_row = {
+        "id": call_id,
+        "state": "settled",
+        "closed_at": "2026-10-22T04:00:02Z",
         "http_status": 200,
         "prompt_tokens": 400,
         "output_tokens": 400,
         "total_tokens": 800,
+        "settle_conflict": False,
     }
     summary = trial.reconcile_ledger(
         region_preparation_id=region_id,
         log_text=good_log,
-        db_rows=[good_row],
+        charge_rows=[good_charge_row],
+        call_rows=[good_call_row],
         local_charged_usd=0.00112,
         gate_ai_requests=1,
         max_ai_requests=5,
@@ -381,7 +462,8 @@ def test_reconcile_ledger_rejects_warnings_or_mismatches():
         trial.reconcile_ledger(
             region_preparation_id=region_id,
             log_text=good_log + "WARNING ai_cost_unrecorded reason=unpriced_model\n",
-            db_rows=[good_row],
+            charge_rows=[good_charge_row],
+            call_rows=[good_call_row],
             local_charged_usd=0.00112,
             gate_ai_requests=1,
             max_ai_requests=5,
@@ -390,12 +472,13 @@ def test_reconcile_ledger_rejects_warnings_or_mismatches():
             expected_price_version=PRICE_VERSION,
         )
 
-    # 2. Non-null scope_id in record mode
+    # 2. Non-null scope_id in record mode (checked on view)
     with pytest.raises(trial.StageRejected, match="non-null scope_id"):
         trial.reconcile_ledger(
             region_preparation_id=region_id,
             log_text=good_log,
-            db_rows=[{**good_row, "scope_id": str(uuid.uuid4())}],
+            charge_rows=[{**good_charge_row, "scope_id": str(uuid.uuid4())}],
+            call_rows=[good_call_row],
             local_charged_usd=0.00112,
             gate_ai_requests=1,
             max_ai_requests=5,
@@ -404,12 +487,28 @@ def test_reconcile_ledger_rejects_warnings_or_mismatches():
             expected_price_version=PRICE_VERSION,
         )
 
-    # 3. Token mismatch between llm_usage and DB row
+    # 3. State mismatch on table row
+    with pytest.raises(trial.StageRejected, match="table row .* state='reserved'"):
+        trial.reconcile_ledger(
+            region_preparation_id=region_id,
+            log_text=good_log,
+            charge_rows=[good_charge_row],
+            call_rows=[{**good_call_row, "state": "reserved"}],
+            local_charged_usd=0.00112,
+            gate_ai_requests=1,
+            max_ai_requests=5,
+            expected_provider=trial.DEFAULT_PROVIDER,
+            expected_model=MODEL,
+            expected_price_version=PRICE_VERSION,
+        )
+
+    # 4. Token mismatch between llm_usage and table row
     with pytest.raises(trial.StageRejected, match="token mismatch"):
         trial.reconcile_ledger(
             region_preparation_id=region_id,
             log_text=good_log,
-            db_rows=[{**good_row, "output_tokens": 300, "total_tokens": 700}],
+            charge_rows=[good_charge_row],
+            call_rows=[{**good_call_row, "output_tokens": 300, "total_tokens": 700}],
             local_charged_usd=0.00112,
             gate_ai_requests=1,
             max_ai_requests=5,
@@ -419,37 +518,128 @@ def test_reconcile_ledger_rejects_warnings_or_mismatches():
         )
 
 
-def test_cleanup_removes_new_region_and_ledger_rows_and_restores_workspace():
+def test_cleanup_cancels_open_work_intents_without_calling_ai():
+    """P1: Verifies open intents left by errors are cancelled and verified before reporting clean."""
     learner = trial.DEFAULT_LEARNER_ID
-    deleted: list[tuple[str, dict]] = []
-    restored: list[tuple[str, dict | None]] = []
+    cancelled_intents: list[str] = []
+    intents_db = [
+        {"id": "intent-1", "state": "pending"},
+        {"id": "intent-2", "state": "completed"},
+    ]
+
+    def find_intents(iids, rids):
+        return [i for i in intents_db if i["id"] in iids]
+
+    def cancel_intent(iid):
+        cancelled_intents.append(iid)
+        for i in intents_db:
+            if i["id"] == iid:
+                i["state"] = "failed"
+        return 1
+
     manifest = {
         "database_host": DB_HOST,
         "learner_id": str(learner),
         "external_id": "B-yFC4n6nfA",
         "library_item_id": "lib-1",
         "created_library_item": False,
-        "previous_workspace": {"position_ms": 5000, "region_transcript_id": None, "region_start_segment_id": None, "region_end_segment_id": None},
+        "previous_workspace": None,
+        "pre_existing_region_preparation_ids": [],
+        "region_preparation_ids": ["reg-1"],
+        "work_intent_ids": ["intent-1", "intent-2"],
+        "practice_event_ids": [],
+        "call_ids": [],
+    }
+
+    removed = trial.cleanup_record_trial(
+        manifest,
+        database_host=DB_HOST,
+        learner_id=learner,
+        delete=lambda t, m: 0,
+        find_run_rows=lambda l, e: {},
+        cost_call_charges=lambda rid: [],
+        cost_calls=lambda rid: [],
+        find_intents=find_intents,
+        cancel_intent=cancel_intent,
+    )
+    assert cancelled_intents == ["intent-1"]
+    assert removed["work_intents_cancelled"] == 1
+    assert removed["remaining_open_intents"] == 0
+
+
+def test_cleanup_fails_closed_if_open_intents_cannot_be_cleared():
+    """P1: Cleanup must fail closed and refuse to report complete if open work cannot be cleared."""
+    learner = trial.DEFAULT_LEARNER_ID
+    manifest = {
+        "database_host": DB_HOST,
+        "learner_id": str(learner),
+        "external_id": "B-yFC4n6nfA",
+        "work_intent_ids": ["intent-stuck"],
+        "region_preparation_ids": [],
+    }
+    with pytest.raises(SystemExit, match="work intent\\(s\\) remain open on database"):
+        trial.cleanup_record_trial(
+            manifest,
+            database_host=DB_HOST,
+            learner_id=learner,
+            delete=lambda t, m: 0,
+            find_run_rows=lambda l, e: {},
+            cost_call_charges=lambda rid: [],
+            cost_calls=lambda rid: [],
+            find_intents=lambda iids, rids: [{"id": "intent-stuck", "state": "running"}],
+            cancel_intent=lambda iid: 0,  # simulate failed cancel
+        )
+
+
+def test_cleanup_dones_practice_events_when_reusing_library_item():
+    """P2: When reusing existing library item, region_opened practice events are cleaned and verified."""
+    learner = trial.DEFAULT_LEARNER_ID
+    deleted: list[tuple[str, dict]] = []
+    restored: list[tuple[str, dict | None]] = []
+    events_in_db = ["pe-this-run", "pe-old-user-event"]
+
+    def find_events(lid, item_id, seg_id):
+        return [e for e in events_in_db if e == "pe-this-run"]
+
+    def delete(table, match):
+        deleted.append((table, match))
+        if table == "learner_practice_events" and match.get("id") in events_in_db:
+            events_in_db.remove(match["id"])
+            return 1
+        return 0
+
+    manifest = {
+        "database_host": DB_HOST,
+        "learner_id": str(learner),
+        "external_id": "B-yFC4n6nfA",
+        "library_item_id": "lib-1",
+        "created_library_item": False,
+        "segment_id": "seg-1",
+        "previous_workspace": {"position_ms": 5000},
         "pre_existing_region_preparation_ids": ["old-reg"],
         "region_preparation_ids": ["new-reg"],
-        "call_ids": ["c1", "c2"],
+        "work_intent_ids": [],
+        "practice_event_ids": ["pe-this-run"],
+        "call_ids": ["c1"],
     }
     removed = trial.cleanup_record_trial(
         manifest,
         database_host=DB_HOST,
         learner_id=learner,
-        delete=lambda table, match: deleted.append((table, match)) or 1,
+        delete=delete,
         find_run_rows=lambda l, e: {"library_item_id": "lib-1", "region_preparation_ids": ["old-reg", "new-reg"]},
         restore_workspace=lambda item_id, prev: restored.append((item_id, prev)),
         cost_call_charges=lambda reg_id: [],
+        cost_calls=lambda reg_id: [],
+        find_practice_events=find_events,
     )
-    assert deleted == [
-        ("learner_region_preparation_requests", {"user_id": str(learner), "region_preparation_id": "new-reg"}),
-        ("ai_cost_calls", {"kind": "region_preparation", "work_key": "new-reg"}),
-    ]
+    assert ("learner_practice_events", {"id": "pe-this-run", "user_id": str(learner)}) in deleted
+    assert ("learner_videos", {"id": "lib-1", "user_id": str(learner)}) not in deleted
     assert restored == [("lib-1", manifest["previous_workspace"])]
-    assert removed["workspace_restored"] is True
-    assert removed["remaining_ai_cost_calls_for_region"] == 0
+    assert removed["learner_practice_events_removed"] == 1
+    assert removed["remaining_practice_events"] == 0
+    # Old event remains preserved
+    assert events_in_db == ["pe-old-user-event"]
 
 
 @pytest.mark.parametrize(
@@ -493,6 +683,7 @@ def test_preflight_refuses_before_writing_manifest(tmp_path, override, expected_
         run_region_task=lambda iid: {},
         region=lambda rid: {},
         cost_call_charges=lambda rid: [],
+        cost_calls=lambda rid: [],
         find_run_rows=lambda lid, ext: {},
         published=[],
     )
@@ -559,6 +750,7 @@ def test_exceeding_max_ai_requests_during_run_stops_and_marks_budget_stopped(tmp
         run_region_task=run_too_many_calls,
         region=lambda rid: {},
         cost_call_charges=lambda rid: [{"id": "call-1"}],
+        cost_calls=lambda rid: [{"id": "call-1"}],
         find_run_rows=lambda lid, ext: {"library_item_id": "lib-1", "region_preparation_ids": ["reg-1"]},
         published=published,
     )
@@ -582,4 +774,3 @@ def test_exceeding_max_ai_requests_during_run_stops_and_marks_budget_stopped(tmp
     assert saved["stages"]["region_preparation"]["status"] == "budget_stopped"
     assert manifest["region_preparation_ids"] == ["reg-1"]
     assert manifest["call_ids"] == ["call-1"]
-

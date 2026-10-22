@@ -15,15 +15,19 @@ What it runs when `--execute --confirm-isolated` is passed:
    `max_ai_requests` + local `BudgetLedger` cap).
 4. Reconciles every `ai_cost_recorded` and `llm_usage` log line from `backend.log` 1-to-1 against PostgREST
    `v3.ai_cost_call_charges` (`work_key = region_preparation_id`, `scope_id IS NULL`, `charge_basis = 'settled'`,
-   `actual_usd IS NOT NULL`, `charged_usd = actual_usd`, `bound_violation = false`) and the local `BudgetLedger`.
+   `actual_usd IS NOT NULL`, `charged_usd = actual_usd`, `bound_violation = false`), metadata from `v3.ai_cost_calls`
+   (`state = 'settled'`, `http_status = 200`, `settle_conflict = false`, token counts), and the local `BudgetLedger`.
 5. `cleanup` removes the test learner's rows recorded in `manifest.json` (preserving pre-existing `learner_videos`
-   if the learner already had the video, and restoring previous workspace state) plus the trial's `v3.ai_cost_calls`
-   rows (`scope_id IS NULL`, `work_key = region_preparation_id`), and verifies 0 residue. Shared content is kept.
+   if the learner already had the video, and restoring previous workspace state), removes practice events created by
+   this trial (`region_opened`), cancels any open work intents from interrupted runs without calling AI, and removes
+   the trial's `v3.ai_cost_calls` rows (`scope_id IS NULL`, `work_key = region_preparation_id`), verifying 0 residue
+   across all tables and views before finishing. Shared content is kept.
 """
 from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import importlib.util
 import json
 import math
@@ -155,7 +159,11 @@ class RecordTrialDeps:
     run_region_task: Callable[[str], dict]
     region: Callable[[str], dict]
     cost_call_charges: Callable[[str], list[dict]]
+    cost_calls: Callable[[str], list[dict]]
     find_run_rows: Callable[[uuid.UUID, str], dict]
+    find_intents: Callable[[list[str], list[str]], list[dict]] | None = None
+    cancel_intent: Callable[[str], int] | None = None
+    find_practice_events: Callable[[uuid.UUID, str, str], list[str]] | None = None
     published: list[Any] = field(default_factory=list)
 
 
@@ -281,7 +289,8 @@ def reconcile_ledger(
     *,
     region_preparation_id: str,
     log_text: str,
-    db_rows: list[dict],
+    charge_rows: list[dict],
+    call_rows: list[dict],
     local_charged_usd: float,
     gate_ai_requests: int,
     max_ai_requests: int,
@@ -289,8 +298,8 @@ def reconcile_ledger(
     expected_model: str,
     expected_price_version: str,
 ) -> dict:
-    """Verify 1-to-1 agreement between `ai_cost_recorded` logs, `llm_usage` logs, `v3.ai_cost_call_charges`
-    and the local `BudgetLedger`. Raises `StageRejected` on any discrepancy."""
+    """Verify 1-to-1 agreement between `ai_cost_recorded` logs, `llm_usage` logs, `v3.ai_cost_call_charges` (view),
+    `v3.ai_cost_calls` (table metadata) and the local `BudgetLedger`. Raises `StageRejected` on any discrepancy."""
     parsed = parse_record_logs(log_text)
     if parsed["warnings"]:
         raise StageRejected(f"cost ledger warnings logged: {parsed['warnings']}")
@@ -326,10 +335,16 @@ def reconcile_ledger(
             )
 
     logged_by_id = {rec["call_id"]: rec for rec in recorded}
-    db_by_id = {str(row["id"]): row for row in db_rows}
-    if set(logged_by_id) != set(db_by_id):
+    charges_by_id = {str(row["id"]): row for row in charge_rows}
+    calls_by_id = {str(row["id"]): row for row in call_rows}
+
+    if set(logged_by_id) != set(charges_by_id):
         raise StageRejected(
-            f"call_id mismatch between logs ({sorted(logged_by_id)}) and v3.ai_cost_call_charges ({sorted(db_by_id)})"
+            f"call_id mismatch between logs ({sorted(logged_by_id)}) and v3.ai_cost_call_charges ({sorted(charges_by_id)})"
+        )
+    if set(logged_by_id) != set(calls_by_id):
+        raise StageRejected(
+            f"call_id mismatch between logs ({sorted(logged_by_id)}) and v3.ai_cost_calls ({sorted(calls_by_id)})"
         )
 
     db_prompt_total = 0
@@ -337,66 +352,74 @@ def reconcile_ledger(
     db_charged_total = 0.0
     db_reserved_total = 0.0
 
-    for call_id, row in db_by_id.items():
+    for call_id, ch_row in charges_by_id.items():
         log_rec = logged_by_id[call_id]
-        if row.get("kind") != "region_preparation" or str(row.get("work_key")) != str(region_preparation_id):
-            raise StageRejected(f"DB row {call_id} has wrong kind/work_key")
-        if row.get("scope_id") is not None:
-            raise StageRejected(f"DB row {call_id} has non-null scope_id in record mode")
-        if row.get("provider") != expected_provider or row.get("model") != expected_model:
-            raise StageRejected(f"DB row {call_id} provider/model mismatch: {row.get('provider')}/{row.get('model')}")
-        if row.get("price_version") != expected_price_version:
-            raise StageRejected(f"DB row {call_id} price_version={row.get('price_version')!r}")
-        if row.get("state") != "settled" or row.get("charge_basis") != "settled":
-            raise StageRejected(
-                f"DB row {call_id} state={row.get('state')!r} charge_basis={row.get('charge_basis')!r}"
-            )
-        if row.get("http_status") != 200:
-            raise StageRejected(f"DB row {call_id} http_status={row.get('http_status')}")
-        if bool(row.get("bound_violation")) or bool(row.get("settle_conflict")):
-            raise StageRejected(f"DB row {call_id} flagged bound_violation or settle_conflict")
-        if row.get("actual_usd") is None or row.get("charged_usd") is None or row.get("reserved_usd") is None:
-            raise StageRejected(f"DB row {call_id} has null USD columns")
+        call_row = calls_by_id[call_id]
 
-        actual = float(row["actual_usd"])
-        charged = float(row["charged_usd"])
-        reserved = float(row["reserved_usd"])
+        # 1. View assertions: kind, work_key, scope_id, provider, model, price_version, charge_basis, USD amounts
+        if ch_row.get("kind") != "region_preparation" or str(ch_row.get("work_key")) != str(region_preparation_id):
+            raise StageRejected(f"view row {call_id} has wrong kind/work_key")
+        if ch_row.get("scope_id") is not None:
+            raise StageRejected(f"view row {call_id} has non-null scope_id in record mode")
+        if ch_row.get("provider") != expected_provider or ch_row.get("model") != expected_model:
+            raise StageRejected(f"view row {call_id} provider/model mismatch: {ch_row.get('provider')}/{ch_row.get('model')}")
+        if ch_row.get("price_version") != expected_price_version:
+            raise StageRejected(f"view row {call_id} price_version={ch_row.get('price_version')!r}")
+        if ch_row.get("charge_basis") != "settled":
+            raise StageRejected(f"view row {call_id} charge_basis={ch_row.get('charge_basis')!r} (expected 'settled')")
+        if bool(ch_row.get("bound_violation")):
+            raise StageRejected(f"view row {call_id} flagged bound_violation")
+        if ch_row.get("actual_usd") is None or ch_row.get("charged_usd") is None or ch_row.get("reserved_usd") is None:
+            raise StageRejected(f"view row {call_id} has null USD columns")
+
+        actual = float(ch_row["actual_usd"])
+        charged = float(ch_row["charged_usd"])
+        reserved = float(ch_row["reserved_usd"])
         if actual <= 0 or not math.isclose(actual, charged, abs_tol=1e-6) or reserved < actual:
             raise StageRejected(
-                f"DB row {call_id} invalid USD bounds: reserved={reserved}, actual={actual}, charged={charged}"
+                f"view row {call_id} invalid USD bounds: reserved={reserved}, actual={actual}, charged={charged}"
             )
         if not math.isclose(actual, log_rec["actual_usd"], abs_tol=1e-6):
             raise StageRejected(
-                f"DB row {call_id} actual_usd={actual} != logged actual_usd={log_rec['actual_usd']}"
+                f"view row {call_id} actual_usd={actual} != logged actual_usd={log_rec['actual_usd']}"
             )
 
-        prompt_tok = row.get("prompt_tokens")
-        output_tok = row.get("output_tokens")
-        total_tok = row.get("total_tokens")
+        db_charged_total += charged
+        db_reserved_total += reserved
+
+        # 2. Table assertions: state, http_status, settle_conflict, token counts
+        if call_row.get("state") != "settled":
+            raise StageRejected(f"table row {call_id} state={call_row.get('state')!r} (expected 'settled')")
+        if call_row.get("http_status") != 200:
+            raise StageRejected(f"table row {call_id} http_status={call_row.get('http_status')}")
+        if bool(call_row.get("settle_conflict")):
+            raise StageRejected(f"table row {call_id} flagged settle_conflict")
+
+        prompt_tok = call_row.get("prompt_tokens")
+        output_tok = call_row.get("output_tokens")
+        total_tok = call_row.get("total_tokens")
         if (
             not isinstance(prompt_tok, int) or not isinstance(output_tok, int) or not isinstance(total_tok, int)
             or prompt_tok <= 0 or output_tok <= 0 or total_tok != prompt_tok + output_tok
         ):
             raise StageRejected(
-                f"DB row {call_id} invalid token counts: prompt={prompt_tok}, output={output_tok}, total={total_tok}"
+                f"table row {call_id} invalid token counts: prompt={prompt_tok}, output={output_tok}, total={total_tok}"
             )
         db_prompt_total += prompt_tok
         db_output_total += output_tok
-        db_charged_total += charged
-        db_reserved_total += reserved
 
     expected_scope = f"region_preparation:{region_preparation_id}"
     scoped_usages = [u for u in parsed["usages"] if u["scope"] == expected_scope]
-    if len(scoped_usages) != len(db_rows):
+    if len(scoped_usages) != len(charge_rows):
         raise StageRejected(
-            f"llm_usage count ({len(scoped_usages)}) for {expected_scope} != DB call count ({len(db_rows)})"
+            f"llm_usage count ({len(scoped_usages)}) for {expected_scope} != DB call count ({len(charge_rows)})"
         )
     usage_prompt_total = sum(u["prompt_tokens"] or 0 for u in scoped_usages)
     usage_output_total = sum((u["completion_tokens"] or 0) + (u["reasoning_tokens"] or 0) for u in scoped_usages)
     if usage_prompt_total != db_prompt_total or usage_output_total != db_output_total:
         raise StageRejected(
             f"token mismatch between llm_usage ({usage_prompt_total}/{usage_output_total}) "
-            f"and v3.ai_cost_call_charges ({db_prompt_total}/{db_output_total})"
+            f"and v3.ai_cost_calls ({db_prompt_total}/{db_output_total})"
         )
 
     if not math.isclose(db_charged_total, local_charged_usd, abs_tol=1e-6):
@@ -405,8 +428,8 @@ def reconcile_ledger(
         )
 
     return {
-        "call_count": len(db_rows),
-        "call_ids": sorted(db_by_id),
+        "call_count": len(charge_rows),
+        "call_ids": sorted(charges_by_id),
         "reserved_usd_total": round(db_reserved_total, 6),
         "actual_usd_total": round(db_charged_total, 6),
         "charged_usd_total": round(db_charged_total, 6),
@@ -494,6 +517,8 @@ def run_record_trial(
         "previous_workspace": previous_workspace,
         "pre_existing_region_preparation_ids": existing_region_ids,
         "region_preparation_ids": [],
+        "work_intent_ids": [],
+        "practice_event_ids": [],
         "call_ids": [],
     }
     _write_json(out / "manifest.json", manifest)
@@ -565,10 +590,13 @@ def run_record_trial(
         if len(admitted) != 1:
             raise StageRejected(f"expected exactly 1 region_preparation intent, got {len(admitted)}")
         intent = admitted[0]
+        manifest["work_intent_ids"] = [str(intent.id)]
         region_prep_id = str(getattr(intent, "region_preparation_id", "") or "")
         if region_prep_id:
             manifest["region_preparation_ids"] = [region_prep_id]
-            _write_json(out / "manifest.json", manifest)
+        if deps.find_practice_events is not None:
+            manifest["practice_event_ids"] = deps.find_practice_events(learner_id, library_item_id, str(segment["id"]))
+        _write_json(out / "manifest.json", manifest)
 
         def accept_region_task(val: dict) -> str | None:
             status = (val or {}).get("status")
@@ -598,11 +626,13 @@ def run_record_trial(
             for handler in logging.getLogger().handlers:
                 handler.flush()
             log_text = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
-            db_rows = deps.cost_call_charges(region_prep_id)
+            charge_rows = deps.cost_call_charges(region_prep_id)
+            call_rows = deps.cost_calls(region_prep_id)
             reconciliation = reconcile_ledger(
                 region_preparation_id=region_prep_id,
                 log_text=log_text,
-                db_rows=db_rows,
+                charge_rows=charge_rows,
+                call_rows=call_rows,
                 local_charged_usd=ledger.charged_usd,
                 gate_ai_requests=gate.ai_requests,
                 max_ai_requests=gate.max_ai_requests,
@@ -631,6 +661,13 @@ def run_record_trial(
             manifest.setdefault("reconciled", []).append("library_item_id")
         new_regions = set(found.get("region_preparation_ids", [])) - set(manifest["pre_existing_region_preparation_ids"])
         manifest["region_preparation_ids"] = sorted(set(manifest["region_preparation_ids"]) | new_regions)
+        if found.get("work_intent_ids"):
+            manifest["work_intent_ids"] = sorted(set(manifest["work_intent_ids"]) | set(found["work_intent_ids"]))
+        if found.get("practice_event_ids"):
+            manifest["practice_event_ids"] = sorted(set(manifest["practice_event_ids"]) | set(found["practice_event_ids"]))
+        if deps.find_intents is not None:
+            discovered_intents = deps.find_intents(manifest["work_intent_ids"], manifest["region_preparation_ids"])
+            manifest["work_intent_ids"] = sorted(set(manifest["work_intent_ids"]) | {str(i["id"]) for i in discovered_intents})
         for reg_id in manifest["region_preparation_ids"]:
             try:
                 rows = deps.cost_call_charges(reg_id)
@@ -673,8 +710,14 @@ def cleanup_record_trial(
     find_run_rows: Callable[[uuid.UUID, str], dict],
     restore_workspace: Callable[[str, dict | None], None] | None = None,
     cost_call_charges: Callable[[str], list[dict]] | None = None,
+    cost_calls: Callable[[str], list[dict]] | None = None,
+    find_intents: Callable[[list[str], list[str]], list[dict]] | None = None,
+    cancel_intent: Callable[[str], int] | None = None,
+    find_practice_events: Callable[[uuid.UUID, str, str], list[str]] | None = None,
 ) -> dict:
-    """Remove only this run's test learner rows and test `v3.ai_cost_calls` rows; shared content is kept."""
+    """Remove this run's test learner rows, test practice events, open work intents and ai_cost_calls rows.
+    Shared content is kept. Verifies 0 residue across all modified entities.
+    """
     if manifest.get("database_host") != database_host:
         raise SystemExit("manifest belongs to another database")
     if manifest.get("learner_id") != str(learner_id):
@@ -687,25 +730,83 @@ def cleanup_record_trial(
         (set(manifest.get("region_preparation_ids") or []) | set(found.get("region_preparation_ids") or []))
         - pre_existing_regions
     )
+    work_intent_ids = sorted(set(manifest.get("work_intent_ids") or []) | set(found.get("work_intent_ids") or []))
+    practice_event_ids = sorted(set(manifest.get("practice_event_ids") or []) | set(found.get("practice_event_ids") or []))
+
     removed: dict[str, Any] = {
         "learner_region_preparation_requests": 0,
+        "learner_practice_events_removed": 0,
         "learner_videos": 0,
         "ai_cost_calls": 0,
+        "work_intents_cancelled": 0,
         "workspace_restored": False,
+        "remaining_open_intents": 0,
+        "remaining_practice_events": 0,
         "remaining_ai_cost_calls_for_region": 0,
     }
+
+    # 1. Cancel and reconcile open work intents (P1 fix: prevents worker/Beat leaks without calling AI)
+    if find_intents is not None:
+        matched_intents = find_intents(work_intent_ids, regions)
+        for intent in matched_intents:
+            if intent.get("state") not in TERMINAL_INTENT_STATES:
+                if cancel_intent is not None:
+                    removed["work_intents_cancelled"] += cancel_intent(str(intent["id"]))
+        recheck_intents = find_intents(work_intent_ids, regions)
+        open_remaining = [i for i in recheck_intents if i.get("state") not in TERMINAL_INTENT_STATES]
+        removed["remaining_open_intents"] = len(open_remaining)
+        if open_remaining:
+            raise SystemExit(
+                f"cleanup cannot complete: {len(open_remaining)} work intent(s) remain open on database "
+                f"({[i['id'] for i in open_remaining]}); DO NOT reconnect worker or Beat!"
+            )
+
+    # 2. Remove test learner's region_opened practice events (P2 fix: preserves old events, cleans this run's)
+    for event_id in practice_event_ids:
+        removed["learner_practice_events_removed"] += delete(
+            "learner_practice_events",
+            {"id": event_id, "user_id": str(learner_id)},
+        )
+    if find_practice_events is not None and library_item_id and manifest.get("segment_id"):
+        leftover_events = find_practice_events(learner_id, library_item_id, manifest["segment_id"])
+        for event_id in leftover_events:
+            removed["learner_practice_events_removed"] += delete(
+                "learner_practice_events",
+                {"id": event_id, "user_id": str(learner_id)},
+            )
+        recheck_events = find_practice_events(learner_id, library_item_id, manifest["segment_id"])
+        removed["remaining_practice_events"] = len(recheck_events)
+        if recheck_events:
+            raise SystemExit(
+                f"cleanup left {len(recheck_events)} learner_practice_events for segment {manifest['segment_id']}"
+            )
+
+    # 3. Remove test learner's region preparation requests
     for region_id in regions:
         removed["learner_region_preparation_requests"] += delete(
             "learner_region_preparation_requests",
             {"user_id": str(learner_id), "region_preparation_id": region_id},
         )
+
+    # 4. Remove ai_cost_calls and verify 0 residue on both table and view (P1 schema fix)
+    for region_id in regions:
         removed["ai_cost_calls"] += delete(
             "ai_cost_calls",
             {"kind": "region_preparation", "work_key": region_id},
         )
         if cost_call_charges is not None:
             removed["remaining_ai_cost_calls_for_region"] += len(cost_call_charges(region_id))
+        if cost_calls is not None:
+            remaining_calls = len(cost_calls(region_id))
+            if remaining_calls != 0:
+                raise SystemExit(f"cleanup left {remaining_calls} ai_cost_calls rows for {region_id}")
 
+    if removed["remaining_ai_cost_calls_for_region"] != 0:
+        raise SystemExit(
+            f"cleanup left {removed['remaining_ai_cost_calls_for_region']} ai_cost_calls rows for {regions}"
+        )
+
+    # 5. Restore or remove Library item and workspace
     if manifest.get("created_library_item") and library_item_id:
         removed["learner_videos"] = delete(
             "learner_videos",
@@ -715,10 +816,6 @@ def cleanup_record_trial(
         restore_workspace(library_item_id, manifest.get("previous_workspace"))
         removed["workspace_restored"] = True
 
-    if removed["remaining_ai_cost_calls_for_region"] != 0:
-        raise SystemExit(
-            f"cleanup left {removed['remaining_ai_cost_calls_for_region']} ai_cost_calls rows for {regions}"
-        )
     return removed
 
 
@@ -891,10 +988,75 @@ def _production_deps(published: list, failures: list | None = None, *, price_ver
             .select("*")
             .eq("kind", "region_preparation")
             .eq("work_key", region_id)
-            .order("created_at")
+            .order("requested_at")
             .execute()
             .data
         )
+
+    def cost_calls(region_id: str) -> list[dict]:
+        return (
+            v3.table("ai_cost_calls")
+            .select("id,scope_id,kind,provider,model,price_version,state,closed_at,http_status,prompt_tokens,output_tokens,total_tokens,actual_usd,charged_usd,reserved_usd,bound_violation,settle_conflict,work_key")
+            .eq("kind", "region_preparation")
+            .eq("work_key", region_id)
+            .order("requested_at")
+            .execute()
+            .data
+        )
+
+    def find_intents(intent_ids: list[str], region_ids: list[str]) -> list[dict]:
+        results = []
+        if intent_ids:
+            rows = (
+                v3.table("video_work_intents")
+                .select("id,state,stage,video_id,region_preparation_id")
+                .in_("id", intent_ids)
+                .execute()
+                .data
+            )
+            results.extend(rows or [])
+        if region_ids:
+            rows = (
+                v3.table("video_work_intents")
+                .select("id,state,stage,video_id,region_preparation_id")
+                .in_("region_preparation_id", region_ids)
+                .execute()
+                .data
+            )
+            results.extend(rows or [])
+        by_id = {str(r["id"]): r for r in results}
+        return list(by_id.values())
+
+    def cancel_intent(intent_id: str) -> int:
+        now_iso = datetime.now(UTC).isoformat()
+        rows = (
+            v3.table("video_work_intents")
+            .update({
+                "state": "failed",
+                "failure_class": "permanent",
+                "failure_code": "configuration_error",
+                "completed_at": now_iso,
+                "updated_at": now_iso,
+            })
+            .eq("id", intent_id)
+            .in_("state", ["pending", "dispatched", "running"])
+            .execute()
+            .data
+        )
+        return len(rows or [])
+
+    def find_practice_events(learner_id: uuid.UUID, library_item_id: str, segment_id: str) -> list[str]:
+        rows = (
+            v3.table("learner_practice_events")
+            .select("id")
+            .eq("user_id", str(learner_id))
+            .eq("library_item_id", library_item_id)
+            .eq("kind", "region_opened")
+            .eq("segment_id", segment_id)
+            .execute()
+            .data
+        )
+        return [str(r["id"]) for r in rows or []]
 
     def find_run_rows(learner_id: uuid.UUID, external_id: str) -> dict:
         video = existing_video(external_id)
@@ -918,7 +1080,39 @@ def _production_deps(published: list, failures: list | None = None, *, price_ver
                 else []
             )
         ]
-        return {"video_id": str(video["id"]), "library_item_id": item_id, "region_preparation_ids": requested}
+        intents = [
+            row["id"]
+            for row in (
+                v3.table("video_work_intents")
+                .select("id")
+                .in_("region_preparation_id", regions)
+                .execute()
+                .data
+                if regions
+                else []
+            )
+        ]
+        practice_events = [
+            row["id"]
+            for row in (
+                v3.table("learner_practice_events")
+                .select("id")
+                .eq("user_id", str(learner_id))
+                .eq("library_item_id", item_id)
+                .eq("kind", "region_opened")
+                .execute()
+                .data
+                if item_id
+                else []
+            )
+        ]
+        return {
+            "video_id": str(video["id"]),
+            "library_item_id": item_id,
+            "region_preparation_ids": requested,
+            "work_intent_ids": intents,
+            "practice_event_ids": practice_events,
+        }
 
     return RecordTrialDeps(
         environment=settings.ENVIRONMENT,
@@ -942,6 +1136,10 @@ def _production_deps(published: list, failures: list | None = None, *, price_ver
         run_region_task=run_region_task,
         region=region,
         cost_call_charges=cost_call_charges,
+        cost_calls=cost_calls,
+        find_intents=find_intents,
+        cancel_intent=cancel_intent,
+        find_practice_events=find_practice_events,
         find_run_rows=find_run_rows,
         published=published,
     )
@@ -1011,6 +1209,10 @@ def main(argv: list[str] | None = None) -> int:
             find_run_rows=deps.find_run_rows,
             restore_workspace=restore_workspace,
             cost_call_charges=deps.cost_call_charges,
+            cost_calls=deps.cost_calls,
+            find_intents=deps.find_intents,
+            cancel_intent=deps.cancel_intent,
+            find_practice_events=deps.find_practice_events,
         )
         print(json.dumps(removed, indent=2))
         return 0
