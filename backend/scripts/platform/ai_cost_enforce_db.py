@@ -48,14 +48,15 @@ class BudgetRows:
             return [_plain(dict(zip(names, row))) for row in cur.fetchall()]
 
     def read_state(self) -> dict[str, Any]:
+        # Row locks held until the transaction ends: a settle cannot change a scope between its evidence and its delete.
         rows = self._rows("select id, kind, scope_key, cap_usd, locked_at, lock_reason from v3.ai_budget_scopes "
-                          "where kind = any(%s)", (list(SCOPE_KINDS),))
+                          "where kind = any(%s) for update", (list(SCOPE_KINDS),))
         return {"scopes": {r.pop("id"): {"kind": r["kind"], "scope_key": r["scope_key"], "cap_usd": r["cap_usd"],
                                          "locked_at": r["locked_at"], "lock_reason": r["lock_reason"]}
                            for r in rows}}
 
     def read_calls(self, scope_id: str) -> list[dict[str, Any]]:
-        return self._rows(f"select {CALL_COLUMNS} from v3.ai_cost_calls where scope_id = %s::uuid", (scope_id,))
+        return self._rows(f"select {CALL_COLUMNS} from v3.ai_cost_calls where scope_id = %s::uuid for update", (scope_id,))
 
     def delete_call(self, scope_id: str, call_id: str) -> int:
         with self._conn.cursor() as cur:

@@ -21,6 +21,8 @@ from tests.integration.test_budget_pipeline_pg import (  # noqa: F401 - fixtures
 pytestmark = pytest.mark.skipif(not RUNTIME, reason="set DEEPLINGO_IT_PG_RUNTIME to a disposable local PostgreSQL")
 
 if RUNTIME:
+    import psycopg2
+
     from scripts.platform import ai_cost_enforce_gate as gate
     from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
     from scripts.platform import verify_content_failure_pg_m2_3c as chain
@@ -174,13 +176,15 @@ def test_a_video_scope_on_the_trials_region_key_is_refused_before_any_delete(app
 def cli_env(monkeypatch):
     """Point the CLI at the local runtime. The project name is not in a local connection string, so the check is set to
     the test project; the check itself is covered offline."""
+    monkeypatch.setenv(cli.URL_ENV, f"https://{PROJECT}.supabase.co")
     monkeypatch.setenv(cli.DSN_ENV, f"host={RUNTIME}/socket port={chain.PORT} dbname={IT_DB} user=postgres "
                                     "options='-c role=service_role'")
-    monkeypatch.setattr(cli, "dsn_project_ref", lambda dsn: PROJECT)
+    monkeypatch.setattr(cli, "same_project", lambda url, dsn, ref: None)
     return f"{RUNTIME}/socket"
 
 
-def test_the_cli_refusal_rolls_back_the_deletes_made_before_it(app_db, owner, registry, tmp_path, monkeypatch, cli_env):
+def test_a_refusal_in_the_cli_transaction_rolls_back_the_deletes_made_before_it(
+        app_db, owner, registry, tmp_path, monkeypatch, cli_env, capsys):
     old_video, region = uuid4(), uuid4()
     registry.keys.update({old_video, region})
     _spend(app_db, "video_preparation", old_video)
@@ -191,30 +195,42 @@ def test_the_cli_refusal_rolls_back_the_deletes_made_before_it(app_db, owner, re
     assert cli.main(["plan", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot),
                      "--region-id", str(region), "--plan", str(plan)]) == 0
 
+    # A failure part-way through the deletes: the first call is deleted inside the transaction; then, while the cleanup
+    # still holds its row locks, a write into the trial's scope waits (the racer's lock timeout shows it); the second
+    # delete fails.
     racer = _service(owner)
+    with racer.cursor() as cur:
+        cur.execute("set lock_timeout = '300ms'")
     original = BudgetRows.delete_call
-    raced = []
+    calls_deleted, blocked = [], []
 
-    def racing_delete(self, scope_id, call_id):
-        deleted = original(self, scope_id, call_id)  # inside the CLI's transaction
-        if not raced:
-            raced.append(_spend(racer, "region_preparation", region))  # committed by another connection, mid-transaction
+    def delete_then_fail(self, scope_id, call_id):
+        if calls_deleted:
+            raise OSError("connection reset during the second delete")
+        deleted = original(self, scope_id, call_id)
+        calls_deleted.append(call_id)
+        try:
+            _spend(racer, "region_preparation", region)
+        except psycopg2.Error as exc:
+            blocked.append(exc.pgcode)
         return deleted
 
-    monkeypatch.setattr(BudgetRows, "delete_call", racing_delete)
-    with pytest.raises(gate.CleanupRefused, match="during the delete"):
+    monkeypatch.setattr(BudgetRows, "delete_call", delete_then_fail)
+    with pytest.raises(OSError):
         cli.main(["cleanup", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot),
                   "--plan", str(plan)])
-    # The planned calls deleted before the refusal are back: the rollback undid them.
-    assert _calls_in(owner, "region_preparation", region) == 3  # the two planned calls and the racing one
-    assert _scope_exists(owner, "region_preparation", region)
+    assert blocked == ["55P03"]  # the racing write waited on the cleanup's lock and was refused by timeout
+    assert len(calls_deleted) == 1  # one delete had been made inside the transaction
+    # The rollback restored it: both planned calls, their scope, and the older rows are as they were.
+    assert _calls_in(owner, "region_preparation", region) == 2 and _scope_exists(owner, "region_preparation", region)
     assert _scope_exists(owner, "video_preparation", old_video) and _calls_in(owner, "video_preparation", old_video) == 1
     assert plan.exists() and cli.FileStore(plan).evidence_path.exists()  # the identity and evidence stay for a rerun
 
 
 def test_the_cli_refuses_another_project_before_it_reads_or_writes(app_db, owner, registry, tmp_path, monkeypatch):
+    monkeypatch.setenv(cli.URL_ENV, "https://zzzzzzzzzzzzzzzzzzzz.supabase.co")  # the PostgREST channel names another project
     monkeypatch.setenv(cli.DSN_ENV, f"host={RUNTIME}/socket port={chain.PORT} dbname={IT_DB} user=postgres")
-    with pytest.raises(SystemExit, match="not for project"):
-        cli.main(["snapshot", "--expected-host", f"{RUNTIME}/socket", "--project-ref", "otherprojectref",
+    with pytest.raises(SystemExit, match="PostgREST URL is for project"):
+        cli.main(["snapshot", "--expected-host", f"{RUNTIME}/socket", "--project-ref", PROJECT,
                   "--out", str(tmp_path / "s.json")])
     assert not (tmp_path / "s.json").exists()

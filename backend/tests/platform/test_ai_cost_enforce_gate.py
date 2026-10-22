@@ -144,6 +144,7 @@ class PlanStore:
         self.plan, self.evidence = None, {"scopes": {}, "calls": {}}
         self.events, self.fail_plan, self.fail_evidence = events, fail_plan, fail_evidence
         self.saves = 0
+        self.after_evidence = None  # a test hook: runs right after the evidence is saved
 
     def load(self):
         return None if self.plan is None else json.loads(json.dumps(self.plan, default=str))
@@ -161,6 +162,8 @@ class PlanStore:
             raise OSError("disk full")
         self.evidence["scopes"].update(json.loads(json.dumps(scopes, default=str)))
         self.evidence["calls"].update(json.loads(json.dumps(calls, default=str)))
+        if self.after_evidence:
+            self.after_evidence()
 
     def load_evidence(self):
         return json.loads(json.dumps(self.evidence, default=str))
@@ -314,12 +317,61 @@ def test_a_plan_made_while_a_call_is_reserved_waits_for_its_settle_then_keeps_th
     assert gate.evidence_reconciles(store.plan, store.load_evidence()) == []  # the numbers survive the cleanup
 
 
-def test_a_call_that_reconciles_badly_after_the_deletes_refuses_the_cleanup():
+def test_a_bound_overrun_is_recorded_and_cleaned_up_but_fails_the_enforce_verdict():
     events = []
     db, snapshot, keys, trial_scope, store = _trial(events)
-    db.calls["C-2"]["bound_violation"] = True  # the cost overran its reservation: the evidence must say so
-    with pytest.raises(gate.CleanupRefused, match="does not reconcile"):
+    db.calls["C-2"]["bound_violation"] = True  # the cost overran its reservation
+    summary = _cleanup(db, snapshot, keys, store)  # the rows are cleaned: the overrun is evidence, not a reason to keep them
+    assert summary["calls_removed"] == 2
+    assert store.load_evidence()["calls"]["C-2"]["bound_violation"] is True
+    assert any("C-2 has a bound violation" in p for p in summary["enforce_verdict_problems"])
+
+
+def test_a_settle_conflict_present_at_capture_refuses_the_cleanup_before_any_delete():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    db.calls["C-2"]["settle_conflict"] = True  # the cost of C-2 cannot be proven
+    with pytest.raises(gate.CleanupRefused, match="settle conflict"):
         _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == []
+
+
+def test_a_row_settled_after_its_evidence_was_saved_is_kept_and_the_cleanup_stops():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
+
+    def settle_again_after_capture():
+        db.calls["C-2"].update(actual_usd=0.0009, charged_usd=0.0009, settle_conflict=True)
+
+    store.after_evidence = settle_again_after_capture  # a settle lands between the evidence and the delete
+    with pytest.raises(gate.CleanupRefused, match="changed after its evidence was saved"):
+        _cleanup(db, snapshot, keys, store)
+    assert "C-2" in db.calls and db.calls["C-2"]["settle_conflict"] is True  # the changed row is kept
+    assert trial_scope in db.scopes
+
+
+def test_terminal_states_are_cleaned_by_their_own_rule_and_each_fails_only_the_verdict():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    region = next(iter(keys))
+    db.add_call("C-null", trial_scope, region, state="settled", cost=0.0028, actual_usd=None)  # cost unknown, charged in full
+    db.calls["C-null"].update(charged_usd=0.0028)
+    db.add_call("C-rel", trial_scope, region, state="released", cost=0.0, charged_usd=0.0, actual_usd=None)
+    db.add_call("C-exp", trial_scope, region, state="expired", cost=0.0, charged_usd=0.0028, actual_usd=None)
+    summary = _cleanup(db, snapshot, keys, store)  # no TypeError, no refusal: each state is provable
+    assert summary["calls_removed"] == 5 and summary["evidence_reconciles"] is True
+    assert not any(c.startswith("C-") and c != "C-old" for c in db.calls)
+    problems = summary["enforce_verdict_problems"]
+    assert any("C-null settled with an unknown cost" in p for p in problems)
+    assert any("C-rel is released" in p for p in problems) and any("C-exp is expired" in p for p in problems)
+    assert gate.call_consistent(_row_for_state("released", 0.0, 0.0)) == []
+    assert gate.call_consistent(_row_for_state("expired", 0.0028, 0.0)) == []
+    assert gate.call_consistent(_row_for_state("reserved", 0.0, None)) == ["call x is still reserved"]
+
+
+def _row_for_state(state, charged, actual):
+    return {"id": "x", "state": state, "reserved_usd": 0.0028, "charged_usd": charged, "actual_usd": actual,
+            "settle_conflict": False}
 
 
 def test_a_rerun_after_a_failed_scope_delete_finishes_from_the_saved_plan_and_keeps_the_evidence():
@@ -372,3 +424,14 @@ def test_the_two_channels_must_name_the_same_supabase_project():
         db.same_project(url, "host=db.zzzzzzzzzzzzzzzzzzzz.supabase.co dbname=postgres user=postgres", ref)
     with pytest.raises(SystemExit, match="PostgREST URL is for project"):
         db.same_project("https://zzzzzzzzzzzzzzzzzzzz.supabase.co", f"host=db.{ref}.supabase.co user=postgres", ref)
+
+
+def test_the_projects_are_checked_before_the_connection_is_made(monkeypatch):
+    from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
+
+    ref = "sqlcckgdfxyrepqawahn"
+    monkeypatch.setenv(cli.URL_ENV, "https://zzzzzzzzzzzzzzzzzzzz.supabase.co")  # the PostgREST channel names another project
+    monkeypatch.setenv(cli.DSN_ENV, f"host=db.{ref}.supabase.co port=5432 dbname=postgres user=postgres connect_timeout=1")
+    # The check must refuse before psycopg2 is even imported: this module is not imported on a machine without it.
+    with pytest.raises(SystemExit, match="PostgREST URL is for project"):
+        cli.connect(f"db.{ref}.supabase.co", ref)

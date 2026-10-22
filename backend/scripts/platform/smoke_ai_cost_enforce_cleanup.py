@@ -2,14 +2,15 @@
 delete and each delete is one approved action:
 
 1. `snapshot --out F`: read the budget rows before the enforce run and save them (outside the repository).
-2. `plan --snapshot F --region-id R [--video-id V] --plan P`: after the run, work out the trial's budget scopes and calls
-   from the snapshot and a fresh read, and save that identity to P. Nothing is deleted. Refuses anything it cannot prove.
-3. `cleanup --snapshot F --plan P`: refresh and save the planned rows as evidence (P.evidence.json), delete exactly the
-   planned calls and scopes, check that the evidence reconciles, and commit once. Any refusal or error rolls back the
-   whole transaction; the plan and the evidence stay for a rerun.
+2. `plan --snapshot F --region-id R ... [--video-id V ...] --plan P`: after the run, work out the trial's budget scopes and
+   calls from the snapshot and a fresh read, and save that identity to P. Nothing is deleted. Refuses what it cannot prove.
+3. `cleanup --snapshot F --plan P`: lock the planned rows, save their evidence (P.evidence.json), check each row against
+   its evidence before its delete, delete exactly the planned calls and scopes, check that the evidence reconciles, and
+   commit once. Any refusal or error rolls back the whole transaction; the plan and the evidence stay for a rerun.
 
-The database is named by an environment variable (DEEPLINGO_ENFORCE_DSN by default). It must point at `--project-ref`
-and at `--expected-host`; nothing is read or written otherwise. Evidence files must be outside the repository.
+Before any connection is made, the Supabase project named by DEEPLINGO_ENFORCE_SUPABASE_URL (PostgREST) and the one named
+by DEEPLINGO_ENFORCE_DSN (PostgreSQL) must both be `--project-ref`. The connection must reach `--expected-host`.
+Evidence and plan files must be outside the repository.
 """
 from __future__ import annotations
 
@@ -21,15 +22,17 @@ from pathlib import Path
 from typing import Any
 
 from scripts.platform import ai_cost_enforce_gate as gate
-from scripts.platform.ai_cost_enforce_db import BudgetRows, dsn_project_ref
+from scripts.platform.ai_cost_enforce_db import BudgetRows, same_project
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DSN_ENV = "DEEPLINGO_ENFORCE_DSN"
+URL_ENV = "DEEPLINGO_ENFORCE_SUPABASE_URL"
+LOCK_TIMEOUT = "30s"  # a planned row that stays locked this long stops the cleanup rather than hanging it
 
 
 class FileStore:
-    """The identity (the plan) and the evidence, as two JSON files beside each other. Each save writes a temporary file
-    and replaces the old one in one step. Evidence is merged: a call recorded earlier keeps its record after it is gone."""
+    """The identity (the plan) and the evidence, as two JSON files beside each other. Each save writes a temporary file and
+    replaces the old one in one step. Evidence is merged: a call recorded earlier keeps its record after it is gone."""
 
     def __init__(self, plan_path: Path):
         self.plan_path = plan_path
@@ -54,8 +57,8 @@ class FileStore:
 
     def record_evidence(self, scopes: dict[str, Any], calls: dict[str, Any]) -> None:
         merged = self.load_evidence()
-        merged["scopes"].update(scopes)
-        merged["calls"].update(calls)
+        merged["scopes"].update(json.loads(json.dumps(scopes, default=str)))
+        merged["calls"].update(json.loads(json.dumps(calls, default=str)))
         self._write(self.evidence_path, merged)
 
 
@@ -67,25 +70,26 @@ def outside_repository(path: str) -> Path:
 
 
 def connect(expected_host: str, project_ref: str) -> Any:
+    """The only way this module opens a database connection. The project check runs first, on both channels."""
+    url, dsn = os.environ.get(URL_ENV), os.environ.get(DSN_ENV)
+    if not url or not dsn:
+        raise SystemExit(f"set {URL_ENV} (the PostgREST URL) and {DSN_ENV} (the PostgreSQL connection string)")
+    same_project(url, dsn, project_ref)
     import psycopg2
 
-    dsn = os.environ.get(DSN_ENV)
-    if not dsn:
-        raise SystemExit(f"set {DSN_ENV} to the database connection string")
-    if dsn_project_ref(dsn) != project_ref:
-        raise SystemExit(f"the connection string is not for project {project_ref!r}; nothing was done")
     conn = psycopg2.connect(dsn)
     if conn.info.host != expected_host:
         conn.close()
         raise SystemExit(f"connected to host {conn.info.host!r}, expected {expected_host!r}; nothing was done")
     conn.autocommit = False
+    with conn.cursor() as cur:
+        cur.execute(f"set lock_timeout = '{LOCK_TIMEOUT}'")
     return conn
 
 
-def _trial_keys(region_id: str, video_id: str | None) -> dict[str, str]:
-    keys = {region_id: "region_preparation"}
-    if video_id:
-        keys[video_id] = "video_preparation"
+def _trial_keys(region_ids: list[str], video_ids: list[str]) -> dict[str, str]:
+    keys = {region: "region_preparation" for region in region_ids}
+    keys.update({video: "video_preparation" for video in video_ids})
     return keys
 
 
@@ -110,7 +114,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
     if plan_path.exists():
         raise SystemExit(f"{plan_path} already exists; a saved identity is never replaced")
     snapshot = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
-    keys = _trial_keys(args.region_id, args.video_id)
+    keys = _trial_keys(args.region_id, args.video_id or [])
     conn = connect(args.expected_host, args.project_ref)
     try:
         rows = BudgetRows(conn)
@@ -155,14 +159,14 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("snapshot", "plan", "cleanup"):
         p = sub.add_parser(name)
-        p.add_argument("--expected-host", required=True, help="the host the connection string must point at")
-        p.add_argument("--project-ref", required=True, help="the Supabase project the connection string must name")
+        p.add_argument("--expected-host", required=True, help="the host the connection string must reach")
+        p.add_argument("--project-ref", required=True, help="the Supabase project both channels must name")
         if name == "snapshot":
             p.add_argument("--out", required=True)
         if name == "plan":
             p.add_argument("--snapshot", required=True)
-            p.add_argument("--region-id", required=True)
-            p.add_argument("--video-id")
+            p.add_argument("--region-id", action="append", required=True)
+            p.add_argument("--video-id", action="append")
             p.add_argument("--plan", required=True)
         if name == "cleanup":
             p.add_argument("--snapshot", required=True)
