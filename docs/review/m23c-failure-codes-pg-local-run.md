@@ -44,7 +44,7 @@ Video stage (10):
 | retries exhausted (epoch 3, transient) | video `failed` |
 | table constraint | accepts `budget_exhausted`, refuses `budget_bogus` (23514) |
 
-Region stage (7):
+Region stage (6):
 
 | Case | Expected |
 |---|---|
@@ -58,7 +58,7 @@ Region stage (7):
 `retryable` on a region means "retry by hand after a terminal failure". While the intent holds a scheduled retry it is
 false; that is the RPC's behaviour and the case asserts it.
 
-Grants (2): `anon` and `authenticated` calling the RPC are refused with 42501 (real denial, not only the catalog check);
+Grants (3): `grants_keep_the_rpc_service_role_only` checks `has_function_privilege` (`anon=false, authenticated=false, service_role=true`); `anon` and `authenticated` calling the RPC are refused with 42501 (real denial, not only the catalog check);
 `service_role` can execute it.
 
 ## Limits

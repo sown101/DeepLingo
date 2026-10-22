@@ -256,3 +256,121 @@ Trước khi trình duyệt lại, `scripts/platform/verify_m2_3c_dev_package.py
    - **Check 6a–6b (`verify-cleanup` theo fixture):**
      - `6a`: Chèn một dòng video/intent ngoài fixture mang `failure_code = 'budget_exhausted'` $\rightarrow$ `verify-cleanup` báo `clean = True`, `fixture_residue == 0` (`rc = 0`), chỉ ghi nhận dòng đó ở `supplementary_table_counts`.
      - `6b`: Chèn một dòng có UUID nằm trong manifest/marker của fixture $\rightarrow$ `verify-cleanup` phát hiện tồn dư và chặn ngay với `rc = 2`.
+
+---
+
+## 5. Bảng kiểm vận hành (Operational Checklist): Bật và giám sát `record` $\rightarrow$ `enforce` (dựa trên kết quả M2.3a/b/c của Claude)
+
+Sau khi cả 3 migration (`20261021130000_ai_cost_ledger_m2_3a`, `20261021140000_ai_cost_ledger_m2_3b`, `20261021150000_ai_budget_failure_codes_m2_3c`) đã được áp và kiểm chứng trên dev `sqlcckgdfxyrepqawahn`, việc chuyển cờ `AI_COST_LEDGER_MODE` từ `off` sang `record` (M2.3b) và `enforce` (M2.3c) tuân theo bảng kiểm dưới đây. *(Lưu ý: chỉ thực hiện khi có phê duyệt riêng của chủ dự án cho từng bước chuyển cờ).*
+
+### 5.1. Tóm tắt nền tảng đã kiểm chứng (14 ca Ledger + 19 ca Failure Codes)
+
+| Thành phần | Phạm vi kiểm chứng đã đạt (Local PG 16.15 & Dev PG 17.6) |
+|---|---|
+| **Sổ chi phí & View (`M2.3a` + `M2.3b`)** | **14/14 ca PASS (`8fd7e2f`):** `ensure_ai_budget_scope`, `reserve_ai_budget` (9 tham số, lưu `work_key`), `settle_ai_budget`, `release_ai_budget`, `expire_ai_budget`, view `v3.ai_cost_call_charges` (`security_invoker = true`, tự tính đủ `reserved_usd` khi quá hạn `expires_at`), khóa dòng chống vượt trần khi đua đồng thời, khóa scope khi `bound_violation`, từ chối `NaN`/`Infinity` và chặn `anon`/`authenticated`. |
+| **Mã lỗi & RPC Content (`M2.3c`)** | **19/19 ca PASS (`4dbc45d` local, `aa40329` dev):**<br>• **9 ca RPC nhánh video (`learning_preparation`):** `budget_exhausted` (`permanent` $\rightarrow$ video & intent `failed`, không retry), `budget_unavailable` (`transient` $\rightarrow$ intent `pending` có lịch retry, video `not_started`), hết lượt ở `epoch = 3` (`video_retries_exhausted_fails_the_video` $\rightarrow$ video & intent `failed`), `configuration_error`, từ chối `permanent` kèm `explicit_retry = true` (`22023`), từ chối mã lạ `budget_bogus` (`22023`), từ chối lease hết hạn / sai token / sai epoch (`DL001`).<br>• **1 ca ràng buộc bảng (`v3.video_work_intents`):** chấp nhận `budget_exhausted`, từ chối `budget_bogus` (`23514`).<br>• **6 ca nhánh vùng (`region_preparation`):** `budget_exhausted` (intent `failed`; vùng `failed`, `failure_code = 'preparation_failed'`, `retryable = false`), `budget_unavailable` ở `epoch = 1` (intent `pending` có retry; vùng `pending`, `failure_code = NULL`, `retryable = false`), hết lượt ở `epoch = 3` (intent `failed`; vùng `failed`, `failure_code = 'preparation_failed'`, `retryable = true`), lease hết hạn (`DL001`, vùng giữ `processing`), sai token (`DL001`, vùng giữ `processing`), `permanent` kèm `explicit_retry = true` (`22023`).<br>• **3 ca phân quyền:** kiểm tra catalog (`grants_keep_the_rpc_service_role_only`) và thực thi trực tiếp dưới role `anon` / `authenticated` bị từ chối với `42501`. |
+
+### 5.2. Bảng kiểm trước khi bật (`Pre-enablement Checklist` — Không gọi AI)
+
+- [ ] **1. Xác nhận trạng thái schema & RPC trên DB đích:**
+  Chạy lệnh đối soát chỉ đọc và xác nhận trả về `"decision": "COMMIT_CONFIRMED_PROCEED_TO_POST_APPLY"`, `"overall": "M23C_APPLIED"`, `"problems": []`:
+  ```bash
+  python3 -I scripts/platform/verify_m2_3c_dev_package.py \
+    --target dev --confirm-dev --mode reconcile
+  ```
+- [ ] **2. Kiểm tra tính hợp lệ của bảng giá `AI_COST_PRICES` (offline):**
+  - Chuỗi JSON `AI_COST_PRICES` phải chứa đúng 2 khóa cấp cao nhất `"price_version"` và `"models"`.
+  - Mọi model dùng trong chuẩn bị video/vùng (`AI_MODEL_NAME` và `AI_EXTRACTION_MODEL` nếu đặt riêng) phải có mặt trong `"models"` với đủ 4 trường: `input_usd_per_million`, `output_usd_per_million`, `max_input_tokens`, `max_output_tokens`.
+  - Kiểm tra bằng Python không kết nối mạng:
+    ```bash
+    python3 -c '
+    import os
+    from app.platform.llm.pricing import parse_price_table
+    table = parse_price_table(os.environ["AI_COST_PRICES"])
+    for name, bound in table.items():
+        print(name, "version=", bound.price.price_version, "max_res_usd=", round(bound.reservation_usd, 6))
+    '
+    ```
+  - *Lưu ý về mức giữ chỗ (`reservation_usd`):* Theo thiết kế M2.3c (`cost_recording.py`), mỗi HTTP attempt giữ chỗ theo `max_input_tokens` của bảng giá cộng với `max_tokens` của request (với `max_input_tokens = 32000`, phần đầu vào giữ ~`0,015 USD`/lời gọi). Đảm bảo mức giữ chỗ của một lời gọi đơn lẻ nhỏ hơn trần `AI_BUDGET_REGION_CAP_USD` (`0.10`) và `AI_BUDGET_VIDEO_CAP_USD` (`0.10`).
+- [ ] **3. Kiểm tra cấu hình trần ngân sách (`AI_BUDGET_REGION_CAP_USD`, `AI_BUDGET_VIDEO_CAP_USD`):**
+  - Mặc định `0.10` USD/vùng và `0.10` USD/video.
+  - *Lưu ý bất biến:* `v3.ensure_ai_budget_scope` giữ nguyên `cap_usd` của lần tạo scope đầu tiên; việc thay đổi biến môi trường sau đó chỉ áp dụng cho các vùng/video mới tạo scope lần đầu.
+- [ ] **4. Đồng bộ cấu hình giữa các tiến trình:**
+  - Các biến `AI_COST_LEDGER_MODE`, `AI_COST_PRICES`, `AI_BUDGET_REGION_CAP_USD`, `AI_BUDGET_VIDEO_CAP_USD` phải được nạp trên **công nhân Celery Content (`prepare_video_region`, `prepare_video_learning_content`)** cũng như tiến trình API.
+
+### 5.3. Bảng kiểm Giai đoạn 1: Bật `AI_COST_LEDGER_MODE=record` (Đo đạc không chặn — M2.3b)
+
+- [ ] **1. Đặt `AI_COST_LEDGER_MODE=record`** (kèm `AI_COST_PRICES`) và khởi động lại worker/API.
+- [ ] **2. Kiểm tra log sau 1 tác vụ chuẩn bị vùng/video thử nghiệm:**
+  - Có dòng log `ai_cost_recorded call=<uuid> kind=<region_preparation|video_preparation> work_key=<uuid> model=<model> outcome=200 reserve=reserved settle=settled actual_usd=... charged_usd=... bound_violation=False`.
+  - Không xuất hiện cảnh báo `ai_cost_unrecorded` (`unpriced_model`, `streaming`, `ledger_unavailable`, `invalid_scope`), `ai_cost_ledger_unavailable`, hoặc `ai_cost_ledger_busy`.
+- [ ] **3. Đối chiếu trên DB qua view `v3.ai_cost_call_charges`:**
+  - Ở chế độ `record`, các dòng trong `v3.ai_cost_calls` có `scope_id IS NULL`, `work_key = <region_id hoặc video_id>`, `state = 'settled'`, `actual_usd IS NOT NULL`, `bound_violation = false`.
+
+### 5.4. Bảng kiểm Giai đoạn 2: Bật `AI_COST_LEDGER_MODE=enforce` (Thực thi trần ngân sách — M2.3c)
+
+- [ ] **1. Đặt `AI_COST_LEDGER_MODE=enforce`** (sau khi Giai đoạn 1 xác nhận không có `bound_violation` hay thiếu giá model).
+- [ ] **2. Kiểm tra các bất biến hành vi khi vận hành:**
+  - **Trường hợp dưới trần (`<= 0.10 USD`):**
+    - Tạo dòng trong `v3.ai_budget_scopes` (`kind IN ('region_preparation', 'video_preparation')`, `cap_usd = 0.10`, `locked_at IS NULL`).
+    - Mỗi HTTP attempt gắn `scope_id` tương ứng và chuyển `reserved` $\rightarrow$ `settled`.
+  - **Trường hợp vượt trần (`DL101` / `AIBudgetExhausted`) hoặc scope bị khóa (`DL103` / `AIBudgetScopeLocked`):**
+    - Request vượt trần bị từ chối **trước khi gửi tới nhà cung cấp AI**; các bước AI còn lại trong cùng task dừng ngay tại chỗ (`scope.stopped`), không tạo thêm RPC hay HTTP request.
+    - Các nghĩa từ điển/occurrence đã lưu trước thời điểm dừng vẫn được giữ lại (`a7dbe6f`):
+      - Nếu đã có ít nhất 1 occurrence dùng được $\rightarrow$ vùng hoàn tất ở trạng thái `partial_preparation` (hoặc video `ready`).
+      - Nếu chưa có occurrence nào $\rightarrow$ worker phân loại lỗi là `permanent` / `budget_exhausted` (`explicit_retry = false`): intent chuyển sang `failed` (`next_retry_at IS NULL`); vùng chuyển sang `failed` (`failure_code = 'preparation_failed'`, `retryable = false`) hoặc video `learning_status = 'failed'`.
+  - **Trường hợp sổ chi phí tạm thời không xác nhận được giữ chỗ (`AIBudgetUnavailable`):**
+    - Fail closed (không gửi request AI); worker phân loại lỗi là `transient` / `budget_unavailable` (`explicit_retry = true`):
+      - Khi `claim_epoch < 3`: intent về `pending` (có `next_retry_at`); vùng về `pending` (`failure_code = NULL`, `retryable = false`); video về `not_started`.
+      - Khi `claim_epoch = 3` (hết lượt retry): intent và vùng/video chuyển sang `failed` (trên vùng có `retryable = true` để cho phép thử lại thủ công).
+  - **Trường hợp lỗi cấu hình (`AIBudgetMisconfigured` — model không có trong `AI_COST_PRICES`, request bật `stream=true`, thiếu ledger/cap hoặc scope sai định dạng):**
+    - Fail closed (không gửi request AI); worker phân loại lỗi là `permanent` / `configuration_error`.
+
+### 5.5. Truy vấn giám sát định kỳ & Quy trình Rollback khẩn cấp
+
+#### Truy vấn kiểm tra sức khỏe sổ chi phí (Chỉ đọc)
+```sql
+-- 1. Kiểm tra các giữ chỗ đã quá hạn nhưng chưa được thu hồi trạng thái (cần chạy v3.expire_ai_budget)
+SELECT count(*) AS expired_unreaped_calls
+FROM v3.ai_cost_calls
+WHERE state = 'reserved' AND expires_at <= timezone('utc', now());
+
+-- 2. Kiểm tra các scope bị khóa hoặc có lời gọi vượt mức giữ chỗ (bound_violation)
+SELECT
+  (SELECT count(*) FROM v3.ai_budget_scopes WHERE locked_at IS NOT NULL) AS locked_scopes,
+  (SELECT count(*) FROM v3.ai_cost_calls WHERE bound_violation IS TRUE) AS bound_violation_calls,
+  (SELECT count(*) FROM v3.ai_cost_calls WHERE state = 'settled' AND actual_usd IS NULL) AS unknown_actual_cost_calls;
+
+-- 3. Thống kê chi phí theo ngày UTC, kind và model (qua view v3.ai_cost_call_charges)
+SELECT
+  date_trunc('day', requested_at) AS day_utc,
+  kind,
+  model,
+  count(*) AS total_calls,
+  count(*) FILTER (WHERE effective_state = 'expired' OR (state = 'settled' AND actual_usd IS NULL)) AS conservative_charged_calls,
+  round(sum( COALESCE(actual_usd, 0) )::numeric, 6) AS known_actual_usd,
+  round(sum( COALESCE(effective_charged_usd, 0) )::numeric, 6) AS total_charged_usd
+FROM v3.ai_cost_call_charges
+GROUP BY 1, 2, 3
+ORDER BY 1 DESC, 2, 3;
+
+-- 4. Thống kê các intent Content dừng do ngân sách hoặc cấu hình ngân sách
+SELECT stage, state, failure_class, failure_code, count(*)
+FROM v3.video_work_intents
+WHERE failure_code IN ('budget_exhausted', 'budget_unavailable', 'configuration_error')
+GROUP BY 1, 2, 3, 4
+ORDER BY 1, 2, 4;
+```
+
+#### Thu hồi trạng thái các giữ chỗ quá hạn (Chạy dưới quyền `service_role`)
+Mặc dù view `v3.ai_cost_call_charges` và `v3.reserve_ai_budget` đã tự động tính đủ `reserved_usd` cho các dòng quá hạn `expires_at`, vận hành có thể chuyển trạng thái tường minh các dòng đó sang `expired` theo lô:
+```sql
+BEGIN;
+SET LOCAL ROLE service_role;
+SELECT v3.expire_ai_budget(100);
+COMMIT;
+```
+
+#### Rollback khẩn cấp về `record` hoặc `off`
+- Nếu cần tắt chặn ngân sách ngay lập tức, đổi `AI_COST_LEDGER_MODE=record` (chỉ ghi, không chặn) hoặc `AI_COST_LEDGER_MODE=off` (tắt hoàn toàn `RecordingHttpxClient`) và khởi động lại worker/API.
+- **Không cần và không được rollback các migration `20261021130000`, `20261021140000`, `20261021150000` trên DB**, vì constraint 14 mã và hàm RPC `v3.record_content_work_failure` mới tương thích ngược 100% khi `AI_COST_LEDGER_MODE=off`.
