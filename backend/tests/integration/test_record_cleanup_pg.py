@@ -335,8 +335,9 @@ def test_a_failure_between_cancelling_the_intent_and_failing_the_region_is_compl
 
 def test_running_cleanup_twice_changes_nothing_the_second_time(app_db, owner, learner, world, registry, pg):
     trial_rows = _trial_rows(app_db, owner, learner, world, registry, state="running")
-    first = _cleanup(pg, learner, world)
-    second = _cleanup(pg, learner, world)
+    manifest_extra = {"expected_region": _expected(trial_rows, world)}  # the admitted identity a real run records
+    first = _cleanup(pg, learner, world, manifest_extra=manifest_extra)
+    second = _cleanup(pg, learner, world, manifest_extra=manifest_extra)
     assert first["work_intents_cancelled"] == 1 and second["work_intents_cancelled"] == 0
     assert second["learner_practice_events_removed"] == 0 and second["snapshot_intact"]
     assert _intent(owner, trial_rows.intent)["state"] == "failed"
