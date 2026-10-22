@@ -9,7 +9,7 @@
 | Hạng mục | Giá trị cố định |
 | :--- | :--- |
 | **Môi trường đích** | Development (`sqlcckgdfxyrepqawahn.supabase.co`) |
-| **Nhánh / Commit nền** | `refactor/modular-architecture` (nền `7d9d81c` + commit bổ sung `smoke_ai_cost_record_dev.py`) |
+| **Nhánh / Commit chạy** | `refactor/modular-architecture` (`fd08bfc` — trên nền `7d9d81c` / `3c1a719`, gồm [`smoke_ai_cost_record_dev.py`](../../backend/scripts/platform/smoke_ai_cost_record_dev.py) và [`test_smoke_ai_cost_record_dev.py`](../../backend/tests/platform/test_smoke_ai_cost_record_dev.py)) |
 | **Chế độ sổ cái (chỉ đặt trong tiến trình chạy thử)** | `AI_COST_LEDGER_MODE=record` (M2.3b — ghi nhận qua `SupabaseAICostLedger` / PostgREST, `scope_id IS NULL`, không khóa/chặn theo ngân sách DB) |
 | **Harness thực thi** | [`backend/scripts/platform/smoke_ai_cost_record_dev.py`](../../backend/scripts/platform/smoke_ai_cost_record_dev.py) (tái sử dụng `EgressGate`, `BudgetLedger`, `Pricing`, `recording_classifier`, `log_to_file` từ [`benchmark_phase_b.py`](../../backend/scripts/content/benchmark_phase_b.py) và [`benchmark_long_video.py`](../../backend/scripts/content/benchmark_long_video.py)) |
 | **Kênh gọi Ledger** | PostgREST RPC (`v3.reserve_ai_budget`, `v3.settle_ai_budget`) và view `v3.ai_cost_call_charges` qua `SupabaseAICostLedger(supabase_service)` |
