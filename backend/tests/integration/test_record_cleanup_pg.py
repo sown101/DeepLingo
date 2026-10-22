@@ -50,9 +50,11 @@ class PgTrial:
             cur.execute("select id from v3.learner_videos where user_id = %s and video_id = %s", (str(learner_id), video_id))
             item = cur.fetchone()
             item_id = None if item is None else str(item[0])
-            cur.execute("select id, status, start_segment_id, end_segment_id from v3.video_region_preparations "
-                        "where video_id = %s", (video_id,))
-            regions = {str(r[0]): {"status": r[1], "start_segment_id": str(r[2]), "end_segment_id": str(r[3])}
+            cur.execute("select id, status, transcript_id, start_segment_id, end_segment_id, support_language_code, "
+                        "preparation_version from v3.video_region_preparations where video_id = %s", (video_id,))
+            regions = {str(r[0]): {"status": r[1], "transcript_id": str(r[2]), "start_segment_id": str(r[3]),
+                                   "end_segment_id": str(r[4]), "support_language_code": r[5],
+                                   "preparation_version": r[6]}
                        for r in cur.fetchall()}
             requests = {}
             if regions:
@@ -203,7 +205,13 @@ def _trial_rows(app_db, owner, learner, world, registry, *, state="pending", fai
     with app_db.cursor() as cur:
         cur.execute("select v3.reserve_ai_budget(%s::uuid, null::uuid, 'region_preparation', 'gemini', 'it-model', "
                     "'it-v', 0.0028::numeric, 600::integer, %s::uuid)", (call, region))
-    return SimpleNamespace(region=region, intent=intent, event=event, call=call)
+    return SimpleNamespace(region=region, intent=intent, event=event, call=call, version=region_version,
+                           transcript=world.transcript, segment=world.seg_b)
+
+
+def _expected(trial_rows, world):
+    return {"region_id": trial_rows.region, "transcript_id": world.transcript, "start_segment_id": world.seg_b,
+            "end_segment_id": world.seg_b, "support_language_code": "vi", "preparation_version": trial_rows.version}
 
 
 def _cleanup(pg, learner, world, manifest_extra=None, **overrides):
@@ -340,6 +348,29 @@ def test_the_database_refuses_a_permanent_failure_without_last_error_at(app_db, 
                         "failure_code = 'configuration_error' where id = %s", (trial_rows.intent,))
     assert info.value.pgcode == "23514"
     assert _intent(owner, trial_rows.intent)["state"] == "pending"
+
+
+def test_a_second_region_on_the_same_segment_is_never_cancelled(app_db, owner, learner, world, registry, pg):
+    """The reproduction: a second region on the trial's segment, with its own intent and no request of the trial's
+    learner. With the admitted identity recorded, cleanup refuses before any write and the second region is untouched."""
+    trial_rows = _trial_rows(app_db, owner, learner, world, registry, state="pending")
+    second_version = f"second-{uuid4().hex[:6]}"
+    with owner.cursor() as cur:
+        cur.execute("insert into v3.video_region_preparations (video_id, transcript_id, start_segment_id, end_segment_id, "
+                    "start_sequence, end_sequence, support_language_code, preparation_version, status) "
+                    "values (%s, %s, %s, %s, 2, 2, 'en', %s, 'pending') returning id::text",
+                    (world.video, world.transcript, world.seg_b, world.seg_b, second_version))
+        second = cur.fetchone()[0]
+        registry.keys.add(second)
+        cur.execute("insert into v3.video_work_intents (video_id, stage, generation, state, region_preparation_id) "
+                    "values (%s, 'region_preparation', 1, 'pending', %s) returning id::text", (world.video, second))
+        second_intent = cur.fetchone()[0]
+    with pytest.raises(SystemExit, match="unexpected new region"):
+        _cleanup(pg, learner, world, manifest_extra={"expected_region": _expected(trial_rows, world)})
+    assert _intent(owner, second_intent)["state"] == "pending"
+    assert _region(owner, second)["status"] == "pending"
+    assert _intent(owner, trial_rows.intent)["state"] == "pending"  # refused before the trial's own work too
+    assert _exists(owner, "learner_practice_events", "id", trial_rows.event)
 
 
 def test_cleanup_does_not_remove_a_pre_existing_intent_of_a_region_it_did_not_create(app_db, owner, learner, world,

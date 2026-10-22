@@ -169,7 +169,7 @@ Tập tin sinh ra ngoài repo tại `$OutDir`:
 - `manifest.json`: lưu `video_id`, `transcript_id`, `segment_id`, `library_item_id`, `created_library_item`, `previous_workspace`, `pre_existing_region_preparation_ids`, `region_preparation_ids`, `work_intent_ids`, `practice_event_ids`, và `call_ids`.
 - `backend.log`: toàn bộ log `Content claim`, `llm_usage`, `ai_cost_recorded`, `Region preparation outcome` (không ghi log URL của `httpx`).
 - `ledger.json`: sổ cái `BudgetLedger` local của cổng `BoundedEgressGate`.
-- `result.json`: kết quả từng stage (`ensure_library_item`, `region_admission`, `region_preparation`, `ledger_reconciliation`), số cuộc gọi AI, tổng chi phí và báo cáo đối soát 1–1.
+- `result.json`: `passed` chỉ là `true` khi hạn mức được giữ, đối soát khớp, mọi stage đúng thời hạn, **và** không có `reconciliation_required` (nếu có, `result.json` ghi lý do và mã thoát khác 0). Kết quả từng stage (`ensure_library_item`, `region_admission`, `region_preparation`, `ledger_reconciliation`), số cuộc gọi AI, tổng chi phí và báo cáo đối soát 1–1.
 
 ### Bước 6.3. Truy vấn SQL đối soát độc lập (Ghép View `v3.ai_cost_call_charges` và Bảng `v3.ai_cost_calls`)
 
@@ -218,20 +218,26 @@ python scripts/platform/smoke_ai_cost_record_dev.py cleanup `
   --learner-id "883f936e-d302-479e-a0f1-38613b0a1b23"
 ```
 
+Trước mọi lần ghi, lượt chạy chụp **mốc trạng thái trước** (`snapshot` trong `manifest.json`): vùng, yêu cầu của learner, work intent, practice event của Library item, và Library item có sẵn hay không. Mốc này được đọc trước khi có bất kỳ ghi nào.
+
+Lượt chạy ghi thêm `expected_region` ngay sau admission: id vùng và toàn bộ danh tính (`transcript_id`, `start_segment_id`, `end_segment_id`, `support_language_code`, `preparation_version`).
+
+Quy tắc nhận diện (dùng cho cả đối soát cuối lượt và `cleanup`):
+- Chỉ dòng **mới so với mốc** mới có thể là của lượt thử.
+- Có `expected_region`: chỉ vùng đó được phép là mới; danh tính phải khớp đúng; mọi vùng mới khác (kể cả cùng segment, khác ngôn ngữ hay phiên bản) làm từ chối.
+- Không có `expected_region` (mất phản hồi trước admission): chỉ chấp nhận khi có đúng **một** vùng mới trong video và nó nằm đúng segment đã chọn.
+- Work intent và yêu cầu mới phải gắn vào vùng của lượt thử; practice event mới phải cùng segment và không vượt số lượt admission.
+- Bất kỳ dòng nào không chứng minh được thì **dừng, không xóa, không hủy**, và ghi lý do vào `manifest.reconciliation_required`.
+
 Hành vi của `cleanup`:
-1. **Xử lý Open Work Intents (không tự gọi AI để dọn):**
-   - Thu thập mọi intent thuộc lượt chạy (`manifest.work_intent_ids` và các intent gắn với `region_preparation_ids`).
-   - Nếu có bất kỳ intent nào còn mở (`pending`, `dispatched`, `running` do ngắt giữa chừng hoặc lỗi): chuyển trạng thái sang `failed` (`failure_class = 'permanent'`, `failure_code = 'configuration_error'`).
-   - Đọc lại `v3.video_work_intents`: nếu còn bất kỳ open intent nào thì **dừng ngay và báo lỗi**, tuyệt đối không báo cleanup hoàn tất hoặc cho phép operator kết nối lại worker/Beat.
-2. **Dọn dẹp sự kiện luyện tập `region_opened`:**
-   - Xóa đúng các dòng trong `v3.learner_practice_events` được sinh ra bởi lượt thử (theo `manifest.practice_event_ids` hoặc `user_id`, `library_item_id`, `kind='region_opened'`, `segment_id`).
-   - Đọc lại xác nhận `remaining_practice_events == 0`. Bảo toàn toàn bộ sự kiện luyện tập cũ của người học.
-3. **Dọn dẹp yêu cầu chuẩn bị vùng:**
-   - Xóa các dòng `v3.learner_region_preparation_requests` của test learner đối với `region_preparation_id` mới tạo trong lượt chạy (bỏ qua `pre_existing_region_preparation_ids`).
-4. **Dọn dẹp cuộc gọi chi phí AI:**
-   - Xóa các dòng `v3.ai_cost_calls` của lượt chạy (`kind = 'region_preparation' AND work_key = <region_preparation_id>`).
-   - Truy vấn lại cả view `v3.ai_cost_call_charges` (theo `requested_at`) và bảng `v3.ai_cost_calls` để xác nhận `remaining_ai_cost_calls_for_region == 0`.
-5. **Khôi phục Workspace / Library Item:**
-   - Nếu `created_library_item == true`: xóa dòng `v3.learner_videos` mới tạo.
-   - Nếu `created_library_item == false` (test learner đã có sẵn video trong Library trước lượt chạy): giữ nguyên `v3.learner_videos` và khôi phục `v3.learner_video_workspaces` về đúng `previous_workspace`.
-6. Giữ nguyên toàn bộ nội dung dùng chung (`videos`, `video_transcripts`, `transcript_segments`, `concepts`, `learning_objects`, `video_region_preparations`, `video_region_questions`) theo đúng hiến pháp dữ liệu.
+1. **Kiểm tra trước khi ghi:** đọc lại trạng thái, nhận diện theo quy tắc trên. Không có mốc, hoặc không chứng minh được dòng nào, thì dừng ngay với lý do; không xóa hay hủy gì.
+2. **Hủy công việc đang mở của lượt thử** (không gọi AI): với mỗi intent đang `pending`/`dispatched`/`running` của lượt thử: đặt `state = failed`, `failure_class = permanent`, `failure_code = configuration_error`, `last_error_at`, xóa claim và lease, `next_retry_at = null`. Bước này phải đổi đúng một dòng; nếu không, dừng và báo id.
+3. **Đánh dấu vùng của lượt thử là `failed`** (`failure_code = preparation_failed`, `retryable = false`) khi vùng còn `pending`/`processing`; đúng một dòng, nếu không thì dừng và báo id. Vùng là nội dung dùng chung nên không bị xóa.
+4. **Đọc lại:** mọi intent và vùng của lượt thử phải ở trạng thái kết thúc; nếu còn mở thì dừng và báo "DO NOT reconnect worker or Beat!".
+5. **Xóa đúng dữ liệu của lượt thử:** practice event `region_opened` và yêu cầu chuẩn bị của learner đối với các vùng đã nhận diện; các dòng `v3.ai_cost_calls` có `work_key` là vùng đã nhận diện. Không xóa gì khác.
+6. **Library item:** nếu manifest ghi lượt chạy tạo ra nó **và** mốc xác nhận nó chưa tồn tại trước lượt chạy, xóa `v3.learner_videos` đó; nếu không, khôi phục `v3.learner_video_workspaces` về `previous_workspace`. Nếu manifest nói Library item do lượt chạy tạo ra nhưng mốc cho thấy nó đã có từ trước, cleanup từ chối trước mọi ghi.
+7. **Xác minh cuối:** mọi dòng của lượt thử đã mất hoặc kết thúc; **mọi dòng có trong mốc vẫn còn** (intent, vùng, yêu cầu, practice event cũ). Nếu một dòng cũ mất, cleanup báo lỗi.
+
+Cleanup chạy lặp lại an toàn: lần sau không tìm thấy gì mới để xóa và không thay đổi dữ liệu. Nếu một bước giữa chừng lỗi, lỗi được nêu rõ kèm id; chạy lại sẽ hoàn tất phần còn lại.
+
+Giữ nguyên toàn bộ nội dung dùng chung (`videos`, `video_transcripts`, `transcript_segments`, `concepts`, `learning_objects`, `video_region_preparations`, `video_region_questions`) theo đúng hiến pháp dữ liệu, kể cả vùng của lượt thử (chỉ chuyển sang `failed`).

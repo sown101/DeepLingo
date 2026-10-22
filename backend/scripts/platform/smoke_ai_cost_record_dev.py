@@ -85,23 +85,44 @@ class ReconciliationRequired(SystemExit):
     """The trial's own rows cannot be proven from the before-state. Nothing is deleted or cancelled; a person reconciles."""
 
 
-def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str) -> dict:
-    """Rows that appeared after the before-state AND belong to this trial's one-segment region.
+REGION_KEY_FIELDS = ("transcript_id", "start_segment_id", "end_segment_id", "support_language_code",
+                     "preparation_version")
 
-    Only rows absent from `snapshot` are candidates. A candidate is the trial's only if it links to the trial's own
-    region (the region whose bounds are the chosen segment). Anything new that does not link, and any count that does
-    not fit one admission, refuses the whole identification: the caller deletes and cancels nothing.
+
+def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str, expected_region: dict | None = None) -> dict:
+    """Rows that appeared after the before-state AND belong to this trial's own region.
+
+    With `expected_region` (recorded in full from the admission's answer) only that region may be new; its identity
+    fields must match exactly. Without it (the answer was lost), exactly one new region may exist in the video, and it
+    must be the chosen segment. Any other new region, a region whose identity does not match, or a count that does not
+    fit one admission refuses the whole identification: the caller deletes and cancels nothing.
     """
     problems: list[str] = []
     before_regions = set(snapshot.get("regions", {}))
-    trial_regions: list[str] = []
-    for region_id, region in sorted(current.get("regions", {}).items()):
-        if region_id in before_regions:
-            continue
-        if (region["start_segment_id"], region["end_segment_id"]) == (segment_id, segment_id):
-            trial_regions.append(region_id)
-        else:
-            problems.append(f"new region {region_id} is not the trial segment")
+    new_regions = sorted(rid for rid in current.get("regions", {}) if rid not in before_regions)
+    if expected_region is not None:
+        expected_id = expected_region["region_id"]
+        if expected_id not in new_regions:
+            problems.append(f"the admitted region {expected_id} is not a new row")
+        for rid in new_regions:
+            if rid != expected_id:
+                problems.append(f"unexpected new region {rid}")
+        if expected_id in current.get("regions", {}):
+            row = current["regions"][expected_id]
+            for field in REGION_KEY_FIELDS:
+                if row.get(field) != expected_region.get(field):
+                    problems.append(f"region {expected_id} {field} does not match the admitted identity")
+        trial_regions = [expected_id] if not problems else []
+    else:
+        if len(new_regions) > 1:
+            problems.append(f"{len(new_regions)} new regions; cannot prove which one is the trial's")
+        trial_regions = []
+        for rid in new_regions:
+            row = current["regions"][rid]
+            if (row["start_segment_id"], row["end_segment_id"]) == (segment_id, segment_id):
+                trial_regions.append(rid)
+            else:
+                problems.append(f"new region {rid} is not the trial segment")
     trial = set(trial_regions)
 
     before_intents = set(snapshot.get("intents", {}))
@@ -144,6 +165,17 @@ def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str) -> d
             "reconciliation required: " + "; ".join(problems) + " — nothing was deleted or cancelled"
         )
     return {"regions": trial_regions, "intents": trial_intents, "requests": trial_requests, "events": trial_events}
+
+
+def trial_passed(result: dict, manifest: dict) -> bool:
+    """A run passes only if its cost cap holds, its ledger reconciles, every stage is in time, and the trial's own
+    rows could be identified without ambiguity (a reconciliation flag fails the run)."""
+    return bool(
+        result["cost_cap_holds"]
+        and "ledger_reconciliation" in result["stages"]
+        and all(s.get("status") == "ok" and s.get("within_soft_time_limit") for s in result["stages"].values())
+        and not manifest.get("reconciliation_required")
+    )
 
 
 log_to_file = _bench_b.log_to_file
@@ -684,6 +716,12 @@ def run_record_trial(
         )
         region_prep_id = str(prepared["region_preparation_id"])
         manifest["region_preparation_ids"] = sorted(set(manifest["region_preparation_ids"]) | {region_prep_id})
+        admitted_row = deps.region(region_prep_id)
+        manifest["expected_region"] = {
+            "region_id": region_prep_id,
+            **{field: None if admitted_row.get(field) is None else str(admitted_row[field])
+               for field in REGION_KEY_FIELDS},
+        }
         _write_json(out / "manifest.json", manifest)
 
         def check_region_and_reconcile() -> dict:
@@ -735,7 +773,10 @@ def run_record_trial(
             if current.get("library_item_id"):
                 manifest["library_item_id"] = current["library_item_id"]
             try:
-                identified = identify_trial_items(manifest["snapshot"], current, segment_id=str(segment["id"]))
+                identified = identify_trial_items(
+                    manifest["snapshot"], current, segment_id=str(segment["id"]),
+                    expected_region=manifest.get("expected_region"),
+                )
             except SystemExit as exc:
                 manifest["reconciliation_required"] = str(exc)
             else:
@@ -762,14 +803,8 @@ def run_record_trial(
             and gate.ai_requests <= gate.max_ai_requests
         )
         result["charged_usd_total"] = round(ledger.charged_usd, 6)
-        result["passed"] = (
-            result["cost_cap_holds"]
-            and "ledger_reconciliation" in result["stages"]
-            and all(
-                s.get("status") == "ok" and s.get("within_soft_time_limit")
-                for s in result["stages"].values()
-            )
-        )
+        result["reconciliation_required"] = manifest.get("reconciliation_required")
+        result["passed"] = trial_passed(result, manifest)
         _write_json(out / "result.json", result)
 
     if stopped_by_budget:
@@ -809,7 +844,9 @@ def cleanup_record_trial(
         raise SystemExit("manifest says the run created the Library item, but it existed before the run")
 
     current = trial_state(learner_id, manifest["external_id"], segment_id)
-    identified = identify_trial_items(snapshot, current, segment_id=segment_id)
+    identified = identify_trial_items(
+        snapshot, current, segment_id=segment_id, expected_region=manifest.get("expected_region")
+    )
 
     removed: dict[str, Any] = {
         "work_intents_cancelled": 0,
@@ -1090,14 +1127,18 @@ def _production_deps(published: list, failures: list | None = None, *, price_ver
         video_id = str(video["id"])
         item_id = learner_library_item(learner_id, video_id)
         region_rows = (
-            v3.table("video_region_preparations").select("id,status,start_segment_id,end_segment_id")
-            .eq("video_id", video_id).execute().data or []
+            v3.table("video_region_preparations").select(
+                "id,status,transcript_id,start_segment_id,end_segment_id,support_language_code,preparation_version"
+            ).eq("video_id", video_id).execute().data or []
         )
         regions = {
             str(row["id"]): {
                 "status": row["status"],
+                "transcript_id": str(row["transcript_id"]),
                 "start_segment_id": str(row["start_segment_id"]),
                 "end_segment_id": str(row["end_segment_id"]),
+                "support_language_code": row["support_language_code"],
+                "preparation_version": row["preparation_version"],
             }
             for row in region_rows
         }
