@@ -4,11 +4,12 @@ delete and each delete is one approved action:
 1. `snapshot --out F`: read the budget rows before the enforce run and save them (outside the repository).
 2. `plan --snapshot F --region-id R [--video-id V] --plan P`: after the run, work out the trial's budget scopes and calls
    from the snapshot and a fresh read, and save that identity to P. Nothing is deleted. Refuses anything it cannot prove.
-3. `cleanup --snapshot F --plan P`: delete exactly the planned calls and scopes, in one transaction; any surprise rolls
-   the whole cleanup back and leaves the plan in place for a rerun.
+3. `cleanup --snapshot F --plan P`: refresh and save the planned rows as evidence (P.evidence.json), delete exactly the
+   planned calls and scopes, check that the evidence reconciles, and commit once. Any refusal or error rolls back the
+   whole transaction; the plan and the evidence stay for a rerun.
 
-The database is named by an environment variable (DEEPLINGO_ENFORCE_DSN by default) and must be the host given with
-`--expected-host`. Evidence files must be outside the repository.
+The database is named by an environment variable (DEEPLINGO_ENFORCE_DSN by default). It must point at `--project-ref`
+and at `--expected-host`; nothing is read or written otherwise. Evidence files must be outside the repository.
 """
 from __future__ import annotations
 
@@ -20,25 +21,42 @@ from pathlib import Path
 from typing import Any
 
 from scripts.platform import ai_cost_enforce_gate as gate
-from scripts.platform.ai_cost_enforce_db import BudgetRows
+from scripts.platform.ai_cost_enforce_db import BudgetRows, dsn_project_ref
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DSN_ENV = "DEEPLINGO_ENFORCE_DSN"
 
 
 class FileStore:
-    """The saved plan as one JSON file. `save` writes a temporary file and replaces the plan in one step."""
+    """The identity (the plan) and the evidence, as two JSON files beside each other. Each save writes a temporary file
+    and replaces the old one in one step. Evidence is merged: a call recorded earlier keeps its record after it is gone."""
 
-    def __init__(self, path: Path):
-        self.path = path
+    def __init__(self, plan_path: Path):
+        self.plan_path = plan_path
+        self.evidence_path = plan_path.with_name(plan_path.stem + ".evidence.json")
+
+    @staticmethod
+    def _write(path: Path, data: Any) -> None:
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
+        os.replace(temporary, path)
 
     def load(self) -> dict[str, Any] | None:
-        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else None
+        return json.loads(self.plan_path.read_text(encoding="utf-8")) if self.plan_path.exists() else None
 
     def save(self, plan: dict[str, Any]) -> None:
-        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(json.dumps(plan, indent=1, default=str), encoding="utf-8")
-        os.replace(temporary, self.path)
+        self._write(self.plan_path, plan)
+
+    def load_evidence(self) -> dict[str, Any]:
+        if not self.evidence_path.exists():
+            return {"scopes": {}, "calls": {}}
+        return json.loads(self.evidence_path.read_text(encoding="utf-8"))
+
+    def record_evidence(self, scopes: dict[str, Any], calls: dict[str, Any]) -> None:
+        merged = self.load_evidence()
+        merged["scopes"].update(scopes)
+        merged["calls"].update(calls)
+        self._write(self.evidence_path, merged)
 
 
 def outside_repository(path: str) -> Path:
@@ -48,12 +66,14 @@ def outside_repository(path: str) -> Path:
     return resolved
 
 
-def connect(expected_host: str) -> Any:
+def connect(expected_host: str, project_ref: str) -> Any:
     import psycopg2
 
     dsn = os.environ.get(DSN_ENV)
     if not dsn:
         raise SystemExit(f"set {DSN_ENV} to the database connection string")
+    if dsn_project_ref(dsn) != project_ref:
+        raise SystemExit(f"the connection string is not for project {project_ref!r}; nothing was done")
     conn = psycopg2.connect(dsn)
     if conn.info.host != expected_host:
         conn.close()
@@ -73,7 +93,7 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     out = outside_repository(args.out)
     if out.exists():
         raise SystemExit(f"{out} already exists; choose a new file so no snapshot is overwritten")
-    conn = connect(args.expected_host)
+    conn = connect(args.expected_host, args.project_ref)
     try:
         state = BudgetRows(conn).read_state()
     finally:
@@ -91,7 +111,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         raise SystemExit(f"{plan_path} already exists; a saved identity is never replaced")
     snapshot = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
     keys = _trial_keys(args.region_id, args.video_id)
-    conn = connect(args.expected_host)
+    conn = connect(args.expected_host, args.project_ref)
     try:
         rows = BudgetRows(conn)
         plan = gate.plan_trial_budget(snapshot, rows.read_state(), trial_keys=keys, read_calls=rows.read_calls)
@@ -100,7 +120,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         conn.close()
     plan["trial_keys"] = keys
     FileStore(plan_path).save(plan)
-    summary = {scope: {"kind": e["kind"], "calls": [c["id"] for c in e["calls"]]} for scope, e in plan["scopes"].items()}
+    summary = {scope: {"kind": e["kind"], "call_ids": e["call_ids"]} for scope, e in plan["scopes"].items()}
     print(json.dumps({"plan": str(plan_path), "scopes": summary}, indent=2))
     return 0
 
@@ -112,7 +132,7 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     if plan is None:
         raise SystemExit("no saved plan: run the plan step first; nothing was deleted")
     snapshot = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
-    conn = connect(args.expected_host)
+    conn = connect(args.expected_host, args.project_ref)
     try:
         rows = BudgetRows(conn)
         summary = gate.cleanup_trial_budget(
@@ -120,9 +140,9 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
             read_calls=rows.read_calls, read_state=rows.read_state, delete_call=rows.delete_call,
             delete_scope=rows.delete_scope,
         )
-        conn.commit()
+        conn.commit()  # the only commit: every delete above is undone by a rollback if anything refused
     except BaseException:
-        conn.rollback()  # any refusal or error leaves the database as it was; the saved plan stays for a rerun
+        conn.rollback()
         raise
     finally:
         conn.close()
@@ -136,6 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("snapshot", "plan", "cleanup"):
         p = sub.add_parser(name)
         p.add_argument("--expected-host", required=True, help="the host the connection string must point at")
+        p.add_argument("--project-ref", required=True, help="the Supabase project the connection string must name")
         if name == "snapshot":
             p.add_argument("--out", required=True)
         if name == "plan":

@@ -4,12 +4,14 @@ The caller passes the reads and writes, so the same code runs against the in-mem
 the PostgreSQL adapter in `ai_cost_enforce_db.py`. The live run is a separate step; see
 docs/runbooks/m2_3c_enforce_gate_package.md.
 
-Identity is fixed once, before the first delete: a plan of (scope id, kind, scope key) and the ids of its calls, saved by
-`store.save` (which must succeed; a failed save deletes nothing). Every later pass works from that saved plan only:
-- it never adds a scope, even one with the same kind and key, that appeared after the plan was saved;
-- it deletes only the saved call ids; a call that appears under a planned scope stops the cleanup before anything else
-  is deleted in that scope, and a call that appears during the delete leaves the scope in place;
-- a call still `reserved` (its settle may still come) stops the cleanup: nothing is deleted under an open reservation.
+Two records, kept apart:
+- The identity (the plan): each budget scope's id, kind and key, and the ids of its calls. Saved once, before the first
+  delete, and never changed. Every later pass works from it: it adopts nothing new, deletes only the planned call ids,
+  and stops on any call the plan does not name.
+- The evidence: the full cost rows of the planned scopes and calls, re-read and saved right before their deletes. A
+  planned call that is still `reserved` stops the cleanup before anything is deleted. If the evidence cannot be saved,
+  nothing is deleted. After the deletes the evidence must reconcile: each call settled at its cost, and each scope's
+  spending within its cap.
 """
 from __future__ import annotations
 
@@ -20,7 +22,8 @@ SCOPE_KINDS = ("region_preparation", "video_preparation")
 
 
 class CleanupRefused(SystemExit):
-    """Cleanup stopped: a row it cannot prove is the trial's, or a state it must not delete under."""
+    """Cleanup stopped: a row it cannot prove is the trial's, a state it must not delete under, or evidence that does not
+    reconcile."""
 
 
 def scope_reconciles(calls: list[dict[str, Any]]) -> list[str]:
@@ -40,11 +43,9 @@ def scope_reconciles(calls: list[dict[str, Any]]) -> list[str]:
 
 
 def plan_trial_budget(snapshot: dict, current: dict, *, trial_keys: dict[str, str], read_calls: Callable) -> dict:
-    """The trial's budget identity: each scope created since the snapshot must have a kind that matches its key in
-    `trial_keys` (key -> kind), and every call under it must name that key. Anything else refuses; nothing is deleted.
-
-    `trial_keys` maps the trial's region id to "region_preparation" and its video id to "video_preparation".
-    """
+    """The trial's identity: each scope created since the snapshot must have a kind that matches its key in `trial_keys`
+    (key -> kind), and every call under it must name that key. Anything else refuses; nothing is deleted. A reserved call
+    may be planned: cleanup waits for it to settle or expire."""
     before = set(snapshot.get("scopes", {}))
     problems: list[str] = []
     planned: dict[str, dict[str, Any]] = {}
@@ -63,7 +64,6 @@ def plan_trial_budget(snapshot: dict, current: dict, *, trial_keys: dict[str, st
         foreign = [c["id"] for c in calls if str(c["work_key"]) != entry["scope_key"]]
         if foreign:
             raise CleanupRefused(f"budget scope {scope_id} holds calls that name another key: {foreign}; nothing was deleted")
-        entry["calls"] = [dict(c) for c in calls]
         entry["call_ids"] = sorted(str(c["id"]) for c in calls)
     return {"scopes": planned}
 
@@ -91,6 +91,27 @@ def _refuse_unplanned_calls(scope_id: str, entry: dict, live: list[dict], when: 
                              "they were left in place and the cleanup stopped")
 
 
+def evidence_reconciles(plan: dict, evidence: dict) -> list[str]:
+    """Problems with the saved evidence of the plan: every planned call present and settled at its cost, and each scope's
+    spending within its cap. Empty when the evidence reconciles."""
+    problems: list[str] = []
+    scopes, calls = evidence.get("scopes", {}), evidence.get("calls", {})
+    for scope_id, entry in plan["scopes"].items():
+        if scope_id not in scopes:
+            problems.append(f"no evidence of budget scope {scope_id}")
+            continue
+        rows = [c for c in calls.values() if c.get("scope_id") == scope_id]
+        missing = sorted(set(entry["call_ids"]) - {str(c["id"]) for c in rows})
+        if missing:
+            problems.append(f"no evidence of calls {missing} under {scope_id}")
+        problems += scope_reconciles(rows)
+        cap = scopes[scope_id].get("cap_usd")
+        spent = sum(c["charged_usd"] for c in rows if c.get("charged_usd") is not None)
+        if cap is None or spent > cap + 1e-12:
+            problems.append(f"budget scope {scope_id} spent {spent} against a cap of {cap}")
+    return problems
+
+
 def cleanup_trial_budget(
     *,
     snapshot: dict,
@@ -102,25 +123,41 @@ def cleanup_trial_budget(
     delete_call: Callable[[str, str], int],
     delete_scope: Callable[[str], int],
 ) -> dict:
-    """Remove the trial's budget scopes and exactly their saved calls. `store` has `load()` (the saved plan or None) and
-    `save(plan)`; the plan is saved before the first delete and is the only identity used afterwards."""
+    """Remove the trial's budget scopes and exactly their planned calls.
+
+    `store` has `load()` and `save(plan)` for the identity, and `record_evidence(scopes, calls)` (merging, must succeed
+    before any delete of the rows it covers) and `load_evidence()` for the evidence.
+    """
     plan = store.load()
     if plan is None:
         plan = plan_trial_budget(snapshot, current, trial_keys=trial_keys, read_calls=read_calls)
-        for entry in plan["scopes"].values():
-            if any(c["state"] == "reserved" for c in entry["calls"]):
-                raise CleanupRefused("a planned call is still reserved; wait for its settle or expiry; nothing was deleted")
         store.save(plan)  # if this raises, nothing has been deleted
     check_plan_against_now(plan, snapshot, current, read_calls)
 
+    # Phase 1: re-read the planned rows in full and save them as evidence. A reserved call stops here, before any delete.
+    present = read_state().get("scopes", {})
+    scope_rows: dict[str, dict] = {}
+    call_rows: dict[str, dict] = {}
+    for scope_id, entry in plan["scopes"].items():
+        if scope_id not in present:
+            continue
+        live = read_calls(scope_id)
+        _refuse_unplanned_calls(scope_id, entry, live, "before the delete")
+        planned_live = [c for c in live if str(c["id"]) in entry["call_ids"]]
+        if any(c["state"] == "reserved" for c in planned_live):
+            raise CleanupRefused(f"a planned call under {scope_id} is still reserved; nothing was deleted")
+        scope_rows[scope_id] = dict(present[scope_id])
+        call_rows.update({str(c["id"]): dict(c) for c in planned_live})
+    if scope_rows or call_rows:
+        store.record_evidence(scope_rows, call_rows)  # if this raises, nothing has been deleted
+
+    # Phase 2: delete the planned calls, then their scope. Anything not in the plan stops the pass where it is.
     summary: dict[str, Any] = {"scopes_removed": [], "calls_removed": 0}
     for scope_id, entry in plan["scopes"].items():
         if scope_id not in read_state().get("scopes", {}):
             continue  # removed by an earlier pass of the same plan
         live = read_calls(scope_id)
         _refuse_unplanned_calls(scope_id, entry, live, "before the delete")
-        if any(str(c["state"]) == "reserved" for c in live if str(c["id"]) in entry["call_ids"]):
-            raise CleanupRefused(f"a planned call under {scope_id} became reserved; nothing further was deleted")
         for call_id in entry["call_ids"]:
             if any(str(c["id"]) == call_id for c in live):
                 if delete_call(scope_id, call_id) != 1:
@@ -139,5 +176,9 @@ def cleanup_trial_budget(
     missing = [s for s in snapshot.get("scopes", {}) if s not in final.get("scopes", {})]
     if missing:
         raise CleanupRefused(f"cleanup removed budget scopes that existed before the run: {missing}")
+    problems = evidence_reconciles(plan, store.load_evidence())
+    if problems:
+        raise CleanupRefused("the saved evidence does not reconcile: " + "; ".join(problems))
     summary["snapshot_intact"] = True
+    summary["evidence_reconciles"] = True
     return summary

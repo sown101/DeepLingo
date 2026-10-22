@@ -1,6 +1,9 @@
 """M2.3c enforce cleanup on a real local PostgreSQL with the full migration chain, through the real adapter
-(`scripts/platform/ai_cost_enforce_db.py`). Rows are created by the ledger's own functions as the service role, so the
-real constraints run (scope kind, the restrict foreign key, the state checks). Skipped unless DEEPLINGO_IT_PG_RUNTIME is
+(`scripts/platform/ai_cost_enforce_db.py`) and the three-step CLI. Rows are created by the ledger's own functions as the
+service role, so the real constraints run (scope kind, the restrict foreign key, the state checks).
+
+The local runtime has no Supabase project name in its connection string, so the CLI tests replace the project-name check
+with the project the test runs against; the check itself is tested offline. Skipped unless DEEPLINGO_IT_PG_RUNTIME is
 set, like the other PostgreSQL suites.
 """
 from uuid import uuid4
@@ -20,12 +23,12 @@ pytestmark = pytest.mark.skipif(not RUNTIME, reason="set DEEPLINGO_IT_PG_RUNTIME
 if RUNTIME:
     from scripts.platform import ai_cost_enforce_gate as gate
     from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
+    from scripts.platform import verify_content_failure_pg_m2_3c as chain
     from scripts.platform.ai_cost_enforce_db import BudgetRows
     from tests.integration.test_budget_pipeline_pg import IT_DB
-    from scripts.platform import verify_content_failure_pg_m2_3c as chain
 
 AMOUNT = 0.0028  # the worst case of one request at the test price
-FileStore = cli.FileStore if RUNTIME else None
+PROJECT = "localruntimetest"  # stands in for the Supabase project name in the CLI tests
 
 
 def _spend(conn, kind, key, *, settle=True):
@@ -38,8 +41,13 @@ def _spend(conn, kind, key, *, settle=True):
         cur.execute("select v3.reserve_ai_budget(%s::uuid, %s::uuid, %s, 'gemini', 'gemini-test', 'test-price-v1', %s,"
                     " 3600, %s::uuid)", (call_id, scope_id, kind, AMOUNT, str(key)))
         if settle:
-            cur.execute("select v3.settle_ai_budget(%s::uuid, 0.0006, 200, 300, 60, 360)", (call_id,))
+            _settle(conn, call_id)
     return call_id
+
+
+def _settle(conn, call_id, actual=0.0006):
+    with conn.cursor() as cur:
+        cur.execute("select v3.settle_ai_budget(%s::uuid, %s, 200, 300, 60, 360)", (call_id, actual))
 
 
 def _service(conn):
@@ -49,8 +57,7 @@ def _service(conn):
 
 
 def _calls_in(conn, kind, key):
-    """Calls under the scope of (kind, key): counted through the scope, so a call under another kind's scope with the
-    same key is not counted here."""
+    """Calls under the scope of (kind, key), counted through the scope."""
     with conn.cursor() as cur:
         cur.execute("select count(*) from v3.ai_cost_calls c join v3.ai_budget_scopes s on s.id = c.scope_id "
                     "where s.kind = %s and s.scope_key = %s::uuid", (kind, str(key)))
@@ -71,7 +78,7 @@ def _cleanup(rows, snapshot, keys, store, **overrides):
     return gate.cleanup_trial_budget(**kwargs)
 
 
-def _trial(app_db, registry, *, tmp_path):
+def _trial(app_db, registry, tmp_path):
     """Before the run: an older video scope with a settled call. The trial then spends twice on its region."""
     rows = BudgetRows(app_db)
     old_video, region = uuid4(), uuid4()
@@ -80,39 +87,70 @@ def _trial(app_db, registry, *, tmp_path):
     snapshot = rows.read_state()
     _spend(app_db, "region_preparation", region)
     _spend(app_db, "region_preparation", region)
-    return rows, snapshot, {str(region): "region_preparation"}, region, old_video, FileStore(tmp_path / "plan.json")
+    return rows, snapshot, {str(region): "region_preparation"}, region, old_video, cli.FileStore(tmp_path / "plan.json")
 
 
 def test_the_adapter_cleanup_removes_only_the_trials_scope_and_its_calls(app_db, owner, registry, tmp_path):
-    rows, snapshot, keys, region, old_video, store = _trial(app_db, registry, tmp_path=tmp_path)
+    rows, snapshot, keys, region, old_video, store = _trial(app_db, registry, tmp_path)
     summary = _cleanup(rows, snapshot, keys, store)
-    assert summary["calls_removed"] == 2 and summary["snapshot_intact"]
+    assert summary["calls_removed"] == 2 and summary["snapshot_intact"] and summary["evidence_reconciles"]
     assert not _scope_exists(owner, "region_preparation", region) and _calls_in(owner, "region_preparation", region) == 0
     assert _scope_exists(owner, "video_preparation", old_video) and _calls_in(owner, "video_preparation", old_video) == 1
-    saved = store.load()
-    assert len(saved["scopes"]) == 1 and len(next(iter(saved["scopes"].values()))["call_ids"]) == 2
+    evidence = store.load_evidence()
+    assert len(evidence["calls"]) == 2
+    first = next(iter(evidence["calls"].values()))
+    assert first["state"] == "settled" and first["charged_usd"] == first["actual_usd"] == 0.0006
+    assert first["model"] == "gemini-test" and first["price_version"] == "test-price-v1" and first["total_tokens"] == 360
+    assert evidence["scopes"][str(next(iter(store.load()["scopes"])))]["cap_usd"] == 0.10
+
+
+def test_a_plan_made_while_reserved_waits_for_the_settle_and_the_evidence_then_reconciles(
+        app_db, owner, registry, tmp_path):
+    rows = BudgetRows(app_db)
+    old_video, region = uuid4(), uuid4()
+    registry.keys.update({old_video, region})
+    _spend(app_db, "video_preparation", old_video)
+    snapshot = rows.read_state()
+    _spend(app_db, "region_preparation", region)
+    reserved = _spend(app_db, "region_preparation", region, settle=False)  # still reserved when the plan is made
+    keys = {str(region): "region_preparation"}
+    store = cli.FileStore(tmp_path / "plan.json")
+    store.save(gate.plan_trial_budget(snapshot, rows.read_state(), trial_keys=keys, read_calls=rows.read_calls))
+
+    with pytest.raises(gate.CleanupRefused, match="still reserved"):
+        _cleanup(rows, snapshot, keys, store)
+    assert _calls_in(owner, "region_preparation", region) == 2 and store.load_evidence()["calls"] == {}
+
+    _settle(owner, reserved, actual=0.0006)  # the settle lands
+    summary = _cleanup(rows, snapshot, keys, store)
+    assert summary["calls_removed"] == 2 and summary["evidence_reconciles"]
+    assert _calls_in(owner, "region_preparation", region) == 0
+    recorded = store.load_evidence()["calls"][reserved]
+    assert recorded["state"] == "settled" and recorded["charged_usd"] == recorded["actual_usd"] == 0.0006
+    assert gate.evidence_reconciles(store.load(), store.load_evidence()) == []  # the figures survive the cleanup
 
 
 def test_a_call_committed_by_another_connection_during_the_delete_is_kept_and_the_scope_stays(
         app_db, owner, registry, tmp_path):
-    rows, snapshot, keys, region, _, store = _trial(app_db, registry, tmp_path=tmp_path)
+    rows, snapshot, keys, region, _, store = _trial(app_db, registry, tmp_path)
     racer = _service(owner)  # a second connection: the call it commits is not in the saved plan
     inner_delete = rows.delete_call
     raced = []
 
     def racing_delete(scope_id, call_id):
+        deleted = inner_delete(scope_id, call_id)
         if not raced:
             raced.append(_spend(racer, "region_preparation", region))
-        return inner_delete(scope_id, call_id)
+        return deleted
 
     with pytest.raises(gate.CleanupRefused, match="during the delete"):
         _cleanup(rows, snapshot, keys, store, delete_call=racing_delete)
     assert raced and _calls_in(owner, "region_preparation", region) == 1  # only the call committed during the delete is left
-    assert _scope_exists(owner, "region_preparation", region)  # the scope is not deleted under a call it does not know
+    assert _scope_exists(owner, "region_preparation", region)
 
 
 def test_a_scope_created_after_a_completed_cleanup_with_the_same_key_is_not_adopted(app_db, owner, registry, tmp_path):
-    rows, snapshot, keys, region, old_video, store = _trial(app_db, registry, tmp_path=tmp_path)
+    rows, snapshot, keys, region, old_video, store = _trial(app_db, registry, tmp_path)
     _cleanup(rows, snapshot, keys, store)  # completed
     _spend(_service(owner), "region_preparation", region)  # a new scope with the trial's key, created later
     with pytest.raises(gate.CleanupRefused, match="appeared after the identity was saved"):
@@ -122,7 +160,7 @@ def test_a_scope_created_after_a_completed_cleanup_with_the_same_key_is_not_adop
 
 
 def test_a_video_scope_on_the_trials_region_key_is_refused_before_any_delete(app_db, owner, registry, tmp_path):
-    rows, snapshot, keys, region, old_video, store = _trial(app_db, registry, tmp_path=tmp_path)
+    rows, snapshot, keys, region, old_video, store = _trial(app_db, registry, tmp_path)
     _spend(_service(owner), "video_preparation", region)  # the kind does not match the region key
     with pytest.raises(gate.CleanupRefused, match="its key is not that kind's"):
         _cleanup(rows, snapshot, keys, store)
@@ -130,28 +168,53 @@ def test_a_video_scope_on_the_trials_region_key_is_refused_before_any_delete(app
     assert _scope_exists(owner, "video_preparation", old_video)
 
 
-def test_the_three_step_cli_snapshot_plan_cleanup_removes_only_the_trial(app_db, owner, registry, tmp_path, monkeypatch):
-    """The package's own commands, against the real database: snapshot, then the trial's rows, then plan, then cleanup."""
+# --- the CLI: one transaction; a refusal rolls back every delete made before it ---------------------------------------
+
+@pytest.fixture
+def cli_env(monkeypatch):
+    """Point the CLI at the local runtime. The project name is not in a local connection string, so the check is set to
+    the test project; the check itself is covered offline."""
+    monkeypatch.setenv(cli.DSN_ENV, f"host={RUNTIME}/socket port={chain.PORT} dbname={IT_DB} user=postgres "
+                                    "options='-c role=service_role'")
+    monkeypatch.setattr(cli, "dsn_project_ref", lambda dsn: PROJECT)
+    return f"{RUNTIME}/socket"
+
+
+def test_the_cli_refusal_rolls_back_the_deletes_made_before_it(app_db, owner, registry, tmp_path, monkeypatch, cli_env):
     old_video, region = uuid4(), uuid4()
     registry.keys.update({old_video, region})
     _spend(app_db, "video_preparation", old_video)
-    expected_host = f"{RUNTIME}/socket"
-    monkeypatch.setenv(cli.DSN_ENV, f"host={expected_host} port={chain.PORT} dbname={IT_DB} user=postgres "
-                                    "options='-c role=service_role'")
     snapshot, plan = tmp_path / "snapshot.json", tmp_path / "plan.json"
-    assert cli.main(["snapshot", "--expected-host", expected_host, "--out", str(snapshot)]) == 0
+    assert cli.main(["snapshot", "--expected-host", cli_env, "--project-ref", PROJECT, "--out", str(snapshot)]) == 0
     _spend(app_db, "region_preparation", region)
     _spend(app_db, "region_preparation", region)
-    assert cli.main(["plan", "--expected-host", expected_host, "--snapshot", str(snapshot),
+    assert cli.main(["plan", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot),
                      "--region-id", str(region), "--plan", str(plan)]) == 0
-    assert _calls_in(owner, "region_preparation", region) == 2  # planning deletes nothing
-    assert cli.main(["cleanup", "--expected-host", expected_host, "--snapshot", str(snapshot), "--plan", str(plan)]) == 0
-    assert not _scope_exists(owner, "region_preparation", region) and _calls_in(owner, "region_preparation", region) == 0
+
+    racer = _service(owner)
+    original = BudgetRows.delete_call
+    raced = []
+
+    def racing_delete(self, scope_id, call_id):
+        deleted = original(self, scope_id, call_id)  # inside the CLI's transaction
+        if not raced:
+            raced.append(_spend(racer, "region_preparation", region))  # committed by another connection, mid-transaction
+        return deleted
+
+    monkeypatch.setattr(BudgetRows, "delete_call", racing_delete)
+    with pytest.raises(gate.CleanupRefused, match="during the delete"):
+        cli.main(["cleanup", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot),
+                  "--plan", str(plan)])
+    # The planned calls deleted before the refusal are back: the rollback undid them.
+    assert _calls_in(owner, "region_preparation", region) == 3  # the two planned calls and the racing one
+    assert _scope_exists(owner, "region_preparation", region)
     assert _scope_exists(owner, "video_preparation", old_video) and _calls_in(owner, "video_preparation", old_video) == 1
+    assert plan.exists() and cli.FileStore(plan).evidence_path.exists()  # the identity and evidence stay for a rerun
 
 
-def test_the_cli_refuses_another_host_before_it_reads_or_writes(app_db, owner, registry, tmp_path, monkeypatch):
+def test_the_cli_refuses_another_project_before_it_reads_or_writes(app_db, owner, registry, tmp_path, monkeypatch):
     monkeypatch.setenv(cli.DSN_ENV, f"host={RUNTIME}/socket port={chain.PORT} dbname={IT_DB} user=postgres")
-    with pytest.raises(SystemExit, match="expected"):
-        cli.main(["snapshot", "--expected-host", "some-other-host", "--out", str(tmp_path / "s.json")])
+    with pytest.raises(SystemExit, match="not for project"):
+        cli.main(["snapshot", "--expected-host", f"{RUNTIME}/socket", "--project-ref", "otherprojectref",
+                  "--out", str(tmp_path / "s.json")])
     assert not (tmp_path / "s.json").exists()
