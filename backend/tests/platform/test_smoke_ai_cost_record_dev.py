@@ -13,6 +13,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+from app.modules.content.domain.work_intents import VideoWorkIntent
 from app.platform.llm.cost_context import ledger_scope
 from app.platform.llm.cost_ledger import SupabaseAICostLedger
 from app.platform.llm.cost_recording import build_recording_client
@@ -232,8 +233,8 @@ def test_view_schema_enforces_requested_at_and_rejects_created_at():
     assert fake_db.charges_for_region("any-id", order_by="requested_at") == []
 
 
-@pytest.mark.parametrize("stray", [False, True])
-def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path, stray):
+@pytest.mark.parametrize("mode", ["linked", "stray", "unlinked"])
+def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path, mode):
     out_dir = tmp_path / "trial_out"
     log_path = out_dir / "backend.log"
     trial.log_to_file(log_path)
@@ -251,6 +252,7 @@ def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path
     intent_id = uuid.uuid4()
     learner_id = trial.DEFAULT_LEARNER_ID
     published: list = []
+    links = {} if mode == "unlinked" else {str(intent_id): str(region_id)}  # the database link intent -> region
 
     ai_usages = [
         {"prompt_tokens": 420, "completion_tokens": 110, "reasoning_tokens": 30, "max_tokens": 2000},
@@ -345,7 +347,8 @@ def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path
         learner_workspace=lambda lid, item_id: {"position_ms": 12000, "region_transcript_id": None, "region_start_segment_id": None, "region_end_segment_id": None},
         import_video=lambda lid, url: pytest.fail("should reuse existing library item"),
         save_region=lambda lid, item_id, s_id, e_id: (
-            published.append(SimpleNamespace(id=intent_id, stage="region_preparation", region_preparation_id=region_id)),
+            published.append(VideoWorkIntent(id=intent_id, video_id=uuid.UUID(video_id), stage="region_preparation",
+                                             generation=1, state="pending")),
             practice_events.append("event-1"),
         ),
         run_region_task=run_region_task,
@@ -362,11 +365,11 @@ def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path
         },
         cost_call_charges=fake_db.charges_for_region,
         cost_calls=fake_db.calls_for_region,
-        trial_state=trial_state_from(published, segment_id=segment_id, events=practice_events,
+        trial_state=trial_state_from(published, segment_id=segment_id, links=links, events=practice_events,
                                      transcript_id=str(transcript_id)),
         published=published,
     )
-    if stray:  # a second new region appears after the run: the trial's identity cannot be proven
+    if mode == "stray":  # a second new region appears after the run: the trial's identity cannot be proven
         base_state = deps.trial_state
 
         def with_stray(lid, ext, seg):
@@ -398,7 +401,16 @@ def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path
                 root_logger.removeHandler(h)
                 h.close()
 
-    if stray:
+    if mode == "unlinked":
+        # The admitted intent has no region in the database: the error is recorded outside the stages and fails the run.
+        assert result["passed"] is False
+        assert "has no linked region in the database" in result["error_outside_stage"]["message"]
+        assert result["reconciliation_required"] and "is not this trial's region work" in result["reconciliation_required"]
+        assert result["ai_requests_sent"] == 0
+        written = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+        assert written["passed"] is False and "has no linked region" in written["error_outside_stage"]["message"]
+        return
+    if mode == "stray":
         assert result["passed"] is False
         assert "unexpected new region stray-region" in result["reconciliation_required"]
         written = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
@@ -611,17 +623,22 @@ class TrialDb:
         return [{"id": c} for c, v in self.calls.items() if v["work_key"] == rid]
 
 
-def trial_state_from(published, *, segment_id, events=(), transcript_id="tr"):
-    """The run's before/after state: nothing before the admission; the admitted region, intent and events after it."""
+def trial_state_from(published, *, segment_id, links, events=(), transcript_id="tr"):
+    """The run's before/after state: nothing before the admission; the admitted region, intent and events after it.
+
+    `published` holds real VideoWorkIntent values, which carry no region. `links` maps each intent id to its region id,
+    as the database row does; an unlinked intent reads back with no region.
+    """
     def state(lid, ext, seg):
         if not published:
             return {**EMPTY_STATE, "regions": {}, "intents": {}, "events": {}, "requests": {}}
-        regions = {str(i.region_preparation_id): {"status": "ready", "transcript_id": transcript_id,
-                                                   "start_segment_id": segment_id, "end_segment_id": segment_id,
-                                                   "support_language_code": "vi", "preparation_version": "v1"}
-                   for i in published if getattr(i, "region_preparation_id", None)}
-        intents = {str(i.id): {"stage": i.stage, "state": "completed",
-                               "region_preparation_id": str(i.region_preparation_id)} for i in published}
+        linked_regions = {str(i.id): links.get(str(i.id)) for i in published}
+        regions = {region: {"status": "ready", "transcript_id": transcript_id,
+                            "start_segment_id": segment_id, "end_segment_id": segment_id,
+                            "support_language_code": "vi", "preparation_version": "v1"}
+                   for region in linked_regions.values() if region}
+        intents = {str(i.id): {"stage": i.stage, "state": "completed", "region_preparation_id": linked_regions[str(i.id)]}
+                   for i in published}
         return {"video_id": "v1", "library_item_id": "lib-item-1", "regions": regions, "intents": intents,
                 "requests": {}, "events": {e: segment_id for e in events}}
     return state
@@ -1074,6 +1091,7 @@ def test_exceeding_max_ai_requests_during_run_stops_and_marks_budget_stopped(tmp
     local_ledger = trial.BudgetLedger(out_dir / "ledger.json", cap_usd=trial.DEFAULT_CAP_USD)
     gate = trial.BoundedEgressGate(local_ledger, PRICING, DB_HOST, max_ai_requests=1)
     published: list = []
+    budget_intent = uuid.uuid4()
 
     def run_too_many_calls(intent_id: str) -> dict:
         ai_req = httpx.Request(
@@ -1115,14 +1133,16 @@ def test_exceeding_max_ai_requests_during_run_stops_and_marks_budget_stopped(tmp
         learner_workspace=lambda lid, item_id: None,
         import_video=lambda lid, url: {},
         save_region=lambda *a: published.append(
-            SimpleNamespace(id=uuid.uuid4(), stage="region_preparation", region_preparation_id="reg-1")
+            VideoWorkIntent(id=budget_intent, video_id=uuid.uuid4(), stage="region_preparation", generation=1,
+                            state="pending")
         ),
         run_region_task=run_too_many_calls,
         region=lambda rid: {"transcript_id": "t1", "start_segment_id": "s1", "end_segment_id": "s1",
                             "support_language_code": "vi", "preparation_version": "v1"},
         cost_call_charges=lambda rid: [{"id": "call-1"}],
         cost_calls=lambda rid: [{"id": "call-1"}],
-        trial_state=trial_state_from(published, segment_id="s1", transcript_id="t1"),
+        trial_state=trial_state_from(published, segment_id="s1", transcript_id="t1",
+                                     links={str(budget_intent): "reg-1"}),
         published=published,
     )
 

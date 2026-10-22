@@ -182,10 +182,11 @@ def identify_trial_items(
 
 
 def trial_passed(result: dict, manifest: dict) -> bool:
-    """A run passes only if its cost cap holds, its ledger reconciles, every stage is in time, and the trial's own
-    rows could be identified without ambiguity (a reconciliation flag fails the run)."""
+    """A run passes only if its cost cap holds, its ledger reconciles, every stage is in time, no error happened outside
+    a stage, and the trial's own rows could be identified without ambiguity (a reconciliation flag fails the run)."""
     return bool(
         result["cost_cap_holds"]
+        and not result.get("error_outside_stage")
         and "ledger_reconciliation" in result["stages"]
         and all(s.get("status") == "ok" and s.get("within_soft_time_limit") for s in result["stages"].values())
         and not manifest.get("reconciliation_required")
@@ -715,9 +716,11 @@ def run_record_trial(
             raise StageRejected(f"expected exactly 1 region_preparation intent, got {len(admitted)}")
         intent = admitted[0]
         manifest["work_intent_ids"] = [str(intent.id)]
-        region_prep_id = str(getattr(intent, "region_preparation_id", "") or "")
+        # VideoWorkIntent carries no region field: the admitted intent's region is the database link between them.
+        linked = deps.trial_state(learner_id, external_id, str(segment["id"]))["intents"].get(str(intent.id), {})
+        region_prep_id = str(linked.get("region_preparation_id") or "")
         if not region_prep_id:
-            raise StageRejected("admission returned no region id")
+            raise StageRejected(f"admitted intent {intent.id} has no linked region in the database")
         admitted_row = deps.region(region_prep_id)
         admitted_bounds = {
             "transcript_id": str(admitted_row.get("transcript_id")),
@@ -788,8 +791,11 @@ def run_record_trial(
         stage("ledger_reconciliation", check_region_and_reconcile)
     except BudgetExhausted:
         stopped_by_budget = True
-    except Exception:
-        pass
+    except Exception as exc:
+        # An error outside every stage (for example an admission that does not link to a region) is recorded, not hidden.
+        result["error_outside_stage"] = describe_exception(exc)
+        if isinstance(exc, StageRejected):  # our own reason text, safe to record; other errors keep only their type
+            result["error_outside_stage"]["message"] = str(exc)
     finally:
         try:
             current = deps.trial_state(learner_id, external_id, str(segment["id"]))
@@ -817,8 +823,11 @@ def run_record_trial(
             try:
                 rows = deps.cost_call_charges(reg_id)
                 manifest["call_ids"] = sorted(set(manifest["call_ids"]) | {str(r["id"]) for r in rows})
-            except Exception:
-                pass
+            except Exception as exc:  # the call ids are then incomplete: reconcile before any cleanup
+                manifest["reconciliation_required"] = (
+                    manifest.get("reconciliation_required")
+                    or f"could not read ai_cost_calls for {reg_id}: {type(exc).__name__}"
+                )
         _write_json(out / "manifest.json", manifest)
         result["settled"] = ledger.wait_idle(300)
         open_work = deps.open_intents(video_id)
