@@ -225,7 +225,7 @@ Lượt chạy ghi thêm `expected_region` ngay sau admission: id vùng và toà
 Quy tắc nhận diện (dùng cho cả đối soát cuối lượt và `cleanup`):
 - Chỉ dòng **mới so với mốc** mới có thể là của lượt thử.
 - Có `expected_region`: chỉ vùng đó được phép là mới; danh tính phải khớp đúng; mọi vùng mới khác (kể cả cùng segment, khác ngôn ngữ hay phiên bản) làm từ chối.
-- Không có `expected_region` (mất phản hồi trước admission): chỉ chấp nhận khi có đúng **một** vùng mới trong video và nó nằm đúng segment đã chọn.
+- Không có `expected_region` (mất phản hồi, chưa biết vùng): một vùng mới chỉ được coi là của lượt thử khi **tự chứng minh**: đúng `expected_bounds` đã ghi trước mọi lần ghi **và** có yêu cầu của learner thử nghiệm; và phải đúng một vùng như vậy. Không suy quyền sở hữu từ "chỉ có một vùng mới cùng segment".
 - Work intent và yêu cầu mới phải gắn vào vùng của lượt thử; practice event mới phải cùng segment và không vượt số lượt admission.
 - Bất kỳ dòng nào không chứng minh được thì **dừng, không xóa, không hủy**, và ghi lý do vào `manifest.reconciliation_required`.
 

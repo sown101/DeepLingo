@@ -89,17 +89,25 @@ REGION_KEY_FIELDS = ("transcript_id", "start_segment_id", "end_segment_id", "sup
                      "preparation_version")
 
 
-def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str, expected_region: dict | None = None) -> dict:
-    """Rows that appeared after the before-state AND belong to this trial's own region.
+def identify_trial_items(
+    snapshot: dict, current: dict, *, segment_id: str,
+    expected_region: dict | None = None, expected_bounds: dict | None = None,
+) -> dict:
+    """Rows that appeared after the before-state AND belong to this trial's own region. Refuses otherwise.
 
-    With `expected_region` (recorded in full from the admission's answer) only that region may be new; its identity
-    fields must match exactly. Without it (the answer was lost), exactly one new region may exist in the video, and it
-    must be the chosen segment. Any other new region, a region whose identity does not match, or a count that does not
-    fit one admission refuses the whole identification: the caller deletes and cancels nothing.
+    With `expected_region` (recorded from the admission's answer, before the task ran) only that region may be new, and
+    its identity must match exactly. Without it (the admission's answer was lost), a new region is accepted only if it
+    proves itself: its bounds equal the bounds recorded before the first write AND the trial learner has a request for
+    it, and no other region is new. A new region that proves nothing, or any new row that does not link to the trial's
+    region, refuses the whole identification: the caller deletes and cancels nothing. Nothing is inferred from
+    "one new region on the same segment".
     """
     problems: list[str] = []
     before_regions = set(snapshot.get("regions", {}))
     new_regions = sorted(rid for rid in current.get("regions", {}) if rid not in before_regions)
+    bounds_of = lambda row: {"transcript_id": row.get("transcript_id"),  # noqa: E731
+                             "start_segment_id": row.get("start_segment_id"),
+                             "end_segment_id": row.get("end_segment_id")}
     if expected_region is not None:
         expected_id = expected_region["region_id"]
         if expected_id not in new_regions:
@@ -114,15 +122,21 @@ def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str, expe
                     problems.append(f"region {expected_id} {field} does not match the admitted identity")
         trial_regions = [expected_id] if not problems else []
     else:
-        if len(new_regions) > 1:
-            problems.append(f"{len(new_regions)} new regions; cannot prove which one is the trial's")
-        trial_regions = []
-        for rid in new_regions:
-            row = current["regions"][rid]
-            if (row["start_segment_id"], row["end_segment_id"]) == (segment_id, segment_id):
-                trial_regions.append(rid)
-            else:
-                problems.append(f"new region {rid} is not the trial segment")
+        if not new_regions:
+            trial_regions = []
+        else:
+            candidates = [
+                rid for rid in new_regions
+                if expected_bounds is not None
+                and bounds_of(current["regions"][rid]) == {k: str(v) for k, v in expected_bounds.items()}
+                and rid in current.get("requests", {})
+            ]
+            for rid in new_regions:
+                if rid not in candidates:
+                    problems.append(f"new region {rid} is not proven to be the trial's (no admitted identity)")
+            if len(candidates) != 1:
+                problems.append(f"{len(candidates)} regions prove themselves as the trial's; expected exactly one")
+            trial_regions = candidates if not problems else []
     trial = set(trial_regions)
 
     before_intents = set(snapshot.get("intents", {}))
@@ -153,10 +167,10 @@ def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str, expe
     for event_id, event_segment in sorted(current.get("events", {}).items()):
         if event_id in before_events:
             continue
-        if event_segment == segment_id:
+        if event_segment == segment_id and trial:
             trial_events.append(event_id)
         else:
-            problems.append(f"new learner practice event {event_id} is on another segment")
+            problems.append(f"new learner practice event {event_id} is not this trial's")
     if len(trial_events) > len(trial):
         problems.append(f"{len(trial_events)} new practice events for one admission")
 
@@ -620,6 +634,11 @@ def run_record_trial(
         "previous_workspace": previous_workspace,
         "pre_existing_region_preparation_ids": existing_region_ids,
         "snapshot": snapshot,
+        "expected_bounds": {
+            "transcript_id": str(track["transcript_id"]),
+            "start_segment_id": str(segment["id"]),
+            "end_segment_id": str(segment["id"]),
+        },
         "region_preparation_ids": [],
         "work_intent_ids": [],
         "practice_event_ids": [],
@@ -697,8 +716,22 @@ def run_record_trial(
         intent = admitted[0]
         manifest["work_intent_ids"] = [str(intent.id)]
         region_prep_id = str(getattr(intent, "region_preparation_id", "") or "")
-        if region_prep_id:
-            manifest["region_preparation_ids"] = [region_prep_id]
+        if not region_prep_id:
+            raise StageRejected("admission returned no region id")
+        admitted_row = deps.region(region_prep_id)
+        admitted_bounds = {
+            "transcript_id": str(admitted_row.get("transcript_id")),
+            "start_segment_id": str(admitted_row.get("start_segment_id")),
+            "end_segment_id": str(admitted_row.get("end_segment_id")),
+        }
+        if admitted_bounds != {k: str(v) for k, v in manifest["expected_bounds"].items()}:
+            raise StageRejected("admitted region is not the chosen segment")
+        manifest["expected_region"] = {
+            "region_id": region_prep_id,
+            **{field: None if admitted_row.get(field) is None else str(admitted_row[field])
+               for field in REGION_KEY_FIELDS},
+        }
+        manifest["region_preparation_ids"] = [region_prep_id]
         _write_json(out / "manifest.json", manifest)
 
         def accept_region_task(val: dict) -> str | None:
@@ -716,12 +749,6 @@ def run_record_trial(
         )
         region_prep_id = str(prepared["region_preparation_id"])
         manifest["region_preparation_ids"] = sorted(set(manifest["region_preparation_ids"]) | {region_prep_id})
-        admitted_row = deps.region(region_prep_id)
-        manifest["expected_region"] = {
-            "region_id": region_prep_id,
-            **{field: None if admitted_row.get(field) is None else str(admitted_row[field])
-               for field in REGION_KEY_FIELDS},
-        }
         _write_json(out / "manifest.json", manifest)
 
         def check_region_and_reconcile() -> dict:
@@ -776,6 +803,7 @@ def run_record_trial(
                 identified = identify_trial_items(
                     manifest["snapshot"], current, segment_id=str(segment["id"]),
                     expected_region=manifest.get("expected_region"),
+                    expected_bounds=manifest.get("expected_bounds"),
                 )
             except SystemExit as exc:
                 manifest["reconciliation_required"] = str(exc)
@@ -845,7 +873,8 @@ def cleanup_record_trial(
 
     current = trial_state(learner_id, manifest["external_id"], segment_id)
     identified = identify_trial_items(
-        snapshot, current, segment_id=segment_id, expected_region=manifest.get("expected_region")
+        snapshot, current, segment_id=segment_id, expected_region=manifest.get("expected_region"),
+        expected_bounds=manifest.get("expected_bounds"),
     )
 
     removed: dict[str, Any] = {

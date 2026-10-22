@@ -631,7 +631,7 @@ def manifest_for(snapshot, *, segment="segB", **extra):
     base = {
         "database_host": DB_HOST, "learner_id": str(trial.DEFAULT_LEARNER_ID), "external_id": "B-yFC4n6nfA",
         "library_item_id": "lib-1", "created_library_item": False, "previous_workspace": None,
-        "segment_id": segment, "snapshot": snapshot,
+        "segment_id": segment, "snapshot": snapshot, "expected_bounds": BOUNDS,
     }
     base.update(extra)
     return base
@@ -670,60 +670,30 @@ def add_trial_rows(db, *, state="pending", intent="I-new", region="R-new", event
 
 # --- the identity rule (pure) --------------------------------------------------------------------------------------
 
-def test_the_rule_identifies_exactly_the_new_rows_of_the_trials_own_region():
-    db = seeded_with_old_rows()
-    snap = snapshot_of(db)
-    add_trial_rows(db)
-    got = trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
-    assert got == {"regions": ["R-new"], "intents": ["I-new"], "requests": ["R-new"], "events": ["E-new"]}
+EXPECTED = {"region_id": "R-trial", "transcript_id": "tr", "start_segment_id": "segB", "end_segment_id": "segB",
+            "support_language_code": "vi", "preparation_version": "v1"}
+EXPECTED_NEW = dict(EXPECTED, region_id="R-new")  # the seeded-DB trial region (add_trial_rows)
+EMPTY_SNAPSHOT = {"regions": {}, "intents": {}, "requests": {}, "events": {}}
+BOUNDS = {"transcript_id": "tr", "start_segment_id": "segB", "end_segment_id": "segB"}
 
 
-def test_an_unrelated_new_event_on_the_same_segment_count_refuses_everything():
-    db = seeded_with_old_rows()
-    snap = snapshot_of(db)
-    add_trial_rows(db)
-    db.add_event("E-stranger", "segB")  # two new events for one admission: not provable
-    with pytest.raises(trial.ReconciliationRequired, match="practice events for one admission"):
-        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
-
-
-def test_a_new_event_on_another_segment_refuses_everything():
-    db = seeded_with_old_rows()
-    snap = snapshot_of(db)
-    add_trial_rows(db)
-    db.add_event("E-other", "segZ")
-    with pytest.raises(trial.ReconciliationRequired, match="another segment"):
-        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
-
-
-def test_a_new_region_on_a_different_segment_or_an_extra_intent_refuses_everything():
-    db = seeded_with_old_rows()
-    snap = snapshot_of(db)
-    add_trial_rows(db)
-    db.add_region("R-other", "segZ", "segZ")
-    with pytest.raises(trial.ReconciliationRequired, match="not the trial segment"):
-        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
-    db2 = seeded_with_old_rows()
-    snap2 = snapshot_of(db2)
-    add_trial_rows(db2)
-    db2.add_intent("I-extra", "R-new", "pending")
-    with pytest.raises(trial.ReconciliationRequired, match="2 new work intents|new work intents"):
-        trial.identify_trial_items(snap2, db2.trial_state(None, None, None), segment_id="segB")
-
-
-def _admitted_state(extra_regions=None, extra_intents=None):
+def _admitted_state(extra_regions=None, extra_intents=None, extra_requests=None):
     regions = {"R-trial": {"status": "processing", "transcript_id": "tr", "start_segment_id": "segB",
                            "end_segment_id": "segB", "support_language_code": "vi", "preparation_version": "v1"}}
     regions.update(extra_regions or {})
     intents = {"I-trial": {"stage": "region_preparation", "state": "pending", "region_preparation_id": "R-trial"}}
     intents.update(extra_intents or {})
-    return {"regions": regions, "intents": intents, "requests": {"R-trial": "R-trial"},
-            "events": {"E-trial": "segB"}}
+    requests = {"R-trial": "R-trial"}
+    requests.update(extra_requests or {})
+    return {"regions": regions, "intents": intents, "requests": requests, "events": {"E-trial": "segB"}}
 
 
-EXPECTED = {"region_id": "R-trial", "transcript_id": "tr", "start_segment_id": "segB", "end_segment_id": "segB",
-            "support_language_code": "vi", "preparation_version": "v1"}
-EMPTY_SNAPSHOT = {"regions": {}, "intents": {}, "requests": {}, "events": {}}
+def _other_region(region_id="R-2", language="en", version="v9", intent=True):
+    regions = {region_id: {"status": "pending", "transcript_id": "tr", "start_segment_id": "segB",
+                           "end_segment_id": "segB", "support_language_code": language, "preparation_version": version}}
+    intents = {f"I-{region_id}": {"stage": "region_preparation", "state": "pending", "region_preparation_id": region_id}} \
+        if intent else {}
+    return regions, intents
 
 
 def test_the_admitted_region_alone_is_identified_with_its_exact_identity():
@@ -733,19 +703,10 @@ def test_the_admitted_region_alone_is_identified_with_its_exact_identity():
 
 def test_a_second_region_on_the_same_segment_with_its_own_intent_is_refused_not_cancelled():
     """The reproduction: same segment, its own intent, no request of the trial learner."""
-    second = {"R-2": {"status": "pending", "transcript_id": "tr", "start_segment_id": "segB", "end_segment_id": "segB",
-                      "support_language_code": "en", "preparation_version": "v9"}}
-    extra = {"I-2": {"stage": "region_preparation", "state": "pending", "region_preparation_id": "R-2"}}
+    regions, intents = _other_region()
     with pytest.raises(trial.ReconciliationRequired, match="unexpected new region R-2"):
-        trial.identify_trial_items(EMPTY_SNAPSHOT, _admitted_state(second, extra), segment_id="segB",
+        trial.identify_trial_items(EMPTY_SNAPSHOT, _admitted_state(regions, intents), segment_id="segB",
                                    expected_region=EXPECTED)
-
-
-def test_without_the_recorded_identity_two_new_regions_are_refused():
-    second = {"R-2": {"status": "pending", "transcript_id": "tr", "start_segment_id": "segB", "end_segment_id": "segB",
-                      "support_language_code": "en", "preparation_version": "v9"}}
-    with pytest.raises(trial.ReconciliationRequired, match="cannot prove which one"):
-        trial.identify_trial_items(EMPTY_SNAPSHOT, _admitted_state(second), segment_id="segB")
 
 
 @pytest.mark.parametrize("field,value", [("preparation_version", "v2"), ("support_language_code", "en"),
@@ -757,18 +718,113 @@ def test_an_admitted_region_whose_identity_differs_is_refused(field, value):
         trial.identify_trial_items(EMPTY_SNAPSHOT, state, segment_id="segB", expected_region=EXPECTED)
 
 
+def test_an_admitted_region_that_was_already_there_is_refused():
+    snapshot = {**EMPTY_SNAPSHOT, "regions": {"R-trial": {}}}
+    with pytest.raises(trial.ReconciliationRequired, match="is not a new row"):
+        trial.identify_trial_items(snapshot, _admitted_state(), segment_id="segB", expected_region=EXPECTED)
+
+
+def test_without_the_admitted_identity_a_region_is_proven_only_by_bounds_and_the_learners_request():
+    got = trial.identify_trial_items(EMPTY_SNAPSHOT, _admitted_state(), segment_id="segB", expected_bounds=BOUNDS)
+    assert got["regions"] == ["R-trial"]
+
+
+def test_one_new_region_on_the_same_segment_without_a_learner_request_is_never_claimed():
+    """Codex: no admitted identity and no request of the trial learner. Nothing is inferred from 'one new region'."""
+    state = _admitted_state()
+    state["requests"] = {}
+    with pytest.raises(trial.ReconciliationRequired, match="not proven to be the trial's"):
+        trial.identify_trial_items(EMPTY_SNAPSHOT, state, segment_id="segB", expected_bounds=BOUNDS)
+
+
+def test_two_regions_that_both_prove_themselves_are_refused():
+    state = _admitted_state({"R-2": {"status": "ready", "transcript_id": "tr", "start_segment_id": "segB",
+                                    "end_segment_id": "segB", "support_language_code": "vi",
+                                    "preparation_version": "v1"}}, extra_requests={"R-2": "R-2"})
+    with pytest.raises(trial.ReconciliationRequired, match="2 regions prove themselves"):
+        trial.identify_trial_items(EMPTY_SNAPSHOT, state, segment_id="segB", expected_bounds=BOUNDS)
+
+
+def test_without_any_recorded_bounds_nothing_new_is_claimed():
+    with pytest.raises(trial.ReconciliationRequired, match="not proven to be the trial's"):
+        trial.identify_trial_items(EMPTY_SNAPSHOT, _admitted_state(), segment_id="segB")
+
+
+def test_the_rule_identifies_exactly_the_new_rows_of_the_trials_own_region():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    got = trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB",
+                                     expected_region=EXPECTED_NEW)
+    assert got == {"regions": ["R-new"], "intents": ["I-new"], "requests": ["R-new"], "events": ["E-new"]}
+
+
+def test_an_unrelated_new_event_on_the_same_segment_count_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_event("E-stranger", "segB")  # two new events for one admission: not provable
+    with pytest.raises(trial.ReconciliationRequired, match="practice events for one admission"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB",
+                                   expected_region=EXPECTED_NEW)
+
+
+def test_a_new_event_on_another_segment_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_event("E-other", "segZ")
+    with pytest.raises(trial.ReconciliationRequired, match="is not this trial's"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB",
+                                   expected_region=EXPECTED_NEW)
+
+
+def test_a_second_region_with_its_own_intent_on_another_segment_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_region("R-other", "segZ", "segZ")
+    with pytest.raises(trial.ReconciliationRequired, match="unexpected new region R-other"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB",
+                                   expected_region=EXPECTED_NEW)
+
+
+def test_an_extra_intent_on_the_trial_region_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_intent("I-extra", "R-new", "pending")
+    with pytest.raises(trial.ReconciliationRequired, match="has 2 new work intents"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB",
+                                   expected_region=EXPECTED_NEW)
+
+
 def test_cleanup_refuses_a_second_region_on_the_same_segment_before_any_write():
     db = seeded_with_old_rows()
     snap = snapshot_of(db)
     add_trial_rows(db, state="pending")
     db.add_region("R-2", "segB", "segB", status="pending", language="en", version="v9")
     db.add_intent("I-2", "R-2", "pending")
-    manifest = manifest_for(snap, expected_region=dict(EXPECTED, region_id="R-new", preparation_version="v1",
-                                                       transcript_id="tr", support_language_code="vi"))
+    manifest = manifest_for(snap, expected_region=EXPECTED_NEW)
     with pytest.raises(trial.ReconciliationRequired, match="unexpected new region R-2"):
         cleanup(db, manifest)
     assert db.intents["I-2"]["state"] == "pending" and db.regions["R-2"]["status"] == "pending"
     assert db.intents["I-new"]["state"] == "pending" and db.deleted == []
+
+
+def test_when_admission_created_nothing_another_partys_region_on_the_segment_is_kept_intact():
+    """Codex: the trial created no region; another party's new region sits on the same segment with another language and
+    version, and the trial learner has no request for it. Cleanup must stop before any mutation."""
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    db.add_region("R-theirs", "segB", "segB", status="pending", transcript="tr", language="en", version="v9")
+    db.add_intent("I-theirs", "R-theirs", "pending")
+    db.add_event("E-theirs", "segB")
+    with pytest.raises(trial.ReconciliationRequired):
+        cleanup(db, manifest_for(snap))
+    assert db.regions["R-theirs"]["status"] == "pending"
+    assert db.intents["I-theirs"]["state"] == "pending" and "E-theirs" in db.events
+    assert db.deleted == [] and db.intents["I-old"]["state"] == "running"
 
 
 def test_a_flagged_identity_fails_the_run_and_a_clean_one_passes():
@@ -870,9 +926,10 @@ def test_repeated_cleanup_changes_nothing_the_second_time():
     db = seeded_with_old_rows()
     snap = snapshot_of(db)
     add_trial_rows(db)
-    first = cleanup(db, manifest_for(snap))
+    manifest = manifest_for(snap, expected_region=EXPECTED_NEW)  # the admitted identity a real run records
+    first = cleanup(db, manifest)
     before = repr(db.intents), repr(db.regions), repr(db.events), repr(db.requests), repr(db.calls)
-    second = cleanup(db, manifest_for(snap))
+    second = cleanup(db, manifest)
     assert before == (repr(db.intents), repr(db.regions), repr(db.events), repr(db.requests), repr(db.calls))
     assert first["work_intents_cancelled"] == 1 and second["work_intents_cancelled"] == 0
     assert second["learner_practice_events_removed"] == 0 and second["snapshot_intact"]
@@ -993,10 +1050,11 @@ def test_exceeding_max_ai_requests_during_run_stops_and_marks_budget_stopped(tmp
             SimpleNamespace(id=uuid.uuid4(), stage="region_preparation", region_preparation_id="reg-1")
         ),
         run_region_task=run_too_many_calls,
-        region=lambda rid: {},
+        region=lambda rid: {"transcript_id": "t1", "start_segment_id": "s1", "end_segment_id": "s1",
+                            "support_language_code": "vi", "preparation_version": "v1"},
         cost_call_charges=lambda rid: [{"id": "call-1"}],
         cost_calls=lambda rid: [{"id": "call-1"}],
-        trial_state=trial_state_from(published, segment_id="s1"),
+        trial_state=trial_state_from(published, segment_id="s1", transcript_id="t1"),
         published=published,
     )
 

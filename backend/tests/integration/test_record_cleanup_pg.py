@@ -217,7 +217,10 @@ def _expected(trial_rows, world):
 def _cleanup(pg, learner, world, manifest_extra=None, **overrides):
     manifest = {"database_host": DB_HOST, "learner_id": str(learner), "external_id": world.external,
                 "segment_id": world.seg_b, "library_item_id": world.item, "created_library_item": False,
-                "previous_workspace": None, "snapshot": pg.snapshot, **(manifest_extra or {})}
+                "previous_workspace": None, "snapshot": pg.snapshot,
+                "expected_bounds": {"transcript_id": str(world.transcript), "start_segment_id": str(world.seg_b),
+                                    "end_segment_id": str(world.seg_b)},
+                **(manifest_extra or {})}
     kwargs = dict(delete=pg.delete, trial_state=pg.state, restore_workspace=lambda *a: None,
                   cost_calls=pg.cost_calls, cancel_intent=pg.cancel_intent, fail_region=pg.fail_region)
     kwargs.update(overrides)
@@ -308,7 +311,7 @@ def test_an_unattributable_new_event_stops_cleanup_before_anything_is_touched(ap
         cur.execute("insert into v3.learner_practice_events (id, user_id, library_item_id, kind, origin, transcript_id, "
                     "segment_id, payload) values (%s, %s, %s, 'region_opened', 'observed', %s, %s, '{}')",
                     (stranger, str(learner), world.item, world.transcript, world.seg_a))
-    with pytest.raises(SystemExit, match="another segment"):
+    with pytest.raises(SystemExit, match="is not this trial's"):
         _cleanup(pg, learner, world)
     assert _intent(owner, trial_rows.intent)["state"] == "pending"
     assert _exists(owner, "learner_practice_events", "id", trial_rows.event)
@@ -371,6 +374,29 @@ def test_a_second_region_on_the_same_segment_is_never_cancelled(app_db, owner, l
     assert _region(owner, second)["status"] == "pending"
     assert _intent(owner, trial_rows.intent)["state"] == "pending"  # refused before the trial's own work too
     assert _exists(owner, "learner_practice_events", "id", trial_rows.event)
+
+
+def test_when_admission_created_nothing_another_partys_region_on_the_segment_is_kept_intact(app_db, owner, learner, world,
+                                                                                         registry, pg):
+    """Codex: the admission created no region. Another party's new region sits on the trial's segment with another
+    language and version, and the trial learner has no request for it. Cleanup refuses before any mutation."""
+    other_version = f"theirs-{uuid4().hex[:6]}"
+    with owner.cursor() as cur:
+        cur.execute("insert into v3.video_region_preparations (video_id, transcript_id, start_segment_id, end_segment_id, "
+                    "start_sequence, end_sequence, support_language_code, preparation_version, status) "
+                    "values (%s, %s, %s, %s, 2, 2, 'en', %s, 'pending') returning id::text",
+                    (world.video, world.transcript, world.seg_b, world.seg_b, other_version))
+        theirs = cur.fetchone()[0]
+        registry.keys.add(theirs)
+        cur.execute("insert into v3.video_work_intents (video_id, stage, generation, state, region_preparation_id) "
+                    "values (%s, 'region_preparation', 1, 'pending', %s) returning id::text", (world.video, theirs))
+        theirs_intent = cur.fetchone()[0]
+    with pytest.raises(SystemExit, match="not proven to be the trial's"):
+        _cleanup(pg, learner, world)
+    assert _intent(owner, theirs_intent)["state"] == "pending"
+    assert _region(owner, theirs)["status"] == "pending"
+    assert _intent(owner, world.old_intent)["state"] == "running"  # the older work is untouched as well
+    assert _exists(owner, "learner_practice_events", "id", world.old_event)
 
 
 def test_cleanup_does_not_remove_a_pre_existing_intent_of_a_region_it_did_not_create(app_db, owner, learner, world,
