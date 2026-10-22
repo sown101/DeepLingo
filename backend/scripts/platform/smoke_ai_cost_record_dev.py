@@ -76,6 +76,76 @@ RETRYABLE_PROCESSING = _bench_b.RETRYABLE_PROCESSING
 SOFT_TIME_LIMIT_SECONDS = _bench_b.SOFT_TIME_LIMIT_SECONDS
 StageRejected = _bench_b.StageRejected
 TERMINAL_INTENT_STATES = _bench_b.TERMINAL_INTENT_STATES
+OPEN_INTENT_STATES = ("pending", "dispatched", "running")
+TERMINAL_REGION_STATES = ("ready", "no_content", "failed")
+OPEN_REGION_STATES = ("pending", "processing")
+
+
+class ReconciliationRequired(SystemExit):
+    """The trial's own rows cannot be proven from the before-state. Nothing is deleted or cancelled; a person reconciles."""
+
+
+def identify_trial_items(snapshot: dict, current: dict, *, segment_id: str) -> dict:
+    """Rows that appeared after the before-state AND belong to this trial's one-segment region.
+
+    Only rows absent from `snapshot` are candidates. A candidate is the trial's only if it links to the trial's own
+    region (the region whose bounds are the chosen segment). Anything new that does not link, and any count that does
+    not fit one admission, refuses the whole identification: the caller deletes and cancels nothing.
+    """
+    problems: list[str] = []
+    before_regions = set(snapshot.get("regions", {}))
+    trial_regions: list[str] = []
+    for region_id, region in sorted(current.get("regions", {}).items()):
+        if region_id in before_regions:
+            continue
+        if (region["start_segment_id"], region["end_segment_id"]) == (segment_id, segment_id):
+            trial_regions.append(region_id)
+        else:
+            problems.append(f"new region {region_id} is not the trial segment")
+    trial = set(trial_regions)
+
+    before_intents = set(snapshot.get("intents", {}))
+    trial_intents: list[str] = []
+    per_region: dict[str, int] = {}
+    for intent_id, intent in sorted(current.get("intents", {}).items()):
+        if intent_id in before_intents:
+            continue
+        if intent["stage"] == "region_preparation" and intent["region_preparation_id"] in trial:
+            trial_intents.append(intent_id)
+            per_region[intent["region_preparation_id"]] = per_region.get(intent["region_preparation_id"], 0) + 1
+        else:
+            problems.append(f"new work intent {intent_id} is not this trial's region work")
+    problems += [f"region {region} has {count} new work intents" for region, count in per_region.items() if count > 1]
+
+    before_requests = set(snapshot.get("requests", {}))
+    trial_requests: list[str] = []
+    for region_id, region in sorted(current.get("requests", {}).items()):
+        if region_id in before_requests:
+            continue
+        if region in trial:
+            trial_requests.append(region_id)
+        else:
+            problems.append(f"new learner request for region {region} is not the trial's")
+
+    before_events = set(snapshot.get("events", {}))
+    trial_events: list[str] = []
+    for event_id, event_segment in sorted(current.get("events", {}).items()):
+        if event_id in before_events:
+            continue
+        if event_segment == segment_id:
+            trial_events.append(event_id)
+        else:
+            problems.append(f"new learner practice event {event_id} is on another segment")
+    if len(trial_events) > len(trial):
+        problems.append(f"{len(trial_events)} new practice events for one admission")
+
+    if problems:
+        raise ReconciliationRequired(
+            "reconciliation required: " + "; ".join(problems) + " — nothing was deleted or cancelled"
+        )
+    return {"regions": trial_regions, "intents": trial_intents, "requests": trial_requests, "events": trial_events}
+
+
 log_to_file = _bench_b.log_to_file
 recording_classifier = _bench_b.recording_classifier
 
@@ -160,10 +230,9 @@ class RecordTrialDeps:
     region: Callable[[str], dict]
     cost_call_charges: Callable[[str], list[dict]]
     cost_calls: Callable[[str], list[dict]]
-    find_run_rows: Callable[[uuid.UUID, str], dict]
-    find_intents: Callable[[list[str], list[str]], list[dict]] | None = None
+    trial_state: Callable[[uuid.UUID, str, str], dict]
     cancel_intent: Callable[[str], int] | None = None
-    find_practice_events: Callable[[uuid.UUID, str, str], list[str]] | None = None
+    fail_region: Callable[[str], int] | None = None
     published: list[Any] = field(default_factory=list)
 
 
@@ -501,7 +570,9 @@ def run_record_trial(
     video_id = str(video["id"])
     existing_item_id = deps.learner_library_item(learner_id, video_id)
     previous_workspace = deps.learner_workspace(learner_id, existing_item_id) if existing_item_id else None
-    existing_region_ids = sorted(deps.find_run_rows(learner_id, external_id).get("region_preparation_ids", []))
+    # Before-state: read before any write. Everything the trial creates is identified against this snapshot.
+    snapshot = deps.trial_state(learner_id, external_id, str(segment["id"]))
+    existing_region_ids = sorted(snapshot["regions"])
 
     manifest: dict[str, Any] = {
         "mode": "record_region_trial",
@@ -516,9 +587,11 @@ def run_record_trial(
         "created_library_item": existing_item_id is None,
         "previous_workspace": previous_workspace,
         "pre_existing_region_preparation_ids": existing_region_ids,
+        "snapshot": snapshot,
         "region_preparation_ids": [],
         "work_intent_ids": [],
         "practice_event_ids": [],
+        "request_ids": [],
         "call_ids": [],
     }
     _write_json(out / "manifest.json", manifest)
@@ -594,8 +667,6 @@ def run_record_trial(
         region_prep_id = str(getattr(intent, "region_preparation_id", "") or "")
         if region_prep_id:
             manifest["region_preparation_ids"] = [region_prep_id]
-        if deps.find_practice_events is not None:
-            manifest["practice_event_ids"] = deps.find_practice_events(learner_id, library_item_id, str(segment["id"]))
         _write_json(out / "manifest.json", manifest)
 
         def accept_region_task(val: dict) -> str | None:
@@ -655,19 +726,24 @@ def run_record_trial(
     except Exception:
         pass
     finally:
-        found = deps.find_run_rows(learner_id, external_id)
-        if manifest["library_item_id"] is None and found.get("library_item_id"):
-            manifest["library_item_id"] = found["library_item_id"]
-            manifest.setdefault("reconciled", []).append("library_item_id")
-        new_regions = set(found.get("region_preparation_ids", [])) - set(manifest["pre_existing_region_preparation_ids"])
-        manifest["region_preparation_ids"] = sorted(set(manifest["region_preparation_ids"]) | new_regions)
-        if found.get("work_intent_ids"):
-            manifest["work_intent_ids"] = sorted(set(manifest["work_intent_ids"]) | set(found["work_intent_ids"]))
-        if found.get("practice_event_ids"):
-            manifest["practice_event_ids"] = sorted(set(manifest["practice_event_ids"]) | set(found["practice_event_ids"]))
-        if deps.find_intents is not None:
-            discovered_intents = deps.find_intents(manifest["work_intent_ids"], manifest["region_preparation_ids"])
-            manifest["work_intent_ids"] = sorted(set(manifest["work_intent_ids"]) | {str(i["id"]) for i in discovered_intents})
+        try:
+            current = deps.trial_state(learner_id, external_id, str(segment["id"]))
+        except Exception as exc:  # the read itself failed: nothing identified, nothing claimed
+            current = None
+            manifest["reconciliation_required"] = f"could not read the database after the run: {type(exc).__name__}"
+        if current is not None:
+            if current.get("library_item_id"):
+                manifest["library_item_id"] = current["library_item_id"]
+            try:
+                identified = identify_trial_items(manifest["snapshot"], current, segment_id=str(segment["id"]))
+            except SystemExit as exc:
+                manifest["reconciliation_required"] = str(exc)
+            else:
+                manifest.pop("reconciliation_required", None)
+                manifest["region_preparation_ids"] = identified["regions"]
+                manifest["work_intent_ids"] = identified["intents"]
+                manifest["practice_event_ids"] = identified["events"]
+                manifest["request_ids"] = identified["requests"]
         for reg_id in manifest["region_preparation_ids"]:
             try:
                 rows = deps.cost_call_charges(reg_id)
@@ -707,115 +783,117 @@ def cleanup_record_trial(
     database_host: str,
     learner_id: uuid.UUID,
     delete: Callable[[str, dict], int],
-    find_run_rows: Callable[[uuid.UUID, str], dict],
+    trial_state: Callable[[uuid.UUID, str, str], dict],
     restore_workspace: Callable[[str, dict | None], None] | None = None,
-    cost_call_charges: Callable[[str], list[dict]] | None = None,
     cost_calls: Callable[[str], list[dict]] | None = None,
-    find_intents: Callable[[list[str], list[str]], list[dict]] | None = None,
     cancel_intent: Callable[[str], int] | None = None,
-    find_practice_events: Callable[[uuid.UUID, str, str], list[str]] | None = None,
+    fail_region: Callable[[str], int] | None = None,
 ) -> dict:
-    """Remove this run's test learner rows, test practice events, open work intents and ai_cost_calls rows.
-    Shared content is kept. Verifies 0 residue across all modified entities.
+    """Remove exactly what this trial created, cancel its open work consistently, keep everything that existed before.
+
+    Identity comes only from the before-state snapshot taken before the first write, compared with a fresh read now.
+    The manifest's id lists are not authority: a lost response leaves them incomplete, and cleanup does not need them.
+    Any row that cannot be proven to belong to the trial stops cleanup before anything is deleted or cancelled.
+    Each step is verified; a failed step stops with the names of the rows involved, and re-running is safe.
     """
     if manifest.get("database_host") != database_host:
         raise SystemExit("manifest belongs to another database")
     if manifest.get("learner_id") != str(learner_id):
         raise SystemExit("manifest belongs to another learner")
+    snapshot = manifest.get("snapshot")
+    if not isinstance(snapshot, dict):
+        raise SystemExit("manifest has no before-state snapshot; nothing was deleted or cancelled")
+    segment_id = manifest["segment_id"]
+    if manifest.get("created_library_item") and snapshot.get("library_item_id") is not None:
+        # Checked before any write: a Library item that existed before the run is never removed by cleanup.
+        raise SystemExit("manifest says the run created the Library item, but it existed before the run")
 
-    found = find_run_rows(learner_id, manifest["external_id"])
-    library_item_id = manifest.get("library_item_id") or found.get("library_item_id")
-    pre_existing_regions = set(manifest.get("pre_existing_region_preparation_ids") or [])
-    regions = sorted(
-        (set(manifest.get("region_preparation_ids") or []) | set(found.get("region_preparation_ids") or []))
-        - pre_existing_regions
-    )
-    work_intent_ids = sorted(set(manifest.get("work_intent_ids") or []) | set(found.get("work_intent_ids") or []))
-    practice_event_ids = sorted(set(manifest.get("practice_event_ids") or []) | set(found.get("practice_event_ids") or []))
+    current = trial_state(learner_id, manifest["external_id"], segment_id)
+    identified = identify_trial_items(snapshot, current, segment_id=segment_id)
 
     removed: dict[str, Any] = {
-        "learner_region_preparation_requests": 0,
-        "learner_practice_events_removed": 0,
-        "learner_videos": 0,
-        "ai_cost_calls": 0,
         "work_intents_cancelled": 0,
+        "regions_failed": 0,
+        "learner_practice_events_removed": 0,
+        "learner_region_preparation_requests": 0,
+        "ai_cost_calls": 0,
+        "learner_videos": 0,
         "workspace_restored": False,
-        "remaining_open_intents": 0,
-        "remaining_practice_events": 0,
-        "remaining_ai_cost_calls_for_region": 0,
+        "identified": identified,
+        "snapshot_intact": False,
     }
 
-    # 1. Cancel and reconcile open work intents (P1 fix: prevents worker/Beat leaks without calling AI)
-    if find_intents is not None:
-        matched_intents = find_intents(work_intent_ids, regions)
-        for intent in matched_intents:
-            if intent.get("state") not in TERMINAL_INTENT_STATES:
-                if cancel_intent is not None:
-                    removed["work_intents_cancelled"] += cancel_intent(str(intent["id"]))
-        recheck_intents = find_intents(work_intent_ids, regions)
-        open_remaining = [i for i in recheck_intents if i.get("state") not in TERMINAL_INTENT_STATES]
-        removed["remaining_open_intents"] = len(open_remaining)
-        if open_remaining:
-            raise SystemExit(
-                f"cleanup cannot complete: {len(open_remaining)} work intent(s) remain open on database "
-                f"({[i['id'] for i in open_remaining]}); DO NOT reconnect worker or Beat!"
-            )
+    # 1. Cancel the trial's open work: intent first, then its region. Each change must hit exactly one row.
+    for intent_id in identified["intents"]:
+        if current["intents"][intent_id]["state"] not in OPEN_INTENT_STATES:
+            continue
+        if cancel_intent is None:
+            raise SystemExit(f"work intent {intent_id} is open and no cancel is wired; nothing was changed")
+        changed = cancel_intent(intent_id)
+        if changed != 1:
+            raise SystemExit(f"cancelling work intent {intent_id} changed {changed} rows; reconcile before retrying")
+        removed["work_intents_cancelled"] += 1
+    for region_id in identified["regions"]:
+        if current["regions"][region_id]["status"] not in OPEN_REGION_STATES:
+            continue
+        if fail_region is None:
+            raise SystemExit(f"region {region_id} is open and no failure is wired; nothing else was changed")
+        changed = fail_region(region_id)
+        if changed != 1:
+            raise SystemExit(f"failing region {region_id} changed {changed} rows; reconcile before retrying")
+        removed["regions_failed"] += 1
 
-    # 2. Remove test learner's region_opened practice events (P2 fix: preserves old events, cleans this run's)
-    for event_id in practice_event_ids:
-        removed["learner_practice_events_removed"] += delete(
-            "learner_practice_events",
-            {"id": event_id, "user_id": str(learner_id)},
+    after_cancel = trial_state(learner_id, manifest["external_id"], segment_id)
+    still_open = [i for i in identified["intents"] if after_cancel["intents"][i]["state"] in OPEN_INTENT_STATES]
+    open_regions = [r for r in identified["regions"] if after_cancel["regions"][r]["status"] in OPEN_REGION_STATES]
+    if still_open or open_regions:
+        raise SystemExit(
+            f"cleanup cannot complete: open work intents {still_open}, open regions {open_regions}; "
+            "DO NOT reconnect worker or Beat!"
         )
-    if find_practice_events is not None and library_item_id and manifest.get("segment_id"):
-        leftover_events = find_practice_events(learner_id, library_item_id, manifest["segment_id"])
-        for event_id in leftover_events:
-            removed["learner_practice_events_removed"] += delete(
-                "learner_practice_events",
-                {"id": event_id, "user_id": str(learner_id)},
-            )
-        recheck_events = find_practice_events(learner_id, library_item_id, manifest["segment_id"])
-        removed["remaining_practice_events"] = len(recheck_events)
-        if recheck_events:
-            raise SystemExit(
-                f"cleanup left {len(recheck_events)} learner_practice_events for segment {manifest['segment_id']}"
-            )
 
-    # 3. Remove test learner's region preparation requests
-    for region_id in regions:
+    # 2. The trial's own practice events, learner requests and ledger calls. Nothing else is touched.
+    for event_id in identified["events"]:
+        removed["learner_practice_events_removed"] += delete(
+            "learner_practice_events", {"id": event_id, "user_id": str(learner_id)}
+        )
+    for region_id in identified["requests"]:
         removed["learner_region_preparation_requests"] += delete(
             "learner_region_preparation_requests",
             {"user_id": str(learner_id), "region_preparation_id": region_id},
         )
-
-    # 4. Remove ai_cost_calls and verify 0 residue on both table and view (P1 schema fix)
-    for region_id in regions:
-        removed["ai_cost_calls"] += delete(
-            "ai_cost_calls",
-            {"kind": "region_preparation", "work_key": region_id},
-        )
-        if cost_call_charges is not None:
-            removed["remaining_ai_cost_calls_for_region"] += len(cost_call_charges(region_id))
+    for region_id in identified["regions"]:
+        removed["ai_cost_calls"] += delete("ai_cost_calls", {"kind": "region_preparation", "work_key": region_id})
         if cost_calls is not None:
-            remaining_calls = len(cost_calls(region_id))
-            if remaining_calls != 0:
-                raise SystemExit(f"cleanup left {remaining_calls} ai_cost_calls rows for {region_id}")
+            remaining = len(cost_calls(region_id))
+            if remaining != 0:
+                raise SystemExit(f"cleanup left {remaining} ai_cost_calls rows for {region_id}")
 
-    if removed["remaining_ai_cost_calls_for_region"] != 0:
-        raise SystemExit(
-            f"cleanup left {removed['remaining_ai_cost_calls_for_region']} ai_cost_calls rows for {regions}"
-        )
-
-    # 5. Restore or remove Library item and workspace
+    # 3. The Library item: removed only when this run created it; otherwise the previous workspace is restored.
+    library_item_id = current.get("library_item_id")
     if manifest.get("created_library_item") and library_item_id:
-        removed["learner_videos"] = delete(
-            "learner_videos",
-            {"id": library_item_id, "user_id": str(learner_id)},
-        )
+        removed["learner_videos"] = delete("learner_videos", {"id": library_item_id, "user_id": str(learner_id)})
     elif library_item_id and restore_workspace is not None:
         restore_workspace(library_item_id, manifest.get("previous_workspace"))
         removed["workspace_restored"] = True
 
+    # 4. Verify: the trial's rows are gone (or terminal), and every row that existed before the run is still there.
+    final = trial_state(learner_id, manifest["external_id"], segment_id)
+    leftover = {
+        "events": [e for e in identified["events"] if e in final["events"]],
+        "requests": [r for r in identified["requests"] if r in final["requests"]],
+    }
+    if leftover["events"] or leftover["requests"]:
+        raise SystemExit(f"cleanup left trial rows: {leftover}")
+    missing = {
+        "intents": [i for i in snapshot.get("intents", {}) if i not in final["intents"]],
+        "regions": [r for r in snapshot.get("regions", {}) if r not in final["regions"]],
+        "requests": [r for r in snapshot.get("requests", {}) if r not in final["requests"]],
+        "events": [e for e in snapshot.get("events", {}) if e not in final["events"]],
+    }
+    if any(missing.values()):
+        raise SystemExit(f"cleanup removed rows that existed before the run: {missing}")
+    removed["snapshot_intact"] = True
     return removed
 
 
@@ -1004,115 +1082,105 @@ def _production_deps(published: list, failures: list | None = None, *, price_ver
             .data
         )
 
-    def find_intents(intent_ids: list[str], region_ids: list[str]) -> list[dict]:
-        results = []
-        if intent_ids:
-            rows = (
-                v3.table("video_work_intents")
-                .select("id,state,stage,video_id,region_preparation_id")
-                .in_("id", intent_ids)
-                .execute()
-                .data
+    def trial_state(learner_id: uuid.UUID, external_id: str, segment_id: str) -> dict:
+        """Read-only state of everything one trial touches, keyed by id. Used for the before-state and for cleanup."""
+        video = existing_video(external_id)
+        if video is None:
+            return {"video_id": None, "library_item_id": None, "regions": {}, "requests": {}, "intents": {}, "events": {}}
+        video_id = str(video["id"])
+        item_id = learner_library_item(learner_id, video_id)
+        region_rows = (
+            v3.table("video_region_preparations").select("id,status,start_segment_id,end_segment_id")
+            .eq("video_id", video_id).execute().data or []
+        )
+        regions = {
+            str(row["id"]): {
+                "status": row["status"],
+                "start_segment_id": str(row["start_segment_id"]),
+                "end_segment_id": str(row["end_segment_id"]),
+            }
+            for row in region_rows
+        }
+        requests: dict[str, str] = {}
+        if regions:
+            request_rows = (
+                v3.table("learner_region_preparation_requests").select("region_preparation_id")
+                .eq("user_id", str(learner_id)).in_("region_preparation_id", list(regions)).execute().data or []
             )
-            results.extend(rows or [])
-        if region_ids:
-            rows = (
-                v3.table("video_work_intents")
-                .select("id,state,stage,video_id,region_preparation_id")
-                .in_("region_preparation_id", region_ids)
-                .execute()
-                .data
+            requests = {str(row["region_preparation_id"]): str(row["region_preparation_id"]) for row in request_rows}
+        intent_rows = (
+            v3.table("video_work_intents").select("id,stage,state,region_preparation_id")
+            .eq("video_id", video_id).execute().data or []
+        )
+        intents = {
+            str(row["id"]): {
+                "stage": row["stage"],
+                "state": row["state"],
+                "region_preparation_id": None if row.get("region_preparation_id") is None
+                else str(row["region_preparation_id"]),
+            }
+            for row in intent_rows
+        }
+        events: dict[str, str] = {}
+        if item_id:
+            event_rows = (
+                v3.table("learner_practice_events").select("id,segment_id").eq("user_id", str(learner_id))
+                .eq("library_item_id", item_id).eq("kind", "region_opened").execute().data or []
             )
-            results.extend(rows or [])
-        by_id = {str(r["id"]): r for r in results}
-        return list(by_id.values())
+            events = {str(row["id"]): str(row["segment_id"]) for row in event_rows}
+        return {
+            "video_id": video_id,
+            "library_item_id": item_id,
+            "regions": regions,
+            "requests": requests,
+            "intents": intents,
+            "events": events,
+        }
 
     def cancel_intent(intent_id: str) -> int:
+        """Cancel one open work intent to a permanent failure that satisfies video_work_failure_metadata_chk.
+
+        Clears the claim and lease so a stale worker's fenced writes are refused. Returns the rows changed (0 or 1).
+        """
         now_iso = datetime.now(UTC).isoformat()
         rows = (
             v3.table("video_work_intents")
             .update({
                 "state": "failed",
+                "claim_token": None,
+                "lease_expires_at": None,
+                "next_retry_at": None,
                 "failure_class": "permanent",
                 "failure_code": "configuration_error",
+                "last_error_at": now_iso,
                 "completed_at": now_iso,
                 "updated_at": now_iso,
             })
             .eq("id", intent_id)
-            .in_("state", ["pending", "dispatched", "running"])
+            .in_("state", list(OPEN_INTENT_STATES))
             .execute()
             .data
         )
         return len(rows or [])
 
-    def find_practice_events(learner_id: uuid.UUID, library_item_id: str, segment_id: str) -> list[str]:
+    def fail_region(region_id: str) -> int:
+        """Mark one open region terminal, as the worker's permanent failure does. Returns the rows changed (0 or 1)."""
+        now_iso = datetime.now(UTC).isoformat()
         rows = (
-            v3.table("learner_practice_events")
-            .select("id")
-            .eq("user_id", str(learner_id))
-            .eq("library_item_id", library_item_id)
-            .eq("kind", "region_opened")
-            .eq("segment_id", segment_id)
+            v3.table("video_region_preparations")
+            .update({
+                "status": "failed",
+                "failure_code": "preparation_failed",
+                "retryable": False,
+                "completed_at": now_iso,
+                "updated_at": now_iso,
+            })
+            .eq("id", region_id)
+            .in_("status", list(OPEN_REGION_STATES))
             .execute()
             .data
         )
-        return [str(r["id"]) for r in rows or []]
-
-    def find_run_rows(learner_id: uuid.UUID, external_id: str) -> dict:
-        video = existing_video(external_id)
-        if video is None:
-            return {}
-        item_id = learner_library_item(learner_id, str(video["id"]))
-        regions = [
-            row["id"]
-            for row in v3.table("video_region_preparations").select("id").eq("video_id", video["id"]).execute().data
-        ]
-        requested = [
-            row["region_preparation_id"]
-            for row in (
-                v3.table("learner_region_preparation_requests")
-                .select("region_preparation_id")
-                .eq("user_id", str(learner_id))
-                .in_("region_preparation_id", regions)
-                .execute()
-                .data
-                if regions
-                else []
-            )
-        ]
-        intents = [
-            row["id"]
-            for row in (
-                v3.table("video_work_intents")
-                .select("id")
-                .in_("region_preparation_id", regions)
-                .execute()
-                .data
-                if regions
-                else []
-            )
-        ]
-        practice_events = [
-            row["id"]
-            for row in (
-                v3.table("learner_practice_events")
-                .select("id")
-                .eq("user_id", str(learner_id))
-                .eq("library_item_id", item_id)
-                .eq("kind", "region_opened")
-                .execute()
-                .data
-                if item_id
-                else []
-            )
-        ]
-        return {
-            "video_id": str(video["id"]),
-            "library_item_id": item_id,
-            "region_preparation_ids": requested,
-            "work_intent_ids": intents,
-            "practice_event_ids": practice_events,
-        }
+        return len(rows or [])
 
     return RecordTrialDeps(
         environment=settings.ENVIRONMENT,
@@ -1137,10 +1205,9 @@ def _production_deps(published: list, failures: list | None = None, *, price_ver
         region=region,
         cost_call_charges=cost_call_charges,
         cost_calls=cost_calls,
-        find_intents=find_intents,
+        trial_state=trial_state,
         cancel_intent=cancel_intent,
-        find_practice_events=find_practice_events,
-        find_run_rows=find_run_rows,
+        fail_region=fail_region,
         published=published,
     )
 
@@ -1206,13 +1273,11 @@ def main(argv: list[str] | None = None) -> int:
             database_host=urlparse(settings.SUPABASE_URL).netloc,
             learner_id=args.learner_id,
             delete=delete,
-            find_run_rows=deps.find_run_rows,
+            trial_state=deps.trial_state,
             restore_workspace=restore_workspace,
-            cost_call_charges=deps.cost_call_charges,
             cost_calls=deps.cost_calls,
-            find_intents=deps.find_intents,
             cancel_intent=deps.cancel_intent,
-            find_practice_events=deps.find_practice_events,
+            fail_region=deps.fail_region,
         )
         print(json.dumps(removed, indent=2))
         return 0

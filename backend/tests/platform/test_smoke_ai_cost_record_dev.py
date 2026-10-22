@@ -358,16 +358,7 @@ def test_full_in_process_record_trial_reconciles_strict_schema_and_logs(tmp_path
         },
         cost_call_charges=fake_db.charges_for_region,
         cost_calls=fake_db.calls_for_region,
-        find_run_rows=lambda lid, ext: {
-            "video_id": video_id,
-            "library_item_id": "lib-item-1",
-            "region_preparation_ids": [str(region_id)],
-            "work_intent_ids": [str(intent_id)],
-            "practice_event_ids": practice_events,
-        },
-        find_intents=lambda iids, rids: [{"id": str(intent_id), "state": "completed"}],
-        cancel_intent=lambda iid: 0,
-        find_practice_events=lambda lid, item_id, seg_id: list(practice_events),
+        trial_state=trial_state_from(published, segment_id=segment_id, events=practice_events),
         published=published,
     )
 
@@ -518,128 +509,288 @@ def test_reconcile_ledger_strictly_checks_separated_view_and_table_metadata():
         )
 
 
-def test_cleanup_cancels_open_work_intents_without_calling_ai():
-    """P1: Verifies open intents left by errors are cancelled and verified before reporting clean."""
-    learner = trial.DEFAULT_LEARNER_ID
-    cancelled_intents: list[str] = []
-    intents_db = [
-        {"id": "intent-1", "state": "pending"},
-        {"id": "intent-2", "state": "completed"},
-    ]
-
-    def find_intents(iids, rids):
-        return [i for i in intents_db if i["id"] in iids]
-
-    def cancel_intent(iid):
-        cancelled_intents.append(iid)
-        for i in intents_db:
-            if i["id"] == iid:
-                i["state"] = "failed"
-        return 1
-
-    manifest = {
-        "database_host": DB_HOST,
-        "learner_id": str(learner),
-        "external_id": "B-yFC4n6nfA",
-        "library_item_id": "lib-1",
-        "created_library_item": False,
-        "previous_workspace": None,
-        "pre_existing_region_preparation_ids": [],
-        "region_preparation_ids": ["reg-1"],
-        "work_intent_ids": ["intent-1", "intent-2"],
-        "practice_event_ids": [],
-        "call_ids": [],
-    }
-
-    removed = trial.cleanup_record_trial(
-        manifest,
-        database_host=DB_HOST,
-        learner_id=learner,
-        delete=lambda t, m: 0,
-        find_run_rows=lambda l, e: {},
-        cost_call_charges=lambda rid: [],
-        cost_calls=lambda rid: [],
-        find_intents=find_intents,
-        cancel_intent=cancel_intent,
-    )
-    assert cancelled_intents == ["intent-1"]
-    assert removed["work_intents_cancelled"] == 1
-    assert removed["remaining_open_intents"] == 0
+EMPTY_STATE = {"video_id": "v1", "library_item_id": None, "regions": {}, "requests": {}, "intents": {}, "events": {}}
 
 
-def test_cleanup_fails_closed_if_open_intents_cannot_be_cleared():
-    """P1: Cleanup must fail closed and refuse to report complete if open work cannot be cleared."""
-    learner = trial.DEFAULT_LEARNER_ID
-    manifest = {
-        "database_host": DB_HOST,
-        "learner_id": str(learner),
-        "external_id": "B-yFC4n6nfA",
-        "work_intent_ids": ["intent-stuck"],
-        "region_preparation_ids": [],
-    }
-    with pytest.raises(SystemExit, match="work intent\\(s\\) remain open on database"):
-        trial.cleanup_record_trial(
-            manifest,
-            database_host=DB_HOST,
-            learner_id=learner,
-            delete=lambda t, m: 0,
-            find_run_rows=lambda l, e: {},
-            cost_call_charges=lambda rid: [],
-            cost_calls=lambda rid: [],
-            find_intents=lambda iids, rids: [{"id": "intent-stuck", "state": "running"}],
-            cancel_intent=lambda iid: 0,  # simulate failed cancel
-        )
+def trial_state_empty(lid, ext, seg):
+    return {**EMPTY_STATE, "regions": {}, "intents": {}, "events": {}, "requests": {}}
 
 
-def test_cleanup_dones_practice_events_when_reusing_library_item():
-    """P2: When reusing existing library item, region_opened practice events are cleaned and verified."""
-    learner = trial.DEFAULT_LEARNER_ID
-    deleted: list[tuple[str, dict]] = []
-    restored: list[tuple[str, dict | None]] = []
-    events_in_db = ["pe-this-run", "pe-old-user-event"]
+class TrialDb:
+    """In-memory stand-in for the rows the record trial touches. Mirrors the production statements' guards."""
 
-    def find_events(lid, item_id, seg_id):
-        return [e for e in events_in_db if e == "pe-this-run"]
+    def __init__(self):
+        self.regions: dict[str, dict] = {}
+        self.intents: dict[str, dict] = {}
+        self.events: dict[str, dict] = {}
+        self.requests: dict[str, str] = {}
+        self.calls: dict[str, dict] = {}
+        self.deleted: list[tuple[str, dict]] = []
 
-    def delete(table, match):
-        deleted.append((table, match))
-        if table == "learner_practice_events" and match.get("id") in events_in_db:
-            events_in_db.remove(match["id"])
+    def add_region(self, rid, start, end, status="ready"):
+        self.regions[rid] = {"status": status, "start_segment_id": start, "end_segment_id": end}
+
+    def add_intent(self, iid, region, state, stage="region_preparation", failure_class=None):
+        self.intents[iid] = {"stage": stage, "state": state, "region_preparation_id": region,
+                             "claim_token": "tok" if state == "running" else None,
+                             "lease_expires_at": "later" if state == "running" else None,
+                             "failure_class": failure_class, "last_error_at": None, "next_retry_at": None}
+
+    def add_event(self, eid, segment):
+        self.events[eid] = {"segment_id": segment}
+
+    def add_call(self, cid, region):
+        self.calls[cid] = {"work_key": region}
+
+    def trial_state(self, lid, ext, seg):
+        return {
+            "video_id": "v1", "library_item_id": "lib-1",
+            "regions": {k: dict(v) for k, v in self.regions.items()},
+            "requests": dict(self.requests),
+            "intents": {k: {"stage": v["stage"], "state": v["state"], "region_preparation_id": v["region_preparation_id"]}
+                        for k, v in self.intents.items()},
+            "events": {k: v["segment_id"] for k, v in self.events.items()},
+        }
+
+    def delete(self, table, match):
+        self.deleted.append((table, dict(match)))
+        if table == "learner_practice_events" and match["id"] in self.events:
+            del self.events[match["id"]]
             return 1
+        if table == "learner_region_preparation_requests" and match["region_preparation_id"] in self.requests:
+            del self.requests[match["region_preparation_id"]]
+            return 1
+        if table == "ai_cost_calls":
+            gone = [c for c, v in self.calls.items() if v["work_key"] == match["work_key"]]
+            for c in gone:
+                del self.calls[c]
+            return len(gone)
         return 0
 
-    manifest = {
-        "database_host": DB_HOST,
-        "learner_id": str(learner),
-        "external_id": "B-yFC4n6nfA",
-        "library_item_id": "lib-1",
-        "created_library_item": False,
-        "segment_id": "seg-1",
-        "previous_workspace": {"position_ms": 5000},
-        "pre_existing_region_preparation_ids": ["old-reg"],
-        "region_preparation_ids": ["new-reg"],
-        "work_intent_ids": [],
-        "practice_event_ids": ["pe-this-run"],
-        "call_ids": ["c1"],
+    def cancel_intent(self, iid):
+        row = self.intents.get(iid)
+        if row is None or row["state"] not in trial.OPEN_INTENT_STATES:
+            return 0
+        row.update(state="failed", claim_token=None, lease_expires_at=None, next_retry_at=None,
+                   failure_class="permanent", failure_code="configuration_error", last_error_at="now")
+        return 1
+
+    def fail_region(self, rid):
+        row = self.regions.get(rid)
+        if row is None or row["status"] not in trial.OPEN_REGION_STATES:
+            return 0
+        row["status"] = "failed"
+        return 1
+
+    def cost_calls(self, rid):
+        return [{"id": c} for c, v in self.calls.items() if v["work_key"] == rid]
+
+
+def trial_state_from(published, *, segment_id, events=()):
+    """The run's before/after state: nothing before the admission; the admitted region, intent and events after it."""
+    def state(lid, ext, seg):
+        if not published:
+            return {**EMPTY_STATE, "regions": {}, "intents": {}, "events": {}, "requests": {}}
+        regions = {str(i.region_preparation_id): {"status": "ready", "start_segment_id": segment_id,
+                                                   "end_segment_id": segment_id}
+                   for i in published if getattr(i, "region_preparation_id", None)}
+        intents = {str(i.id): {"stage": i.stage, "state": "completed",
+                               "region_preparation_id": str(i.region_preparation_id)} for i in published}
+        return {"video_id": "v1", "library_item_id": "lib-item-1", "regions": regions, "intents": intents,
+                "requests": {}, "events": {e: segment_id for e in events}}
+    return state
+
+
+def manifest_for(snapshot, *, segment="segB", **extra):
+    base = {
+        "database_host": DB_HOST, "learner_id": str(trial.DEFAULT_LEARNER_ID), "external_id": "B-yFC4n6nfA",
+        "library_item_id": "lib-1", "created_library_item": False, "previous_workspace": None,
+        "segment_id": segment, "snapshot": snapshot,
     }
-    removed = trial.cleanup_record_trial(
-        manifest,
-        database_host=DB_HOST,
-        learner_id=learner,
-        delete=delete,
-        find_run_rows=lambda l, e: {"library_item_id": "lib-1", "region_preparation_ids": ["old-reg", "new-reg"]},
-        restore_workspace=lambda item_id, prev: restored.append((item_id, prev)),
-        cost_call_charges=lambda reg_id: [],
-        cost_calls=lambda reg_id: [],
-        find_practice_events=find_events,
-    )
-    assert ("learner_practice_events", {"id": "pe-this-run", "user_id": str(learner)}) in deleted
-    assert ("learner_videos", {"id": "lib-1", "user_id": str(learner)}) not in deleted
-    assert restored == [("lib-1", manifest["previous_workspace"])]
-    assert removed["learner_practice_events_removed"] == 1
-    assert removed["remaining_practice_events"] == 0
-    # Old event remains preserved
-    assert events_in_db == ["pe-old-user-event"]
+    base.update(extra)
+    return base
+
+
+def snapshot_of(db):
+    return db.trial_state(None, None, None)
+
+
+def cleanup(db, manifest, **overrides):
+    kwargs = dict(delete=db.delete, trial_state=db.trial_state, restore_workspace=lambda *a: None,
+                  cost_calls=db.cost_calls, cancel_intent=db.cancel_intent, fail_region=db.fail_region)
+    kwargs.update(overrides)
+    return trial.cleanup_record_trial(manifest, database_host=DB_HOST, learner_id=trial.DEFAULT_LEARNER_ID, **kwargs)
+
+
+def seeded_with_old_rows():
+    """Rows from before the run: an older region on segment A with a running intent, a request, and an event on
+    segment B (the same segment as the trial) that must survive the cleanup."""
+    db = TrialDb()
+    db.add_region("R-old", "segA", "segA", status="ready")
+    db.add_intent("I-old", "R-old", "running")
+    db.requests["R-old"] = "R-old"
+    db.add_event("E-old", "segB")
+    return db
+
+
+def add_trial_rows(db, *, state="pending", intent="I-new", region="R-new", event="E-new"):
+    db.add_region(region, "segB", "segB", status="processing")
+    db.add_intent(intent, region, state)
+    db.requests[region] = region
+    db.add_event(event, "segB")
+    db.add_call("C-new", region)
+    return region, intent, event
+
+
+# --- the identity rule (pure) --------------------------------------------------------------------------------------
+
+def test_the_rule_identifies_exactly_the_new_rows_of_the_trials_own_region():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    got = trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
+    assert got == {"regions": ["R-new"], "intents": ["I-new"], "requests": ["R-new"], "events": ["E-new"]}
+
+
+def test_an_unrelated_new_event_on_the_same_segment_count_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_event("E-stranger", "segB")  # two new events for one admission: not provable
+    with pytest.raises(trial.ReconciliationRequired, match="practice events for one admission"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
+
+
+def test_a_new_event_on_another_segment_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_event("E-other", "segZ")
+    with pytest.raises(trial.ReconciliationRequired, match="another segment"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
+
+
+def test_a_new_region_on_a_different_segment_or_an_extra_intent_refuses_everything():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_region("R-other", "segZ", "segZ")
+    with pytest.raises(trial.ReconciliationRequired, match="not the trial segment"):
+        trial.identify_trial_items(snap, db.trial_state(None, None, None), segment_id="segB")
+    db2 = seeded_with_old_rows()
+    snap2 = snapshot_of(db2)
+    add_trial_rows(db2)
+    db2.add_intent("I-extra", "R-new", "pending")
+    with pytest.raises(trial.ReconciliationRequired, match="2 new work intents|new work intents"):
+        trial.identify_trial_items(snap2, db2.trial_state(None, None, None), segment_id="segB")
+
+
+# --- cleanup: pending, running, retry; old rows kept; idempotent -------------------------------------------------------
+
+@pytest.mark.parametrize("state", ["pending", "dispatched", "running"])
+def test_cleanup_cancels_the_trials_open_work_with_a_consistent_failure_and_frees_the_region(state):
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db, state=state)
+    removed = cleanup(db, manifest_for(snap))
+    assert db.intents["I-new"]["state"] == "failed" and db.intents["I-new"]["claim_token"] is None
+    assert db.intents["I-new"]["failure_class"] == "permanent" and db.intents["I-new"]["last_error_at"] is not None
+    assert db.regions["R-new"]["status"] == "failed"
+    assert removed["work_intents_cancelled"] == 1 and removed["regions_failed"] == 1 and removed["snapshot_intact"]
+
+
+def test_cleanup_for_a_retry_pending_intent_ends_it_terminally_and_fails_its_region():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db, state="pending")
+    db.intents["I-new"].update(failure_class="transient", next_retry_at="later")  # a retry was scheduled
+    cleanup(db, manifest_for(snap))
+    assert db.intents["I-new"]["state"] == "failed" and db.intents["I-new"]["next_retry_at"] is None
+    assert db.regions["R-new"]["status"] == "failed"
+
+
+def test_cleanup_keeps_old_events_requests_intents_and_regions_and_deletes_only_the_trials():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    cleanup(db, manifest_for(snap))
+    assert "E-old" in db.events and "R-old" in db.requests and db.intents["I-old"]["state"] == "running"
+    assert db.regions["R-old"]["status"] == "ready"
+    assert "E-new" not in db.events and "R-new" not in db.requests and "C-new" not in db.calls
+    assert all(entry[1].get("id") != "E-old" for entry in db.deleted)
+
+
+def test_cleanup_works_without_the_manifest_id_lists_after_a_lost_response():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    manifest = manifest_for(snap)  # no region, intent or event lists: the answers were lost
+    cleanup(db, manifest)
+    assert db.intents["I-new"]["state"] == "failed" and "E-new" not in db.events and "E-old" in db.events
+
+
+def test_cleanup_refuses_before_any_write_when_a_new_row_is_not_provably_the_trials():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    db.add_event("E-unknown", "segZ")
+    with pytest.raises(trial.ReconciliationRequired):
+        cleanup(db, manifest_for(snap))
+    assert db.intents["I-new"]["state"] == "pending" and "E-new" in db.events and db.deleted == []
+
+
+def test_cleanup_refuses_when_there_is_no_before_state():
+    db = seeded_with_old_rows()
+    add_trial_rows(db)
+    with pytest.raises(SystemExit, match="no before-state snapshot"):
+        cleanup(db, manifest_for(None))
+    assert db.deleted == [] and db.intents["I-new"]["state"] == "pending"
+
+
+def test_cleanup_stops_loudly_when_a_cancel_changes_no_row():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    with pytest.raises(SystemExit, match="changed 0 rows"):
+        cleanup(db, manifest_for(snap), cancel_intent=lambda iid: 0)
+    assert db.events and "E-new" in db.events and db.deleted == []  # nothing deleted after a failed cancel
+
+
+def test_a_failure_between_cancelling_and_failing_the_region_is_completed_by_running_again():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+
+    def broken_region(rid):
+        raise OSError("connection reset while failing the region")
+
+    with pytest.raises(OSError):
+        cleanup(db, manifest_for(snap), fail_region=broken_region)
+    assert db.intents["I-new"]["state"] == "failed" and db.regions["R-new"]["status"] == "processing"
+    assert "E-new" in db.events  # the trial's rows are not removed while its work is still open
+    cleanup(db, manifest_for(snap))
+    assert db.regions["R-new"]["status"] == "failed" and "E-new" not in db.events and "E-old" in db.events
+
+
+def test_repeated_cleanup_changes_nothing_the_second_time():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db)
+    first = cleanup(db, manifest_for(snap))
+    before = repr(db.intents), repr(db.regions), repr(db.events), repr(db.requests), repr(db.calls)
+    second = cleanup(db, manifest_for(snap))
+    assert before == (repr(db.intents), repr(db.regions), repr(db.events), repr(db.requests), repr(db.calls))
+    assert first["work_intents_cancelled"] == 1 and second["work_intents_cancelled"] == 0
+    assert second["learner_practice_events_removed"] == 0 and second["snapshot_intact"]
+
+
+def test_cleanup_refuses_to_remove_a_library_item_that_existed_before_the_run():
+    db = seeded_with_old_rows()
+    snap = {**snapshot_of(db), "library_item_id": "lib-1"}
+    add_trial_rows(db)
+    with pytest.raises(SystemExit, match="existed before the run"):
+        cleanup(db, manifest_for(snap, created_library_item=True))
+    assert db.intents["I-new"]["state"] == "pending" and db.deleted == []
 
 
 @pytest.mark.parametrize(
@@ -684,7 +835,7 @@ def test_preflight_refuses_before_writing_manifest(tmp_path, override, expected_
         region=lambda rid: {},
         cost_call_charges=lambda rid: [],
         cost_calls=lambda rid: [],
-        find_run_rows=lambda lid, ext: {},
+        trial_state=trial_state_empty,
         published=[],
     )
     base.update(override)
@@ -751,7 +902,7 @@ def test_exceeding_max_ai_requests_during_run_stops_and_marks_budget_stopped(tmp
         region=lambda rid: {},
         cost_call_charges=lambda rid: [{"id": "call-1"}],
         cost_calls=lambda rid: [{"id": "call-1"}],
-        find_run_rows=lambda lid, ext: {"library_item_id": "lib-1", "region_preparation_ids": ["reg-1"]},
+        trial_state=trial_state_from(published, segment_id="s1"),
         published=published,
     )
 
