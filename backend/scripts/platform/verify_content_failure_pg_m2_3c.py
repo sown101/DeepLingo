@@ -34,9 +34,15 @@ SKIPPED_LEGACY = {
 LAST = "20261021150000_ai_budget_failure_codes_m2_3c.sql"
 
 
-def replay_files() -> tuple[str, ...]:
+LEDGER_DRAFTS = frozenset({"20261021130000_ai_cost_ledger_m2_3a.sql", "20261021140000_ai_cost_ledger_m2_3b.sql"})
+
+
+def replay_files(include_ledger: bool = False) -> tuple[str, ...]:
+    """The ordered chain. `include_ledger` adds the M2.3a/M2.3b ledger drafts, which the integration suite needs."""
     names = sorted(path.name for path in MIGRATIONS.glob("*.sql"))
-    return tuple(name for name in names if name <= LAST and name not in EXCLUDED and name not in SKIPPED_LEGACY)
+    skipped = EXCLUDED - LEDGER_DRAFTS if include_ledger else EXCLUDED
+    return tuple(name for name in names
+                 if name <= LAST and name not in skipped and name not in SKIPPED_LEGACY)
 
 
 REPLAY = replay_files()
@@ -58,16 +64,16 @@ def connect(dsn: str):
     return conn
 
 
-def replay(runtime: Path, log: list[dict]) -> None:
+def replay(runtime: Path, log: list[dict], db_name: str = DB, files: tuple[str, ...] | None = None) -> None:
     admin = connect(f"host={runtime}/socket port={PORT} dbname=postgres user=postgres")
     with admin.cursor() as cur:
         cur.execute("select count(*) from pg_roles where rolname in ('anon','authenticated','service_role','authenticator')")
         if cur.fetchone()[0] == 0:
             cur.execute(ROLES)
-        cur.execute(f"drop database if exists {DB}")
-        cur.execute(f"create database {DB} encoding 'UTF8' template template0")
+        cur.execute(f"drop database if exists {db_name}")
+        cur.execute(f"create database {db_name} encoding 'UTF8' template template0")
     admin.close()
-    db = connect(f"host={runtime}/socket port={PORT} dbname={DB} user=postgres")
+    db = connect(f"host={runtime}/socket port={PORT} dbname={db_name} user=postgres")
     with db.cursor() as cur:
         # Supabase provides `auth` (users, uid()); plain PostgreSQL does not. A minimal local stand-in only.
         cur.execute("create schema auth; create table auth.users (id uuid primary key);"
@@ -76,7 +82,7 @@ def replay(runtime: Path, log: list[dict]) -> None:
                     "create schema extensions; grant usage on schema extensions to anon, authenticated, service_role;"
                     "alter default privileges for role postgres in schema v3 grant all on tables to anon, authenticated;"
                     "alter default privileges for role postgres in schema v3 grant execute on functions to anon, authenticated;")
-    for name in REPLAY:
+    for name in (files or REPLAY):
         sql = (MIGRATIONS / name).read_text(encoding="utf-8")
         try:  # each file manages its own begin/commit, as the migration runner applies it
             with db.cursor() as cur:
