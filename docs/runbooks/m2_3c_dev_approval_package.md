@@ -305,7 +305,7 @@ Sau khi cả 3 migration (`20261021130000_ai_cost_ledger_m2_3a`, `20261021140000
   - Có dòng log `ai_cost_recorded call=<uuid> kind=<region_preparation|video_preparation> work_key=<uuid> model=<model> outcome=200 reserve=reserved settle=settled actual_usd=... charged_usd=... bound_violation=False`.
   - Không xuất hiện cảnh báo `ai_cost_unrecorded` (`unpriced_model`, `streaming`, `ledger_unavailable`, `invalid_scope`), `ai_cost_ledger_unavailable`, hoặc `ai_cost_ledger_busy`.
 - [ ] **3. Đối chiếu trên DB qua view `v3.ai_cost_call_charges`:**
-  - Ở chế độ `record`, các dòng trong `v3.ai_cost_calls` có `scope_id IS NULL`, `work_key = <region_id hoặc video_id>`, `state = 'settled'`, `actual_usd IS NOT NULL`, `bound_violation = false`.
+  - Ở chế độ `record`, các dòng trong `v3.ai_cost_call_charges` có `scope_id IS NULL`, `work_key = <region_id hoặc video_id>`, `charge_basis = 'settled'`, `actual_usd IS NOT NULL`, `charged_usd = actual_usd`, `bound_violation = false`.
 
 ### 5.4. Bảng kiểm Giai đoạn 2: Bật `AI_COST_LEDGER_MODE=enforce` (Thực thi trần ngân sách — M2.3c)
 
@@ -317,8 +317,8 @@ Sau khi cả 3 migration (`20261021130000_ai_cost_ledger_m2_3a`, `20261021140000
   - **Trường hợp vượt trần (`DL101` / `AIBudgetExhausted`) hoặc scope bị khóa (`DL103` / `AIBudgetScopeLocked`):**
     - Request vượt trần bị từ chối **trước khi gửi tới nhà cung cấp AI**; các bước AI còn lại trong cùng task dừng ngay tại chỗ (`scope.stopped`), không tạo thêm RPC hay HTTP request.
     - Các nghĩa từ điển/occurrence đã lưu trước thời điểm dừng vẫn được giữ lại (`a7dbe6f`):
-      - Nếu đã có ít nhất 1 occurrence dùng được $\rightarrow$ vùng hoàn tất ở trạng thái `partial_preparation` (hoặc video `ready`).
-      - Nếu chưa có occurrence nào $\rightarrow$ worker phân loại lỗi là `permanent` / `budget_exhausted` (`explicit_retry = false`): intent chuyển sang `failed` (`next_retry_at IS NULL`); vùng chuyển sang `failed` (`failure_code = 'preparation_failed'`, `retryable = false`) hoặc video `learning_status = 'failed'`.
+      - Nếu đã có ít nhất 1 occurrence dùng được $\rightarrow$ vùng hoàn tất với `status = 'ready'`, `failure_code = 'partial_preparation'` (hoặc video `learning_status = 'ready'`).
+      - Nếu chưa có occurrence nào $\rightarrow$ worker phân loại lỗi là `permanent` / `budget_exhausted` (`explicit_retry = false`): intent chuyển sang `failed` (`next_retry_at IS NULL`); vùng chuyển sang `status = 'failed'`, `failure_code = 'preparation_failed'`, `retryable = false` hoặc video `learning_status = 'failed'`.
   - **Trường hợp sổ chi phí tạm thời không xác nhận được giữ chỗ (`AIBudgetUnavailable`):**
     - Fail closed (không gửi request AI); worker phân loại lỗi là `transient` / `budget_unavailable` (`explicit_retry = true`):
       - Khi `claim_epoch < 3`: intent về `pending` (có `next_retry_at`); vùng về `pending` (`failure_code = NULL`, `retryable = false`); video về `not_started`.
@@ -330,36 +330,73 @@ Sau khi cả 3 migration (`20261021130000_ai_cost_ledger_m2_3a`, `20261021140000
 
 #### Truy vấn kiểm tra sức khỏe sổ chi phí (Chỉ đọc)
 ```sql
--- 1. Kiểm tra các giữ chỗ đã quá hạn nhưng chưa được thu hồi trạng thái (cần chạy v3.expire_ai_budget)
-SELECT count(*) AS expired_unreaped_calls
-FROM v3.ai_cost_calls
-WHERE state = 'reserved' AND expires_at <= timezone('utc', now());
+-- 1. Kiểm tra các giữ chỗ đã quá hạn nhưng chưa được thu hồi trạng thái trong bảng (cần chạy v3.expire_ai_budget)
+SELECT count(*) AS overdue_unreaped_calls
+FROM v3.ai_cost_call_charges
+WHERE charge_basis = 'overdue_reserved';
 
--- 2. Kiểm tra các scope bị khóa hoặc có lời gọi vượt mức giữ chỗ (bound_violation)
+-- 2. Kiểm tra các scope bị khóa, lời gọi vượt mức giữ chỗ (bound_violation), khoản đang mở (open) và khoản chưa rõ chi phí thật
 SELECT
   (SELECT count(*) FROM v3.ai_budget_scopes WHERE locked_at IS NOT NULL) AS locked_scopes,
-  (SELECT count(*) FROM v3.ai_cost_calls WHERE bound_violation IS TRUE) AS bound_violation_calls,
-  (SELECT count(*) FROM v3.ai_cost_calls WHERE state = 'settled' AND actual_usd IS NULL) AS unknown_actual_cost_calls;
+  count(*) FILTER (WHERE bound_violation IS TRUE) AS bound_violation_calls,
+  count(*) FILTER (WHERE charge_basis = 'open') AS open_calls,
+  count(*) FILTER (
+    WHERE charge_basis IN ('overdue_reserved', 'expired')
+       OR (charge_basis = 'settled' AND actual_usd IS NULL)
+  ) AS unknown_cost_charged_calls
+FROM v3.ai_cost_call_charges;
 
 -- 3. Thống kê chi phí theo ngày UTC, kind và model (qua view v3.ai_cost_call_charges)
+-- Tách rõ:
+--   • open_calls / open_reserved_exposure_usd: đang bay hoặc chưa quá hạn (charged_usd = 0, chưa biết chi phí)
+--   • unknown_cost_charged_calls / conservative_unknown_charged_usd: quá hạn (overdue_reserved / expired) hoặc settled nhưng actual_usd IS NULL (tính bảo thủ theo reserved_usd)
+--   • known_cost_settled_calls / known_actual_usd: chỉ các lời gọi settled có actual_usd IS NOT NULL
+--   • total_charged_usd: tổng thực tính vào ngân sách (= known_actual_usd + conservative_unknown_charged_usd)
 SELECT
-  date_trunc('day', requested_at) AS day_utc,
+  (requested_at AT TIME ZONE 'UTC')::date AS day_utc,
   kind,
   model,
   count(*) AS total_calls,
-  count(*) FILTER (WHERE effective_state = 'expired' OR (state = 'settled' AND actual_usd IS NULL)) AS conservative_charged_calls,
-  round(sum( COALESCE(actual_usd, 0) )::numeric, 6) AS known_actual_usd,
-  round(sum( COALESCE(effective_charged_usd, 0) )::numeric, 6) AS total_charged_usd
+  count(*) FILTER (WHERE charge_basis = 'open') AS open_calls,
+  count(*) FILTER (
+    WHERE charge_basis IN ('overdue_reserved', 'expired')
+       OR (charge_basis = 'settled' AND actual_usd IS NULL)
+  ) AS unknown_cost_charged_calls,
+  count(*) FILTER (
+    WHERE charge_basis = 'settled' AND actual_usd IS NOT NULL
+  ) AS known_cost_settled_calls,
+  round(
+    coalesce(sum(reserved_usd) FILTER (WHERE charge_basis = 'open'), 0),
+    6
+  ) AS open_reserved_exposure_usd,
+  round(
+    coalesce(
+      sum(actual_usd) FILTER (WHERE charge_basis = 'settled' AND actual_usd IS NOT NULL),
+      0
+    ),
+    6
+  ) AS known_actual_usd,
+  round(
+    coalesce(
+      sum(charged_usd) FILTER (
+        WHERE charge_basis IN ('overdue_reserved', 'expired')
+           OR (charge_basis = 'settled' AND actual_usd IS NULL)
+      ),
+      0
+    ),
+    6
+  ) AS conservative_unknown_charged_usd,
+  round(coalesce(sum(charged_usd), 0), 6) AS total_charged_usd
 FROM v3.ai_cost_call_charges
-GROUP BY 1, 2, 3
-ORDER BY 1 DESC, 2, 3;
+GROUP BY (requested_at AT TIME ZONE 'UTC')::date, kind, model
+ORDER BY day_utc DESC, kind, model;
 
 -- 4. Thống kê các intent Content dừng do ngân sách hoặc cấu hình ngân sách
-SELECT stage, state, failure_class, failure_code, count(*)
+SELECT stage, state, failure_class, failure_code, count(*) AS intent_count
 FROM v3.video_work_intents
 WHERE failure_code IN ('budget_exhausted', 'budget_unavailable', 'configuration_error')
-GROUP BY 1, 2, 3, 4
-ORDER BY 1, 2, 4;
+GROUP BY stage, state, failure_class, failure_code
+ORDER BY stage, state, failure_code;
 ```
 
 #### Thu hồi trạng thái các giữ chỗ quá hạn (Chạy dưới quyền `service_role`)
