@@ -1,10 +1,13 @@
 """M2.3c enforce gate, offline: a sufficient budget at the 0.10 USD caps reserves, sends and settles inside its own scope;
-a budget below the first request's worst case sends nothing; the trial's budget cleanup saves evidence before any delete,
-proves identity, and keeps everything that existed before. No model, no database: the in-memory reference ledger and
-the fake host from the enforcement tests. Ledger failures, mid-run stops and unknown outcomes are covered by
-test_ai_cost_enforcement.py and are referenced from the runbook, not repeated here.
+a budget below the first request's worst case sends nothing; and the trial's budget cleanup. The cleanup tests reproduce
+the three findings of the review of ed80a81 (an unsaved call deleted, a rerun that adopts a new scope, a kind that does
+not match its key) and the reserved-call stop. No model, no database: the in-memory reference ledger, the fake host from
+the enforcement tests, and an in-memory budget database. The PostgreSQL adapter is tested in
+tests/integration/test_ai_cost_enforce_cleanup_pg.py.
 """
 import json
+import tempfile
+from pathlib import Path
 from uuid import uuid4
 
 import openai
@@ -77,34 +80,38 @@ def test_a_budget_below_the_first_requests_worst_case_sends_nothing(kind):
     assert ledger.calls == {}  # no reservation was stored, so there is nothing to settle or charge
 
 
-# --- cleanup of the trial's budget: identity, evidence first, old rows kept -------------------------------------------
+# --- cleanup of the trial's budget ---------------------------------------------------------------------------------
 
 class BudgetDb:
-    """The budget rows of one trial and of the rows that existed before it. Deletes refuse a scope that still has calls,
-    as the foreign key does. `events` records the order of evidence saves and deletes."""
+    """Budget rows of the trial and of what existed before it. A scope with calls cannot be deleted (the foreign key
+    restricts it). `on_delete_call` runs just before a call is deleted; tests use it to make a concurrent write."""
 
     def __init__(self, events):
         self.scopes, self.calls, self.events = {}, {}, events
         self.delete_scope_faults = 0
+        self.on_delete_call = None
 
     def add_scope(self, sid, kind, key):
         self.scopes[sid] = {"kind": kind, "scope_key": key}
 
-    def add_call(self, cid, sid, work_key):
-        self.calls[cid] = {"scope_id": sid, "work_key": work_key}
+    def add_call(self, cid, sid, work_key, state="settled"):
+        self.calls[cid] = {"scope_id": sid, "work_key": work_key, "state": state}
 
     def state(self):
         return {"scopes": {k: dict(v) for k, v in self.scopes.items()}}
 
     def read_calls(self, sid):
-        return [{"id": cid, "work_key": v["work_key"]} for cid, v in self.calls.items() if v["scope_id"] == sid]
+        return [{"id": cid, "work_key": v["work_key"], "state": v["state"]}
+                for cid, v in self.calls.items() if v["scope_id"] == sid]
 
-    def delete_calls(self, sid):
-        self.events.append(("delete_calls", sid))
-        gone = [cid for cid, v in self.calls.items() if v["scope_id"] == sid]
-        for cid in gone:
+    def delete_call(self, sid, cid):
+        self.events.append(("delete_call", cid))
+        if self.on_delete_call:
+            self.on_delete_call()
+        if cid in self.calls and self.calls[cid]["scope_id"] == sid:
             del self.calls[cid]
-        return len(gone)
+            return 1
+        return 0
 
     def delete_scope(self, sid):
         self.events.append(("delete_scope", sid))
@@ -117,25 +124,25 @@ class BudgetDb:
         return 1
 
 
-class Evidence:
-    """Saved records by scope. `fail` makes every save raise, as a full disk would."""
+class PlanStore:
+    """Holds the saved plan. `fail` makes the save raise, as a full disk would."""
 
     def __init__(self, events, fail=False):
-        self.records, self.events, self.fail, self.puts = {}, events, fail, 0
+        self.plan, self.events, self.fail, self.saves = None, events, fail, 0
 
-    def get(self, sid):
-        return self.records.get(sid)
+    def load(self):
+        return None if self.plan is None else json.loads(json.dumps(self.plan))
 
-    def put(self, sid, record):
-        self.events.append(("evidence", sid))
+    def save(self, plan):
+        self.events.append(("save",))
         if self.fail:
             raise OSError("disk full")
-        self.puts += 1
-        self.records[sid] = json.loads(json.dumps(record, default=str))
+        self.saves += 1
+        self.plan = json.loads(json.dumps(plan, default=str))
 
 
-def _trial(events, *, evidence_fail=False):
-    """Before the run: one older scope for another video, with a call. The trial then adds its region scope (two calls)."""
+def _trial(events, *, store_fail=False):
+    """Before the run: one older video scope with a call. The trial then adds its region scope with two settled calls."""
     db = BudgetDb(events)
     old_scope, old_video = str(uuid4()), str(uuid4())
     db.add_scope(old_scope, "video_preparation", old_video)
@@ -145,82 +152,137 @@ def _trial(events, *, evidence_fail=False):
     db.add_scope(trial_scope, "region_preparation", region)
     db.add_call("C-1", trial_scope, region)
     db.add_call("C-2", trial_scope, region)
-    keys = {region}
-    return db, snapshot, keys, trial_scope, Evidence(events, fail=evidence_fail)
+    keys = {region: "region_preparation"}
+    return db, snapshot, keys, trial_scope, PlanStore(events, fail=store_fail)
 
 
-def _cleanup(db, snapshot, keys, evidence):
+def _cleanup(db, snapshot, keys, store):
     return gate.cleanup_trial_budget(
-        snapshot=snapshot, current=db.state(), trial_keys=keys, read_calls=db.read_calls,
-        delete_calls=db.delete_calls, delete_scope=db.delete_scope, read_state=db.state, evidence=evidence,
+        snapshot=snapshot, current=db.state(), trial_keys=keys, store=store, read_calls=db.read_calls,
+        read_state=db.state, delete_call=db.delete_call, delete_scope=db.delete_scope,
     )
 
 
-def test_the_trials_scope_and_calls_are_saved_before_anything_is_deleted():
+def _deleted(events):
+    return [e for e in events if e[0] in ("delete_call", "delete_scope")]
+
+
+def test_the_plan_is_saved_before_anything_is_deleted_and_the_trial_scope_is_removed():
     events = []
-    db, snapshot, keys, trial_scope, evidence = _trial(events)
-    summary = _cleanup(db, snapshot, keys, evidence)
-    first_delete = next(i for i, e in enumerate(events) if e[0] == "delete_calls")
-    assert events.index(("evidence", trial_scope)) < first_delete
-    assert evidence.records[trial_scope]["calls"] and {c["id"] for c in evidence.records[trial_scope]["calls"]} == {"C-1", "C-2"}
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    summary = _cleanup(db, snapshot, keys, store)
+    assert events.index(("save",)) < events.index(_deleted(events)[0])
+    assert store.saves == 1
+    assert {c["id"] for c in store.plan["scopes"][trial_scope]["calls"]} == {"C-1", "C-2"}
     assert summary["scopes_removed"] == [trial_scope] and summary["calls_removed"] == 2 and summary["snapshot_intact"]
     assert trial_scope not in db.scopes and "C-1" not in db.calls and "C-2" not in db.calls
     assert "C-old" in db.calls and len(db.scopes) == 1  # the older scope and its call are untouched
 
 
-def test_an_evidence_save_that_fails_deletes_nothing():
+def test_a_plan_save_that_fails_deletes_nothing():
     events = []
-    db, snapshot, keys, trial_scope, evidence = _trial(events, evidence_fail=True)
+    db, snapshot, keys, trial_scope, store = _trial(events, store_fail=True)
     with pytest.raises(OSError):
-        _cleanup(db, snapshot, keys, evidence)
-    assert not any(e[0] in ("delete_calls", "delete_scope") for e in events)
-    assert trial_scope in db.scopes and {"C-1", "C-2", "C-old"} <= set(db.calls)
+        _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == [] and trial_scope in db.scopes and {"C-1", "C-2", "C-old"} <= set(db.calls)
 
 
 def test_a_new_scope_that_is_not_the_trials_refuses_everything():
     events = []
-    db, snapshot, keys, trial_scope, evidence = _trial(events)
-    other = str(uuid4())
-    db.add_scope(str(uuid4()), "region_preparation", other)  # another party's region scope, created after the snapshot
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    db.add_scope(str(uuid4()), "region_preparation", str(uuid4()))  # another party's region, after the snapshot
     with pytest.raises(gate.CleanupRefused, match="is not this trial's"):
-        _cleanup(db, snapshot, keys, evidence)
+        _cleanup(db, snapshot, keys, store)
     assert events == [] and trial_scope in db.scopes and {"C-1", "C-2", "C-old"} <= set(db.calls)
 
 
-def test_a_call_under_the_trials_scope_for_another_key_refuses_everything():
+def test_a_call_under_the_trials_scope_that_names_another_key_refuses_everything():
     events = []
-    db, snapshot, keys, trial_scope, evidence = _trial(events)
-    db.add_call("C-foreign", trial_scope, str(uuid4()))  # the call names another region under the trial's scope
-    with pytest.raises(gate.CleanupRefused, match="not this trial's"):
-        _cleanup(db, snapshot, keys, evidence)
-    assert not any(e[0] in ("delete_calls", "delete_scope") for e in events) and "C-foreign" in db.calls
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    db.add_call("C-foreign", trial_scope, str(uuid4()))
+    with pytest.raises(gate.CleanupRefused, match="name another key"):
+        _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == [] and "C-foreign" in db.calls
 
 
-def test_a_rerun_after_a_failed_scope_delete_finishes_from_the_saved_evidence():
+# Finding 3: a scope whose kind does not match its key is refused, even when its key is the trial's own id.
+def test_a_video_scope_carrying_the_trials_region_key_is_refused_as_not_the_trials():
     events = []
-    db, snapshot, keys, trial_scope, evidence = _trial(events)
-    db.delete_scope_faults = 1  # the calls are gone, then the scope delete fails
-    with pytest.raises(OSError):
-        _cleanup(db, snapshot, keys, evidence)
-    assert trial_scope in db.scopes and "C-1" not in db.calls and evidence.puts == 1
-
-    summary = _cleanup(db, snapshot, keys, evidence)  # the rerun does not re-read the deleted calls to prove them
-    assert summary["scopes_removed"] == [trial_scope] and summary["calls_removed"] == 0
-    assert evidence.puts == 1  # the evidence was not overwritten after the deletes began
-    assert {c["id"] for c in evidence.records[trial_scope]["calls"]} == {"C-1", "C-2"}
-    assert "C-old" in db.calls and len(db.scopes) == 1
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    mismatched = str(uuid4())
+    region_key = next(iter(keys))
+    db.add_scope(mismatched, "video_preparation", region_key)  # the kind does not match the region key
+    with pytest.raises(gate.CleanupRefused, match="its key is not that kind's"):
+        _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == [] and mismatched in db.scopes
 
 
-def test_a_call_that_appears_after_the_evidence_was_saved_refuses_the_rerun():
+# Finding 1: a call written after the plan is saved, but before its scope is deleted, is never deleted and stops the run.
+def test_a_call_written_during_the_delete_is_kept_and_the_scope_stays():
     events = []
-    db, snapshot, keys, trial_scope, evidence = _trial(events)
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    region = next(iter(keys))
+    db.on_delete_call = lambda: (db.add_call("C-late", trial_scope, region), setattr(db, "on_delete_call", None))
+    with pytest.raises(gate.CleanupRefused, match="during the delete"):
+        _cleanup(db, snapshot, keys, store)
+    assert "C-late" in db.calls and trial_scope in db.scopes  # the new call and its scope are not deleted
+    assert not any(e == ("delete_scope", trial_scope) for e in events)
+    assert "C-old" in db.calls
+
+
+def test_a_call_written_after_the_plan_stops_the_rerun_before_any_delete():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
     db.delete_scope_faults = 1
     with pytest.raises(OSError):
-        _cleanup(db, snapshot, keys, evidence)
-    db.add_call("C-late", trial_scope, next(iter(keys)))  # written by a late worker after the first pass
-    with pytest.raises(gate.CleanupRefused, match="appeared after the evidence was saved"):
-        _cleanup(db, snapshot, keys, evidence)
+        _cleanup(db, snapshot, keys, store)
+    region = next(iter(keys))
+    db.add_call("C-late", trial_scope, region)
+    before = list(events)
+    with pytest.raises(gate.CleanupRefused, match="not in the saved identity before the delete"):
+        _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == _deleted(before)  # the rerun deleted nothing
     assert "C-late" in db.calls and trial_scope in db.scopes and "C-old" in db.calls
+
+
+# Finding 2: after a completed cleanup, a new scope with the same kind and key is not adopted by the next pass.
+def test_a_rerun_after_a_completed_cleanup_does_not_adopt_a_new_scope_with_the_same_key():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    _cleanup(db, snapshot, keys, store)  # completed: the trial's scope and calls are gone
+    region = next(iter(keys))
+    same_kind_and_key = str(uuid4())
+    db.add_scope(same_kind_and_key, "region_preparation", region)  # created later with the trial's key
+    db.add_call("C-other", same_kind_and_key, region)
+    before = list(events)
+    with pytest.raises(gate.CleanupRefused, match="appeared after the identity was saved"):
+        _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == _deleted(before)
+    assert same_kind_and_key in db.scopes and "C-other" in db.calls
+
+
+def test_a_reserved_call_under_the_trial_scope_stops_the_cleanup_before_any_delete():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    db.calls["C-2"]["state"] = "reserved"  # a call whose settle may still come
+    with pytest.raises(gate.CleanupRefused, match="still reserved"):
+        _cleanup(db, snapshot, keys, store)
+    assert _deleted(events) == [] and trial_scope in db.scopes
+
+
+def test_a_rerun_after_a_failed_scope_delete_finishes_from_the_saved_plan():
+    events = []
+    db, snapshot, keys, trial_scope, store = _trial(events)
+    db.delete_scope_faults = 1  # the calls are gone, then the scope delete fails
+    with pytest.raises(OSError):
+        _cleanup(db, snapshot, keys, store)
+    assert trial_scope in db.scopes and "C-1" not in db.calls and store.saves == 1
+
+    summary = _cleanup(db, snapshot, keys, store)
+    assert summary["scopes_removed"] == [trial_scope] and summary["calls_removed"] == 0
+    assert store.saves == 1  # the plan was not saved again after the deletes began
+    assert {c["id"] for c in store.plan["scopes"][trial_scope]["calls"]} == {"C-1", "C-2"}
+    assert "C-old" in db.calls and len(db.scopes) == 1
 
 
 def test_scope_reconciliation_names_each_unsettled_or_mismatched_call():
@@ -234,3 +296,12 @@ def test_scope_reconciliation_names_each_unsettled_or_mismatched_call():
     assert len(problems) == 4
     assert "b is reserved" in problems[0] and "c charged" in problems[1]
     assert "d charged" in problems[2] and "d has a bound" in problems[3]
+
+
+def test_evidence_inside_the_repository_is_refused_before_anything_is_written():
+    from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
+
+    with pytest.raises(SystemExit, match="outside the repository"):
+        cli.outside_repository(str(cli.REPO_ROOT / "scratch" / "plan.json"))
+    outside = Path(tempfile.gettempdir()) / "plan.json"  # a path outside the repository is accepted
+    assert cli.outside_repository(str(outside)) == outside.resolve()

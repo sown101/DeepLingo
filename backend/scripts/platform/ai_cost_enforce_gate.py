@@ -1,13 +1,15 @@
-"""M2.3c enforce gate, offline pieces: scope reconciliation and the budget cleanup of one trial.
+"""M2.3c enforce gate: scope reconciliation and the budget cleanup of one trial. Pure logic; no model, no database.
 
-Nothing here calls a model or touches a database. The caller passes the reads and writes, so the same code runs against
-the in-memory reference ledger in tests and against the real rows in an approved live run. The live run is a separate
-step; see docs/runbooks/m2_3c_enforce_gate_package.md.
+The caller passes the reads and writes, so the same code runs against the in-memory reference ledger in tests and against
+the PostgreSQL adapter in `ai_cost_enforce_db.py`. The live run is a separate step; see
+docs/runbooks/m2_3c_enforce_gate_package.md.
 
-Identity rule (the same as the record trial): a budget scope is the trial's only if it was created after the snapshot
-AND its kind is a preparation kind AND its key is one of the trial's own region or video ids. Anything else refuses the
-whole cleanup before a delete. Evidence of a scope and its calls is saved before the first delete of that scope; a later
-pass reuses it and never overwrites it.
+Identity is fixed once, before the first delete: a plan of (scope id, kind, scope key) and the ids of its calls, saved by
+`store.save` (which must succeed; a failed save deletes nothing). Every later pass works from that saved plan only:
+- it never adds a scope, even one with the same kind and key, that appeared after the plan was saved;
+- it deletes only the saved call ids; a call that appears under a planned scope stops the cleanup before anything else
+  is deleted in that scope, and a call that appears during the delete leaves the scope in place;
+- a call still `reserved` (its settle may still come) stops the cleanup: nothing is deleted under an open reservation.
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ SCOPE_KINDS = ("region_preparation", "video_preparation")
 
 
 class CleanupRefused(SystemExit):
-    """Cleanup stopped before the delete that would have touched a row it cannot prove is the trial's."""
+    """Cleanup stopped: a row it cannot prove is the trial's, or a state it must not delete under."""
 
 
 def scope_reconciles(calls: list[dict[str, Any]]) -> list[str]:
@@ -37,61 +39,103 @@ def scope_reconciles(calls: list[dict[str, Any]]) -> list[str]:
     return problems
 
 
-def identify_trial_scopes(snapshot: dict, current: dict, *, trial_keys: set[str]) -> list[str]:
-    """The budget scopes created since the snapshot. Each must be the trial's; any other new scope refuses everything."""
+def plan_trial_budget(snapshot: dict, current: dict, *, trial_keys: dict[str, str], read_calls: Callable) -> dict:
+    """The trial's budget identity: each scope created since the snapshot must have a kind that matches its key in
+    `trial_keys` (key -> kind), and every call under it must name that key. Anything else refuses; nothing is deleted.
+
+    `trial_keys` maps the trial's region id to "region_preparation" and its video id to "video_preparation".
+    """
     before = set(snapshot.get("scopes", {}))
     problems: list[str] = []
-    identified: list[str] = []
-    for scope_id, scope in sorted(current.get("scopes", {}).items()):
+    planned: dict[str, dict[str, Any]] = {}
+    for scope_id, row in sorted(current.get("scopes", {}).items()):
         if scope_id in before:
             continue
-        if scope["kind"] not in SCOPE_KINDS or str(scope["scope_key"]) not in trial_keys:
-            problems.append(f"new budget scope {scope_id} is not this trial's")
+        key = str(row["scope_key"])
+        if row["kind"] not in SCOPE_KINDS or trial_keys.get(key) != row["kind"]:
+            problems.append(f"new budget scope {scope_id} ({row['kind']}) is not this trial's: its key is not that kind's")
         else:
-            identified.append(scope_id)
+            planned[scope_id] = {"kind": row["kind"], "scope_key": key}
     if problems:
         raise CleanupRefused("reconciliation required: " + "; ".join(problems) + " — nothing was deleted")
-    return identified
+    for scope_id, entry in planned.items():
+        calls = read_calls(scope_id)
+        foreign = [c["id"] for c in calls if str(c["work_key"]) != entry["scope_key"]]
+        if foreign:
+            raise CleanupRefused(f"budget scope {scope_id} holds calls that name another key: {foreign}; nothing was deleted")
+        entry["calls"] = [dict(c) for c in calls]
+        entry["call_ids"] = sorted(str(c["id"]) for c in calls)
+    return {"scopes": planned}
+
+
+def check_plan_against_now(plan: dict, snapshot: dict, current: dict, read_calls: Callable) -> None:
+    """Before any delete of a pass: no scope the plan does not name, every planned scope unchanged, and no call that the
+    plan does not name under a planned scope. Refuses otherwise."""
+    before = set(snapshot.get("scopes", {}))
+    planned = plan["scopes"]
+    extra = [s for s in current.get("scopes", {}) if s not in before and s not in planned]
+    if extra:
+        raise CleanupRefused(f"budget scopes {extra} appeared after the identity was saved; nothing was deleted")
+    for scope_id, entry in planned.items():
+        row = current.get("scopes", {}).get(scope_id)
+        if row is not None and (row["kind"] != entry["kind"] or str(row["scope_key"]) != entry["scope_key"]):
+            raise CleanupRefused(f"budget scope {scope_id} no longer matches its saved kind and key; nothing was deleted")
+        if row is not None:
+            _refuse_unplanned_calls(scope_id, entry, read_calls(scope_id), "before the delete")
+
+
+def _refuse_unplanned_calls(scope_id: str, entry: dict, live: list[dict], when: str) -> None:
+    unplanned = [str(c["id"]) for c in live if str(c["id"]) not in entry["call_ids"]]
+    if unplanned:
+        raise CleanupRefused(f"calls {unplanned} under budget scope {scope_id} were not in the saved identity {when}; "
+                             "they were left in place and the cleanup stopped")
 
 
 def cleanup_trial_budget(
     *,
     snapshot: dict,
     current: dict,
-    trial_keys: set[str],
+    trial_keys: dict[str, str],
+    store: Any,
     read_calls: Callable[[str], list[dict[str, Any]]],
-    delete_calls: Callable[[str], int],
-    delete_scope: Callable[[str], int],
     read_state: Callable[[], dict],
-    evidence: Any,
+    delete_call: Callable[[str, str], int],
+    delete_scope: Callable[[str], int],
 ) -> dict:
-    """Remove the trial's budget scopes and their ledger calls, after saving evidence of each scope.
+    """Remove the trial's budget scopes and exactly their saved calls. `store` has `load()` (the saved plan or None) and
+    `save(plan)`; the plan is saved before the first delete and is the only identity used afterwards."""
+    plan = store.load()
+    if plan is None:
+        plan = plan_trial_budget(snapshot, current, trial_keys=trial_keys, read_calls=read_calls)
+        for entry in plan["scopes"].values():
+            if any(c["state"] == "reserved" for c in entry["calls"]):
+                raise CleanupRefused("a planned call is still reserved; wait for its settle or expiry; nothing was deleted")
+        store.save(plan)  # if this raises, nothing has been deleted
+    check_plan_against_now(plan, snapshot, current, read_calls)
 
-    `evidence` has `get(scope_id)` (None when nothing is saved) and `put(scope_id, record)`. A put that raises stops the
-    cleanup before that scope's first delete. Scopes the snapshot already had are never touched.
-    """
     summary: dict[str, Any] = {"scopes_removed": [], "calls_removed": 0}
-    for scope_id in identify_trial_scopes(snapshot, current, trial_keys=trial_keys):
-        calls = read_calls(scope_id)
-        foreign = [c["id"] for c in calls if str(c["work_key"]) not in trial_keys]
-        if foreign:
-            raise CleanupRefused(f"budget scope {scope_id} holds calls that are not this trial's: {foreign}")
-        saved = evidence.get(scope_id)
-        if saved is None:
-            saved = {"scope_id": scope_id, "scope": current["scopes"][scope_id], "calls": calls}
-            evidence.put(scope_id, saved)  # saved before the first delete of this scope
-        else:
-            known = {c["id"] for c in saved["calls"]}
-            unsaved = [c["id"] for c in calls if c["id"] not in known]
-            if unsaved:
-                raise CleanupRefused(f"calls {unsaved} appeared after the evidence was saved; nothing was deleted")
-        summary["calls_removed"] += delete_calls(scope_id)
-        if read_calls(scope_id):
-            raise CleanupRefused(f"budget scope {scope_id} still has calls after the delete; reconcile before retrying")
+    for scope_id, entry in plan["scopes"].items():
+        if scope_id not in read_state().get("scopes", {}):
+            continue  # removed by an earlier pass of the same plan
+        live = read_calls(scope_id)
+        _refuse_unplanned_calls(scope_id, entry, live, "before the delete")
+        if any(str(c["state"]) == "reserved" for c in live if str(c["id"]) in entry["call_ids"]):
+            raise CleanupRefused(f"a planned call under {scope_id} became reserved; nothing further was deleted")
+        for call_id in entry["call_ids"]:
+            if any(str(c["id"]) == call_id for c in live):
+                if delete_call(scope_id, call_id) != 1:
+                    raise CleanupRefused(f"deleting call {call_id} did not change exactly one row")
+                summary["calls_removed"] += 1
+        remaining = read_calls(scope_id)
+        _refuse_unplanned_calls(scope_id, entry, remaining, "during the delete")  # the scope is left in place
+        if remaining:
+            raise CleanupRefused(f"planned calls {[c['id'] for c in remaining]} are still under {scope_id}")
         if delete_scope(scope_id) != 1:
             raise CleanupRefused(f"deleting budget scope {scope_id} did not change exactly one row")
         summary["scopes_removed"].append(scope_id)
+
     final = read_state()
+    check_plan_against_now(plan, snapshot, final, read_calls)  # nothing new appeared while deleting
     missing = [s for s in snapshot.get("scopes", {}) if s not in final.get("scopes", {})]
     if missing:
         raise CleanupRefused(f"cleanup removed budget scopes that existed before the run: {missing}")
