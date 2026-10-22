@@ -840,6 +840,28 @@ def run_record_trial(
     return result
 
 
+def verify_stored_identity(snapshot: dict, current: dict, stored: dict) -> dict:
+    """Re-check a saved identity against the rows now. Rows already removed by an earlier pass are simply absent.
+
+    Any row that is new since the snapshot and not in the saved identity refuses everything: nothing is deleted or
+    cancelled. The saved ids that are still present are returned for the cleanup steps.
+    """
+    problems: list[str] = []
+    identified: dict[str, list[str]] = {}
+    for kind in ("regions", "intents", "requests", "events"):
+        before = set(snapshot.get(kind, {}))
+        saved = set(stored.get(kind, []))
+        for row_id in sorted(current.get(kind, {})):
+            if row_id not in before and row_id not in saved:
+                problems.append(f"new {kind} row {row_id} is not in the verified identity")
+        identified[kind] = [row_id for row_id in sorted(saved) if row_id in current.get(kind, {})]
+    if problems:
+        raise ReconciliationRequired(
+            "reconciliation required: " + "; ".join(problems) + " — nothing was deleted or cancelled"
+        )
+    return identified
+
+
 def cleanup_record_trial(
     manifest: dict,
     *,
@@ -851,12 +873,14 @@ def cleanup_record_trial(
     cost_calls: Callable[[str], list[dict]] | None = None,
     cancel_intent: Callable[[str], int] | None = None,
     fail_region: Callable[[str], int] | None = None,
+    persist_manifest: Callable[[dict], None],
 ) -> dict:
     """Remove exactly what this trial created, cancel its open work consistently, keep everything that existed before.
 
-    Identity comes only from the before-state snapshot taken before the first write, compared with a fresh read now.
-    The manifest's id lists are not authority: a lost response leaves them incomplete, and cleanup does not need them.
-    Any row that cannot be proven to belong to the trial stops cleanup before anything is deleted or cancelled.
+    Identity is proven from the before-state snapshot and a fresh read, and it is saved in the manifest
+    (`verified_identity`) before the first write. If saving fails, nothing is written. A later pass, after a failure
+    part-way, checks the current rows against the saved identity instead of re-proving it, because the rows that proved
+    it may already be gone. Any row outside the identity stops cleanup before anything is deleted or cancelled.
     Each step is verified; a failed step stops with the names of the rows involved, and re-running is safe.
     """
     if manifest.get("database_host") != database_host:
@@ -872,10 +896,16 @@ def cleanup_record_trial(
         raise SystemExit("manifest says the run created the Library item, but it existed before the run")
 
     current = trial_state(learner_id, manifest["external_id"], segment_id)
-    identified = identify_trial_items(
-        snapshot, current, segment_id=segment_id, expected_region=manifest.get("expected_region"),
-        expected_bounds=manifest.get("expected_bounds"),
-    )
+    if manifest.get("verified_identity") is None:
+        identified = identify_trial_items(
+            snapshot, current, segment_id=segment_id, expected_region=manifest.get("expected_region"),
+            expected_bounds=manifest.get("expected_bounds"),
+        )
+        # Saved before the first write: if the save fails, this raises and the database is untouched.
+        persist_manifest({**manifest, "verified_identity": identified})
+        manifest["verified_identity"] = identified
+    else:
+        identified = verify_stored_identity(snapshot, current, manifest["verified_identity"])
 
     removed: dict[str, Any] = {
         "work_intents_cancelled": 0,
@@ -1348,6 +1378,7 @@ def main(argv: list[str] | None = None) -> int:
             cost_calls=deps.cost_calls,
             cancel_intent=deps.cancel_intent,
             fail_region=deps.fail_region,
+            persist_manifest=lambda saved: _write_json(args.out / "manifest.json", saved),
         )
         print(json.dumps(removed, indent=2))
         return 0

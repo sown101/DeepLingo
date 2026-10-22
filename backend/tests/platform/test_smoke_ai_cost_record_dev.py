@@ -643,7 +643,8 @@ def snapshot_of(db):
 
 def cleanup(db, manifest, **overrides):
     kwargs = dict(delete=db.delete, trial_state=db.trial_state, restore_workspace=lambda *a: None,
-                  cost_calls=db.cost_calls, cancel_intent=db.cancel_intent, fail_region=db.fail_region)
+                  cost_calls=db.cost_calls, cancel_intent=db.cancel_intent, fail_region=db.fail_region,
+                  persist_manifest=lambda saved: None)
     kwargs.update(overrides)
     return trial.cleanup_record_trial(manifest, database_host=DB_HOST, learner_id=trial.DEFAULT_LEARNER_ID, **kwargs)
 
@@ -933,6 +934,73 @@ def test_repeated_cleanup_changes_nothing_the_second_time():
     assert before == (repr(db.intents), repr(db.regions), repr(db.events), repr(db.requests), repr(db.calls))
     assert first["work_intents_cancelled"] == 1 and second["work_intents_cancelled"] == 0
     assert second["learner_practice_events_removed"] == 0 and second["snapshot_intact"]
+
+
+def _flaky_calls_delete(db):
+    """Deletes as the database does, except the first ai_cost_calls delete fails: the requests and events are gone by then."""
+    pending = {"fail": True}
+
+    def delete(table, match):
+        if table == "ai_cost_calls" and pending.pop("fail", False):
+            raise OSError("connection reset after the requests were removed")
+        return db.delete(table, match)
+    return delete
+
+
+def test_a_lost_admission_response_and_a_failure_after_the_requests_are_removed_finish_from_the_saved_manifest(tmp_path):
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db, state="running")  # the admission ran but its response was lost: no admitted region is recorded
+    path = tmp_path / "manifest.json"
+    manifest = manifest_for(snap)  # only what was recorded before the first write
+
+    def persist(saved):
+        path.write_text(json.dumps(saved), encoding="utf-8")
+
+    with pytest.raises(OSError):
+        cleanup(db, manifest, delete=_flaky_calls_delete(db), persist_manifest=persist)
+    assert "R-new" not in db.requests and "E-new" not in db.events  # removed before the failure
+    assert db.regions["R-new"]["status"] == "failed" and db.intents["I-new"]["state"] == "failed"
+    assert "C-new" in db.calls  # the failure stopped before the ledger calls
+
+    reloaded = json.loads(path.read_text(encoding="utf-8"))
+    assert reloaded["verified_identity"] == {"regions": ["R-new"], "intents": ["I-new"],
+                                             "requests": ["R-new"], "events": ["E-new"]}
+    removed = cleanup(db, reloaded, persist_manifest=persist)  # the request that proved the region is gone now
+    assert removed["snapshot_intact"] and "C-new" not in db.calls
+    assert "E-old" in db.events and "R-old" in db.requests and db.intents["I-old"]["state"] == "running"
+    assert db.regions["R-old"]["status"] == "ready"
+
+
+def test_when_the_identity_cannot_be_saved_nothing_in_the_database_is_written():
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db, state="running")
+
+    def failing_save(saved):
+        raise OSError("disk full")
+
+    with pytest.raises(OSError):
+        cleanup(db, manifest_for(snap), persist_manifest=failing_save)
+    assert db.deleted == [] and db.calls and db.intents["I-new"]["state"] == "running"
+    assert db.regions["R-new"]["status"] == "processing"
+
+
+def test_a_row_that_appears_after_the_identity_was_saved_refuses_the_next_pass(tmp_path):
+    db = seeded_with_old_rows()
+    snap = snapshot_of(db)
+    add_trial_rows(db, state="running")
+    path = tmp_path / "manifest.json"
+
+    def persist(saved):
+        path.write_text(json.dumps(saved), encoding="utf-8")
+
+    with pytest.raises(OSError):
+        cleanup(db, manifest_for(snap), delete=_flaky_calls_delete(db), persist_manifest=persist)
+    db.add_event("E-stranger", "segB")  # appears between the two passes
+    with pytest.raises(trial.ReconciliationRequired, match="not in the verified identity"):
+        cleanup(db, json.loads(path.read_text(encoding="utf-8")), persist_manifest=persist)
+    assert "E-stranger" in db.events and db.intents["I-old"]["state"] == "running"
 
 
 def test_cleanup_refuses_to_remove_a_library_item_that_existed_before_the_run():

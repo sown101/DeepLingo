@@ -7,6 +7,7 @@ constraints are exercised: a cancel that omitted `last_error_at` is refused by t
 Each test builds the before-state (old rows that must survive), takes the snapshot, creates the trial's rows, and then
 runs cleanup. Skipped unless DEEPLINGO_IT_PG_RUNTIME is set.
 """
+import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -75,7 +76,9 @@ class PgTrial:
                 "intents": intents, "events": events}
 
     def delete(self, table, match):
-        clauses = " and ".join(f"{column} = %s" for column in match)
+        if table == "ai_cost_calls" and "delete_calls" in self.faults:
+            raise self.faults.pop("delete_calls")
+        clauses =" and ".join(f"{column} = %s" for column in match)
         values = [str(v) for v in match.values()]
         with self.conn.cursor() as cur:
             cur.execute(f"delete from v3.{table} where {clauses}", values)
@@ -222,7 +225,8 @@ def _cleanup(pg, learner, world, manifest_extra=None, **overrides):
                                     "end_segment_id": str(world.seg_b)},
                 **(manifest_extra or {})}
     kwargs = dict(delete=pg.delete, trial_state=pg.state, restore_workspace=lambda *a: None,
-                  cost_calls=pg.cost_calls, cancel_intent=pg.cancel_intent, fail_region=pg.fail_region)
+                  cost_calls=pg.cost_calls, cancel_intent=pg.cancel_intent, fail_region=pg.fail_region,
+                  persist_manifest=lambda saved: None)
     kwargs.update(overrides)
     return trial.cleanup_record_trial(manifest, database_host=DB_HOST, learner_id=learner, **kwargs)
 
@@ -342,6 +346,35 @@ def test_running_cleanup_twice_changes_nothing_the_second_time(app_db, owner, le
     assert second["learner_practice_events_removed"] == 0 and second["snapshot_intact"]
     assert _intent(owner, trial_rows.intent)["state"] == "failed"
     assert _region(owner, trial_rows.region)["status"] == "failed"
+
+
+def test_a_lost_admission_response_and_a_failure_after_the_requests_are_removed_finish_from_the_saved_manifest(
+        app_db, owner, learner, world, registry, pg, tmp_path):
+    trial_rows = _trial_rows(app_db, owner, learner, world, registry, state="running")  # the admission's response was lost
+    path = tmp_path / "manifest.json"
+
+    def persist(saved):
+        path.write_text(json.dumps(saved, default=str), encoding="utf-8")
+
+    pg.faults["delete_calls"] = OSError("connection reset after the requests were removed")
+    with pytest.raises(OSError):  # the manifest holds only what was recorded before the first write
+        _cleanup(pg, learner, world, persist_manifest=persist)
+    assert not _exists(owner, "learner_region_preparation_requests", "region_preparation_id", trial_rows.region)
+    assert not _exists(owner, "learner_practice_events", "id", trial_rows.event)
+    assert _intent(owner, trial_rows.intent)["state"] == "failed"
+    assert _region(owner, trial_rows.region)["status"] == "failed"
+
+    saved = json.loads(path.read_text(encoding="utf-8"))["verified_identity"]  # the identity was saved before any write
+    assert trial_rows.region in saved["regions"] and trial_rows.intent in saved["intents"]
+    assert trial_rows.region in saved["requests"] and trial_rows.event in saved["events"]
+
+    removed = _cleanup(pg, learner, world, manifest_extra={"verified_identity": saved})  # reloaded, as after a restart
+    assert removed["snapshot_intact"] and pg.cost_calls(trial_rows.region) == []
+    assert not _exists(owner, "learner_practice_events", "id", trial_rows.event)
+    assert _exists(owner, "learner_practice_events", "id", world.old_event)
+    assert _exists(owner, "learner_region_preparation_requests", "region_preparation_id", world.old_region)
+    assert _intent(owner, world.old_intent)["state"] == "running"
+    assert _region(owner, world.old_region)["status"] == "ready"
 
 
 def test_the_database_refuses_a_permanent_failure_without_last_error_at(app_db, owner, learner, world, registry):

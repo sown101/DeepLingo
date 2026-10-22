@@ -228,6 +228,7 @@ Quy tắc nhận diện (dùng cho cả đối soát cuối lượt và `cleanup
 - Không có `expected_region` (mất phản hồi, chưa biết vùng): một vùng mới chỉ được coi là của lượt thử khi **tự chứng minh**: đúng `expected_bounds` đã ghi trước mọi lần ghi **và** có yêu cầu của learner thử nghiệm; và phải đúng một vùng như vậy. Không suy quyền sở hữu từ "chỉ có một vùng mới cùng segment".
 - Work intent và yêu cầu mới phải gắn vào vùng của lượt thử; practice event mới phải cùng segment và không vượt số lượt admission.
 - Bất kỳ dòng nào không chứng minh được thì **dừng, không xóa, không hủy**, và ghi lý do vào `manifest.reconciliation_required`.
+- Danh tính đã chứng minh được (`manifest.verified_identity`) được **lưu vào manifest trước mọi thao tác ghi**; nếu lưu thất bại thì không ghi DB. Khi cleanup chạy lại sau lỗi giữa chừng, nó đối chiếu các dòng hiện có với danh tính đã lưu và không chứng minh lại, vì request đã chứng minh vùng có thể đã bị xóa; dòng mới nằm ngoài danh tính đã lưu làm từ chối.
 
 Hành vi của `cleanup`:
 1. **Kiểm tra trước khi ghi:** đọc lại trạng thái, nhận diện theo quy tắc trên. Không có mốc, hoặc không chứng minh được dòng nào, thì dừng ngay với lý do; không xóa hay hủy gì.
