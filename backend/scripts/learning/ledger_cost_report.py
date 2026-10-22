@@ -76,6 +76,14 @@ def _usd(value: Any) -> float | None:
     return number
 
 
+def _required(value: Any, name: str) -> float:
+    """An amount the ledger always writes. A missing one means the input is not a ledger row: refused, not zero."""
+    number = _usd(value)
+    if number is None:
+        raise ValueError(f"ledger row is missing {name}; a missing amount is never reported as 0")
+    return number
+
+
 def _utc_day(value: Any) -> date:
     if not isinstance(value, datetime) or value.tzinfo is None:
         raise ValueError("requested_at must be a timezone-aware datetime")
@@ -93,7 +101,7 @@ class _Bucket:
         basis = row["charge_basis"]
         if basis not in BASES:
             raise ValueError(f"unknown charge basis {basis!r}")
-        charged = _usd(row["charged_usd"]) or 0.0
+        charged = _required(row.get("charged_usd"), "charged_usd")  # a missing charge is refused, never 0
         actual = _usd(row.get("actual_usd"))
         late = _usd(row.get("late_actual_usd"))
         self.calls += 1
@@ -122,7 +130,7 @@ class _Bucket:
                 self.late_violations += 1
         elif basis == "open":
             self.open += 1
-            self.open_reserved += _usd(row["reserved_usd"]) or 0.0
+            self.open_reserved += _required(row.get("reserved_usd"), "reserved_usd")
             if charged:
                 self.inconsistent += 1
         else:  # released: the request was never sent, nothing is charged
@@ -148,6 +156,8 @@ class _Bucket:
 
     def as_counts(self) -> dict:
         reasons = self.reasons()
+        if self.calls == 0:
+            reasons = ["no_ledger_rows"]  # no rows is not a confirmed zero cost
         complete = not reasons
         return {
             "calls": self.calls, "settled_actual_calls": self.settled_actual,

@@ -180,12 +180,15 @@ def test_the_per_work_breakdown_isolates_a_video_or_region_from_another(app_db, 
 
 
 def test_the_reader_cannot_write(owner):
+    """The reader's session is read-only: the SELECT succeeds, and a write is refused with SQLSTATE 25006."""
     reader = _owner(None)
     try:
-        with pytest.raises(psycopg2.Error):
-            report.fetch_rows(reader, *WIDE)  # the reader is read-only; the write below is refused by the session
+        rows = report.fetch_rows(reader, *WIDE)  # outside any raises block: a failure here is a real failure
+        assert isinstance(rows, list)
+        with pytest.raises(psycopg2.Error) as info:
             with reader.cursor() as cur:
                 cur.execute("insert into v3.ai_budget_scopes (kind, scope_key, cap_usd) "
                             "values ('region_preparation', gen_random_uuid(), 0.1)")
+        assert info.value.pgcode == "25006"  # read_only_sql_transaction
     finally:
         reader.close()

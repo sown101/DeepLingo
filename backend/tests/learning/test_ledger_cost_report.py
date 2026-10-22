@@ -228,3 +228,39 @@ def test_the_command_line_refuses_an_empty_window_and_a_missing_dsn(tmp_path: Pa
         report.main(["--rows-json", str(tmp_path / "x.json"), "--from", "2026-10-22", "--to", "2026-10-21"])
     with pytest.raises(SystemExit):
         report.main(["--dsn-env", "DEEPLINGO_LEDGER_DSN_NOT_SET_IN_TESTS"])
+
+
+# --- no data is never a confirmed zero; a missing amount is refused, not zero ---------------------------------------
+
+def test_an_empty_ledger_has_no_total_and_says_why():
+    totals, rows = one([])
+    assert rows == [] and totals["total_actual_usd"] is None
+    assert totals["status"] == "partial" and totals["reasons"] == "no_ledger_rows"
+
+
+def test_a_window_without_rows_does_not_report_a_zero_total():
+    totals, rows = one([row("settled", actual=ACTUAL, requested=DAY)], date_from=date(2026, 11, 1), date_to=date(2026, 11, 2))
+    assert totals["calls"] == 0 and totals["total_actual_usd"] is None and totals["reasons"] == "no_ledger_rows"
+
+
+def test_released_calls_are_a_real_zero_and_stay_complete():
+    totals, rows = one([row("released", charged=0.0)])
+    assert totals["calls"] == 1 and totals["total_actual_usd"] == 0 and totals["reasons"] == ""
+
+
+def test_a_missing_charge_is_refused_not_counted_as_zero():
+    bad = row("settled", actual=ACTUAL) | {"charged_usd": None}
+    with pytest.raises(ValueError, match="charged_usd"):
+        one([bad])
+
+
+def test_a_missing_reservation_on_an_open_call_is_refused_not_counted_as_zero():
+    bad = row("open") | {"reserved_usd": None}
+    with pytest.raises(ValueError, match="reserved_usd"):
+        one([bad])
+
+
+def test_an_unknown_actual_and_an_unknown_late_cost_are_allowed_because_they_are_real_unknowns():
+    totals, rows = one([row("settled", actual=None), row("expired", late=None)])
+    assert totals["settled_unknown_calls"] == 1 and totals["expired_calls"] == 1
+    assert totals["total_actual_usd"] is None  # unknown, shown as unknown
