@@ -7,6 +7,40 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
+const COMPANION_UTTERANCE_MS = 1500; // the product ignores utterances shorter than 400 ms
+
+// Chromium flags that make getUserMedia answer with a fake device (no prompt). A live run needs real
+// speech: E2E_COMPANION_AUDIO names a WAV played as the microphone. Without it only the beep device exists.
+export function browserLaunchOptions(env = process.env) {
+  const args = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
+  if (env.E2E_COMPANION_AUDIO) args.push(`--use-file-for-fake-audio-capture=${resolve(env.E2E_COMPANION_AUDIO)}`);
+  return { headless: true, args };
+}
+
+// Operations of this harness that can reach an AI provider. This list is an inventory of what the
+// harness can trigger, taken from the routes it calls and the backend modules that import an LLM/speech
+// port; it is not a limit. The BoundedEgressGate of the record harness is NOT wired into web/backend/worker.
+export const AI_CAPABLE_OPERATIONS = [
+  { step: "library import (POST /learner/me/library/videos)", via: "content worker: transcript, candidates, enrichment, grammar, concepts" },
+  { step: "study part admission (PUT .../workspace/region)", via: "region preparation work scheduled by the server" },
+  { step: "word save / lookup in the Concept sheet", via: "word_lookup, word_concepts" },
+  { step: "Companion open and turn (companion/sessions, companion/turns)", via: "speech-to-text, LLM turn, speech synthesis" },
+  { step: "Quick review start/next/assess", via: "learning generation and assessment semantic judgement may run for some activity types" },
+];
+
+// Live runs that can trigger the operations above stay blocked until a limit that covers the real call
+// path (web -> API -> worker -> provider) exists for this candidate. The evidence is a JSON file.
+export function assertAiLimitCovers(env = process.env) {
+  const file = env.E2E_AI_LIMIT_EVIDENCE;
+  const blocked = (why) => { throw new Error(`live_blocked: ${why}`); };
+  if (!file) blocked("no AI limit evidence covering the web/API/worker call path (E2E_AI_LIMIT_EVIDENCE)");
+  let evidence;
+  try { evidence = JSON.parse(readFileSync(file, "utf8")); } catch { blocked("AI limit evidence unreadable"); }
+  const need = ["api", "worker", "companion_provider"];
+  if (evidence.candidate !== env.E2E_RELEASE_ID || !Array.isArray(evidence.covers) || need.some((p) => !evidence.covers.includes(p)))
+    blocked(`AI limit evidence must name this candidate and cover ${need.join(", ")}`);
+}
+
 export function latencyStats(values, targetMs, minSamples = 20) {
   if (values.some((v) => !Number.isFinite(v) || v < 0)) throw new Error("Invalid latency sample");
   const sorted = [...values].sort((a, b) => a - b);
@@ -134,14 +168,32 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   }
   if (!savedWords) throw new Error("No dictionary-backed word was saved for Quick review");
   if (tool === "companion") {
+    // Same requests the product client sends (companionApi.ts): open the conversation, then one real
+    // learner turn. Opening alone records nothing, so the summary below must see a turn.
     await page.getByRole("tab", { name: "Companion", exact: true }).click();
-    const startTalking = page.getByRole("button", { name: "Start talking", exact: true });
-    if (await startTalking.count()) {
-      const turnResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.includes("/companion/start"));
-      await startTalking.click();
-      const res = await turnResponse;
-      if (!res.ok()) throw new Error("Companion start failed");
-    }
+    const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
+    await page.getByRole("button", { name: "Start talking", exact: true }).click();
+    const openResponse = await opened;
+    if (!openResponse.ok()) throw new Error("Companion session did not open");
+    const opening = await openResponse.json();
+    if (typeof opening.session_ticket !== "string" || opening.finished !== false)
+      throw new Error("Companion opening has no running session");
+    const speak = page.getByRole("button", { name: "Tap to speak", exact: true });
+    await speak.waitFor();
+    const turned = page.waitForResponse((r) => r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/learner/me/companion/turns"));
+    await speak.click();
+    const send = page.getByRole("button", { name: /^Tap to send/ });
+    await send.waitFor();
+    await page.waitForTimeout(COMPANION_UTTERANCE_MS);
+    await send.click();
+    const turnResponse = await turned;
+    if (!turnResponse.ok()) throw new Error("Companion turn failed");
+    const turn = await turnResponse.json();
+    if (typeof turn.learner_transcript !== "string" || !turn.learner_transcript.trim() || !(turn.turn >= 1))
+      throw new Error("Server did not record a learner turn");
+    await page.locator(".bubble.learner").first().waitFor();
   } else {
     await page.getByRole("tab", { name: "Dictation", exact: true }).click();
     await page.getByRole("button", { name: "Hard · type it", exact: true }).click();
@@ -158,7 +210,9 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   const summary = await response.json();
   const dictationSentences = summary.dictation_sentences ?? 0;
   const companionTurns = summary.companion_turns ?? 0;
-  if (summary.completed !== true || (dictationSentences < 1 && companionTurns < 1))
+  // The tool that was driven must be what the server counted; the other tool cannot stand in for it.
+  const counted = tool === "companion" ? companionTurns : dictationSentences;
+  if (summary.completed !== true || counted < 1)
     throw new Error("Server did not confirm a completed practice session");
   await page.locator(".session-summary").waitFor();
   return {
@@ -194,7 +248,7 @@ export async function runHarness({ reviewOnly = false } = {}) {
     candidate,
     web_origin: origin.origin,
     language: process.env.E2E_LANGUAGE ?? "en",
-    condition: process.env.E2E_CONDITION ?? "cold",
+    condition: process.env.E2E_CONDITION ?? "cold", // only "cold" is supported: fresh browser process, empty cache/storage
     functional: "not_proven",
     cleanup: "not_started",
     review_only: reviewOnly,
@@ -204,7 +258,13 @@ export async function runHarness({ reviewOnly = false } = {}) {
   let browser;
   let stage = "launch";
   try {
-    browser = await chromium.launch({ headless: true });
+    stage = "ai_limit_gate";
+    assertAiLimitCovers();
+    stage = "launch";
+    if (report.condition !== "cold") throw new Error("Unsupported condition");
+    if (!reviewOnly && process.env.E2E_PRACTICE_TOOL === "companion" && !process.env.E2E_COMPANION_AUDIO)
+      throw new Error("Companion needs E2E_COMPANION_AUDIO (real speech as the microphone)");
+    browser = await chromium.launch(browserLaunchOptions());
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     page.setDefaultTimeout(45000);
     const pageErrors = [];
@@ -231,6 +291,7 @@ export async function runHarness({ reviewOnly = false } = {}) {
     // No credentials, page text, responses or raw network errors in the report.
     report.failed_stage = stage;
     report.error_type = error?.constructor?.name ?? "Error";
+    if (stage === "ai_limit_gate") report.live_blocked = true;
   } finally {
     try { await browser?.close(); }
     catch { report.browser_close = "failed"; report.functional = "failed"; }

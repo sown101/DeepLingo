@@ -1,5 +1,5 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
-import { quickReview, workspace } from "../../scripts/m1_runtime_helpers.mjs";
+import { chromium, expect, test, type Browser, type Page, type Route } from "@playwright/test";
+import { browserLaunchOptions, quickReview, workspace } from "../../scripts/m1_runtime_helpers.mjs";
 
 // Deterministic browser gate.
 //
@@ -556,7 +556,26 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.locator(".player-frame iframe")).toBeVisible();
   });
 
-  test("server refusal on session summary does not mark practice completed", async ({ page }) => {
+  // HTTP 200 with completed=false is a valid answer ("nothing practised yet"): the card says so and no
+  // error is shown. HTTP 500 is a refusal: no card, an error. The next test covers the 500 case.
+  test("session summary answered 200 with completed=false shows nothing practised, not a failure", async ({ page }) => {
+    const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
+      start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) =>
+      json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
+    await page.route("**/session-summary", (route) =>
+      json(route, { id: route.request().postDataJSON().id, status: "created", part: region, completed: false,
+        dictation_sentences: 0, dictation_words_right: 0, dictation_words_total: 0, dictation_hints: 0,
+        shadowing_sentences: 0, questions_answered: 0, questions_right: 0, lookups: 0, looked_up: [],
+        companion_turns: 0, next_part: null }, 200));
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.locator(".region-bar")).toBeVisible({ timeout: 15_000 });
+    await page.locator(".region-bar").getByRole("button", { name: "Finish" }).click();
+    await expect(page.locator(".session-summary")).toContainText("Nothing practised in this session yet.");
+    await expect(page.getByText("We could not make your summary. Please try again.")).toHaveCount(0);
+  });
+
+  test("HTTP 500 on session summary shows an error and no summary card", async ({ page }) => {
     test.setTimeout(45_000);
     await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
       return json(route, {
@@ -903,5 +922,97 @@ test.describe("extra-narrow viewport (320px, long localized text)", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+  });
+});
+
+
+// The live harness helper itself, Companion branch, against the product's real client routes:
+// POST /learner/me/companion/sessions, POST /learner/me/companion/turns, then the server summary.
+test.describe("live harness Companion helper (fake microphone)", () => {
+  // test.use(launchOptions) cannot be scoped to a describe, so the same options the live runner uses launch here.
+  const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
+    start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
+
+  async function mockCompanionRun(page: Page, summaryFor: (turns: number) => Record<string, unknown>) {
+    const log: string[] = [];
+    let turns = 0;
+    let selected = false;
+    const turnBody = (n: number, transcript: string | null) => ({
+      session_ticket: "signed.ticket", expires_at: "2026-10-19T10:00:00Z", turn: n, max_turns: 30, finished: false,
+      language_code: "en", support_language_code: "vi", entry: "video", library_item_id: LIB_ID, topic: "Zoo",
+      learner_transcript: transcript, reply: n === 0 ? "What happens in this part?" : "Nice, tell me more.",
+      reply_support: "V�ng.", hints: { question: null, items: [], frame: null, model_sentence: null },
+      correction: null, used_items: [], next: "continue", audio: null, audio_status: "unavailable",
+      memory_status: "off", practice_suggestion: null,
+    });
+    await page.route("**" + API + "/learner/me/library/videos", (route) =>
+      route.request().method() === "POST"
+        ? json(route, { command_status: "accepted", item: { ...readyVideo, description: null, transcript_available: true } })
+        : json(route, [readyVideo]));
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      if (route.request().method() === "PUT" && route.request().url().endsWith("/region")) selected = true;
+      return json(route, { library_item_id: LIB_ID, position_ms: null, region: selected ? region : null, updated_at: null });
+    });
+    await page.route("**" + API + "/learner/me/words", (route) =>
+      json(route, { concept_id: CONCEPT_ID, language_code: "en", text: "elephant", kind: "word",
+        gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" }));
+    await page.route("**" + API + "/learner/me/companion/sessions", (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID });
+      log.push("sessions");
+      return json(route, turnBody(0, null));
+    });
+    await page.route("**" + API + "/learner/me/companion/turns", (route) => {
+      expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
+      log.push("turns");
+      turns += 1;
+      return json(route, turnBody(turns, "I see elephants"));
+    });
+    await page.route("**" + API + "/learner/me/companion/finish", (route) => json(route, {}));
+    await page.route("**/session-summary", (route) => {
+      log.push("summary");
+      return json(route, { id: route.request().postDataJSON().id, status: "created", part: region,
+        dictation_words_right: 0, dictation_words_total: 0, dictation_hints: 0, shadowing_sentences: 0,
+        questions_answered: 0, questions_right: 0, lookups: 0, looked_up: [], next_part: null, ...summaryFor(turns) });
+    });
+    return log;
+  }
+
+  let browser: Browser;
+  let page: Page;
+  test.beforeEach(async () => {
+    browser = await chromium.launch(browserLaunchOptions());
+    page = await (await browser.newContext({ baseURL: "http://localhost:5173", permissions: ["microphone"] })).newPage();
+    await seedSession(page);
+    await mockBackend(page);
+  });
+  test.afterEach(async () => { await browser.close(); });
+
+  test("opens the conversation, sends a learner turn, and only then accepts the server summary", async () => {
+    test.setTimeout(60_000);
+    const log = await mockCompanionRun(page, (turns) => ({
+      completed: turns > 0, dictation_sentences: 0, companion_turns: turns }));
+    await page.goto("/home");
+    const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" });
+    expect(log).toEqual(["sessions", "turns", "summary"]);
+    expect(result).toMatchObject({ server_completed: true, practice_tool: "companion", companion_turns: 1, dictation_sentences: 0 });
+    await expect(page.locator(".session-summary")).toContainText("Companion: 1 turn");
+  });
+
+  test("rejects a summary that does not count the companion turn", async () => {
+    test.setTimeout(60_000);
+    await mockCompanionRun(page, () => ({ completed: true, dictation_sentences: 1, companion_turns: 0 }));
+    await page.goto("/home");
+    // Dictation counts cannot stand in for the Companion turn that was driven.
+    await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
+      .rejects.toThrow("Server did not confirm a completed practice session");
+  });
+
+  test("rejects HTTP 200 completed=false even after a recorded turn", async () => {
+    test.setTimeout(60_000);
+    await mockCompanionRun(page, (turns) => ({ completed: false, dictation_sentences: 0, companion_turns: turns }));
+    await page.goto("/home");
+    await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
+      .rejects.toThrow("Server did not confirm a completed practice session");
   });
 });

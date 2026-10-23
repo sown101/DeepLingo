@@ -16,3 +16,6 @@ review-partial.png
 
 # Firebase CLI deploy cache
 .firebase/
+
+# Local release evidence (build record, gate evidence, candidate report)
+release/

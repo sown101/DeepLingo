@@ -69,3 +69,17 @@ test("formatHumanReport generates readable summary with accurate targets and met
   assert.match(textInsufficient, /INSUFFICIENT_SAMPLES \(n=1\/20\)/);
   assert.match(textInsufficient, /OVERALL QUALIFICATION: NOT QUALIFIED/);
 });
+
+test("refuses unsupported or missing condition labels instead of relabelling", () => {
+  for (const condition of ["warm", "unspecified", undefined]) {
+    const r = report("1", { condition });
+    if (condition === undefined) delete r.condition;
+    assert.throws(() => summarizeReports([r]), /Unsupported latency condition/);
+  }
+});
+
+test("report states that transitions of one run are not independent samples", () => {
+  const text = formatHumanReport(summarizeReports([report("1")]));
+  assert.match(text, /not independent/);
+  assert.match(text, /fresh browser process per run/);
+});

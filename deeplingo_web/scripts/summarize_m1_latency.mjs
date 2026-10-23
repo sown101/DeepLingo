@@ -5,11 +5,15 @@ import { latencyStats } from "./m1_runtime_helpers.mjs";
 
 export function summarizeReports(reports) {
   if (!reports.length) throw new Error("At least one report is required");
-  const first = [], next = [];
+  const first = [], next = [], transitionsPerRun = [];
   const identity = reports[0].candidate;
   const language = reports[0].language;
   const origin = reports[0].web_origin;
-  const condition = reports[0].condition ?? "unspecified";
+  const condition = reports[0].condition;
+  // "cold" is the only defined condition: one fresh browser process per run (empty HTTP cache and storage),
+  // sign-in and Home loaded in that run before the measured Quick review starts. There is no warm-up pass
+  // today, so a "warm" label would be unsupported and is refused rather than relabelled.
+  if (condition !== "cold") throw new Error(`Unsupported latency condition: ${String(condition)}`);
   if (!identity || !language || !origin) throw new Error("Missing candidate, language or origin");
   const runs = new Set();
   for (const report of reports) {
@@ -19,9 +23,9 @@ export function summarizeReports(reports) {
       report.candidate !== identity ||
       report.language !== language ||
       report.web_origin !== origin ||
-      (report.condition ?? "unspecified") !== condition
+      report.condition !== condition
     ) {
-      throw new Error("Do not mix candidates, languages, origins or conditions (cold/warm)");
+      throw new Error("Do not mix candidates, languages, origins or conditions");
     }
     if (!report.run_id || runs.has(report.run_id)) throw new Error("Missing or duplicate run identity");
     runs.add(report.run_id);
@@ -30,6 +34,7 @@ export function summarizeReports(reports) {
       throw new Error("Missing measured review completion");
     first.push(review.first_question_ms);
     next.push(...review.next_question_ms);
+    transitionsPerRun.push(review.next_question_ms.length);
   }
   const result = {
     candidate: identity,
@@ -37,6 +42,9 @@ export function summarizeReports(reports) {
     web_origin: origin,
     condition,
     runs: runs.size,
+    // Transitions of one run share a session, a browser and a learner: they are correlated, not independent.
+    // The p95 pools them; the independent unit is the run, and first-question samples are one per run.
+    next_transitions_per_run_max: Math.max(...transitionsPerRun),
     first: latencyStats(first, 1000),
     next: latencyStats(next, 300),
   };
@@ -55,7 +63,7 @@ export function formatHumanReport(result) {
     `Candidate:   ${result.candidate}`,
     `Language:    ${result.language}`,
     `Web Origin:  ${result.web_origin}`,
-    `Condition:   ${result.condition}`,
+    `Condition:   ${result.condition} (fresh browser process per run)`,
     `Total Runs:  ${result.runs}`,
     `----------------------------------------`,
     `First Question (Click-to-DOM, Target <= 1000ms):`,
@@ -64,6 +72,7 @@ export function formatHumanReport(result) {
     `  Max:       ${result.first.max_ms !== null ? result.first.max_ms.toFixed(1) + " ms" : "N/A"}`,
     `  Status:    ${statusStr(result.first)}`,
     `Next Question Transitions (Click-to-DOM, Target <= 300ms):`,
+    `  Note:      transitions of one run share a session; ${result.next.n} samples come from ${result.runs} run(s), not independent`,
     `  Samples:   ${result.next.n} (required: ${result.next.required_samples})`,
     `  p95:       ${result.next.p95_ms !== null ? result.next.p95_ms.toFixed(1) + " ms" : "N/A"}`,
     `  Max:       ${result.next.max_ms !== null ? result.next.max_ms.toFixed(1) + " ms" : "N/A"}`,
