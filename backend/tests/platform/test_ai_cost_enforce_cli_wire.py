@@ -52,12 +52,19 @@ def _args(tmp_path, run_id="m23c-offline-run", **over):
 
 # The synthetic identity this file runs under (the contract's own model and price table). It stands in for the package's
 # reviewed identity, which the run's default check uses; a production run never passes it.
-REVIEWED = {"model": MODEL, "price_version": "offline-contract-v1", "base_url": BASE, "max_input_tokens": 256}
+_CONTRACT_BOUND = parse_price_table(PRICES)[MODEL]
+_CONTRACT_PRICE = {"input_usd_per_million": _CONTRACT_BOUND.price.input_usd_per_million,
+                   "output_usd_per_million": _CONTRACT_BOUND.price.output_usd_per_million,
+                   "max_input_tokens": _CONTRACT_BOUND.max_input_tokens,
+                   "max_output_tokens": _CONTRACT_BOUND.max_output_tokens}
+REVIEWED = {"model": MODEL, "provider": "gemini", "price_version": "offline-contract-v1", "base_url": BASE,
+            "price": _CONTRACT_PRICE}
 
 
 def _settings(**over):
-    base = {"model": MODEL, "priced_models": [MODEL], "price_version": "offline-contract-v1", "base_url": BASE,
-            "bounds": {MODEL: {"max_input_tokens": 256, "max_output_tokens": 65536}}, "supabase_url": CLIENT_URL}
+    base = {"model": MODEL, "provider": "gemini", "priced_models": [MODEL], "price_version": "offline-contract-v1",
+            "prices": {MODEL: {**_CONTRACT_PRICE, "price_version": "offline-contract-v1"}}, "base_url": BASE,
+            "supabase_url": CLIENT_URL}
     base.update(over)
     return base
 

@@ -85,9 +85,11 @@ def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], conn_info
               == (reviewed["model"], reviewed["price_version"], reviewed["base_url"]),
               f"model, price version and base URL; reviewed {reviewed['model']!r}, {reviewed['price_version']!r}, "
               f"{reviewed['base_url']!r}"),
-        check("input bound is the reviewed one",
-              settings.get("bounds", {}).get(args.model, {}).get("max_input_tokens") == reviewed["max_input_tokens"],
-              f"settings bound {settings.get('bounds', {}).get(args.model)}, reviewed {reviewed['max_input_tokens']}"),
+        check("provider is the reviewed one", settings.get("provider") == reviewed["provider"],
+              f"settings {settings.get('provider')!r}, reviewed {reviewed['provider']!r}"),
+        check("unit prices and both bounds are the reviewed ones",
+              _price_of(settings, args.model) == reviewed["price"],
+              f"settings {_price_of(settings, args.model)}, reviewed {reviewed['price']}"),
     ]
     dsn = env.get(cleanup_cli.DSN_ENV, "")
     if not dsn or not settings.get("supabase_url"):
@@ -114,16 +116,28 @@ def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], conn_info
     return checks
 
 
-def _settings_facts() -> dict[str, Any]:  # pragma: no cover - reads the live configuration the app uses
+def _price_of(facts: dict[str, Any], model: str) -> dict[str, Any] | None:
+    """The unit prices and both bounds the configuration gives the model, without its price version (checked separately)."""
+    entry = facts.get("prices", {}).get(model)
+    if entry is None:
+        return None
+    return {k: v for k, v in entry.items() if k != "price_version"}
+
+
+def _settings_facts() -> dict[str, Any]:
+    """Read through the app's own settings object and its own price parser: the same path the run's client takes."""
     from app.platform.config import settings
     from app.platform.llm.pricing import parse_price_table
 
     table = parse_price_table(settings.AI_COST_PRICES) if settings.AI_COST_PRICES else {}
     version = next(iter(table.values())).price.price_version if table else None
-    return {"model": settings.AI_EXTRACTION_MODEL, "priced_models": list(table), "price_version": version,
-            "bounds": {name: {"max_input_tokens": b.max_input_tokens, "max_output_tokens": b.max_output_tokens}
-                       for name, b in table.items()},
-            "base_url": settings.AI_BASE_URL, "supabase_url": settings.SUPABASE_URL}
+    prices = {name: {"input_usd_per_million": b.price.input_usd_per_million,
+                     "output_usd_per_million": b.price.output_usd_per_million,
+                     "max_input_tokens": b.max_input_tokens, "max_output_tokens": b.max_output_tokens,
+                     "price_version": b.price.price_version} for name, b in table.items()}
+    return {"model": settings.AI_EXTRACTION_MODEL, "provider": settings.AI_PROVIDER, "priced_models": list(table),
+            "price_version": version, "prices": prices, "base_url": settings.AI_BASE_URL,
+            "supabase_url": settings.SUPABASE_URL}
 
 
 def _database_facts(dsn: str) -> dict[str, Any]:  # pragma: no cover - needs the real database
@@ -272,6 +286,8 @@ def run_package(args: argparse.Namespace, *, settings: dict[str, Any], env: dict
     keys = {case.name: str(uuid4()) for case in CASES}  # chosen before any database write
     manifest = {"run_id": args.run_id, "created_at": _now(), "state": "identity_saved", **_code_fingerprint(),
                 "reviewed": reviewed,
+                "boundary": {"max_attempts": package.BOUNDARY_MAX_ATTEMPTS,
+                             "per_attempt_usd": package.boundary_per_attempt_usd(), "max_usd": package.RUN_MAX_USD},
                 "prices": {name: {"input_usd_per_million": b.price.input_usd_per_million,
                                   "output_usd_per_million": b.price.output_usd_per_million,
                                   "price_version": b.price.price_version, "max_input_tokens": b.max_input_tokens,

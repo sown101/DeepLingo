@@ -34,10 +34,22 @@ from app.platform.llm.cost_ledger import (
 )
 from app.platform.llm.cost_recording import build_recording_client, reservation_usd
 from app.platform.llm.pricing import ModelBound
-from scripts.platform.ai_cost_enforce_journal import CapExceeded, Caps, Journal, JournaledProviderTransport
-from scripts.platform.ai_cost_enforce_package import REQUEST_MAX_TOKENS, assert_prompt_within_bound, messages
+from scripts.platform.ai_cost_enforce_journal import (
+    BoundaryRefused,
+    CapExceeded,
+    Caps,
+    Journal,
+    JournaledProviderTransport,
+    ProviderBudget,
+)
+from scripts.platform.ai_cost_enforce_package import (
+    REQUEST_MAX_TOKENS,
+    assert_prompt_within_bound,
+    messages,
+    provider_budget,
+)
 
-REFUSALS = (AIBudgetExhausted, AIBudgetUnavailable, AIBudgetScopeLocked, AIBudgetMisconfigured)
+REFUSALS = (AIBudgetExhausted, AIBudgetUnavailable, AIBudgetScopeLocked, AIBudgetMisconfigured, BoundaryRefused)
 MAX_OUTPUT_TOKENS = REQUEST_MAX_TOKENS
 ONE_RESERVATION_MARGIN = 1e-8  # the smallest amount the ledger's numeric(14, 8) can hold above one reservation
 
@@ -158,13 +170,13 @@ def cap_for(case: Case, prices: dict[str, ModelBound], model: str) -> float:
 
 def run_case(case: Case, *, key: str, client: Any, inner: httpx.BaseTransport, journal: Journal, caps: Caps,
              ai_base_url: str, model: str, prices: dict[str, ModelBound], provider: str, api_key: str = "offline",
-             timeout_seconds: float = 30.0) -> dict[str, Any]:
+             timeout_seconds: float = 30.0, boundary: ProviderBudget | None = None) -> dict[str, Any]:
     """Run one case with the given key through the app's recording client. Returns what the task saw."""
     assert_prompt_within_bound()  # refuses before the journal, the ledger or the provider are touched
     rpcs: list[str] = []
     journaled = JournaledProviderTransport(
         inner, journal, lambda: {"case": case.name, "key": key, "kind": case.kind,
-                                 "call_id": correlation.get("call_id")})
+                                 "call_id": correlation.get("call_id")}, budget=boundary)
     correlation: dict[str, Any] = {}
     ledger = SupabaseAICostLedger(_CountingClient(client, rpcs, case.fault, journal=journal,
                                                   context=lambda: {"case": case.name, "key": key},
@@ -251,7 +263,7 @@ def verdict(case: Case, observed: dict[str, Any]) -> list[str]:
 
 def run_cases(*, client: Any, inner: httpx.BaseTransport, journal: Journal, caps: Caps, ai_base_url: str, ai_host: str,
               model: str, prices: dict[str, ModelBound], provider: str, keys: dict[str, str], api_key: str = "offline",
-              cases: tuple[Case, ...] = CASES) -> dict[str, Any]:
+              cases: tuple[Case, ...] = CASES, boundary: ProviderBudget | None = None) -> dict[str, Any]:
     """Run the cases in order, stopping the whole run at the first outcome that is not clear. `keys` maps each case name
     to its key; the caller saved them before this call."""
     missing = [c.name for c in cases if c.name not in keys]
@@ -259,9 +271,12 @@ def run_cases(*, client: Any, inner: httpx.BaseTransport, journal: Journal, caps
         raise SystemExit(f"no key was saved for cases {missing}; nothing was run")
     observed: list[dict[str, Any]] = []
     stopped_run = None
+    # One budget for the whole run, outside the ledger: shared by every case, and a count is never decremented.
+    boundary = provider_budget() if boundary is None else boundary
     for case in cases:
         result = run_case(case, key=keys[case.name], client=client, inner=inner, journal=journal, caps=caps,
-                          ai_base_url=ai_base_url, model=model, prices=prices, provider=provider, api_key=api_key)
+                          ai_base_url=ai_base_url, model=model, prices=prices, provider=provider, api_key=api_key,
+                          boundary=boundary)
         observed.append(result)
         if result["unknown_outcome"]:
             stopped_run = case.name

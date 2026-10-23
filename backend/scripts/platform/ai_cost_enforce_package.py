@@ -22,6 +22,7 @@ from typing import Any
 
 from app.platform.llm.cost_recording import reservation_usd
 from app.platform.llm.pricing import parse_price_table
+from scripts.platform.ai_cost_enforce_journal import ProviderBudget
 
 MODEL = "gemini-3.5-flash-lite"
 PRICE_VERSION = "gemini-2026-10-20"
@@ -42,11 +43,29 @@ PROMPT = "hi"
 RUN_MAX_REQUESTS = 8  # intents across the four cases: 3 + 1 + 3 + 1
 RUN_MAX_USD = 0.05  # the reviewed run ceiling; this package does not raise it
 SCOPE_CAP_USD = 0.10  # the per-scope cap in the reviewed configuration (AI_BUDGET_REGION/VIDEO_CAP_USD)
+# The provider boundary's own budget, independent of the ledger. Its per-attempt cost assumes the historical bound (any
+# prompt up to 32 000 tokens) and the request's output limit, so it does not depend on the 256-token assumption above.
+PLANNED_ATTEMPTS = 4  # the cases send 3 + 0 + 1 + 0 requests
+BOUNDARY_MAX_ATTEMPTS = PLANNED_ATTEMPTS
 
 
 def reviewed_identity() -> dict[str, Any]:
-    """What a run's arguments and configuration must equal to be this package's run."""
-    return {"model": MODEL, "price_version": PRICE_VERSION, "base_url": BASE_URL, "max_input_tokens": MAX_INPUT_TOKENS}
+    """What a run's arguments and configuration must equal to be this package's run: the provider, the endpoint, the model,
+    the price version, and the unit prices and both bounds of that model. Preflight compares every one of them."""
+    return {"model": MODEL, "provider": PROVIDER, "price_version": PRICE_VERSION, "base_url": BASE_URL,
+            "price": {"input_usd_per_million": INPUT_USD_PER_MILLION, "output_usd_per_million": OUTPUT_USD_PER_MILLION,
+                      "max_input_tokens": MAX_INPUT_TOKENS, "max_output_tokens": MAX_OUTPUT_TOKENS}}
+
+
+def boundary_per_attempt_usd() -> float:
+    """One provider attempt at the conservative bound: the historical input bound and this request's output limit."""
+    return reservation_per_request(HISTORICAL_MAX_INPUT_TOKENS)
+
+
+def provider_budget() -> ProviderBudget:
+    """The provider boundary's budget for one run: at most BOUNDARY_MAX_ATTEMPTS attempts, each at the conservative cost,
+    never more than the run's USD ceiling."""
+    return ProviderBudget(max_attempts=BOUNDARY_MAX_ATTEMPTS, per_attempt_usd=boundary_per_attempt_usd(), max_usd=RUN_MAX_USD)
 
 
 def messages() -> list[dict[str, str]]:
@@ -83,24 +102,36 @@ def reservation_per_request(max_input_tokens: int = MAX_INPUT_TOKENS) -> float:
 
 
 def verify() -> dict[str, Any]:
-    """Offline checks of the package. Returns the figures and whether each rule holds."""
+    """Offline checks of the package. Three different figures, kept apart:
+    - the LEDGER RESERVATION: what the ledger holds per request, under the 256-token assumption. It is the object the
+      ledger's own cap test uses. It is not a worst case: it holds only if the assumption holds.
+    - the HISTORICAL bound: the unconditional worst case of one attempt (any prompt up to 32 000 tokens), used by the
+      provider boundary's own budget, which does not depend on the assumption.
+    - the RUN CEILING: the USD ceiling of the whole run, which this package does not raise."""
     per_request = reservation_per_request()
     intents = RUN_MAX_REQUESTS
     historical = reservation_per_request(HISTORICAL_MAX_INPUT_TOKENS)
-    total = per_request * intents
+    boundary_usd = boundary_per_attempt_usd()
+    ledger_total = per_request * intents
     return {
-        "model": MODEL, "price_version": PRICE_VERSION, "base_url": BASE_URL,
+        "model": MODEL, "provider": PROVIDER, "price_version": PRICE_VERSION, "base_url": BASE_URL,
         "input_usd_per_million": INPUT_USD_PER_MILLION, "output_usd_per_million": OUTPUT_USD_PER_MILLION,
         "max_input_tokens": MAX_INPUT_TOKENS, "request_max_tokens": REQUEST_MAX_TOKENS,
         "prompt_bytes": len(PROMPT.encode("utf-8")), "template_allowance_tokens": TEMPLATE_ALLOWANCE_TOKENS,
-        "reservation_per_request_usd": round(per_request, 8), "intents": intents,
-        "worst_case_total_usd": round(total, 8), "run_max_usd": RUN_MAX_USD, "scope_cap_usd": SCOPE_CAP_USD,
-        "historical_reservation_per_request_usd": round(historical, 8),
-        "historical_worst_case_total_usd": round(historical * intents, 8),
+        "ledger_reservation_per_request_usd": round(per_request, 8), "intents": intents,
+        "ledger_reservation_total_usd": round(ledger_total, 8),
+        "historical_bound_per_attempt_usd": round(historical, 8),
+        "historical_bound_intent_total_usd": round(historical * intents, 8),
+        "boundary": {"max_attempts": BOUNDARY_MAX_ATTEMPTS, "per_attempt_usd": round(boundary_usd, 8),
+                     "worst_case_usd": round(boundary_usd * BOUNDARY_MAX_ATTEMPTS, 8)},
+        "run_max_usd": RUN_MAX_USD, "scope_cap_usd": SCOPE_CAP_USD,
         "rules": {
-            "total_within_run_cap": total <= RUN_MAX_USD,
+            "ledger_reservation_within_run_cap": ledger_total <= RUN_MAX_USD,
+            "boundary_worst_case_within_run_cap": boundary_usd * BOUNDARY_MAX_ATTEMPTS <= RUN_MAX_USD,
+            "boundary_covers_planned_attempts": BOUNDARY_MAX_ATTEMPTS >= PLANNED_ATTEMPTS,
+            "historical_bound_exceeds_run_cap_for_all_intents": historical * intents > RUN_MAX_USD,
             "single_request_within_scope_cap": per_request <= SCOPE_CAP_USD,
             "insufficient_cap_below_first_request": 0.001 < per_request,
-            "prompt_fits_bound": PROMPT and len(PROMPT.encode("utf-8")) + TEMPLATE_ALLOWANCE_TOKENS <= MAX_INPUT_TOKENS,
+            "prompt_fits_bound": len(PROMPT.encode("utf-8")) + TEMPLATE_ALLOWANCE_TOKENS <= MAX_INPUT_TOKENS,
         },
     }

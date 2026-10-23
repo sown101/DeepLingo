@@ -19,7 +19,14 @@ from app.platform.llm.cost_ledger import (
 )
 from scripts.platform import ai_cost_enforce_runner as runner
 from scripts.platform import smoke_ai_cost_enforce_run as run_cli
-from scripts.platform.ai_cost_enforce_journal import CapExceeded, Caps, Journal, JournalError
+from scripts.platform.ai_cost_enforce_journal import (
+    BoundaryRefused,
+    CapExceeded,
+    Caps,
+    Journal,
+    JournalError,
+    ProviderBudget,
+)
 from tests.platform import test_ai_cost_recording as rec
 from tests.platform.test_ai_cost_ledger import ReferenceLedger
 
@@ -176,6 +183,69 @@ def test_the_budget_stop_depends_on_a_positive_cost_not_on_a_fixed_token_count()
     assert cap == pytest.approx(worst + runner.ONE_RESERVATION_MARGIN)
 
 
+# --- the provider boundary's own budget, independent of the ledger -------------------------------------------------
+
+def test_the_boundary_budget_admits_four_conservative_attempts_and_refuses_the_fifth_on_the_count():
+    budget = ProviderBudget(max_attempts=4, per_attempt_usd=0.0121, max_usd=0.05)
+    for _ in range(4):
+        budget.admit()
+    with pytest.raises(BoundaryRefused, match="allows 4 attempts"):
+        budget.admit()
+    assert budget.attempts == 4
+
+
+def test_the_boundary_budget_refuses_on_usd_even_when_the_count_allows_it():
+    budget = ProviderBudget(max_attempts=10, per_attempt_usd=0.0121, max_usd=0.05)
+    for _ in range(4):
+        budget.admit()  # 0.0484 committed
+    with pytest.raises(BoundaryRefused, match="USD budget"):
+        budget.admit()  # the fifth would commit 0.0605
+    assert budget.attempts == 4
+
+
+def test_the_package_boundary_is_the_run_ceiling_and_covers_exactly_the_planned_attempts():
+    from scripts.platform import ai_cost_enforce_package as package
+
+    planned = sum(c.expect_sent for c in runner.CASES)
+    assert planned == package.PLANNED_ATTEMPTS == package.BOUNDARY_MAX_ATTEMPTS == 4
+    assert package.BOUNDARY_MAX_ATTEMPTS * package.boundary_per_attempt_usd() <= package.RUN_MAX_USD
+    assert package.boundary_per_attempt_usd() == pytest.approx(0.0121, abs=1e-9)
+
+
+def test_the_boundary_refuses_the_fifth_attempt_even_when_the_ledger_allows_every_request(tmp_path):
+    """The ledger here has a cap of 10 USD and the harness's caps are generous, so both let all eight requests through.
+    The provider boundary alone must stop the fifth attempt before anything is forwarded."""
+    host = rec.FakeHost(rec.completion())
+    journal = Journal(tmp_path / "journal.jsonl", "m23c-boundary-check")
+    case = dataclasses.replace(runner.CASES[0], cap_usd=10.0, requests=8)
+    result = runner.run_cases(
+        client=PostgrestSimulator(), inner=httpx.MockTransport(host), journal=journal,
+        caps=Caps(max_requests=20, max_usd=10.0), ai_base_url=rec.BASE_URL, ai_host=rec.HOST, model=rec.MODEL,
+        prices={rec.MODEL: rec.BOUND}, provider="gemini", keys=_keys(), cases=(case,),
+        boundary=ProviderBudget(max_attempts=4, per_attempt_usd=0.0121, max_usd=0.05))
+    observed = result["observed"][0]
+    assert len(host.requests) == 4 and observed["sent"] == 4  # the provider received exactly four
+    assert observed["refusals"] == ["BoundaryRefused"] * 4  # the remaining four intents were refused, not unclear
+    assert observed["unknown_outcome"] is None
+    refused = [e for e in journal.read() if e["event"] == "boundary_refused"]
+    assert len(refused) == 4 and all("allows 4 attempts" in e["reason"] for e in refused)
+    assert sum(1 for e in journal.read() if e["event"] == "provider_attempt") == 4
+
+
+def test_a_boundary_that_cannot_count_sends_nothing(monkeypatch, tmp_path):
+    """Fail closed: if the boundary's own counter errors, the request is not forwarded."""
+    host = rec.FakeHost(rec.completion())
+    journal = Journal(tmp_path / "journal.jsonl", "m23c-boundary-check")
+    budget = ProviderBudget(max_attempts=4, per_attempt_usd=0.0121, max_usd=0.05)
+    monkeypatch.setattr(budget, "admit", lambda: (_ for _ in ()).throw(RuntimeError("counter unavailable")))
+    result = runner.run_cases(
+        client=PostgrestSimulator(), inner=httpx.MockTransport(host), journal=journal,
+        caps=Caps(max_requests=8, max_usd=0.05), ai_base_url=rec.BASE_URL, ai_host=rec.HOST, model=rec.MODEL,
+        prices={rec.MODEL: rec.BOUND}, provider="gemini", keys=_keys(), cases=(runner.CASES[0],), boundary=budget)
+    assert host.requests == []
+    assert result["observed"][0]["sent"] == 0
+
+
 # --- preflight and the project guard -------------------------------------------------------------------------------
 
 PROJECT = "sqlcckgdfxyrepqawahn"
@@ -188,12 +258,13 @@ def _args(**over):
     return type("Args", (), base)
 
 
-REVIEWED = {"model": "m", "price_version": "v1", "base_url": "https://ai.example/v1", "max_input_tokens": 256}
+PRICE = {"input_usd_per_million": 0.30, "output_usd_per_million": 2.50, "max_input_tokens": 256, "max_output_tokens": 65536}
+REVIEWED = {"model": "m", "provider": "gemini", "price_version": "v1", "base_url": "https://ai.example/v1", "price": PRICE}
 
 
 def _settings(**over):
-    base = {"model": "m", "priced_models": ["m"], "price_version": "v1", "base_url": "https://ai.example/v1",
-            "bounds": {"m": {"max_input_tokens": 256, "max_output_tokens": 65536}},
+    base = {"model": "m", "provider": "gemini", "priced_models": ["m"], "price_version": "v1",
+            "prices": {"m": {**PRICE, "price_version": "v1"}}, "base_url": "https://ai.example/v1",
             "supabase_url": f"https://{PROJECT}.supabase.co"}
     base.update(over)
     return base
@@ -222,6 +293,11 @@ def test_a_clean_preflight_passes_every_check(monkeypatch):
     ({"model": "other"}, {}, {}, "model is the one the app uses"),
     ({"price_version": "v9"}, {}, {}, "price table names the model and version"),
     ({"base_url": "https://elsewhere/v1"}, {}, {}, "AI base URL is the one the package names"),
+    ({"provider": "openai"}, {}, {}, "provider is the reviewed one"),
+    ({"prices": {"m": {**PRICE, "max_output_tokens": 1, "price_version": "v1"}}}, {}, {},
+     "unit prices and both bounds are the reviewed ones"),
+    ({"prices": {"m": {**PRICE, "input_usd_per_million": 0.9, "price_version": "v1"}}}, {}, {},
+     "unit prices and both bounds are the reviewed ones"),
     ({}, {"open_intents": 2}, {}, "no open work intents on the project"),
     ({}, {"rpcs": ["reserve_ai_budget"]}, {}, "budget RPCs present"),
     ({}, {"host": "other-host"}, {}, "connected to the expected host"),

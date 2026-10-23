@@ -23,9 +23,9 @@ def _args(**overrides):
 
 
 def _settings(**overrides):
-    values = {"model": package.MODEL, "priced_models": [package.MODEL], "price_version": package.PRICE_VERSION,
-              "bounds": {package.MODEL: {"max_input_tokens": package.MAX_INPUT_TOKENS,
-                                         "max_output_tokens": package.MAX_OUTPUT_TOKENS}},
+    values = {"model": package.MODEL, "provider": package.PROVIDER, "priced_models": [package.MODEL],
+              "price_version": package.PRICE_VERSION,
+              "prices": {package.MODEL: {**package.reviewed_identity()["price"], "price_version": package.PRICE_VERSION}},
               "base_url": package.BASE_URL, "supabase_url": None}
     values.update(overrides)
     return values
@@ -57,7 +57,7 @@ def test_verify_reports_every_rule_true_and_the_package_values():
     assert report["model"] == package.MODEL and report["price_version"] == package.PRICE_VERSION
     assert report["base_url"] == package.BASE_URL
     assert report["max_input_tokens"] == package.MAX_INPUT_TOKENS and report["intents"] == package.RUN_MAX_REQUESTS
-    assert report["historical_worst_case_total_usd"] == pytest.approx(0.0968, abs=1e-8)
+    assert report["historical_bound_intent_total_usd"] == pytest.approx(0.0968, abs=1e-8)
 
 
 def test_the_request_body_the_package_prices_is_the_one_the_runner_sends():
@@ -169,10 +169,50 @@ def test_preflight_refuses_arguments_that_differ_from_the_package(overrides, fai
 
 
 def test_preflight_refuses_a_configured_bound_that_is_the_historical_one():
-    settings = _settings(bounds={package.MODEL: {"max_input_tokens": package.HISTORICAL_MAX_INPUT_TOKENS,
-                                                 "max_output_tokens": package.MAX_OUTPUT_TOKENS}})
-    checks = cli.preflight_checks(env={}, settings=settings, conn_info=None, args=_args())
-    assert "input bound is the reviewed one" in _failed(checks)
+    prices = {package.MODEL: {**package.reviewed_identity()["price"], "max_input_tokens": package.HISTORICAL_MAX_INPUT_TOKENS,
+                              "price_version": package.PRICE_VERSION}}
+    checks = cli.preflight_checks(env={}, settings=_settings(prices=prices), conn_info=None, args=_args())
+    assert "unit prices and both bounds are the reviewed ones" in _failed(checks)
+
+
+# --- the configuration read through the app's own settings object, not a dict helper -------------------------------
+
+def _real_settings_facts(monkeypatch, *, prices_raw=None, provider=None):
+    """Sets the app's settings object to a fake configuration and reads it through the CLI's own reader."""
+    from app.platform.config import settings
+
+    monkeypatch.setattr(settings, "AI_EXTRACTION_MODEL", package.MODEL)
+    monkeypatch.setattr(settings, "AI_PROVIDER", provider or package.PROVIDER)
+    monkeypatch.setattr(settings, "AI_BASE_URL", package.BASE_URL)
+    monkeypatch.setattr(settings, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "AI_COST_PRICES", package.price_table_json() if prices_raw is None else prices_raw)
+    return cli._settings_facts()
+
+
+def _priced(**changes):
+    table = json.loads(package.price_table_json())
+    table["models"][package.MODEL].update(changes)
+    return json.dumps(table)
+
+
+def test_the_real_settings_path_passes_the_reviewed_configuration(monkeypatch):
+    facts = _real_settings_facts(monkeypatch)
+    checks = cli.preflight_checks(env={}, settings=facts, conn_info=None, args=_args())
+    assert "unit prices and both bounds are the reviewed ones" not in _failed(checks)
+    assert "provider is the reviewed one" not in _failed(checks)
+
+
+@pytest.mark.parametrize("changes, provider, failing", [
+    ({"max_output_tokens": 1}, None, "unit prices and both bounds are the reviewed ones"),  # the output bound of one
+    ({"max_input_tokens": 32000}, None, "unit prices and both bounds are the reviewed ones"),
+    ({"input_usd_per_million": 0.9}, None, "unit prices and both bounds are the reviewed ones"),
+    ({"output_usd_per_million": 9.0}, None, "unit prices and both bounds are the reviewed ones"),
+    ({}, "openai", "provider is the reviewed one"),
+])
+def test_the_real_settings_path_refuses_any_price_bound_or_provider_that_differs(monkeypatch, changes, provider, failing):
+    facts = _real_settings_facts(monkeypatch, prices_raw=_priced(**changes), provider=provider)
+    checks = cli.preflight_checks(env={}, settings=facts, conn_info=None, args=_args())
+    assert failing in _failed(checks)
 
 
 def test_the_package_command_prints_the_price_table_the_process_environment_takes(capsys):

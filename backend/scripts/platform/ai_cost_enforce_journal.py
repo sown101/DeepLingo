@@ -65,15 +65,45 @@ class Caps:
         self.committed_usd += worst_usd
 
 
-class JournaledProviderTransport(httpx.BaseTransport):
-    """The provider boundary: journals `provider_attempt` before forwarding the request, then the answer or the error.
-    If the journal refuses the attempt, the request is never forwarded."""
+class BoundaryRefused(RuntimeError):
+    """The provider boundary's own budget would be exceeded by the next attempt: refused before anything was forwarded."""
 
-    def __init__(self, inner: httpx.BaseTransport, journal: Journal, context: Callable[[], dict[str, Any]]):
-        self.inner, self.journal, self.context = inner, journal, context
+
+class ProviderBudget:
+    """The provider boundary's own budget, independent of the ledger under test. Each attempt is counted BEFORE it is
+    forwarded, at a conservative per-attempt cost. A count is never decremented: an attempt whose outcome is not clear
+    keeps its cost, and no reservation is refunded on this side. Any error while counting means nothing is forwarded."""
+
+    def __init__(self, *, max_attempts: int, per_attempt_usd: float, max_usd: float):
+        self.max_attempts, self.per_attempt_usd, self.max_usd = max_attempts, per_attempt_usd, max_usd
+        self.attempts = 0
+
+    def admit(self) -> None:
+        if self.attempts + 1 > self.max_attempts:
+            raise BoundaryRefused(f"the provider boundary allows {self.max_attempts} attempts; the next one is refused")
+        if (self.attempts + 1) * self.per_attempt_usd > self.max_usd + 1e-12:
+            raise BoundaryRefused(f"the provider boundary's USD budget of {self.max_usd} would be exceeded; the next attempt "
+                                  "is refused")
+        self.attempts += 1
+
+
+class JournaledProviderTransport(httpx.BaseTransport):
+    """The provider boundary: admits the attempt against its own budget, journals `provider_attempt` before forwarding the
+    request, then the answer or the error. If the budget or the journal refuses the attempt, the request is never forwarded."""
+
+    def __init__(self, inner: httpx.BaseTransport, journal: Journal, context: Callable[[], dict[str, Any]],
+                 budget: ProviderBudget | None = None):
+        self.inner, self.journal, self.context, self.budget = inner, journal, context, budget
         self.attempts = 0
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if self.budget is not None:
+            try:
+                self.budget.admit()
+            except BoundaryRefused as exc:
+                self.journal.write("boundary_refused", url_host=request.url.host, reason=str(exc),
+                                   attempts=self.budget.attempts, **self.context())
+                raise
         self.journal.write("provider_attempt", url_host=request.url.host, **self.context())  # raises before forwarding
         self.attempts += 1
         try:
