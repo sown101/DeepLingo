@@ -45,7 +45,7 @@ def _case(case, key, *, scope=None, attempts=((360, 200, 0.00024),), end=True, d
             p_provider="gemini", p_model="gemini-test", p_price_version=PRICE, p_amount_usd="0.0028", p_work_key=key)
         add("rpc_reserve_ok", rpc="reserve_ai_budget", id=cid, scope_id=scope, state="reserved", reserved_usd=0.0028)
         add("provider_attempt", url_host="x", call_id=cid)
-        add("provider_answer", status=status, usage={"prompt_tokens": prompt, "completion_tokens": output, "total_tokens": total})
+        add("provider_answer", call_id=cid, status=status, usage={"prompt_tokens": prompt, "completion_tokens": output, "total_tokens": total})
         add("rpc_settle_begin", rpc="settle_ai_budget", p_id=cid,
             p_actual_usd=str(actual) if actual is not None else None, p_http_status=str(status),
             p_prompt_tokens=str(prompt), p_output_tokens=str(output), p_total_tokens=str(total))
@@ -406,3 +406,187 @@ def test_cleanup_refuses_before_any_connection_when_the_run_is_not_reconciled(tm
         cli.main(["cleanup", "--run-id", "m23c-acc-cli", "--out", str(tmp_path / "runs"), "--expected-host", "h",
                   "--project-ref", "ref"])
     assert opened == []
+
+
+# --- identity at every boundary: journal to ledger, answer and error to attempt, case and key ------------------------
+
+def _two_calls(case="sufficient", n=2):
+    m = {**_manifest(), "prices": {"gemini-test": {"input_usd_per_million": 0.30, "output_usd_per_million": 2.50,
+                                                   "price_version": PRICE}}}
+    key = m["case_keys"][case]
+    events, ids, scope = _case(case, key, attempts=tuple((360, 200, 0.00024) for _ in range(n)))
+    return m, key, events, ids, scope
+
+
+def test_a_full_journal_with_no_ledger_rows_is_failed_with_every_call_named_and_no_total():
+    m, key, events, ids, scope = _two_calls()
+    report = _run(m, events, [])
+    assert report["status"] == "failed" and report["exit_code"] == 5
+    named = sorted(i["call_id"] for i in report["issues"] if i["code"] == "missing_ledger_row")
+    assert named == sorted(ids)
+    assert report["totals"]["actual_total_usd"] is None  # not a complete total: the visible spend is not all of it
+
+
+def test_one_ledger_row_of_two_leaves_the_other_call_named_and_the_total_unknown():
+    m, key, events, ids, scope = _two_calls()
+    report = _run(m, events, [_row(ids[0], key, scope, actual=0.00024, total=360, prompt=300, output=60)])
+    assert report["status"] == "failed"
+    assert [i["call_id"] for i in report["issues"] if i["code"] == "missing_ledger_row"] == [ids[1]]
+    assert report["totals"]["actual_total_usd"] is None
+
+
+def test_a_missing_row_in_the_middle_of_three_is_named_and_the_others_still_checked():
+    m, key, events, ids, scope = _two_calls(n=3)
+    rows = [_row(ids[0], key, scope, actual=0.00024), _row(ids[2], key, scope, actual=0.00024)]
+    report = _run(m, events, rows)
+    assert report["status"] == "failed"
+    assert [i["call_id"] for i in report["issues"] if i["code"] == "missing_ledger_row"] == [ids[1]]
+
+
+def test_an_answer_naming_another_call_leaves_its_attempt_unanswered_and_the_other_id_is_definite():
+    m, key, events, ids, scope = _two_calls()
+    answers = [e for e in events if e["event"] == "provider_answer"]
+    answers[0]["call_id"] = str(uuid4())  # an id no attempt carries
+    rows = [_row(ids[0], key, scope, actual=0.00024), _row(ids[1], key, scope, actual=0.00024)]
+    report = _run(m, events, rows)
+    assert report["status"] == "failed"
+    assert "outcome_without_attempt" in _codes(report, "definite")
+    assert "attempt_without_outcome" in _codes(report, "unclear")
+
+
+def test_an_error_naming_another_call_is_treated_the_same_way():
+    m, key, events, ids, scope = _two_calls()
+    answers = [e for e in events if e["event"] == "provider_answer"]
+    answers[0]["event"] = "provider_error"
+    answers[0].pop("status")
+    answers[0].pop("usage")
+    answers[0]["call_id"] = ids[1]  # names the second attempt; the first attempt is left open
+    rows = [_row(ids[0], key, scope, actual=0.00024), _row(ids[1], key, scope, actual=0.00024)]
+    report = _run(m, events, rows)
+    assert report["status"] == "failed"
+    assert "outcome_identity_mismatch" not in _codes(report, "definite")  # the error matches the second attempt's own case
+    assert [i["call_id"] for i in report["issues"] if i["code"] == "attempt_without_outcome"] == [ids[0]]
+
+
+def test_an_answer_with_no_call_id_is_unclear_and_its_attempt_is_not_matched_by_position():
+    m, key, events, ids, scope = _two_calls(n=1)
+    for e in events:
+        if e["event"] == "provider_answer":
+            e.pop("call_id")
+    report = _run(m, events, [_row(ids[0], key, scope, actual=0.00024)])
+    assert "outcome_without_call_id" in _codes(report, "unclear")
+    assert "attempt_without_outcome" in _codes(report, "unclear")
+    assert report["status"] == "needs_reconciliation"
+
+
+def test_an_outcome_from_another_case_with_the_same_call_id_is_an_identity_mismatch():
+    m = _manifest(cases=("sufficient", "mid_run"))
+    key_a, key_b = m["case_keys"]["sufficient"], m["case_keys"]["mid_run"]
+    events_a, (cid,), scope = _case("sufficient", key_a)
+    events_b, _, _ = _case("mid_run", key_b, attempts=())
+    # a second case's answer carries the first case's call id
+    answer = {"event": "provider_answer", "case": "mid_run", "key": key_b, "call_id": cid, "status": 200,
+              "usage": {"prompt_tokens": 300, "completion_tokens": 60, "total_tokens": 360}, "seq": 500}
+    report = _run(m, events_a + events_b + [answer], [_row(cid, key_a, scope, actual=0.00024)])
+    assert "outcome_identity_mismatch" in _codes(report, "definite")
+    assert report["status"] == "failed"
+
+
+def test_a_duplicate_answer_for_one_attempt_is_definite():
+    m, key, events, ids, scope = _two_calls(n=1)
+    dup = dict(next(e for e in events if e["event"] == "provider_answer"), seq=900)
+    report = _run(m, events + [dup], [_row(ids[0], key, scope, actual=0.00024)])
+    assert "outcome_without_attempt" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_a_settle_identity_outside_its_attempts_case_is_a_definite_mismatch():
+    m = _manifest(cases=("sufficient", "mid_run"))
+    key_a, key_b = m["case_keys"]["sufficient"], m["case_keys"]["mid_run"]
+    events_a, (cid,), scope = _case("sufficient", key_a)
+    for e in events_a:
+        if e["event"] == "rpc_settle_begin":
+            e["case"] = "mid_run"
+    events_b, _, _ = _case("mid_run", key_b, attempts=())
+    report = _run(m, events_a + events_b, [_row(cid, key_a, scope, actual=0.00024)])
+    assert "settle_identity_mismatch" in _codes(report, "definite") and report["status"] == "failed"
+
+
+# --- through the CLI: the exit codes for each of these ----------------------------------------------------------------
+
+@pytest.mark.parametrize("which", ["no_rows", "one_of_two", "wrong_answer_id", "clean"])
+def test_the_cli_exit_code_follows_the_identity_outcome(tmp_path, monkeypatch, which):
+    m, key, events, ids, scope = _two_calls()
+    events = events + [{"event": "run_end", "stopped_run": None, "seq": 10_000}]
+    rows = {
+        "no_rows": [],
+        "one_of_two": [_row(ids[0], key, scope, actual=0.00024)],
+        "wrong_answer_id": None,
+        "clean": [_row(ids[0], key, scope, actual=0.00024), _row(ids[1], key, scope, actual=0.00024)],
+    }[which]
+    if which == "wrong_answer_id":
+        for e in events:
+            if e["event"] == "provider_answer" and e["call_id"] == ids[0]:
+                e["call_id"] = str(uuid4())
+        rows = [_row(ids[0], key, scope, actual=0.00024), _row(ids[1], key, scope, actual=0.00024)]
+    cli, _ = _cli_run_dir(tmp_path, m, events, rows, monkeypatch)
+    code = _reconcile(cli, tmp_path)
+    assert code == {"no_rows": 5, "one_of_two": 5, "wrong_answer_id": 5, "clean": 0}[which]
+    if which != "clean":
+        assert code != 0  # never a pass, never a total that hides the missing spend
+
+
+# --- every boundary: missing, extra and wrong identity -----------------------------------------------------------------
+
+def test_an_acknowledged_reserve_that_was_never_sent_is_definite():
+    m, key, events, ids, scope = _two_calls(n=1)
+    events = [e for e in events if not (e["event"] == "rpc_reserve_begin")]
+    report = _run(m, events, [_row(ids[0], key, scope, actual=0.00024)])
+    assert "reserve_ack_without_send" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_an_acknowledged_settle_that_was_never_sent_is_definite():
+    m, key, events, ids, scope = _two_calls(n=1)
+    events = [e for e in events if e["event"] not in ("rpc_settle_begin",)]
+    report = _run(m, events, [_row(ids[0], key, scope, actual=0.00024)])
+    assert "settle_ack_without_send" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_a_settle_acknowledgement_for_another_case_is_an_identity_mismatch():
+    m = _manifest(cases=("sufficient", "mid_run"))
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    for e in events:
+        if e["event"] == "rpc_settle_ok":
+            e["case"] = "mid_run"
+    report = _run(m, events, [_row(cid, key, scope, actual=0.00024)])
+    assert "settle_identity_mismatch" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_an_event_for_a_case_that_never_started_is_definite():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    ghost = {"event": "provider_attempt", "case": "ghost", "key": str(uuid4()), "call_id": str(uuid4()), "seq": 999}
+    report = _run(m, events + [ghost], [_row(cid, key, scope, actual=0.00024)])
+    assert "event_without_case_start" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_an_event_carrying_another_key_than_its_case_is_definite():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    for e in events:
+        if e["event"] == "provider_answer":
+            e["key"] = str(uuid4())
+    report = _run(m, events, [_row(cid, key, scope, actual=0.00024)])
+    assert "event_key_mismatch" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_the_cli_exits_nonzero_for_an_event_outside_any_started_case(tmp_path, monkeypatch):
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    events = events + [{"event": "provider_attempt", "case": "ghost", "key": str(uuid4()), "call_id": str(uuid4()), "seq": 999},
+                       {"event": "run_end", "stopped_run": None, "seq": 10_000}]
+    cli, _ = _cli_run_dir(tmp_path, m, events, [_row(cid, key, scope, actual=0.00024)], monkeypatch)
+    assert _reconcile(cli, tmp_path) == 5

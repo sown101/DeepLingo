@@ -154,6 +154,19 @@ dòng theo bảng giá **đã lưu trong manifest** (`prices`); lệch là `cost
 Trạng thái đối soát, theo thứ tự ưu tiên: `not_run` (không ca nào và không `run_end`), `failed`, `interrupted`
 (không có `run_end` hoặc ca chưa kết thúc), `needs_reconciliation`, `completed`.
 
+**Ma trận danh tính ở từng biên.** Mỗi biên được kiểm cả hai chiều: thiếu, thừa, sai ID, sai case, sai key.
+
+| Biên | Kiểm tra | Nếu sai |
+|---|---|---|
+| Reserve RPC | ack có lệnh gửi cùng id, case, key; lệnh gửi không ack là unclear | `reserve_ack_without_send`, `reserve_identity_mismatch`: definite |
+| Settle RPC | ack có lệnh gửi cùng id, case, key; lệnh gửi không ack là unclear; settle phải thuộc attempt cùng case và key | `settle_ack_without_send`, `settle_identity_mismatch`, `settle_without_attempt`: definite |
+| Release RPC | ack có lệnh gửi cùng id | `release_ack_without_send`: definite |
+| Answer và error | ghép theo `call_id` với attempt cùng case và key; attempt không có outcome là unclear; outcome không có attempt mở cùng ID là definite; outcome có ID thuộc case hoặc key khác là definite | `outcome_without_attempt`, `outcome_identity_mismatch`, `outcome_before_attempt`: definite; `outcome_without_call_id`, `attempt_without_outcome`: unclear |
+| Attempt | có `call_id`; có reserve được xác nhận cùng ID | `attempt_without_call_id` (unclear), `attempt_without_reservation` (definite) |
+| Sự kiện theo case | case đã bắt đầu; key khớp key đã chốt | `event_without_case_start`, `event_key_mismatch`: definite |
+| Journal đến ledger | mọi ID đã xác nhận phải có dòng ledger | `missing_ledger_row` (definite, gắn call id); tổng chi phí thực tế là null |
+| Ledger đến journal | mọi dòng trong scope của lượt phải có reserve đã journal | `unjournaled_row`: definite |
+
 **Bằng chứng trùng và thiếu.** Reserve được ledger thử lại với cùng id khi chưa có kết quả; id làm các lần thử này idempotent,
 nên nhiều `rpc_reserve_begin` cùng id không tự nó là bằng chứng trùng. Trùng ack, trùng settle, trùng attempt, hoặc settle
 không có attempt là bằng chứng trùng hoặc thiếu và được báo riêng.
@@ -202,11 +215,11 @@ Lượt đạt khi: `accounting.status == completed` (mã thoát 0), `verdict.pr
 
 | Lớp | Nội dung | Kết quả (2026-10-23, local) |
 |---|---|---|
-| Unit/fake | ma trận hai chiều: ba reproduction của rà soát (settled không có bằng chứng; released với settle trong journal; token sai với tổng đúng), thiếu và trùng bằng chứng, usage thiếu và usage 0, chi phí tính lại, trạng thái, mã thoát qua CLI | `test_ai_cost_enforce_accounting.py` 27 đạt; runner và gate đạt |
+| Unit/fake | ma trận danh tính ở từng biên (thiếu toàn bộ dòng, thiếu một dòng giữa nhiều dòng, answer và error sai ID, thiếu ID, outcome của case khác, ack không có lệnh gửi, sự kiện của case chưa bắt đầu, sai key), mã thoát qua CLI; ma trận hai chiều: ba reproduction của rà soát (settled không có bằng chứng; released với settle trong journal; token sai với tổng đúng), thiếu và trùng bằng chứng, usage thiếu và usage 0, chi phí tính lại, trạng thái, mã thoát qua CLI | `test_ai_cost_enforce_accounting.py` 46 đạt; runner, gate và CLI qua contract đạt |
 | SDK/HTTP qua CLI với HTTP giả | `run_package` với SDK OpenAI và client PostgREST thật, kịch bản phản hồi của test PostgREST contract (dependency tích hợp bắt buộc, import trực tiếp) | `test_ai_cost_enforce_cli_wire.py` 7 đạt |
 | PostgreSQL RPC thật (client kiểu PostgREST trên kết nối local) | bốn ca qua RPC; đối soát ra đúng hai issue unclear của `ledger_failure`; hai dòng ledger thật bị sửa (một settled thành released, một dòng đổi token) bị bắt là definite; lượt gián đoạn được đối soát rồi dọn; hai reserve đua | `test_ai_cost_enforce_runner_pg.py` và `test_ai_cost_enforce_cleanup_pg.py`: 13 đạt |
-| Đối chứng âm | tắt kiểm tra token trong đối soát: 3 test thất bại; gỡ điểm dừng khi kết quả chưa rõ: 2 test thất bại; đã khôi phục | đạt |
-| Regression và import-linter | toàn bộ backend | 2757 đạt, 57 skip; 19 contract giữ |
+| Đối chứng âm | tắt kiểm tra token: 3 test thất bại; gỡ điểm dừng khi kết quả chưa rõ: 2 test; tắt kiểm tra thiếu dòng ledger: 5 test; tắt kiểm tra trạng thái settled: 1 test; đã khôi phục từng bản | đạt |
+| Regression và import-linter | toàn bộ backend | 2776 đạt, 57 skip; 19 contract giữ |
 
 Các test PostgreSQL skip khi thiếu `DEEPLINGO_IT_PG_RUNTIME`. Test CLI qua contract **không** skip khi thiếu file: nó import trực tiếp `tests/platform/test_ai_cost_enforce_postgrest_contract.py`, nên checkout cần file đó (xem mục 12). Các skip này không
 phải kết quả mới.

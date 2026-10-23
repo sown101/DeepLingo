@@ -87,6 +87,15 @@ def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[d
     for name in starts:
         if name not in planned:
             issue(DEFINITE, "unplanned_case", f"journal records {name}, which the manifest does not plan", case=name)
+    for e in events:
+        if "case" not in e or e["event"] == "case_start":
+            continue
+        if e["case"] not in starts:
+            issue(DEFINITE, "event_without_case_start", f"{e['event']} belongs to a case the journal never started",
+                  case=e["case"], call_id=None if e.get("p_id") is None and e.get("call_id") is None else str(e.get("p_id") or e.get("call_id")))
+        elif str(e.get("key")) != str(starts[e["case"]]["key"]):
+            issue(DEFINITE, "event_key_mismatch", f"{e['event']} carries a key other than its case's key", case=e["case"],
+                  call_id=None if e.get("p_id") is None and e.get("call_id") is None else str(e.get("p_id") or e.get("call_id")))
     if run_end is None and starts:
         issue(UNCLEAR, "run_not_ended", "the run has no run_end record: it stopped before finishing")
 
@@ -120,37 +129,78 @@ def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[d
             release_begin.setdefault(str(e["p_id"]), e)
         elif name == "rpc_release_ok":
             release_ok[str(e["id"])].append(e)
+    for cid, acks in reserve_ok.items():
+        sent = reserve_begin.get(cid)
+        if sent is None:
+            issue(DEFINITE, "reserve_ack_without_send", "a reserve was acknowledged but never journaled as sent", case=acks[0].get("case"), call_id=cid)
+        elif acks[0].get("case") != sent.get("case") or str(acks[0].get("key")) != str(sent.get("key")):
+            issue(DEFINITE, "reserve_identity_mismatch", "the reserve acknowledgement belongs to another case or key", case=sent.get("case"), call_id=cid)
+    for cid, acks in settle_ok.items():
+        sent = (settle_begin.get(cid) or [None])[0]
+        if sent is None:
+            issue(DEFINITE, "settle_ack_without_send", "a settle was acknowledged but never journaled as sent", case=acks[0].get("case"), call_id=cid)
+        elif acks[0].get("case") != sent.get("case") or str(acks[0].get("key")) != str(sent.get("key")):
+            issue(DEFINITE, "settle_identity_mismatch", "the settle acknowledgement belongs to another case or key", case=sent.get("case"), call_id=cid)
+    for cid, acks in release_ok.items():
+        sent = release_begin.get(cid)
+        if sent is None:
+            issue(DEFINITE, "release_ack_without_send", "a release was acknowledged but never journaled as sent", case=acks[0].get("case"), call_id=cid)
     for label, table in (("reserve acknowledgement", reserve_ok), ("settle", settle_begin),
                          ("settle acknowledgement", settle_ok), ("release acknowledgement", release_ok)):
         for cid, items in table.items():
             if len(items) > 1:
                 issue(DEFINITE, "duplicate_evidence", f"the journal holds {len(items)} {label}s for one id", call_id=cid)
 
-    # --- attempts, from the journal, each with the call id it was made under
+    # --- attempts and their outcomes, matched by call id; the case and key of each side must agree
     attempts: list[dict[str, Any]] = []
-    open_attempt: dict[str, dict[str, Any]] = {}
     for e in events:
         if e["event"] == "provider_attempt":
-            a = {"case": e["case"], "seq": e["seq"], "call_id": e.get("call_id"), "answer": None, "error": None}
-            attempts.append(a)
-            open_attempt[e["case"]] = a
-        elif e["event"] in ("provider_answer", "provider_error"):
-            a = open_attempt.pop(e["case"], None)
-            if a is None:
-                issue(DEFINITE, "outcome_without_attempt", "a provider answer or error has no attempt before it", case=e["case"])
-                continue
-            a["answer" if e["event"] == "provider_answer" else "error"] = e
+            attempts.append({"case": e["case"], "key": str(e.get("key")), "seq": e["seq"], "call_id": e.get("call_id"),
+                             "answer": None, "error": None})
+    for o in (e for e in events if e["event"] in ("provider_answer", "provider_error")):
+        oid = o.get("call_id")
+        if oid is None:
+            issue(UNCLEAR, "outcome_without_call_id", "an answer or error was journaled without the call id it belongs to", case=o["case"])
+            continue
+        same_id = [x for x in attempts if str(x["call_id"]) == str(oid)]
+        if any(x["case"] != o["case"] or x["key"] != str(o.get("key")) for x in same_id):
+            # The id belongs to another case or key: this is an identity error, whether or not that attempt is still open.
+            issue(DEFINITE, "outcome_identity_mismatch", "the answer or error belongs to another case or key than its attempt",
+                  case=o["case"], call_id=str(oid))
+            continue
+        open_matches = [x for x in same_id if x["answer"] is None and x["error"] is None]
+        if not open_matches:
+            issue(DEFINITE, "outcome_without_attempt", "an answer or error names a call id with no open attempt", case=o["case"], call_id=str(oid))
+            continue
+        x = open_matches[0]
+        if x["case"] != o["case"] or x["key"] != str(o.get("key")):
+            issue(DEFINITE, "outcome_identity_mismatch", "the answer or error belongs to another case or key than its attempt",
+                  case=o["case"], call_id=str(oid))
+            continue
+        if o["seq"] < x["seq"]:
+            issue(DEFINITE, "outcome_before_attempt", "an answer or error precedes its attempt", case=o["case"], call_id=str(oid))
+            continue
+        x["answer" if o["event"] == "provider_answer" else "error"] = o
     attempts_by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for a in attempts:
-        if a["answer"] is None and a["error"] is None:
-            issue(UNCLEAR, "attempt_without_outcome", "an attempt has no answer or error journaled", case=a["case"])
-        if a["call_id"] is None:
-            issue(UNCLEAR, "attempt_without_call_id", "an attempt was journaled without the call id it was made under", case=a["case"])
+    for x in attempts:
+        if x["answer"] is None and x["error"] is None:
+            issue(UNCLEAR, "attempt_without_outcome", "an attempt has no answer or error with its call id", case=x["case"],
+                  call_id=None if x["call_id"] is None else str(x["call_id"]))
+        if x["call_id"] is None:
+            issue(UNCLEAR, "attempt_without_call_id", "an attempt was journaled without the call id it was made under", case=x["case"])
         else:
-            attempts_by_id[str(a["call_id"])].append(a)
+            attempts_by_id[str(x["call_id"])].append(x)
     for cid, items in attempts_by_id.items():
         if len(items) > 1:
             issue(DEFINITE, "duplicate_attempt", f"the call id was attempted {len(items)} times", call_id=cid)
+
+    # The reserve and the settle of an attempt's call must belong to the same case and key as the attempt.
+    for cid, items in attempts_by_id.items():
+        x = items[0]
+        for label, record in (("reserve", reserve_begin.get(cid)), ("settle", (settle_begin.get(cid) or [None])[0])):
+            if record is not None and (record.get("case") != x["case"] or str(record.get("key")) != x["key"]):
+                issue(DEFINITE, f"{label}_identity_mismatch", f"the {label} of this call belongs to another case or key",
+                      case=x["case"], call_id=cid)
 
     # --- attempt against its settle, by call id; status and token values compared field by field
     for cid, items in attempts_by_id.items():
@@ -216,8 +266,15 @@ def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[d
         else:
             journal_state[cid] = None  # refused, or the reserve outcome is unknown
 
-    # --- every ledger row against its journal evidence, both directions
+    # --- journal to ledger: every id the journal acknowledged must have its row
     rows_by_id = {str(r["id"]): r for r in rows}
+    acknowledged = sorted(set(reserve_ok) | set(settle_ok) | set(release_ok))
+    missing_rows = [cid for cid in acknowledged if cid not in rows_by_id]
+    for cid in missing_rows:
+        owner = reserve_begin.get(cid) or {}
+        issue(DEFINITE, "missing_ledger_row", "the journal acknowledged this call but the ledger has no row for it",
+              case=owner.get("case"), call_id=cid)
+
     for cid, r in rows_by_id.items():
         b = reserve_begin.get(cid)
         if b is None:
@@ -309,6 +366,8 @@ def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[d
     # --- totals: null whenever any cost is unknown
     unknown_rows = [r for r in rows_by_id.values() if r.get("state") in ("reserved", "expired")
                     or (r.get("state") == "settled" and r.get("actual_usd") is None)]
+    if missing_rows:  # acknowledged calls with no row: the spend is not fully visible, so the total is not known
+        unknown_rows.append({"state": "missing"})
     known_actual = sum(float(r["actual_usd"]) for r in rows_by_id.values()
                        if r.get("state") == "settled" and r.get("actual_usd") is not None)
     totals = {
