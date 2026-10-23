@@ -604,3 +604,297 @@ Việc còn chờ: quyền/receipt/runtime data cho smoke dev; coverage ngân s�
 cho toàn luồng; real speech/model/DB/cleanup proof; human chấm 50 câu/Companion/region questions;
 đủ mẫu latency. Pilot người học ngoài vẫn ngoài nhiệm vụ đã giao. Bước tiếp theo liên quan là owner
 ngân sách trả lời bảng dependency và cho phép preflight dữ liệu/receipt trên đúng dev; chưa thực hiện.
+
+## Read-only dev preflight — 2026-10-24, giữ toàn luồng 9a762d8
+
+Phần này cập nhật trạng thái dữ liệu/runtime chưa biết của bàn giao trước; không thay nghiệm thu M1
+bằng Quick review. Entry `deeplingo_web/scripts/e2e_m1_acceptance.mjs` tại `9a762d8` và toàn bộ web
+source/dist được giữ nguyên. Chưa deploy, tạo learner, ghi dev hoặc gọi provider. Hai hồ sơ biên tập
+contraction/find out vẫn pending. Đây là bằng chứng tiền kiểm, chưa phải full live pass.
+
+Kho bằng chứng riêng (gọi là `P` trong các lệnh bên dưới):
+`C:/Users/Lenovo/.codex/visualizations/2026/10/23/01a16860-190c-7852-9148-aed2e79c0023/m1-dev-readonly-20261024`.
+`evidence-index.json` ghi hash từng file; dữ liệu shared đọc về và receipts cloud ở ngoài source.
+Các snapshot được đọc ở những thời điểm riêng, không phải một transaction toàn hệ thống.
+
+### Runtime đã xác định từ chính đích
+
+| Thành phần | Bằng chứng quan sát thực tế |
+| --- | --- |
+| GCP | project `project-c9cce631-2bba-4b32-a76`, VM `deeplingo-vm`, zone `asia-southeast1-c`, public IP `34.143.205.183` |
+| Backend | `https://34-143-205-183.sslip.io/api/v1/v3`; `/health` 200, healthy/development; `/ready` 404 |
+| API/worker/Beat | cùng `.Image=sha256:eedd47960778855ef5f0702ebab58bf2271966b250c1b4caa453cfc15b9197f7`, tag `deeplingo-backend:rev22`; image tạo 17/10 17:20:21Z, container tạo 17:20:46Z |
+| Source trong image | **331/331** Python app/scripts + requirements.lock khớp `93fb2dd378153406b2e45061f4669a2e324d4f7a`, chuẩn hóa LF; không thiếu/thừa/khác. Không có OCI revision label: đây là source equivalence, không phải chứng thực build commit |
+| OpenAPI | SHA-256 `321b647b1a6e7ec7654c84bd65cf7d6c068ed7525cb9e72af71a393797b9730d`; có Companion/Shadowing, thiếu routes workspace/region-questions/quick-review của candidate |
+| Web | `https://project-c9cce631-2bba-4b32-a76.web.app`, alias `.firebaseapp.com`; Firebase live release `1792255145973000`, version `42591194f478770e`, release 17/10 16:39:05.973Z |
+| Web bytes | live version 30 files; public GET identity-encoded: chỉ 1 file trùng raw bytes với dist local 27 files, 25 local paths chưa có trong version. HTML SHA `0f321cd6664d6b2a55fa1ae888ca39790322c8832e51bc82053c101d68fd5625`; main JS `/assets/index-CvL2fwCR.js` SHA `0a04b92b11bd0a9c84e432b82f0c673298348e94fbbbd741aa8c82965c42c56f` |
+| Web config thực | API URL và Supabase URL tìm thấy trong JS đang phục vụ, cùng đích candidate. Git revision của Hosting **unknown**; version và file hashes là bằng chứng, không lấy HEAD local thay thế |
+
+Sửa chính xác nhãn: `sha256:20b58e…` ở lần ghi nhận ban đầu là nhãn Compose, **không phải** `.Image` thực.
+Đối chiếu source image với `9a762d8`: 229 file khớp, 63 thiếu trong image, 17 thừa, 85 khác. Không thể
+nghiệm thu candidate mới trên backend/web đang chạy này. `runtime-final/runtime.json` chụp 23/10
+17:51:02Z; `hosting-live-channel.json`, `hosting-live-version.json`, `hosting-live-files.json`,
+`hosting-comparison.json`, `backend-http-receipts.json` và `backend-source-comparison.json` là nguồn.
+Hash file redacted inspect khác hash raw inspect; receipts ghi rõ redaction và chỉ giữ credential presence.
+
+Config container: Gemini endpoint `https://generativelanguage.googleapis.com/v1beta/openai/`, model
+`gemini-3.5-flash-lite`; COMPANION_MODEL/SPEAKING_COACH_MODEL/SPEAKING_TRANSCRIPTION_MODEL không override,
+nên cả Companion text và STT dùng fallback model này. `AI_TRANSCRIPTION_MODEL=gemini-3.6-flash` thuộc
+phiên âm nội dung YouTube, không phải model STT Companion. Azure region `eastasia`, TTS provider azure,
+rate -15%; khóa Gemini/Azure tồn tại, chỉ ghi boolean. Image cũ chưa có cost ledger runtime.
+`CONTENT_TRANSCRIPT_SOURCE=gemini_youtube`, `COMPANION_AGENT_TOOLS=true`, `COMPANION_REALTIME_ENABLED=true`.
+Entry này dùng REST turn, không đi Realtime. Các giá trị khác báo cáo settings local của Claude không
+được lấy làm receipt VM. Config chứng minh lựa chọn, chưa chứng minh model khả dụng/qualified.
+
+SSH trực tiếp không mở; đã dùng IAP với khóa có sẵn và host key pin vào file riêng, không đổi firewall,
+SSH metadata hoặc cấu hình gcloud. GET Hosting management dùng quota header `x-goog-user-project`
+cho đúng project, không bật API. Token chỉ ở bộ nhớ, không xuất ra bằng chứng. Tunnel đã đóng sau đọc.
+
+Chạy lại collector backend chỉ đọc, sau khi mở IAP bằng quyền đọc sẵn có:
+
+```powershell
+gcloud compute start-iap-tunnel deeplingo-vm 22 --zone=asia-southeast1-c --local-host-port=127.0.0.1:22024 --verbosity=error
+# Terminal khác, backend cwd; --out phải là thư mục mới, không thay file evidence cũ:
+venv/Scripts/python.exe -m scripts.learning.inspect_m1_dev --key C:/Users/Lenovo/.ssh/google_compute_engine --known-hosts C:/Users/Lenovo/.codex/visualizations/2026/10/23/01a16860-190c-7852-9148-aed2e79c0023/m1-dev-iap-known-hosts --out C:/m1dev/new-runtime-receipt
+```
+
+Collector không import application trong container, không in secret hoặc gọi API learner/provider.
+`P/collect_hosting.py` lặp GET live channel/version/files + static assets + health/OpenAPI; output dùng
+create-exclusive. Chạy lại trong kho bằng chứng mới. Không chạy bản collector bằng cách xóa output cũ.
+
+### Dữ liệu EN/ZH và phần cần chuẩn bị
+
+`content-snapshot.json` đọc mới 23/10 17:47:26Z: **304 occurrences = 127 tham chiếu khớp + 124 nghĩa
+chưa xác minh + 53 thiếu enrichment**; 0 identity sai/0 reference hỏng theo phép kiểm hiện hành.
+Đây là kết quả đọc mới trùng số lịch sử, không kế thừa kết quả cũ. `semantic_error_rate=null`, nghĩa
+phù hợp ngữ cảnh và bản dịch/distractor vẫn chưa được người duyệt kết luận.
+`catalog.json` đọc 17:48:31Z: 13 videos, 12 original tracks, 1.786 segments; chỉ 3 vùng EN, tổng 3 câu hỏi.
+Toàn DB có **0 Concept có metadata dictionary_entry_id + dictionary_sense_id** theo query đã lưu;
+không có recipe cho smoke dictionary-save riêng. Điều đó không chặn đường occurrence-save của full M1.
+
+| Lượt | Reuse được | Chuẩn bị/kiểm lại trước live |
+| --- | --- | --- |
+| EN | video `15416843-c22f-4951-a193-f12506e26522`, YouTube `B-yFC4n6nfA`; original track `4189caa8-7511-4985-9869-57d915718a79`; segment seq22/index21 `670fb1e3-a2a6-4e8f-8a44-ecaea1bc56c7`, 131200–142200ms; region `6bf73614-2ba2-4c2c-863b-f3dcf404bdb1` ready, 1 usable occurrence `pondered`, 1 câu hỏi `46192930-410f-496e-8acc-bc19e1b4acde` | Giữ đúng transcript/start=end/support vi/version. Người duyệt nghĩa và câu hỏi; audio nói thật; receipt runtime mới |
+| ZH | video `93db4f41-6bb7-4832-adc4-696172e95a7e`, YouTube `MYQrQvbR8Vk`; track `1992611d-4a0b-45af-ab35-262563ea4a31`; đề xuất seq7/index6 `77e5a356-af6f-4675-851a-1d66ca7d21ff`, 23000–25800ms, “就是今天工作很顺利，所以心情不错。”; `顺利` có reference CC-CEDICT khớp | **Chưa có region/câu hỏi ZH**. Sau quyền dữ liệu/AI và giới hạn worker: tạo đúng một vùng seq7 qua API learner có ownership, chờ preparation ready + questions ready và câu hỏi có evidence trong segment. Không seed SQL, tự viết answer key hay sửa shared content lúc này |
+
+Version vùng cần khớp:
+`m1s6-1/candidate_extraction_v7_vocabulary/learning_object_enrichment_v2_dictionary_sense/region_questions_v1/region_questions_validator_v1`.
+Vùng EN25 câu seq630–654 có sẵn nhưng entry chỉ chọn một segment: không coi là reuse cho index629.
+Vùng seq21 failed/không retryable không được dùng. Title video ZH có nhãn HSK của tác giả; không gán
+nhãn đó làm mức learner/Companion. Đối tượng Companion vẫn người có nền tảng cơ bản.
+
+Đã đọc **definition RPC hiện triển khai**, không gọi RPC admission: `deployed-admission-functions.json`.
+Video sẵn learning_status=ready: import vẫn ghi learner association, không tự refresh theo version và
+không dispatch preparation; cap 900s của nguồn mới không áp lên nhánh reuse hiện hữu. Vùng EN khớp
+exact key trả dispatch_now=false. Vùng ZH chưa có sẽ ghi shared region/intent và dispatch worker qua
+`PUT /learner/me/library/videos/{owned_library_item_id}/workspace/region` với start=end UUID seq7.
+Đó là tác động tương lai cần duyệt, chưa thực hiện. Existing ZH video dùng prep v5 vẫn được import reuse;
+vùng mới dùng version v7 nói trên. Trạng thái phải đọc lại trước lượt vì có thể đổi sau snapshot.
+
+Helper lưu **ba occurrence đầu toàn transcript**, không chỉ trong vùng chọn. Đã áp gate span và
+`prepared_context` hiện hành lên snapshot và gọi chính `QuickReviewService._item` offline, 16 UUID seed:
+
+| Lượt | Ba từ helper sẽ lưu theo snapshot | MCQ dựng được |
+| --- | --- | --- |
+| EN | `his` (LO32470c12…), `astronaut` (LO8a66019b…), `astronaut hopeful` (LOed6aa4ce…) | chỉ `astronaut`, 16/16 seed; hai từ kia unverified, 0/16 |
+| ZH | `很高兴` (LOe1fe4c6c…), `高兴` (LO33c18bb5…), `有什么好事` (LO171a9a5d…) | chỉ `高兴`, 16/16 seed; hai từ kia unverified, 0/16 |
+
+Stable IDs, nguồn sense đầy đủ và dispositions ở `data-readiness.json`. Không bỏ bốn từ chưa xác minh
+khỏi số liệu. Không tạo learner hoặc giả ownership: phép kiểm này chứng minh builder trên dữ liệu giả
+định Library của learner mới; ownership, API materialization và persistence vẫn cần full live.
+Pool vi có 97 EN + 12 ZH; dictionary reference hợp lệ không chứng minh một đáp án duy nhất về nghĩa.
+Theo snapshot dự kiến batch1 mỗi learner, nhưng API default batch10/max20: đọc số thực, trả lời toàn batch,
+không sửa backend ép một câu. Agent lookup trong Companion có thể thêm looked-up word và làm thay đổi
+eligibility; số thực không được suy từ dự kiến này. Server readback/cleanup phải theo toàn batch thực.
+
+### Audio nói thật và giới hạn chứng cứ của entry
+
+Chưa tìm thấy WAV nói thật dùng được trong source hoặc attachment nhiệm vụ. Cần người nói thu:
+`en-short-human.wav`, `zh-short-human.wav` cho fake microphone của entry; tên/đề xuất câu nói lần lượt
+“We think about it.” và “工作很顺利。” trong `two-run-plan.json`. Đây là đề xuất thu, chưa có asset/human
+consent/hash; không dùng tiếng beep hay TTS tạo bằng AI làm learner speech. WAV PCM16 mono 16kHz;
+nghe kiểm chất lượng, ngôn ngữ và cửa sổ thu có đủ speech theo VAD production trước khi gửi.
+
+Giữ entry 9a: Shadowing và Companion cùng đọc một fake-mic WAV, mỗi lần record **1.500ms**. WAV lặp
+không đảm bảo điểm bắt đầu câu. Cần đo/ghi chính audio capture trong lượt; có WAV dài không biến cửa
+sổ 1,5s thành bản ghi đủ câu EN11s hoặc ZH2,8s. Contract pass ở đây chỉ chứng minh đường speech/
+assessment/practice chạy; không chứng minh Shadowing trọn câu hay đối thoại trả lời thích ứng.
+Để đóng chất lượng sư phạm còn cần `en-shadowing-full-human.wav` đọc đúng toàn câu seq22 trong catalog,
+`zh-shadowing-full-human.wav` đọc đúng toàn câu seq7, và lượt người thật nghe prompt rồi trả lời,
+được duyệt chi phí riêng. Không bỏ hai nhánh khỏi nghiệm thu; giữ chúng là pending proof cụ thể.
+
+### Deploy/rollback đã chuẩn bị, chưa chạy
+
+Web artifact vẫn `web-f984f64fc7a2`, dist `cf791b777c1e647a81eb6a5c98bf33aeddc208ceb7902962e389a73e41856c42`.
+Đã copy nguyên dist27 file, firebase config và release receipts vào `P/web-deploy/`, đóng
+`web-deploy.tar.gz`; không build lại. `web-raw-file-hashes.json` giữ hash raw; `hosting-upload-gzip/`
+và `hosting-populate-files.json` giữ đúng gzip bytes/hash dùng khi upload. Không so Firebase storage
+gzip hash với raw dist hash. Body create/finalize/release ở `hosting-*.json`; bản create giữ config
+Hosting hiện hữu đã đối chiếu với firebase.json và thêm candidate label.
+
+Sau quyền deploy, operator có Firebase CLI sẵn dùng có thể chạy từ `P/web-deploy`:
+
+```powershell
+firebase deploy --only hosting --project project-c9cce631-2bba-4b32-a76 --config firebase.json --non-interactive
+# Rollback web về đúng version quan sát được, KHÔNG dùng source local để rebuild bản cũ:
+firebase hosting:clone project-c9cce631-2bba-4b32-a76:@42591194f478770e project-c9cce631-2bba-4b32-a76:live --project project-c9cce631-2bba-4b32-a76
+```
+
+CLI không có trong PATH phiên này; không cài thêm. Gói REST không phụ thuộc CLI Firebase:
+GET live-channel/file list và assets của version trước đổi để lưu rollback baseline; POST `sites/{site}/versions` bằng
+hosting-create-version.json; POST `{version}:populateFiles` bằng hosting-populate-files.json;
+POST từng gzip hash server yêu cầu tới `{uploadUrl}/{hash}`; PATCH `{version}?update_mask=status`
+bằng hosting-finalize-version.json; kiểm FINALIZED rồi POST `sites/{site}/releases?versionName={version}`.
+Bearer lấy từ gcloud vào memory; quota header project như collector. Ghi response/version ID trước
+bước sau; request mất phản hồi thì GET reconcile, không tạo release/version mới một cách mù.
+Rollback REST: POST releases?versionName=sites/{site}/versions/42591194f478770e. Sau deploy/rollback,
+GET channel live và so từng file đang phục vụ với manifest mục tiêu. Quy trình dựa trên
+[Hosting REST deploy](https://firebase.google.com/docs/hosting/api-deploy) và
+[version rollback/clone](https://firebase.google.com/docs/hosting/manage-hosting-resources).
+
+Backend chưa có image candidate đã build. `backend-local-candidate-files.json` là inventory hash, không
+phải build provenance. Ba production file dirty của owner khác (bootstrap/api, Companion prompts/domain)
+và untracked app/platform/readiness.py, compose /ready chưa thuộc commit source được duyệt; không lấy
+chúng mặc nhiên làm candidate9a, không ghi đè hoặc commit thay owner. `d21c129` thêm công cụ/thiết kế
+offline, không tự giải quyết runtime. Cần owner chốt source closure gồm đối tượng Companion nền tảng
+cơ bản và readiness; build từ checkout sạch của approved ref đó, không build từ dirty worktree.
+
+Lệnh cụ thể trên VM **sau duyệt**, từ checkout sạch đã kiểm source manifest:
+
+```sh
+docker build --label org.opencontainers.image.revision="$APPROVED_REF" -t "deeplingo-backend:m1-$APPROVED_REF" -f backend/Dockerfile backend
+docker image inspect "deeplingo-backend:m1-$APPROVED_REF" --format '{{.Id}}'
+# CANDIDATE_IMAGE phải là immutable image ID vừa kiểm, không dùng tag rev22 làm candidate.
+# Sau khi owner xác nhận không còn work active/đang unknown, dùng compose đã duyệt:
+BACKEND_IMAGE="$CANDIDATE_IMAGE" docker compose -p deeplingo -f "$APPROVED_COMPOSE" --env-file /home/son1012005/deeplingo-runtime/deploy.env up -d --no-deps api worker beat
+```
+
+Không chạy migration trong gói này; trước deploy kiểm schema/RPC requirements của ref đã có đủ.
+Đọc backlog/claims trước dừng worker; không purge queue hoặc kill claim đang unknown. Dùng một Beat,
+giữ Redis/Beat/Caddy volumes, env file và public route; không `down -v`. Nếu cần cơ chế acceptance isolation
+theo Claude, phải duyệt topology riêng trước, không chạy lệnh trên để scope shared dev vào một run.
+
+Rollback backend cùng host dùng ID đã quan sát (image vẫn có local RepoDigest), không checkout HEAD:
+
+```sh
+BACKEND_IMAGE=sha256:eedd47960778855ef5f0702ebab58bf2271966b250c1b4caa453cfc15b9197f7 docker compose -p deeplingo -f /home/son1012005/DeepLingo/backend/deploy/compose.yaml -f /home/son1012005/deeplingo-runtime/m1-rollback-health.yaml --env-file /home/son1012005/deeplingo-runtime/deploy.env up -d --no-deps api worker beat
+```
+
+`m1-rollback-health.yaml` trong gói chỉ override API healthcheck về `GET http://127.0.0.1:8000/health`,
+timeout3; image cũ không có /ready. Lệnh giả định base compose được giữ đúng hash đã chụp; nếu operator
+đã thay base thì dùng bản deployed-compose snapshot, với Caddy relative mount giữ nguyên đường dẫn gốc.
+Khôi phục cả 3 service; đọc lại inspect image, health, worker/Beat và web assets sau rollback. Không rollback
+DB, xóa shared preparation, reset learner state hoặc hủy reservation để làm lượt thử sạch. Rollback
+application không bảo đảm old UI hiển thị dữ liệu M1 mới; giữ dữ liệu và bằng chứng để đối soát.
+
+### Cấu hình hai lượt, readback và dependency Claude
+
+`run-en.config.json`: setup run `17cc184d-93b0-443f-9de3-521af8f62cfc`, index21, EN/vi.
+`run-zh.config.json`: setup run `3f25f7e8-58b6-42b5-a64b-ee40657e30a8`, index6, ZH/vi.
+Chưa có learner nào tương ứng. `backend_observed_at` và approved-runtime path còn pending chủ ý:
+receipt image cũ chỉ dùng chẩn đoán, không dùng qua cổng candidate sau deploy. Output dùng đường dẫn
+ngắn `C:/m1dev/{setup_run_id}`; thư mục/UUID đã dùng không được tái sử dụng. Setup ID khác random harness
+run_id; nối hai danh tính qua `learner.json`, Auth UUID và run/cleanup-config receipts.
+
+Lệnh sau chỉ chạy **sau khi** source/deploy, dữ liệu/audio, giới hạn thực và quyền dev/AI đã đủ. Điền
+fresh approved runtime receipt và kiểm 27 assets trước **Auth create**, vì setup-web không kiểm budget:
+
+```powershell
+$P = 'C:/Users/Lenovo/.codex/visualizations/2026/10/23/01a16860-190c-7852-9148-aed2e79c0023/m1-dev-readonly-20261024'
+$lang = 'en' # ZH chỉ sau EN functional/readback/cleanup đều đạt; chạy lại block với lang=zh
+$cfgPath = Join-Path $P "run-$lang.config.json"
+$cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
+$plans = Get-Content -LiteralPath (Join-Path $P 'two-run-plan.json') -Raw | ConvertFrom-Json
+$plan = $plans.$lang
+# Sau duyệt: tạo execution config mới với runtime path/time mới, không sửa observation receipts.
+# $cfgPath dưới đây phải trỏ execution config đó; không chạy template còn PENDING.
+Push-Location D:/DeepLingo/backend
+$createdJson = & venv/Scripts/python.exe -m scripts.learning.quick_review_smoke setup-web --config $cfgPath --run-dir $plan.setup_dir --allow-dev-write
+if ($LASTEXITCODE -ne 0) { throw 'Setup unknown/failed: reconcile exact saved identity; do not create again' }
+$created = $createdJson | ConvertFrom-Json
+Pop-Location
+$env:DEEPLINGO_E2E_PYTHON = 'D:/DeepLingo/backend/venv/Scripts/python.exe'
+$env:E2E_WEB_ORIGIN = $cfg.web_origin
+$env:E2E_RELEASE_ID = 'web-f984f64fc7a2'
+$env:E2E_VIDEO_URL = $plan.video_url
+$env:E2E_SEGMENT_INDEX = [string]$plan.segment_index
+$env:E2E_LANGUAGE = $lang
+$env:E2E_CONDITION = 'cold'
+$env:E2E_COMPANION_AUDIO = $plan.short_human_speech_asset
+$env:E2E_BACKEND_RUNTIME_INSPECT = $cfg.backend_runtime_inspect
+$env:E2E_BACKEND_OBSERVED_AT = $cfg.backend_observed_at
+$env:E2E_REPORT = $plan.report
+# E2E_AI_LIMIT_EVIDENCE phải nhận từ receipt runtime đã kiểm coverage; chưa có, không tự tạo file covers.
+Push-Location D:/DeepLingo/deeplingo_web
+node scripts/e2e_m1_acceptance.mjs $created.state_path
+Pop-Location
+```
+
+Đường đầy đủ vẫn: UI onboarding → import đúng video có sẵn → lưu vùng → ba occurrence-save → Dictation
+→ Shadowing PA → region question → Companion open/turn/finish → summary đủ bốn count → Quick review
+Attempt/assessment → server rows → cleanup. ZH admission cần prepare mới; nếu questions none/failed
+hoặc worker không hoàn tất trong timeout, lượt fail, không bỏ tab Questions để tuyên bố xong.
+Không tự lặp flow sau mất phản hồi. Một lượt mỗi ngôn ngữ không đủ min20 samples cho kết luận p95.
+
+Trước cleanup tự động, helper lưu `functional-before-cleanup.json`; cleanup wrapper lưu
+`cleanup-*/before-cleanup.json` theo Auth UUID, gồm IDs/status/version đã whitelist. Đối chiếu Attempts
+trong report với assessments/application và `concept_to_meaning` ReviewState của các Concept thực tế.
+Không dùng `collect` của smoke riêng cho full: lệnh đó đòi setup-result/learner-baseline của dictionary recipe.
+Readback không có row/đọc lỗi khác nhau; count0 chỉ khi query thành công. Full chưa có baseline để
+chứng minh skills không đổi sau onboarding; không mượn baseline smoke riêng làm proof full.
+
+Recovery cleanup riêng, chỉ sau quyền cleanup và dùng đúng state đã lưu:
+
+```powershell
+Push-Location D:/DeepLingo/backend
+# Sau harness interruption: lấy đúng report.evidence path của EN hoặc ZH:
+venv/Scripts/python.exe -m scripts.learning.quick_review_smoke cleanup-web --config C:/m1dev/SETUP_UUID/full.json.evidence/cleanup-config.json --run-dir C:/m1dev/SETUP_UUID/full.json.evidence --allow-dev-write
+# Nếu chỉ setup đã gửi mà harness chưa tạo evidence, dùng run config + chính setup-dir:
+venv/Scripts/python.exe -m scripts.learning.quick_review_smoke cleanup-web --config C:/private/exact-execution-config.json --run-dir C:/m1dev/SETUP_UUID/setup --allow-dev-write
+Pop-Location
+```
+
+Readback sau delete phải xác nhận Auth404, profiles và toàn bộ OWNED/indirect rows rỗng; có prior
+attempt/session/review IDs để kiểm orphan assessments/activities/events. Credential chỉ xóa khi sạch.
+Lỗi cleanup báo riêng và chặn ZH nếu EN lỗi. Cleanup không xóa videos/tracks/segments/LO/Concepts,
+dictionary/sense translations/regions/questions hoặc ledger reservations. Nếu ZH worker còn active/
+unknown, ngừng gửi thêm, đối soát riêng; cleanup learner không đồng nghĩa worker/shared work đã dừng.
+
+Đã nhận qua shared Git thiết kế mới của Claude **d21c129**, đọc
+[run design v2](m1-acceptance-run-design-v2-20261024.md): đề xuất cap EN **0,33 USD**, ZH **0,31 USD**,
+input16000/output2000, một acceptance_run scope cho cả lượt. **Chưa có trần thực thi** trên VM hoặc
+candidate. Boundary Azure, transport/scope wiring, migration forward còn là công việc được đề xuất,
+không thực hiện trong gói này. Không biến các số trên thành chi phí bảo đảm hoặc E2E_AI_LIMIT_EVIDENCE.
+
+`claude-budget-received.json` đối chiếu cụ thể: helper1 turn/1PA khác thiết kế2 turn/2Shadowing; PA là
+thao tác Shadowing riêng, không nằm trong Companion.turn; cần tính opening TTS; region4 text chưa có
+proof bao phủ extraction/enrichment/questions và durable retry của vùng ZH. Cần runtime receipt
+reserve/settle/unknown, model/price/unit/audio/retry caps và stop trước send trên tất cả transport.
+Thiết kế Claude yêu cầu deployment cô lập; dùng API origin khác sẽ cần web config/CORS phù hợp và có
+thể đổi artifact, lúc đó release gates phải xét lại. Chưa có quyền đổi topology/shared config/migration.
+Đã tiếp nhận dependency từ commit; không có kênh nhắn Claude trực tiếp trong phiên, chưa coi là đóng.
+
+Tác động dev **đã thực hiện: chỉ đọc** GCP/Hosting/container/shared content/definition RPC; 0 learner,
+0 migration, 0 deploy, 0 provider request. Tác động **tương lai** của hai full runs: hai Auth disposable,
+profile/preferences + onboarding contract; hai Library/workspace/region/practice chains, ba saved words
+mỗi lượt theo snapshot; Attempt/assessment/application/ReviewState theo batch thực; Companion text/STT/
+TTS, Shadowing PA; có thể looked-up words/Concept materialization nếu agent lookup đủ điều kiện;
+ZH tạo shared region/LO/enrichment/questions/intents. Các shared rows sinh hợp lệ phải được giữ sau
+cleanup. Không dùng quyền đọc hiện tại làm quyền cho những tác động này.
+
+### Kiểm chứng và phần còn chờ
+
+- Mới chạy: `venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/learning/test_inspect_m1_dev.py`:
+  **3 passed**. Collector lọc secrets, giữ actual image ID, bỏ credentials/query URL và chỉ đọc source.
+- Builder offline dùng dữ liệu thật đọc về, không network/learner/provider. Phân loại inventory đầy đủ
+  và disposition từng occurrence được giữ; ngữ nghĩa/human acceptance chưa đánh giá.
+- Đối chiếu fingerprint/build/dist với release receipts: source/artifact web không đổi. Không chạy lại
+  release gates hoặc full backend regression: không sửa production backend/React. Các số gate389/29/52
+  ở phần trước là chứng cứ lượt trước, không phải kết quả mới. Không sinh manifest mới chỉ để gắn HEAD.
+- File sở hữu lượt này: collector `backend/scripts/learning/inspect_m1_dev.py`, test tương ứng và phần
+  bổ sung trong handoff này. Không stage dirty baseline hay file Claude/Antigravity, không push.
+
+Chạy được ngay: các collector chỉ đọc và phân tích offline từ snapshot vào kho mới. Full EN đang chờ
+đồng bộ runtime, closure source owner, audio và enforcement/quyền live; full ZH thêm region/câu hỏi mới.
+Shadowing trọn câu, đối thoại thích ứng, chấm sư phạm người duyệt và p95 vẫn có phép thử riêng phải
+hoàn tất. Đây là gói tiền kiểm đầy đủ tính năng, không phải tuyên bố M1 đã hoàn thành.
