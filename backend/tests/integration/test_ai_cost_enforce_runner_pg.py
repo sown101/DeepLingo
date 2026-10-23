@@ -26,7 +26,9 @@ if RUNTIME:
     from scripts.platform import ai_cost_enforce_runner as runner
     from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
     from scripts.platform import verify_content_failure_pg_m2_3c as chain
-    from scripts.platform.ai_cost_enforce_db import BudgetRows
+    from scripts.platform import smoke_ai_cost_enforce_run as run_cli
+    from scripts.platform.ai_cost_enforce_db import CALL_COLUMNS, BudgetRows
+    from scripts.platform.ai_cost_enforce_journal import Caps, Journal
     from tests.integration.test_budget_pipeline_pg import IT_DB
     from tests.platform import test_ai_cost_recording as rec
 
@@ -102,11 +104,22 @@ def test_the_four_cases_through_the_real_rpcs_then_the_cli_cleans_up_and_the_ver
     assert cli.main(["snapshot", "--expected-host", cli_env, "--project-ref", PROJECT, "--out", str(snapshot)]) == 0
     capsys.readouterr()
 
-    result = runner.run_cases(client=PgRpc(_service(app_db)), inner=httpx.MockTransport(_host()), ai_host=rec.HOST,
+    journal = Journal(tmp_path / "journal.jsonl", "m23c-pg-run")
+    result = runner.run_cases(client=PgRpc(_service(app_db)), inner=httpx.MockTransport(_host()), journal=journal,
+                              caps=Caps(max_requests=8, max_usd=0.05), ai_base_url=rec.BASE_URL, ai_host=rec.HOST,
                               model=rec.MODEL, prices={rec.MODEL: rec.BOUND}, provider="gemini")
     assert result["problems"] == []  # the four cases behave as required through the real RPCs
     region_ids, video_ids = result["keys"]["region_ids"], result["keys"]["video_ids"]
     registry.keys.update(UUID(k) for k in region_ids + video_ids)
+    # Accounting, from the journal and the real rows, reported apart from the verdict.
+    with app_db.cursor() as cur:
+        cur.execute(f"select {CALL_COLUMNS}, work_key::text from v3.ai_cost_calls where work_key = any(%s::uuid[])",
+                    (region_ids + video_ids,))
+        names = [d[0] for d in cur.description]
+        rows = [dict(zip(names, r)) for r in cur.fetchall()]
+    accounting = run_cli.account(journal.read(), rows, price_version=rec.BOUND.price.price_version)
+    assert accounting["issues"] == []
+    assert sum(b["provider_sends"] for b in accounting["by_case"].values()) == 4
 
     plan = tmp_path / "plan.json"
     args = ["plan", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot), "--plan", str(plan)]
@@ -232,3 +245,51 @@ def test_a_settle_that_lands_during_the_cleanup_is_blocked_by_the_lock_and_the_e
     recorded = json.loads(plan.with_name("plan.evidence.json").read_text(encoding="utf-8"))["calls"][calls[1]]
     assert recorded["actual_usd"] == 0.0006 and recorded["settle_conflict"] is False  # the evidence is what was deleted
     assert _scope_count(app_db, region) == 0
+
+
+def test_two_reserves_racing_on_one_scope_never_exceed_its_cap(app_db, owner, registry):
+    """Two connections reserve at the same moment against a 0.10 cap, each 0.06: the database lock lets exactly one through."""
+    import threading
+
+    region = uuid4()
+    registry.keys.add(region)
+    setup = PgRpc(_service(app_db))
+    scope = _ensure(setup, "region_preparation", region)
+    barrier = threading.Barrier(2)
+    outcomes = []
+
+    def reserve_once(conn):
+        rpc = PgRpc(_service(conn))
+        barrier.wait()
+        try:
+            rpc.rpc("reserve_ai_budget", {"p_id": str(uuid4()), "p_scope_id": scope, "p_kind": "region_preparation",
+                                          "p_provider": "gemini", "p_model": "gemini-test", "p_price_version": "test-price-v1",
+                                          "p_amount_usd": 0.06, "p_ttl_seconds": 3600, "p_work_key": str(region)}).execute()
+            outcomes.append("reserved")
+        except _Coded as exc:
+            outcomes.append(exc.code)
+
+    connections = [_owner_conn(owner), _owner_conn(owner)]
+    threads = [threading.Thread(target=reserve_once, args=(c,)) for c in connections]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    for c in connections:
+        c.close()
+    assert sorted(outcomes) == ["DL101", "reserved"]  # one reserved, the other refused as exhausted
+    assert _calls_in_scope(app_db, scope) == 1
+
+
+def _owner_conn(owner):
+    import psycopg2
+
+    conn = psycopg2.connect(owner.dsn)
+    conn.autocommit = True
+    return conn
+
+
+def _calls_in_scope(conn, scope):
+    with conn.cursor() as cur:
+        cur.execute("select count(*) from v3.ai_cost_calls where scope_id = %s::uuid", (scope,))
+        return cur.fetchone()[0]

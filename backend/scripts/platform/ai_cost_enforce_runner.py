@@ -1,27 +1,26 @@
-"""M2.3c enforce cases, run through the application's own ledger path and transport.
-
-The ledger is `SupabaseAICostLedger` over a PostgREST-style client (`client.schema("v3").rpc(name, params).execute()`),
-and each request goes through `BudgetedTransport` in enforce mode, exactly as a preparation task sends it. The caller
-injects the client and the inner transport: tests use a fake client and a fake host; the approved live step injects the
-Supabase client and the real provider transport. Nothing here reads settings or opens a connection.
+"""M2.3c enforce cases, run through the application's own path: the OpenAI SDK over the app's recording client in enforce
+mode (`build_recording_client` -> `RecordingHttpxClient` -> `BudgetedTransport`), with the ledger behind the app's
+`SupabaseAICostLedger` on a PostgREST-style client. The provider boundary is a journaled transport that the caller
+injects: tests inject a fake host; the approved live step injects the real HTTP transport.
 
 Four cases, each on its own fresh key (a new region or video), each checked against what it must show:
 - sufficient: the cap covers every request; each is reserved, sent and settled.
 - insufficient: the cap is below the first request's worst case; nothing is sent.
-- mid_run: the cap covers the first request only; the second is refused, the third makes no ledger call; nothing after the
-  refusal is sent.
-- ledger_failure: the reserve cannot be confirmed; nothing is sent and the task is stopped as unavailable.
+- mid_run: the cap covers the first request only; the second is refused, the third makes no ledger call; nothing after
+  the refusal is sent.
+- ledger_failure: the reserve cannot be confirmed (a connection reset on reserve and release, injected at the client);
+  nothing is sent and the task stops as unavailable.
 
-What a case returns is what the task saw: requests sent, refusals by type, the budget stop, and the RPC calls made. The
-ledger's rows are read afterwards by the cleanup step, and the enforce verdict is computed from that evidence, not here.
+A request that the harness cannot journal, or whose outcome is unknown, is never retried blindly: the case stops.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 import httpx
+import openai
 
 from app.platform.llm.cost_context import ledger_scope
 from app.platform.llm.cost_ledger import (
@@ -31,9 +30,12 @@ from app.platform.llm.cost_ledger import (
     AIBudgetUnavailable,
     SupabaseAICostLedger,
 )
-from app.platform.llm.cost_recording import BudgetedTransport
+from app.platform.llm.cost_recording import build_recording_client, reservation_usd
+from app.platform.llm.pricing import ModelBound
+from scripts.platform.ai_cost_enforce_journal import CapExceeded, Caps, Journal, JournaledProviderTransport
 
 REFUSALS = (AIBudgetExhausted, AIBudgetUnavailable, AIBudgetScopeLocked, AIBudgetMisconfigured)
+MAX_OUTPUT_TOKENS = 1000
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ class Case:
     expect_sent: int
     expect_stop: str | None  # the budget stop after the run, or None
     expect_refusals: tuple[str, ...]
-    fault: str | None = None  # "reserve_unknown": the ledger's reserve and release never answer (a connection reset)
+    fault: str | None = None  # "reserve_unknown": the client's reserve and release never answer (a connection reset)
 
 
 CASES = (
@@ -57,18 +59,10 @@ CASES = (
 )
 
 
-class _CountingTransport(httpx.BaseTransport):
-    def __init__(self, inner: httpx.BaseTransport):
-        self.inner, self.sent = inner, 0
-
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
-        self.sent += 1  # counted when a request actually leaves the budget
-        return self.inner.handle_request(request)
-
-
 class _CountingClient:
     """Records every RPC name the ledger makes, in order. With `fault`, the reserve and release calls raise a connection
-    error instead of reaching the database: the answer is unknown, as after a reset."""
+    error instead of reaching the database: the answer is unknown, as after a reset. This is an injected client fault;
+    it does not change grants, RPCs or the database."""
 
     def __init__(self, client: Any, rpcs: list[str], fault: str | None = None):
         self._client, self.rpcs, self._fault = client, rpcs, fault
@@ -83,31 +77,70 @@ class _CountingClient:
         return self._client.rpc(name, params)
 
 
-def run_case(case: Case, *, client: Any, inner: httpx.BaseTransport, ai_host: str, model: str, prices: dict,
-             provider: str, timeout_seconds: float = 30.0) -> dict[str, Any]:
-    """Run one case with a fresh key. Returns what the task saw; the caller compares it with `case`."""
-    rpcs: list[str] = []
-    counting = _CountingClient(client, rpcs, case.fault)
-    ledger = SupabaseAICostLedger(counting)
-    sent_by = _CountingTransport(inner)
-    transport = BudgetedTransport(sent_by, ai_host=ai_host, prices=prices, ledger=lambda: ledger, provider=provider,
-                                  timeout_seconds=timeout_seconds, enforce=True, caps={case.kind: case.cap_usd})
+def _refusal_of(exc: openai.APIConnectionError) -> type | None:
+    cause = exc.__cause__
+    return type(cause) if isinstance(cause, REFUSALS) else None
+
+
+def run_case(case: Case, *, client: Any, inner: httpx.BaseTransport, journal: Journal, caps: Caps, ai_base_url: str,
+             ai_host: str, model: str, prices: dict[str, ModelBound], provider: str, api_key: str = "offline",
+             timeout_seconds: float = 30.0) -> dict[str, Any]:
+    """Run one case with a fresh key through the app's recording client. Returns what the task saw."""
     key = uuid4()
+    rpcs: list[str] = []
+    journaled = JournaledProviderTransport(
+        inner, journal, lambda: {"case": case.name, "key": str(key), "kind": case.kind})
+    ledger = SupabaseAICostLedger(_CountingClient(client, rpcs, case.fault))
+    recording = build_recording_client(
+        base_url=ai_base_url, mode="enforce", prices_raw=_prices_raw(prices, provider), provider=provider,
+        ledger=lambda: ledger, timeout_seconds=timeout_seconds, caps={case.kind: case.cap_usd},
+        transport=journaled)
+    assert recording is not None
+    sdk = openai.OpenAI(api_key=api_key, base_url=ai_base_url, max_retries=0, http_client=recording)
     refusals: list[str] = []
+    stopped_unknown = False
+    harness_stop = None
     with ledger_scope(case.kind, key) as budget:
-        for _ in range(case.requests):  # the task keeps asking after a refusal; enforcement must send nothing more
-            request = httpx.Request(
-                "POST", f"https://{ai_host}/v1beta/openai/chat/completions",
-                json={"model": model, "max_tokens": 1000, "messages": [{"role": "user", "content": "hi"}]},
-            )
+        for index in range(case.requests):  # the task keeps asking after a refusal; enforcement must send nothing more
+            body = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "messages": [{"role": "user", "content": "hi"}]}
             try:
-                transport.handle_request(request)
-            except REFUSALS as exc:
-                refusals.append(type(exc).__name__)
-    return {
+                caps.admit(reservation_usd(prices[model], body))  # the run's own caps; counted before any intent
+            except CapExceeded as exc:
+                harness_stop = str(exc)
+                journal.write("harness_cap", case=case.name, key=str(key), index=index, reason=harness_stop)
+                break
+            journal.write("intent", case=case.name, key=str(key), index=index, kind=case.kind)
+            try:
+                sdk.chat.completions.create(model=model, messages=body["messages"], max_tokens=MAX_OUTPUT_TOKENS)
+            except openai.APIConnectionError as exc:
+                refused = _refusal_of(exc)
+                if refused is None:
+                    journal.write("unknown_outcome", case=case.name, key=str(key), index=index)
+                    stopped_unknown = True
+                    break  # never retried blindly: the provider may have billed it
+                refusals.append(refused.__name__)
+                journal.write("refused", case=case.name, key=str(key), index=index, reason=refused.__name__)
+    result = {
         "case": case.name, "key": str(key), "kind": case.kind, "cap_usd": case.cap_usd,
-        "sent": sent_by.sent, "refusals": refusals, "budget_stop": budget.stop, "rpcs": rpcs,
+        "sent": journaled.sent, "refusals": refusals, "budget_stop": budget.stop, "rpcs": rpcs,
+        "stopped_unknown": stopped_unknown, "harness_stop": harness_stop,
     }
+    journal.write("case_end", **{k: result[k] for k in ("case", "key", "sent", "refusals", "budget_stop")})
+    return result
+
+
+def _prices_raw(prices: dict[str, ModelBound], provider: str) -> str:
+    """The price table the app's transport parses, rebuilt from the bounds the caller passed in."""
+    import json
+
+    models = {
+        name: {"input_usd_per_million": bound.price.input_usd_per_million,
+               "output_usd_per_million": bound.price.output_usd_per_million,
+               "max_input_tokens": bound.max_input_tokens, "max_output_tokens": bound.max_output_tokens}
+        for name, bound in prices.items()
+    }
+    version = next(iter(prices.values())).price.price_version if prices else ""
+    return json.dumps({"price_version": version, "models": models})
 
 
 def verdict(case: Case, observed: dict[str, Any]) -> list[str]:
@@ -121,14 +154,19 @@ def verdict(case: Case, observed: dict[str, Any]) -> list[str]:
         problems.append(f"{case.name}: refusals {observed['refusals']}, expected {list(case.expect_refusals)}")
     if observed["sent"] and "reserve_ai_budget" not in observed["rpcs"]:
         problems.append(f"{case.name}: a request was sent without a reservation")
+    if observed["stopped_unknown"]:
+        problems.append(f"{case.name}: an outcome is unknown; the case stopped and needs reconciliation")
+    if observed["harness_stop"]:
+        problems.append(f"{case.name}: the run's own cap stopped the case: {observed['harness_stop']}")
     return problems
 
 
-def run_cases(*, client: Any, inner: httpx.BaseTransport, ai_host: str, model: str, prices: dict, provider: str,
+def run_cases(*, client: Any, inner: httpx.BaseTransport, journal: Journal, caps: Caps, ai_base_url: str, ai_host: str,
+              model: str, prices: dict[str, ModelBound], provider: str, api_key: str = "offline",
               cases: tuple[Case, ...] = CASES) -> dict[str, Any]:
-    """Run every case in order. Returns the observations, the problems found, and the keys each case used (the cleanup
-    plan needs them: region keys and video keys)."""
-    observed = [run_case(c, client=client, inner=inner, ai_host=ai_host, model=model, prices=prices, provider=provider)
+    """Run every case in order. Returns the observations, the verdict problems, and the keys each case used."""
+    observed = [run_case(c, client=client, inner=inner, journal=journal, caps=caps, ai_base_url=ai_base_url,
+                         ai_host=ai_host, model=model, prices=prices, provider=provider, api_key=api_key)
                 for c in cases]
     problems = [p for c, o in zip(cases, observed) for p in verdict(c, o)]
     keys = {"region_ids": [o["key"] for o in observed if o["kind"] == "region_preparation"],
