@@ -18,7 +18,7 @@ receipt runtime.
    (`GeminiYouTubeTranscriber`) và Azure. Phiên âm dùng `httpx.Client` riêng.
 4. **Gate của harness enforce không phải limiter của API/worker/speech**, như bạn đã nêu; nó chỉ chạy trong harness.
 5. Vì vậy **chưa có lượt EN/ZH nào đủ điều kiện chạy** mà không có phê duyệt riêng cho các mục ở phần "Phê duyệt cần
-   thiết" bên dưới. Phần còn lại độc lập được ghi ở phần "Đã đóng/không cần đổi".
+   thiết" bên dưới. Phần còn lại độc lập được ghi ở phần "Đã đối chiếu, không cần đổi".
 
 ## Ma trận đường
 
