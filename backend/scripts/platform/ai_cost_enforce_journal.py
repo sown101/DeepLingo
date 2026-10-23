@@ -1,8 +1,10 @@
 """M2.3c enforce run: the journal, the harness's own request and USD caps, and the provider boundary that writes into it.
 
-Everything here is independent of the ledger under test: the caps are counted by the harness, and every provider send is
-journaled BEFORE it leaves the process. A journal write that fails stops the send (fail closed). The journal is a JSON
-Lines file outside the repository; each line is written and fsynced before the next step.
+Everything here is independent of the ledger under test: the caps are counted by the harness. The provider boundary
+journals an ATTEMPT before forwarding the request. That record proves the intent to send and that the journal accepted it;
+it does NOT prove the request left the process, nor that the provider received it. Only the provider's answer or an
+error recorded afterwards says what happened, and an attempt without either is an unknown outcome. A journal write that
+fails stops the attempt (fail closed). The journal is a JSON Lines file outside the repository, fsynced per line.
 """
 from __future__ import annotations
 
@@ -64,16 +66,16 @@ class Caps:
 
 
 class JournaledProviderTransport(httpx.BaseTransport):
-    """The provider boundary: journals `provider_send` before the request is forwarded, and the answer or the error
-    after. If the journal refuses the send, the request is never forwarded."""
+    """The provider boundary: journals `provider_attempt` before forwarding the request, then the answer or the error.
+    If the journal refuses the attempt, the request is never forwarded."""
 
     def __init__(self, inner: httpx.BaseTransport, journal: Journal, context: Callable[[], dict[str, Any]]):
         self.inner, self.journal, self.context = inner, journal, context
-        self.sent = 0
+        self.attempts = 0
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        self.journal.write("provider_send", url_host=request.url.host, **self.context())  # raises before any send
-        self.sent += 1
+        self.journal.write("provider_attempt", url_host=request.url.host, **self.context())  # raises before forwarding
+        self.attempts += 1
         try:
             response = self.inner.handle_request(request)
         except Exception as exc:

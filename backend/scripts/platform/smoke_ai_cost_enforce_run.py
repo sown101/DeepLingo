@@ -1,16 +1,17 @@
 """M2.3c enforce run, end to end: preflight, run, reconcile and cleanup from a saved manifest.
 
-Steps, in order, each a separate command:
-- `preflight`: read-only checks on the environment, the project, the price table, the RPCs and the open work. Writes a
-  report. Any failed check refuses; nothing is run.
-- `run`: requires `--confirm-run-id` equal to `--run-id`. Re-runs the preflight, saves the manifest BEFORE the snapshot,
-  takes the snapshot, runs the four cases through the app's recording client (enforce mode) with the journal and the
-  run's own caps, and saves the run's results into the manifest.
-- `reconcile`: reads the journal and the ledger rows of the run's keys, and reports accounting apart from the verdict.
+Order of the steps, each a separate command:
+- `preflight`: read-only checks. Writes a report. Any failed check refuses; nothing is run.
+- `run`: requires `--confirm-run-id` equal to `--run-id`. Checks the project from the SUPABASE_URL the app uses to build its
+  client, BEFORE any connection; chooses the four keys; saves the manifest with those keys BEFORE the snapshot and before
+  any database write; takes the snapshot; runs the cases through the app's recording client (enforce mode) with the
+  journal and the run's own caps; saves the results. A run that stops part-way is saved as `interrupted`.
+- `reconcile`: reads the journal and the ledger rows of the run's keys and reports accounting apart from the verdict.
+  Totals with an unknown cost stay null. The status is `completed`, `needs_reconciliation` or `failed`.
 - `cleanup`: from the saved manifest only: plans the trial's identity if not planned, then cleans up in one transaction.
 
-Every file lives outside the repository. The run ID names every file of the run. Live wiring (the Supabase client, the
-provider transport, the key) is used only by `run`, and `run` refuses without `--confirm-run-id`.
+Every file lives outside the repository. Journal entries prove intent (`intent`, `provider_attempt`) and what the provider
+answered or what error came back; an attempt with neither is an unknown outcome.
 """
 from __future__ import annotations
 
@@ -24,19 +25,21 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from scripts.platform import ai_cost_enforce_gate as gate
 from scripts.platform import smoke_ai_cost_enforce_cleanup as cleanup_cli
-from scripts.platform.ai_cost_enforce_db import BudgetRows, same_project
-from scripts.platform.ai_cost_enforce_journal import Journal, Caps
+from scripts.platform.ai_cost_enforce_db import BudgetRows, dsn_project_ref, same_project
+from scripts.platform.ai_cost_enforce_journal import Caps, Journal
 from scripts.platform.ai_cost_enforce_runner import CASES, run_cases
 
 RUN_ID = re.compile(r"^m23c-[a-z0-9-]{6,40}$")
 RPCS = ("ensure_ai_budget_scope", "reserve_ai_budget", "settle_ai_budget", "release_ai_budget")
 OPEN_INTENT_STATES = ("pending", "dispatched", "running")
-# The package ceilings for one run (approved with the runbook); a run may ask for less, never more.
 PACKAGE_MAX_REQUESTS = 8
 PACKAGE_MAX_USD = 0.05
+ENFORCE_FILES = ("ai_cost_enforce_gate.py", "ai_cost_enforce_db.py", "ai_cost_enforce_runner.py",
+                 "ai_cost_enforce_journal.py", "smoke_ai_cost_enforce_run.py", "smoke_ai_cost_enforce_cleanup.py")
 
 
 def _now() -> str:
@@ -46,39 +49,49 @@ def _now() -> str:
 def _run_dir(out: str, run_id: str) -> Path:
     if not RUN_ID.match(run_id):
         raise SystemExit(f"run id {run_id!r} is not in the form m23c-<name>")
-    directory = cleanup_cli.outside_repository(out) / run_id
-    return directory
+    return cleanup_cli.outside_repository(out) / run_id
 
 
 def check(name: str, ok: bool, detail: str) -> dict[str, Any]:
     return {"check": name, "ok": bool(ok), "detail": detail}
 
 
-def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], rows: BudgetRows | None, conn_info: dict[str, Any],
+def guard_project(*, client_url: str, dsn: str, project_ref: str, env_url: str | None) -> None:
+    """Before ANY connection: the URL that builds the app's client and the DSN both name the expected project, and the
+    environment's PostgREST URL (if set) is that same URL. Raises SystemExit naming the mismatch."""
+    if env_url is not None and env_url != client_url:
+        raise SystemExit(f"{cleanup_cli.URL_ENV} differs from the SUPABASE_URL the app uses to build its client")
+    same_project(client_url, dsn, project_ref)
+
+
+def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], conn_info: dict[str, Any] | None,
                      args: argparse.Namespace) -> list[dict[str, Any]]:
-    """The checks a run needs before anything has effect. `settings` holds the AI settings the app will use; `conn_info`
-    holds the connected database's facts (host, project, RPC names, columns, open intents) read read-only."""
-    checks = []
-    url, dsn = env.get(cleanup_cli.URL_ENV, ""), env.get(cleanup_cli.DSN_ENV, "")
-    checks.append(check("run id", bool(RUN_ID.match(args.run_id)), args.run_id))
-    checks.append(check("caps within the package ceilings",
-                        0 < args.max_requests <= PACKAGE_MAX_REQUESTS and 0 < args.max_usd <= PACKAGE_MAX_USD,
-                        f"{args.max_requests} requests, {args.max_usd} USD (ceilings {PACKAGE_MAX_REQUESTS}, {PACKAGE_MAX_USD})"))
-    checks.append(check("model is the one the app uses", settings.get("model") == args.model,
-                        f"settings {settings.get('model')!r}, package {args.model!r}"))
-    checks.append(check("price table names the model and version",
-                        args.model in settings.get("priced_models", []) and settings.get("price_version") == args.price_version,
-                        f"price_version {settings.get('price_version')!r}, package {args.price_version!r}"))
-    checks.append(check("AI base URL is the one the package names", settings.get("base_url") == args.ai_base_url,
-                        f"settings {settings.get('base_url')!r}"))
-    if not url or not dsn:
-        checks.append(check("connection strings set", False, f"set {cleanup_cli.URL_ENV} and {cleanup_cli.DSN_ENV}"))
+    checks = [
+        check("run id", bool(RUN_ID.match(args.run_id)), args.run_id),
+        check("caps within the package ceilings",
+              0 < args.max_requests <= PACKAGE_MAX_REQUESTS and 0 < args.max_usd <= PACKAGE_MAX_USD,
+              f"{args.max_requests} requests, {args.max_usd} USD (ceilings {PACKAGE_MAX_REQUESTS}, {PACKAGE_MAX_USD})"),
+        check("model is the one the app uses", settings.get("model") == args.model, f"settings {settings.get('model')!r}"),
+        check("price table names the model and version",
+              args.model in settings.get("priced_models", []) and settings.get("price_version") == args.price_version,
+              f"price_version {settings.get('price_version')!r}, package {args.price_version!r}"),
+        check("AI base URL is the one the package names", settings.get("base_url") == args.ai_base_url,
+              f"settings {settings.get('base_url')!r}"),
+    ]
+    dsn = env.get(cleanup_cli.DSN_ENV, "")
+    if not dsn or not settings.get("supabase_url"):
+        checks.append(check("connection and client configuration present", False,
+                            f"set {cleanup_cli.DSN_ENV} and SUPABASE_URL"))
         return checks
     try:
-        same_project(url, dsn, args.project_ref)
-        checks.append(check("both channels name the project", True, args.project_ref))
+        guard_project(client_url=settings["supabase_url"], dsn=dsn, project_ref=args.project_ref,
+                      env_url=env.get(cleanup_cli.URL_ENV))
+        checks.append(check("client and DSN name the project", True, args.project_ref))
     except SystemExit as exc:
-        checks.append(check("both channels name the project", False, str(exc)))
+        checks.append(check("client and DSN name the project", False, str(exc)))
+        return checks
+    if conn_info is None:
+        checks.append(check("database facts read", False, "not read"))
         return checks
     checks.append(check("connected to the expected host", conn_info.get("host") == args.expected_host,
                         f"connected to {conn_info.get('host')!r}"))
@@ -90,14 +103,14 @@ def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], rows: Bud
     return checks
 
 
-def _settings_facts() -> dict[str, Any]:  # pragma: no cover - reads the live configuration
+def _settings_facts() -> dict[str, Any]:  # pragma: no cover - reads the live configuration the app uses
     from app.platform.config import settings
     from app.platform.llm.pricing import parse_price_table
 
     table = parse_price_table(settings.AI_COST_PRICES) if settings.AI_COST_PRICES else {}
     version = next(iter(table.values())).price.price_version if table else None
     return {"model": settings.AI_EXTRACTION_MODEL, "priced_models": list(table), "price_version": version,
-            "base_url": settings.AI_BASE_URL}
+            "base_url": settings.AI_BASE_URL, "supabase_url": settings.SUPABASE_URL}
 
 
 def _database_facts(dsn: str) -> dict[str, Any]:  # pragma: no cover - needs the real database
@@ -106,7 +119,6 @@ def _database_facts(dsn: str) -> dict[str, Any]:  # pragma: no cover - needs the
     conn = psycopg2.connect(dsn)
     try:
         with conn.cursor() as cur:
-            cur.execute("select inet_server_addr()::text, current_setting('server_version_num')")
             cur.execute("select proname from pg_proc join pg_namespace n on n.oid = pronamespace "
                         "where n.nspname = 'v3' and proname = any(%s)", (list(RPCS),))
             rpcs = [r[0] for r in cur.fetchall()]
@@ -121,11 +133,20 @@ def _database_facts(dsn: str) -> dict[str, Any]:  # pragma: no cover - needs the
         conn.close()
 
 
-def cmd_preflight(args: argparse.Namespace) -> int:  # pragma: no cover - the live checks are exercised by the package
+def cmd_preflight(args: argparse.Namespace) -> int:
     run_dir = _run_dir(args.out, args.run_id)
-    settings_facts = _settings_facts()
-    conn_info = _database_facts(os.environ[cleanup_cli.DSN_ENV])
-    checks = preflight_checks(env=dict(os.environ), settings=settings_facts, rows=None, conn_info=conn_info, args=args)
+    settings = _settings_facts()
+    env = dict(os.environ)
+    dsn = env.get(cleanup_cli.DSN_ENV, "")
+    conn_info = None
+    if dsn and settings.get("supabase_url"):
+        try:
+            guard_project(client_url=settings["supabase_url"], dsn=dsn, project_ref=args.project_ref,
+                          env_url=env.get(cleanup_cli.URL_ENV))
+            conn_info = _database_facts(dsn)  # only after the project check has passed
+        except SystemExit:
+            conn_info = None
+    checks = preflight_checks(env=env, settings=settings, conn_info=conn_info, args=args)
     report = {"run_id": args.run_id, "at": _now(), "checks": checks, "ok": all(c["ok"] for c in checks)}
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "preflight.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
@@ -136,98 +157,155 @@ def cmd_preflight(args: argparse.Namespace) -> int:  # pragma: no cover - the li
 # --- accounting: pure, from the journal and the ledger rows ---------------------------------------------------------
 
 def account(events: list[dict[str, Any]], rows: list[dict[str, Any]], *, price_version: str) -> dict[str, Any]:
-    """Reconciliation of one run, apart from the verdict. Issues are listed, never folded into a pass."""
+    """Reconciliation of one run, apart from the verdict. Totals with an unknown cost stay null. Status:
+    - `failed`: a definite problem (an overrun, a price version that differs, an attempt without a ledger call, with no
+      unclear outcome to explain it);
+    - `needs_reconciliation`: anything not proven yet: an unknown outcome, an interrupted case, a settle conflict, a
+      settled call with an unknown cost, or a call still reserved;
+    - `completed`: every case ended, every attempt is accounted for, every cost is known and within its bound."""
     issues: list[str] = []
-    by_case: dict[str, dict[str, Any]] = {}
-    keys = {e["key"]: e["case"] for e in events if e["event"] == "case_end"}
+    cases: dict[str, dict[str, Any]] = {}
+    key_to_case: dict[str, str] = {}
     for event in events:
+        if event["event"] == "case_start":
+            cases[event["case"]] = {"key": event["key"], "ended": False, "intents": 0, "attempts": 0, "answered": 0,
+                                    "provider_errors": 0, "refused": 0, "unknown_outcomes": 0, "harness_stops": 0,
+                                    "tokens_answered": 0}
+            key_to_case[event["key"]] = event["case"]
         case = event.get("case")
-        if case is None:
+        if case not in cases:
             continue
-        bucket = by_case.setdefault(case, {"intents": 0, "provider_sends": 0, "answered": 0, "provider_errors": 0,
-                                           "refused": 0, "unknown_outcomes": 0, "tokens_answered": 0})
-        if event["event"] == "intent":
+        bucket = cases[case]
+        name = event["event"]
+        if name == "case_end":
+            bucket["ended"] = True
+        elif name == "intent":
             bucket["intents"] += 1
-        elif event["event"] == "provider_send":
-            bucket["provider_sends"] += 1
-        elif event["event"] == "provider_answer":
+        elif name == "provider_attempt":
+            bucket["attempts"] += 1
+        elif name == "provider_answer":
             bucket["answered"] += 1
-            usage = event.get("usage") or {}
-            bucket["tokens_answered"] += int(usage.get("total_tokens") or 0)
-        elif event["event"] == "provider_error":
+            bucket["tokens_answered"] += int((event.get("usage") or {}).get("total_tokens") or 0)
+        elif name == "provider_error":
             bucket["provider_errors"] += 1
-        elif event["event"] == "refused":
+        elif name == "refused":
             bucket["refused"] += 1
-        elif event["event"] == "unknown_outcome":
+        elif name == "unknown_outcome":
             bucket["unknown_outcomes"] += 1
-    rows_by_case: dict[str, list[dict[str, Any]]] = {}
+        elif name == "harness_cap":
+            bucket["harness_stops"] += 1
+    rows_by_case: dict[str, list[dict[str, Any]]] = {case: [] for case in cases}
     for row in rows:
-        case = keys.get(str(row.get("work_key")))
+        case = key_to_case.get(str(row.get("work_key")))
         if case is None:
             issues.append(f"ledger row {row.get('id')} is under a key this run did not record")
             continue
-        rows_by_case.setdefault(case, []).append(row)
-    for case, bucket in by_case.items():
-        case_rows = rows_by_case.get(case, [])
+        rows_by_case[case].append(row)
+    interrupted = sorted(case for case, b in cases.items() if not b["ended"])
+    definite, unclear, unproven = [], [], []
+    for case, bucket in cases.items():
+        case_rows = rows_by_case[case]
         states = {s: sum(1 for r in case_rows if r["state"] == s) for s in ("reserved", "settled", "released", "expired")}
-        bucket.update(calls=len(case_rows), states=states,
-                      reserved_usd=round(sum(float(r["reserved_usd"]) for r in case_rows), 8),
-                      charged_usd=round(sum(float(r["charged_usd"] or 0) for r in case_rows), 8),
-                      actual_usd=round(sum(float(r["actual_usd"] or 0) for r in case_rows), 8),
-                      unknown_cost_calls=sum(1 for r in case_rows if r["state"] == "settled" and r["actual_usd"] is None),
-                      overruns=sum(1 for r in case_rows if r.get("bound_violation")),
-                      settle_conflicts=sum(1 for r in case_rows if r.get("settle_conflict")),
-                      late_actuals=sum(1 for r in case_rows if r.get("late_actual_usd") is not None),
-                      tokens_recorded=sum(int(r.get("total_tokens") or 0) for r in case_rows))
-        if bucket["provider_sends"] != bucket["calls"]:
-            issues.append(f"{case}: {bucket['provider_sends']} provider sends but {bucket['calls']} ledger calls")
-        if bucket["answered"] != states["settled"] + states["expired"] and bucket["unknown_outcomes"] == 0:
-            issues.append(f"{case}: {bucket['answered']} answers but {states['settled']} settled calls")
-        if bucket["tokens_answered"] != bucket["tokens_recorded"] and bucket["unknown_outcomes"] == 0:
+        bucket.update(
+            calls=len(case_rows), states=states,
+            reserved_usd=round(sum(float(r["reserved_usd"]) for r in case_rows), 8),
+            charged_usd=round(sum(float(r["charged_usd"] or 0) for r in case_rows), 8),
+            actual_known_usd=round(sum(float(r["actual_usd"]) for r in case_rows if r["actual_usd"] is not None), 8),
+            actual_total_usd=None if any(r["actual_usd"] is None and r["state"] == "settled" for r in case_rows) else
+            round(sum(float(r["actual_usd"] or 0) for r in case_rows), 8),
+            unknown_cost_calls=sum(1 for r in case_rows if r["state"] == "settled" and r["actual_usd"] is None),
+            overruns=sum(1 for r in case_rows if r.get("bound_violation")),
+            settle_conflicts=sum(1 for r in case_rows if r.get("settle_conflict")),
+            late_actuals=sum(1 for r in case_rows if r.get("late_actual_usd") is not None),
+            tokens_recorded=sum(int(r.get("total_tokens") or 0) for r in case_rows))
+        if bucket["unknown_outcomes"] or bucket["provider_errors"]:
+            unclear.append(case)
+        if bucket["unknown_cost_calls"] or bucket["settle_conflicts"] or states["reserved"]:
+            unproven.append(case)
+        if bucket["attempts"] != bucket["calls"]:
+            (unclear if bucket["unknown_outcomes"] else definite).append(case)
+            issues.append(f"{case}: {bucket['attempts']} provider attempts but {bucket['calls']} ledger calls")
+        if bucket["overruns"]:
+            definite.append(case)
+            issues.append(f"{case}: {bucket['overruns']} call(s) overran their reservation")
+        if bucket["settle_conflicts"]:
+            issues.append(f"{case}: {bucket['settle_conflicts']} settle conflict(s)")
+        if bucket["unknown_cost_calls"]:
+            issues.append(f"{case}: {bucket['unknown_cost_calls']} settled call(s) with an unknown cost (kept null)")
+        if states["reserved"]:
+            issues.append(f"{case}: {states['reserved']} call(s) still reserved")
+        if not bucket["unknown_outcomes"] and bucket["tokens_answered"] != bucket["tokens_recorded"]:
             issues.append(f"{case}: tokens answered {bucket['tokens_answered']} but recorded {bucket['tokens_recorded']}")
         for r in case_rows:
             if r.get("price_version") != price_version:
+                definite.append(case)
                 issues.append(f"{case}: call {r['id']} priced with {r.get('price_version')!r}, expected {price_version!r}")
-    return {"by_case": by_case, "issues": issues}
+    for case in interrupted:
+        issues.append(f"{case}: the case did not end (interrupted); its outcome must be reconciled")
+    if definite:
+        status = "failed"
+    elif interrupted or unclear or unproven or any(issues_for(cases, c) for c in cases):
+        status = "needs_reconciliation"
+    else:
+        status = "completed"
+    all_rows = [r for c in rows_by_case.values() for r in c]
+    return {
+        "status": status, "interrupted_cases": interrupted, "issues": issues, "by_case": cases,
+        "totals": {
+            "calls": len(all_rows),
+            "charged_usd": round(sum(float(r["charged_usd"] or 0) for r in all_rows), 8),
+            "actual_known_usd": round(sum(float(r["actual_usd"]) for r in all_rows if r["actual_usd"] is not None), 8),
+            "actual_total_usd": None if any(r["actual_usd"] is None and r["state"] == "settled" for r in all_rows) else
+            round(sum(float(r["actual_usd"] or 0) for r in all_rows), 8),
+        },
+    }
+
+
+def issues_for(cases: dict[str, dict[str, Any]], case: str) -> bool:
+    bucket = cases[case]
+    return bool(bucket["unknown_outcomes"] or bucket["provider_errors"] or not bucket["ended"])
+
+
+def fetch_call_rows(conn: Any, keys: list[str]) -> list[dict[str, Any]]:  # pragma: no cover - the database read
+    from scripts.platform.ai_cost_enforce_db import CALL_COLUMNS
+
+    with conn.cursor() as cur:
+        cur.execute(f"select {CALL_COLUMNS}, work_key::text from v3.ai_cost_calls where work_key = any(%s::uuid[])",
+                    (keys,))
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r)) for r in cur.fetchall()]
 
 
 def cmd_reconcile(args: argparse.Namespace) -> int:  # pragma: no cover - needs the real database
-    import os
-
     run_dir = _run_dir(args.out, args.run_id)
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     events = Journal(Path(manifest["journal"]), args.run_id).read()
     conn = cleanup_cli.connect(args.expected_host, args.project_ref)
     try:
-        with conn.cursor() as cur:
-            cur.execute(f"select {_call_columns()}, work_key::text from v3.ai_cost_calls where work_key = any(%s::uuid[])",
-                        (manifest["keys"]["region_ids"] + manifest["keys"]["video_ids"],))
-            names = [d[0] for d in cur.description]
-            rows = [dict(zip(names, r)) for r in cur.fetchall()]
+        rows = fetch_call_rows(conn, manifest["keys"]["region_ids"] + manifest["keys"]["video_ids"])
     finally:
         conn.rollback()
         conn.close()
-    report = {"run_id": args.run_id, "verdict": manifest.get("verdict"),
-              "accounting": account(events, rows, price_version=manifest["price_version"])}
+    accounting = account(events, rows, price_version=manifest["price_version"])
+    report = {"run_id": args.run_id, "verdict": manifest.get("verdict"), "accounting": accounting}
     (run_dir / "accounting.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     print(json.dumps(report, indent=2, default=str))
-    return 0 if not report["accounting"]["issues"] else 3
-
-
-def _call_columns() -> str:
-    from scripts.platform.ai_cost_enforce_db import CALL_COLUMNS
-
-    return CALL_COLUMNS
+    return 0 if accounting["status"] == "completed" else 3
 
 
 def cmd_cleanup(args: argparse.Namespace) -> int:
     run_dir = _run_dir(args.out, args.run_id)
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     plan = Path(manifest["plan"])
+    keys = manifest["keys"]
     if not plan.exists():
-        cleanup_cli.main(["plan", "--expected-host", args.expected_host, "--project-ref", args.project_ref,
-                          "--snapshot", manifest["snapshot"], *sum((["--region-id", r] for r in manifest["keys"]["region_ids"]), []),
-                          *sum((["--video-id", v] for v in manifest["keys"]["video_ids"]), []), "--plan", str(plan)])
+        argv = ["plan", "--expected-host", args.expected_host, "--project-ref", args.project_ref,
+                "--snapshot", manifest["snapshot"], "--plan", str(plan)]
+        for key in keys["region_ids"]:
+            argv += ["--region-id", key]
+        for key in keys["video_ids"]:
+            argv += ["--video-id", key]
+        cleanup_cli.main(argv)
     return cleanup_cli.main(["cleanup", "--expected-host", args.expected_host, "--project-ref", args.project_ref,
                              "--snapshot", manifest["snapshot"], "--plan", str(plan)])
 
@@ -239,76 +317,97 @@ def _save_manifest(run_dir: Path, manifest: dict[str, Any]) -> None:
 
 
 def _code_fingerprint() -> dict[str, str]:
-    """The revision and a digest of the files that make the run: the run can be matched to exactly this code."""
     root = Path(__file__).resolve().parents[3]
-    names = ["backend/scripts/platform/ai_cost_enforce_gate.py", "backend/scripts/platform/ai_cost_enforce_db.py",
-             "backend/scripts/platform/ai_cost_enforce_runner.py", "backend/scripts/platform/ai_cost_enforce_journal.py",
-             "backend/scripts/platform/smoke_ai_cost_enforce_run.py", "backend/scripts/platform/smoke_ai_cost_enforce_cleanup.py"]
     digest = hashlib.sha256()
-    for name in names:
-        digest.update((root / name).read_bytes())
+    for name in ENFORCE_FILES:
+        digest.update((Path(__file__).resolve().parent / name).read_bytes())
     try:
-        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True,
+                                  check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         revision = "unknown"
     return {"revision": revision, "sha256_of_enforce_files": digest.hexdigest()}
 
 
-def cmd_run(args: argparse.Namespace) -> int:  # pragma: no cover - the live path runs only in the approved step
-    from urllib.parse import urlparse
-
-    from app.platform.config import settings
-    from app.platform.llm.pricing import parse_price_table
-    from app.platform.supabase import supabase_service
-    from scripts.platform.ai_cost_enforce_runner import run_cases
-
+def run_package(args: argparse.Namespace, *, settings: dict[str, Any], env: dict[str, str], conn_info_of, connect,
+                snapshot_of, client, transport, api_key: str, prices: dict, provider: str) -> dict[str, Any]:
+    """The run itself, with every outside dependency passed in, so the CLI path is the same whether the caller is the
+    live command or a test. Returns the manifest's final state."""
     run_dir = _run_dir(args.out, args.run_id)
     if (run_dir / "manifest.json").exists():
         raise SystemExit("this run id was already used; choose a new one")
     run_dir.mkdir(parents=True, exist_ok=True)
-    conn_info = _database_facts(os.environ[cleanup_cli.DSN_ENV])
-    checks = preflight_checks(env=dict(os.environ), settings=_settings_facts(), rows=None, conn_info=conn_info, args=args)
-    failed = [c for c in checks if not c["ok"]]
+    dsn = env.get(cleanup_cli.DSN_ENV, "")
+    guard_project(client_url=settings["supabase_url"], dsn=dsn, project_ref=args.project_ref,
+                  env_url=env.get(cleanup_cli.URL_ENV))  # before any connection
+    conn_info = conn_info_of(dsn)
+    checks = preflight_checks(env=env, settings=settings, conn_info=conn_info, args=args)
     (run_dir / "preflight.json").write_text(json.dumps({"checks": checks}, indent=1), encoding="utf-8")
+    failed = [c for c in checks if not c["ok"]]
     if failed:
         raise SystemExit("preflight refused the run: " + "; ".join(f"{c['check']} ({c['detail']})" for c in failed))
 
-    manifest = {"run_id": args.run_id, "created_at": _now(), "state": "created", **_code_fingerprint(),
+    keys = {case.name: str(uuid4()) for case in CASES}  # chosen before any database write
+    manifest = {"run_id": args.run_id, "created_at": _now(), "state": "identity_saved", **_code_fingerprint(),
                 "model": args.model, "price_version": args.price_version, "ai_base_url": args.ai_base_url,
                 "project_ref": args.project_ref, "expected_host": args.expected_host,
                 "caps": {"max_requests": args.max_requests, "max_usd": args.max_usd},
                 "cases": [c.name for c in CASES], "journal": str(run_dir / "journal.jsonl"),
-                "snapshot": str(run_dir / "snapshot.json"), "plan": str(run_dir / "plan.json"), "keys": {}, "verdict": None}
-    _save_manifest(run_dir, manifest)  # saved before the snapshot and before any request
-
-    conn = cleanup_cli.connect(args.expected_host, args.project_ref)
+                "snapshot": str(run_dir / "snapshot.json"), "plan": str(run_dir / "plan.json"),
+                "keys": {"region_ids": [keys[c.name] for c in CASES if c.kind == "region_preparation"],
+                         "video_ids": [keys[c.name] for c in CASES if c.kind == "video_preparation"]},
+                "case_keys": keys, "verdict": None}
+    _save_manifest(run_dir, manifest)  # the identity is durable before the snapshot and before any creation
     try:
-        snapshot = BudgetRows(conn).read_state()
-    finally:
-        conn.rollback()
-        conn.close()
-    (run_dir / "snapshot.json").write_text(json.dumps(snapshot, indent=1, default=str), encoding="utf-8")
-    manifest["state"] = "snapshot_taken"
+        conn = connect(args.expected_host, args.project_ref)
+        try:
+            snapshot = snapshot_of(conn)
+        finally:
+            conn.rollback()
+            conn.close()
+        (run_dir / "snapshot.json").write_text(json.dumps(snapshot, indent=1, default=str), encoding="utf-8")
+        manifest["state"] = "snapshot_taken"
+        _save_manifest(run_dir, manifest)
+        journal = Journal(run_dir / "journal.jsonl", args.run_id)
+        result = run_cases(client=client, inner=transport, journal=journal,
+                           caps=Caps(max_requests=args.max_requests, max_usd=args.max_usd), ai_base_url=args.ai_base_url,
+                           ai_host=_host_of(args.ai_base_url), model=args.model, prices=prices, provider=provider,
+                           keys=keys, api_key=api_key)
+    except BaseException as exc:  # a run that stops part-way is saved as such; its keys stay for recovery
+        manifest.update(state="interrupted", interrupted_by=type(exc).__name__)
+        _save_manifest(run_dir, manifest)
+        raise
+    manifest.update(state="ran", observed=result["observed"], verdict={"problems": result["problems"],
+                                                                        "stopped_run": result["stopped_run"]})
     _save_manifest(run_dir, manifest)
-
-    journal = Journal(run_dir / "journal.jsonl", args.run_id)
-    caps = Caps(max_requests=args.max_requests, max_usd=args.max_usd)
-    key = settings.AI_API_KEY or settings.GEMINI_API_KEY
-    result = run_cases(client=supabase_service, inner=httpx_transport(), journal=journal, caps=caps,
-                       ai_base_url=args.ai_base_url, ai_host=urlparse(args.ai_base_url).hostname or "",
-                       model=args.model, prices=parse_price_table(settings.AI_COST_PRICES),
-                       provider=settings.AI_PROVIDER, api_key=key)
-    manifest.update(state="ran", keys=result["keys"], observed=result["observed"],
-                    verdict={"problems": result["problems"]})
-    _save_manifest(run_dir, manifest)
-    print(json.dumps({"run_id": args.run_id, "verdict_problems": result["problems"]}, indent=2))
-    return 0 if not result["problems"] else 4
+    return manifest
 
 
-def httpx_transport():  # pragma: no cover - the provider boundary of the approved live step
+def _host_of(url: str) -> str:
+    from urllib.parse import urlparse
+
+    return urlparse(url).hostname or ""
+
+
+def cmd_run(args: argparse.Namespace) -> int:  # pragma: no cover - the live wiring; tests call run_package with fakes
+    from app.platform.config import settings
+    from app.platform.llm.pricing import parse_price_table
+    from app.platform.supabase import supabase_service
+
+    facts = _settings_facts()
+    manifest = run_package(
+        args, settings=facts, env=dict(os.environ), conn_info_of=_database_facts,
+        connect=cleanup_cli.connect, snapshot_of=lambda conn: BudgetRows(conn).read_state(),
+        client=supabase_service, transport=_provider_transport(), api_key=settings.AI_API_KEY or settings.GEMINI_API_KEY,
+        prices=parse_price_table(settings.AI_COST_PRICES), provider=settings.AI_PROVIDER)
+    print(json.dumps({"run_id": args.run_id, "state": manifest["state"], "verdict": manifest["verdict"]}, indent=2))
+    return 0 if not manifest["verdict"]["problems"] else 4
+
+
+def _provider_transport():  # pragma: no cover - the provider boundary of the approved live step
     import httpx
 
-    return httpx.HTTPTransport(timeout=30.0)
+    return httpx.HTTPTransport()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -329,11 +428,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "run":
             p.add_argument("--confirm-run-id", required=True)
     args = parser.parse_args(argv)
-    handlers = {"preflight": cmd_preflight, "reconcile": cmd_reconcile, "cleanup": cmd_cleanup}
     if args.command == "run":
         if args.confirm_run_id != args.run_id:
             raise SystemExit("--confirm-run-id must equal --run-id; nothing was run")
         return cmd_run(args)
+    handlers = {"preflight": cmd_preflight, "reconcile": cmd_reconcile, "cleanup": cmd_cleanup}
     return handlers[args.command](args)
 
 

@@ -24,6 +24,7 @@ if RUNTIME:
     import psycopg2
 
     from scripts.platform import ai_cost_enforce_runner as runner
+    from scripts.platform import ai_cost_enforce_gate as gate
     from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
     from scripts.platform import verify_content_failure_pg_m2_3c as chain
     from scripts.platform import smoke_ai_cost_enforce_run as run_cli
@@ -107,7 +108,8 @@ def test_the_four_cases_through_the_real_rpcs_then_the_cli_cleans_up_and_the_ver
     journal = Journal(tmp_path / "journal.jsonl", "m23c-pg-run")
     result = runner.run_cases(client=PgRpc(_service(app_db)), inner=httpx.MockTransport(_host()), journal=journal,
                               caps=Caps(max_requests=8, max_usd=0.05), ai_base_url=rec.BASE_URL, ai_host=rec.HOST,
-                              model=rec.MODEL, prices={rec.MODEL: rec.BOUND}, provider="gemini")
+                              model=rec.MODEL, prices={rec.MODEL: rec.BOUND}, provider="gemini",
+                              keys={c.name: str(uuid4()) for c in runner.CASES})
     assert result["problems"] == []  # the four cases behave as required through the real RPCs
     region_ids, video_ids = result["keys"]["region_ids"], result["keys"]["video_ids"]
     registry.keys.update(UUID(k) for k in region_ids + video_ids)
@@ -119,7 +121,7 @@ def test_the_four_cases_through_the_real_rpcs_then_the_cli_cleans_up_and_the_ver
         rows = [dict(zip(names, r)) for r in cur.fetchall()]
     accounting = run_cli.account(journal.read(), rows, price_version=rec.BOUND.price.price_version)
     assert accounting["issues"] == []
-    assert sum(b["provider_sends"] for b in accounting["by_case"].values()) == 4
+    assert sum(b["attempts"] for b in accounting["by_case"].values()) == 4
 
     plan = tmp_path / "plan.json"
     args = ["plan", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot), "--plan", str(plan)]
@@ -293,3 +295,61 @@ def _calls_in_scope(conn, scope):
     with conn.cursor() as cur:
         cur.execute("select count(*) from v3.ai_cost_calls where scope_id = %s::uuid", (scope,))
         return cur.fetchone()[0]
+
+
+def test_an_interrupted_run_without_a_case_end_is_cleaned_up_from_its_saved_manifest(
+        app_db, owner, registry, cli_env, tmp_path, capsys):
+    """The run stopped after creating one scope's rows and before any `case_end`. Its keys were saved first; cleanup works
+    from the manifest alone, deletes exactly the saved keys' rows, and leaves the older rows."""
+    import argparse
+    import json
+
+    run_id = "m23c-pg-interrupted"
+    out = tmp_path / "runs"
+    run_dir = out / run_id
+    run_dir.mkdir(parents=True)
+    keys = {c.name: uuid4() for c in runner.CASES}
+    registry.keys.update(keys.values())
+    old_video = uuid4()
+    registry.keys.add(old_video)
+    rpc = PgRpc(_service(app_db))
+    _spend_settled(rpc, "video_preparation", old_video)  # an older row that must survive
+
+    snapshot = run_dir / "snapshot.json"
+    assert cli.main(["snapshot", "--expected-host", cli_env, "--project-ref", PROJECT, "--out", str(snapshot)]) == 0
+    capsys.readouterr()
+    scope = _ensure(rpc, "region_preparation", keys["sufficient"])
+    call = str(uuid4())
+    rpc.rpc("reserve_ai_budget", {"p_id": call, "p_scope_id": scope, "p_kind": "region_preparation",
+                                  "p_provider": "gemini", "p_model": "gemini-test", "p_price_version": "test-price-v1",
+                                  "p_amount_usd": 0.0028, "p_ttl_seconds": 1,  # the run died holding this reservation
+                                  "p_work_key": str(keys["sufficient"])}).execute()
+    journal = Journal(run_dir / "journal.jsonl", run_id)
+    journal.write("case_start", case="sufficient", key=str(keys["sufficient"]), kind="region_preparation")
+    journal.write("intent", case="sufficient", key=str(keys["sufficient"]), index=0, kind="region_preparation")
+    manifest = {"run_id": run_id, "state": "interrupted", "journal": str(run_dir / "journal.jsonl"),
+                "snapshot": str(snapshot), "plan": str(run_dir / "plan.json"),
+                "keys": {"region_ids": [str(keys["sufficient"])], "video_ids": []}}
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    args = argparse.Namespace(run_id=run_id, out=str(out), expected_host=cli_env, project_ref=PROJECT)
+    with pytest.raises(gate.CleanupRefused, match="still reserved"):  # the reservation may still settle: nothing is deleted
+        run_cli.cmd_cleanup(args)
+    assert _scope_count(app_db, keys["sufficient"]) == 1 and len(_calls(app_db, keys["sufficient"])) == 1
+    time.sleep(2)  # the reservation's time runs out and the ledger expires it, charging the reservation in full
+    with app_db.cursor() as cur:
+        cur.execute("select v3.expire_ai_budget(100)")
+    run_cli.cmd_cleanup(args)
+    assert _scope_count(app_db, keys["sufficient"]) == 0 and _calls(app_db, keys["sufficient"]) == []
+    assert _scope_count(app_db, old_video) == 1 and len(_calls(app_db, old_video)) == 1  # the older row is intact
+    assert json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))["state"] == "interrupted"  # not rewritten
+
+
+def _spend_settled(rpc, kind, key):
+    scope = _ensure(rpc, kind, key)
+    call = str(uuid4())
+    rpc.rpc("reserve_ai_budget", {"p_id": call, "p_scope_id": scope, "p_kind": kind, "p_provider": "gemini",
+                                  "p_model": "gemini-test", "p_price_version": "test-price-v1", "p_amount_usd": 0.0028,
+                                  "p_ttl_seconds": 3600, "p_work_key": str(key)}).execute()
+    rpc.rpc("settle_ai_budget", {"p_id": call, "p_actual_usd": 0.0006, "p_http_status": 200, "p_prompt_tokens": 300,
+                                 "p_output_tokens": 60, "p_total_tokens": 360}).execute()
