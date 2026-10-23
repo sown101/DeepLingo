@@ -3,7 +3,7 @@
 The answer key is the word's dictionary sense (ADR-017). The sentence is a real occurrence of the word
 in one of the learner's own Library videos (M1 S7b) or, when there is none, one of its ExampleSentences.
 Wrong options are dictionary senses of other words in the language; senses of the same headword are
-never used, so no two options can both be right for this word. The fourth option is "Không nhớ"
+never used. Lexical filtering cannot prove that different headwords are not synonyms. The fourth option is "Không nhớ"
 (I don't remember), which is graded like a wrong answer. A question without three distinct, usable
 meanings is not built: a weak question is dropped rather than asked.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import random
+import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
@@ -18,7 +19,7 @@ from uuid import UUID
 
 QUICK_REVIEW_POLICY_VERSION = "quick_review_v1"
 # v2 video sentences, v3 + their segment, v4 support-language meanings, two forms, context
-QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v4"
+QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v5"
 MEANING_FORM = "meaning"  # "choose the meaning": the word alone, when it has no usable sentence
 MEANING_IN_SENTENCE_FORM = "meaning_in_sentence"
 # Two meanings sharing this share of their words are too close to be told apart.
@@ -55,7 +56,21 @@ def _too_close(a: str, b: str) -> bool:
     if not key_a or not key_b or key_a in key_b or key_b in key_a:
         return True
     words_a, words_b = _words(a), _words(b)
-    return bool(words_a and words_b) and len(words_a & words_b) / len(words_a | words_b) >= MAX_MEANING_OVERLAP
+    if words_a and words_b and len(words_a & words_b) / len(words_a | words_b) >= MAX_MEANING_OVERLAP:
+        return True
+    # A list of gloss alternatives must not hide a shared meaning behind extra words.
+    # Keep multiword alternatives intact (Vietnamese syllables are not separate meanings).
+    for part_a in re.split(r"[,;，；/]", key_a):
+        for part_b in re.split(r"[,;，；/]", key_b):
+            part_a, part_b = part_a.strip(), part_b.strip()
+            if not part_a or not part_b:
+                continue
+            if part_a == part_b:
+                return True
+            words_a, words_b = _words(part_a), _words(part_b)
+            if words_a and words_b and len(words_a & words_b) / len(words_a | words_b) >= MAX_MEANING_OVERLAP:
+                return True
+    return False
 
 
 def pick_meaning_distractors(*, correct: str, headword: str, pool: list[tuple], order_seed: str,
@@ -109,6 +124,11 @@ def build_quick_review_question(
     if len(distractors) != MEANINGS_PER_QUESTION - 1:
         raise QuickReviewQuestionUnavailable("not_enough_distractors")
     meanings = [correct, *distractors]
+    if any(not isinstance(text, str) or not text.strip() or len(text) > MAX_OPTION_CHARS
+           or _too_close(text, DONT_KNOW) for text in meanings):
+        raise QuickReviewQuestionUnavailable("invalid_meaning_options")
+    if any(_too_close(text, other) for i, text in enumerate(meanings) for other in meanings[i + 1:]):
+        raise QuickReviewQuestionUnavailable("overlapping_meaning_options")
     random.Random(seed).shuffle(meanings)
     options = [*meanings, DONT_KNOW]
     question = (f"What does “{target_form.strip()}” mean?" if sentence is None

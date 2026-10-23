@@ -471,6 +471,7 @@ def execute_companion_case(
     scenes: dict,
     expected_categories: dict[str, str],
     mock_mode: str = "valid",
+    model_override=None,
 ) -> CompanionExecutionResult:
     cid = case["id"]
     lang = case["language"]
@@ -564,7 +565,7 @@ def execute_companion_case(
         if case.get("agent_tools", False):
             word_lookup = FakeWordLookup(scene.get("dictionary", {}))
 
-        model = MockStructuredTextModel(mode=mock_mode)
+        model = model_override if model_override is not None else MockStructuredTextModel(mode=mock_mode)
         transcriber = ScriptedTranscriber(text=case.get("learner_said") or "")
         synthesizer = FakeSynthesizer()
         ticket_codec = SignedCompanionTicketCodec(b"eval-mock-ticket-codec-key-32-b!")
@@ -671,10 +672,13 @@ def execute_companion_case(
             "hints": {
                 "question": view.hints.question if view.hints else None,
                 "model_sentence": view.hints.model_sentence if view.hints else None,
+                "frame": view.hints.frame.model_dump() if view.hints and view.hints.frame else None,
+                "items": [{"text": i.text, "meaning": i.meaning} for i in view.hints.items] if view.hints else [],
             } if view.hints else None,
             "correction": {
                 "quote": view.correction.quote,
                 "suggestion": view.correction.suggestion,
+                "note": view.correction.note,
             } if view.correction else None,
             "practice_suggestion": {
                 "tool": view.practice_suggestion.tool,
@@ -974,6 +978,11 @@ def compute_runtime_fingerprints() -> dict[str, Any]:
         "evals/m1_quality/manifest.json",
         "evals/m1_quality/companion/cases.input.json",
         "evals/m1_quality/companion/scenes.input.json",
+        "evals/m1_quality/companion/cases.expected.json",
+        "evals/m1_quality/rubric/companion_rubric.md",
+        "scripts/learning/eval_m1_companion_quality.py",
+        "scripts/learning/companion_eval/visible_checks.py",
+        "scripts/learning/companion_eval/checks.py",
         "evals/m1_quality/region_questions/regions.input.json",
         "evals/m1_quality/rubric/codes.json",
         "app/modules/learning/application/companion_prompts.py",
