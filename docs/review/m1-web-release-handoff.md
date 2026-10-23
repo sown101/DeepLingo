@@ -290,3 +290,40 @@ Remaining inputs are therefore concrete: eligible disposable state, deployed bac
 scoped no-model live entry, and cleanup readback. For paid Companion, add actual runtime coverage of
 text/STT/TTS/memory and any possible worker dispatch. No deployment, live trial, enforcement change
 or new budget framework was started here.
+
+
+## 7. Full M1 acceptance package — 2026-10-24
+
+The Quick review proposal in section 6 now has a dedicated executable
+[entry](../../deeplingo_web/scripts/e2e_quick_review_smoke.mjs),
+[setup/readback/cleanup helper](../../backend/scripts/learning/quick_review_smoke.py),
+and [configuration template](../../deeplingo_web/scripts/quick_review_smoke.config.example.json).
+It reuses quickReview() with strict receipts/counts and never enters import/admission/lookup/Companion.
+The actual API does not accept batch_size; the report names the actual batch, with one or more MCQs.
+
+This remains a small environment smoke. The new
+[full entry](../../deeplingo_web/scripts/e2e_m1_acceptance.mjs) always drives all four tools using workspace():
+Dictation, Shadowing, Questions and Companion, waits for Companion finish, then checks the counted summary
+and Quick review. It does not silently replace a missing tool with another tool's count.
+The existing documentary AI gate remains; no declaration was created to bypass it and no live run occurred.
+Shadowing reaches Azure pronunciation after ownership/VAD; Questions answers are deterministic on stored
+region questions. Region admission can still generate/cache questions through a worker.
+
+Both entries record actual served artifact hashes and an operator-captured deployed-container identity;
+missing revision remains unknown. Local HEAD is not deployed identity. Both save functional evidence before
+owner-scoped cleanup and read back Auth plus direct/indirect learner rows. Full Auth setup now uses the same
+write-ahead create_disposable function through setup-web; it does not depend on the dirty legacy CLI wrappers.
+
+After the final web changes, one complete release:gates cycle passed: typecheck; 389 unit tests; 29 Node tests;
+52 deterministic browser tests; bundle 112.4 KiB gzip <= 115; strict audit of 27 dist files.
+The regenerated manifest says ready_for_staging with live blocked. Candidate/build/dist remain unchanged;
+verification hash is e96b2ccebdcc2eab85346352c50a20983a86f64f26dd850661083e355e111e1e.
+Backend-tool focused and architecture checks on the final helper: 130 passed, 2 existing deprecation warnings.
+No production backend/React, database schema, deployment, enforce or ledger edit is included.
+
+The [content quality handoff](m1-content-quality-handoff.md#gói-nghiệm-thu-toàn-luồng-m1--bổ-sung-2026-10-24)
+contains exact commands, future dev effects, data preflight/cleanup recovery and the budget dependency for Claude.
+Current offline snapshot has no suitable dictionary-bound Concept among its 241 occurrence Concepts;
+it is not an exhaustive/live Concept inventory. Live data discovery, runtime receipt and authorization remain
+required. Full M1 also awaits real runtime budget coverage (API/worker/text/STT/TTS/PA), speech/model/DB proof,
+human quality review and enough latency samples. The two editorial dossiers remain pending.

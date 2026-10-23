@@ -1,4 +1,5 @@
 import { chromium, expect, test, type Browser, type Page, type Route } from "@playwright/test";
+import { driveQuickReviewSmoke } from "../../scripts/e2e_quick_review_smoke.mjs";
 import { browserLaunchOptions, quickReview, workspace } from "../../scripts/m1_runtime_helpers.mjs";
 
 // Deterministic browser gate.
@@ -1014,5 +1015,85 @@ test.describe("live harness Companion helper (fake microphone)", () => {
     await page.goto("/home");
     await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
       .rejects.toThrow("Server did not confirm a completed practice session");
+  });
+  test("all-tools helper counts every practice tool and a real Companion turn", async () => {
+    test.setTimeout(60_000);
+    const log = await mockCompanionRun(page, (turns) => ({
+      completed: true, dictation_sentences: 1, shadowing_sentences: 1, questions_answered: 1, companion_turns: turns,
+    }));
+    await page.route("**/practice-events/dictation", (route) => {
+      log.push("dictation");
+      return json(route, { id: route.request().postDataJSON().id, status: "created", words_right: 1, words_total: 10 });
+    });
+    await page.route("**/shadowing/assessments", (route) => {
+      expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
+      log.push("shadowing");
+      return json(route, { segment_id: SEG_ID, reference_text: transcript.segments[0].text, recognized_text: "Elephants",
+        band: "good", scores: { pronunciation: 80, accuracy: 80, fluency: 80, completeness: 80, prosody: null },
+        words: [], attempt_duration_ms: 1500, reference_duration_ms: 6774, spoken_duration_ms: 1200 });
+    });
+    await page.route("**/region-questions/*/answer", (route) => {
+      log.push("question");
+      return json(route, { question_id: QUESTION_ID, selected_option: 0, correct: false, correct_index: 1,
+        evidence_segment_id: SEG_ID, evidence_quote: "seventy years old", explanation: "Source sentence." });
+    });
+    await page.goto("/home");
+    const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "all" });
+    expect(log).toEqual(["dictation", "shadowing", "question", "sessions", "turns", "summary"]);
+    expect(result).toMatchObject({ server_completed: true, practice_tool: "all", dictation_sentences: 1,
+      shadowing_sentences: 1, questions_answered: 1, companion_turns: 1 });
+  });
+
+});
+
+
+// Same exported entry function as the separate zero-AI smoke, with real UI interactions.
+test.describe("Quick review smoke entry", () => {
+  for (const count of [1, 2]) {
+    test("proves the actual " + count + "-question batch, without assuming the API accepts batch_size=1", async ({ page }) => {
+      await seedSession(page);
+      const seen = await mockBackend(page);
+      let answered = 0;
+      const id = (n: number) => n === 0 ? QR_ACTIVITY : LO_ID;
+      const attempt = (n: number) => n === 0 ? QR_ATTEMPT : QUESTION_ID;
+      const open = () => ({ session_id: QR_SESSION, status: "active", activity_count: count, completed_count: answered,
+        current_activity: { status: "ready", reason: null, metadata: {}, activity: {
+          session_activity_id: id(answered), activity_type: "mcq", learning_object_id: null, language_code: "en",
+          execution: { question: "Meaning " + answered, options: ["ngủ", "ăn", "đi", "Không nhớ"] },
+        } } });
+      await page.route("**/quick-review/sessions", (route) => {
+        expect(route.request().postDataJSON()).toEqual({});
+        return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
+          activity_count: count, next_session_activity_id: QR_ACTIVITY });
+      });
+      await page.route("**/quick-review/sessions/*/next", (route) => json(route, answered === count
+        ? { session_id: QR_SESSION, status: "completed", activity_count: count, completed_count: count, current_activity: null } : open()));
+      await page.route("**/session-activities/*/attempts", (route) => {
+        const body = route.request().postDataJSON();
+        expect(body.raw_response).toEqual({ selected_option: 0 });
+        expect(body.submission_id).toMatch(/^[0-9a-f-]{36}$/);
+        return json(route, { status: "submitted", attempt: { attempt_id: attempt(answered) } });
+      });
+      await page.route("**/attempts/*/assess", (route) => {
+        answered += 1;
+        return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng." });
+      });
+      await page.goto("http://localhost:5173/home");
+      const receipts: string[] = [];
+      const result = await driveQuickReviewSmoke(page, { checkpoint: (stage: string) => receipts.push(stage) });
+      expect(result).toMatchObject({ answered: count, activity_count: count, completed_count: count, server_completed: true });
+      expect(result.mcqs).toHaveLength(count);
+      expect(receipts).toContain("mcq-001-submitted");
+      expect(receipts).toContain("mcq-001-assessed");
+      expect(receipts.at(-1)).toBe("server-completed");
+      expect(seen.some((r) => /companion|lookup|workspace|POST.*library/.test(r))).toBe(false);
+    });
+  }
+
+  test("rejects HTTP-200 completion with inconsistent server counts", async ({ page }) => {
+    await seedSession(page);
+    await mockBackend(page); // intentionally says ten completed after one answer
+    await page.goto("http://localhost:5173/home");
+    await expect(driveQuickReviewSmoke(page)).rejects.toThrow("Server batch identity or counts changed");
   });
 });

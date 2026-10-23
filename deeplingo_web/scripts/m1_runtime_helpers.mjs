@@ -1,10 +1,11 @@
 // Shared live M1 proof. Uses learner UI only; no authority-state seeding.
 import { chromium } from "playwright";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { receipt, captureRuntime } from "./m1_smoke_evidence.mjs";
 import { performance } from "node:perf_hooks";
 
 const COMPANION_UTTERANCE_MS = 1500; // the product ignores utterances shorter than 400 ms
@@ -28,6 +29,9 @@ export const AI_CAPABLE_OPERATIONS = [
   { step: "study part admission (PUT .../workspace/region)",
     via: "VideoWorkspaceService.save_region -> _admit -> region preparation worker; a matching prepared region is reused",
     source: "backend/app/modules/content/application/workspace.py:201" },
+  { step: "Shadowing (POST .../shadowing/assessments)",
+    via: "ShadowingPracticeService.assess -> configured AzurePronunciationAssessor.assess after ownership/VAD; non-evidential practice",
+    source: "backend/app/modules/learning/application/shadowing.py" },
   { step: "Companion opening (POST /learner/me/companion/sessions)",
     via: "CompanionService.start -> _model_turn -> _turn_attempts, then optional Azure TTS; no speech transcription on opening",
     source: "backend/app/modules/learning/application/companion.py:197" },
@@ -87,7 +91,7 @@ async function waitForQuestion(page, body) {
   }, question);
 }
 
-export async function quickReview(page) {
+export async function quickReview(page, { strict = false, onStep = () => {} } = {}) {
   await page.getByRole("link", { name: "Home", exact: true }).first().click();
   await page.waitForURL("**/home");
   const card = page.locator(".quick-review-card");
@@ -99,14 +103,50 @@ export async function quickReview(page) {
   if (!first.ok()) throw new Error("Quick review first next failed");
   const firstBody = await first.json();
   if (firstBody.status === "completed") throw new Error("No question: cannot prove the Quick review path");
+  const sessionId = firstBody.session_id;
+  const activityCount = firstBody.activity_count;
+  const mcqs = [];
+  let current = firstBody;
+  if (strict && (!Number.isInteger(activityCount) || activityCount < 1 || activityCount > 20 || firstBody.completed_count !== 0))
+    throw new Error("Unexpected initial Quick review batch");
   await waitForQuestion(page, firstBody);
   const firstMs = performance.now() - started;
   const nextMs = [];
   let answered = 0;
   for (; answered < 20;) {
+    const activity = current.current_activity?.activity;
+    const step = "mcq-" + String(answered + 1).padStart(3, "0");
+    if (strict && (activity?.activity_type !== "mcq" || !activity?.session_activity_id))
+      throw new Error("Expected stored MCQ activity");
+    onStep(step + "-open", { session_id: sessionId, activity_id: activity?.session_activity_id });
+    const submitted = strict ? page.waitForResponse((r) => r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/session-activities/" + activity.session_activity_id + "/attempts")) : null;
+    const assessed = strict ? page.waitForResponse((r) => r.request().method() === "POST" &&
+      /\/attempts\/[^/]+\/assess$/.test(new URL(r.url()).pathname)) : null;
+    // A failed UI action can leave a waiter unused; handle rejection while retaining
+    // the original promise so an awaited failure still stops the run.
+    submitted?.catch(() => {});
+    assessed?.catch(() => {});
     // Deliberately choose a visible option; never inspect the hidden answer key.
     await page.getByRole("radio").first().check();
     await page.getByRole("button", { name: "Check", exact: true }).click();
+    if (strict) {
+      const response = await submitted;
+      const body = await response.json();
+      const attemptId = body.attempt?.attempt_id;
+      const submissionId = response.request().postDataJSON()?.submission_id;
+      if (!response.ok() || !attemptId || !submissionId) throw new Error("Missing keyed Attempt receipt");
+      onStep(step + "-submitted", { activity_id: activity.session_activity_id, attempt_id: attemptId, submission_id: submissionId });
+      const assessment = await assessed;
+      const feedback = await assessment.json();
+      if (!assessment.ok() || feedback.status !== "assessed" ||
+          !new URL(assessment.url()).pathname.endsWith("/attempts/" + attemptId + "/assess"))
+        throw new Error("Assessment did not confirm this Attempt");
+      const record = { activity_id: activity.session_activity_id, attempt_id: attemptId, submission_id: submissionId,
+        assessment_status: feedback.status, outcome: feedback.outcome };
+      mcqs.push(record);
+      onStep(step + "-assessed", record);
+    }
     const nextButton = page.getByRole("button", { name: "Continue", exact: true });
     await nextButton.waitFor();
     answered++;
@@ -116,10 +156,16 @@ export async function quickReview(page) {
     const response = await nextResponse;
     if (!response.ok()) throw new Error("Quick review next failed");
     const data = await response.json();
+    if (strict && (data.session_id !== sessionId || data.activity_count !== activityCount || data.completed_count !== answered))
+      throw new Error("Server batch identity or counts changed");
     if (data.status === "completed") {
+      if (strict && answered !== activityCount) throw new Error("Server completed an inconsistent batch");
+      onStep("server-completed", { session_id: sessionId, activity_count: activityCount, completed_count: data.completed_count });
       await page.getByRole("heading", { name: "Quick review done", exact: true }).waitFor();
-      return { answered, server_completed: true, first_question_ms: firstMs, next_question_ms: nextMs };
+      return { answered, server_completed: true, session_id: sessionId, activity_count: activityCount, mcqs,
+        completed_count: data.completed_count, first_question_ms: firstMs, next_question_ms: nextMs };
     }
+    current = data;
     await waitForQuestion(page, data);
     nextMs.push(performance.now() - clicked);
   }
@@ -128,6 +174,8 @@ export async function quickReview(page) {
 
 export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTICE_TOOL ?? "dictation" } = {}) {
   if (!videoUrl) throw new Error("E2E_VIDEO_URL must name the approved prepared video");
+  if (!["dictation", "companion", "shadowing", "questions", "all"].includes(tool))
+    throw new Error("Unsupported M1 practice tool");
   await page.getByRole("link", { name: "Library", exact: true }).first().click();
   await page.getByRole("button", { name: "Add video", exact: true }).click();
   await page.fill("#video-url", videoUrl);
@@ -175,41 +223,66 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
   }
   if (!savedWords) throw new Error("No dictionary-backed word was saved for Quick review");
-  if (tool === "companion") {
-    // Same requests the product client sends (companionApi.ts): open the conversation, then one real
-    // learner turn. Opening alone records nothing, so the summary below must see a turn.
-    await page.getByRole("tab", { name: "Companion", exact: true }).click();
-    const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
-      new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
-    await page.getByRole("button", { name: "Start talking", exact: true }).click();
-    const openResponse = await opened;
-    if (!openResponse.ok()) throw new Error("Companion session did not open");
-    const opening = await openResponse.json();
-    if (typeof opening.session_ticket !== "string" || opening.finished !== false)
-      throw new Error("Companion opening has no running session");
-    const speak = page.getByRole("button", { name: "Tap to speak", exact: true });
-    await speak.waitFor();
-    const turned = page.waitForResponse((r) => r.request().method() === "POST" &&
-      new URL(r.url()).pathname.endsWith("/learner/me/companion/turns"));
-    await speak.click();
-    const send = page.getByRole("button", { name: /^Tap to send/ });
-    await send.waitFor();
-    await page.waitForTimeout(COMPANION_UTTERANCE_MS);
-    await send.click();
-    const turnResponse = await turned;
-    if (!turnResponse.ok()) throw new Error("Companion turn failed");
-    const turn = await turnResponse.json();
-    if (typeof turn.learner_transcript !== "string" || !turn.learner_transcript.trim() || !(turn.turn >= 1))
-      throw new Error("Server did not record a learner turn");
-    await page.locator(".bubble.learner").first().waitFor();
-  } else {
-    await page.getByRole("tab", { name: "Dictation", exact: true }).click();
-    await page.getByRole("button", { name: "Hard · type it", exact: true }).click();
-    await page.getByRole("button", { name: "Start dictation", exact: true }).click();
-    await page.getByLabel("Type what you hear").fill("Synthetic practice response");
-    const logged = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.includes("/practice-events"));
-    await page.getByRole("button", { name: "Check", exact: true }).click();
-    if (!(await logged).ok()) throw new Error("Server did not record Dictation practice");
+  const tools = tool === "all" ? ["dictation", "shadowing", "questions", "companion"] : [tool];
+  for (const activeTool of tools) {
+    if (activeTool === "companion") {
+      // Same requests the product client sends (companionApi.ts): open the conversation, then one real
+      // learner turn. Opening alone records nothing, so the summary below must see a turn.
+      await page.getByRole("tab", { name: "Companion", exact: true }).click();
+      const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
+      await page.getByRole("button", { name: "Start talking", exact: true }).click();
+      const openResponse = await opened;
+      if (!openResponse.ok()) throw new Error("Companion session did not open");
+      const opening = await openResponse.json();
+      if (typeof opening.session_ticket !== "string" || opening.finished !== false)
+        throw new Error("Companion opening has no running session");
+      const speak = page.getByRole("button", { name: "Tap to speak", exact: true });
+      await speak.waitFor();
+      const turned = page.waitForResponse((r) => r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/learner/me/companion/turns"));
+      await speak.click();
+      const send = page.getByRole("button", { name: /^Tap to send/ });
+      await send.waitFor();
+      await page.waitForTimeout(COMPANION_UTTERANCE_MS);
+      await send.click();
+      const turnResponse = await turned;
+      if (!turnResponse.ok()) throw new Error("Companion turn failed");
+      const turn = await turnResponse.json();
+      if (typeof turn.learner_transcript !== "string" || !turn.learner_transcript.trim() || !(turn.turn >= 1))
+        throw new Error("Server did not record a learner turn");
+      await page.locator(".bubble.learner").first().waitFor();
+      const finished = page.waitForResponse((r) => r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/learner/me/companion/finish"));
+      await page.getByRole("button", { name: "End conversation", exact: true }).click();
+      if (!(await finished).ok()) throw new Error("Companion finish did not complete");
+    } else if (activeTool === "shadowing") {
+      await page.getByRole("tab", { name: "Shadowing", exact: true }).click();
+      const scored = page.waitForResponse((r) => r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/shadowing/assessments"));
+      await page.getByRole("button", { name: "Record", exact: true }).click();
+      await page.waitForTimeout(COMPANION_UTTERANCE_MS);
+      await page.getByRole("button", { name: /^Stop \u00b7/ }).click();
+      if (!(await scored).ok()) throw new Error("Shadowing assessment failed");
+      await page.locator(".shadowing-result").waitFor();
+    } else if (activeTool === "questions") {
+      await page.getByRole("tab", { name: "Questions", exact: true }).click();
+      const option = page.locator(".question-card").first().getByRole("button").first();
+      await option.waitFor();
+      const checked = page.waitForResponse((r) => r.request().method() === "POST" &&
+        /\/region-questions\/[^/]+\/answer$/.test(new URL(r.url()).pathname));
+      await option.click();
+      if (!(await checked).ok()) throw new Error("Region question answer failed");
+      await page.locator(".question-result").first().waitFor();
+    } else {
+      await page.getByRole("tab", { name: "Dictation", exact: true }).click();
+      await page.getByRole("button", { name: "Hard \u00b7 type it", exact: true }).click();
+      await page.getByRole("button", { name: "Start dictation", exact: true }).click();
+      await page.getByLabel("Type what you hear").fill("Synthetic practice response");
+      const logged = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.includes("/practice-events"));
+      await page.getByRole("button", { name: "Check", exact: true }).click();
+      if (!(await logged).ok()) throw new Error("Server did not record Dictation practice");
+    }
   }
   const summaryResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/session-summary"));
   await page.locator(".region-bar").getByRole("button", { name: "Finish", exact: true }).click();
@@ -219,21 +292,26 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   const dictationSentences = summary.dictation_sentences ?? 0;
   const companionTurns = summary.companion_turns ?? 0;
   // The tool that was driven must be what the server counted; the other tool cannot stand in for it.
-  const counted = tool === "companion" ? companionTurns : dictationSentences;
-  if (summary.completed !== true || counted < 1)
+  const counts = { companion: companionTurns, dictation: dictationSentences,
+    shadowing: summary.shadowing_sentences ?? 0, questions: summary.questions_answered ?? 0 };
+  if (summary.completed !== true || tools.some((kind) => counts[kind] < 1))
     throw new Error("Server did not confirm a completed practice session");
   await page.locator(".session-summary").waitFor();
   return {
     server_completed: true,
     dictation_sentences: dictationSentences,
     companion_turns: companionTurns,
+    shadowing_sentences: summary.shadowing_sentences ?? 0,
+    questions_answered: summary.questions_answered ?? 0,
     practice_tool: tool,
+    practice_tools: tools,
+    companion_finish_confirmed: tools.includes("companion"),
     saved_words: savedWords,
     selected_segment_count: selected.region.segment_count,
   };
 }
 
-export async function runHarness({ reviewOnly = false } = {}) {
+export async function runHarness({ reviewOnly = false, tool = process.env.E2E_PRACTICE_TOOL ?? "dictation" } = {}) {
   const statePath = process.argv[2] && resolve(process.argv[2]);
   const out = process.env.E2E_REPORT && resolve(process.env.E2E_REPORT);
   const base = process.env.E2E_WEB_ORIGIN;
@@ -245,11 +323,16 @@ export async function runHarness({ reviewOnly = false } = {}) {
   const learner = JSON.parse(readFileSync(statePath, "utf8"));
   if (learner.run !== "WEB_PRODUCT_V1_E2E" || !learner.email || !learner.password)
     throw new Error("Use a disposable learner from e2e_learner.py");
-  const helper = fileURLToPath(new URL("./e2e_learner.py", import.meta.url));
   const python = process.env.DEEPLINGO_E2E_PYTHON ?? "python";
-  const guard = spawnSync(python, [helper, "check"], { stdio: "inherit" });
-  if (guard.status !== 0) throw new Error("Development/project preflight refused");
+  const backend = fileURLToPath(new URL("../../backend", import.meta.url));
   mkdirSync(dirname(out), { recursive: true });
+  if (existsSync(out)) throw new Error("Report already exists");
+  const evidenceDir = out + ".evidence";
+  mkdirSync(evidenceDir); // refuse reuse, even after interruption
+  const buildConfig = JSON.parse(readFileSync(new URL("../release/build-record.json", import.meta.url), "utf8")).config.values;
+  const runtimeConfig = { web_origin: base, api_base: buildConfig.VITE_API_BASE_URL,
+    supabase_url: buildConfig.VITE_SUPABASE_URL, backend_runtime_inspect: process.env.E2E_BACKEND_RUNTIME_INSPECT,
+    backend_observed_at: process.env.E2E_BACKEND_OBSERVED_AT, state_path: statePath };
   const report = {
     gate: "M1",
     run_id: randomUUID(),
@@ -263,14 +346,26 @@ export async function runHarness({ reviewOnly = false } = {}) {
     started_at: new Date().toISOString(),
     observations: {},
   };
+  runtimeConfig.run_id = report.run_id;
+  receipt(resolve(evidenceDir, "run.json"), { ...runtimeConfig, candidate });
+  const configPath = resolve(evidenceDir, "cleanup-config.json");
+  receipt(configPath, runtimeConfig);
   let browser;
   let stage = "launch";
   try {
+    stage = "development_project_guard";
+    const guard = spawnSync(python, ["-m", "scripts.learning.quick_review_smoke", "check",
+      "--config", configPath, "--run-dir", evidenceDir], { cwd: backend, encoding: "utf8", windowsHide: true });
+    if (guard.status !== 0) throw new Error("Development/project preflight refused");
+    stage = "runtime_identity";
+    report.runtime = await captureRuntime(runtimeConfig);
+    if (report.runtime.web.candidate !== candidate) throw new Error("Candidate identity mismatch");
+    receipt(resolve(evidenceDir, "runtime.json"), report.runtime);
     stage = "ai_limit_gate";
     assertAiLimitCovers();
     stage = "launch";
     if (report.condition !== "cold") throw new Error("Unsupported condition");
-    if (!reviewOnly && process.env.E2E_PRACTICE_TOOL === "companion" && !process.env.E2E_COMPANION_AUDIO)
+    if (!reviewOnly && ["companion", "all"].includes(tool) && !process.env.E2E_COMPANION_AUDIO)
       throw new Error("Companion needs E2E_COMPANION_AUDIO (real speech as the microphone)");
     browser = await chromium.launch(browserLaunchOptions());
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -280,9 +375,9 @@ export async function runHarness({ reviewOnly = false } = {}) {
     stage = "sign_in";
     await signIn(page, base, learner);
     stage = "workspace";
-    if (!reviewOnly) report.observations.workspace = await workspace(page, process.env.E2E_VIDEO_URL);
+    if (!reviewOnly) report.observations.workspace = await workspace(page, process.env.E2E_VIDEO_URL, { tool });
     stage = "quick_review";
-    report.observations.quick_review = await quickReview(page);
+    report.observations.quick_review = await quickReview(page, { strict: true });
     report.latency = { first: latencyStats([report.observations.quick_review.first_question_ms], 1000),
       next: latencyStats(report.observations.quick_review.next_question_ms, 300) };
     if (pageErrors.length) throw new Error("Browser page errors occurred");
@@ -303,10 +398,13 @@ export async function runHarness({ reviewOnly = false } = {}) {
   } finally {
     try { await browser?.close(); }
     catch { report.browser_close = "failed"; report.functional = "failed"; }
-    const cleanup = spawnSync(python, [helper, "cleanup", statePath], { stdio: "inherit" });
+    receipt(resolve(evidenceDir, "functional-before-cleanup.json"), report);
+    const cleanup = spawnSync(python, ["-m", "scripts.learning.quick_review_smoke", "cleanup-web",
+      "--config", configPath, "--run-dir", evidenceDir, "--allow-dev-write"],
+      { cwd: backend, encoding: "utf8", windowsHide: true });
     report.cleanup = cleanup.status === 0 ? "passed" : "failed";
     report.finished_at = new Date().toISOString();
-    writeFileSync(out, JSON.stringify(report, null, 2));
+    receipt(out, report);
     console.log(JSON.stringify({ functional: report.functional, cleanup: report.cleanup, report: out }));
   }
   return report.functional === "passed" && report.cleanup === "passed" ? 0 : 1;
