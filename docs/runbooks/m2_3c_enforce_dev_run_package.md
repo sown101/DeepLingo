@@ -18,13 +18,13 @@ Liên quan: [thiết kế M2.3](../product/M2_3_COST_CAPS_DESIGN.md), [gói ki�
 | Mục | Giá trị | Nguồn |
 |---|---|---|
 | Revision và fingerprint | `git rev-parse HEAD` và SHA-256 sáu file enforce | `manifest.json` (`revision`, `sha256_of_enforce_files`) |
-| Project | `sqlcckgdfxyrepqawahn` | `--project-ref` |
+| Project | `sqlcckgdfxyrepqawahn` (khớp host của `SUPABASE_URL` trong cấu hình hiện có) | `--project-ref` |
 | Client và DSN | URL `SUPABASE_URL` mà app dùng để dựng client, và DSN, đều phải chỉ tới project; `DEEPLINGO_ENFORCE_SUPABASE_URL` (nếu đặt) phải bằng URL đó | kiểm tra trước **mọi** kết nối |
 | Host | host DSN thực sự tới | `--expected-host`; preflight kiểm tra |
-| Model | `gemini-3.5-flash-lite` | `--model`, phải bằng `AI_EXTRACTION_MODEL` |
-| Provider | `gemini` | `AI_PROVIDER` |
-| Base URL | `AI_BASE_URL` đã cấu hình | `--ai-base-url "$AI_BASE_URL"`; phải bằng |
-| Price version | `gemini-2026-10-20` | `--price-version`; phải bằng version trong `AI_COST_PRICES` |
+| Model | **Chưa xác nhận từ cấu hình.** `AI_EXTRACTION_MODEL` đang trống trong cấu hình nạp ở môi trường này; tên `gemini-3.5-flash-lite` trong báo cáo lượt record chỉ là tham chiếu, không phải nguồn xác nhận | `--model`, phải bằng `AI_EXTRACTION_MODEL` của cấu hình được duyệt |
+| Provider | `gemini` (đã xác nhận trong cấu hình) | `AI_PROVIDER` |
+| Base URL | host `generativelanguage.googleapis.com`, https, không có thông tin đăng nhập trong URL (đã xác nhận trong cấu hình) | `--ai-base-url "$AI_BASE_URL"`; phải bằng |
+| Price version | **Chưa xác nhận.** `AI_COST_PRICES` đang trống trong cấu hình nạp ở môi trường này; giá trị `gemini-2026-10-20` trong báo cáo record không được coi là đã xác nhận | `--price-version`; phải bằng version trong `AI_COST_PRICES` |
 
 ## 3. Lệnh, đúng thứ tự
 
@@ -245,3 +245,45 @@ file. Journal fsync từng dòng.
 - Không bật `enforce` trong cấu hình; không đổi cờ cloud; không áp migration; không đổi grant hay RPC.
 - Không dùng ngoại lệ chờ hay ngân sách của lượt record trước.
 - Không mở trần phiên M2.3s.
+
+## 14. Bàn giao tích hợp
+
+**Commit.** Chuỗi enforce hiện tại kết thúc ở `440de02` (đối soát theo ma trận danh tính ở từng biên). Các commit trước nằm
+trong cùng nhánh: `090729e`, `b8c208f`, `3fbf9e7`, `19b5238`, `0506138`. Implementation không đổi trong vòng bàn giao này.
+
+**Dependency bắt buộc: test PostgREST contract.** `tests/platform/test_ai_cost_enforce_postgrest_contract.py` là file chưa
+commit (của Codex). `tests/platform/test_ai_cost_enforce_cli_wire.py` import trực tiếp file này và không skip khi thiếu. Trên
+checkout sạch, bộ test CLI qua contract lỗi import cho đến khi file được commit trên cùng nhánh. Không dùng skip để che việc
+thiếu file. Commit của file này thuộc Codex; không có commit nào trong gói này chứa nó.
+
+**Bằng chứng mới (chạy lại trên `440de02`, không dùng số lịch sử).**
+- Bộ enforce (đối soát, runner, gate, CLI qua contract): 99 đạt.
+- Regression và import-linter chạy trên cùng code của `440de02` trước khi commit: 2776 đạt, 57 skip; 19 contract giữ.
+- Các skip là test PostgreSQL thiếu `DEEPLINGO_IT_PG_RUNTIME` và một số suite khác có điều kiện môi trường; không phải kết quả mới.
+- PostgreSQL local trên `440de02`: 13 đạt (runtime tạm đã dừng và xóa).
+
+**Các issue dự kiến của ca `ledger_failure`.** Lỗi reserve và release được tiêm ở client, nên lượt không biết reserve có tới
+database hay không. Đối soát sẽ báo đúng hai issue, cả hai `unclear`, gắn ca `ledger_failure`:
+- `reserve_failed_unknown`: reserve thất bại không phải từ chối của ngân sách;
+- `release_outcome_unknown`: release không có ack.
+
+Kết quả: trạng thái `needs_reconciliation`, mã thoát 3. Ca này không có attempt tới provider, nên không tạo chi phí. Đây là kết
+luận bảo thủ, không phải lỗi của lượt. Nếu các ca khác sạch, lượt chỉ còn hai issue này; lượt không được coi là `completed` nếu
+không có bằng chứng khác về ca này. Ca `insufficient` và `mid_run` không tạo issue khi hành vi đúng như kỳ vọng.
+
+**Điều kiện cleanup.**
+- Lệnh `reconcile` đã chạy và `accounting.json` tồn tại; nếu thiếu, cleanup từ chối trước mọi kết nối.
+- Không có call được lập kế hoạch đang `reserved`; nếu có, cleanup từ chối cho tới khi reservation hết hạn hoặc được settle.
+- Kiểm tra project chạy trước mọi kết nối; kế hoạch (identity) lưu trước mọi lần xóa; bằng chứng từng dòng lưu trước khi xóa.
+- Trạng thái `completed` là điều kiện thông thường. Với `needs_reconciliation`, `interrupted` hoặc `failed`, chỉ dọn sau khi
+  chủ dự án đọc báo cáo và chấp nhận từng issue; lệnh cleanup không tự kiểm tra việc chấp nhận này.
+- Cleanup chạy trong một transaction; mọi lỗi rollback. Kế hoạch và bằng chứng được giữ để chạy lại.
+
+**Phạm vi phê duyệt.** Phê duyệt cho lượt record `3ed1aea` không áp dụng cho lượt enforce này. Lượt enforce cần phê duyệt mới,
+gắn với run ID mới, model và price version đã xác nhận từ cấu hình, và sau khi Codex rà soát gói. Không dùng lại trần, ngoại lệ
+hay kết quả của lượt cũ.
+
+**Trạng thái hiện tại.** Chưa chạy dev, chưa gọi AI có phí, chưa bật `enforce`, chưa thay cấu hình cloud. Không in khóa API hay
+chuỗi kết nối; chỉ ghi nhận có khóa trong môi trường. Việc cần làm trước khi duyệt: xác nhận `AI_EXTRACTION_MODEL` và
+`AI_COST_PRICES` từ cấu hình được duyệt, và commit file contract test trên cùng nhánh.
+
