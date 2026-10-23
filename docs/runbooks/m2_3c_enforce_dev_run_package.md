@@ -121,10 +121,12 @@ phản hồi không có chi phí dương, sổ cho phép request thứ hai và l
 
 Quy tắc:
 - Chỉ ngân sách bảo vệ là trần worst case không điều kiện: 4 × 0,0121 = 0,0484 ≤ 0,05. Bốn attempt là số kế hoạch cần (3 + 0 + 1 + 0).
-- Attempt thứ năm bị từ chối tại biên trước khi forward; journal ghi `boundary_refused`; ca được tính là *refused*, không phải *unclear*.
+- Attempt thứ năm bị biên từ chối trước khi forward; journal ghi `boundary_refused` kèm `call_id` của reservation đã xác nhận. Phía task, ca được tính là *refused* (lỗi gốc `BoundaryRefused`).
+- Nhưng transport của app (`BudgetedTransport` trong `app/platform/llm/cost_recording.py`) bắt lỗi đó, gửi settle với `actual_usd` unknown, và ledger tính charged bằng reservation. Đó **không phải chi phí thực bằng 0**. Nếu settle này thất bại, reservation còn mở tới khi hết hạn.
+- Hệ quả với đối soát hiện tại: dòng ledger đó là `settled` không có `provider_attempt`, nên `accounting.py` báo `settled_without_attempt` và `settle_without_attempt` (definite) cùng `unknown_cost` (unclear). Một lượt có biên chặn sẽ `failed` cho tới khi đối soát nhận `boundary_refused` là bằng chứng hợp lệ. Đây là lỗ hổng đã biết, chưa sửa trong gói này; phải sửa trước lượt live.
 - Không hoàn lại độc lập: một attempt đã đếm giữ nguyên chi phí, kể cả khi kết quả chưa rõ.
 - Bộ đếm lỗi thì không gửi (fail closed). Test chứng minh điều này.
-- Reservation của ledger cho một request bị biên chặn có thể còn mở tới khi hết hạn; nếu còn, đối soát báo `open_reservation` (unclear) và lượt không `completed`. Điều này được chấp nhận và không bị che.
+- Không ghi chi phí thực bằng 0 cho những call này trong bất kỳ báo cáo nào: chi phí là unknown, charged bằng reservation, hoặc reservation còn mở nếu settle thất bại.
 - Giới hạn: biên đếm số lần gửi, không đo token. Ngân sách bảo vệ giả định provider tôn trọng `max_tokens` 1 000 và prompt không quá 32 000 token; đối soát đo chi phí thật sau lượt, không chứng minh trước.
 
 ## 5. Trạng thái lượt
