@@ -1,3 +1,5 @@
+> **Đã thay thế** bởi [m1-acceptance-run-design-v2-20261024.md](m1-acceptance-run-design-v2-20261024.md). Số trong tài liệu này (bound 8 000, trần 0,28/0,26) dùng giả định chưa đo và không còn đúng.
+
 # Gói bảo vệ lượt nghiệm thu M1 EN/ZH — 2026-10-24
 
 Mục đích: một gói để duyệt một lần, cho hai lượt nghiệm thu đầy đủ công cụ (EN và ZH). Gói này chỉ bảo vệ lượt nghiệm
