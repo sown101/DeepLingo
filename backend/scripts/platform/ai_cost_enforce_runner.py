@@ -80,13 +80,16 @@ class _CountingClient:
     grants, RPCs or the database and does not prove a PostgREST outage."""
 
     def __init__(self, client: Any, rpcs: list[str], fault: str | None = None, *, journal: Journal | None = None,
-                 context: Callable[[], dict[str, Any]] | None = None):
+                 context: Callable[[], dict[str, Any]] | None = None, correlation: dict[str, Any] | None = None):
         self._client, self.rpcs, self._fault = client, rpcs, fault
         self._journal, self._context = journal, context or (lambda: {})
+        # The reservation the ledger last confirmed for this case. The provider boundary reads it when an attempt is
+        # journaled, so the attempt carries the id of the call it was made under.
+        self._correlation = correlation if correlation is not None else {}
 
     def schema(self, name: str) -> "_CountingClient":
         return _CountingClient(self._client.schema(name), self.rpcs, self._fault, journal=self._journal,
-                               context=self._context)
+                               context=self._context, correlation=self._correlation)
 
     def rpc(self, name: str, params: dict) -> Any:
         self.rpcs.append(name)
@@ -100,6 +103,7 @@ class _CountingClient:
             if self._journal is not None:
                 self._journal.write(f"rpc_{kind}_error", rpc=name, p_id=ident, error="ConnectionError", code=None,
                                     **self._context())
+            self._correlation["call_id"] = None
             raise ConnectionError("connection reset")
         try:  # some clients raise while the call is built, others while it executes: both are journaled
             builder = self._client.rpc(name, params)
@@ -108,15 +112,17 @@ class _CountingClient:
                 self._journal.write(f"rpc_{kind}_error", rpc=name, p_id=None if ident is None else str(ident),
                                     error=type(exc).__name__, code=str(getattr(exc, "code", "") or "") or None,
                                     **self._context())
+            self._correlation["call_id"] = None
             raise
-        return _JournaledCall(builder, self._journal, name, kind, self._context, ident)
+        return _JournaledCall(builder, self._journal, name, kind, self._context, ident, self._correlation)
 
 
 class _JournaledCall:
     def __init__(self, builder: Any, journal: Journal | None, name: str, kind: str, context: Callable[[], dict],
-                 ident: Any = None):
+                 ident: Any = None, correlation: dict[str, Any] | None = None):
         self._builder, self._journal, self._name, self._kind, self._context = builder, journal, name, kind, context
         self._ident = None if ident is None else str(ident)
+        self._correlation = correlation if correlation is not None else {}
 
     def execute(self) -> Any:
         try:
@@ -126,8 +132,10 @@ class _JournaledCall:
                 self._journal.write(f"rpc_{self._kind}_error", rpc=self._name, p_id=self._ident, error=type(exc).__name__,
                                     code=str(getattr(exc, "code", "") or "") or None, **self._context())
             raise
+        row = result.data if isinstance(result.data, dict) else {}
+        if self._kind == "reserve" and row.get("id") is not None:
+            self._correlation["call_id"] = str(row["id"])
         if self._journal is not None:
-            row = result.data if isinstance(result.data, dict) else {}
             self._journal.write(f"rpc_{self._kind}_ok", rpc=self._name, **self._context(),
                                 **{k: (str(row[k]) if k == "id" or k == "scope_id" else row.get(k))
                                    for k in ("id", "scope_id", "state", "reserved_usd", "charged_usd", "actual_usd",
@@ -152,9 +160,13 @@ def run_case(case: Case, *, key: str, client: Any, inner: httpx.BaseTransport, j
              timeout_seconds: float = 30.0) -> dict[str, Any]:
     """Run one case with the given key through the app's recording client. Returns what the task saw."""
     rpcs: list[str] = []
-    journaled = JournaledProviderTransport(inner, journal, lambda: {"case": case.name, "key": key, "kind": case.kind})
+    journaled = JournaledProviderTransport(
+        inner, journal, lambda: {"case": case.name, "key": key, "kind": case.kind,
+                                 "call_id": correlation.get("call_id")})
+    correlation: dict[str, Any] = {}
     ledger = SupabaseAICostLedger(_CountingClient(client, rpcs, case.fault, journal=journal,
-                                                  context=lambda: {"case": case.name, "key": key}))
+                                                  context=lambda: {"case": case.name, "key": key},
+                                                  correlation=correlation))
     cap = cap_for(case, prices, model)
     recording = build_recording_client(
         base_url=ai_base_url, mode="enforce", prices_raw=_prices_raw(prices, provider), provider=provider,

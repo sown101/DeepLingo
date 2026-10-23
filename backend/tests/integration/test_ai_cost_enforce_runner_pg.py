@@ -124,7 +124,8 @@ def test_the_four_cases_through_the_real_rpcs_then_the_cli_cleans_up_and_the_ver
     manifest = {"cases": [c.name for c in runner.CASES], "case_keys": keys, "price_version": rec.BOUND.price.price_version}
     accounting = acc.account(manifest, journal.read(), rows)
     # ledger_failure injects its reserve failure at the client: whether that reserve reached the database is unknown.
-    assert [(i["code"], i["case"]) for i in accounting["issues"]] == [("reserve_outcome_unknown", "ledger_failure")]
+    assert sorted((i["code"], i["case"]) for i in accounting["issues"]) == [
+        ("release_outcome_unknown", "ledger_failure"), ("reserve_failed_unknown", "ledger_failure")]
     assert accounting["status"] == "needs_reconciliation" and accounting["exit_code"] == 3
     assert sum(1 for e in journal.read() if e["event"] == "provider_attempt") == 4
 
@@ -364,3 +365,41 @@ def _spend_settled(rpc, kind, key):
                                   "p_ttl_seconds": 3600, "p_work_key": str(key)}).execute()
     rpc.rpc("settle_ai_budget", {"p_id": call, "p_actual_usd": 0.0006, "p_http_status": 200, "p_prompt_tokens": 300,
                                  "p_output_tokens": 60, "p_total_tokens": 360}).execute()
+
+
+def _rows_of(conn, keys):
+    from scripts.platform.ai_cost_enforce_db import CALL_COLUMNS
+
+    with conn.cursor() as cur:
+        cur.execute(f"select {CALL_COLUMNS}, work_key::text from v3.ai_cost_calls where work_key = any(%s::uuid[])", (keys,))
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r)) for r in cur.fetchall()]
+
+
+def test_ledger_rows_changed_after_a_real_run_are_definite_against_its_journal(app_db, owner, registry, tmp_path):
+    """Two of the reviewed reproductions on real rows: a settled call that the ledger shows as released, and a call whose
+    prompt and output counts are wrong while its total is right. Each is definite and fails the reconciliation."""
+    journal = Journal(tmp_path / "journal.jsonl", "m23c-pg-mutated")
+    keys = {c.name: str(uuid4()) for c in runner.CASES}
+    registry.keys.update(UUID(k) for k in keys.values())
+    runner.run_cases(client=PgRpc(_service(app_db)), inner=httpx.MockTransport(_host()), journal=journal,
+                     caps=Caps(max_requests=8, max_usd=0.05), ai_base_url=rec.BASE_URL, ai_host=rec.HOST,
+                     model=rec.MODEL, prices={rec.MODEL: rec.BOUND}, provider="gemini", keys=keys)
+    manifest = {"cases": [c.name for c in runner.CASES], "case_keys": keys, "price_version": rec.BOUND.price.price_version}
+    all_keys = list(keys.values())
+    clean = acc.account(manifest, journal.read(), _rows_of(app_db, all_keys))
+    assert sorted((i["code"], i["case"]) for i in clean["issues"]) == [
+        ("release_outcome_unknown", "ledger_failure"), ("reserve_failed_unknown", "ledger_failure")]
+
+    settled = [r for r in _rows_of(app_db, all_keys) if r["state"] == "settled" and r["work_key"] == keys["sufficient"]]
+    released_victim, count_victim = settled[0]["id"], settled[1]["id"]
+    with owner.cursor() as cur:  # the ledger now shows a release with no zero-charge proof, and different token counts
+        cur.execute("update v3.ai_cost_calls set state = 'released', charged_usd = 0, actual_usd = null, closed_at = now() "
+                    "where id = %s::uuid", (released_victim,))
+        cur.execute("update v3.ai_cost_calls set prompt_tokens = 10, output_tokens = total_tokens - 10 "
+                    "where id = %s::uuid", (count_victim,))
+    report = acc.account(manifest, journal.read(), _rows_of(app_db, all_keys))
+    assert report["status"] == "failed" and report["exit_code"] == 5
+    definite = [(i["code"], i["call_id"]) for i in report["issues"] if i["class"] == "definite"]
+    assert ("state_mismatch", str(released_victim)) in definite
+    assert ("tokens_mismatch", str(count_victim)) in definite

@@ -1,6 +1,7 @@
-"""M2.3c accounting, offline: each reproduction reported on the review of e791fb2 gets its own class, status and exit code;
-unknown costs stay null; the statuses distinguish not run, interrupted, missing evidence and completed. The journal and
-the ledger rows are synthetic here; the CLI and the PostgreSQL rows are covered by the other suites."""
+"""M2.3c accounting, offline, through the two-way evidence matrix. Each reproduction reported on the review of b8c208f has
+its own test, and so do the missing and duplicate evidence cases, the token distinctions (missing against zero), the cost
+recomputed from the token counts, and the exit codes through the CLI. Journal and ledger rows are synthetic; the real
+clients and PostgreSQL are covered by the other suites."""
 from uuid import uuid4
 
 import pytest
@@ -8,6 +9,14 @@ import pytest
 from scripts.platform import ai_cost_enforce_accounting as acc
 
 PRICE = "gemini-2026-10-20"
+ATTEMPT_EVENTS = ("provider_attempt", "provider_answer", "rpc_settle_begin", "rpc_settle_ok")
+
+
+class _Price:
+    """Stands in for the app's ModelPrice: the same cost rule, at a fixed price."""
+
+    def cost(self, prompt_tokens, output_tokens):
+        return (prompt_tokens * 0.30 + output_tokens * 2.50) / 1_000_000
 
 
 def _manifest(cases=("sufficient",), keys=None):
@@ -15,87 +24,91 @@ def _manifest(cases=("sufficient",), keys=None):
     return {"cases": list(cases), "case_keys": keys, "price_version": PRICE}
 
 
-def _case(case, key, *, scope=None, attempts=((360, 200, 0.0006),), end=True):
-    """One case's journal, as the run writes it: reserve, attempt, answer, settle, for each attempt."""
+def _case(case, key, *, scope=None, attempts=((360, 200, 0.00024),), end=True, drop=()):
+    """One case's journal: for each attempt, the reserve, the attempt (carrying its call id), the answer, the settle.
+    `drop` names event kinds to leave out, to build the missing-evidence cases."""
     scope = scope or str(uuid4())
     events, seq, ids = [], 0, []
 
     def add(event, **fields):
         nonlocal seq
         seq += 1
-        events.append({"event": event, "case": case, "key": key, "seq": seq, **fields})
+        if event not in drop:
+            events.append({"event": event, "case": case, "key": key, "seq": seq, **fields})
 
     add("case_start", kind="region_preparation")
     for total, status, actual in attempts:
         cid = str(uuid4())
         ids.append(cid)
+        prompt, output = 300, total - 300
         add("rpc_reserve_begin", rpc="reserve_ai_budget", p_id=cid, p_scope_id=scope, p_kind="region_preparation",
             p_provider="gemini", p_model="gemini-test", p_price_version=PRICE, p_amount_usd="0.0028", p_work_key=key)
         add("rpc_reserve_ok", rpc="reserve_ai_budget", id=cid, scope_id=scope, state="reserved", reserved_usd=0.0028)
-        add("provider_attempt", url_host="x")
-        add("provider_answer", status=status, usage={"total_tokens": total})
+        add("provider_attempt", url_host="x", call_id=cid)
+        add("provider_answer", status=status, usage={"prompt_tokens": prompt, "completion_tokens": output, "total_tokens": total})
         add("rpc_settle_begin", rpc="settle_ai_budget", p_id=cid,
-            p_actual_usd=str(actual) if actual is not None else None, p_http_status=str(status), p_total_tokens=str(total))
+            p_actual_usd=str(actual) if actual is not None else None, p_http_status=str(status),
+            p_prompt_tokens=str(prompt), p_output_tokens=str(output), p_total_tokens=str(total))
         add("rpc_settle_ok", rpc="settle_ai_budget", id=cid, state="settled", actual_usd=actual)
     if end:
         add("case_end")
     return events, ids, scope
 
 
-def _row(cid, key, scope, *, state="settled", actual=0.0006, total=360, **extra):
+def _row(cid, key, scope, *, state="settled", actual=0.00024, total=360, prompt=300, output=60, **extra):
     charged = actual if state == "settled" and actual is not None else (0.0028 if state == "expired" else 0.0)
     row = {"id": cid, "work_key": key, "scope_id": scope, "kind": "region_preparation", "provider": "gemini",
            "model": "gemini-test", "price_version": PRICE, "state": state, "reserved_usd": 0.0028,
            "charged_usd": charged, "actual_usd": actual if state == "settled" else None, "late_actual_usd": None,
-           "bound_violation": False, "settle_conflict": False, "total_tokens": total, "http_status": 200}
+           "bound_violation": False, "settle_conflict": False, "prompt_tokens": prompt, "output_tokens": output,
+           "total_tokens": total, "http_status": 200}
     row.update(extra)
     return row
 
 
-def _run(manifest, events, rows):
-    return acc.account(manifest, events + [{"event": "run_end", "stopped_run": None, "seq": 10_000}], rows)
+def _run(manifest, events, rows, *, prices=None):
+    return acc.account(manifest, events + [{"event": "run_end", "stopped_run": None, "seq": 10_000}], rows, prices=prices)
 
 
 def _codes(report, cls):
     return [i["code"] for i in report["issues"] if i["class"] == cls]
 
 
-def test_a_consistent_run_is_completed_with_known_totals():
+# --- consistency -----------------------------------------------------------------------------------------------------
+
+def test_a_consistent_run_is_completed_with_known_totals_and_each_call_correlated():
     m = _manifest()
     key = m["case_keys"]["sufficient"]
     events, (cid,), scope = _case("sufficient", key)
-    report = _run(m, events, [_row(cid, key, scope)])
+    report = _run(m, events, [_row(cid, key, scope)], prices={"gemini-test": _Price()})
     assert report["status"] == "completed" and report["exit_code"] == 0 and report["issues"] == []
-    assert report["totals"]["actual_total_usd"] == pytest.approx(0.0006)
+    assert report["totals"]["actual_total_usd"] == pytest.approx(0.00024) and report["correlated_calls"] == 1
 
 
-# Reproduction 1: 360 tokens in the journal, 999 in the ledger; a valid row beside it does not hide it.
-def test_a_token_mismatch_is_definite_and_fails_even_with_a_valid_row_beside_it():
+# --- reproduction 1: the ledger shows a settled call the journal never attempted or settled --------------------------
+
+def test_a_settled_ledger_row_with_no_attempt_or_settle_is_definite_not_completed():
     m = _manifest()
     key = m["case_keys"]["sufficient"]
-    events, (cid,), scope = _case("sufficient", key)
-    report = _run(m, events, [_row(cid, key, scope, total=999)])
+    events, (cid,), scope = _case("sufficient", key, drop=("provider_attempt", "provider_answer", "rpc_settle_begin", "rpc_settle_ok"))
+    report = _run(m, events, [_row(cid, key, scope)])
     assert report["status"] == "failed" and report["exit_code"] == 5
-    assert "token_mismatch" in _codes(report, "definite")
-    extra = _row(str(uuid4()), key, scope)  # a second row under the run's scope that the journal never recorded
-    report = _run(m, events, [_row(cid, key, scope), extra])
-    assert report["status"] == "failed" and "unjournaled_row" in _codes(report, "definite")
+    assert "settled_without_settle" in _codes(report, "definite") and "settled_without_attempt" in _codes(report, "definite")
 
 
-# Reproduction 2: expired or reserved with an unknown cost: the total stays null, and the run needs reconciliation.
-@pytest.mark.parametrize("state", ["expired", "reserved"])
-def test_an_unknown_cost_stays_null_and_needs_reconciliation_not_zero(state):
+# --- reproduction 2: the journal acknowledged a settle with a cost; the ledger says released with zero charge -----------
+
+def test_a_journal_settle_against_a_ledger_release_is_a_state_mismatch_and_fails():
     m = _manifest()
     key = m["case_keys"]["sufficient"]
     events, (cid,), scope = _case("sufficient", key)
-    report = _run(m, events, [_row(cid, key, scope, state=state, actual=None, total=None)])
-    assert report["status"] == "needs_reconciliation" and report["exit_code"] == 3
-    assert report["totals"]["actual_total_usd"] is None
-    field = "open_reserved_usd" if state == "reserved" else "expired_unknown_usd"
-    assert report["totals"][field] == pytest.approx(0.0028)
+    report = _run(m, events, [_row(cid, key, scope, state="released", actual=None, total=None, prompt=None, output=None,
+                                   http_status=None)])
+    assert report["status"] == "failed"
+    assert "state_mismatch" in _codes(report, "definite")
 
 
-def test_a_released_call_with_zero_charge_is_a_confirmed_zero_and_not_an_unknown():
+def test_a_released_call_with_the_release_acknowledged_and_no_attempt_is_a_confirmed_zero():
     m = _manifest()
     key = m["case_keys"]["sufficient"]
     scope, cid = str(uuid4()), str(uuid4())
@@ -104,25 +117,211 @@ def test_a_released_call_with_zero_charge_is_a_confirmed_zero_and_not_an_unknown
                "p_scope_id": scope, "p_kind": "region_preparation", "p_provider": "gemini", "p_model": "gemini-test",
                "p_price_version": PRICE, "p_amount_usd": "0.0028", "p_work_key": key, "seq": 2},
               {"event": "rpc_reserve_ok", "case": "sufficient", "key": key, "id": cid, "scope_id": scope, "seq": 3},
-              {"event": "case_end", "case": "sufficient", "key": key, "seq": 4}]
-    report = _run(m, events, [_row(cid, key, scope, state="released", actual=None, total=None)])
-    assert report["status"] == "completed"
-    assert report["totals"]["confirmed_zero_releases"] == 1 and report["totals"]["actual_total_usd"] == 0.0
+              {"event": "rpc_release_begin", "case": "sufficient", "key": key, "p_id": cid, "seq": 4},
+              {"event": "rpc_release_ok", "case": "sufficient", "key": key, "id": cid, "state": "released", "seq": 5},
+              {"event": "case_end", "case": "sufficient", "key": key, "seq": 6}]
+    row = _row(cid, key, scope, state="released", actual=None, total=None, prompt=None, output=None, http_status=None)
+    report = _run(m, events, [row])
+    assert report["status"] == "completed" and report["totals"]["confirmed_zero_releases"] == 1
+    assert report["totals"]["actual_total_usd"] == 0.0
 
 
-def test_a_released_call_that_carries_a_charge_is_definite():
+def test_a_released_row_without_a_journaled_release_is_definite():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, drop=ATTEMPT_EVENTS)
+    report = _run(m, events, [_row(cid, key, scope, state="released", actual=None, total=None, prompt=None, output=None,
+                                   http_status=None)])
+    assert "released_without_release" in _codes(report, "definite") and report["status"] == "failed"
+
+
+# --- reproduction 3: the ledger's prompt and output counts are wrong; the total is right ------------------------------
+
+def test_wrong_prompt_and_output_counts_with_the_right_total_are_definite():
     m = _manifest()
     key = m["case_keys"]["sufficient"]
     events, (cid,), scope = _case("sufficient", key)
-    report = _run(m, events, [_row(cid, key, scope, state="released", actual=None, total=None, charged_usd=0.001)])
-    assert "released_with_charge" in _codes(report, "definite") and report["status"] == "failed"
+    report = _run(m, events, [_row(cid, key, scope, prompt=100, output=260)])  # total 360 still
+    assert report["status"] == "failed"
+    assert "tokens_mismatch" in _codes(report, "definite")
+    assert "total_inconsistent" not in _codes(report, "definite")  # 100 + 260 is 360: the sums agree, the parts do not
 
 
-# Reproduction 3: nothing journaled and nothing in the ledger is not a completed run with a total of zero.
+def test_the_wrong_total_is_definite_even_when_the_parts_match_the_journal():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    report = _run(m, events, [_row(cid, key, scope, total=999)])
+    assert report["status"] == "failed"
+    assert "tokens_mismatch" in _codes(report, "definite") and "total_inconsistent" in _codes(report, "definite")
+
+
+# --- two answers, two mismatching calls: each named by its own id ---------------------------------------------------
+
+def test_two_answers_with_two_mismatching_calls_are_two_definite_mismatches_each_named():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (a, b), scope = _case("sufficient", key, attempts=((360, 200, 0.00024), (360, 200, 0.00024)))
+    report = _run(m, events, [_row(a, key, scope, total=359, output=59), _row(b, key, scope, total=361, output=61)])
+    assert report["status"] == "failed" and report["exit_code"] == 5
+    named = sorted({i["call_id"] for i in report["issues"] if i["code"] == "tokens_mismatch"})
+    assert named == sorted([a, b])
+
+
+# --- missing evidence in each direction ------------------------------------------------------------------------------
+
+def test_an_attempt_with_no_settle_is_unclear_and_its_row_cost_stays_unknown_until_settled():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, drop=("rpc_settle_begin", "rpc_settle_ok"))
+    report = _run(m, events, [_row(cid, key, scope, state="reserved", actual=None, total=None, prompt=None, output=None,
+                                   http_status=None)])
+    assert report["status"] == "needs_reconciliation"
+    assert "attempt_not_settled" in _codes(report, "unclear") and "open_reservation" in _codes(report, "unclear")
+    assert report["totals"]["actual_total_usd"] is None
+
+
+def test_a_settle_with_no_attempt_under_its_call_id_is_definite():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, drop=("provider_attempt", "provider_answer"))
+    report = _run(m, events, [_row(cid, key, scope)])
+    assert "settle_without_attempt" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_an_attempt_journaled_without_its_call_id_is_unclear_not_guessed():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    for e in events:
+        if e["event"] == "provider_attempt":
+            e.pop("call_id")
+    report = _run(m, events, [_row(cid, key, scope)])
+    assert "attempt_without_call_id" in _codes(report, "unclear")
+    assert "settled_without_attempt" in _codes(report, "definite")  # the spend has no recorded cause
+    assert report["status"] == "failed"
+
+
+def test_a_duplicate_settle_or_attempt_is_definite_evidence():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    doubled = events + [dict(e, seq=e["seq"] + 100) for e in events if e["event"] == "rpc_settle_begin"]
+    assert "duplicate_evidence" in _codes(_run(m, doubled, [_row(cid, key, scope)]), "definite")
+    twice = events + [dict(e, seq=e["seq"] + 200) for e in events if e["event"] == "provider_attempt"]
+    assert "duplicate_attempt" in _codes(_run(m, twice, [_row(cid, key, scope)]), "definite")
+
+
+def test_a_ledger_row_with_no_journaled_reserve_is_definite():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    stray = _row(str(uuid4()), key, scope)
+    report = _run(m, events, [_row(cid, key, scope), stray])
+    assert "unjournaled_row" in _codes(report, "definite") and report["status"] == "failed"
+
+
+# --- tokens: missing is not zero --------------------------------------------------------------------------------------
+
+def test_a_missing_usage_on_the_answer_against_a_zero_settle_is_a_mismatch_not_a_match():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, attempts=((300, 200, 0.0), ))
+    for e in events:
+        if e["event"] == "provider_answer":
+            e["usage"] = {}
+    for e in events:
+        if e["event"] == "rpc_settle_begin":
+            e["p_prompt_tokens"] = "0"
+            e["p_output_tokens"] = "0"
+            e["p_total_tokens"] = "0"
+    report = _run(m, events, [_row(cid, key, scope, actual=0.0, total=0, prompt=0, output=0)])
+    assert "answer_settle_mismatch" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_a_real_zero_usage_on_both_sides_is_a_match_and_missing_on_both_sides_is_unclear():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, attempts=((0, 200, 0.0),))
+    for e in events:
+        if e["event"] == "rpc_settle_begin":
+            e.update(p_prompt_tokens="0", p_output_tokens="0", p_total_tokens="0")
+    for e in events:
+        if e["event"] == "provider_answer":
+            e["usage"] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    report = _run(m, events, [_row(cid, key, scope, actual=0.0, total=0, prompt=0, output=0)])
+    assert report["status"] == "completed"  # zero is a real count, and it matches
+
+    events, (cid,), scope = _case("sufficient", key)
+    for e in events:
+        if e["event"] == "provider_answer":
+            e["usage"] = {}
+        if e["event"] == "rpc_settle_begin":
+            e.update(p_prompt_tokens=None, p_output_tokens=None, p_total_tokens=None)
+    report = _run(m, events, [_row(cid, key, scope, prompt=None, output=None, total=None)])
+    assert "usage_missing" in _codes(report, "unclear") and report["status"] == "needs_reconciliation"
+
+
+# --- the cost is recomputed from the call's own token counts ----------------------------------------------------------
+
+def test_a_cost_that_does_not_match_its_own_tokens_at_the_recorded_price_is_definite():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, attempts=((360, 200, 0.0009),))  # 0.00024 is what 300/60 costs
+    for e in events:
+        if e["event"] == "rpc_settle_ok":
+            e["actual_usd"] = 0.0009
+    report = _run(m, events, [_row(cid, key, scope, actual=0.0009)], prices={"gemini-test": _Price()})
+    assert "cost_mismatch" in _codes(report, "definite") and report["status"] == "failed"
+
+
+def test_a_model_without_a_recorded_price_is_unclear_not_recomputed_silently():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    report = _run(m, events, [_row(cid, key, scope)], prices={})
+    assert "price_unknown" in _codes(report, "unclear") and report["status"] == "needs_reconciliation"
+
+
+# --- unknown costs stay unknown --------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("state", ["expired", "reserved"])
+def test_an_unknown_cost_stays_null_and_needs_reconciliation_not_zero(state):
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, drop=ATTEMPT_EVENTS)
+    report = _run(m, events, [_row(cid, key, scope, state=state, actual=None, total=None, prompt=None, output=None,
+                                   http_status=None)])
+    assert report["status"] == "needs_reconciliation" and report["exit_code"] == 3
+    assert report["totals"]["actual_total_usd"] is None
+    field = "open_reserved_usd" if state == "reserved" else "expired_unknown_usd"
+    assert report["totals"][field] == pytest.approx(0.0028)
+
+
+def test_an_overrun_fails_a_settle_conflict_needs_reconciliation_and_a_price_version_mismatch_fails():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key)
+    assert _run(m, events, [_row(cid, key, scope, bound_violation=True)])["status"] == "failed"
+    assert _run(m, events, [_row(cid, key, scope, settle_conflict=True)])["status"] == "needs_reconciliation"
+    assert _run(m, events, [_row(cid, key, scope, price_version="other")])["status"] == "failed"
+
+
+# --- run level: not run, interrupted, missing evidence ---------------------------------------------------------------
+
 def test_an_empty_journal_and_an_empty_ledger_is_not_run_not_completed():
     report = acc.account(_manifest(), [], [])
     assert report["status"] == "not_run" and report["exit_code"] == 3
-    assert report["totals"]["calls"] == 0 and report["totals"]["actual_total_usd"] == 0.0
+    assert report["totals"]["calls"] == 0
+
+
+def test_an_interrupted_case_and_a_run_without_its_end_are_interrupted():
+    m = _manifest()
+    key = m["case_keys"]["sufficient"]
+    events, (cid,), scope = _case("sufficient", key, end=False)
+    report = acc.account(m, events, [_row(cid, key, scope)])
+    assert report["status"] == "interrupted" and report["exit_code"] == 3
+    assert "case_not_ended" in _codes(report, "unclear") and "run_not_ended" in _codes(report, "unclear")
 
 
 def test_a_planned_case_absent_from_a_finished_run_is_missing_evidence():
@@ -134,60 +333,17 @@ def test_a_planned_case_absent_from_a_finished_run_is_missing_evidence():
     assert report["status"] == "needs_reconciliation" and "case_missing" in _codes(report, "missing")
 
 
-# Reproduction 4: two answers of 360 tokens, two calls of 359 and 361: each call disagrees with its own settle.
-def test_two_answers_with_two_mismatching_calls_are_two_definite_token_mismatches_each_named():
-    m = _manifest()
-    key = m["case_keys"]["sufficient"]
-    events, (a, b), scope = _case("sufficient", key, attempts=((360, 200, 0.0006), (360, 200, 0.0006)))
-    report = _run(m, events, [_row(a, key, scope, total=359), _row(b, key, scope, total=361)])
-    assert report["status"] == "failed" and report["exit_code"] == 5
-    named = [i["call_id"] for i in report["issues"] if i["code"] == "token_mismatch"]
-    assert sorted(named) == sorted([a, b])
-
-
-def test_an_attempt_with_no_settle_and_a_settle_with_no_attempt_are_both_reported():
+def test_a_ledger_row_under_an_unplanned_identity_is_never_called_completed():
     m = _manifest()
     key = m["case_keys"]["sufficient"]
     events, (cid,), scope = _case("sufficient", key)
-    no_settle = [e for e in events if e["event"] not in ("rpc_settle_begin", "rpc_settle_ok")]
-    report = _run(m, no_settle, [_row(cid, key, scope, state="reserved", actual=None, total=None)])
-    assert "attempt_not_settled" in _codes(report, "unclear") and report["status"] == "needs_reconciliation"
-    stray = [e for e in events if e["event"] not in ("provider_attempt", "provider_answer")]
-    report = _run(m, stray, [_row(cid, key, scope)])
-    assert "settle_without_attempt" in _codes(report, "definite") and report["status"] == "failed"
+    report = _run(m, events, [_row(cid, key, scope), _row(str(uuid4()), "stranger", scope)])
+    assert report["status"] == "failed" and "unjournaled_row" in _codes(report, "definite")
 
 
-def test_an_overrun_fails_a_settle_conflict_needs_reconciliation_and_a_price_mismatch_fails():
-    m = _manifest()
-    key = m["case_keys"]["sufficient"]
-    events, (cid,), scope = _case("sufficient", key)
-    assert _run(m, events, [_row(cid, key, scope, bound_violation=True)])["status"] == "failed"
-    assert _run(m, events, [_row(cid, key, scope, settle_conflict=True)])["status"] == "needs_reconciliation"
-    assert _run(m, events, [_row(cid, key, scope, price_version="other")])["status"] == "failed"
+# --- the exit codes through the CLI ----------------------------------------------------------------------------------
 
-
-def test_an_interrupted_case_and_a_run_without_its_end_are_interrupted():
-    m = _manifest()
-    key = m["case_keys"]["sufficient"]
-    events, (cid,), scope = _case("sufficient", key, end=False)
-    report = acc.account(m, events, [_row(cid, key, scope)])  # no run_end either
-    assert report["status"] == "interrupted" and report["exit_code"] == 3
-    assert "case_not_ended" in _codes(report, "unclear") and "run_not_ended" in _codes(report, "unclear")
-
-
-def test_a_settle_outcome_not_journaled_is_unclear_and_the_row_still_supplies_its_known_cost():
-    m = _manifest()
-    key = m["case_keys"]["sufficient"]
-    events, (cid,), scope = _case("sufficient", key)
-    events = [e for e in events if e["event"] != "rpc_settle_ok"]
-    report = _run(m, events, [_row(cid, key, scope)])
-    assert "settle_outcome_unknown" in _codes(report, "unclear") and report["status"] == "needs_reconciliation"
-    assert report["totals"]["actual_total_usd"] == pytest.approx(0.0006)
-
-
-# --- through the CLI: exit codes, and cleanup refuses without reconciled accounting -------------------------------
-
-def _run_dir_with(tmp_path, manifest, events, rows, monkeypatch):
+def _cli_run_dir(tmp_path, manifest, events, rows, monkeypatch):
     import json
 
     from scripts.platform import smoke_ai_cost_enforce_run as cli
@@ -217,34 +373,36 @@ def _reconcile(cli, tmp_path):
                      "--expected-host", "h", "--project-ref", "ref"])
 
 
-def test_the_reconcile_command_exits_nonzero_until_the_run_is_completed(tmp_path, monkeypatch):
+def test_the_reconcile_command_exits_zero_only_when_completed_and_nonzero_otherwise(tmp_path, monkeypatch):
     m = _manifest()
     key = m["case_keys"]["sufficient"]
     events, (cid,), scope = _case("sufficient", key)
     events = events + [{"event": "run_end", "stopped_run": None, "seq": 10_000}]
-    cli, _ = _run_dir_with(tmp_path, m, events, [_row(cid, key, scope)], monkeypatch)
-    assert _reconcile(cli, tmp_path) == 0  # completed
+    priced = {**m, "prices": {"gemini-test": {"input_usd_per_million": 0.30, "output_usd_per_million": 2.50,
+                                              "price_version": PRICE}}}  # the run saved the table it priced with
+    cli, _ = _cli_run_dir(tmp_path, priced, events, [_row(cid, key, scope)], monkeypatch)
+    assert _reconcile(cli, tmp_path) == 0
 
-    events_bad, (b,), scope_b = _case("sufficient", key)
-    cli, _ = _run_dir_with(tmp_path, m, events_bad + [{"event": "run_end", "stopped_run": None, "seq": 10_000}],
-                           [_row(b, key, scope_b, total=999)], monkeypatch)
-    assert _reconcile(cli, tmp_path) == 5  # a definite mismatch: failed
+    events_bad, (b,), scope_b = _case("sufficient", key, drop=("provider_attempt", "provider_answer",
+                                                              "rpc_settle_begin", "rpc_settle_ok"))
+    cli, _ = _cli_run_dir(tmp_path, m, events_bad + [{"event": "run_end", "stopped_run": None, "seq": 10_000}],
+                          [_row(b, key, scope_b)], monkeypatch)
+    assert _reconcile(cli, tmp_path) == 5  # settled without evidence: failed, not a pass
 
 
-def test_the_reconcile_command_reports_a_run_that_never_started_as_not_run_not_completed(tmp_path, monkeypatch):
-    cli, _ = _run_dir_with(tmp_path, _manifest(), [], [], monkeypatch)
-    assert _reconcile(cli, tmp_path) == 3  # not run: nonzero, never a pass
+def test_the_reconcile_command_reports_a_run_that_never_started_as_not_run(tmp_path, monkeypatch):
+    cli, _ = _cli_run_dir(tmp_path, _manifest(), [], [], monkeypatch)
+    assert _reconcile(cli, tmp_path) == 3
 
 
 def test_cleanup_refuses_before_any_connection_when_the_run_is_not_reconciled(tmp_path, monkeypatch):
     from scripts.platform import smoke_ai_cost_enforce_run as cli
 
-    m = _manifest()
-    cli_mod, run_dir = _run_dir_with(tmp_path, m, [], [], monkeypatch)
+    cli_mod, run_dir = _cli_run_dir(tmp_path, _manifest(), [], [], monkeypatch)
     (run_dir / "accounting.json").unlink(missing_ok=True)
     opened = []
     monkeypatch.setattr(cli.cleanup_cli, "connect", lambda *a: opened.append(a))
     with pytest.raises(SystemExit, match="reconcile the run first"):
         cli.main(["cleanup", "--run-id", "m23c-acc-cli", "--out", str(tmp_path / "runs"), "--expected-host", "h",
                   "--project-ref", "ref"])
-    assert opened == []  # no connection, nothing deleted
+    assert opened == []

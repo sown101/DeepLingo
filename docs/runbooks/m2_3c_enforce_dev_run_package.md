@@ -112,41 +112,61 @@ attempt không có một trong hai là kết quả chưa rõ.
 - Tiến trình dừng giữa chừng: manifest `interrupted`; không chạy lại cùng run ID.
 - Cleanup từ chối (`CleanupRefused`): transaction rollback; không chạy lại cho đến khi đọc bằng chứng.
 
-## 7. Đối soát: từng attempt với từng call
+## 7. Đối soát: ma trận bằng chứng hai chiều
 
-`reconcile` ghép mỗi attempt với call ledger **theo id mà journal đã ghi**, không theo thứ tự hay tổng tiền/token:
+**Định danh tương quan.** Mỗi reservation có một id (`id` của ledger). Id này đi qua mọi lớp mà không đổi:
 
-- Mỗi `provider_answer` (hoặc lỗi) được ghép với đúng một `rpc_settle_begin` trong cùng ca, nằm giữa attempt và attempt kế tiếp,
-  cùng HTTP status và cùng tổng token. Không ghép được duy nhất thì là issue, không được đoán.
-- Mỗi settle đã gửi được so với dòng ledger có cùng id: token, HTTP status, chi phí thực tế, scope, khóa, model, provider,
-  price version, reservation. Mỗi sai lệch là một issue riêng, gắn với call id.
-- Mỗi dòng ledger trong scope của lượt phải có reserve đã journal. Dòng không có reserve là `unjournaled_row`.
+- reserve RPC: `rpc_reserve_begin` và `rpc_reserve_ok` (hoặc `rpc_reserve_error`) mang `p_id`/`id`;
+- attempt của provider: `provider_attempt` mang `call_id`, lấy từ reservation mà ledger xác nhận gần nhất trong cùng ca;
+- settle RPC: `rpc_settle_begin` mang `p_id`;
+- dòng ledger: `id`.
 
-Mỗi issue có **lớp** và **tác động** rõ:
+Việc ghép diễn ra **theo id**, không theo vị trí trong chuỗi sự kiện và không theo tổng tiền hay token. Lưu ý trung thực:
+`call_id` trên attempt được lấy từ reservation xác nhận gần nhất trong ca; runner không sửa SDK hay transport, nên đây là
+định danh được ghi lại tại thời điểm attempt, không phải một header đi cùng request.
 
-| Lớp | Ví dụ | Tác động lên trạng thái |
+**Ma trận hai chiều.** Mỗi dòng ledger phải có bằng chứng journal tương ứng với trạng thái của nó, và mỗi kết quả RPC đã
+xác nhận trong journal phải khớp trạng thái của dòng:
+
+| Trạng thái ledger | Bằng chứng cần có trong journal | Nếu thiếu hoặc trái |
 |---|---|---|
-| `definite` | token của journal khác token của ledger; dòng không được journal; charge khác chi phí thực; overrun; giá khác version; released có charge | `failed`, mã thoát 5 |
-| `unclear` | reservation còn mở (`reserved`); reservation hết hạn không có settle (`expired`); chi phí `null`; xung đột settle; attempt không có settle; kết quả reserve hoặc settle không được journal | `needs_reconciliation`, mã thoát 3 |
-| `missing` | ca được lập kế hoạch không có `case_start` trong lượt đã kết thúc | `needs_reconciliation`, mã thoát 3 |
+| `settled` | reserve được xác nhận; attempt có `call_id` đó và có answer hoặc error; settle đã gửi và được xác nhận | `settled_without_settle` / `settled_without_attempt`: definite |
+| `released` | release được xác nhận; không có attempt cho call đó; charge 0; không có chi phí | `released_without_release`, `released_with_charge`, `released_after_attempt`: definite |
+| `expired` | reserve được xác nhận; không có settle được xác nhận | `expired_cost_unknown`: unclear, tổng chi phí null |
+| `reserved` | reserve được xác nhận; chưa settle | `open_reservation`: unclear, tổng chi phí null |
 
-Trạng thái đối soát, theo thứ tự ưu tiên:
+Trạng thái RPC đã xác nhận trong journal (`released` nếu có release được xác nhận, `settled` nếu có settle được xác nhận,
+`reserved` nếu chỉ có reserve) phải khớp trạng thái dòng; lệch là `state_mismatch`, definite.
 
-- `not_run`: không có ca nào bắt đầu và không có `run_end`. Không bao giờ là `completed`.
-- `failed`: có ít nhất một issue `definite`.
-- `interrupted`: không có `run_end`, hoặc có ca bắt đầu mà không kết thúc.
-- `needs_reconciliation`: có issue `unclear` hoặc `missing`.
-- `completed`: không issue; mọi ca đã kết thúc; mọi call đã đối soát; chi phí đã biết.
+**Token và chi phí.** So từng trường (đầu vào, đầu ra, tổng) giữa: usage của answer (đầu ra suy ra như app là `tổng - đầu vào`),
+settle đã gửi, và dòng ledger. Thiếu usage (`None`) khác với usage 0 (`0`): thiếu ở một phía và có số ở phía kia là mismatch;
+thiếu cả hai là unclear (`usage_missing`). Tổng phải bằng đầu vào cộng đầu ra. Chi phí được tính lại từ chính số token của
+dòng theo bảng giá **đã lưu trong manifest** (`prices`); lệch là `cost_mismatch`, definite; thiếu giá của model là unclear.
 
-Tổng chi phí: `actual_total_usd` là `null` khi có bất kỳ call `reserved`, `expired`, hoặc `settled` mà chi phí `null`. Không bao giờ là
-0 thay cho chưa biết. `released` có charge 0 đã được xác nhận là 0 (đếm riêng: `confirmed_zero_releases`). `reconcile` ghi
-`accounting.json`. Mã thoát: `completed` 0; `needs_reconciliation`, `interrupted`, `not_run` 3; `failed` 5.
+**Lớp issue và tác động:**
 
-Verdict (kết quả enforce của các ca) và đối soát được báo riêng trong `accounting.json`. Verdict đạt không che issue đối soát.
+| Lớp | Ví dụ | Trạng thái | Mã thoát |
+|---|---|---|---|
+| `definite` | token ledger khác journal; trạng thái ledger khác trạng thái RPC đã xác nhận; settled không có attempt; chi phí không khớp token; trùng attempt hoặc settle | `failed` | 5 |
+| `unclear` | reservation còn mở; hết hạn không settle; chi phí null; thiếu usage; attempt chưa có settle; ack của reserve, settle hoặc release không được journal; giá model không có | `needs_reconciliation` | 3 |
+| `missing` | ca đã lập kế hoạch không có `case_start` trong lượt đã kết thúc | `needs_reconciliation` | 3 |
 
-**Lưu ý về ca `ledger_failure`:** lỗi reserve được tiêm ở client, nên lượt không biết reserve có tới database hay không. Vì vậy
-ca này luôn để lại `reserve_outcome_unknown` (`needs_reconciliation`) trừ khi có bằng chứng khác. Đây là kết luận bảo thủ,
-không phải lỗi của lượt; chủ dự án quyết định trên cơ sở báo cáo.
+Trạng thái đối soát, theo thứ tự ưu tiên: `not_run` (không ca nào và không `run_end`), `failed`, `interrupted`
+(không có `run_end` hoặc ca chưa kết thúc), `needs_reconciliation`, `completed`.
+
+**Bằng chứng trùng và thiếu.** Reserve được ledger thử lại với cùng id khi chưa có kết quả; id làm các lần thử này idempotent,
+nên nhiều `rpc_reserve_begin` cùng id không tự nó là bằng chứng trùng. Trùng ack, trùng settle, trùng attempt, hoặc settle
+không có attempt là bằng chứng trùng hoặc thiếu và được báo riêng.
+
+Tổng chi phí: `actual_total_usd` là `null` khi có bất kỳ dòng `reserved`, `expired`, hoặc `settled` mà chi phí null. Không
+bao giờ là 0 thay cho chưa biết. `released` có charge 0 đã được xác nhận là 0 (đếm riêng: `confirmed_zero_releases`).
+
+Mã thoát: `completed` 0; `needs_reconciliation`, `interrupted`, `not_run` 3; `failed` 5. `reconcile` ghi `accounting.json`.
+Verdict (kết quả enforce của các ca) và đối soát được báo riêng.
+
+**Ca `ledger_failure`.** Lỗi reserve được tiêm ở client nên không biết reserve có tới database hay không; lỗi release cũng vậy.
+Ca này để lại `reserve_failed_unknown` và `release_outcome_unknown` (unclear), nên lượt ở `needs_reconciliation` trừ khi có
+bằng chứng khác. Đây là kết luận bảo thủ, không phải lỗi của lượt; chủ dự án quyết định trên cơ sở báo cáo.
 
 ## 8. Phục hồi
 
@@ -182,13 +202,13 @@ Lượt đạt khi: `accounting.status == completed` (mã thoát 0), `verdict.pr
 
 | Lớp | Nội dung | Kết quả (2026-10-23, local) |
 |---|---|---|
-| Unit/fake | đối soát: bốn reproduction của rà soát, mỗi lớp issue, null, trạng thái, mã thoát qua CLI; journal, cap, preflight, project guard | `test_ai_cost_enforce_accounting.py` 16 đạt; `test_ai_cost_enforce_runner.py` và `test_ai_cost_enforce_gate.py` đạt |
-| SDK/HTTP qua CLI với HTTP giả | `run_package` với SDK OpenAI và client PostgREST thật, kịch bản phản hồi của test PostgREST contract | `test_ai_cost_enforce_cli_wire.py` đạt khi test contract có mặt; **skip có lý do** khi chưa commit |
-| PostgreSQL RPC thật (client kiểu PostgREST trên kết nối local) | bốn ca qua RPC; đối soát ra đúng một issue (`reserve_outcome_unknown` của `ledger_failure`); lượt gián đoạn được đối soát rồi dọn từ manifest; hai reserve đua | `test_ai_cost_enforce_runner_pg.py` và `test_ai_cost_enforce_cleanup_pg.py`: 12 đạt |
+| Unit/fake | ma trận hai chiều: ba reproduction của rà soát (settled không có bằng chứng; released với settle trong journal; token sai với tổng đúng), thiếu và trùng bằng chứng, usage thiếu và usage 0, chi phí tính lại, trạng thái, mã thoát qua CLI | `test_ai_cost_enforce_accounting.py` 27 đạt; runner và gate đạt |
+| SDK/HTTP qua CLI với HTTP giả | `run_package` với SDK OpenAI và client PostgREST thật, kịch bản phản hồi của test PostgREST contract (dependency tích hợp bắt buộc, import trực tiếp) | `test_ai_cost_enforce_cli_wire.py` 7 đạt |
+| PostgreSQL RPC thật (client kiểu PostgREST trên kết nối local) | bốn ca qua RPC; đối soát ra đúng hai issue unclear của `ledger_failure`; hai dòng ledger thật bị sửa (một settled thành released, một dòng đổi token) bị bắt là definite; lượt gián đoạn được đối soát rồi dọn; hai reserve đua | `test_ai_cost_enforce_runner_pg.py` và `test_ai_cost_enforce_cleanup_pg.py`: 13 đạt |
 | Đối chứng âm | tắt kiểm tra token trong đối soát: 3 test thất bại; gỡ điểm dừng khi kết quả chưa rõ: 2 test thất bại; đã khôi phục | đạt |
-| Regression và import-linter | toàn bộ backend | 2746 đạt, 56 skip; 19 contract giữ |
+| Regression và import-linter | toàn bộ backend | 2757 đạt, 57 skip; 19 contract giữ |
 
-Các test PostgreSQL và một số test khác skip khi thiếu `DEEPLINGO_IT_PG_RUNTIME` hoặc khi chưa có điều kiện. Các skip này không
+Các test PostgreSQL skip khi thiếu `DEEPLINGO_IT_PG_RUNTIME`. Test CLI qua contract **không** skip khi thiếu file: nó import trực tiếp `tests/platform/test_ai_cost_enforce_postgrest_contract.py`, nên checkout cần file đó (xem mục 12). Các skip này không
 phải kết quả mới.
 
 Độ bền của manifest và bằng chứng: ghi qua `atomic_write_text` (ghi file tạm, fsync file, thay thế nguyên tử, fsync thư mục khi
@@ -196,6 +216,8 @@ nền tảng cho phép). Trên Windows không fsync được thư mục, nên **
 file. Journal fsync từng dòng.
 
 ## 12. Chưa được qualify
+
+0. **Dependency tích hợp bắt buộc**: `tests/platform/test_ai_cost_enforce_cli_wire.py` import trực tiếp `tests/platform/test_ai_cost_enforce_postgrest_contract.py`. File đó phải được commit cùng nhánh; checkout sạch không chạy đủ bộ test cho đến khi có. Không dùng skip để che việc thiếu file.
 
 1. **PostgREST HTTP thật tới dev**: test contract thay HTTP bằng giả; chưa gọi project dev.
 2. **Provider thật (Gemini)**: chưa gọi. Lượt live là lần đầu gọi thật.

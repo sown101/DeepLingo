@@ -1,56 +1,72 @@
-"""M2.3c enforce accounting: reconcile one run's journal with its ledger rows. Pure logic; no database, no model.
+"""M2.3c enforce accounting: reconcile one run's journal with its ledger rows, in both directions. Pure logic.
 
-Every discrepancy is an issue with a class and a status effect:
-- `definite`: the journal and the ledger contradict each other, or money moved without a recorded cause. Status `failed`.
-- `unclear`: the outcome is not known yet (an open or expired reservation, an unknown cost, an answer or reservation with
-  no journaled follow-up, an interrupted case). Status `needs_reconciliation`.
-- `missing`: evidence the manifest's plan says must exist does not (a planned case never started, no end of the run).
-  Status `interrupted` when the run has no end record, otherwise `needs_reconciliation`.
+Correlation identity. The run gives each reservation one id (the ledger's `id`). That id is carried, unchanged, through
+every layer: the reserve RPC (`rpc_reserve_begin/ok`), the provider attempt and its answer (`call_id` on
+`provider_attempt`, taken from the reservation the ledger last confirmed for that case), the settle RPC (`p_id`), and the
+ledger row (`id`). Matching is by that identity. No matching is done by sequence position or by totals.
 
-Statuses, in precedence order: `not_run` (no case started and no end record), `failed`, `interrupted`,
-`needs_reconciliation`, `completed`. Totals with any unknown cost (reserved, expired, or settled without an actual cost)
-are null; nothing unknown is summed as zero. A released call with a zero charge is a confirmed zero.
+Evidence matrix. Every ledger row must be supported by journal evidence for its state, and every journal outcome must be
+found in the ledger with the same state and values:
+- `settled`: a reserve, an attempt with an answer or error, a settle that was sent and acknowledged, and a row whose
+  tokens, HTTP status and cost equal what the settle sent;
+- `released`: an acknowledged release and no attempt; the row's charge is zero and its cost is absent;
+- `expired` and `reserved`: an acknowledged reserve and no acknowledged settle; the cost is unknown and stays null;
+- a settle, release or attempt the ledger does not show, or a row the journal does not show, is a definite issue.
 
-Correlation of a provider attempt with its ledger call is by the call's id as the run journaled it: the transport's
-settle carries the id, and the settle must come after the attempt inside the same case, with the same HTTP status and
-total tokens as the answer. A settle without a unique match, or an attempt without a settle, is an issue; the ledger row
-is then compared with the values that were journaled for that id. Ledger rows are matched to the run by their key and
-by the scope ids the journal recorded; a row that is in the run's scope but not journaled is a definite issue.
+Classes: `definite` (the journal and the ledger contradict each other, or money moved without a recorded cause; status
+`failed`), `unclear` (not yet provable; status `needs_reconciliation`), `missing` (planned evidence absent; status
+`needs_reconciliation`, or `interrupted` when the run has no end record).
+
+Statuses, in precedence order: `not_run`, `failed`, `interrupted`, `needs_reconciliation`, `completed`.
 """
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from typing import Any
 
 DEFINITE, UNCLEAR, MISSING = "definite", "unclear", "missing"
-BUDGET_REFUSAL_CODES = ("DL101", "DL103")  # exhausted, scope locked: the ledger refused before reserving anything
+BUDGET_REFUSAL_CODES = ("DL101", "DL103")  # exhausted, scope locked: refused before anything was reserved
+TOKEN_FIELDS = (("prompt_tokens", "p_prompt_tokens"), ("output_tokens", "p_output_tokens"), ("total_tokens", "p_total_tokens"))
 EXIT_CODES = {"completed": 0, "needs_reconciliation": 3, "interrupted": 3, "not_run": 3, "failed": 5}
 
 
-def _f(value: Any) -> float | None:
-    return None if value is None else float(value)
+def _int(value: Any) -> int | None:
+    """Tokens as recorded. None (missing) is kept distinct from 0 (a real zero)."""
+    if value is None or value in ("None", ""):
+        return None
+    return int(float(value))
 
 
-def _close(a: Any, b: Any, tol: float = 1e-8) -> bool:
+def _usd(value: Any) -> float | None:
+    if value is None or value in ("None", ""):
+        return None
+    return float(value)
+
+
+def _close(a: float | None, b: float | None, tol: float = 1e-8) -> bool:
     if a is None or b is None:
         return a is None and b is None
     return math.isclose(float(a), float(b), rel_tol=0, abs_tol=tol)
 
 
-def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[dict[str, Any]]) -> dict[str, Any]:
+def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[dict[str, Any]], *,
+            prices: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`prices` maps a model name to an object with `cost(prompt_tokens, output_tokens)`, the app's `ModelPrice`. When it
+    is given, every settled cost is recomputed from its own token counts; when a model is missing from it, that is
+    reported as unclear."""
     issues: list[dict[str, Any]] = []
 
     def issue(cls: str, code: str, detail: str, case: str | None = None, call_id: str | None = None) -> None:
         issues.append({"class": cls, "code": code, "case": case, "call_id": call_id, "detail": detail})
 
+    # --- run level: cases planned, started, ended, and the run's end
     planned = list(manifest.get("cases", []))
     expected_keys = {name: str(key) for name, key in manifest.get("case_keys", {}).items()}
     starts = {e["case"]: e for e in events if e["event"] == "case_start"}
     ends = {e["case"]: e for e in events if e["event"] == "case_end"}
     run_end = next((e for e in events if e["event"] == "run_end"), None)
     stopped_run = run_end.get("stopped_run") if run_end else None
-    key_of = {case: str(e["key"]) for case, e in starts.items()}
-
     case_states: dict[str, str] = {}
     for name in planned:
         if name in starts:
@@ -71,172 +87,255 @@ def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[d
     for name in starts:
         if name not in planned:
             issue(DEFINITE, "unplanned_case", f"journal records {name}, which the manifest does not plan", case=name)
-    if run_end is None and any(e["event"] == "case_start" for e in events):
+    if run_end is None and starts:
         issue(UNCLEAR, "run_not_ended", "the run has no run_end record: it stopped before finishing")
 
-    # Reserves and settles, by id, as the run journaled them.
+    # --- the journal's RPC evidence, by id
     reserve_begin: dict[str, dict[str, Any]] = {}
-    reserve_ok: dict[str, dict[str, Any]] = {}
-    refused_reserves: set[str] = set()
-    settle_begin: dict[str, dict[str, Any]] = {}
-    settle_ok: dict[str, dict[str, Any]] = {}
+    reserve_ok: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    refused: set[str] = set()
+    reserve_failed: dict[str, dict[str, Any]] = {}
+    settle_begin: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    settle_ok: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    release_begin: dict[str, dict[str, Any]] = {}
+    release_ok: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for e in events:
-        if e["event"] == "rpc_reserve_begin":
-            reserve_begin[str(e["p_id"])] = e
-        elif e["event"] == "rpc_reserve_ok":
-            reserve_ok[str(e["id"])] = e
-        elif e["event"] == "rpc_reserve_error" and str(e.get("code")) in BUDGET_REFUSAL_CODES:
-            refused_reserves.add(str(e.get("p_id")))  # refused by the budget: nothing was reserved, so no row is expected
-        elif e["event"] == "rpc_settle_begin":
-            settle_begin[str(e["p_id"])] = e
-        elif e["event"] == "rpc_settle_ok":
-            settle_ok[str(e["id"])] = e
-        elif e["event"] == "rpc_settle_error":
-            issue(UNCLEAR, "settle_error", f"a settle for {e.get('case')} failed ({e.get('error')})", case=e.get("case"))
-    for cid, e in reserve_begin.items():
-        if cid not in reserve_ok and cid not in refused_reserves:
-            issue(UNCLEAR, "reserve_outcome_unknown", "a reserve was sent but its outcome was not journaled", case=e.get("case"), call_id=cid)
-    for cid, e in settle_begin.items():
-        if cid not in reserve_begin:
-            issue(DEFINITE, "settle_without_reservation", "a settle names an id no reserve in this run sent", case=e.get("case"), call_id=cid)
-        if cid not in settle_ok:
-            issue(UNCLEAR, "settle_outcome_unknown", "a settle was sent but its outcome was not journaled", case=e.get("case"), call_id=cid)
+        name = e["event"]
+        if name == "rpc_reserve_begin":
+                # The ledger retries a reserve with the same id until it has an answer; the id makes the retries idempotent, so a
+            # repeated begin is not evidence of a second reservation. The outcome decides.
+            reserve_begin.setdefault(str(e["p_id"]), e)
+        elif name == "rpc_reserve_ok":
+            reserve_ok[str(e["id"])].append(e)
+        elif name == "rpc_reserve_error":
+            if str(e.get("code")) in BUDGET_REFUSAL_CODES:
+                refused.add(str(e.get("p_id")))
+            else:
+                reserve_failed[str(e.get("p_id"))] = e
+        elif name == "rpc_settle_begin":
+            settle_begin[str(e["p_id"])].append(e)
+        elif name == "rpc_settle_ok":
+            settle_ok[str(e["id"])].append(e)
+        elif name == "rpc_release_begin":
+            release_begin.setdefault(str(e["p_id"]), e)
+        elif name == "rpc_release_ok":
+            release_ok[str(e["id"])].append(e)
+    for label, table in (("reserve acknowledgement", reserve_ok), ("settle", settle_begin),
+                         ("settle acknowledgement", settle_ok), ("release acknowledgement", release_ok)):
+        for cid, items in table.items():
+            if len(items) > 1:
+                issue(DEFINITE, "duplicate_evidence", f"the journal holds {len(items)} {label}s for one id", call_id=cid)
 
-    # Attempts correlated with settles: inside the same case, after the attempt and before the next one, same status and tokens.
-    paired: dict[str, str] = {}
-    attempts_per_case: dict[str, list[dict[str, Any]]] = {}
+    # --- attempts, from the journal, each with the call id it was made under
+    attempts: list[dict[str, Any]] = []
+    open_attempt: dict[str, dict[str, Any]] = {}
     for e in events:
         if e["event"] == "provider_attempt":
-            attempts_per_case.setdefault(e["case"], []).append({"seq": e["seq"], "case": e["case"], "answer": None, "error": None})
-    for e in events:
-        if e["event"] == "provider_answer":
-            for a in attempts_per_case.get(e["case"], []):
-                if a["seq"] < e["seq"] and a["answer"] is None and a["error"] is None:
-                    a["answer"] = e
-                    break
-        if e["event"] == "provider_error":
-            for a in attempts_per_case.get(e["case"], []):
-                if a["seq"] < e["seq"] and a["answer"] is None and a["error"] is None:
-                    a["error"] = e
-                    break
-    for case, attempts in attempts_per_case.items():
-        end_seq = ends[case]["seq"] if case in ends else float("inf")
-        for i, a in enumerate(attempts):
-            window_end = attempts[i + 1]["seq"] if i + 1 < len(attempts) else end_seq
-            if a["answer"] is None and a["error"] is None:
-                issue(UNCLEAR, "attempt_without_outcome", "an attempt has no answer or error journaled", case=case)
+            a = {"case": e["case"], "seq": e["seq"], "call_id": e.get("call_id"), "answer": None, "error": None}
+            attempts.append(a)
+            open_attempt[e["case"]] = a
+        elif e["event"] in ("provider_answer", "provider_error"):
+            a = open_attempt.pop(e["case"], None)
+            if a is None:
+                issue(DEFINITE, "outcome_without_attempt", "a provider answer or error has no attempt before it", case=e["case"])
                 continue
-            candidates = []
-            for cid, s in settle_begin.items():
-                if s["case"] != case or not (a["seq"] < s["seq"] < window_end):
-                    continue
-                if a["answer"] is not None:
-                    usage = a["answer"].get("usage") or {}
-                    if str(s.get("p_http_status")) == str(a["answer"].get("status")) and \
-                            str(s.get("p_total_tokens")) == str(usage.get("total_tokens")):
-                        candidates.append(cid)
-                elif s.get("p_http_status") in (None, "None"):
-                    candidates.append(cid)
-            if len(candidates) == 1:
-                paired[candidates[0]] = case
-            elif not candidates:
-                issue(UNCLEAR, "attempt_not_settled", "an attempt has no settle journaled after it with the same status and tokens", case=case)
-            else:
-                issue(UNCLEAR, "attempt_ambiguous", "an attempt matches more than one settle; nothing was assumed", case=case)
-    for cid, s in settle_begin.items():
-        if cid not in paired:  # a settle with no attempt in its case, in any case
-            issue(DEFINITE, "settle_without_attempt", "a settle was journaled with no matching provider attempt", case=s["case"], call_id=cid)
+            a["answer" if e["event"] == "provider_answer" else "error"] = e
+    attempts_by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for a in attempts:
+        if a["answer"] is None and a["error"] is None:
+            issue(UNCLEAR, "attempt_without_outcome", "an attempt has no answer or error journaled", case=a["case"])
+        if a["call_id"] is None:
+            issue(UNCLEAR, "attempt_without_call_id", "an attempt was journaled without the call id it was made under", case=a["case"])
+        else:
+            attempts_by_id[str(a["call_id"])].append(a)
+    for cid, items in attempts_by_id.items():
+        if len(items) > 1:
+            issue(DEFINITE, "duplicate_attempt", f"the call id was attempted {len(items)} times", call_id=cid)
 
-    # Ledger rows against what the journal recorded for their ids.
-    run_scopes = {str(e["scope_id"]) for e in reserve_ok.values() if e.get("scope_id")}
-    journaled_ids = set(reserve_begin) | set(reserve_ok)
+    # --- attempt against its settle, by call id; status and token values compared field by field
+    for cid, items in attempts_by_id.items():
+        a = items[0]
+        if cid not in reserve_ok:
+            issue(DEFINITE, "attempt_without_reservation", "an attempt names a call the journal never saw reserved", case=a["case"], call_id=cid)
+        settles = settle_begin.get(cid, [])
+        if not settles:
+            if a["answer"] is not None or a["error"] is not None:
+                issue(UNCLEAR, "attempt_not_settled", "the attempt has an outcome but no settle is journaled for its call id", case=a["case"], call_id=cid)
+            continue
+        s = settles[0]
+        if a["answer"] is not None:
+            answer = a["answer"]
+            if str(s.get("p_http_status")) != str(answer.get("status")):
+                issue(DEFINITE, "status_mismatch", f"the answer was HTTP {answer.get('status')}, the settle sent {s.get('p_http_status')}",
+                      case=a["case"], call_id=cid)
+            # The app records output as total minus prompt (reasoning included), so the answer's output is derived the same
+            # way. A missing usage stays None on every field; a usage of zero stays 0.
+            usage = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
+            prompt_a, total_a = _int(usage.get("prompt_tokens")), _int(usage.get("total_tokens"))
+            answered_values = {"prompt_tokens": prompt_a,
+                               "output_tokens": None if None in (prompt_a, total_a) else total_a - prompt_a,
+                               "total_tokens": total_a}
+            for field, sent_field in TOKEN_FIELDS:
+                answered = answered_values[field]
+                sent = _int(s.get(sent_field))
+                if answered is None and sent is None:
+                    issue(UNCLEAR, "usage_missing", f"the provider reported no {field}; the cost cannot be proven", case=a["case"], call_id=cid)
+                elif answered != sent:
+                    issue(DEFINITE, "answer_settle_mismatch", f"{field}: the answer had {answered}, the settle sent {sent}", case=a["case"], call_id=cid)
+        elif a["error"] is not None and s.get("p_http_status") not in (None, "None"):
+            issue(DEFINITE, "error_settle_status", "a failed attempt was settled with an HTTP status", case=a["case"], call_id=cid)
+    for cid, settles in settle_begin.items():
+        if cid not in attempts_by_id:
+            issue(DEFINITE, "settle_without_attempt", "a settle was sent with no provider attempt under its call id", case=settles[0]["case"], call_id=cid)
+        if not settle_ok.get(cid):
+            issue(UNCLEAR, "settle_outcome_unknown", "a settle was sent but its acknowledgement was not journaled", case=settles[0]["case"], call_id=cid)
+    for cid, b in reserve_begin.items():
+        if cid not in reserve_ok and cid not in refused and cid not in reserve_failed:
+            issue(UNCLEAR, "reserve_outcome_unknown", "a reserve was sent but its outcome was not journaled", case=b["case"], call_id=cid)
+        if cid in reserve_failed and cid not in reserve_ok:
+            issue(UNCLEAR, "reserve_failed_unknown", "a reserve failed without a budget refusal: whether it reached the ledger is unknown", case=b["case"], call_id=cid)
+    for cid, b in release_begin.items():
+        if not release_ok.get(cid):
+            issue(UNCLEAR, "release_outcome_unknown", "a release was sent but its acknowledgement was not journaled", case=b["case"], call_id=cid)
+    for cid in release_ok:
+        if cid in attempts_by_id:
+            issue(DEFINITE, "released_after_attempt", "a call was released although it was attempted", call_id=cid)
+    for cid in refused:
+        if cid in attempts_by_id:
+            issue(DEFINITE, "refused_then_attempted", "a call refused by the budget was attempted anyway", call_id=cid)
+
+    # --- the state the journal's acknowledged RPCs establish for each id
+    journal_state: dict[str, str | None] = {}
+    for cid in set(reserve_begin) | set(reserve_ok):
+        if release_ok.get(cid):
+            journal_state[cid] = "released"
+        elif settle_ok.get(cid):
+            journal_state[cid] = "settled"
+        elif reserve_ok.get(cid):
+            journal_state[cid] = "reserved"
+        else:
+            journal_state[cid] = None  # refused, or the reserve outcome is unknown
+
+    # --- every ledger row against its journal evidence, both directions
     rows_by_id = {str(r["id"]): r for r in rows}
-    for cid, begin in reserve_begin.items():
-        if cid not in rows_by_id and cid in reserve_ok:
-            issue(DEFINITE, "reservation_missing_in_ledger", "the journal has an accepted reserve with no ledger row", case=begin.get("case"), call_id=cid)
-    for r in rows:
-        cid = str(r["id"])
-        case = next((c for c, k in key_of.items() if k == str(r.get("work_key"))), None)
-        if str(r.get("work_key")) not in key_of.values() and str(r.get("scope_id")) not in run_scopes:
-            issue(DEFINITE, "row_outside_run", "a ledger row names a key this run did not use", call_id=cid)
+    for cid, r in rows_by_id.items():
+        b = reserve_begin.get(cid)
+        if b is None:
+            issue(DEFINITE, "unjournaled_row", "a ledger row in this run's scope has no journaled reserve", call_id=cid)
             continue
-        if cid not in journaled_ids:
-            issue(DEFINITE, "unjournaled_row", "a ledger row in this run's scope has no journaled reserve", case=case, call_id=cid)
-            continue
-        begin = reserve_begin.get(cid, {})
-        if str(r.get("work_key")) != str(begin.get("p_work_key")):
-            issue(DEFINITE, "row_key_mismatch", "the row's key differs from the key the reserve sent", case=begin.get("case"), call_id=cid)
-        for field, sent in (("scope_id", begin.get("p_scope_id")), ("model", begin.get("p_model")),
-                            ("provider", begin.get("p_provider")), ("price_version", begin.get("p_price_version")),
-                            ("kind", begin.get("p_kind"))):
+        case = b["case"]
+        if cid in refused:
+            issue(DEFINITE, "row_for_refused_reserve", "the budget refused this reserve, yet a ledger row exists", case=case, call_id=cid)
+        for field, sent in (("work_key", b.get("p_work_key")), ("scope_id", b.get("p_scope_id")), ("model", b.get("p_model")),
+                            ("provider", b.get("p_provider")), ("price_version", b.get("p_price_version")),
+                            ("kind", b.get("p_kind"))):
             if str(r.get(field)) != str(sent):
                 issue(DEFINITE, f"reserve_{field}_mismatch", f"the row's {field} is {r.get(field)!r}, the reserve sent {sent!r}",
-                      case=begin.get("case"), call_id=cid)
-        if not _close(r.get("reserved_usd"), begin.get("p_amount_usd")):
-            issue(DEFINITE, "reserved_amount_mismatch", "the row's reservation differs from the amount sent", case=begin.get("case"), call_id=cid)
+                      case=case, call_id=cid)
+        if not _close(_usd(r.get("reserved_usd")), _usd(b.get("p_amount_usd"))):
+            issue(DEFINITE, "reserved_amount_mismatch", "the row's reservation differs from the amount sent", case=case, call_id=cid)
         if str(r.get("price_version")) != str(manifest.get("price_version")):
-            issue(DEFINITE, "price_version_mismatch", f"the row was priced with {r.get('price_version')!r}", case=begin.get("case"), call_id=cid)
-        s = settle_begin.get(cid)
+            issue(DEFINITE, "price_version_mismatch", f"the row was priced with {r.get('price_version')!r}", case=case, call_id=cid)
         state = r.get("state")
-        if state == "reserved":
-            issue(UNCLEAR, "open_reservation", "the reservation is still open; its cost is unknown", case=begin.get("case"), call_id=cid)
-        elif state == "expired":
-            issue(UNCLEAR, "expired_cost_unknown", "the reservation expired without a settle; its cost is unknown (charged its reservation)", case=begin.get("case"), call_id=cid)
+        journal = journal_state.get(cid)
+        # The ledger's state must be the one the journal acknowledged, and each state must have its own evidence.
+        if journal == "settled" and state != "settled":
+            issue(DEFINITE, "state_mismatch", f"the journal acknowledged a settle, the ledger row is {state!r}", case=case, call_id=cid)
+        if journal == "released" and state != "released":
+            issue(DEFINITE, "state_mismatch", f"the journal acknowledged a release, the ledger row is {state!r}", case=case, call_id=cid)
+        if journal == "reserved" and state not in ("reserved", "expired"):
+            issue(DEFINITE, "state_mismatch", f"the journal acknowledged only the reserve, the ledger row is {state!r}", case=case, call_id=cid)
+        if state == "settled":
+            if not settle_begin.get(cid):
+                issue(DEFINITE, "settled_without_settle", "the ledger row is settled but no settle was sent for it", case=case, call_id=cid)
+            elif not settle_ok.get(cid):
+                issue(UNCLEAR, "settle_evidence_missing", "the ledger row is settled but the settle acknowledgement is not journaled", case=case, call_id=cid)
+            if not attempts_by_id.get(cid):
+                issue(DEFINITE, "settled_without_attempt", "the ledger row is settled but no provider attempt was journaled for it", case=case, call_id=cid)
         elif state == "released":
-            if not _close(r.get("charged_usd"), 0.0):
-                issue(DEFINITE, "released_with_charge", "a released call carries a charge", case=begin.get("case"), call_id=cid)
-        elif state == "settled":
-            if r.get("bound_violation"):
-                issue(DEFINITE, "overrun", "the cost exceeded the reservation's bound", case=begin.get("case"), call_id=cid)
-            if r.get("settle_conflict"):
-                issue(UNCLEAR, "settle_conflict", "a second settle disagreed with the first", case=begin.get("case"), call_id=cid)
-            if r.get("late_actual_usd") is not None:
-                issue(UNCLEAR, "late_actual", "a late actual cost arrived after expiry", case=begin.get("case"), call_id=cid)
-            if r.get("actual_usd") is None:
-                issue(UNCLEAR, "unknown_cost", "settled with an unknown cost (kept null)", case=begin.get("case"), call_id=cid)
-            elif not _close(r.get("charged_usd"), r.get("actual_usd")):
-                issue(DEFINITE, "charge_mismatch", "the charge differs from the actual cost", case=begin.get("case"), call_id=cid)
-            if s is not None and cid in settle_ok:
-                if str(r.get("total_tokens")) != str(s.get("p_total_tokens")):
-                    issue(DEFINITE, "token_mismatch", f"the row has {r.get('total_tokens')} tokens, the settle sent {s.get('p_total_tokens')}",
-                          case=begin.get("case"), call_id=cid)
-                if str(r.get("http_status")) != str(s.get("p_http_status")):
-                    issue(DEFINITE, "status_mismatch", "the row's HTTP status differs from the settle", case=begin.get("case"), call_id=cid)
-                sent_actual = s.get("p_actual_usd")
-                if sent_actual is None and r.get("actual_usd") is not None:
-                    issue(DEFINITE, "actual_mismatch", "the settle sent no cost but the row has one", case=begin.get("case"), call_id=cid)
-                elif sent_actual is not None and not _close(r.get("actual_usd"), sent_actual):
-                    issue(DEFINITE, "actual_mismatch", f"the row has cost {r.get('actual_usd')}, the settle sent {sent_actual}",
-                          case=begin.get("case"), call_id=cid)
+            if not release_ok.get(cid) and not release_begin.get(cid):
+                issue(DEFINITE, "released_without_release", "the ledger row is released but no release was sent for it", case=case, call_id=cid)
+            if not _close(_usd(r.get("charged_usd")), 0.0):
+                issue(DEFINITE, "released_with_charge", "a released call carries a charge", case=case, call_id=cid)
+            if r.get("actual_usd") is not None:
+                issue(DEFINITE, "released_with_cost", "a released call carries an actual cost", case=case, call_id=cid)
+        elif state == "expired":
+            issue(UNCLEAR, "expired_cost_unknown", "the reservation expired without a settle; its cost is unknown (charged its reservation)", case=case, call_id=cid)
+        elif state == "reserved":
+            issue(UNCLEAR, "open_reservation", "the reservation is still open; its cost is unknown", case=case, call_id=cid)
         else:
-            issue(DEFINITE, "unknown_state", f"the row is in state {state!r}", case=begin.get("case"), call_id=cid)
+            issue(DEFINITE, "unknown_state", f"the row is in state {state!r}", case=case, call_id=cid)
 
-    # Totals: null whenever any cost is unknown, reserved or expired.
-    unknown_rows = [r for r in rows if r.get("state") in ("reserved", "expired") or
-                    (r.get("state") == "settled" and r.get("actual_usd") is None)]
-    known_actual = sum(float(r["actual_usd"]) for r in rows if r.get("state") == "settled" and r.get("actual_usd") is not None)
+        # Values of a settled row against the settle that was sent, and against its own token counts.
+        if state == "settled":
+            s = (settle_begin.get(cid) or [None])[0]
+            if r.get("bound_violation"):
+                issue(DEFINITE, "overrun", "the cost exceeded the reservation's bound", case=case, call_id=cid)
+            if r.get("settle_conflict"):
+                issue(UNCLEAR, "settle_conflict", "a second settle disagreed with the first", case=case, call_id=cid)
+            if r.get("late_actual_usd") is not None:
+                issue(UNCLEAR, "late_actual", "a late actual cost arrived after expiry", case=case, call_id=cid)
+            if s is not None:
+                sent_actual = _usd(s.get("p_actual_usd"))
+                if not _close(_usd(r.get("actual_usd")), sent_actual):
+                    issue(DEFINITE, "actual_mismatch", f"the row has cost {r.get('actual_usd')}, the settle sent {sent_actual}",
+                          case=case, call_id=cid)
+                if str(_int(r.get("http_status"))) != str(_int(s.get("p_http_status"))):
+                    issue(DEFINITE, "status_mismatch", "the row's HTTP status differs from the settle", case=case, call_id=cid)
+                token_values: dict[str, int | None] = {}
+                for row_field, sent_field in TOKEN_FIELDS:
+                    row_value, sent_value = _int(r.get(row_field)), _int(s.get(sent_field))
+                    token_values[row_field] = row_value
+                    if row_value is None and sent_value is None:
+                        issue(UNCLEAR, "usage_missing", f"{row_field} is missing on both sides; the cost cannot be proven", case=case, call_id=cid)
+                    elif row_value != sent_value:
+                        issue(DEFINITE, "tokens_mismatch", f"{row_field}: the ledger has {row_value}, the settle sent {sent_value}",
+                              case=case, call_id=cid)
+                prompt, output, total = (token_values[k] for k in ("prompt_tokens", "output_tokens", "total_tokens"))
+                if None not in (prompt, output, total) and total != prompt + output:
+                    issue(DEFINITE, "total_inconsistent", "total_tokens differs from prompt_tokens plus output_tokens", case=case, call_id=cid)
+                if prices is not None and None not in (prompt, output) and sent_actual is not None:
+                    price = prices.get(str(r.get("model")))
+                    if price is None:
+                        issue(UNCLEAR, "price_unknown", f"no price is recorded for {r.get('model')!r}; the cost is not recomputed", case=case, call_id=cid)
+                    elif not _close(price.cost(prompt, output), sent_actual):
+                        issue(DEFINITE, "cost_mismatch", "the actual cost differs from the cost of its own token counts at the recorded price",
+                              case=case, call_id=cid)
+            if r.get("actual_usd") is None:
+                issue(UNCLEAR, "unknown_cost", "settled with an unknown cost (kept null)", case=case, call_id=cid)
+            elif not _close(_usd(r.get("charged_usd")), _usd(r.get("actual_usd"))):
+                issue(DEFINITE, "charge_mismatch", "the charge differs from the actual cost", case=case, call_id=cid)
+
+    # --- totals: null whenever any cost is unknown
+    unknown_rows = [r for r in rows_by_id.values() if r.get("state") in ("reserved", "expired")
+                    or (r.get("state") == "settled" and r.get("actual_usd") is None)]
+    known_actual = sum(float(r["actual_usd"]) for r in rows_by_id.values()
+                       if r.get("state") == "settled" and r.get("actual_usd") is not None)
     totals = {
-        "calls": len(rows),
-        "charged_confirmed_usd": round(sum(float(r["charged_usd"] or 0) for r in rows
+        "calls": len(rows_by_id),
+        "charged_confirmed_usd": round(sum(float(r["charged_usd"] or 0) for r in rows_by_id.values()
                                            if r.get("state") in ("settled", "released")), 8),
         "known_actual_usd": round(known_actual, 8),
         "actual_total_usd": None if unknown_rows else round(known_actual, 8),
-        "open_reserved_usd": round(sum(float(r["reserved_usd"]) for r in rows if r.get("state") == "reserved"), 8),
-        "expired_unknown_usd": round(sum(float(r["reserved_usd"]) for r in rows if r.get("state") == "expired"), 8),
-        "confirmed_zero_releases": sum(1 for r in rows if r.get("state") == "released"),
+        "open_reserved_usd": round(sum(float(r["reserved_usd"]) for r in rows_by_id.values() if r.get("state") == "reserved"), 8),
+        "expired_unknown_usd": round(sum(float(r["reserved_usd"]) for r in rows_by_id.values() if r.get("state") == "expired"), 8),
+        "confirmed_zero_releases": sum(1 for r in rows_by_id.values() if r.get("state") == "released"),
     }
     definite = [i for i in issues if i["class"] == DEFINITE]
-    unclear = [i for i in issues if i["class"] in (UNCLEAR, MISSING)]
-    if not starts and run_end is None and not rows:
+    open_items = [i for i in issues if i["class"] in (UNCLEAR, MISSING)]
+    if not starts and run_end is None and not rows_by_id:
         status = "not_run"
     elif definite:
         status = "failed"
     elif run_end is None or any(s == "interrupted" for s in case_states.values()):
         status = "interrupted"
-    elif unclear:
+    elif open_items:
         status = "needs_reconciliation"
     else:
         status = "completed"
-    return {"status": status, "exit_code": EXIT_CODES[status], "issues": issues, "case_states": case_states,
-            "paired_attempts": len(paired), "totals": totals,
-            "counts": {"definite": len(definite), "unclear": len(unclear)}}
+    return {
+        "status": status, "exit_code": EXIT_CODES[status], "issues": issues, "case_states": case_states,
+        "correlated_calls": sum(1 for cid in rows_by_id if attempts_by_id.get(cid)), "totals": totals,
+        "counts": {"definite": len(definite), "open": len(open_items)},
+        "identity": "call id carried through reserve, attempt, settle and ledger row; no sequence or total matching",
+    }

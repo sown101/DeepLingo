@@ -183,9 +183,18 @@ def cmd_reconcile(args: argparse.Namespace) -> int:  # pragma: no cover - needs 
     return write_accounting(run_dir, args.run_id, manifest, events, rows)
 
 
+def prices_from_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The price table the run was priced with, saved in its manifest: reconciliation recomputes each cost from it,
+    without reading the configuration that may have changed since."""
+    from app.platform.llm.pricing import ModelPrice
+
+    return {name: ModelPrice(name, float(p["input_usd_per_million"]), float(p["output_usd_per_million"]), p["price_version"])
+            for name, p in manifest.get("prices", {}).items()}
+
+
 def write_accounting(run_dir: Path, run_id: str, manifest: dict[str, Any], events: list[dict[str, Any]],
                      rows: list[dict[str, Any]]) -> int:
-    accounting = account(manifest, events, rows)
+    accounting = account(manifest, events, rows, prices=prices_from_manifest(manifest))
     report = {"run_id": run_id, "at": _now(), "verdict": manifest.get("verdict"), "accounting": accounting}
     atomic_write_text(run_dir / "accounting.json", json.dumps(report, indent=1, default=str))
     print(json.dumps(report, indent=2, default=str))
@@ -248,6 +257,9 @@ def run_package(args: argparse.Namespace, *, settings: dict[str, Any], env: dict
 
     keys = {case.name: str(uuid4()) for case in CASES}  # chosen before any database write
     manifest = {"run_id": args.run_id, "created_at": _now(), "state": "identity_saved", **_code_fingerprint(),
+                "prices": {name: {"input_usd_per_million": b.price.input_usd_per_million,
+                                  "output_usd_per_million": b.price.output_usd_per_million,
+                                  "price_version": b.price.price_version} for name, b in prices.items()},
                 "model": args.model, "price_version": args.price_version, "ai_base_url": args.ai_base_url,
                 "project_ref": args.project_ref, "expected_host": args.expected_host,
                 "caps": {"max_requests": args.max_requests, "max_usd": args.max_usd},

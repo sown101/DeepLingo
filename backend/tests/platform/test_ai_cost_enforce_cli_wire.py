@@ -19,14 +19,10 @@ from scripts.platform import ai_cost_enforce_runner as runner
 from scripts.platform import ai_cost_enforce_accounting as acc
 from scripts.platform import smoke_ai_cost_enforce_run as cli
 from scripts.platform.ai_cost_enforce_journal import Caps, Journal
-# The PostgREST contract test is the wiring this file reuses. It is skipped with its reason, not failed, until it is
-# committed alongside this file.
-contract = pytest.importorskip(
-    "tests.platform.test_ai_cost_enforce_postgrest_contract",
-    reason="needs tests/platform/test_ai_cost_enforce_postgrest_contract.py (PostgREST contract test), not committed yet",
-)
-AI_HOST, MODEL, PRICES, Wire, error, wired = (contract.AI_HOST, contract.MODEL, contract.PRICES, contract.Wire,
-                                             contract.error, contract.wired)
+# The PostgREST contract test is the wiring this file reuses. It is a required integration dependency: it must be
+# committed with this file. It is imported directly; a missing file is an error, never a skip.
+from tests.platform import test_ai_cost_enforce_postgrest_contract as contract
+from tests.platform.test_ai_cost_enforce_postgrest_contract import AI_HOST, MODEL, PRICES, Wire, error, wired  # noqa: F401
 
 PROJECT = "sqlcckgdfxyrepqawahn"
 CLIENT_URL = f"https://{PROJECT}.supabase.co"
@@ -103,11 +99,13 @@ def _rows(wire, accepted):
     rows = {}
     for payload in accepted:
         rows[payload["p_id"]] = {**wire.row(payload), "work_key": payload["p_work_key"], "total_tokens": None,
+                                 "prompt_tokens": None, "output_tokens": None,
                                  "price_version": payload["p_price_version"], "model": payload["p_model"],
                                  "provider": payload["p_provider"], "kind": payload["p_kind"], "http_status": None}
     for name, payload in wire.events:
         if name == "settle_ai_budget" and payload["p_id"] in rows:
             rows[payload["p_id"]].update(wire.row(payload, state="settled"), total_tokens=payload["p_total_tokens"],
+                                         prompt_tokens=payload["p_prompt_tokens"], output_tokens=payload["p_output_tokens"],
                                          http_status=payload["p_http_status"])
     return list(rows.values())
 
@@ -150,7 +148,8 @@ def test_the_run_through_the_real_clients_completes_and_reconciles(project_wire,
     # The ledger_failure case injects its reserve failure at the client, so whether the reserve reached the database is
     # not known: the run needs reconciliation, and that is the only open item.
     assert accounting["status"] == "needs_reconciliation" and accounting["exit_code"] == 3
-    assert [(i["code"], i["case"]) for i in accounting["issues"]] == [("reserve_outcome_unknown", "ledger_failure")]
+    assert sorted((i["code"], i["case"]) for i in accounting["issues"]) == [
+        ("release_outcome_unknown", "ledger_failure"), ("reserve_failed_unknown", "ledger_failure")]
     assert accounting["totals"]["calls"] == 4
     assert accounting["totals"]["actual_total_usd"] == pytest.approx(4 * contract.ACTUAL)
 
@@ -209,7 +208,7 @@ def test_a_very_small_answer_is_accounted_for_call_by_call(project_wire, tmp_pat
     manifest = _run(wire, tmp_path, monkeypatch)
     accounting = acc.account(manifest, _journal(manifest), _rows(wire, accepted))
     assert accounting["status"] == "needs_reconciliation"  # only the ledger_failure reserve is unknown, as above
-    assert [i["code"] for i in accounting["issues"]] == ["reserve_outcome_unknown"]
+    assert sorted({i["code"] for i in accounting["issues"]}) == ["release_outcome_unknown", "reserve_failed_unknown"]
     assert accounting["totals"]["actual_total_usd"] == pytest.approx(4 * 1 * 0.30 / 1_000_000)  # one token priced
 
 
