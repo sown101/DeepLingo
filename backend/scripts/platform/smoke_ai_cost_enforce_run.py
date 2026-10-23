@@ -28,6 +28,7 @@ from typing import Any
 from uuid import uuid4
 
 from scripts.platform import ai_cost_enforce_gate as gate
+from scripts.platform import ai_cost_enforce_package as package
 from scripts.platform import smoke_ai_cost_enforce_cleanup as cleanup_cli
 from scripts.platform.ai_cost_enforce_db import BudgetRows, dsn_project_ref, same_project
 from scripts.platform.ai_cost_enforce_accounting import account
@@ -37,8 +38,8 @@ from scripts.platform.ai_cost_enforce_runner import CASES, run_cases
 RUN_ID = re.compile(r"^m23c-[a-z0-9-]{6,40}$")
 RPCS = ("ensure_ai_budget_scope", "reserve_ai_budget", "settle_ai_budget", "release_ai_budget")
 OPEN_INTENT_STATES = ("pending", "dispatched", "running")
-PACKAGE_MAX_REQUESTS = 8
-PACKAGE_MAX_USD = 0.05
+PACKAGE_MAX_REQUESTS = package.RUN_MAX_REQUESTS
+PACKAGE_MAX_USD = package.RUN_MAX_USD
 ENFORCE_FILES = ("ai_cost_enforce_gate.py", "ai_cost_enforce_db.py", "ai_cost_enforce_runner.py",
                  "ai_cost_enforce_journal.py", "smoke_ai_cost_enforce_run.py", "smoke_ai_cost_enforce_cleanup.py")
 
@@ -66,7 +67,9 @@ def guard_project(*, client_url: str, dsn: str, project_ref: str, env_url: str |
 
 
 def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], conn_info: dict[str, Any] | None,
-                     args: argparse.Namespace) -> list[dict[str, Any]]:
+                     args: argparse.Namespace, reviewed: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """`reviewed` is the identity the run must equal: the package's by default; a test passes its own."""
+    reviewed = package.reviewed_identity() if reviewed is None else reviewed
     checks = [
         check("run id", bool(RUN_ID.match(args.run_id)), args.run_id),
         check("caps within the package ceilings",
@@ -78,6 +81,13 @@ def preflight_checks(*, env: dict[str, str], settings: dict[str, Any], conn_info
               f"price_version {settings.get('price_version')!r}, package {args.price_version!r}"),
         check("AI base URL is the one the package names", settings.get("base_url") == args.ai_base_url,
               f"settings {settings.get('base_url')!r}"),
+        check("arguments are the reviewed package", (args.model, args.price_version, args.ai_base_url)
+              == (reviewed["model"], reviewed["price_version"], reviewed["base_url"]),
+              f"model, price version and base URL; reviewed {reviewed['model']!r}, {reviewed['price_version']!r}, "
+              f"{reviewed['base_url']!r}"),
+        check("input bound is the reviewed one",
+              settings.get("bounds", {}).get(args.model, {}).get("max_input_tokens") == reviewed["max_input_tokens"],
+              f"settings bound {settings.get('bounds', {}).get(args.model)}, reviewed {reviewed['max_input_tokens']}"),
     ]
     dsn = env.get(cleanup_cli.DSN_ENV, "")
     if not dsn or not settings.get("supabase_url"):
@@ -111,6 +121,8 @@ def _settings_facts() -> dict[str, Any]:  # pragma: no cover - reads the live co
     table = parse_price_table(settings.AI_COST_PRICES) if settings.AI_COST_PRICES else {}
     version = next(iter(table.values())).price.price_version if table else None
     return {"model": settings.AI_EXTRACTION_MODEL, "priced_models": list(table), "price_version": version,
+            "bounds": {name: {"max_input_tokens": b.max_input_tokens, "max_output_tokens": b.max_output_tokens}
+                       for name, b in table.items()},
             "base_url": settings.AI_BASE_URL, "supabase_url": settings.SUPABASE_URL}
 
 
@@ -238,9 +250,11 @@ def _code_fingerprint() -> dict[str, str]:
 
 
 def run_package(args: argparse.Namespace, *, settings: dict[str, Any], env: dict[str, str], conn_info_of, connect,
-                snapshot_of, client, transport, api_key: str, prices: dict, provider: str) -> dict[str, Any]:
+                snapshot_of, client, transport, api_key: str, prices: dict, provider: str,
+                reviewed: dict[str, Any] | None = None) -> dict[str, Any]:
     """The run itself, with every outside dependency passed in, so the CLI path is the same whether the caller is the
     live command or a test. Returns the manifest's final state."""
+    reviewed = package.reviewed_identity() if reviewed is None else reviewed
     run_dir = _run_dir(args.out, args.run_id)
     if (run_dir / "manifest.json").exists():
         raise SystemExit("this run id was already used; choose a new one")
@@ -249,7 +263,7 @@ def run_package(args: argparse.Namespace, *, settings: dict[str, Any], env: dict
     guard_project(client_url=settings["supabase_url"], dsn=dsn, project_ref=args.project_ref,
                   env_url=env.get(cleanup_cli.URL_ENV))  # before any connection
     conn_info = conn_info_of(dsn)
-    checks = preflight_checks(env=env, settings=settings, conn_info=conn_info, args=args)
+    checks = preflight_checks(env=env, settings=settings, conn_info=conn_info, args=args, reviewed=reviewed)
     (run_dir / "preflight.json").write_text(json.dumps({"checks": checks}, indent=1), encoding="utf-8")
     failed = [c for c in checks if not c["ok"]]
     if failed:
@@ -257,9 +271,11 @@ def run_package(args: argparse.Namespace, *, settings: dict[str, Any], env: dict
 
     keys = {case.name: str(uuid4()) for case in CASES}  # chosen before any database write
     manifest = {"run_id": args.run_id, "created_at": _now(), "state": "identity_saved", **_code_fingerprint(),
+                "reviewed": reviewed,
                 "prices": {name: {"input_usd_per_million": b.price.input_usd_per_million,
                                   "output_usd_per_million": b.price.output_usd_per_million,
-                                  "price_version": b.price.price_version} for name, b in prices.items()},
+                                  "price_version": b.price.price_version, "max_input_tokens": b.max_input_tokens,
+                                  "max_output_tokens": b.max_output_tokens} for name, b in prices.items()},
                 "model": args.model, "price_version": args.price_version, "ai_base_url": args.ai_base_url,
                 "project_ref": args.project_ref, "expected_host": args.expected_host,
                 "caps": {"max_requests": args.max_requests, "max_usd": args.max_usd},
@@ -300,6 +316,17 @@ def _host_of(url: str) -> str:
     return urlparse(url).hostname or ""
 
 
+def cmd_package(args: argparse.Namespace) -> int:
+    """The reviewed package and its offline checks. No connection, no configuration read, no key read. With
+    `--price-table` it prints only the price table, for the run's process environment (AI_COST_PRICES)."""
+    if args.price_table:
+        print(package.price_table_json())
+        return 0
+    report = package.verify()
+    print(json.dumps(report, indent=2))
+    return 0 if all(report["rules"].values()) else 2
+
+
 def cmd_run(args: argparse.Namespace) -> int:  # pragma: no cover - the live wiring; tests call run_package with fakes
     from app.platform.config import settings
     from app.platform.llm.pricing import parse_price_table
@@ -324,6 +351,8 @@ def _provider_transport():  # pragma: no cover - the provider boundary of the ap
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    pkg = sub.add_parser("package", help="print the reviewed enforce package and its offline checks; no connection")
+    pkg.add_argument("--price-table", action="store_true", help="print only the package's price table")
     for name in ("preflight", "run", "reconcile", "cleanup"):
         p = sub.add_parser(name)
         p.add_argument("--run-id", required=True)
@@ -343,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.confirm_run_id != args.run_id:
             raise SystemExit("--confirm-run-id must equal --run-id; nothing was run")
         return cmd_run(args)
-    handlers = {"preflight": cmd_preflight, "reconcile": cmd_reconcile, "cleanup": cmd_cleanup}
+    handlers = {"package": cmd_package, "preflight": cmd_preflight, "reconcile": cmd_reconcile, "cleanup": cmd_cleanup}
     return handlers[args.command](args)
 
 

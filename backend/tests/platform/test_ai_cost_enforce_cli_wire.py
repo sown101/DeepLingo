@@ -50,9 +50,14 @@ def _args(tmp_path, run_id="m23c-offline-run", **over):
     return argparse.Namespace(**base)
 
 
+# The synthetic identity this file runs under (the contract's own model and price table). It stands in for the package's
+# reviewed identity, which the run's default check uses; a production run never passes it.
+REVIEWED = {"model": MODEL, "price_version": "offline-contract-v1", "base_url": BASE, "max_input_tokens": 256}
+
+
 def _settings(**over):
     base = {"model": MODEL, "priced_models": [MODEL], "price_version": "offline-contract-v1", "base_url": BASE,
-            "supabase_url": CLIENT_URL}
+            "bounds": {MODEL: {"max_input_tokens": 256, "max_output_tokens": 65536}}, "supabase_url": CLIENT_URL}
     base.update(over)
     return base
 
@@ -79,7 +84,7 @@ def _run(wire, tmp_path, monkeypatch, *, args=None, settings=None, env=None, tra
         conn_info_of=lambda dsn: {"host": "db-host", "rpcs": list(RPCS), "has_work_key": True, "open_intents": 0},
         connect=connect, snapshot_of=lambda conn: {"scopes": {}}, client=platform_supabase.supabase_service,
         transport=transport or httpx.HTTPTransport(), api_key="offline-ai-key",
-        prices=parse_price_table(PRICES), provider="gemini", **kw)
+        prices=parse_price_table(PRICES), provider="gemini", reviewed=kw.pop("reviewed", REVIEWED), **kw)
 
 
 def _journal(manifest):

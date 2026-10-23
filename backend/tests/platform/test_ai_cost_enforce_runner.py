@@ -188,8 +188,12 @@ def _args(**over):
     return type("Args", (), base)
 
 
+REVIEWED = {"model": "m", "price_version": "v1", "base_url": "https://ai.example/v1", "max_input_tokens": 256}
+
+
 def _settings(**over):
     base = {"model": "m", "priced_models": ["m"], "price_version": "v1", "base_url": "https://ai.example/v1",
+            "bounds": {"m": {"max_input_tokens": 256, "max_output_tokens": 65536}},
             "supabase_url": f"https://{PROJECT}.supabase.co"}
     base.update(over)
     return base
@@ -210,7 +214,7 @@ def _failed(checks):
 
 def test_a_clean_preflight_passes_every_check(monkeypatch):
     monkeypatch.setattr(run_cli, "same_project", lambda *a: None)
-    checks = run_cli.preflight_checks(env=ENV, settings=_settings(), conn_info=_conn(), args=_args())
+    checks = run_cli.preflight_checks(env=ENV, settings=_settings(), conn_info=_conn(), args=_args(), reviewed=REVIEWED)
     assert _failed(checks) == []
 
 
@@ -228,7 +232,7 @@ def test_a_clean_preflight_passes_every_check(monkeypatch):
 def test_each_preflight_check_refuses_on_its_own_condition(monkeypatch, settings_over, conn_over, args_over, failed):
     monkeypatch.setattr(run_cli, "same_project", lambda *a: None)
     checks = run_cli.preflight_checks(env=ENV, settings=_settings(**settings_over), conn_info=_conn(**conn_over),
-                                      args=_args(**args_over))
+                                      args=_args(**args_over), reviewed=REVIEWED)
     assert failed in _failed(checks)
 
 

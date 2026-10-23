@@ -35,9 +35,10 @@ from app.platform.llm.cost_ledger import (
 from app.platform.llm.cost_recording import build_recording_client, reservation_usd
 from app.platform.llm.pricing import ModelBound
 from scripts.platform.ai_cost_enforce_journal import CapExceeded, Caps, Journal, JournaledProviderTransport
+from scripts.platform.ai_cost_enforce_package import REQUEST_MAX_TOKENS, assert_prompt_within_bound, messages
 
 REFUSALS = (AIBudgetExhausted, AIBudgetUnavailable, AIBudgetScopeLocked, AIBudgetMisconfigured)
-MAX_OUTPUT_TOKENS = 1000
+MAX_OUTPUT_TOKENS = REQUEST_MAX_TOKENS
 ONE_RESERVATION_MARGIN = 1e-8  # the smallest amount the ledger's numeric(14, 8) can hold above one reservation
 
 
@@ -151,7 +152,7 @@ def _refusal_of(exc: openai.APIConnectionError) -> type | None:
 def cap_for(case: Case, prices: dict[str, ModelBound], model: str) -> float:
     if case.cap_usd is not None:
         return case.cap_usd
-    body = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "messages": [{"role": "user", "content": "hi"}]}
+    body = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "messages": messages()}
     return round(reservation_usd(prices[model], body) + ONE_RESERVATION_MARGIN, 8)
 
 
@@ -159,6 +160,7 @@ def run_case(case: Case, *, key: str, client: Any, inner: httpx.BaseTransport, j
              ai_base_url: str, model: str, prices: dict[str, ModelBound], provider: str, api_key: str = "offline",
              timeout_seconds: float = 30.0) -> dict[str, Any]:
     """Run one case with the given key through the app's recording client. Returns what the task saw."""
+    assert_prompt_within_bound()  # refuses before the journal, the ledger or the provider are touched
     rpcs: list[str] = []
     journaled = JournaledProviderTransport(
         inner, journal, lambda: {"case": case.name, "key": key, "kind": case.kind,
@@ -179,7 +181,7 @@ def run_case(case: Case, *, key: str, client: Any, inner: httpx.BaseTransport, j
     harness_stop = None
     with ledger_scope(case.kind, _uuid(key)) as budget:
         for index in range(case.requests):  # the task keeps asking after a refusal; enforcement must send nothing more
-            body = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "messages": [{"role": "user", "content": "hi"}]}
+            body = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS, "messages": messages()}
             try:
                 caps.admit(reservation_usd(prices[model], body))  # the run's own caps; counted before any intent
             except CapExceeded as exc:

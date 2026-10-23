@@ -21,10 +21,12 @@ Liên quan: [thiết kế M2.3](../product/M2_3_COST_CAPS_DESIGN.md), [gói ki�
 | Project | `sqlcckgdfxyrepqawahn` (khớp host của `SUPABASE_URL` trong cấu hình hiện có) | `--project-ref` |
 | Client và DSN | URL `SUPABASE_URL` mà app dùng để dựng client, và DSN, đều phải chỉ tới project; `DEEPLINGO_ENFORCE_SUPABASE_URL` (nếu đặt) phải bằng URL đó | kiểm tra trước **mọi** kết nối |
 | Host | host DSN thực sự tới | `--expected-host`; preflight kiểm tra |
-| Model | **Chưa xác nhận từ cấu hình.** `AI_EXTRACTION_MODEL` đang trống trong cấu hình nạp ở môi trường này; tên `gemini-3.5-flash-lite` trong báo cáo lượt record chỉ là tham chiếu, không phải nguồn xác nhận | `--model`, phải bằng `AI_EXTRACTION_MODEL` của cấu hình được duyệt |
+| Model | `gemini-3.5-flash-lite`, có trong bảng giá công khai kiểm ngày 2026-10-23 (paid tier) | `--model`; phải bằng `AI_EXTRACTION_MODEL` trong tiến trình (mục 3, bước 0) |
 | Provider | `gemini` (đã xác nhận trong cấu hình) | `AI_PROVIDER` |
-| Base URL | host `generativelanguage.googleapis.com`, https, không có thông tin đăng nhập trong URL (đã xác nhận trong cấu hình) | `--ai-base-url "$AI_BASE_URL"`; phải bằng |
-| Price version | **Chưa xác nhận.** `AI_COST_PRICES` đang trống trong cấu hình nạp ở môi trường này; giá trị `gemini-2026-10-20` trong báo cáo record không được coi là đã xác nhận | `--price-version`; phải bằng version trong `AI_COST_PRICES` |
+| Base URL | `https://generativelanguage.googleapis.com/v1beta/openai/` (gói); host đã xác nhận trong cấu hình | `--ai-base-url` với đúng giá trị này; preflight so với `AI_BASE_URL` của tiến trình |
+| Price version | `gemini-2026-10-20`: $0,30 input và $2,50 output mỗi 1M token (cùng trang, kiểm 2026-10-23) | `--price-version`; `AI_COST_PRICES` của tiến trình lấy từ `package --price-table` |
+| Input bound | 256 token; bound lịch sử 32 000 bị thu hẹp (mục 4) | `assert_prompt_within_bound()`; `input_bound_exceeded` trong đối soát |
+| Output | `max_tokens` của request 1 000; bound bảng giá 65 536 | `REQUEST_MAX_TOKENS` |
 
 ## 3. Lệnh, đúng thứ tự
 
@@ -37,12 +39,24 @@ export RUN_ID="m23c-dev-enforce-01"
 export OUT="<thư mục ngoài repository>"
 ```
 
+Bước 0, gói và cấu hình tiến trình (không kết nối, không ghi cấu hình chung). `package` in các số đã kiểm offline; hai biến
+dưới đây chỉ có trong tiến trình của lệnh, không ghi vào `.env` hay cấu hình dùng chung:
+
+```bash
+python -m scripts.platform.smoke_ai_cost_enforce_run package
+export AI_EXTRACTION_MODEL=gemini-3.5-flash-lite
+export AI_COST_PRICES="$(python -m scripts.platform.smoke_ai_cost_enforce_run package --price-table)"
+```
+
+Preflight không tự tạo cấu hình: nếu `AI_EXTRACTION_MODEL`, `AI_COST_PRICES` hoặc `AI_BASE_URL` của tiến trình không khớp gói,
+hoặc bound đầu vào không bằng 256, preflight từ chối và không chạy gì.
+
 Bước 1, preflight (chỉ đọc):
 
 ```bash
 python -m scripts.platform.smoke_ai_cost_enforce_run preflight --run-id "$RUN_ID" --out "$OUT" \
   --expected-host "<host đã ghi trong preflight>" --project-ref sqlcckgdfxyrepqawahn \
-  --model gemini-3.5-flash-lite --price-version gemini-2026-10-20 --ai-base-url "$AI_BASE_URL" \
+  --model gemini-3.5-flash-lite --price-version gemini-2026-10-20 --ai-base-url "https://generativelanguage.googleapis.com/v1beta/openai/" \
   --max-requests 8 --max-usd 0.05
 ```
 
@@ -51,7 +65,7 @@ Bước 2, chạy (chỉ khi preflight `ok: true` và đã duyệt; `--confirm-r
 ```bash
 python -m scripts.platform.smoke_ai_cost_enforce_run run --run-id "$RUN_ID" --confirm-run-id "$RUN_ID" --out "$OUT" \
   --expected-host "<host>" --project-ref sqlcckgdfxyrepqawahn \
-  --model gemini-3.5-flash-lite --price-version gemini-2026-10-20 --ai-base-url "$AI_BASE_URL" \
+  --model gemini-3.5-flash-lite --price-version gemini-2026-10-20 --ai-base-url "https://generativelanguage.googleapis.com/v1beta/openai/" \
   --max-requests 8 --max-usd 0.05
 ```
 
@@ -74,11 +88,24 @@ python -m scripts.platform.smoke_ai_cost_enforce_run cleanup --run-id "$RUN_ID" 
 
 | Ca | Intent | Worst-case USD | Attempt tới provider (kỳ vọng) | Trần của ca |
 |---|---|---|---|---|
-| `sufficient` | 3 | 3 × 0,0028 | 3 | 0,10 USD |
-| `insufficient` | 1 | 0,0028 | 0 | 0,001 USD (dưới worst-case của request đầu) |
-| `mid_run` | 3 | 3 × 0,0028 | 1 | đúng một worst-case + 1e-8 |
-| `ledger_failure` | 1 | 0,0028 | 0 | 0,10 USD (reserve không xác nhận được) |
-| **Tổng** | **8** | **0,0224** (trần 0,05) | **4** tối đa | |
+| `sufficient` | 3 | 3 × 0,0025768 | 3 | 0,10 USD |
+| `insufficient` | 1 | 0,0025768 | 0 | 0,001 USD (dưới worst-case của request đầu) |
+| `mid_run` | 3 | 3 × 0,0025768 | 1 | đúng một worst-case + 1e-8 |
+| `ledger_failure` | 1 | 0,0025768 | 0 | 0,10 USD (reserve không xác nhận được) |
+| **Tổng** | **8** | **0,0206144** (trần 0,05) | **4** tối đa | |
+
+**Vì sao input bound là 256 token, không phải 32 000.** Reservation được tính trên bound đầu vào (worst case), không trên nội
+dung. Với bound lịch sử 32 000, mỗi request giữ 0,0121 USD và tám intent giữ 0,0968 USD, vượt trần 0,05 USD: lượt không chạy
+đủ tám intent nếu không nới trần. Gói không nới trần và không hạ số chỉ để vừa ngân sách; bound được thu hẹp có cơ sở:
+
+- nội dung request là `hi` (2 byte UTF-8); mỗi token chiếm ít nhất một byte nên token nội dung không vượt số byte;
+- phần template của chat được cộng một hằng số giả định 64 token; 256 = nội dung + template + biên;
+- `assert_prompt_within_bound()` từ chối trước khi journal, ledger hay provider bị chạm nếu nội dung không vừa bound;
+- giả định 64 token chỉ kiểm được bằng lượt live: đối soát báo `input_bound_exceeded` (definite) nếu `prompt_tokens` của một
+  dòng ledger vượt bound đã dùng để định giá.
+
+Chi phí thật vẫn dưới trần 0,05 USD cho tới khi prompt thực tế dài hơn khoảng 12 000 token mỗi request: 8 × (p × 0,30 +
+1000 × 2,50) / 10^6 ≤ 0,05. Bound chỉ quyết định phần giữ chỗ, không quyết định phần đã tiêu.
 
 `mid_run` không phụ thuộc số token cố định: request thứ hai chỉ bị từ chối khi request đầu settle với chi phí dương. Nếu một
 phản hồi không có chi phí dương, sổ cho phép request thứ hai và lượt ghi đúng như vậy.
@@ -219,7 +246,8 @@ Lượt đạt khi: `accounting.status == completed` (mã thoát 0), `verdict.pr
 | SDK/HTTP qua CLI với HTTP giả | `run_package` với SDK OpenAI và client PostgREST thật, kịch bản phản hồi của test PostgREST contract (dependency tích hợp bắt buộc, import trực tiếp) | `test_ai_cost_enforce_cli_wire.py` 7 đạt |
 | PostgreSQL RPC thật (client kiểu PostgREST trên kết nối local) | bốn ca qua RPC; đối soát ra đúng hai issue unclear của `ledger_failure`; hai dòng ledger thật bị sửa (một settled thành released, một dòng đổi token) bị bắt là definite; lượt gián đoạn được đối soát rồi dọn; hai reserve đua | `test_ai_cost_enforce_runner_pg.py` và `test_ai_cost_enforce_cleanup_pg.py`: 13 đạt |
 | Đối chứng âm | tắt kiểm tra token: 3 test thất bại; gỡ điểm dừng khi kết quả chưa rõ: 2 test; tắt kiểm tra thiếu dòng ledger: 5 test; tắt kiểm tra trạng thái settled: 1 test; đã khôi phục từng bản | đạt |
-| Regression và import-linter | toàn bộ backend | 2776 đạt, 57 skip; 19 contract giữ |
+| Gói enforce (offline) | `test_ai_cost_enforce_package.py`: 0,0025768 mỗi request, 0,0206144 cho tám intent, 0,0968 với bound lịch sử vượt trần; guard bound; `input_bound_exceeded`; preflight so với gói; lệnh `package` | 19 đạt |
+| Regression và import-linter | toàn bộ backend, chạy 2026-10-23 trên mã hiện tại | 2795 đạt, 57 skip; 19 contract giữ |
 
 Các test PostgreSQL skip khi thiếu `DEEPLINGO_IT_PG_RUNTIME`. Test CLI qua contract **không** skip khi thiếu file: nó import trực tiếp `tests/platform/test_ai_cost_enforce_postgrest_contract.py`, nên checkout cần file đó (xem mục 12). Các skip này không
 phải kết quả mới.
@@ -257,10 +285,10 @@ checkout sạch, bộ test CLI qua contract lỗi import cho đến khi file đ�
 thiếu file. Commit của file này thuộc Codex; không có commit nào trong gói này chứa nó.
 
 **Bằng chứng mới (chạy lại trên `440de02`, không dùng số lịch sử).**
-- Bộ enforce (đối soát, runner, gate, CLI qua contract): 99 đạt.
-- Regression và import-linter chạy trên cùng code của `440de02` trước khi commit: 2776 đạt, 57 skip; 19 contract giữ.
+- Bộ enforce (đối soát, runner, gate, CLI qua contract, gói): 118 đạt, trong đó gói 19 đạt.
+- Regression và import-linter trên mã hiện tại (chưa commit, ngày 2026-10-23): 2795 đạt, 57 skip; 19 contract giữ.
 - Các skip là test PostgreSQL thiếu `DEEPLINGO_IT_PG_RUNTIME` và một số suite khác có điều kiện môi trường; không phải kết quả mới.
-- PostgreSQL local trên `440de02`: 13 đạt (runtime tạm đã dừng và xóa).
+- PostgreSQL local trên `440de02`: 13 đạt (lần chạy trước; không lặp lại trong vòng gói này, runtime tạm đã dừng và xóa).
 
 **Các issue dự kiến của ca `ledger_failure`.** Lỗi reserve và release được tiêm ở client, nên lượt không biết reserve có tới
 database hay không. Đối soát sẽ báo đúng hai issue, cả hai `unclear`, gắn ca `ledger_failure`:
@@ -283,7 +311,7 @@ không có bằng chứng khác về ca này. Ca `insufficient` và `mid_run` kh
 gắn với run ID mới, model và price version đã xác nhận từ cấu hình, và sau khi Codex rà soát gói. Không dùng lại trần, ngoại lệ
 hay kết quả của lượt cũ.
 
-**Trạng thái hiện tại.** Chưa chạy dev, chưa gọi AI có phí, chưa bật `enforce`, chưa thay cấu hình cloud. Không in khóa API hay
-chuỗi kết nối; chỉ ghi nhận có khóa trong môi trường. Việc cần làm trước khi duyệt: xác nhận `AI_EXTRACTION_MODEL` và
-`AI_COST_PRICES` từ cấu hình được duyệt, và commit file contract test trên cùng nhánh.
-
+**Trạng thái hiện tại.** Gói đã có trong mã (`scripts/platform/ai_cost_enforce_package.py`) và các kiểm tra offline đã chạy.
+Chưa chạy dev, chưa gọi AI, chưa bật `enforce`, chưa đổi cấu hình dùng chung. Trước khi duyệt cần: Codex rà soát gói; commit
+file contract test PostgREST (mục 14 phía trên); chủ dự án duyệt đúng run ID mới, đọc các con số ở mục 4 và chấp nhận
+giả định 64 token của template. Không in khóa API hay chuỗi kết nối; khóa chỉ được ghi nhận là có trong môi trường.

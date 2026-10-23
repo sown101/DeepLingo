@@ -351,6 +351,11 @@ def account(manifest: dict[str, Any], events: list[dict[str, Any]], rows: list[d
                 prompt, output, total = (token_values[k] for k in ("prompt_tokens", "output_tokens", "total_tokens"))
                 if None not in (prompt, output, total) and total != prompt + output:
                     issue(DEFINITE, "total_inconsistent", "total_tokens differs from prompt_tokens plus output_tokens", case=case, call_id=cid)
+                # A prompt longer than the input bound the run was priced with means the reservation under-counted the request.
+                bound = (manifest.get("prices", {}).get(str(r.get("model"))) or {}).get("max_input_tokens")
+                if bound is not None and prompt is not None and prompt > int(bound):
+                    issue(DEFINITE, "input_bound_exceeded", f"prompt_tokens {prompt} exceed the input bound {bound} the run was priced with",
+                          case=case, call_id=cid)
                 if prices is not None and None not in (prompt, output) and sent_actual is not None:
                     price = prices.get(str(r.get("model")))
                     if price is None:
