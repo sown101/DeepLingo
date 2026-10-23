@@ -1,0 +1,244 @@
+// Shared live M1 proof. Uses learner UI only; no authority-state seeding.
+import { chromium } from "playwright";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
+
+export function latencyStats(values, targetMs, minSamples = 20) {
+  if (values.some((v) => !Number.isFinite(v) || v < 0)) throw new Error("Invalid latency sample");
+  const sorted = [...values].sort((a, b) => a - b);
+  const p95 = sorted.length >= minSamples ? sorted[Math.ceil(sorted.length * .95) - 1] : null;
+  return { n: sorted.length, required_samples: minSamples, target_ms: targetMs, p95_ms: p95,
+    max_ms: sorted.length ? sorted.at(-1) : null, target_met: p95 === null ? null : p95 <= targetMs };
+}
+
+export async function signIn(page, base, learner) {
+  await page.goto(base + "/signin");
+  await page.fill("#email", learner.email);
+  await page.fill("#password", learner.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL(/\/(onboarding|home)$/);
+  if (new URL(page.url()).pathname === "/onboarding") {
+    await page.selectOption("#learning", process.env.E2E_LANGUAGE ?? "en");
+    await page.selectOption("#support", "vi");
+    await page.getByRole("button", { name: "Start learning" }).click();
+  }
+  await page.waitForURL("**/home");
+  await page.getByRole("heading", { name: "Quick review", exact: true }).waitFor();
+  if (await page.getByRole("link", { name: "Open Review", exact: true }).count())
+    throw new Error("Home is running the retired Review entry");
+}
+
+async function waitForQuestion(page, body) {
+  const question = body.current_activity?.activity?.execution?.question;
+  if (typeof question !== "string") throw new Error("Missing ready question");
+  // The previous question may still be painted after the next HTTP response.
+  // Wait for the expected text AND reset selection, not merely an existing radio.
+  await page.waitForFunction((expected) => {
+    const heading = document.querySelector(".activity-question");
+    const first = document.querySelector('[role="radio"]');
+    return heading?.textContent?.trim() === expected.trim() &&
+      first?.getAttribute("aria-checked") === "false" && !first.hasAttribute("disabled");
+  }, question);
+}
+
+export async function quickReview(page) {
+  await page.getByRole("link", { name: "Home", exact: true }).first().click();
+  await page.waitForURL("**/home");
+  const card = page.locator(".quick-review-card");
+  await card.getByRole("link", { name: "Start", exact: true }).waitFor();
+  const started = performance.now();
+  const firstResponse = page.waitForResponse((r) => /\/quick-review\/sessions\/[^/]+\/next$/.test(new URL(r.url()).pathname));
+  await card.getByRole("link", { name: "Start", exact: true }).click();
+  const first = await firstResponse;
+  if (!first.ok()) throw new Error("Quick review first next failed");
+  const firstBody = await first.json();
+  if (firstBody.status === "completed") throw new Error("No question: cannot prove the Quick review path");
+  await waitForQuestion(page, firstBody);
+  const firstMs = performance.now() - started;
+  const nextMs = [];
+  let answered = 0;
+  for (; answered < 20;) {
+    // Deliberately choose a visible option; never inspect the hidden answer key.
+    await page.getByRole("radio").first().check();
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    const nextButton = page.getByRole("button", { name: "Continue", exact: true });
+    await nextButton.waitFor();
+    answered++;
+    const nextResponse = page.waitForResponse((r) => /\/quick-review\/sessions\/[^/]+\/next$/.test(new URL(r.url()).pathname));
+    const clicked = performance.now();
+    await nextButton.click();
+    const response = await nextResponse;
+    if (!response.ok()) throw new Error("Quick review next failed");
+    const data = await response.json();
+    if (data.status === "completed") {
+      await page.getByRole("heading", { name: "Quick review done", exact: true }).waitFor();
+      return { answered, server_completed: true, first_question_ms: firstMs, next_question_ms: nextMs };
+    }
+    await waitForQuestion(page, data);
+    nextMs.push(performance.now() - clicked);
+  }
+  throw new Error("Server did not complete Quick review within its 20-question bound");
+}
+
+export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTICE_TOOL ?? "dictation" } = {}) {
+  if (!videoUrl) throw new Error("E2E_VIDEO_URL must name the approved prepared video");
+  await page.getByRole("link", { name: "Library", exact: true }).first().click();
+  await page.getByRole("button", { name: "Add video", exact: true }).click();
+  await page.fill("#video-url", videoUrl);
+  const imported = page.waitForResponse((r) => r.request().method() === "POST" &&
+    new URL(r.url()).pathname.endsWith("/learner/me/library/videos"));
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const importResponse = await imported;
+  if (!importResponse.ok()) throw new Error("Video import failed");
+  const libraryId = (await importResponse.json()).item?.library_item_id;
+  if (!/^[0-9a-f-]{36}$/i.test(libraryId ?? "")) throw new Error("Missing imported Library identity");
+  const open = page.locator('a[href="/library/videos/' + libraryId + '"]');
+  // The run package must select an already prepared video/part. Import or admission
+  // can schedule AI work; do not run this gate without the approved runtime budget.
+  await open.waitFor({ timeout: 120000 });
+  await open.click();
+  await page.getByRole("link", { name: "Watch", exact: true }).click();
+  await page.waitForURL("**/watch");
+  await page.locator(".transcript-row").first().waitFor();
+  const index = Number(process.env.E2E_SEGMENT_INDEX ?? "0");
+  if (!Number.isInteger(index) || index < 0) throw new Error("Invalid E2E_SEGMENT_INDEX");
+  await page.getByRole("button", { name: /^(Choose|Change) part$/ }).click();
+  const sentence = page.locator(".transcript-row").nth(index);
+  await sentence.click();
+  const admission = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.endsWith("/workspace/region"));
+  await sentence.click();
+  const saved = await admission;
+  if (!saved.ok()) throw new Error("Study part admission failed");
+  const selected = await saved.json();
+  if (!selected.region) throw new Error("Server did not save the study part");
+  await page.getByRole("button", { name: "Change part", exact: true }).waitFor();
+  // Save up to three real, visible words through the normal learner action.
+  const words = page.locator(".occurrence");
+  await words.first().waitFor({ timeout: 120000 });
+  let savedWords = 0;
+  for (let i = 0; i < Math.min(await words.count(), 3); i++) {
+    await words.nth(i).click();
+    const sheet = page.getByRole("dialog", { name: "Concept", exact: true });
+    await sheet.waitFor();
+    const add = sheet.getByRole("button", { name: "Add to my words", exact: true });
+    if (await add.count()) {
+      await add.click();
+      await sheet.getByRole("button", { name: /^(Saved to my words|Already known)$/ }).waitFor();
+      savedWords++;
+    }
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  }
+  if (!savedWords) throw new Error("No dictionary-backed word was saved for Quick review");
+  if (tool === "companion") {
+    await page.getByRole("tab", { name: "Companion", exact: true }).click();
+    const startTalking = page.getByRole("button", { name: "Start talking", exact: true });
+    if (await startTalking.count()) {
+      const turnResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.includes("/companion/start"));
+      await startTalking.click();
+      const res = await turnResponse;
+      if (!res.ok()) throw new Error("Companion start failed");
+    }
+  } else {
+    await page.getByRole("tab", { name: "Dictation", exact: true }).click();
+    await page.getByRole("button", { name: "Hard · type it", exact: true }).click();
+    await page.getByRole("button", { name: "Start dictation", exact: true }).click();
+    await page.getByLabel("Type what you hear").fill("Synthetic practice response");
+    const logged = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.includes("/practice-events"));
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    if (!(await logged).ok()) throw new Error("Server did not record Dictation practice");
+  }
+  const summaryResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/session-summary"));
+  await page.locator(".region-bar").getByRole("button", { name: "Finish", exact: true }).click();
+  const response = await summaryResponse;
+  if (!response.ok()) throw new Error("Session summary failed");
+  const summary = await response.json();
+  const dictationSentences = summary.dictation_sentences ?? 0;
+  const companionTurns = summary.companion_turns ?? 0;
+  if (summary.completed !== true || (dictationSentences < 1 && companionTurns < 1))
+    throw new Error("Server did not confirm a completed practice session");
+  await page.locator(".session-summary").waitFor();
+  return {
+    server_completed: true,
+    dictation_sentences: dictationSentences,
+    companion_turns: companionTurns,
+    practice_tool: tool,
+    saved_words: savedWords,
+    selected_segment_count: selected.region.segment_count,
+  };
+}
+
+export async function runHarness({ reviewOnly = false } = {}) {
+  const statePath = process.argv[2] && resolve(process.argv[2]);
+  const out = process.env.E2E_REPORT && resolve(process.env.E2E_REPORT);
+  const base = process.env.E2E_WEB_ORIGIN;
+  const candidate = process.env.E2E_RELEASE_ID;
+  if (!statePath || !out || !base || !candidate) throw new Error("State path, E2E_WEB_ORIGIN, E2E_RELEASE_ID and E2E_REPORT are required");
+  const origin = new URL(base);
+  if (!["http:", "https:"].includes(origin.protocol) || origin.pathname !== "/" || origin.username || origin.password)
+    throw new Error("E2E_WEB_ORIGIN must be an HTTP(S) origin");
+  const learner = JSON.parse(readFileSync(statePath, "utf8"));
+  if (learner.run !== "WEB_PRODUCT_V1_E2E" || !learner.email || !learner.password)
+    throw new Error("Use a disposable learner from e2e_learner.py");
+  const helper = fileURLToPath(new URL("./e2e_learner.py", import.meta.url));
+  const python = process.env.DEEPLINGO_E2E_PYTHON ?? "python";
+  const guard = spawnSync(python, [helper, "check"], { stdio: "inherit" });
+  if (guard.status !== 0) throw new Error("Development/project preflight refused");
+  mkdirSync(dirname(out), { recursive: true });
+  const report = {
+    gate: "M1",
+    run_id: randomUUID(),
+    candidate,
+    web_origin: origin.origin,
+    language: process.env.E2E_LANGUAGE ?? "en",
+    condition: process.env.E2E_CONDITION ?? "cold",
+    functional: "not_proven",
+    cleanup: "not_started",
+    review_only: reviewOnly,
+    started_at: new Date().toISOString(),
+    observations: {},
+  };
+  let browser;
+  let stage = "launch";
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.setDefaultTimeout(45000);
+    const pageErrors = [];
+    page.on("pageerror", () => pageErrors.push("browser_page_error"));
+    stage = "sign_in";
+    await signIn(page, base, learner);
+    stage = "workspace";
+    if (!reviewOnly) report.observations.workspace = await workspace(page, process.env.E2E_VIDEO_URL);
+    stage = "quick_review";
+    report.observations.quick_review = await quickReview(page);
+    report.latency = { first: latencyStats([report.observations.quick_review.first_question_ms], 1000),
+      next: latencyStats(report.observations.quick_review.next_question_ms, 300) };
+    if (pageErrors.length) throw new Error("Browser page errors occurred");
+    // Use a fresh, unauthenticated context to prove the route guard.
+    stage = "signed_out_guard";
+    const signedOut = await browser.newContext();
+    const guest = await signedOut.newPage();
+    await guest.goto(base + "/home");
+    await guest.waitForURL("**/signin**");
+    await signedOut.close();
+    report.functional = "passed";
+  } catch (error) {
+    report.functional = "failed";
+    // No credentials, page text, responses or raw network errors in the report.
+    report.failed_stage = stage;
+    report.error_type = error?.constructor?.name ?? "Error";
+  } finally {
+    try { await browser?.close(); }
+    catch { report.browser_close = "failed"; report.functional = "failed"; }
+    const cleanup = spawnSync(python, [helper, "cleanup", statePath], { stdio: "inherit" });
+    report.cleanup = cleanup.status === 0 ? "passed" : "failed";
+    report.finished_at = new Date().toISOString();
+    writeFileSync(out, JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ functional: report.functional, cleanup: report.cleanup, report: out }));
+  }
+  return report.functional === "passed" && report.cleanup === "passed" ? 0 : 1;
+}

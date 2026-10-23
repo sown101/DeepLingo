@@ -15,6 +15,8 @@
     "typecheck": "tsc -b --pretty false",
     "test:e2e:deterministic": "playwright test",
     "audit:build": "node scripts/audit-build.mjs",
+    "audit:release": "node scripts/audit-build.mjs --strict-release",
+    "manifest:release": "node scripts/generate-release-manifest.mjs",
     "measure:bundle": "node scripts/measure-bundle.mjs",
     "check:bundle": "node scripts/measure-bundle.mjs --budget 115",
     "lint": "eslint src e2e --max-warnings=9999"
