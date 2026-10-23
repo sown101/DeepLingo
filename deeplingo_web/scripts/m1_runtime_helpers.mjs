@@ -17,15 +17,23 @@ export function browserLaunchOptions(env = process.env) {
   return { headless: true, args };
 }
 
-// Operations of this harness that can reach an AI provider. This list is an inventory of what the
-// harness can trigger, taken from the routes it calls and the backend modules that import an LLM/speech
-// port; it is not a limit. The BoundedEgressGate of the record harness is NOT wired into web/backend/worker.
+// Source-traced provider paths of workspace(). This is an inventory, not enforcement.
+// The occurrence Concept sheet/save and Quick review MCQ are deterministic/read-only-content paths;
+// free-span lookup and dictionary search with translation are different actions, not driven here.
+// See docs/review/m1-web-release-handoff.md for the complete endpoint-to-service trace.
 export const AI_CAPABLE_OPERATIONS = [
-  { step: "library import (POST /learner/me/library/videos)", via: "content worker: transcript, candidates, enrichment, grammar, concepts" },
-  { step: "study part admission (PUT .../workspace/region)", via: "region preparation work scheduled by the server" },
-  { step: "word save / lookup in the Concept sheet", via: "word_lookup, word_concepts" },
-  { step: "Companion open and turn (companion/sessions, companion/turns)", via: "speech-to-text, LLM turn, speech synthesis" },
-  { step: "Quick review start/next/assess", via: "learning generation and assessment semantic judgement may run for some activity types" },
+  { step: "library import (POST /learner/me/library/videos)",
+    via: "LearnerLibraryService.import_video -> prepare_video + admit_video_content_work; a non-ready video can schedule transcript/preparation work",
+    source: "backend/app/modules/content/application/library.py:84" },
+  { step: "study part admission (PUT .../workspace/region)",
+    via: "VideoWorkspaceService.save_region -> _admit -> region preparation worker; a matching prepared region is reused",
+    source: "backend/app/modules/content/application/workspace.py:201" },
+  { step: "Companion opening (POST /learner/me/companion/sessions)",
+    via: "CompanionService.start -> _model_turn -> _turn_attempts, then optional Azure TTS; no speech transcription on opening",
+    source: "backend/app/modules/learning/application/companion.py:197" },
+  { step: "Companion learner turn and leaving (POST .../companion/turns, .../companion/finish)",
+    via: "turn -> speech transcription -> model/optional dictionary step -> optional TTS; closing or finish can propose memory only with consent",
+    source: "backend/app/modules/learning/application/companion.py:229" },
 ];
 
 // Live runs that can trigger the operations above stay blocked until a limit that covers the real call
