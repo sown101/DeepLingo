@@ -55,14 +55,15 @@ python -m scripts.platform.smoke_ai_cost_enforce_run run --run-id "$RUN_ID" --co
   --max-requests 8 --max-usd 0.05
 ```
 
-Bước 3, đối soát (chỉ đọc; ghi `accounting.json`; mã thoát 0 chỉ khi `status` là `completed`):
+Bước 3, đối soát (chỉ đọc; ghi `accounting.json`). Mã thoát 0 chỉ khi trạng thái là `completed`:
 
 ```bash
 python -m scripts.platform.smoke_ai_cost_enforce_run reconcile --run-id "$RUN_ID" --out "$OUT" \
   --expected-host "<host>" --project-ref sqlcckgdfxyrepqawahn
 ```
 
-Bước 4, dọn dẹp từ manifest (chỉ khi `status` là `completed`, hoặc khi người duyệt đã chấp nhận từng issue đã nêu):
+Bước 4, dọn dẹp từ manifest. Lệnh này từ chối nếu chưa có `accounting.json`. Chạy khi trạng thái là `completed`, hoặc khi chủ
+dự án đã chấp nhận các issue đã nêu trong báo cáo:
 
 ```bash
 python -m scripts.platform.smoke_ai_cost_enforce_run cleanup --run-id "$RUN_ID" --out "$OUT" \
@@ -88,48 +89,73 @@ Manifest đi qua các trạng thái, mỗi trạng thái ghi trước bước k�
 
 1. `identity_saved`: khóa đã chọn và lưu, trước mọi kết nối tới database và mọi request.
 2. `snapshot_taken`: chụp dữ liệu có sẵn (chỉ đọc).
-3. `ran`: các ca đã chạy xong hoặc lượt đã dừng vì kết quả chưa rõ (`verdict.stopped_run`).
+3. `ran`: các ca đã chạy xong, hoặc lượt đã dừng vì kết quả chưa rõ (`verdict.stopped_run`).
 4. `interrupted`: tiến trình dừng giữa chừng (ngoại lệ bất kỳ); khóa vẫn có trong manifest để phục hồi.
 
-Journal: `case_start` → `intent` → `provider_attempt` → `provider_answer` hoặc `provider_error`, hoặc `refused`,
-`harness_cap`, `unknown_outcome` → `case_end`. Một ca không có `case_end` là ca bị gián đoạn.
+Journal ghi, cho mỗi ca: `case_start`, `intent`, `rpc_reserve_begin` (id và giá trị gửi), `rpc_reserve_ok` hoặc
+`rpc_reserve_error` (kèm mã lỗi), `provider_attempt`, `provider_answer` (HTTP status và usage) hoặc `provider_error`,
+`rpc_settle_begin` và `rpc_settle_ok`, rồi `case_end`. Ca bị từ chối ghi `refused`; ca bị cap ghi `harness_cap`; ca có kết quả
+chưa rõ ghi `unknown_outcome`. `run_end` ghi khi lượt kết thúc.
 
-**Lưu ý về `provider_attempt`:** ghi trước khi chuyển request tới provider, chỉ chứng minh lượt gửi đã được journal chấp nhận.
-Nó không chứng minh request đã rời tiến trình hay provider đã nhận. Chỉ `provider_answer` hoặc `provider_error` sau đó cho biết
-kết quả; một attempt không có một trong hai là kết quả chưa rõ.
+**Lưu ý về `provider_attempt`:** ghi trước khi chuyển request tới provider, chỉ chứng minh lượt gửi được journal chấp nhận.
+Nó không chứng minh request đã rời tiến trình hay provider đã nhận. Kết quả là `provider_answer` hoặc `provider_error` sau đó;
+attempt không có một trong hai là kết quả chưa rõ.
 
 ## 6. Điều kiện dừng
 
 - Preflight có bất kỳ `ok: false`: lượt không chạy.
-- Kiểm tra project thất bại (client hoặc DSN không chỉ tới project): dừng **trước mọi kết nối**, không tạo manifest.
+- Kiểm tra project thất bại: dừng **trước mọi kết nối**, không tạo manifest.
 - Journal không ghi được: request đó không được chuyển đi.
 - Trần của harness bị chạm (`harness_cap`): ca dừng, lượt báo không đạt.
-- Một kết quả chưa rõ (`unknown_outcome`, gồm lỗi HTTP của provider sau một attempt): **toàn bộ lượt dừng**; các ca sau không được
-  bắt đầu; không retry mù.
+- Một kết quả chưa rõ (`unknown_outcome`, gồm lỗi HTTP của provider sau một attempt): **toàn bộ lượt dừng**; các ca sau không
+  được bắt đầu; không retry mù.
 - Tiến trình dừng giữa chừng: manifest `interrupted`; không chạy lại cùng run ID.
 - Cleanup từ chối (`CleanupRefused`): transaction rollback; không chạy lại cho đến khi đọc bằng chứng.
 
-## 7. Đối soát: ba trạng thái và tổng null
+## 7. Đối soát: từng attempt với từng call
 
-`reconcile` in ba phần tách riêng: **kết quả enforce** (verdict trong manifest), **đối soát** (`accounting.status`), và
-**kết quả cleanup** (từ lệnh `cleanup`). Trạng thái đối soát:
+`reconcile` ghép mỗi attempt với call ledger **theo id mà journal đã ghi**, không theo thứ tự hay tổng tiền/token:
 
-- `completed`: mọi ca đã kết thúc; mọi attempt có một call; mọi chi phí biết trước và nằm trong bound; không xung đột.
-- `needs_reconciliation`: có kết quả chưa rõ, ca bị gián đoạn, call còn `reserved`, xung đột settle, hoặc call settled với chi phí
-  `null`.
-- `failed`: overrun; giá của call khác version đã chọn; attempt không có call và không có kết quả chưa rõ nào giải thích.
+- Mỗi `provider_answer` (hoặc lỗi) được ghép với đúng một `rpc_settle_begin` trong cùng ca, nằm giữa attempt và attempt kế tiếp,
+  cùng HTTP status và cùng tổng token. Không ghép được duy nhất thì là issue, không được đoán.
+- Mỗi settle đã gửi được so với dòng ledger có cùng id: token, HTTP status, chi phí thực tế, scope, khóa, model, provider,
+  price version, reservation. Mỗi sai lệch là một issue riêng, gắn với call id.
+- Mỗi dòng ledger trong scope của lượt phải có reserve đã journal. Dòng không có reserve là `unjournaled_row`.
 
-Tổng chi phí: `actual_total_usd` là `null` khi có bất kỳ call settled nào có chi phí `null`; không bao giờ là 0 thay cho
-chưa biết. `charged_usd` gồm reservation của call có chi phí chưa biết (cách sổ tính).
+Mỗi issue có **lớp** và **tác động** rõ:
 
-Lượt chỉ đạt khi: `accounting.status == completed`, `verdict.problems` rỗng, và cleanup không từ chối.
+| Lớp | Ví dụ | Tác động lên trạng thái |
+|---|---|---|
+| `definite` | token của journal khác token của ledger; dòng không được journal; charge khác chi phí thực; overrun; giá khác version; released có charge | `failed`, mã thoát 5 |
+| `unclear` | reservation còn mở (`reserved`); reservation hết hạn không có settle (`expired`); chi phí `null`; xung đột settle; attempt không có settle; kết quả reserve hoặc settle không được journal | `needs_reconciliation`, mã thoát 3 |
+| `missing` | ca được lập kế hoạch không có `case_start` trong lượt đã kết thúc | `needs_reconciliation`, mã thoát 3 |
+
+Trạng thái đối soát, theo thứ tự ưu tiên:
+
+- `not_run`: không có ca nào bắt đầu và không có `run_end`. Không bao giờ là `completed`.
+- `failed`: có ít nhất một issue `definite`.
+- `interrupted`: không có `run_end`, hoặc có ca bắt đầu mà không kết thúc.
+- `needs_reconciliation`: có issue `unclear` hoặc `missing`.
+- `completed`: không issue; mọi ca đã kết thúc; mọi call đã đối soát; chi phí đã biết.
+
+Tổng chi phí: `actual_total_usd` là `null` khi có bất kỳ call `reserved`, `expired`, hoặc `settled` mà chi phí `null`. Không bao giờ là
+0 thay cho chưa biết. `released` có charge 0 đã được xác nhận là 0 (đếm riêng: `confirmed_zero_releases`). `reconcile` ghi
+`accounting.json`. Mã thoát: `completed` 0; `needs_reconciliation`, `interrupted`, `not_run` 3; `failed` 5.
+
+Verdict (kết quả enforce của các ca) và đối soát được báo riêng trong `accounting.json`. Verdict đạt không che issue đối soát.
+
+**Lưu ý về ca `ledger_failure`:** lỗi reserve được tiêm ở client, nên lượt không biết reserve có tới database hay không. Vì vậy
+ca này luôn để lại `reserve_outcome_unknown` (`needs_reconciliation`) trừ khi có bằng chứng khác. Đây là kết luận bảo thủ,
+không phải lỗi của lượt; chủ dự án quyết định trên cơ sở báo cáo.
 
 ## 8. Phục hồi
 
-- **Lượt gián đoạn**: manifest giữ khóa. `reconcile` liệt kê ca không có `case_end` trong `interrupted_cases`.
+- **Lượt gián đoạn**: manifest giữ khóa, trạng thái `interrupted`. Chạy `reconcile` để liệt kê ca không kết thúc (`case_states`).
+- **Cleanup chỉ chạy sau khi có `accounting.json`** (lệnh `reconcile` đã chạy). Cleanup không kiểm tra trạng thái `completed`:
+  với lượt gián đoạn hoặc cần đối soát, chủ dự án quyết định trên cơ sở báo cáo rồi mới chạy `cleanup`.
 - **Call còn `reserved`** (lượt dừng khi đang giữ reservation): cleanup từ chối cho tới khi reservation hết hạn hoặc được settle.
-  Sau khi hết hạn, sổ tính đủ reservation. Chạy lại `cleanup` với cùng manifest. Đã kiểm chứng trên PostgreSQL local.
-- **Cleanup lỗi giữa chừng**: transaction rollback; chạy lại cùng manifest. Kế hoạch và bằng chứng đã có.
+  Sau khi hết hạn, sổ tính đủ reservation. Chạy lại `cleanup`. Đã kiểm chứng trên PostgreSQL local.
+- **Cleanup lỗi giữa chừng**: transaction rollback; chạy lại với cùng manifest.
 - **Kết quả chưa rõ của provider**: không gửi lại tự động; chủ dự án quyết định trên cơ sở `reconcile`.
 
 ## 9. Bằng chứng
@@ -138,38 +164,46 @@ Mọi file nằm trong `$OUT/$RUN_ID/`, ngoài repository:
 
 | File | Nội dung | Ghi khi |
 |---|---|---|
-| `manifest.json` | run ID, revision, fingerprint, project, model, price version, trần, khóa, trạng thái, verdict | mỗi trạng thái |
+| `manifest.json` | run ID, revision, fingerprint, project, model, price version, trần, khóa, trạng thái, verdict | mỗi trạng thái (ghi nguyên tử, xem mục 11) |
 | `preflight.json` | từng check, đạt hay không | trước mọi thao tác |
 | `snapshot.json` | budget rows có sẵn | sau `identity_saved`, trước request |
 | `journal.jsonl` | mọi sự kiện trên, có seq | fsync từng dòng |
-| `accounting.json` | đối soát | lệnh `reconcile` |
+| `accounting.json` | đối soát: trạng thái, issue có lớp, totals, mã thoát | lệnh `reconcile` |
 | `plan.json`, `plan.evidence.json` | danh tính và bằng chứng từng dòng | trước mọi lần xóa |
 
-## 10. Tiêu chí đạt / không đạt từng ca
+Manifest không chứa khóa API.
 
-Ca đạt khi verdict của ca không có vấn đề và journal của ca có `case_end` với cùng số attempt, số call và số kết quả như kỳ vọng.
-Lượt đạt khi cả bốn ca đạt, `accounting.status == completed`, và cleanup thành công với `snapshot_intact` và
-`evidence_reconciles` đều `true`.
+## 10. Tiêu chí đạt / không đạt
+
+Lượt đạt khi: `accounting.status == completed` (mã thoát 0), `verdict.problems` rỗng, và cleanup thành công với
+`snapshot_intact` và `evidence_reconciles` đều `true`. Mọi trạng thái khác là chưa đạt, kể cả khi cleanup thành công.
 
 ## 11. Bằng chứng đã có và nhãn
 
-| Lớp | Nội dung | Kết quả |
+| Lớp | Nội dung | Kết quả (2026-10-23, local) |
 |---|---|---|
-| Unit/fake | journal, trần, đối soát, preflight, project guard, run refusal | offline, đạt |
-| SDK/HTTP contract với HTTP giả | CLI `run_package`, SDK OpenAI qua recording client, PostgREST qua client Supabase thật, kịch bản phản hồi của contract test | 7 ca, đạt (`test_ai_cost_enforce_cli_wire.py`) |
-| PostgreSQL RPC thật (client kiểu PostgREST trên kết nối local) | 4 ca qua RPC; hai reserve đua; lượt gián đoạn dọn từ manifest; khóa dòng chặn settle đến muộn | 12 ca PG đạt |
-| Đối chứng âm | gỡ điểm dừng khi kết quả chưa rõ trong bản sao: 2 test thất bại; đã khôi phục | đạt |
-| Regression và import-linter | toàn bộ backend; 19 contract | xem commit gần nhất |
+| Unit/fake | đối soát: bốn reproduction của rà soát, mỗi lớp issue, null, trạng thái, mã thoát qua CLI; journal, cap, preflight, project guard | `test_ai_cost_enforce_accounting.py` 16 đạt; `test_ai_cost_enforce_runner.py` và `test_ai_cost_enforce_gate.py` đạt |
+| SDK/HTTP qua CLI với HTTP giả | `run_package` với SDK OpenAI và client PostgREST thật, kịch bản phản hồi của test PostgREST contract | `test_ai_cost_enforce_cli_wire.py` đạt khi test contract có mặt; **skip có lý do** khi chưa commit |
+| PostgreSQL RPC thật (client kiểu PostgREST trên kết nối local) | bốn ca qua RPC; đối soát ra đúng một issue (`reserve_outcome_unknown` của `ledger_failure`); lượt gián đoạn được đối soát rồi dọn từ manifest; hai reserve đua | `test_ai_cost_enforce_runner_pg.py` và `test_ai_cost_enforce_cleanup_pg.py`: 12 đạt |
+| Đối chứng âm | tắt kiểm tra token trong đối soát: 3 test thất bại; gỡ điểm dừng khi kết quả chưa rõ: 2 test thất bại; đã khôi phục | đạt |
+| Regression và import-linter | toàn bộ backend | 2746 đạt, 56 skip; 19 contract giữ |
+
+Các test PostgreSQL và một số test khác skip khi thiếu `DEEPLINGO_IT_PG_RUNTIME` hoặc khi chưa có điều kiện. Các skip này không
+phải kết quả mới.
+
+Độ bền của manifest và bằng chứng: ghi qua `atomic_write_text` (ghi file tạm, fsync file, thay thế nguyên tử, fsync thư mục khi
+nền tảng cho phép). Trên Windows không fsync được thư mục, nên **không** khẳng định lượt bền qua mất điện giữa lúc thay tên
+file. Journal fsync từng dòng.
 
 ## 12. Chưa được qualify
 
-1. **PostgREST HTTP thật tới dev**: contract test thay HTTP bằng giả; chưa gọi project dev.
+1. **PostgREST HTTP thật tới dev**: test contract thay HTTP bằng giả; chưa gọi project dev.
 2. **Provider thật (Gemini)**: chưa gọi. Lượt live là lần đầu gọi thật.
-3. **`ledger_failure` ở HTTP thật**: ca này dùng lỗi tiêm ở client (không phải mất quyền). Ca HTTP 503 trên reserve được kiểm
-   chứng với HTTP giả, không với dev.
-4. **Khóa dòng trên dev chia sẻ**: đã kiểm chứng trên PostgreSQL local; trên dev, các ghi khác vào scope của lượt sẽ chờ tới
+3. **`ledger_failure` ở HTTP thật**: lỗi reserve được tiêm ở client; ca 503 ở HTTP được kiểm chứng với HTTP giả, không với dev.
+4. **Khóa dòng trên dev chia sẻ**: đã kiểm chứng trên PostgreSQL local; trên dev, các ghi khác vào scope của lượt chờ tới
    `lock_timeout` 30 giây rồi bị từ chối.
-5. **Giá trị môi trường**: `<host>`, `<chuỗi kết nối>`, `<thư mục ngoài repository>` do chủ dự án cung cấp; preflight kiểm tra.
+5. **Độ bền khi mất điện**: xem mục 11; chưa kiểm chứng trên Windows và trên hệ thống tệp của dev.
+6. **Giá trị môi trường**: `<host>`, `<chuỗi kết nối>`, `<thư mục ngoài repository>` do chủ dự án cung cấp; preflight kiểm tra.
 
 ## 13. Không làm trong lượt này
 

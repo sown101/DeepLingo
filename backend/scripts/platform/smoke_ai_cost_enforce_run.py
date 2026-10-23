@@ -30,7 +30,8 @@ from uuid import uuid4
 from scripts.platform import ai_cost_enforce_gate as gate
 from scripts.platform import smoke_ai_cost_enforce_cleanup as cleanup_cli
 from scripts.platform.ai_cost_enforce_db import BudgetRows, dsn_project_ref, same_project
-from scripts.platform.ai_cost_enforce_journal import Caps, Journal
+from scripts.platform.ai_cost_enforce_accounting import account
+from scripts.platform.ai_cost_enforce_journal import Caps, Journal, atomic_write_text
 from scripts.platform.ai_cost_enforce_runner import CASES, run_cases
 
 RUN_ID = re.compile(r"^m23c-[a-z0-9-]{6,40}$")
@@ -154,124 +155,15 @@ def cmd_preflight(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 2
 
 
-# --- accounting: pure, from the journal and the ledger rows ---------------------------------------------------------
-
-def account(events: list[dict[str, Any]], rows: list[dict[str, Any]], *, price_version: str) -> dict[str, Any]:
-    """Reconciliation of one run, apart from the verdict. Totals with an unknown cost stay null. Status:
-    - `failed`: a definite problem (an overrun, a price version that differs, an attempt without a ledger call, with no
-      unclear outcome to explain it);
-    - `needs_reconciliation`: anything not proven yet: an unknown outcome, an interrupted case, a settle conflict, a
-      settled call with an unknown cost, or a call still reserved;
-    - `completed`: every case ended, every attempt is accounted for, every cost is known and within its bound."""
-    issues: list[str] = []
-    cases: dict[str, dict[str, Any]] = {}
-    key_to_case: dict[str, str] = {}
-    for event in events:
-        if event["event"] == "case_start":
-            cases[event["case"]] = {"key": event["key"], "ended": False, "intents": 0, "attempts": 0, "answered": 0,
-                                    "provider_errors": 0, "refused": 0, "unknown_outcomes": 0, "harness_stops": 0,
-                                    "tokens_answered": 0}
-            key_to_case[event["key"]] = event["case"]
-        case = event.get("case")
-        if case not in cases:
-            continue
-        bucket = cases[case]
-        name = event["event"]
-        if name == "case_end":
-            bucket["ended"] = True
-        elif name == "intent":
-            bucket["intents"] += 1
-        elif name == "provider_attempt":
-            bucket["attempts"] += 1
-        elif name == "provider_answer":
-            bucket["answered"] += 1
-            bucket["tokens_answered"] += int((event.get("usage") or {}).get("total_tokens") or 0)
-        elif name == "provider_error":
-            bucket["provider_errors"] += 1
-        elif name == "refused":
-            bucket["refused"] += 1
-        elif name == "unknown_outcome":
-            bucket["unknown_outcomes"] += 1
-        elif name == "harness_cap":
-            bucket["harness_stops"] += 1
-    rows_by_case: dict[str, list[dict[str, Any]]] = {case: [] for case in cases}
-    for row in rows:
-        case = key_to_case.get(str(row.get("work_key")))
-        if case is None:
-            issues.append(f"ledger row {row.get('id')} is under a key this run did not record")
-            continue
-        rows_by_case[case].append(row)
-    interrupted = sorted(case for case, b in cases.items() if not b["ended"])
-    definite, unclear, unproven = [], [], []
-    for case, bucket in cases.items():
-        case_rows = rows_by_case[case]
-        states = {s: sum(1 for r in case_rows if r["state"] == s) for s in ("reserved", "settled", "released", "expired")}
-        bucket.update(
-            calls=len(case_rows), states=states,
-            reserved_usd=round(sum(float(r["reserved_usd"]) for r in case_rows), 8),
-            charged_usd=round(sum(float(r["charged_usd"] or 0) for r in case_rows), 8),
-            actual_known_usd=round(sum(float(r["actual_usd"]) for r in case_rows if r["actual_usd"] is not None), 8),
-            actual_total_usd=None if any(r["actual_usd"] is None and r["state"] == "settled" for r in case_rows) else
-            round(sum(float(r["actual_usd"] or 0) for r in case_rows), 8),
-            unknown_cost_calls=sum(1 for r in case_rows if r["state"] == "settled" and r["actual_usd"] is None),
-            overruns=sum(1 for r in case_rows if r.get("bound_violation")),
-            settle_conflicts=sum(1 for r in case_rows if r.get("settle_conflict")),
-            late_actuals=sum(1 for r in case_rows if r.get("late_actual_usd") is not None),
-            tokens_recorded=sum(int(r.get("total_tokens") or 0) for r in case_rows))
-        if bucket["unknown_outcomes"] or bucket["provider_errors"]:
-            unclear.append(case)
-        if bucket["unknown_cost_calls"] or bucket["settle_conflicts"] or states["reserved"]:
-            unproven.append(case)
-        if bucket["attempts"] != bucket["calls"]:
-            (unclear if bucket["unknown_outcomes"] else definite).append(case)
-            issues.append(f"{case}: {bucket['attempts']} provider attempts but {bucket['calls']} ledger calls")
-        if bucket["overruns"]:
-            definite.append(case)
-            issues.append(f"{case}: {bucket['overruns']} call(s) overran their reservation")
-        if bucket["settle_conflicts"]:
-            issues.append(f"{case}: {bucket['settle_conflicts']} settle conflict(s)")
-        if bucket["unknown_cost_calls"]:
-            issues.append(f"{case}: {bucket['unknown_cost_calls']} settled call(s) with an unknown cost (kept null)")
-        if states["reserved"]:
-            issues.append(f"{case}: {states['reserved']} call(s) still reserved")
-        if not bucket["unknown_outcomes"] and bucket["tokens_answered"] != bucket["tokens_recorded"]:
-            issues.append(f"{case}: tokens answered {bucket['tokens_answered']} but recorded {bucket['tokens_recorded']}")
-        for r in case_rows:
-            if r.get("price_version") != price_version:
-                definite.append(case)
-                issues.append(f"{case}: call {r['id']} priced with {r.get('price_version')!r}, expected {price_version!r}")
-    for case in interrupted:
-        issues.append(f"{case}: the case did not end (interrupted); its outcome must be reconciled")
-    if definite:
-        status = "failed"
-    elif interrupted or unclear or unproven or any(issues_for(cases, c) for c in cases):
-        status = "needs_reconciliation"
-    else:
-        status = "completed"
-    all_rows = [r for c in rows_by_case.values() for r in c]
-    return {
-        "status": status, "interrupted_cases": interrupted, "issues": issues, "by_case": cases,
-        "totals": {
-            "calls": len(all_rows),
-            "charged_usd": round(sum(float(r["charged_usd"] or 0) for r in all_rows), 8),
-            "actual_known_usd": round(sum(float(r["actual_usd"]) for r in all_rows if r["actual_usd"] is not None), 8),
-            "actual_total_usd": None if any(r["actual_usd"] is None and r["state"] == "settled" for r in all_rows) else
-            round(sum(float(r["actual_usd"] or 0) for r in all_rows), 8),
-        },
-    }
+# --- accounting: see ai_cost_enforce_accounting.py (classified issues, exit codes, null totals)
 
 
-def issues_for(cases: dict[str, dict[str, Any]], case: str) -> bool:
-    bucket = cases[case]
-    return bool(bucket["unknown_outcomes"] or bucket["provider_errors"] or not bucket["ended"])
-
-
-def fetch_call_rows(conn: Any, keys: list[str]) -> list[dict[str, Any]]:  # pragma: no cover - the database read
+def fetch_call_rows(conn: Any, keys: list[str], scope_ids: list[str]) -> list[dict[str, Any]]:  # pragma: no cover
     from scripts.platform.ai_cost_enforce_db import CALL_COLUMNS
 
     with conn.cursor() as cur:
-        cur.execute(f"select {CALL_COLUMNS}, work_key::text from v3.ai_cost_calls where work_key = any(%s::uuid[])",
-                    (keys,))
+        cur.execute(f"select {CALL_COLUMNS}, work_key::text from v3.ai_cost_calls where work_key = any(%s::uuid[]) "
+                    "or scope_id = any(%s::uuid[])", (keys, scope_ids))
         names = [d[0] for d in cur.description]
         return [dict(zip(names, r)) for r in cur.fetchall()]
 
@@ -280,22 +172,31 @@ def cmd_reconcile(args: argparse.Namespace) -> int:  # pragma: no cover - needs 
     run_dir = _run_dir(args.out, args.run_id)
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     events = Journal(Path(manifest["journal"]), args.run_id).read()
+    scope_ids = sorted({str(e["scope_id"]) for e in events if e["event"] == "rpc_reserve_ok" and e.get("scope_id")})
+    keys = list(manifest.get("case_keys", {}).values())
     conn = cleanup_cli.connect(args.expected_host, args.project_ref)
     try:
-        rows = fetch_call_rows(conn, manifest["keys"]["region_ids"] + manifest["keys"]["video_ids"])
+        rows = fetch_call_rows(conn, keys, scope_ids)
     finally:
         conn.rollback()
         conn.close()
-    accounting = account(events, rows, price_version=manifest["price_version"])
-    report = {"run_id": args.run_id, "verdict": manifest.get("verdict"), "accounting": accounting}
-    (run_dir / "accounting.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+    return write_accounting(run_dir, args.run_id, manifest, events, rows)
+
+
+def write_accounting(run_dir: Path, run_id: str, manifest: dict[str, Any], events: list[dict[str, Any]],
+                     rows: list[dict[str, Any]]) -> int:
+    accounting = account(manifest, events, rows)
+    report = {"run_id": run_id, "at": _now(), "verdict": manifest.get("verdict"), "accounting": accounting}
+    atomic_write_text(run_dir / "accounting.json", json.dumps(report, indent=1, default=str))
     print(json.dumps(report, indent=2, default=str))
-    return 0 if accounting["status"] == "completed" else 3
+    return accounting["exit_code"]
 
 
 def cmd_cleanup(args: argparse.Namespace) -> int:
     run_dir = _run_dir(args.out, args.run_id)
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    if not (run_dir / "accounting.json").exists():
+        raise SystemExit("reconcile the run first: cleanup needs its accounting; nothing was deleted")
     plan = Path(manifest["plan"])
     keys = manifest["keys"]
     if not plan.exists():
@@ -311,9 +212,7 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
 
 
 def _save_manifest(run_dir: Path, manifest: dict[str, Any]) -> None:
-    temporary = run_dir / "manifest.json.tmp"
-    temporary.write_text(json.dumps(manifest, indent=1, default=str), encoding="utf-8")
-    os.replace(temporary, run_dir / "manifest.json")
+    atomic_write_text(run_dir / "manifest.json", json.dumps(manifest, indent=1, default=str))
 
 
 def _code_fingerprint() -> dict[str, str]:

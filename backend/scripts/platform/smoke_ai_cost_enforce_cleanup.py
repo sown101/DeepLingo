@@ -23,6 +23,7 @@ from typing import Any
 
 from scripts.platform import ai_cost_enforce_gate as gate
 from scripts.platform.ai_cost_enforce_db import BudgetRows, same_project
+from scripts.platform.ai_cost_enforce_journal import atomic_write_text
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DSN_ENV = "DEEPLINGO_ENFORCE_DSN"
@@ -40,9 +41,7 @@ class FileStore:
 
     @staticmethod
     def _write(path: Path, data: Any) -> None:
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
-        os.replace(temporary, path)
+        atomic_write_text(path, json.dumps(data, indent=1, default=str))
 
     def load(self) -> dict[str, Any] | None:
         return json.loads(self.plan_path.read_text(encoding="utf-8")) if self.plan_path.exists() else None

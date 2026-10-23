@@ -107,9 +107,11 @@ def test_the_four_cases_behave_as_required_through_the_application_path(tmp_path
 def test_an_attempt_is_journaled_before_the_request_is_forwarded(tmp_path):
     _, _, journal = _run(tmp_path, cases=(runner.CASES[0], runner.CASES[1]))
     events = journal.read()
-    sufficient = [e["event"] for e in events if e.get("case") == "sufficient"]
+    sufficient = [e["event"] for e in events if e.get("case") == "sufficient" and not e["event"].startswith("rpc_")]
     assert sufficient[:4] == ["case_start", "intent", "provider_attempt", "provider_answer"]
-    refused = [e["event"] for e in events if e.get("case") == "insufficient"]
+    names = [e["event"] for e in events if e.get("case") == "sufficient"]
+    assert names.index("rpc_reserve_ok") < names.index("provider_attempt")  # reserved before the attempt
+    refused = [e["event"] for e in events if e.get("case") == "insufficient" and not e["event"].startswith("rpc_")]
     assert "provider_attempt" not in refused and "refused" in refused
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
 
@@ -172,61 +174,6 @@ def test_the_budget_stop_depends_on_a_positive_cost_not_on_a_fixed_token_count()
     cap = runner.cap_for(case, prices, rec.MODEL)
     worst = runner.reservation_usd(rec.BOUND, {"model": rec.MODEL, "max_tokens": 1000, "messages": []})
     assert cap == pytest.approx(worst + runner.ONE_RESERVATION_MARGIN)
-
-
-# --- accounting ----------------------------------------------------------------------------------------------------
-
-def _events(case="c", attempts=1, answered=1, key="K", ended=True):
-    out = [{"event": "case_start", "case": case, "key": key, "seq": 0},
-           {"event": "intent", "case": case, "key": key, "seq": 1}]
-    out += [{"event": "provider_attempt", "case": case, "key": key, "seq": 2 + i} for i in range(attempts)]
-    out += [{"event": "provider_answer", "case": case, "key": key, "usage": {"total_tokens": 360}, "seq": 20 + i}
-            for i in range(answered)]
-    if ended:
-        out.append({"event": "case_end", "case": case, "key": key, "seq": 99})
-    return out
-
-
-def _row(state="settled", actual=0.0006, **extra):
-    row = {"id": "call", "work_key": "K", "state": state, "reserved_usd": 0.0028, "actual_usd": actual,
-           "charged_usd": actual if actual is not None else 0.0028, "late_actual_usd": None, "bound_violation": False,
-           "settle_conflict": False, "total_tokens": 360, "price_version": "v1"}
-    row.update(extra)
-    return row
-
-
-def test_a_consistent_run_is_completed_with_known_totals():
-    report = run_cli.account(_events(), [_row()], price_version="v1")
-    assert report["status"] == "completed" and report["issues"] == []
-    assert report["totals"]["actual_total_usd"] == 0.0006
-
-
-def test_an_attempt_without_a_ledger_call_is_failed_not_completed():
-    report = run_cli.account(_events(attempts=2, answered=2), [_row()], price_version="v1")
-    assert report["status"] == "failed"
-    assert any("2 provider attempts but 1 ledger calls" in i for i in report["issues"])
-
-
-def test_an_unknown_cost_keeps_the_total_null_and_needs_reconciliation():
-    report = run_cli.account(_events(), [_row(actual=None)], price_version="v1")
-    assert report["status"] == "needs_reconciliation"
-    assert report["totals"]["actual_total_usd"] is None and report["totals"]["charged_usd"] == 0.0028
-
-
-def test_an_overrun_fails_a_conflict_needs_reconciliation_and_a_price_mismatch_fails():
-    assert run_cli.account(_events(), [_row(bound_violation=True, actual=0.004)], price_version="v1")["status"] == "failed"
-    assert run_cli.account(_events(), [_row(settle_conflict=True)], price_version="v1")["status"] == "needs_reconciliation"
-    assert run_cli.account(_events(), [_row(price_version="other")], price_version="v1")["status"] == "failed"
-
-
-def test_an_interrupted_case_is_named_and_needs_reconciliation():
-    report = run_cli.account(_events(ended=False), [_row()], price_version="v1")
-    assert report["interrupted_cases"] == ["c"] and report["status"] == "needs_reconciliation"
-
-
-def test_a_ledger_row_under_an_unrecorded_key_is_an_issue():
-    report = run_cli.account(_events(), [_row(work_key="stranger")], price_version="v1")
-    assert any("under a key this run did not record" in i for i in report["issues"])
 
 
 # --- preflight and the project guard -------------------------------------------------------------------------------

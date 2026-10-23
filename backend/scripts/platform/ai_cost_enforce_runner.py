@@ -62,22 +62,77 @@ CASES = (
 )
 
 
-class _CountingClient:
-    """Records every RPC name the ledger makes, in order. With `fault`, the reserve and release calls raise a connection
-    error instead of reaching the database. That is an injected client fault: it does not change grants, RPCs or the
-    database, and it does not prove a PostgREST outage."""
+RPC_FIELDS = {
+    "ensure_ai_budget_scope": ("p_kind", "p_scope_key", "p_cap_usd"),
+    "reserve_ai_budget": ("p_id", "p_scope_id", "p_kind", "p_provider", "p_model", "p_price_version", "p_amount_usd",
+                          "p_work_key"),
+    "settle_ai_budget": ("p_id", "p_actual_usd", "p_http_status", "p_prompt_tokens", "p_output_tokens", "p_total_tokens"),
+    "release_ai_budget": ("p_id",),
+}
+RPC_KIND = {"ensure_ai_budget_scope": "ensure", "reserve_ai_budget": "reserve", "settle_ai_budget": "settle",
+            "release_ai_budget": "release"}
 
-    def __init__(self, client: Any, rpcs: list[str], fault: str | None = None):
+
+class _CountingClient:
+    """The client the ledger uses. It journals each RPC: `rpc_<kind>_begin` with the values sent (before the call) and
+    `rpc_<kind>_ok` (with the row returned) or `rpc_<kind>_error` (with the error class). With `fault`, the reserve and
+    release calls raise a connection error before reaching the database: an injected client fault, which does not change
+    grants, RPCs or the database and does not prove a PostgREST outage."""
+
+    def __init__(self, client: Any, rpcs: list[str], fault: str | None = None, *, journal: Journal | None = None,
+                 context: Callable[[], dict[str, Any]] | None = None):
         self._client, self.rpcs, self._fault = client, rpcs, fault
+        self._journal, self._context = journal, context or (lambda: {})
 
     def schema(self, name: str) -> "_CountingClient":
-        return _CountingClient(self._client.schema(name), self.rpcs, self._fault)
+        return _CountingClient(self._client.schema(name), self.rpcs, self._fault, journal=self._journal,
+                               context=self._context)
 
     def rpc(self, name: str, params: dict) -> Any:
         self.rpcs.append(name)
+        sent = {k: params.get(k) for k in RPC_FIELDS.get(name, ())}
+        kind = RPC_KIND.get(name, name)
+        if self._journal is not None:
+            self._journal.write(f"rpc_{kind}_begin", rpc=name, **self._context(), **{k: str(v) if v is not None else None
+                                                                              for k, v in sent.items()})
+        ident = sent.get("p_id")
         if self._fault == "reserve_unknown" and name in ("reserve_ai_budget", "release_ai_budget"):
+            if self._journal is not None:
+                self._journal.write(f"rpc_{kind}_error", rpc=name, p_id=ident, error="ConnectionError", code=None,
+                                    **self._context())
             raise ConnectionError("connection reset")
-        return self._client.rpc(name, params)
+        try:  # some clients raise while the call is built, others while it executes: both are journaled
+            builder = self._client.rpc(name, params)
+        except Exception as exc:
+            if self._journal is not None:
+                self._journal.write(f"rpc_{kind}_error", rpc=name, p_id=None if ident is None else str(ident),
+                                    error=type(exc).__name__, code=str(getattr(exc, "code", "") or "") or None,
+                                    **self._context())
+            raise
+        return _JournaledCall(builder, self._journal, name, kind, self._context, ident)
+
+
+class _JournaledCall:
+    def __init__(self, builder: Any, journal: Journal | None, name: str, kind: str, context: Callable[[], dict],
+                 ident: Any = None):
+        self._builder, self._journal, self._name, self._kind, self._context = builder, journal, name, kind, context
+        self._ident = None if ident is None else str(ident)
+
+    def execute(self) -> Any:
+        try:
+            result = self._builder.execute()
+        except Exception as exc:
+            if self._journal is not None:
+                self._journal.write(f"rpc_{self._kind}_error", rpc=self._name, p_id=self._ident, error=type(exc).__name__,
+                                    code=str(getattr(exc, "code", "") or "") or None, **self._context())
+            raise
+        if self._journal is not None:
+            row = result.data if isinstance(result.data, dict) else {}
+            self._journal.write(f"rpc_{self._kind}_ok", rpc=self._name, **self._context(),
+                                **{k: (str(row[k]) if k == "id" or k == "scope_id" else row.get(k))
+                                   for k in ("id", "scope_id", "state", "reserved_usd", "charged_usd", "actual_usd",
+                                             "late_actual_usd", "bound_violation", "settle_conflict") if k in row})
+        return result
 
 
 def _refusal_of(exc: openai.APIConnectionError) -> type | None:
@@ -98,7 +153,8 @@ def run_case(case: Case, *, key: str, client: Any, inner: httpx.BaseTransport, j
     """Run one case with the given key through the app's recording client. Returns what the task saw."""
     rpcs: list[str] = []
     journaled = JournaledProviderTransport(inner, journal, lambda: {"case": case.name, "key": key, "kind": case.kind})
-    ledger = SupabaseAICostLedger(_CountingClient(client, rpcs, case.fault))
+    ledger = SupabaseAICostLedger(_CountingClient(client, rpcs, case.fault, journal=journal,
+                                                  context=lambda: {"case": case.name, "key": key}))
     cap = cap_for(case, prices, model)
     recording = build_recording_client(
         base_url=ai_base_url, mode="enforce", prices_raw=_prices_raw(prices, provider), provider=provider,

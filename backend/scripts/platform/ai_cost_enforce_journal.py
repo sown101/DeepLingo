@@ -97,3 +97,25 @@ def _usage_of(response: httpx.Response) -> dict[str, Any] | None:
         return None
     keys = ("prompt_tokens", "completion_tokens", "total_tokens")
     return {key: usage.get(key) for key in keys}
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write a file so a reader sees the old or the new content, never a part. The temporary file is flushed and fsynced
+    before the replace. The directory entry is fsynced where the platform allows it; on Windows it does not, so a power
+    loss during the replace is NOT guaranteed to keep the new name. Nothing here claims more than that."""
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    try:
+        directory = os.open(path.parent, os.O_RDONLY)
+    except OSError:  # not available on this platform
+        return
+    try:
+        os.fsync(directory)
+    except OSError:
+        pass
+    finally:
+        os.close(directory)

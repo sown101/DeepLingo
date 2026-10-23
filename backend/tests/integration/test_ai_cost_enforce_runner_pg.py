@@ -27,6 +27,7 @@ if RUNTIME:
     from scripts.platform import ai_cost_enforce_gate as gate
     from scripts.platform import smoke_ai_cost_enforce_cleanup as cli
     from scripts.platform import verify_content_failure_pg_m2_3c as chain
+    from scripts.platform import ai_cost_enforce_accounting as acc
     from scripts.platform import smoke_ai_cost_enforce_run as run_cli
     from scripts.platform.ai_cost_enforce_db import CALL_COLUMNS, BudgetRows
     from scripts.platform.ai_cost_enforce_journal import Caps, Journal
@@ -106,10 +107,11 @@ def test_the_four_cases_through_the_real_rpcs_then_the_cli_cleans_up_and_the_ver
     capsys.readouterr()
 
     journal = Journal(tmp_path / "journal.jsonl", "m23c-pg-run")
+    keys = {c.name: str(uuid4()) for c in runner.CASES}
     result = runner.run_cases(client=PgRpc(_service(app_db)), inner=httpx.MockTransport(_host()), journal=journal,
                               caps=Caps(max_requests=8, max_usd=0.05), ai_base_url=rec.BASE_URL, ai_host=rec.HOST,
                               model=rec.MODEL, prices={rec.MODEL: rec.BOUND}, provider="gemini",
-                              keys={c.name: str(uuid4()) for c in runner.CASES})
+                              keys=keys)
     assert result["problems"] == []  # the four cases behave as required through the real RPCs
     region_ids, video_ids = result["keys"]["region_ids"], result["keys"]["video_ids"]
     registry.keys.update(UUID(k) for k in region_ids + video_ids)
@@ -119,9 +121,12 @@ def test_the_four_cases_through_the_real_rpcs_then_the_cli_cleans_up_and_the_ver
                     (region_ids + video_ids,))
         names = [d[0] for d in cur.description]
         rows = [dict(zip(names, r)) for r in cur.fetchall()]
-    accounting = run_cli.account(journal.read(), rows, price_version=rec.BOUND.price.price_version)
-    assert accounting["issues"] == []
-    assert sum(b["attempts"] for b in accounting["by_case"].values()) == 4
+    manifest = {"cases": [c.name for c in runner.CASES], "case_keys": keys, "price_version": rec.BOUND.price.price_version}
+    accounting = acc.account(manifest, journal.read(), rows)
+    # ledger_failure injects its reserve failure at the client: whether that reserve reached the database is unknown.
+    assert [(i["code"], i["case"]) for i in accounting["issues"]] == [("reserve_outcome_unknown", "ledger_failure")]
+    assert accounting["status"] == "needs_reconciliation" and accounting["exit_code"] == 3
+    assert sum(1 for e in journal.read() if e["event"] == "provider_attempt") == 4
 
     plan = tmp_path / "plan.json"
     args = ["plan", "--expected-host", cli_env, "--project-ref", PROJECT, "--snapshot", str(snapshot), "--plan", str(plan)]
@@ -314,23 +319,29 @@ def test_an_interrupted_run_without_a_case_end_is_cleaned_up_from_its_saved_mani
     registry.keys.add(old_video)
     rpc = PgRpc(_service(app_db))
     _spend_settled(rpc, "video_preparation", old_video)  # an older row that must survive
+    journal = Journal(run_dir / "journal.jsonl", run_id)
 
     snapshot = run_dir / "snapshot.json"
     assert cli.main(["snapshot", "--expected-host", cli_env, "--project-ref", PROJECT, "--out", str(snapshot)]) == 0
     capsys.readouterr()
-    scope = _ensure(rpc, "region_preparation", keys["sufficient"])
-    call = str(uuid4())
-    rpc.rpc("reserve_ai_budget", {"p_id": call, "p_scope_id": scope, "p_kind": "region_preparation",
-                                  "p_provider": "gemini", "p_model": "gemini-test", "p_price_version": "test-price-v1",
-                                  "p_amount_usd": 0.0028, "p_ttl_seconds": 1,  # the run died holding this reservation
-                                  "p_work_key": str(keys["sufficient"])}).execute()
-    journal = Journal(run_dir / "journal.jsonl", run_id)
     journal.write("case_start", case="sufficient", key=str(keys["sufficient"]), kind="region_preparation")
+    scope = _ensure(rpc, "region_preparation", keys["sufficient"])
+    # The run's own client journals this reserve, as a real run does; the run died holding the reservation.
+    journaled = runner._CountingClient(rpc, [], None, journal=journal,
+                                       context=lambda: {"case": "sufficient", "key": str(keys["sufficient"])})
+    journaled.schema("v3").rpc("reserve_ai_budget", {
+        "p_id": (call := str(uuid4())), "p_scope_id": scope, "p_kind": "region_preparation", "p_provider": "gemini",
+        "p_model": "gemini-test", "p_price_version": "test-price-v1", "p_amount_usd": 0.0028, "p_ttl_seconds": 1,
+        "p_work_key": str(keys["sufficient"])}).execute()
     journal.write("intent", case="sufficient", key=str(keys["sufficient"]), index=0, kind="region_preparation")
     manifest = {"run_id": run_id, "state": "interrupted", "journal": str(run_dir / "journal.jsonl"),
+                "price_version": "test-price-v1", "cases": ["sufficient"], "case_keys": {"sufficient": str(keys["sufficient"])},
                 "snapshot": str(snapshot), "plan": str(run_dir / "plan.json"),
                 "keys": {"region_ids": [str(keys["sufficient"])], "video_ids": []}}
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    rows = run_cli.fetch_call_rows(app_db, [str(keys["sufficient"])], [str(scope)])
+    run_cli.write_accounting(run_dir, run_id, manifest, journal.read(), rows)  # reconciled before any cleanup
+    assert json.loads((run_dir / "accounting.json").read_text(encoding="utf-8"))["accounting"]["status"] == "interrupted"
 
     args = argparse.Namespace(run_id=run_id, out=str(out), expected_host=cli_env, project_ref=PROJECT)
     with pytest.raises(gate.CleanupRefused, match="still reserved"):  # the reservation may still settle: nothing is deleted
