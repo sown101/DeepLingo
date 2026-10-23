@@ -982,6 +982,7 @@ def compute_runtime_fingerprints() -> dict[str, Any]:
         "evals/m1_quality/rubric/companion_rubric.md",
         "scripts/learning/eval_m1_companion_quality.py",
         "scripts/learning/companion_eval/visible_checks.py",
+        "scripts/learning/companion_eval/evidence.py",
         "scripts/learning/companion_eval/checks.py",
         "evals/m1_quality/region_questions/regions.input.json",
         "evals/m1_quality/rubric/codes.json",

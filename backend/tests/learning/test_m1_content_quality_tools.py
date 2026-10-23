@@ -11,6 +11,15 @@ from scripts.content.meaning_quality_report import CATEGORIES, inventory_report
 from scripts.learning.export_quick_review_samples import export
 from scripts.learning.eval_m1_companion_quality import BudgetedModel, EvalStopped, configured_model
 from scripts.learning.companion_eval.visible_checks import visible_findings
+from scripts.learning.companion_eval.evidence import RunEvidence
+from tests.learning.test_companion import turn_output
+
+
+def budget_model(tmp_path, provider, **limits):
+    evidence = RunEvidence.create(tmp_path / f"{uuid4()}.json", str(uuid4()), {"limits": {
+        "max_requests": limits["requests"], "cap_usd": str(limits["cap"]),
+        "price_in": str(limits["price_in"]), "price_out": str(limits["price_out"])}})
+    return BudgetedModel(provider, **limits, evidence=evidence)
 
 
 def test_inventory_preserves_unknown_semantics_and_all_categories():
@@ -46,25 +55,28 @@ def test_export_keeps_rejections_and_duplicate_dispositions_without_renumbering_
     assert report["inventory_total"] is None and report["human_acceptance"] == "pending"
 
 
-def test_budget_counts_retries_and_unknown_outcomes_and_stops_before_sending():
+def test_budget_counts_retries_and_unknown_outcomes_and_stops_before_sending(tmp_path):
     calls = []
-    provider = SimpleNamespace(generate_structured=lambda *a, **k: calls.append(1))
-    model = BudgetedModel(provider, requests=2, cap=Decimal(1), price_in=Decimal(1), price_out=Decimal(1))
+    def reply(*a, **kw):
+        calls.append(1)
+        return CompanionTurnOutput.model_validate(turn_output())
+    provider = SimpleNamespace(generate_structured=reply)
+    model = budget_model(tmp_path, provider, requests=2, cap=Decimal(1), price_in=Decimal(1), price_out=Decimal(1))
     for _ in range(2):
         model.generate_structured("prompt", CompanionTurnOutput, max_tokens=1500)
     with pytest.raises(EvalStopped):
         model.generate_structured("prompt", CompanionTurnOutput)
     assert len(calls) == model.requests == 2
-    too_small = BudgetedModel(provider, requests=2, cap=Decimal("0.000001"), price_in=Decimal(1), price_out=Decimal(1))
+    too_small = budget_model(tmp_path, provider, requests=2, cap=Decimal("0.000001"), price_in=Decimal(1), price_out=Decimal(1))
     with pytest.raises(EvalStopped):
         too_small.generate_structured("prompt", CompanionTurnOutput)
     assert too_small.requests == 0
 
 
-def test_provider_failure_latches_budget_gate():
+def test_provider_failure_latches_budget_gate(tmp_path):
     def fail(*a, **kw):
         raise RuntimeError("provider down")
-    model = BudgetedModel(SimpleNamespace(generate_structured=fail), requests=2, cap=Decimal(1),
+    model = budget_model(tmp_path, SimpleNamespace(generate_structured=fail), requests=2, cap=Decimal(1),
         price_in=Decimal(1), price_out=Decimal(1))
     with pytest.raises(RuntimeError):
         model.generate_structured("prompt", CompanionTurnOutput)
@@ -83,9 +95,9 @@ def test_model_selection_matches_production_companion_precedence():
     assert configured_model(config) == "default"
 
 
-def test_unplanned_memory_task_is_stopped_before_any_http():
+def test_unplanned_memory_task_is_stopped_before_any_http(tmp_path):
     calls = []
-    model = BudgetedModel(SimpleNamespace(generate_structured=lambda *a, **k: calls.append(1)),
+    model = budget_model(tmp_path, SimpleNamespace(generate_structured=lambda *a, **k: calls.append(1)),
         requests=120, cap=Decimal(1), price_in=Decimal(1), price_out=Decimal(1))
     with pytest.raises(EvalStopped, match="outside"):
         model.generate_structured("memory prompt", CompanionMemoryOutput)

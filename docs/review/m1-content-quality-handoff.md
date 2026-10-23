@@ -231,3 +231,107 @@ Không đo browser p95, kiểm môi trường triển khai hay pilot trong nhi�
 
 **Một bước tiếp theo:** người duyệt xử lý hai hồ sơ biên tập, rồi chủ dự án cho phép gói remediation/live
 cụ thể nếu cần. Chưa bắt đầu bước đó.
+
+## Bổ sung phục hồi runner live — offline, sau cbe3974
+
+Phạm vi bổ sung chỉ là tooling/eval, không đổi production application, schema, policy hoặc dữ liệu.
+Hai hồ sơ contraction và find out/uncover vẫn pending. Không chờ chúng để làm recovery;
+không gọi AI/dev, không push. Baseline HEAD lúc bắt đầu là cbe3974; giữ các file dirty của agent khác.
+
+Các file sở hữu của bổ sung:
+- `scripts/learning/companion_eval/evidence.py` (mới): lưu bền/đọc lại bằng chứng.
+- `scripts/learning/eval_m1_companion_quality.py`: bắt buộc evidence trước send, outcome từng request,
+  CLI inspect, cấu hình/fingerprint và cổng ngăn reset/replay.
+- `evals/m1_quality/runner.py`: thêm hash file evidence vào execution fingerprint.
+- `tests/learning/test_companion_eval_evidence.py` (mới), `test_m1_content_quality_tools.py`
+  (budget tests dùng evidence thật trên đĩa và output schema hợp lệ).
+- Báo cáo bàn giao này. Không sửa hồ sơ editorial hoặc file ledger/enforce/Claude.
+
+### Thứ tự ghi và gửi
+
+1. `--out` cần thư mục cha có sẵn, chưa tồn tại file output. Run ID là UUID, được sinh khi bỏ
+   `--run-id`. Thư mục `<out-parent>/companion-evidence/<run-id>` được tạo độc quyền;
+   ID cũ bị từ chối ngay cả khi run chưa gửi request nào hoặc chưa ghi xong identity.
+2. Ghi `identity.json`: run ID, thời điểm, model/endpoint (không credential/query), timeout,
+   SDK retry=0, fingerprint code/data/rubric, prompt versions, trần request/USD và giá token.
+   Ghi snapshot báo cáo ban đầu, output pointer, đọc lại identity từ đĩa. Bất kỳ lỗi nào
+   dừng trước khi khởi tạo provider; không coi run dang dở là một run mới ngân sách 0.
+3. Trước mỗi lần gọi provider: ghi `request-NNNNNN.reserved.json` với run/case/task,
+   prompt/system/schema hashes, input bound/max_tokens/temperature, reservation và timestamp.
+   Ghi xong và fsync/publish thành công mới gửi. Lỗi ghi latches gate; service retry không gửi tiếp.
+4. Ngay sau request: ghi `request-NNNNNN.outcome.json`. Output structured hợp schema được lưu
+   với `returned`; schema sai ghi `invalid_output`, loại lỗi/category an toàn, không raw error body.
+   Timeout/mất phản hồi ghi `unknown`; process chết cứng không có outcome thì reader tự coi
+   reservation đó là `unknown`. Tất cả đều giữ nguyên reservation, không refund theo outcome.
+   `returned` chỉ nói schema đã parse; chưa chứng minh qua grounding/service/human quality.
+5. Xong ca ghi `case-NNNNNN.json`, rồi `report-NNNNNN.json`. Kết thúc suite ghi `terminal.json`.
+   Báo cáo là các snapshot bất biến riêng biệt; `--out` của live nay là pointer bất biến tới
+   thư mục evidence, không còn là file JSON bị ghi đè sau mỗi ca.
+
+Mỗi JSON được ghi vào temp cùng thư mục, flush + fsync, rồi publish bằng hard link độc quyền
+(thất bại nếu tên đích đã tồn tại). Reader không đọc temp/chấp nhận JSON dở.
+Filesystem không hỗ trợ hard link thì fail closed, không fallback sang ghi đè.
+Nếu ghi outcome hoặc report thất bại sau send, reservation đã lưu vẫn còn; reader dựng lại từ
+từng request/case, không phụ thuộc report snapshot cuối có mới hay không.
+Output/model constructor lỗi trước gửi có thể để lại một run chưa có terminal; vẫn giữ run ID đã claim.
+
+### Sau gián đoạn: chỉ inspect
+
+`--inspect <evidence-directory>` chỉ đọc file, không dựng model, không gọi provider, không sửa
+snapshot, không tự chạy lại ca/request hoặc mở lại ngân sách. Kết quả gồm identity, tổng request,
+tổng reservation tính lại từ đĩa, từng outcome/output, ca đã xong/ca dở và terminal nếu có.
+Thử khởi tạo gate trên run đã có request/ca/terminal bị từ chối; CLI cũng không mở lại ID cũ.
+Identity thiếu/hỏng hoặc record không nhất quán báo lỗi, không trả một ngân sách mới bằng 0.
+
+Không có lệnh resume. Sau timeout/unknown, giữ toàn bộ thư mục để đối soát, không tự cấp run ID mới
+nhằm chạy lại cùng phần việc. Muốn thực hiện một lượt mới cần gói/quyền live riêng; không gộp hay
+xóa unknown reservation của lượt trước. Chống tái sử dụng ID được thực thi trong cùng output root;
+đây không phải registry toàn cục giữa máy, thư mục gốc hay các bản sao filesystem.
+
+Ví dụ chuẩn bị gói mới, vẫn offline:
+```powershell
+$packageId = [guid]::NewGuid().ToString()
+venv/Scripts/python.exe -m scripts.learning.eval_m1_companion_quality --out "$artifactRoot/companion-package-$packageId.json"
+```
+
+Khi có quyền live riêng: thêm `--run-id <UUID mới>` và chọn `--out` chưa tồn tại vào lệnh live phía trên.
+Giữ trần 120 request/1 USD reservation, giá được xác minh và các điều kiện dừng cũ.
+Đọc lại bằng chứng sau đó (không gọi AI):
+```powershell
+venv/Scripts/python.exe -m scripts.learning.eval_m1_companion_quality --inspect "$artifactRoot/companion-evidence/<run UUID>"
+```
+
+Tên output trong các lệnh lịch sử ở phần trước phải đổi cho mỗi gói/run mới.
+Không ghi đè artifact cũ. Hai package recovery đã xuất riêng trong thư mục artifact;
+bản cuối là `companion-live-recovery-final-package.json`, không phải một lượt live.
+
+### Kiểm chứng và giới hạn bằng chứng
+
+Đã chạy mới:
+- Focused fault/tool/runner lần đầu: 31 passed.
+- Toàn bộ `tests/learning`: 753 passed, 3 warnings (trước hai test fsync/checkpoint cuối).
+- Focused cuối: 35 passed; gồm lỗi ghi ban đầu trước model constructor, lỗi reservation/fsync trước
+  send, process con `os._exit(23)` sau send giả trước response, dừng giữa ca, timeout, output sai,
+  lỗi ghi outcome, lỗi checkpoint, report atomic/no-overwrite, reuse run ID/output, giới hạn khác
+  identity, inspect không reset và run claim thiếu identity.
+- `venv/Scripts/lint-imports.exe`: 19 kept, 0 broken.
+- `venv/Scripts/python.exe evals/m1_quality/check_data.py --strict-contract`: 40/50, 0 lỗi/warning.
+- Package-only được xuất bằng CLI; không chạy `--live`.
+- Không chạy full backend lại trong bổ sung tooling này; kết quả full backend phía trước là của cbe3974,
+  không nhận là kết quả mới. Không có thay đổi production application.
+
+Lệnh focused:
+```powershell
+venv/Scripts/python.exe -m pytest -q tests/learning/test_companion_eval_evidence.py tests/learning/test_m1_content_quality_tools.py tests/learning/test_m1_quality_runner.py -p no:cacheprovider
+venv/Scripts/python.exe -m pytest -q tests/learning -p no:cacheprovider
+```
+
+Bằng chứng này kiểm chứng lỗi ghi/process bị ngắt trên filesystem local có hard link.
+Chưa qualify mất điện, hỏng ổ đĩa, network filesystem hoặc nhiều máy đồng thời.
+Trên POSIX có fsync thư mục; trên Windows file được fsync nhưng độ bền directory entry khi mất điện
+chưa được chứng minh. Không tuyên bố exactly-once HTTP hay biết provider đã tính phí từ một reservation.
+Temp đã ghi nhưng chưa publish không phải reservation có thể gửi; temp có thể còn sau process chết.
+Không tự xóa bằng chứng không rõ kết quả. Actual token usage/chi phí và phản hồi model thật vẫn chưa đo.
+
+Bước tiếp theo liên quan runner: chủ dự án xem gói đã cập nhật và cho phép một lượt live riêng nếu muốn.
+Chưa thực hiện bước đó; hai quyết định biên tập vẫn độc lập và pending.
