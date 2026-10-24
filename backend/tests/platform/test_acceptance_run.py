@@ -98,11 +98,11 @@ def test_with_no_run_id_nothing_is_configured(tmp_path):
     assert acceptance_speech.azure_client_options() == {}
 
 
-def test_the_default_scope_is_the_run_and_a_task_scope_still_wins(tmp_path):
+def test_while_the_run_is_on_its_scope_covers_a_task_too(tmp_path):
     _configure(tmp_path)
     assert current_scope_budget().kind == "acceptance_run"
-    with ledger_scope("region_preparation", uuid4()) as task:
-        assert current_scope_budget() is task
+    with ledger_scope("region_preparation", uuid4()):
+        assert current_scope_budget().kind == "acceptance_run"
     assert current_scope_budget().kind == "acceptance_run"
 
 

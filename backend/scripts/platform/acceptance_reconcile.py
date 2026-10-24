@@ -22,6 +22,12 @@ def _f(value: Any) -> float | None:
     return None if value is None or value == "" else float(value)
 
 
+def _same(a: float | None, b: float | None, tol: float = 1e-8) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    return abs(a - b) <= tol
+
+
 def reconcile(*, run_id: str, cap_usd: float, events: list[dict[str, Any]], rows: list[dict[str, Any]]) -> dict[str, Any]:
     issues: list[dict[str, Any]] = []
 
@@ -59,13 +65,28 @@ def reconcile(*, run_id: str, cap_usd: float, events: list[dict[str, Any]], rows
         names = [e["event"] for e in chain]
         if "reserved" not in names:
             issue(DEFINITE, "row_without_journal", "a ledger row of the run has no journaled reservation", call_id)
+        reserved_event = next((e for e in chain if e["event"] == "reserved"), None)
+        if reserved_event is not None and not _same(_f(reserved_event.get("amount_usd")), _f(row.get("reserved_usd"))):
+            issue(DEFINITE, "reserved_amount_mismatch", "the reservation in the journal differs from the ledger row", call_id)
         state = row.get("state")
         if state == "settled":
             settles = [e for e in chain if e["event"] == "settle"]
             if not settles:
                 issue(DEFINITE, "settled_without_settle", "the ledger row is settled and no settle is journaled", call_id)
-            elif settles[-1].get("state") != "settled":
-                issue(DEFINITE, "state_mismatch", "the journal's settle state differs from the ledger row", call_id)
+            else:
+                last = settles[-1]
+                if last.get("state") != "settled":
+                    issue(DEFINITE, "state_mismatch", "the journal's settle state differs from the ledger row", call_id)
+                if not _same(_f(last.get("actual_usd")), _f(row.get("actual_usd"))):
+                    issue(DEFINITE, "actual_mismatch", "the actual cost in the journal differs from the ledger row", call_id)
+            if not _same(_f(row.get("charged_usd")), _f(row.get("actual_usd"))) and _f(row.get("actual_usd")) is not None:
+                issue(DEFINITE, "charge_mismatch", "the charge differs from the actual cost", call_id)
+            if row.get("bound_violation"):
+                issue(DEFINITE, "overrun", "the cost exceeded the reservation's bound", call_id)
+            if row.get("settle_conflict"):
+                issue(DEFINITE, "settle_conflict", "a second settle disagreed with the first", call_id)
+            if row.get("late_actual_usd") is not None:
+                issue(UNCLEAR, "late_actual", "a late actual cost arrived after expiry", call_id)
             if _f(row.get("actual_usd")) is None:
                 issue(UNCLEAR, "unknown_cost", "settled with an unknown cost; charged as its reservation", call_id)
         elif state in ("reserved", "expired"):

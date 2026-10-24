@@ -52,6 +52,12 @@ AZURE_STT_PER_HOUR = Decimal("1.00")
 AZURE_PA_PROSODY_PER_HOUR = Decimal("0.30")
 
 _LOCK = threading.Lock()
+_CELERY_BASE: dict[str, Any] | None = None  # the Celery settings this process had before the run switched them
+
+
+def queue_name(run_id: str) -> str:
+    """The one queue the acceptance runtime publishes to and consumes from. Work of other deployments is never on it."""
+    return f"acceptance-{run_id}"
 
 
 class AcceptanceRefused(AIBudgetMisconfigured):
@@ -156,21 +162,38 @@ _STATE: _State | None = None
 
 
 def configure(*, run_id: str, cap_usd: float, journal_path: str) -> ScopeBudget:
-    """Switches the run on for this process. The default scope of every AI and speech request becomes the run's scope."""
+    """Switches the run on for this process. Every AI and speech request of the process is charged to the run's scope,
+    and Celery publishes and consumes on the run's own queue with no beat schedule: the shared database's intents, and the
+    periodic reconciler that re-dispatches them, stay with the deployments that own them."""
     global _STATE
+    from app.platform.celery import celery_app
+
     key = uuid.UUID(run_id)
     scope = ScopeBudget(kind=KIND, key=key, valid=True)
     with _LOCK:
+        global _CELERY_BASE
+        if _CELERY_BASE is None:
+            _CELERY_BASE = {"task_default_queue": celery_app.conf.task_default_queue,
+                            "beat_schedule": dict(celery_app.conf.beat_schedule or {})}
+        celery_app.conf.task_default_queue = queue_name(run_id)
+        celery_app.conf.beat_schedule = {}
         _STATE = _State(run_id=key, cap_usd=cap_usd, journal=Path(journal_path) if journal_path else None, scope=scope)
     set_acceptance_scope(scope)
     return scope
 
 
 def reset() -> None:
-    """Switches the run off in this process (tests and rollback)."""
-    global _STATE
+    """Switches the run off in this process (tests and rollback): the default scope goes, and the Celery settings this
+    process had before the run come back."""
+    global _STATE, _CELERY_BASE
+    from app.platform.celery import celery_app
+
     with _LOCK:
         _STATE = None
+        if _CELERY_BASE is not None:
+            celery_app.conf.task_default_queue = _CELERY_BASE["task_default_queue"]
+            celery_app.conf.beat_schedule = _CELERY_BASE["beat_schedule"]
+            _CELERY_BASE = None
     set_acceptance_scope(None)
 
 

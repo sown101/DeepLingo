@@ -70,11 +70,14 @@ def current_ledger_scope() -> tuple[str, UUID] | None:
 
 
 def set_acceptance_scope(scope: ScopeBudget | None) -> None:
-    """The default scope of an isolated acceptance runtime. A task inside its own ledger_scope keeps that scope."""
+    """The scope of an isolated acceptance runtime: while it is set, it is the scope of every request in the process."""
     global _ACCEPTANCE_SCOPE
     _ACCEPTANCE_SCOPE = scope
 
 
 def current_scope_budget() -> ScopeBudget | None:
-    state = _LEDGER_SCOPE.get()
-    return state if state is not None else _ACCEPTANCE_SCOPE
+    # While the acceptance run is on, its one scope covers every request of the runtime, including a worker task that set its
+    # own preparation scope: a task's cap must never let a request escape the run's cap.
+    if _ACCEPTANCE_SCOPE is not None:
+        return _ACCEPTANCE_SCOPE
+    return _LEDGER_SCOPE.get()

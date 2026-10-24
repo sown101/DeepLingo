@@ -7,8 +7,6 @@ from app.platform.llm import acceptance as acceptance_run
 from app.platform.logging import install_redaction
 
 
-acceptance_run.configure_from_settings(settings)  # M1 acceptance run: off unless isolated and configured
-
 celery_app.conf.update(
     imports=("app.modules.content.worker.tasks", "app.modules.learning.worker.tasks"),
     beat_schedule={
@@ -23,6 +21,9 @@ celery_app.conf.update(
         },
     },
 )
+
+# M1 acceptance run: after the schedule above, so a run that is on replaces it (it runs no beat schedule).
+acceptance_run.configure_from_settings(settings)
 
 
 @worker_process_shutdown.connect

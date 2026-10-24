@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.platform import acceptance_reconcile
+from scripts.platform.ai_cost_enforce_db import BudgetRows
 from scripts.platform import smoke_ai_cost_enforce_cleanup as cleanup_cli
 
 RUN_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -100,7 +101,7 @@ def _conn_facts(conn: Any, run_id: str) -> dict[str, Any]:  # pragma: no cover -
 def _rows(conn: Any, run_id: str) -> list[dict[str, Any]]:  # pragma: no cover - needs the real database
     with conn.cursor() as cur:
         cur.execute("select c.id::text as id, s.id::text as scope_id, c.kind, c.provider, c.model, c.state, "
-                    "c.reserved_usd, c.charged_usd, c.actual_usd, c.http_status "
+                    "c.reserved_usd, c.charged_usd, c.actual_usd, c.http_status, c.bound_violation, c.settle_conflict, c.late_actual_usd "
                     "from v3.ai_cost_calls c join v3.ai_budget_scopes s on s.id = c.scope_id "
                     "where s.kind = 'acceptance_run' and s.scope_key = %s::uuid", (run_id,))
         names = [d[0] for d in cur.description]
@@ -117,6 +118,10 @@ def cmd_preflight(args: argparse.Namespace) -> int:  # pragma: no cover - reads 
         conn = cleanup_cli.connect(args.expected_host, args.project_ref)
         try:
             conn_facts = _conn_facts(conn, args.run_id)
+            # Taken BEFORE the run: the planner protects every scope in the snapshot, so a later snapshot would protect the run.
+            run_dir.mkdir(parents=True, exist_ok=True)
+            (run_dir / "pre_run_snapshot.json").write_text(json.dumps(BudgetRows(conn).read_state(), indent=1, default=str),
+                                                          encoding="utf-8")
         finally:
             conn.rollback()
             conn.close()
@@ -147,22 +152,47 @@ def cmd_reconcile(args: argparse.Namespace) -> int:  # pragma: no cover - reads 
     return report["exit_code"]
 
 
-def cmd_cleanup(args: argparse.Namespace) -> int:  # pragma: no cover - runs the enforce cleanup gate
+def _run_rows_left(run_id: str, expected_host: str, project_ref: str) -> int:  # pragma: no cover - needs the database
+    conn = cleanup_cli.connect(expected_host, project_ref)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("select count(*) from v3.ai_budget_scopes where kind = 'acceptance_run' and scope_key = %s::uuid",
+                        (run_id,))
+            scopes = cur.fetchone()[0]
+            cur.execute("select count(*) from v3.ai_cost_calls c join v3.ai_budget_scopes s on s.id = c.scope_id "
+                        "where s.kind = 'acceptance_run' and s.scope_key = %s::uuid", (run_id,))
+            calls = cur.fetchone()[0]
+        return scopes + calls
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:  # pragma: no cover - runs the enforce cleanup gate against the database
     run_dir = Path(args.out) / args.run_id
     accounting_path = run_dir / "accounting.json"
     if not accounting_path.exists():
         raise SystemExit("reconcile the run first: cleanup needs its accounting; nothing was deleted")
     accounting = json.loads(accounting_path.read_text(encoding="utf-8"))
-    if accounting["status"] != "completed" and not args.accept_unclear:
-        raise SystemExit(f"the run is {accounting['status']}; the owner accepts its unclear issues with --accept-unclear")
     if accounting["counts"]["definite"]:
         raise SystemExit("the run has definite issues; cleanup refuses them")
-    snapshot = run_dir / "snapshot.json"
+    if accounting["status"] != "completed" and not args.accept_unclear:
+        raise SystemExit(f"the run is {accounting['status']}; the owner accepts its unclear issues with --accept-unclear")
+    pre_run = run_dir / "pre_run_snapshot.json"
+    if not pre_run.exists():
+        raise SystemExit("no pre-run snapshot: the run was not preflighted against the database; nothing was deleted")
     plan = run_dir / "plan.json"
     base = ["--expected-host", args.expected_host, "--project-ref", args.project_ref]
-    cleanup_cli.main(["snapshot", *base, "--out", str(snapshot)])
-    cleanup_cli.main(["plan", *base, "--snapshot", str(snapshot), "--plan", str(plan), "--acceptance-id", args.run_id])
-    return cleanup_cli.main(["cleanup", *base, "--snapshot", str(snapshot), "--plan", str(plan)])
+    cleanup_cli.main(["plan", *base, "--snapshot", str(pre_run), "--plan", str(plan), "--acceptance-id", args.run_id])
+    planned = json.loads(plan.read_text(encoding="utf-8")).get("scopes", {})
+    if not planned:
+        raise SystemExit("the planner found no scope of this run; nothing was deleted")
+    code = cleanup_cli.main(["cleanup", *base, "--snapshot", str(pre_run), "--plan", str(plan)])
+    left = _run_rows_left(args.run_id, args.expected_host, args.project_ref)
+    if left:
+        raise SystemExit(f"cleanup returned {code} but {left} row(s) of the run remain; the run is not clean")
+    print(json.dumps({"run_id": args.run_id, "scopes_planned": len(planned), "rows_remaining": 0}, indent=2))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

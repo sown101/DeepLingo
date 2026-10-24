@@ -38,7 +38,7 @@ venv/Scripts/lint-imports.exe
 venv/Scripts/python.exe -m pytest -q
 ```
 
-Kỳ vọng: nhóm acceptance 87 đạt; nhóm enforce hiện có không đổi; import-linter giữ đủ contract; toàn bộ backend đạt, các
+Kỳ vọng: nhóm acceptance 97 đạt; nhóm enforce hiện có không đổi; import-linter giữ đủ contract; toàn bộ backend đạt, các
 skip là test PostgreSQL thiếu runtime và được ghi nhận.
 
 ## 4. Áp migration (chỉ sau duyệt bước (a))
@@ -92,7 +92,16 @@ venv/Scripts/python.exe -m scripts.platform.acceptance_run preflight --run-id <r
   --expected-host <host DSN> --project-ref <project ref>
 ```
 
-Preflight phải `ok: true`. Nếu không, không chạy lượt.
+Preflight phải `ok: true`. Nếu không, không chạy lượt. Preflight có DSN ghi `pre_run_snapshot.json`: snapshot này phải có trước lượt, vì cleanup chỉ lập kế hoạch từ nó (snapshot chụp sau lượt sẽ bảo vệ chính scope của lượt).
+
+**Hàng đợi và beat.** Runtime nghiệm thu không dùng hàng đợi mặc định. API và worker chỉ phát và nhận trên `acceptance-<run id>`:
+
+```bash
+cd backend
+venv/Scripts/python.exe -m celery -A app.bootstrap.worker worker -Q acceptance-<run id>
+```
+
+Runtime không khởi động `celery beat`. Lệnh beat chung của môi trường không được chạy cho runtime này: beat phát lại intent từ DB dùng chung và thuộc về các deployment khác.
 
 ## 6. Chạy lượt (chỉ sau duyệt bước (c), từng lượt một)
 
@@ -122,8 +131,7 @@ venv/Scripts/python.exe -m scripts.platform.acceptance_run cleanup --run-id <run
   --expected-host <host> --project-ref <project ref> [--accept-unclear]
 ```
 
-Cleanup dùng cổng enforce: snapshot trước, kế hoạch lưu trước khi xóa, từng dòng bằng chứng lưu trước khi xóa, từ chối khi còn
-reservation mở. Không xóa scope của lượt khác.
+Cleanup lập kế hoạch từ `pre_run_snapshot.json` (không chụp snapshot mới), dùng cổng enforce: kế hoạch lưu trước khi xóa, từng dòng bằng chứng lưu trước khi xóa, từ chối khi còn reservation mở, từ chối khi kế hoạch không có scope nào của lượt. Sau khi xóa, lệnh đọc lại DB: nếu còn scope hoặc call của lượt thì báo lỗi, không báo thành công. Không xóa scope của lượt khác.
 
 ## 9. Rollback
 
