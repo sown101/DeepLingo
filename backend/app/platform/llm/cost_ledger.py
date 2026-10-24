@@ -20,7 +20,7 @@ from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
-SCOPE_KINDS = frozenset({"region_preparation", "video_preparation"})
+SCOPE_KINDS = frozenset({"region_preparation", "video_preparation", "acceptance_run"})
 CALL_STATES = frozenset({"reserved", "settled", "released", "expired"})
 
 

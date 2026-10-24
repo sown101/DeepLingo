@@ -20,7 +20,7 @@ import json
 import math
 from typing import Any, Callable
 
-SCOPE_KINDS = ("region_preparation", "video_preparation")
+SCOPE_KINDS = ("region_preparation", "video_preparation", "acceptance_run")
 TERMINAL_STATES = ("settled", "released", "expired")
 
 

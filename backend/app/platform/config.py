@@ -97,6 +97,13 @@ class Settings(BaseSettings):
     # first cap, so changing these later does not change an existing scope.
     AI_BUDGET_REGION_CAP_USD: float = Field(default=0.10, gt=0, lt=1000)
     AI_BUDGET_VIDEO_CAP_USD: float = Field(default=0.10, gt=0, lt=1000)
+    # M1 acceptance run (design docs/review/m1-acceptance-run-design-v2-20261024.md). Empty ACCEPTANCE_RUN_ID = off. On, the
+    # whole isolated runtime is one scope of this UUID with this cap; ACCEPTANCE_ISOLATED must be 1 and the validator below
+    # refuses anything that could reach other users or run unbudgeted.
+    ACCEPTANCE_RUN_ID: str = ""
+    ACCEPTANCE_ISOLATED: bool = False
+    ACCEPTANCE_CAP_USD: float = Field(default=0.0, ge=0, le=1000)
+    ACCEPTANCE_JOURNAL_PATH: str = ""
     # Vertex AI authenticates with Application Default Credentials, never an API key.
     VERTEX_PROJECT_ID: str = ""
     VERTEX_LOCATION: str = ""
@@ -205,6 +212,35 @@ class Settings(BaseSettings):
 
             if not parse_price_table(self.AI_COST_PRICES):  # malformed raises; empty would record nothing
                 raise ValueError(f"AI_COST_LEDGER_MODE={self.AI_COST_LEDGER_MODE} needs a non-empty AI_COST_PRICES table")
+        return self
+
+    @model_validator(mode="after")
+    def validate_acceptance_run(self) -> "Settings":
+        if not self.ACCEPTANCE_RUN_ID:
+            return self
+        import uuid
+
+        from app.platform.llm.pricing import parse_price_table
+
+        try:
+            uuid.UUID(self.ACCEPTANCE_RUN_ID)
+        except ValueError as exc:
+            raise ValueError("ACCEPTANCE_RUN_ID must be a UUID") from exc
+        if self.ENVIRONMENT != "development":
+            raise ValueError("the acceptance run is only configurable in the development environment")
+        if not self.ACCEPTANCE_ISOLATED:
+            raise ValueError("the acceptance run needs ACCEPTANCE_ISOLATED=1: its runtime serves only the disposable accounts")
+        if self.AI_COST_LEDGER_MODE != "enforce":
+            raise ValueError("the acceptance run needs AI_COST_LEDGER_MODE=enforce")
+        if not 0 < self.ACCEPTANCE_CAP_USD <= 0.5:
+            raise ValueError("ACCEPTANCE_CAP_USD must be above 0 and at most 0.5 USD for one run")
+        if not self.ACCEPTANCE_JOURNAL_PATH:
+            raise ValueError("the acceptance run needs ACCEPTANCE_JOURNAL_PATH for its evidence")
+        if self.CONTENT_TRANSCRIPT_SOURCE != "caption_track" or self.COMPANION_REALTIME_ENABLED:
+            raise ValueError("the acceptance run covers no native transcription and no realtime companion")
+        table = parse_price_table(self.AI_COST_PRICES)
+        if not table or any(b.max_input_tokens != 16000 or b.max_output_tokens != 2000 for b in table.values()):
+            raise ValueError("the acceptance price table must bound every model at 16000 input and 2000 output tokens")
         return self
 
     @model_validator(mode="after")

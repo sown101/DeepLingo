@@ -2,8 +2,12 @@
 from celery.signals import after_setup_logger, after_setup_task_logger, worker_process_shutdown
 
 from app.platform.celery import celery_app
+from app.platform.config import settings
+from app.platform.llm import acceptance as acceptance_run
 from app.platform.logging import install_redaction
 
+
+acceptance_run.configure_from_settings(settings)  # M1 acceptance run: off unless isolated and configured
 
 celery_app.conf.update(
     imports=("app.modules.content.worker.tasks", "app.modules.learning.worker.tasks"),

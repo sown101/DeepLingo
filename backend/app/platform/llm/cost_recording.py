@@ -32,6 +32,7 @@ from uuid import UUID, uuid4
 import httpx
 from openai import DefaultHttpxClient
 
+from app.platform.llm import acceptance
 from app.platform.llm.cost_context import ScopeBudget, current_scope_budget
 from app.platform.llm.cost_ledger import (
     AIBudgetExhausted,
@@ -179,8 +180,14 @@ class BudgetedTransport(httpx.BaseTransport):
         if reason is not None:
             scope.mark_stop("configuration")
             raise AIBudgetMisconfigured(f"{reason}: the request cannot be budgeted; it was not sent")
+        if scope.kind == acceptance.KIND:  # M1 acceptance run: the guard refuses before any reservation or send
+            try:
+                acceptance.admit_llm_request(wire_bytes=len(request.content), body=body)
+            except acceptance.AcceptanceRefused:
+                scope.mark_stop("configuration")
+                raise
         ledger = self._resolve_ledger()
-        cap = self._caps.get(scope.kind)
+        cap = acceptance.cap_usd() if scope.kind == acceptance.KIND else self._caps.get(scope.kind)
         if ledger is None or cap is None:
             scope.mark_stop("configuration")
             raise AIBudgetMisconfigured("ledger or cap unavailable for this scope; the request was not sent")
@@ -202,6 +209,9 @@ class BudgetedTransport(httpx.BaseTransport):
         except AIBudgetUnavailable:
             scope.mark_stop("unavailable")
             raise
+        if scope.kind == acceptance.KIND:
+            acceptance.record("reserved", call_id=str(call_id), model=model, wire_bytes=len(request.content),
+                              max_tokens=body.get("max_tokens"), amount_usd=reservation_usd(bound, body))
         return self._send_and_settle(request, bounded, call_id, stats, scope, model, bound, reserved)
 
     def _scope(self, bounded: _BoundedLedger, scope: ScopeBudget, cap: float) -> UUID:
@@ -220,13 +230,20 @@ class BudgetedTransport(httpx.BaseTransport):
 
     def _send_and_settle(self, request: httpx.Request, bounded: _BoundedLedger, call_id: UUID, stats: ProtocolStats,
                          scope: ScopeBudget, model: str | None, bound: ModelBound | None, reserved) -> httpx.Response:
+        acceptance_run = scope.kind == acceptance.KIND
+        if acceptance_run:
+            acceptance.record("sent", call_id=str(call_id), model=model)  # before the send: an unjournaled send never happens
         try:
             response = _buffered(self.inner.handle_request(request), request)
         except Exception as exc:
             # Sent or not, the provider may have billed it: an unknown cost, charged as the reservation.
+            if acceptance_run:
+                acceptance.record("send_error", call_id=str(call_id), error=type(exc).__name__)
             self._settle(bounded, call_id, Settlement(actual_usd=None), stats, scope, model, reserved,
                          outcome=type(exc).__name__)
             raise
+        if acceptance_run:
+            acceptance.record("answer", call_id=str(call_id), status=response.status_code)
         measured = _measure(bound, response)
         self._settle(bounded, call_id, Settlement(
             actual_usd=measured.cost_usd, http_status=response.status_code, prompt_tokens=measured.prompt_tokens,
@@ -246,6 +263,9 @@ class BudgetedTransport(httpx.BaseTransport):
     def _settle(self, ledger, call_id: UUID, settlement: Settlement, stats: ProtocolStats, scope: ScopeBudget,
                 model: str | None, reserved, *, outcome: str) -> None:
         settled = settle_reliably(ledger, call_id, settlement, stats=stats)
+        if scope.kind == acceptance.KIND:
+            acceptance.record("settle", call_id=str(call_id), state=settled.state if settled else None,
+                              actual_usd=settlement.actual_usd, outcome=outcome)
         logger.info(
             "ai_cost_recorded call=%s kind=%s work_key=%s model=%s outcome=%s reserve=%s settle=%s actual_usd=%s"
             " charged_usd=%s bound_violation=%s attempts=%s/%s",

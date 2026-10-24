@@ -44,6 +44,8 @@ class ScopeBudget:
 
 
 _LEDGER_SCOPE: ContextVar[ScopeBudget | None] = ContextVar("ai_cost_ledger_scope", default=None)
+# M1 acceptance run (acceptance.py): the scope of an isolated acceptance runtime. Set only by configuration; None otherwise.
+_ACCEPTANCE_SCOPE: ScopeBudget | None = None
 
 
 @contextmanager
@@ -67,5 +69,12 @@ def current_ledger_scope() -> tuple[str, UUID] | None:
     return (state.kind, state.key) if state is not None and state.valid else None
 
 
+def set_acceptance_scope(scope: ScopeBudget | None) -> None:
+    """The default scope of an isolated acceptance runtime. A task inside its own ledger_scope keeps that scope."""
+    global _ACCEPTANCE_SCOPE
+    _ACCEPTANCE_SCOPE = scope
+
+
 def current_scope_budget() -> ScopeBudget | None:
-    return _LEDGER_SCOPE.get()
+    state = _LEDGER_SCOPE.get()
+    return state if state is not None else _ACCEPTANCE_SCOPE

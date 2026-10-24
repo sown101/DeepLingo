@@ -3,7 +3,7 @@
 Thay thế số liệu của [gói bảo vệ 20261024](m1-acceptance-protection-package-20261024.md) (bound 8 000 đã bị đo lại là quá nhỏ).
 Gói dài hạn vẫn ở [m1-long-term-budget-package-20261024.md](m1-long-term-budget-package-20261024.md).
 
-Trạng thái: **đo offline và thiết kế; chưa áp dụng migration, chưa triển khai code runtime, chưa chạy live, chưa gọi AI.**
+Trạng thái: **đã triển khai trong code và kiểm thử offline (commit có chứa thay đổi này); migration chưa được áp dụng vào môi trường nào; chưa chạy live; chưa gọi AI.**
 
 ## 1. Quyết định kỹ thuật duy nhất
 
@@ -103,7 +103,7 @@ dùng thời lượng đo được, và cả hai đều không phụ thuộc và
 
 | Lớp | File | Thay đổi | Ghi chú |
 |---|---|---|---|
-| Schema | `supabase/migrations/<timestamp>_acceptance_run_scope_kind.sql` (bản nháp: `docs/review/drafts/acceptance_run_scope_kind.forward.sql`) | thêm `acceptance_run` vào ràng buộc `ai_budget_scopes_kind_check` | forward-only; không sửa migration cũ; không đổi RPC, bảng, grant, RLS |
+| Schema | `supabase/migrations/20261024120000_acceptance_run_scope_kind.sql` | thêm `acceptance_run` vào ràng buộc `ai_budget_scopes_kind_check` | forward-only; không sửa migration cũ; không đổi RPC, bảng, grant, RLS |
 | Ledger (app) | `app/platform/llm/cost_ledger.py:23` (`SCOPE_KINDS`) và `:145` (từ chối kind lạ) | thêm `acceptance_run` | |
 | Scope (app) | `app/platform/llm/cost_context.py:53` (`valid`) | dùng `SCOPE_KINDS` đã cập nhật; không đổi logic | |
 | Transport (app) | `app/platform/llm/cost_recording.py` | scope mặc định của tiến trình chỉ khi `ACCEPTANCE_RUN_ID` và cờ cô lập; guard của §5 cho text/STT | chỉ bật trong runtime nghiệm thu |

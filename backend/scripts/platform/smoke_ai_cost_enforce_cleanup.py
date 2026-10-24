@@ -86,9 +86,10 @@ def connect(expected_host: str, project_ref: str) -> Any:
     return conn
 
 
-def _trial_keys(region_ids: list[str], video_ids: list[str]) -> dict[str, str]:
+def _trial_keys(region_ids: list[str], video_ids: list[str], acceptance_ids: list[str] | None = None) -> dict[str, str]:
     keys = {region: "region_preparation" for region in region_ids}
     keys.update({video: "video_preparation" for video in video_ids})
+    keys.update({run: "acceptance_run" for run in acceptance_ids or []})
     return keys
 
 
@@ -113,7 +114,9 @@ def cmd_plan(args: argparse.Namespace) -> int:
     if plan_path.exists():
         raise SystemExit(f"{plan_path} already exists; a saved identity is never replaced")
     snapshot = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
-    keys = _trial_keys(args.region_id, args.video_id or [])
+    keys = _trial_keys(args.region_id, args.video_id or [], args.acceptance_id or [])
+    if not keys:
+        raise SystemExit("plan needs at least one --region-id, --video-id or --acceptance-id; nothing was planned")
     conn = connect(args.expected_host, args.project_ref)
     try:
         rows = BudgetRows(conn)
@@ -164,8 +167,9 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--out", required=True)
         if name == "plan":
             p.add_argument("--snapshot", required=True)
-            p.add_argument("--region-id", action="append", required=True)
+            p.add_argument("--region-id", action="append", default=[])
             p.add_argument("--video-id", action="append")
+            p.add_argument("--acceptance-id", action="append", help="the acceptance run key (its run UUID)")
             p.add_argument("--plan", required=True)
         if name == "cleanup":
             p.add_argument("--snapshot", required=True)
