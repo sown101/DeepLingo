@@ -92,7 +92,7 @@ venv/Scripts/python.exe -m scripts.platform.acceptance_run preflight --run-id <r
   --expected-host <host DSN> --project-ref <project ref>
 ```
 
-Preflight phải `ok: true`. Nếu không, không chạy lượt. Preflight có DSN ghi `pre_run_snapshot.json`: snapshot này phải có trước lượt, vì cleanup chỉ lập kế hoạch từ nó (snapshot chụp sau lượt sẽ bảo vệ chính scope của lượt).
+Preflight phải `ok: true`. Nếu không, không chạy lượt. Preflight có DSN ghi `pre_run_snapshot.json` **chỉ khi đạt, và chỉ một lần**: chạy lại không thay file đã có, preflight thất bại không ghi gì. Cleanup lập kế hoạch từ file này (snapshot chụp sau lượt sẽ bảo vệ chính scope của lượt).
 
 **Hàng đợi và beat.** Runtime nghiệm thu không dùng hàng đợi mặc định. API và worker chỉ phát và nhận trên `acceptance-<run id>`:
 
@@ -104,6 +104,19 @@ venv/Scripts/python.exe -m celery -A app.bootstrap.worker worker -Q acceptance-<
 Runtime không khởi động `celery beat`. Lệnh beat chung của môi trường không được chạy cho runtime này: beat phát lại intent từ DB dùng chung và thuộc về các deployment khác.
 
 ## 6. Chạy lượt (chỉ sau duyệt bước (c), từng lượt một)
+
+**Cửa sổ nghiệm thu (bắt buộc, duyệt riêng).** Trong cả cửa sổ, deployment thường (không phải runtime nghiệm thu) phải chạy với
+`CONTENT_WORK_DISPATCH_HOLD=1`. Khi cờ bật, task beat `deeplingo.reconcile_content_work_intents` không đọc DB, không phục hồi
+và không phát lại intent nào; log ghi "Content reconcile held". Lý do: intent do runtime nghiệm thu tạo nằm trong DB dùng
+chung, và reconciler thường sẽ phát lại nó lên hàng đợi mặc định, ngoài trần của lượt.
+
+Trước khi mở cửa sổ:
+1. Duyệt việc bật cờ trên deployment thường; xác nhận log "Content reconcile held" sau một chu kỳ beat.
+2. Hàng đợi mặc định không còn message nào của intent cần giữ (không tính intent đã xong).
+3. Preflight của runtime nghiệm thu không đọc được cờ của deployment khác. Đây là giới hạn đã biết: việc bật cờ được kiểm bằng
+   bước 1, không bằng preflight.
+
+Sau lượt: đối soát intent của lượt đã ở trạng thái kết thúc, rồi mới tắt cờ (duyệt riêng).
 
 Lượt đầy đủ công cụ dùng các entry e2e M1 đã có (xem handoff `9a762d8`, mục "Toàn luồng M1"), chạy trong runtime cách ly
 với tài khoản dùng một lần. Mỗi lượt có một run id, một thư mục bằng chứng, một trần.

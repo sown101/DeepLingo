@@ -104,6 +104,10 @@ class Settings(BaseSettings):
     ACCEPTANCE_ISOLATED: bool = False
     ACCEPTANCE_CAP_USD: float = Field(default=0.0, ge=0, le=1000)
     ACCEPTANCE_JOURNAL_PATH: str = ""
+    # Operational hold on the periodic re-dispatch of content work intents. Set on the ordinary deployment for the whole
+    # acceptance window: its reconciler then recovers and re-dispatches nothing, so an intent the acceptance runtime created
+    # is never published to an ordinary queue. Off by default; it is an approved window control, not a budget.
+    CONTENT_WORK_DISPATCH_HOLD: bool = False
     # Vertex AI authenticates with Application Default Credentials, never an API key.
     VERTEX_PROJECT_ID: str = ""
     VERTEX_LOCATION: str = ""

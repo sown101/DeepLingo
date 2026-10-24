@@ -192,6 +192,9 @@ def prepare_video_region(self, work_intent_id: str):
 
 @celery_app.task(name="deeplingo.reconcile_content_work_intents")
 def reconcile_content_work_intents():
+    if settings.CONTENT_WORK_DISPATCH_HOLD:  # approved acceptance window: no recovery, no re-dispatch, no database read
+        logger.warning("Content reconcile held by CONTENT_WORK_DISPATCH_HOLD: nothing recovered or re-dispatched")
+        return {"held": True, "recovered": 0, "scanned": 0, "dispatched": 0}
     if supabase_service is None:
         raise RuntimeError("Supabase service client is not configured")
     intents = build_work_intents(supabase_service)

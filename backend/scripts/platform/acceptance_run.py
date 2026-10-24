@@ -108,25 +108,39 @@ def _rows(conn: Any, run_id: str) -> list[dict[str, Any]]:  # pragma: no cover -
         return [dict(zip(names, r)) for r in cur.fetchall()]
 
 
+def write_pre_run_snapshot(run_dir: Path, state: dict[str, Any], ok: bool) -> str:
+    """The pre-run snapshot is written only when preflight passes, and once: a later preflight never replaces it. The planner
+    protects every scope in it, so a replaced snapshot would silently change what cleanup may delete."""
+    path = run_dir / "pre_run_snapshot.json"
+    if not ok:
+        return "not written: preflight did not pass"
+    if path.exists():
+        return "kept: the first passing preflight's snapshot is never replaced"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, indent=1, default=str), encoding="utf-8")
+    return "written"
+
+
 def cmd_preflight(args: argparse.Namespace) -> int:  # pragma: no cover - reads the live settings and database
     from app.platform.config import settings
 
     run_dir = Path(args.out) / args.run_id
     conn_facts = None
+    state = None
     dsn = os.environ.get(cleanup_cli.DSN_ENV, "")
     if dsn:
         conn = cleanup_cli.connect(args.expected_host, args.project_ref)
         try:
             conn_facts = _conn_facts(conn, args.run_id)
-            # Taken BEFORE the run: the planner protects every scope in the snapshot, so a later snapshot would protect the run.
-            run_dir.mkdir(parents=True, exist_ok=True)
-            (run_dir / "pre_run_snapshot.json").write_text(json.dumps(BudgetRows(conn).read_state(), indent=1, default=str),
-                                                          encoding="utf-8")
+            state = BudgetRows(conn).read_state()
         finally:
             conn.rollback()
             conn.close()
     checks = preflight_checks(settings=settings, run_dir=run_dir, repo_root=cleanup_cli.REPO_ROOT, conn_facts=conn_facts)
-    report = {"run_id": args.run_id, "at": _now(), "checks": checks, "ok": all(c["ok"] for c in checks)}
+    ok = all(c["ok"] for c in checks)
+    snapshot = (write_pre_run_snapshot(run_dir, state, ok) if state is not None
+                else "not written: no database was read")
+    report = {"run_id": args.run_id, "at": _now(), "checks": checks, "ok": ok, "pre_run_snapshot": snapshot}
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "preflight.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=2))
