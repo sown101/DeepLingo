@@ -34,7 +34,7 @@ yêu cầu cấu hình đầy đủ, provider có funding/quota phù hợp và �
 vẫn cần kiểm tra structured output, grounding/leakage và injection theo workload.
 Nếu cấu hình hiện mới đủ điều kiện development, triển khai môi trường
 **cloud development** với `ENVIRONMENT=development` trong phạm vi nhóm thử nghiệm
-trước. Xem [chính sách AI](../architecture/AI_PROVIDER_POLICY.md).
+trước. Xem chính sách AI.
 
 ## 2. Tạo project, cảnh báo chi phí và VM
 
@@ -354,7 +354,7 @@ chạy fault injection trên một database chưa được cho phép dùng thử
 Các smoke trên không thay thế qualification của môi trường mới. P0/P1/P2,
 worker kill/replacement, recovery, stale/duplicate fencing và finite retry cần
 gate riêng theo [content worker runbook](content-worker.md)
-và [ADR-013](../architecture/adr/013-linux-prefork-worker-execution-topology.md).
+và ADR-013.
 Provider cũng cần schema, positive/negative và injection gates theo chính sách AI.
 Không tuyên bố production-ready dựa trên qualification development cũ.
 

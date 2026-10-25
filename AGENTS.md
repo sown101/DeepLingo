@@ -7,9 +7,9 @@ code, not from legacy docs.
 
 The owner is redesigning the project (decided 2026-10-25): learning method, architecture,
 domain model, data and component rules are not yet re-decided. Everything written before that
-date is **legacy**: ADRs, architecture docs, product plans, `docs/product/STATUS.md` and the
-former AGENTS.md files (`docs/archive/legacy-rules/`). Legacy records what was tried and why.
-It is evidence, not authority.
+date is **legacy**: the old ADRs, architecture docs and product plans were deleted on 2026-10-26
+and stay in git history (commit `2b67a0a`); the former AGENTS.md files are in
+`docs/archive/legacy-rules/`. Legacy records what was tried and why. It is evidence, not authority.
 
 ## Whose instruction wins
 
@@ -64,8 +64,8 @@ conflicts with a rule, state the conflict and ask.
 
 ## Documents
 
-- One place per fact. Progress belongs in one status file, currently
-  `docs/product/STATUS.md` (legacy, to be rewritten).
+- One place per fact. Progress belongs in one status file, `docs/product/STATUS.md`
+  (rewritten 2026-10-26).
 - Do not create per-round or per-task documents. Put evidence of a round in the commit message
   or PR description.
 - Create a new `.md` file only when the task asks for it; otherwise update the existing one.

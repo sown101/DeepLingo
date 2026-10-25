@@ -1,7 +1,7 @@
 # Companion eval and baseline (ADR-021 G0)
 
 Offline-safe harness and live baseline for the voice companion. It exists so each later phase of
-[ADR-021](../architecture/adr/021-bounded-companion-agent.md) can be compared with a measured
+ADR-021 can be compared with a measured
 starting point instead of impressions. Development project only; refuses `ENVIRONMENT=production`.
 
 ## What it runs

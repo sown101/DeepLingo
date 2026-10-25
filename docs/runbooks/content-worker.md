@@ -1,7 +1,7 @@
 # Content worker runtime
 
 Owner decision2026-10-01: **SUPPORTED CONTENT WORKER: Linux + Celery prefork**.
-Decision: [ADR-013](../architecture/adr/013-linux-prefork-worker-execution-topology.md); model: [async reliability](../architecture/ASYNC_RELIABILITY.md).
+Decision: ADR-013; model: async reliability.
 **Windows-native thread pool: UNQUALIFIED DEVELOPMENT CONVENIENCE / NOT RELIABILITY QUALIFIED.**
 Windows remains usable for API development/unit tests. Do not restore threads/solo
 as a second production-supported topology or claim that configured limits work there.

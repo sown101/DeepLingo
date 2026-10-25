@@ -1,7 +1,7 @@
 # Thiết kế lượt nghiệm thu M1 EN/ZH, phiên bản 2 — 2026-10-24
 
-Thay thế số liệu của [gói bảo vệ 20261024](../archive/legacy-plans/review/m1-acceptance-protection-package-20261024.md) (bound 8 000 đã bị đo lại là quá nhỏ).
-Gói dài hạn vẫn ở [m1-long-term-budget-package-20261024.md](../archive/legacy-plans/review/m1-long-term-budget-package-20261024.md).
+Thay thế số liệu của gói bảo vệ 20261024 (bound 8 000 đã bị đo lại là quá nhỏ).
+Gói dài hạn vẫn ở m1-long-term-budget-package-20261024.md.
 
 Trạng thái: **đã triển khai trong code và kiểm thử offline (commit có chứa thay đổi này); migration chưa được áp dụng vào môi trường nào; chưa chạy live; chưa gọi AI.**
 

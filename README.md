@@ -12,15 +12,13 @@ clients present it.
 | `backend/` | FastAPI modular monolith, PostgreSQL/Supabase, Celery content worker, AI integration |
 | `deeplingo_app/` | Flutter mobile client (active) |
 | `deeplingo_web/` | React/TypeScript web client (active) |
-| `mobile_app/` | Legacy Flutter app, read-only reference |
-| `docs/architecture/` | Architecture, ADRs, domain model, data authority, database schema/ERD |
+| `docs/architecture/` | Backend module boundaries, database schema/ERD, diagrams |
 | `docs/runbooks/` | Operational procedures (content worker, qualification harness, Supabase, GCP deployment) |
-| `docs/product/` | Product concepts and plans |
+| `docs/product/` | Current status (`STATUS.md`), privacy notice, M1 spec |
 
-Start with [AGENTS.md](AGENTS.md) (engineering constitution), the
-[product vision](docs/product/PRODUCT_VISION.md) and
-[docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md). The development
-cloud deployment is described in the [GCP runbook](docs/runbooks/gcp-staging.md).
+Start with [AGENTS.md](AGENTS.md) (working rules) and [STATUS](docs/product/STATUS.md). The old ADRs,
+architecture and product documents were deleted on 2026-10-26; they stay in git history (see STATUS).
+The development cloud deployment is described in the [GCP runbook](docs/runbooks/gcp-staging.md).
 
 ## Backend at a glance
 
@@ -33,7 +31,7 @@ backend/tests/<module>/      backend/scripts/<module>/
 ```
 
 Boundaries are enforced by `backend/.importlinter` inside the test suite
-([ADR-015](docs/architecture/adr/015-backend-module-structure.md)).
+([module boundaries](docs/architecture/BACKEND_BOUNDARIES.md)).
 
 ```bash
 cd backend && venv/Scripts/python.exe -m pytest -q

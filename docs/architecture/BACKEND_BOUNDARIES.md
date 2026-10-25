@@ -1,7 +1,7 @@
 # Backend bounded modules and dependency rules
 
 Package structure and dependency rules for `backend/app`, governed by
-[ADR-015](adr/015-backend-module-structure.md). All rules below are machine-checked by
+ADR-015. All rules below are machine-checked by
 `backend/.importlinter` through `tests/architecture/test_import_boundaries.py`; a broken
 contract is a failing test. Paths are relative to `backend/app`.
 
@@ -95,7 +95,7 @@ bus exists; Celery tasks are processing commands, not inter-module events.
 
 Base path `/api/v1/v3`. Selector IDs are always re-authorized against the verified
 principal. Both clients consume learner-safe contracts; see
-[frontend architecture](FRONTEND_ARCHITECTURE.md) for the consumed subset.
+frontend architecture for the consumed subset.
 S = server-authoritative values; L = learner-controlled inputs; F = forbidden client authority.
 
 | Routes | Owner (router) | Auth | S | L | F |
@@ -136,5 +136,5 @@ and the content operator routes `/videos/ingest`, `/videos/{id}`, `/videos/{id}/
 `/transcripts/{id}/segments`, `/extraction/candidates`, `/extraction/resolve`, `/learning-objects/{id}/enrich`.
 `/learner/me/profile` stays: `scripts/review/smoke_semantic_review.py` calls it.
 
-For persistence and failure semantics see [data authority](DATA_AUTHORITY.md); for
-open items see the [debt register](DEBT_REGISTER.md).
+For persistence and failure semantics see data authority; for
+open items see the debt register.

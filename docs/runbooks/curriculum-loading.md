@@ -26,7 +26,7 @@ DB qua script dưới đây. Không sửa giáo trình trên dashboard.
   - `gloss` là phần đầu của chính nghĩa đó, để người duyệt đọc được và để script phát hiện
     nghĩa đã đổi khi nhập lại từ điển.
 - Không chép giải thích, ví dụ hay thứ tự bài của sách thương mại
-  ([tầm nhìn sản phẩm, mục 5](../product/PRODUCT_VISION.md)).
+  (tầm nhìn sản phẩm, mục 5).
 
 ## Nạp
 

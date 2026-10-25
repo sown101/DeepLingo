@@ -1,8 +1,8 @@
 # M1 — Đặc tả phiên học video
 
 **Trạng thái:** phạm vi được chủ dự án chốt ngày 2026-10-19 (quyết định Q1–Q4 bên dưới); chưa bắt đầu triển khai.
-Đây là *task specification* của mốc M1 trong [kế hoạch tổng thể](../archive/legacy-plans/product/DEEPLINGO_MASTER_PLAN.md). Với M1, file này
-thắng [kế hoạch video](../archive/legacy-plans/product/VIDEO_LEARNING_PLAN.md) khi hai file khác nhau. Tiến độ ghi ở [STATUS](STATUS.md), không ghi ở đây.
+Đây là *task specification* của mốc M1 trong kế hoạch tổng thể. Với M1, file này
+thắng kế hoạch video khi hai file khác nhau. Tiến độ ghi ở [STATUS](STATUS.md), không ghi ở đây.
 
 ## 1. Kết quả cần đạt
 
