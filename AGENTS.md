@@ -73,4 +73,4 @@ conflicts with a rule, state the conflict and ask.
 ## Components
 
 `backend/`, `deeplingo_app/` and `deeplingo_web/` each have a short AGENTS.md with commands.
-`mobile_app/` is a read-only legacy reference; do not extend it.
+The old `mobile_app/` client was removed; it stays in git history.

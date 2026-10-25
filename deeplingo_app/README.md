@@ -1,6 +1,6 @@
 # DeepLingo Frontend V2 (F2)
 
-Independent Flutter entry point. The legacy `../mobile_app` remains reference-only.
+Independent Flutter entry point. The old `mobile_app` client was removed and stays in git history.
 The backend is authoritative for activity selection, answers, assessment and review.
 
 Run with build-time configuration (publishable/anon key only; never service-role):

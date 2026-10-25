@@ -90,4 +90,4 @@ and calibration rules (ADR-003, ADR-006) that a new modality must not bypass.
 
 See [architecture](../ARCHITECTURE.md), [domain model](../DOMAIN_MODEL.md),
 [data authority](../DATA_AUTHORITY.md) and the
-[JAM product concept](../../product/JAM_SPEAKING_CONCEPT.md).
+[JAM product concept](../../archive/legacy-plans/product/JAM_SPEAKING_CONCEPT.md).

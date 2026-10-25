@@ -4,7 +4,7 @@ Trạng thái: **định hướng được chủ dự án xác nhận ngày 2026
 cho mọi quyết định sản phẩm; quyết định kiến trúc vẫn đi qua ADR. Các mục "chưa chốt" ở
 cuối là câu hỏi mở, không phải quyết định.
 
-**2026-10-19:** ưu tiên hiện tại theo [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md) và [STATUS](STATUS.md): người đã biết cơ bản, video + companion trước, curriculum A1/HSK1 hoãn. Toàn văn tài liệu này sẽ được viết lại trong một task riêng.
+**2026-10-19:** ưu tiên hiện tại theo [kế hoạch tổng thể](../archive/legacy-plans/product/DEEPLINGO_MASTER_PLAN.md) và [STATUS](STATUS.md): người đã biết cơ bản, video + companion trước, curriculum A1/HSK1 hoãn. Toàn văn tài liệu này sẽ được viết lại trong một task riêng.
 
 ## 1. Tầm nhìn
 

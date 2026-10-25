@@ -2,7 +2,7 @@
 
 Đề xuất 2026-10-21, sửa 2026-10-21 theo rà soát Codex (quy tắc phiên, giữ chỗ theo từng HTTP attempt, giao thức
 reserve/settle, sổ theo lời gọi, chứng minh chặn trên token). **Chưa duyệt, chưa code, chưa migration.** Thực hiện mục
-4.2 của [M2_VIDEO_STABLE_SPEC](M2_VIDEO_STABLE_SPEC.md): trần chuẩn bị một vùng và trần chi phí phiên được thực thi trên
+4.2 của [M2_VIDEO_STABLE_SPEC](../archive/legacy-plans/product/M2_VIDEO_STABLE_SPEC.md): trần chuẩn bị một vùng và trần chi phí phiên được thực thi trên
 server, vượt trần thì từ chối có thông báo, không làm lỗi phiên; báo cáo chi phí theo ngày. Tài liệu này không chọn
 ngưỡng tiền, không đổi runtime, không gọi AI, không ghi DB. Báo cáo offline và runbook pilot do Antigravity sở hữu; tài
 liệu này chỉ nêu dữ liệu bàn giao cho họ (mục 6.3), không sửa các file đó.

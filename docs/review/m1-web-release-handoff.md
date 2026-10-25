@@ -321,7 +321,7 @@ verification hash is e96b2ccebdcc2eab85346352c50a20983a86f64f26dd850661083e355e1
 Backend-tool focused and architecture checks on the final helper: 130 passed, 2 existing deprecation warnings.
 No production backend/React, database schema, deployment, enforce or ledger edit is included.
 
-The [content quality handoff](m1-content-quality-handoff.md#gói-nghiệm-thu-toàn-luồng-m1--bổ-sung-2026-10-24)
+The [content quality handoff](../archive/legacy-plans/review/m1-content-quality-handoff.md#gói-nghiệm-thu-toàn-luồng-m1--bổ-sung-2026-10-24)
 contains exact commands, future dev effects, data preflight/cleanup recovery and the budget dependency for Claude.
 Current offline snapshot has no suitable dictionary-bound Concept among its 241 occurrence Concepts;
 it is not an exhaustive/live Concept inventory. Live data discovery, runtime receipt and authorization remain

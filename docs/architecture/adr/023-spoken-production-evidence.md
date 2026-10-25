@@ -7,7 +7,7 @@
 PROPOSED, 2026-10-17, drafted on the project owner's request to start G7 of the
 [companion agent plan](../../product/COMPANION_AGENT_PLAN.md) (product vision phase P4). Not
 accepted: no code, schema, policy or configuration has changed. The decisions the owner must make
-are in the [G7 plan](../../product/COMPANION_G7_PLAN.md); the recommendations below become the
+are in the [G7 plan](../../archive/legacy-plans/product/COMPANION_G7_PLAN.md); the recommendations below become the
 decision only when the owner accepts them.
 
 Acceptance would partly supersede [ADR-014](014-speaking-practice.md) decision 1 ("practice only")
