@@ -52,6 +52,12 @@ const CompanionScreen = lazy(() =>
 const RealtimeScreen = lazy(() =>
   import("./features/companion/RealtimeScreen").then((m) => ({ default: m.RealtimeScreen })),
 );
+const WordListsScreen = lazy(() =>
+  import("./features/words/WordListsScreen").then((m) => ({ default: m.WordListsScreen })),
+);
+const WordListScreen = lazy(() =>
+  import("./features/words/WordListScreen").then((m) => ({ default: m.WordListScreen })),
+);
 const MyWordsScreen = lazy(() =>
   import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
 );
@@ -123,6 +129,8 @@ function AppRoutesWithContainer() {
                   element={<LearningSessionScreen knownCheck />}
                 />
                 <Route path="/words" element={<MyWordsScreen />} />
+                <Route path="/words/lists" element={<WordListsScreen />} />
+                <Route path="/words/lists/:listId" element={<WordListScreen />} />
                 <Route path="/words/:conceptId/practice" element={<LearningSessionScreen examplePractice />} />
                 <Route path="/review/quick" element={<QuickReviewScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />

@@ -97,6 +97,16 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/words/{concept_id}"),
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     ("POST", "/learner/me/words/activate-today"),  # L1a: runs the daily gate
+    # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
+    ("POST", "/learner/me/lists"),
+    ("GET", "/learner/me/lists"),
+    ("GET", "/learner/me/lists/{list_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}"),
+    ("POST", "/learner/me/lists/{list_id}/import"),
+    ("PUT", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
@@ -178,6 +188,16 @@ CLIENT_CONTRACT = {
     ("DELETE", "/learner/me/words/{concept_id}"),
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     ("POST", "/learner/me/words/activate-today"),  # L1a: runs the daily gate
+    # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
+    ("POST", "/learner/me/lists"),
+    ("GET", "/learner/me/lists"),
+    ("GET", "/learner/me/lists/{list_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}"),
+    ("POST", "/learner/me/lists/{list_id}/import"),
+    ("PUT", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),

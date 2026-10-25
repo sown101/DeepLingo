@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.modules.content.contracts import Concept, Language, LearningObject
 from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState, Profile, UserLanguagePreference
+from app.modules.learner.domain.word_lists import SenseCandidate
 
 
 # --- Learner-owned persistence ------------------------------------------------
@@ -109,3 +110,52 @@ class LookedUpReader(Protocol):
 
 class KnownIdsReader(Protocol):
     def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
+
+
+# --- Named word lists and bulk import (L1b) --------------------------------------
+
+class GroupStore(Protocol):
+    def create(self, user_id: UUID, *, language_code: str, name: str, description: str | None) -> dict: ...
+
+    def list_for_user(self, user_id: UUID, *, language_code: str | None = None) -> list[dict]: ...
+
+    def get(self, user_id: UUID, group_id: UUID) -> dict | None: ...
+
+    def delete(self, user_id: UUID, group_id: UUID) -> bool: ...
+
+
+class GroupItemStore(Protocol):
+    def add(self, group_id: UUID, saved_concept_id: UUID) -> bool: ...
+
+    def saved_ids(self, group_id: UUID) -> list[UUID]: ...
+
+    def remove(self, group_id: UUID, saved_concept_id: UUID) -> bool: ...
+
+    def counts(self, group_ids: list[UUID]) -> dict[UUID, int]: ...
+
+
+class ImportRowStore(Protocol):
+    def add(self, group_id: UUID, user_id: UUID, *, position: int, raw_text: str, user_gloss: str | None,
+            resolution: str, candidates: list[dict]) -> dict: ...
+
+    def list(self, group_id: UUID) -> list[dict]: ...
+
+    def get(self, group_id: UUID, row_id: UUID) -> dict | None: ...
+
+    def delete(self, group_id: UUID, row_id: UUID) -> bool: ...
+
+    def counts(self, group_ids: list[UUID]) -> dict[UUID, int]: ...
+
+    def next_position(self, group_id: UUID) -> int: ...
+
+    def raw_words(self, group_id: UUID) -> set[str]: ...
+
+
+class HeadwordResolver(Protocol):
+    """Dictionary meanings for typed words, found by the server (an inflected form also offers its base)."""
+
+    def candidates_for(self, language_code: str, words: list[str]) -> dict[str, list[SenseCandidate]]: ...
+
+
+class SenseConceptResolver(Protocol):
+    def from_dictionary(self, *, language_code: str, entry_id: UUID, sense_id: str) -> Concept: ...

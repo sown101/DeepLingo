@@ -10,6 +10,7 @@ from app.bootstrap.wiring.learner import (
     get_learner_model_service,
     get_mastery_summary_service,
     get_my_words_service,
+    get_word_list_service,
 )
 from app.modules.identity.api.dependencies import (
     require_authenticated_user,
@@ -29,6 +30,14 @@ from app.modules.learner.application.my_words import (
     MyWordsView,
     MyWordView,
     SaveWordRequest,
+)
+from app.modules.learner.application.word_lists import (
+    ImportReport,
+    ListDetailView,
+    ListSummaryView,
+    ListWordView,
+    WordListError,
+    WordListService,
 )
 from app.modules.learner.application.word_targets import ActivationResult
 from app.modules.learner.domain.word_targets import TargetStatus
@@ -263,3 +272,124 @@ def remove_my_word(
     service: MyWordsService = Depends(get_my_words_service),
 ) -> None:
     _words_call(service.remove, current_user, concept_id)
+
+
+# --- Named word lists and bulk import (L1b) ----------------------------------------------------------
+
+class CreateListRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language_code: str = Field(min_length=2, max_length=16)
+    name: str = Field(min_length=1, max_length=60)
+    description: str | None = Field(default=None, max_length=300)
+
+
+class ImportListRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class ChooseMeaningRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    entry_id: UUID
+    sense_id: str = Field(min_length=1, max_length=80)
+
+
+def _lists_call(operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except WordListError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.post("/learner/me/lists", response_model=ListSummaryView)
+def create_word_list(
+    request: CreateListRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> ListSummaryView:
+    """L1b: a private named list of the learner's words."""
+    return _lists_call(service.create, current_user, language_code=request.language_code, name=request.name,
+                       description=request.description)
+
+
+@router.get("/learner/me/lists", response_model=list[ListSummaryView])
+def list_word_lists(
+    language_code: str | None = Query(default=None, min_length=2, max_length=16),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> list[ListSummaryView]:
+    return _lists_call(service.list, current_user, language_code)
+
+
+@router.get("/learner/me/lists/{list_id}", response_model=ListDetailView)
+def get_word_list(
+    list_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> ListDetailView:
+    return _lists_call(service.detail, current_user, list_id)
+
+
+@router.delete("/learner/me/lists/{list_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_word_list(
+    list_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> None:
+    """Deletes the list only; the learner's words stay."""
+    _lists_call(service.delete, current_user, list_id)
+
+
+@router.post("/learner/me/lists/{list_id}/import", response_model=ImportReport)
+def import_word_list_batch(
+    list_id: UUID,
+    request: ImportListRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> ImportReport:
+    """One word per line (optionally followed by the learner's own meaning). At most 50 lines are read per
+    request; a longer list is sent in batches. The server resolves every word; the client chooses nothing."""
+    return _lists_call(service.import_text, current_user, list_id, request.text)
+
+
+@router.put("/learner/me/lists/{list_id}/lines/{line_id}", response_model=ListWordView)
+def choose_list_line_meaning(
+    list_id: UUID,
+    line_id: UUID,
+    request: ChooseMeaningRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> ListWordView:
+    """Picks one of the meanings the server stored for a waiting line."""
+    return _lists_call(service.choose_meaning, current_user, list_id, line_id,
+                       entry_id=request.entry_id, sense_id=request.sense_id)
+
+
+@router.delete("/learner/me/lists/{list_id}/lines/{line_id}", status_code=status.HTTP_204_NO_CONTENT)
+def dismiss_list_line(
+    list_id: UUID,
+    line_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> None:
+    _lists_call(service.dismiss_line, current_user, list_id, line_id)
+
+
+@router.put("/learner/me/lists/{list_id}/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)
+def add_word_to_list(
+    list_id: UUID,
+    concept_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> None:
+    _lists_call(service.add_word, current_user, list_id, concept_id)
+
+
+@router.delete("/learner/me/lists/{list_id}/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_word_from_list(
+    list_id: UUID,
+    concept_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: WordListService = Depends(get_word_list_service),
+) -> None:
+    _lists_call(service.remove_word, current_user, list_id, concept_id)

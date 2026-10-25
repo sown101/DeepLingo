@@ -49,6 +49,76 @@ def get_word_targets_service():
     )
 
 
+class _DictionaryHeadwords:
+    """L1b: the dictionary meanings of typed words, found in a few batched reads. An inflected form
+    ("went") that has no meaning of its own offers its base form's meanings ("go")."""
+
+    def __init__(self, dictionary):
+        self.dictionary = dictionary
+
+    def candidates_for(self, language_code, words):
+        from app.modules.content.application.knowledge_resolution import normalize_reference_text
+        from app.modules.content.application.word_lookup import real_senses
+        from app.modules.learner.domain.word_lists import SenseCandidate
+
+        keys = {word: normalize_reference_text(word, language_code=language_code) for word in words}
+        wanted = sorted({key for key in keys.values() if key})
+        found = {}
+        for start in range(0, len(wanted), 100):
+            for entry in self.dictionary.list_by_headwords(
+                    language_code=language_code, normalized_headwords=wanted[start:start + 100]):
+                found[entry.normalized_headword] = entry
+
+        def senses_of(entry):
+            return [SenseCandidate(entry_id=entry.id, sense_id=sense["sense_id"], headword=entry.headword,
+                                   text=str(sense["text"]), part_of_speech=sense.get("pos"))
+                    for sense in real_senses(entry) if entry.id is not None]
+
+        bases = {}
+        base_keys = sorted({normalize_reference_text(base, language_code=language_code)
+                            for entry in found.values() if not real_senses(entry)
+                            for sense in entry.definitions if isinstance(sense, dict)
+                            for base in (sense.get("form_of") or []) if isinstance(base, str)} - set(found))
+        for start in range(0, len(base_keys), 100):
+            for entry in self.dictionary.list_by_headwords(
+                    language_code=language_code, normalized_headwords=base_keys[start:start + 100]):
+                bases[entry.normalized_headword] = entry
+
+        result = {}
+        for word, key in keys.items():
+            entry = found.get(key)
+            candidates = senses_of(entry) if entry is not None else []
+            if entry is not None and not candidates:
+                for sense in entry.definitions:
+                    for base in (sense.get("form_of") or []) if isinstance(sense, dict) else []:
+                        base_entry = bases.get(normalize_reference_text(base, language_code=language_code)) \
+                            or found.get(normalize_reference_text(base, language_code=language_code))
+                        if base_entry is not None:
+                            candidates.extend(item for item in senses_of(base_entry) if item not in candidates)
+            result[word] = candidates
+        return result
+
+
+def get_word_list_service():
+    """L1b: named word lists, bulk import and the choice of a meaning for an ambiguous line."""
+    from app.bootstrap.wiring.content import get_word_concept_service
+    from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.application.word_lists import WordListService
+    from app.modules.learner.infrastructure.word_groups import (
+        ImportRowRepository,
+        WordGroupItemRepository,
+        WordGroupRepository,
+    )
+    client = service_client()
+    return WordListService(
+        groups=WordGroupRepository(client), items=WordGroupItemRepository(client), rows=ImportRowRepository(client),
+        targets_store=SavedConceptRepository(client), targets=get_word_targets_service(),
+        resolver=_DictionaryHeadwords(DictionaryEntryRepository(client)), senses=get_word_concept_service(),
+        concepts=ConceptRepository(client), preferences=UserLanguagePreferenceRepository(client),
+    )
+
+
 def get_my_words_service():
     """ADR-020: the learner's saved and known words, with their target status (L1a)."""
     from app.bootstrap.wiring.content import get_word_concept_service
