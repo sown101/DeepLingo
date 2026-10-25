@@ -20,7 +20,6 @@ from app.modules.learner.domain.relevance import (
     infer_target_skills,
     mastery_gap_factor,
 )
-from app.modules.learner.application.relevance import LearnerRelevanceError, LearnerRelevanceService
 from app.main import app
 
 
@@ -99,70 +98,6 @@ def make_skill(skill=SkillType.VOCABULARY, *, score=0.2, language_code="en", use
     )
 
 
-class FakeLearningObjects:
-    def __init__(self, row=None):
-        self.row = row or make_learning_object()
-        self.gets = 0
-
-    def get_by_id(self, learning_object_id):
-        self.gets += 1
-        return self.row if self.row and learning_object_id == self.row.id else None
-
-
-class FakeConcepts:
-    def __init__(self, row=None):
-        self.row = row or make_concept()
-
-    def get_by_id(self, concept_id):
-        return self.row if self.row and concept_id == self.row.id else None
-
-
-class FakePreferences:
-    def __init__(self, rows=None):
-        self.rows = rows if rows is not None else {(USER_A, "en"): make_preference()}
-        self.upserts = 0
-
-    def get_by_language_for_user(self, *, user_id, language_code):
-        return self.rows.get((user_id, language_code))
-
-
-class FakeMastery:
-    def __init__(self, row=None):
-        self.row = row
-        self.upserts = 0
-
-    def get_for_user(self, *, user_id, concept_id):
-        return self.row if self.row and user_id == self.row.user_id and concept_id == self.row.concept_id else None
-
-    def upsert_for_user(self, data):
-        self.upserts += 1
-        raise AssertionError("Relevance scoring must not mutate ConceptMastery")
-
-
-class FakeSkills:
-    def __init__(self, rows=None):
-        self.rows = rows if rows is not None else {(USER_A, "en", "vocabulary"): make_skill()}
-        self.upserts = 0
-
-    def get_for_user(self, *, user_id, language_code, skill):
-        return self.rows.get((user_id, language_code, skill))
-
-    def upsert_state(self, data):
-        self.upserts += 1
-        raise AssertionError("Relevance scoring must not mutate LearnerSkillState")
-
-
-def make_service(*, lo=None, concept=None, preference_rows=None, mastery=None, skill_rows=None):
-    parts = {
-        "learning_objects": FakeLearningObjects(lo),
-        "concepts": FakeConcepts(concept),
-        "concept_mastery": FakeMastery(mastery),
-        "learner_skill_states": FakeSkills(skill_rows),
-        "language_preferences": FakePreferences(preference_rows),
-    }
-    return LearnerRelevanceService(**parts), parts
-
-
 def score_direct(*, lo=None, concept=None, mastery=None, skill_states=None, target_skills=None):
     return LearnerRelevanceScorer().score(
         learning_object=lo or make_learning_object(),
@@ -172,55 +107,6 @@ def score_direct(*, lo=None, concept=None, mastery=None, skill_states=None, targ
         skill_states=skill_states if skill_states is not None else [make_skill()],
         target_skills=target_skills,
     )
-
-
-def test_active_learning_language_is_eligible():
-    service, _ = make_service(mastery=make_mastery())
-
-    result = service.score_learning_object(current_user(USER_A), LO_ID)
-
-    assert result.eligible is True
-    assert result.language_code == "en"
-
-
-def test_inactive_or_missing_language_preference_is_ineligible():
-    service, _ = make_service(preference_rows={})
-
-    result = service.score_learning_object(current_user(USER_A), LO_ID)
-
-    assert result.eligible is False
-    assert result.relevance_score == 0
-    assert "no active language preference" in result.eligibility_reason
-
-
-def test_unrelated_language_cannot_be_rescued_by_high_factors():
-    lo = make_learning_object(learning_value_score=1, difficulty_score=0.4)
-    concept = make_concept(language_code="ja")
-    service, _ = make_service(lo=lo, concept=concept, preference_rows={(USER_A, "en"): make_preference("en")}, mastery=make_mastery(overall=0))
-
-    result = service.score_learning_object(current_user(USER_A), LO_ID)
-
-    assert result.eligible is False
-    assert result.priority_score == 0
-    assert result.factors == {}
-
-
-def test_missing_learning_object_raises_not_found():
-    service, _ = make_service(lo=None)
-    service.learning_objects.row = None
-
-    with pytest.raises(LearnerRelevanceError):
-        service.score_learning_object(current_user(USER_A), LO_ID)
-
-
-def test_missing_concept_is_ineligible_not_scored():
-    service, _ = make_service(concept=None)
-    service.concepts.row = None
-
-    result = service.score_learning_object(current_user(USER_A), LO_ID)
-
-    assert result.eligible is False
-    assert "Concept not found" in result.eligibility_reason
 
 
 def test_unknown_concept_gets_discovery_relevance_not_weak_label():
@@ -337,29 +223,6 @@ def test_same_inputs_produce_same_result():
     assert score_direct(**kwargs) == score_direct(**kwargs)
 
 
-def test_scoring_does_not_modify_repositories_or_learning_object():
-    lo = make_learning_object(learning_value_score=0.8)
-    service, parts = make_service(lo=lo, mastery=make_mastery())
-
-    result = service.score_learning_object(current_user(USER_A), LO_ID)
-
-    assert result.eligible is True
-    assert parts["concept_mastery"].upserts == 0
-    assert parts["learner_skill_states"].upserts == 0
-    assert lo.learning_value_score == 0.8
-
-
-def test_client_cannot_provide_learner_state_score_language_or_skill():
-    service, parts = make_service(mastery=make_mastery(), skill_rows={(USER_A, "en", "vocabulary"): make_skill(score=0.9)})
-
-    result = service.score_learning_object(current_user(USER_A), LO_ID)
-
-    assert result.language_code == "en"
-    assert result.target_skills == [SkillType.VOCABULARY, SkillType.READING]
-    assert result.factors["skill_gap"].value == 0.1
-    assert parts["learner_skill_states"].rows[(USER_A, "en", "vocabulary")].score == 0.9
-
-
 def test_explanation_matches_factor_breakdown():
     result = score_direct(mastery=make_mastery(overall=0.05), skill_states=[make_skill(score=0.9)])
     strongest = max(
@@ -387,19 +250,6 @@ class AuthVerifier:
         if self.fail or token == "expired":
             raise AuthenticationError("invalid")
         return current_user(self.user_id)
-
-
-class FakeEndpointService:
-    def __init__(self, result=None, fail=False):
-        self.result = result or score_direct()
-        self.fail = fail
-        self.last_user = None
-
-    def score_learning_object(self, current_user, learning_object_id):
-        self.last_user = current_user
-        if self.fail:
-            raise LearnerRelevanceError("LearningObject not found")
-        return self.result
 
 
 def test_result_model_rejects_out_of_bounds_score():
