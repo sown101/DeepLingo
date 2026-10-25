@@ -13,6 +13,7 @@ import { SpeakingApi } from "../features/speaking/speakingApi";
 import { CompanionApi } from "../features/companion/companionApi";
 import { WordsApi } from "../features/words/wordsApi";
 import { WordListsApi } from "../features/words/listsApi";
+import { CoverageApi } from "../features/coverage/coverageApi";
 import { PlanApi } from "../features/plan/planApi";
 
 export interface AppContainer {
@@ -29,6 +30,7 @@ export interface AppContainer {
   companion: CompanionApi;
   words: WordsApi;
   lists: WordListsApi;
+  coverage: CoverageApi;
   plan: PlanApi;
 }
 
@@ -53,6 +55,7 @@ export function buildContainer(
     companion: new CompanionApi(client),
     words: new WordsApi(client),
     lists: new WordListsApi(client),
+    coverage: new CoverageApi(client),
     plan: new PlanApi(client),
   };
 }

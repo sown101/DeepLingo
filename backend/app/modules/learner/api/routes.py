@@ -10,6 +10,7 @@ from app.bootstrap.wiring.learner import (
     get_learner_model_service,
     get_mastery_summary_service,
     get_my_words_service,
+    get_video_coverage_service,
     get_word_list_service,
 )
 from app.modules.identity.api.dependencies import (
@@ -30,6 +31,12 @@ from app.modules.learner.application.my_words import (
     MyWordsView,
     MyWordView,
     SaveWordRequest,
+)
+from app.modules.learner.application.video_coverage import (
+    CoverageView,
+    RecommendationView,
+    VideoCoverageError,
+    VideoCoverageService,
 )
 from app.modules.learner.application.word_lists import (
     ImportReport,
@@ -393,3 +400,32 @@ def remove_word_from_list(
     service: WordListService = Depends(get_word_list_service),
 ) -> None:
     _lists_call(service.remove_word, current_user, list_id, concept_id)
+
+
+# --- Video coverage (L1c) ----------------------------------------------------------------------------
+
+def _coverage_call(operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except VideoCoverageError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.get("/learner/me/video-coverage", response_model=list[RecommendationView])
+def recommend_videos(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: VideoCoverageService = Depends(get_video_coverage_service),
+) -> list[RecommendationView]:
+    """L1c: the learner's own videos ordered by how close they are to the 95% comfort line (an estimate).
+    Videos without a word profile yet are listed last; a few are profiled on each call."""
+    return _coverage_call(service.recommendations, current_user)
+
+
+@router.get("/learner/me/video-coverage/{library_item_id}", response_model=CoverageView)
+def video_coverage(
+    library_item_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: VideoCoverageService = Depends(get_video_coverage_service),
+) -> CoverageView:
+    """L1c: how much of one of the learner's own videos they are likely to follow (an estimate)."""
+    return _coverage_call(service.coverage, current_user, library_item_id)

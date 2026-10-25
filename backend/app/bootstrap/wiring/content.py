@@ -181,6 +181,24 @@ def get_word_lookup_limiter() -> SlidingWindowLimiter:
     return SlidingWindowLimiter(WORD_LOOKUP_LIMITS)
 
 
+def get_library_lexical_profiles():
+    """L1c: the word profile of a learner's own Library video (built once, then cached)."""
+    from app.modules.content.application.lexical_profile import LexicalProfileService, LibraryLexicalProfiles
+    from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
+    from app.modules.content.infrastructure.repositories.lexical_profiles import (
+        LexicalProfileRepository,
+        SegmentTextRepository,
+    )
+    if supabase_service is None:
+        raise HTTPException(503, "Video coverage is temporarily unavailable.")
+    profiles = LexicalProfileService(
+        store=LexicalProfileRepository(supabase_service), segments=SegmentTextRepository(supabase_service),
+        dictionary=DictionaryEntryRepository(supabase_service))
+    return LibraryLexicalProfiles(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), profiles=profiles)
+
+
 def get_word_lookup_service():
     if supabase_service is None:
         raise HTTPException(503, "Lookup is temporarily unavailable.")

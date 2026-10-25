@@ -107,6 +107,9 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
     ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
     ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
+    ("GET", "/learner/me/video-coverage"),
+    ("GET", "/learner/me/video-coverage/{library_item_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
@@ -198,6 +201,9 @@ CLIENT_CONTRACT = {
     ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
     ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
     ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
+    ("GET", "/learner/me/video-coverage"),
+    ("GET", "/learner/me/video-coverage/{library_item_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),

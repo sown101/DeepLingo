@@ -9,7 +9,9 @@ from typing import Protocol
 from uuid import UUID
 
 from app.modules.content.contracts import Concept, Language, LearningObject
+from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState, Profile, UserLanguagePreference
+from app.modules.learner.domain.video_coverage import VideoProfile
 from app.modules.learner.domain.word_lists import SenseCandidate
 
 
@@ -159,3 +161,19 @@ class HeadwordResolver(Protocol):
 
 class SenseConceptResolver(Protocol):
     def from_dictionary(self, *, language_code: str, entry_id: UUID, sense_id: str) -> Concept: ...
+
+
+# --- Video coverage (L1c) -----------------------------------------------------------
+
+class VideoProfileSource(Protocol):
+    """The word profile of the learner's own Library videos (the content module owns building it)."""
+
+    def for_item(self, user: CurrentUser, library_item_id: UUID) -> VideoProfile: ...
+
+    def for_library(self, user: CurrentUser, *, build_budget: int) -> list[tuple[UUID, VideoProfile | None]]: ...
+
+
+class KnownLexemes(Protocol):
+    def known_among(self, user_id: UUID, language_code: str, lexemes: list[str]) -> set[str]:
+        """Which of these words the learner proved they know or has already recognised in practice."""
+        ...

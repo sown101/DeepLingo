@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { LearningPreparationStatus } from "../../lib/api/dto";
 import { formatClock } from "./workspace/workspaceModels";
+import { VideoCoverageCard } from "../coverage/CoverageViews";
 
 export function VideoDetailScreen() {
   const { libraryItemId = "" } = useParams();
@@ -132,6 +133,8 @@ export function VideoDetailScreen() {
           </div>
         </div>
       </div>
+
+      {video.processing_status === "ready" ? <VideoCoverageCard libraryItemId={libraryItemId} /> : null}
 
       {video.description ? <p className="muted detail-description">{video.description}</p> : null}
     </section>

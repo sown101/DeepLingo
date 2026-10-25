@@ -5,11 +5,13 @@ import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { useModalDialog } from "../../lib/modalA11y";
 import type { LibraryVideoSummary } from "../../lib/api/dto";
+import { CoverageBadge } from "../coverage/CoverageViews";
+import type { CoverageSummary } from "../coverage/coverageModels";
 
 const POLL_INTERVAL_MS = 4_000;
 
 export function LibraryScreen() {
-  const { library } = useContainer();
+  const { library, coverage } = useContainer();
   const queryClient = useQueryClient();
   const [importOpen, setImportOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -22,6 +24,21 @@ export function LibraryScreen() {
   // Memoize the list identity so downstream memos/effects keyed on it do not
   // recompute on every render of the polling loop.
   const videos = useMemo(() => libraryQuery.data ?? [], [libraryQuery.data]);
+
+  // L1c: an estimate of how much of each video the learner can follow. It only decorates the cards:
+  // while it loads, or if it fails, the Library looks exactly as before.
+  const hasReadyVideo = videos.some((video) => video.processing_status === "ready");
+  const coverageQuery = useQuery({
+    queryKey: ["video-coverage"],
+    queryFn: () => coverage.forLibrary(),
+    enabled: hasReadyVideo,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const coverageById = useMemo(
+    () => new Map((coverageQuery.data ?? []).map((item) => [item.libraryItemId, item] as const)),
+    [coverageQuery.data],
+  );
   const activeIds = useMemo(
     () =>
       videos
@@ -162,6 +179,7 @@ export function LibraryScreen() {
           <LibraryCard
             key={video.library_item_id}
             video={video}
+            coverage={coverageById.get(video.library_item_id) ?? null}
             onRetry={() => retryMutation.mutate(video.library_item_id)}
             onRetryLearning={() => retryLearningMutation.mutate(video.library_item_id)}
             busy={
@@ -187,11 +205,13 @@ export function LibraryScreen() {
 
 function LibraryCard({
   video,
+  coverage,
   onRetry,
   onRetryLearning,
   busy,
 }: {
   video: LibraryVideoSummary;
+  coverage: CoverageSummary | null;
   onRetry: () => void;
   onRetryLearning: () => void;
   busy: boolean;
@@ -217,6 +237,9 @@ function LibraryCard({
             : ""}
         </p>
         <StatusLine video={video} />
+        {ready && coverage?.label && coverage.coverage !== null ? (
+          <p><CoverageBadge label={coverage.label} coverage={coverage.coverage} /></p>
+        ) : null}
       </div>
       <div className="library-actions">
         {ready ? (

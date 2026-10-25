@@ -99,6 +99,69 @@ class _DictionaryHeadwords:
         return result
 
 
+class _LibraryVideoProfiles:
+    """L1c: the content module's profiles, in the shapes learner coverage reads."""
+
+    def __init__(self, library_profiles):
+        self.library_profiles = library_profiles
+
+    @staticmethod
+    def _convert(found):
+        from app.modules.learner.domain.video_coverage import ProfileLexeme, VideoProfile
+        profile = found.profile
+        return VideoProfile(
+            language_code=profile.language_code, token_count=profile.token_count,
+            proper_noun_count=profile.proper_noun_count, speech_ms=profile.speech_ms,
+            lexemes=[ProfileLexeme(item.lexeme, item.level, item.matched, item.occurrences, item.level_derived)
+                      for item in found.lexemes])
+
+    def for_item(self, user, library_item_id):
+        from app.modules.content.application.library import LearnerLibraryError
+        from app.modules.learner.application.video_coverage import VideoCoverageError
+        try:
+            return self._convert(self.library_profiles.for_item(user, library_item_id))
+        except LearnerLibraryError as exc:
+            raise VideoCoverageError(str(exc), status_code=exc.status_code, code=exc.code) from exc
+
+    def for_library(self, user, *, build_budget):
+        return [(item_id, self._convert(found) if found is not None else None)
+                for item_id, found in self.library_profiles.for_library(user, build_budget=build_budget)]
+
+
+class _KnownLexemes:
+    """L1c: which words of a video the learner proved they know or already recognised in practice (rung R1+)."""
+
+    def __init__(self, known, targets, concepts):
+        self.known, self.targets, self.concepts = known, targets, concepts
+
+    def known_among(self, user_id, language_code, lexemes):
+        from uuid import UUID
+        wanted = set(lexemes)
+        ids = {word.concept_id for word in self.known.list_for_user(user_id) if word.language_code == language_code}
+        ids |= {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(user_id, language_code=language_code)
+                if int(row.get("rung") or 0) >= 1}
+        found: set[str] = set()
+        ordered = sorted(ids, key=str)
+        for start in range(0, len(ordered), 100):
+            found.update(concept.normalized_text for concept in self.concepts.list_by_ids(ordered[start:start + 100])
+                         if concept.normalized_text in wanted)
+        return found
+
+
+def get_video_coverage_service():
+    """L1c: personal lexical coverage of the learner's own Library videos."""
+    from app.bootstrap.wiring.content import get_library_lexical_profiles
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.application.video_coverage import VideoCoverageService
+    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
+    client = service_client()
+    return VideoCoverageService(
+        profiles=_LibraryVideoProfiles(get_library_lexical_profiles()),
+        known=_KnownLexemes(KnownConceptRepository(client), SavedConceptRepository(client), ConceptRepository(client)),
+        targets=get_word_targets_service(),
+    )
+
+
 def get_word_list_service():
     """L1b: named word lists, bulk import and the choice of a meaning for an ambiguous line."""
     from app.bootstrap.wiring.content import get_word_concept_service
