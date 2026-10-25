@@ -86,7 +86,6 @@ def make_service(preferences: FakePreferences | None = None) -> tuple[LearnerMod
             profiles=None,
             languages=FakeLanguages(),
             language_preferences=preferences,
-            learner_skill_states=None,
         ),
         preferences,
     )

@@ -21,7 +21,6 @@ from app.modules.assessment.application.evidence_application import (
 from app.main import app
 from app.modules.assessment.application.ports import AssessmentApplicationConflict
 from app.modules.assessment.domain.application_commit import AssessmentApplicationResult, AssessmentApplicationStatus
-from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState
 from app.modules.review.domain.models import ReviewEvent, ReviewState
 
 
@@ -156,49 +155,6 @@ class FakeAssessments:
             return AuthoritativeAssessmentWrite(assessment=row, created=True)
 
 
-class FakeMastery:
-    def __init__(self, fail=False):
-        self.rows = {}
-        self.fail = fail
-        self.upserts = 0
-        self.lock = Lock()
-
-    def get_for_user(self, *, user_id, concept_id):
-        with self.lock:
-            return self.rows.get((user_id, concept_id))
-
-    def upsert_for_user(self, data):
-        from app.modules.learner.domain.models import ConceptMastery
-
-        with self.lock:
-            self.upserts += 1
-            if self.fail:
-                raise RuntimeError("mastery write failed")
-            row = ConceptMastery(**data)
-            self.rows[(row.user_id, row.concept_id)] = row
-            return row
-
-
-class FakeSkillStates:
-    def __init__(self):
-        self.rows = {}
-        self.upserts = 0
-        self.lock = Lock()
-
-    def get_for_user(self, *, user_id, language_code, skill):
-        with self.lock:
-            return self.rows.get((user_id, language_code, skill))
-
-    def upsert_state(self, data):
-        from app.modules.learner.domain.models import LearnerSkillState
-
-        with self.lock:
-            self.upserts += 1
-            row = LearnerSkillState(**data)
-            self.rows[(row.user_id, row.language_code, row.skill.value)] = row
-            return row
-
-
 class FakeConcepts:
     def __init__(self):
         from app.modules.content.domain.knowledge import Concept, ConceptType
@@ -224,14 +180,10 @@ class TransactionalAssessmentApplications:
     def __init__(
         self,
         *,
-        mastery: "FakeMastery",
-        skill_states: "FakeSkillStates | None" = None,
         review_states=None,
         review_events=None,
         fail_before_commit: bool = False,
     ):
-        self.mastery = mastery
-        self.skill_states = skill_states
         self.review_states = review_states
         self.review_events = review_events
         self.fail_before_commit = fail_before_commit
@@ -249,17 +201,9 @@ class TransactionalAssessmentApplications:
                     assessment_id=commit.assessment_id,
                     application_id=self.rows[commit.assessment_id],
                 )
-            if self.fail_before_commit or (commit.mastery is not None and self.mastery.fail):
+            if self.fail_before_commit:
                 raise RuntimeError("transaction failed before commit")
             self._verify(commit)
-            if commit.mastery is not None:
-                target = ConceptMastery(**commit.mastery["target"])
-                self.mastery.rows[(target.user_id, target.concept_id)] = target
-                self.mastery.upserts += 1
-            for row in commit.skill_states:
-                target = LearnerSkillState(**row["target"])
-                self.skill_states.rows[(target.user_id, target.language_code, target.skill.value)] = target
-                self.skill_states.upserts += 1
             if commit.review_transition is not None:
                 self.review_states.update_scheduling_state(
                     ReviewState.model_validate(commit.review_transition["review_state"]))
@@ -272,20 +216,6 @@ class TransactionalAssessmentApplications:
             )
 
     def _verify(self, commit):
-        if commit.mastery is not None:
-            target = commit.mastery["target"]
-            current = self.mastery.rows.get((UUID(target["user_id"]), UUID(target["concept_id"])))
-            expected = commit.mastery["expected_version"]
-            if (current.version if current else None) != expected:
-                self.conflicts += 1
-                raise AssessmentApplicationConflict("assessment_application_conflict: concept_mastery")
-        for row in commit.skill_states:
-            target = row["target"]
-            current = self.skill_states.rows.get((UUID(target["user_id"]), target["language_code"], target["skill"]))
-            expected = row["expected_version"]
-            if (current.version if current else None) != expected:
-                self.conflicts += 1
-                raise AssessmentApplicationConflict("assessment_application_conflict: learner_skill_state")
         if commit.review_transition is not None:
             if self.review_states is None:
                 raise AssertionError("a review transition needs review stores")
@@ -301,20 +231,15 @@ class TransactionalAssessmentApplications:
                 raise AssessmentApplicationConflict("assessment_application_conflict: review_state")
 
 
-def make_service(*, activity=None, mastery=None, learning_object=None, with_skills=False):
+def make_service(*, activity=None, learning_object=None, fail_before_commit=False):
     parts = {
         "attempts": FakeAttempts(),
         "assessments": FakeAssessments(),
-        "mastery": mastery or FakeMastery(),
         "sessions": FakeSessions(),
         "activities": FakeActivities(activity),
         "learning_objects": FakeLearningObjects(learning_object),
     }
-    if with_skills:
-        parts["skill_states"] = FakeSkillStates()
-        parts["concepts"] = FakeConcepts()
-    parts["assessment_applications"] = TransactionalAssessmentApplications(
-        mastery=parts["mastery"], skill_states=parts.get("skill_states"))
+    parts["assessment_applications"] = TransactionalAssessmentApplications(fail_before_commit=fail_before_commit)
     return MasteryEvidenceService(**parts), parts
 
 
@@ -378,7 +303,7 @@ def test_user_a_cannot_access_user_b_activity_or_attempt():
         service.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
 
-def test_deterministic_correct_answer_creates_assessment_evidence_and_mastery():
+def test_deterministic_correct_answer_creates_assessment_and_evidence():
     service, parts = make_service()
     attempt = create_attempt(service)
 
@@ -391,21 +316,18 @@ def test_deterministic_correct_answer_creates_assessment_evidence_and_mastery():
     assert result.evidence[0].assessment_id == result.assessment.id
     assert result.evidence[0].concept_id == CONCEPT_ID
     assert result.evidence[0].provenance == "deterministic_mcq"
-    assert result.mastery.recognition == 0.5
-    assert result.mastery.sample_count == 1
-    assert parts["mastery"].upserts == 1
+    assert parts["assessment_applications"].rows == {result.assessment.id: result.assessment.id}
 
 
-def test_deterministic_incorrect_answer_updates_only_target_dimension():
+def test_deterministic_incorrect_answer_scores_zero_on_the_target_dimension():
     service, _ = make_service()
     attempt = create_attempt(service, {"selected_option": "wrong"})
 
     result = service.assess_attempt(current_user(USER_A), attempt.id)
 
     assert result.assessment.overall_score == 0
-    assert result.mastery.recognition == 0
-    assert result.mastery.recall == 0
-    assert result.mastery.sample_count == 1
+    assert result.evidence[0].dimension == MasteryDimension.RECOGNITION
+    assert result.evidence[0].score == 0
 
 
 def test_cloze_exact_normalized_match_updates_recall():
@@ -424,8 +346,6 @@ def test_cloze_exact_normalized_match_updates_recall():
 
     assert result.assessment.overall_score == 1
     assert result.evidence[0].dimension == MasteryDimension.RECALL
-    assert result.mastery.recall == 0.5
-    assert result.mastery.recognition == 0
 
 
 def test_watch_and_unsupported_activity_types_do_not_fabricate_evidence():
@@ -445,7 +365,7 @@ def test_watch_and_unsupported_activity_types_do_not_fabricate_evidence():
     assert result.status == "no_evidence"
     assert result.assessment is None
     assert result.evidence == []
-    assert parts["mastery"].rows == {}
+    assert parts["assessment_applications"].rows == {}
 
 
 def test_invalid_scores_weights_and_dimensions_are_rejected():
@@ -488,7 +408,6 @@ def test_activity_payload_dimension_override_does_not_control_evidence():
 
     assert result.evidence[0].dimension == MasteryDimension.RECOGNITION
     assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["recognition"]
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
 
 
 def test_invalid_concept_assignment_is_rejected_by_grounding():
@@ -508,26 +427,8 @@ def test_invalid_concept_assignment_is_rejected_by_grounding():
         service.assess_attempt(current_user(USER_A), attempt.id)
 
 
-def test_repeated_evidence_updates_deterministically_and_keeps_bounds():
-    service, parts = make_service()
-    first = create_attempt(service)
-    first_result = service.assess_attempt(current_user(USER_A), first.id)
-
-    second = seed_attempt(service,
-        current_user(USER_A),
-        AttemptCreateRequest(activity_id=ACTIVITY_ID, attempt_number=2, response_payload={"selected_option": "wrong"}),
-    )
-    second_result = service.assess_attempt(current_user(USER_A), second.id)
-
-    assert first_result.mastery.recognition == 0.5
-    assert second_result.mastery.recognition == 0.25
-    assert 0 <= second_result.mastery.confidence <= 1
-    assert second_result.mastery.sample_count == 2
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].overall <= 1
-
-
 def test_same_assessment_is_not_double_counted_by_application_guard():
-    service, parts = make_service(with_skills=True)
+    service, parts = make_service()
     attempt = create_attempt(service)
 
     first = service.assess_attempt(current_user(USER_A), attempt.id)
@@ -536,77 +437,7 @@ def test_same_assessment_is_not_double_counted_by_application_guard():
     assert first.status == "created"
     assert second.status == "reused"
     assert second.messages == ["Assessment application reused by 5G-10G-1."]
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
-    assert parts["mastery"].upserts == 1
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].confidence == first.mastery.confidence
-    assert parts["skill_states"].upserts == len(first.skill_contributions)
-
-
-def test_get_mastery_read_does_not_change_sample_count():
-    service, _ = make_service()
-    attempt = create_attempt(service)
-    service.assess_attempt(current_user(USER_A), attempt.id)
-
-    before = service.mastery.rows[(USER_A, CONCEPT_ID)].sample_count
-    result = service.mastery.get_for_user(user_id=USER_A, concept_id=CONCEPT_ID)
-    after = service.mastery.rows[(USER_A, CONCEPT_ID)].sample_count
-
-    assert result.sample_count == before
-    assert after == before
-
-
-def test_mastery_persistence_failure_does_not_leave_partial_mastery_update():
-    mastery = FakeMastery(fail=True)
-    service, parts = make_service(mastery=mastery)
-    attempt = create_attempt(service)
-
-    with pytest.raises(MasteryPersistenceError) as exc_info:
-        service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert "failed before commit" in str(exc_info.value)
-    assert attempt.id in parts["assessments"].rows
-    assert parts["mastery"].rows == {} and parts["assessment_applications"].rows == {}
-
-
-def test_dimension_isolation_from_existing_mastery_state():
-    from app.modules.learner.domain.models import ConceptMastery
-
-    mastery = FakeMastery()
-    mastery.rows[(USER_A, CONCEPT_ID)] = ConceptMastery(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        recognition=0.5,
-        comprehension=0,
-        listening=0.4,
-        recall=0.2,
-        production=0,
-        speaking=0,
-        overall=0.183,
-        confidence=0.5,
-        state="familiar",
-        sample_count=3,
-    )
-    service, parts = make_service(mastery=mastery)
-    attempt = create_attempt(service)
-
-    result = service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert result.mastery.recognition != 0.5
-    assert result.mastery.recall == 0.2
-    assert result.mastery.listening == 0.4
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 4
-
-
-def test_assessment_flow_updates_skill_state_from_evidence_not_mastery():
-    service, parts = make_service(with_skills=True)
-    attempt = create_attempt(service)
-
-    result = service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert [item.skill.value for item in result.skill_contributions] == ["vocabulary", "reading"]
-    assert {state.skill.value for state in result.skill_states} == {"vocabulary", "reading"}
-    assert parts["skill_states"].rows[(USER_A, "en", "vocabulary")].score == 0.5
-    assert parts["skill_states"].rows[(USER_A, "en", "reading")].score == 0.5
+    assert len(parts["assessment_applications"].rows) == 1
 
 
 class AuthVerifier:
@@ -621,8 +452,8 @@ class AuthVerifier:
 
 
 class FakeEndpointService:
-    def __init__(self, *, fail_mastery=False):
-        self.service, _ = make_service(mastery=FakeMastery(fail=fail_mastery))
+    def __init__(self, *, fail_commit=False):
+        self.service, _ = make_service(fail_before_commit=fail_commit)
 
     def create_attempt(self, current_user, request):
         return seed_attempt(self.service, current_user, request)
@@ -676,7 +507,7 @@ def test_client_user_id_cannot_override_jwt_identity_in_endpoint():
     app.dependency_overrides.clear()
 
 
-def test_assess_endpoint_creates_assessment_and_mastery_for_current_user():
+def test_assess_endpoint_creates_assessment_for_current_user():
     app.dependency_overrides.clear()
     fake = FakeEndpointService()
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
@@ -719,9 +550,9 @@ def test_user_a_cannot_assess_user_b_attempt_from_endpoint():
     app.dependency_overrides.clear()
 
 
-def test_assess_endpoint_exposes_mastery_persistence_failure():
+def test_assess_endpoint_exposes_application_failure():
     app.dependency_overrides.clear()
-    fake = FakeEndpointService(fail_mastery=True)
+    fake = FakeEndpointService(fail_commit=True)
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
     app.dependency_overrides[get_mastery_evidence_service] = lambda: fake
     client = TestClient(app)
@@ -735,3 +566,15 @@ def test_assess_endpoint_exposes_mastery_persistence_failure():
     assert response.status_code == 422
     assert "failed before commit" in response.json()["detail"]
     app.dependency_overrides.clear()
+
+
+def test_a_failed_application_leaves_the_assessment_and_no_application():
+    service, parts = make_service(fail_before_commit=True)
+    attempt = create_attempt(service)
+
+    with pytest.raises(MasteryPersistenceError) as exc_info:
+        service.assess_attempt(current_user(USER_A), attempt.id)
+
+    assert "failed before commit" in str(exc_info.value)
+    assert attempt.id in parts["assessments"].rows
+    assert parts["assessment_applications"].rows == {}

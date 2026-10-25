@@ -28,7 +28,6 @@ from app.modules.learning.application.video_learning_views import (
     KnownCheckStartRequest,
     VideoLearningSessionNext,
     VideoLearningSessionStart,
-    VideoLearningStartRequest,
 )
 from app.modules.learning.application.views import ActivityExecutionResult
 
@@ -46,28 +45,6 @@ def get_activity_execution(
     except ActivityExecutionError as exc:
         code = status.HTTP_409_CONFLICT if str(exc) == "activity_closed" else status.HTTP_422_UNPROCESSABLE_ENTITY
         raise HTTPException(status_code=code, detail=str(exc)) from exc
-
-
-@router.post(
-    "/learner/me/library/videos/{library_item_id}/learning-sessions",
-    response_model=VideoLearningSessionStart,
-)
-def start_video_learning_session(
-    library_item_id: UUID,
-    request: VideoLearningStartRequest = Body(default=VideoLearningStartRequest()),
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: VideoLearningSessionService = Depends(get_video_learning_service),
-) -> VideoLearningSessionStart:
-    _ = request
-    try:
-        return service.start_or_resume(current_user, library_item_id)
-    except VideoLearningSessionError as exc:
-        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
-    except httpx.TransportError as exc:
-        raise HTTPException(status_code=503, detail={
-            "code": "practice_temporarily_unavailable",
-            "message": "Practice is temporarily unavailable. Please retry.",
-        }) from exc
 
 
 @router.get(

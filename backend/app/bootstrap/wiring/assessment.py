@@ -11,8 +11,6 @@ from app.modules.assessment.application.evidence_application import MasteryEvide
 from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
 from app.modules.assessment.infrastructure.assessments import AssessmentRepository
 from app.modules.assessment.infrastructure.attempts import AttemptRepository
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.platform.config import settings
 from app.platform.llm.lazy import LazyLLMProvider
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
@@ -37,8 +35,6 @@ def get_mastery_evidence_service() -> MasteryEvidenceService:
     return MasteryEvidenceService(
         attempts=AttemptRepository(supabase_service),
         assessments=AssessmentRepository(supabase_service),
-        mastery=ConceptMasteryRepository(supabase_service),
-        skill_states=LearnerSkillStateRepository(supabase_service),
         concepts=ConceptRepository(supabase_service),
         transcript_segments=TranscriptSegmentRepository(supabase_service),
         transcripts=VideoTranscriptRepository(supabase_service),

@@ -233,7 +233,7 @@ def test_the_quick_review_next_route_and_the_practice_route_keep_their_sessions_
     from tests.learning.test_video_learning_session import make_video_service
     session = quick_review_session()
     service, _ = serving_service(session, [SimpleNamespace(id=uuid4(), status="skipped")])
-    practice, practice_sessions, _ = make_video_service()
+    practice, practice_sessions = make_video_service()
     practice_sessions.get_for_user.return_value = session
     old = dict(app.dependency_overrides)
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(user_id=USER.id)

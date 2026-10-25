@@ -286,17 +286,6 @@ export type SkillType =
   | "speaking"
   | "pronunciation";
 
-export interface LearnerSkillState {
-  user_id: string;
-  language_code: string;
-  skill: SkillType;
-  score: number;
-  confidence: number;
-  sample_count: number;
-  version: number;
-  updated_at: string | null;
-}
-
 export interface Language {
   code: string;
   name_en: string;

@@ -1,6 +1,5 @@
-"""Owner-scoped video practice using the existing planner and activity pipeline.
+"""Owner-scoped video activity sessions: the known check, example practice and the session reader.
 
-ADR-020: known words are left out of new practice and saved words are practised first.
 A known check is the same kind of session for one occurrence: a cloze (and a dictation when
 the clip is playable). The database marks the word known only when every one of its
 Assessments was applied and fully correct.
@@ -12,12 +11,6 @@ from uuid import UUID
 from app.modules.learning.domain.persistence import PersistActivityRequest
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
-from app.modules.learning.domain.planner import (
-    PlannerConstraints,
-    PlannerRequest,
-    PlannerSessionType,
-    PlanningGoal,
-)
 from app.modules.learning.application.video_learning_views import (
     VideoLearningSessionNext,
     VideoLearningSessionStart,
@@ -27,16 +20,13 @@ from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.learning.application.generation import ActivityGenerationService
 from app.modules.learning.application.persistence import ActivityPersistenceService
 from app.modules.learning.application.validation import ActivityValidationService
-from app.modules.learning.application.planner import PlannerError, PlannerService
-from app.modules.learning.application.ports import AppliedAnswerReader, ConceptMarksReader
+from app.modules.learning.application.ports import AppliedAnswerReader
 from app.modules.content.contracts import prepared_context
 from app.modules.learning.domain.example_practice import EXAMPLE_PRACTICE_POLICY_VERSION
 from app.modules.learning.domain.video_cloze import video_cloze_span
 
 
 VIDEO_LEARNING_POLICY_VERSION = "v6a7-video-learning-v1"
-VIDEO_PRACTICE_MAX_ACTIVITIES = 3
-VIDEO_PRACTICE_ACTIVITY_TYPES = {ActivityType.CLOZE, ActivityType.DICTATION}
 KNOWN_CHECK_POLICY_VERSION = "adr020-known-check-v1"
 logger = logging.getLogger(__name__)
 
@@ -51,11 +41,10 @@ class VideoLearningSessionError(ValueError):
 class VideoLearningSessionService:
     def __init__(
         self, *, library, videos, transcripts, segments, learning_objects, concepts,
-        preferences, planner: PlannerService, sessions, activities,
+        preferences, sessions, activities,
         generation: ActivityGenerationService, validation: ActivityValidationService,
         persistence: ActivityPersistenceService, execution: ExecutionDeliveryService,
         answered: AppliedAnswerReader,
-        saved_concepts: ConceptMarksReader | None = None, known_concepts: ConceptMarksReader | None = None,
     ):
         self.library = library
         self.videos = videos
@@ -64,7 +53,6 @@ class VideoLearningSessionService:
         self.learning_objects = learning_objects
         self.concepts = concepts
         self.preferences = preferences
-        self.planner = planner
         self.sessions = sessions
         self.activities = activities
         self.generation = generation
@@ -72,118 +60,6 @@ class VideoLearningSessionService:
         self.persistence = persistence
         self.execution = execution
         self.answered = answered
-        self.saved_concepts = saved_concepts
-        self.known_concepts = known_concepts
-
-    def start_or_resume(self, user: CurrentUser, library_item_id: UUID) -> VideoLearningSessionStart:
-        association = self._owned_item(user, library_item_id)
-        video = self.videos.get_by_id(association.video_id)
-        if video is None:
-            raise self._not_found()
-        if video.learning_status != "ready" or video.learning_object_count < 1:
-            raise VideoLearningSessionError(
-                "Practice material is not ready for this video.", status_code=409, code="learning_not_ready",
-            )
-        preference = self.preferences.get_by_language_for_user(
-            user_id=user.id, language_code=video.original_language_code,
-        )
-        support_language = (preference.support_language_code or "").strip().casefold() if preference else ""
-        if not support_language or support_language != video.learning_prepared_language_code:
-            raise VideoLearningSessionError(
-                "Practice material is not ready for this language profile.",
-                status_code=409, code="learning_language_not_ready",
-            )
-        pool, concepts_by_id, executable_by_object = self._usable_objects(video, support_language)
-        if not pool:
-            raise VideoLearningSessionError(
-                "No practice items are available for this video.", status_code=409, code="practice_unavailable",
-            )
-        concept_ids = list({item.concept_id for item in pool})
-        known = self.known_concepts.concept_ids_for(user.id, concept_ids) if self.known_concepts else set()
-        pool = [item for item in pool if item.concept_id not in known]
-        if not pool:
-            raise VideoLearningSessionError(
-                "You already know every word practised in this video.", status_code=409, code="practice_all_known",
-            )
-        saved = self.saved_concepts.concept_ids_for(user.id, concept_ids) if self.saved_concepts else set()
-        saved_pool = [item for item in pool if item.concept_id in saved]
-        selected = []
-        if saved_pool:
-            selected = self._select(user, video, saved_pool, concepts_by_id, executable_by_object,
-                                    VIDEO_PRACTICE_ACTIVITY_TYPES, VIDEO_PRACTICE_MAX_ACTIVITIES, required=False)
-        # The session holds at most one activity of each type (RPC rule), so the rest of the
-        # video fills the types saved words did not use.
-        used_types = {ActivityType(item["activity_type"]) for item in selected}
-        used_concepts = {item["concept_id"] for item in selected}
-        remaining_types = VIDEO_PRACTICE_ACTIVITY_TYPES - used_types
-        rest_pool = [item for item in pool if str(item.concept_id) not in used_concepts]
-        if remaining_types and rest_pool and len(selected) < VIDEO_PRACTICE_MAX_ACTIVITIES:
-            selected += self._select(user, video, rest_pool, concepts_by_id, executable_by_object,
-                                     remaining_types, VIDEO_PRACTICE_MAX_ACTIVITIES - len(selected),
-                                     required=not selected)
-        selected = [{**item, "position": position} for position, item in enumerate(selected, start=1)]
-        try:
-            session, created = self.sessions.start_or_resume_video_learning_session(
-                user_id=user.id, library_item_id=library_item_id, video_id=video.id,
-                language_code=video.original_language_code, support_language_code=support_language,
-                policy_version=VIDEO_LEARNING_POLICY_VERSION, selected=selected,
-            )
-        except Exception as exc:
-            raise VideoLearningSessionError(
-                "Practice is temporarily unavailable.", status_code=503, code="practice_start_unavailable",
-            ) from exc
-        activities = self.activities.list_for_session(session.id)
-        if not activities:
-            raise VideoLearningSessionError(
-                "Practice is temporarily unavailable.", status_code=503, code="practice_start_unavailable",
-            )
-        done = self._done(user, activities)
-        next_id = next((item.id for item in activities if item.id not in done), None)
-        status = session.status
-        if next_id is None:
-            self.sessions.update_status_for_user(session_id=session.id, user_id=user.id, status="completed")
-            status = "completed"
-        return VideoLearningSessionStart(
-            session_id=session.id, status=status, created=created,
-            activity_count=len(activities), next_session_activity_id=next_id,
-        )
-
-    def _select(self, user, video, pool, concepts_by_id, executable_by_object, activity_types,
-                max_activities: int, *, required: bool) -> list[dict]:
-        request = PlannerRequest(
-            goal=PlanningGoal.VOCABULARY,
-            constraints=PlannerConstraints(
-                target_language_code=video.original_language_code,
-                max_activities=max_activities,
-                session_type=PlannerSessionType.PRACTICE,
-            ),
-        )
-        try:
-            ordering = self.planner.order_candidates_for_learning_objects(
-                user, request, pool,
-                allowed_activity_types=set(activity_types),
-                max_per_concept=1,
-                trusted_concepts=concepts_by_id,
-                executable_activity_types_by_object=executable_by_object,
-            )
-        except PlannerError as exc:
-            if not required:
-                return []
-            raise VideoLearningSessionError(
-                "No practice items are available for this video.", status_code=409, code="practice_unavailable",
-            ) from exc
-        if not ordering.ordered_candidates and required:
-            raise VideoLearningSessionError(
-                "No practice items are available for this video.", status_code=409, code="practice_unavailable",
-            )
-        return [
-            {
-                "learning_object_id": str(item.selected_candidate.scored_candidate.candidate.learning_object_id),
-                "concept_id": str(item.selected_candidate.scored_candidate.candidate.concept_id),
-                "activity_type": item.selected_candidate.scored_candidate.candidate.activity_type.value,
-            }
-            for item in ordering.ordered_candidates
-        ]
 
     def start_known_check(self, user: CurrentUser, library_item_id: UUID,
                           learning_object_id: UUID) -> VideoLearningSessionStart:

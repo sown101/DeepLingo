@@ -8,8 +8,6 @@ from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
 from app.modules.content.application.knowledge_resolution import normalize_sense_key
-from app.modules.learner.domain.targets import compute_mastery_target
-from app.modules.review.application.candidates import ReviewCandidateService
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 
 
@@ -71,21 +69,6 @@ class _Client:
     def table(self, table):
         assert table == "concepts"
         return self.query
-
-
-class _MasteryRepository:
-    def __init__(self):
-        self.rows = {}
-
-    def get_for_user(self, *, user_id, concept_id):
-        return self.rows.get((user_id, concept_id))
-
-    def upsert_for_user(self, data):
-        from app.modules.learner.domain.models import ConceptMastery
-
-        row = ConceptMastery(**data)
-        self.rows[(row.user_id, row.concept_id)] = row
-        return row
 
 
 class _ReviewStates:
@@ -166,37 +149,3 @@ def test_sense_normalization_is_deterministic_conservative_and_support_language_
     assert normalize_sense_key("  “Financial   Institution”  ") == "financial institution"
     assert normalize_sense_key("river-edge") == "river-edge"
     assert normalize_sense_key("river edge") == "river edge"
-
-
-def test_polysemous_mastery_and_review_candidates_are_isolated_by_concept_id():
-    financial = _concept(FINANCIAL_ID, "financial institution")
-    river = _concept(RIVER_ID, "river edge")
-    mastery = _MasteryRepository()
-    evidence = Evidence(
-        user_id=USER_ID,
-        concept_id=FINANCIAL_ID,
-        attempt_id=ATTEMPT_ID,
-        activity_id=ACTIVITY_ID,
-        dimension=MasteryDimension.COMPREHENSION,
-        score=1,
-        confidence=1,
-    )
-
-    current = mastery.get_for_user(user_id=evidence.user_id, concept_id=evidence.concept_id)
-    mastery.upsert_for_user(compute_mastery_target(current, [evidence]).model_dump(mode="json"))
-
-    assert mastery.get_for_user(user_id=USER_ID, concept_id=FINANCIAL_ID).sample_count == 1
-    assert mastery.get_for_user(user_id=USER_ID, concept_id=RIVER_ID) is None
-
-    states = [
-        _review_state(UUID("66666666-6666-6666-6666-666666666666"), FINANCIAL_ID),
-        _review_state(UUID("77777777-7777-7777-7777-777777777777"), RIVER_ID),
-    ]
-    candidates = ReviewCandidateService(
-        review_states=_ReviewStates(states),
-        concepts=_Concepts([financial, river]),
-        now=NOW,
-    ).list_candidates(CurrentUser(id=USER_ID, role="authenticated", claims={}))
-
-    assert {item.concept_id for item in candidates.items} == {FINANCIAL_ID, RIVER_ID}
-    assert len({item.candidate_id for item in candidates.items}) == 2

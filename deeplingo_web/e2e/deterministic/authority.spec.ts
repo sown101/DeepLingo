@@ -3,6 +3,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 // Real browser/client wiring; all server/Auth responses are synthetic. No live accounts.
 const ITEM = "11111111-1111-1111-1111-111111111111";
 const VIDEO = "22222222-2222-2222-2222-222222222222";
+const CONCEPT = "66666666-6666-6666-6666-666666666666";
 const SESSION = "33333333-3333-3333-3333-333333333333";
 const ACTIVITY = "44444444-4444-4444-4444-444444444444";
 const RECEIPT = "55555555-5555-5555-5555-555555555555";
@@ -45,10 +46,7 @@ async function fixture(page: Page, incompleteB = false) {
       if (path === "/languages") return json(route,[{code:"en",name_en:"English",name_native:"English",script:"Latin",is_active:true,display_order:1},{code:"vi",name_en:"Vietnamese",name_native:"Vietnamese",script:"Latin",is_active:true,display_order:2}]);
       if (path === "/learner/me/library/videos") return json(route,[item]);
       if (path === "/learner/me/library/videos/"+ITEM) return json(route,item);
-      if (path === "/learner/me/review-queue") return json(route,{available_count:owner==="A"?1:0,due_count:owner==="A"?1:0,overdue_count:0,new_count:0});
-      if (path === "/learner/me/review-sessions") return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
-      if (path.startsWith("/learner/me/review-sessions/")) return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
-      if (path.endsWith("/learning-sessions")) return json(route,{session_id:SESSION,session_type:"practice",status:"planned",created:false,activity_count:2,next_session_activity_id:ACTIVITY});
+      if (path === "/learner/me/words/"+CONCEPT+"/practice") return json(route,{session_id:SESSION,session_type:"practice",status:"planned",created:false,activity_count:2,next_session_activity_id:ACTIVITY});
       if (path === "/learner/me/video-learning-sessions/"+SESSION+"/next") {
         if (delay) await delay;
         if (nextMode === "failure") return json(route,{detail:{message:"synthetic transient failure"}},503);
@@ -101,16 +99,13 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await nav(page,"Library").click();
   await expect(page.getByText("A private video")).toBeVisible();
   await page.getByRole("link",{name:"Open",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   await expect(page.getByText("A private",{exact:false}).first()).toBeVisible();
   await page.getByLabel("Your answer for the blank").fill("A private answer");
   await spaGo(page,"/progress");
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await expect(page.getByLabel("80 percent")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await spaGo(page,"/review");
-  await page.getByRole("button",{name:"Start review",exact:true}).click();
-  await page.getByLabel("Your answer for the blank").fill("A private review input");
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
   await login(page,"B");
@@ -119,12 +114,9 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(page.getByText("B private video")).toBeVisible();
   await expect(page.getByText("A private video")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await spaGo(page,"/review");
-  await expect(page.getByRole("heading",{name:"No review is due"})).toBeVisible();
-  await expect(page.getByLabel("Your answer for the blank")).toHaveCount(0);
   await nav(page,"Library").click();
   await page.getByRole("link",{name:"Open",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   await expect(page.getByText("B private",{exact:false}).first()).toBeVisible();
   await expect(page.getByLabel("Your answer for the blank")).toHaveValue("");
   await expect(page.getByText("A private",{exact:false})).toHaveCount(0);
@@ -151,9 +143,9 @@ test("W02 materialization/error/loading never complete; only explicit /next comp
   await login(page,"A");
   await nav(page,"Library").click();
   await page.getByRole("link",{name:"Open",exact:true}).click();
-  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   await expect(page.getByRole("alert")).toContainText("could not be prepared");
-  const startCount = f.calls.filter((c) => c.path.endsWith("/learning-sessions")).length;
+  const startCount = f.calls.filter((c) => c.path.endsWith("/practice")).length;
   await expect(page.getByText("Practice complete")).toHaveCount(0);
   f.setNext("materialization_failed");
   await page.getByRole("button",{name:"Retry",exact:true}).click();
@@ -176,22 +168,17 @@ test("W02 materialization/error/loading never complete; only explicit /next comp
   f.setNext("completed");
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Practice complete"})).toBeVisible();
-  expect(f.calls.filter((c) => c.path.endsWith("/learning-sessions")).length).toBe(startCount);
+  expect(f.calls.filter((c) => c.path.endsWith("/practice")).length).toBe(startCount);
   expect(f.calls.filter((c) => c.path.endsWith("/attempts")&&c.method==="POST")).toHaveLength(1);
 });
 
-for (const flow of ["Practice", "Review"] as const) {
+for (const flow of ["Practice"] as const) {
  test("6B-1C "+flow+" browser reload reconciles durable original UUID (synthetic backend)",async({page})=>{
   const f=await fixture(page);
   await page.goto("/signin");await login(page,"A");
-  if(flow==="Practice"){
-   await nav(page,"Library").click();
-   await page.getByRole("link",{name:"Open",exact:true}).click();
-   await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
-  }else{
-   await spaGo(page,"/review");
-   await page.getByRole("button",{name:"Start review",exact:true}).click();
-  }
+  await nav(page,"Library").click();
+  await page.getByRole("link",{name:"Open",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   f.loseNextReceipt();
   await page.getByLabel("Your answer for the blank").fill("learner answer");
   await page.getByRole("button",{name:"Check",exact:true}).click();

@@ -11,8 +11,7 @@ order by ordinal_position;
 select conname, contype, pg_get_constraintdef(oid) as definition
 from pg_constraint where conrelid in (
   'v3.session_activities'::regclass, 'v3.learning_sessions'::regclass,
-  'v3.review_materializations'::regclass, 'v3.attempts'::regclass,
-  'v3.assessments'::regclass, 'v3.assessment_applications'::regclass
+  'v3.attempts'::regclass, 'v3.assessments'::regclass, 'v3.assessment_applications'::regclass
 ) order by conrelid, conname;
 
 select count(*) as activity_count,
@@ -36,13 +35,12 @@ select p.proname, p.prosecdef, p.proconfig, p.proacl,
        has_function_privilege('service_role', p.oid, 'EXECUTE') as service_execute
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'v3' and p.proname in (
-  'materialize_session_activity_if_absent', 'guard_materialized_activity_payload',
-  'mark_review_materialization_failed'
+  'materialize_session_activity_if_absent', 'guard_materialized_activity_payload'
 );
 
 select t.tgname, pg_get_triggerdef(t.oid) as definition
 from pg_trigger t where t.tgrelid = 'v3.session_activities'::regclass and not t.tgisinternal;
 select relname, relrowsecurity, relforcerowsecurity, relacl
-from pg_class where oid in ('v3.session_activities'::regclass, 'v3.review_materializations'::regclass);
+from pg_class where oid = 'v3.session_activities'::regclass;
 select policyname, roles, cmd, qual, with_check from pg_policies
-where schemaname = 'v3' and tablename in ('session_activities', 'review_materializations');
+where schemaname = 'v3' and tablename = 'session_activities';

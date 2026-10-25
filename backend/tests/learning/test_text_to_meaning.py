@@ -12,7 +12,7 @@ from app.modules.content.domain.knowledge import Concept, ConceptType, LearningO
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Attempt, Evidence
 from app.modules.learning.domain.session import SessionActivity
-from app.modules.learner.domain.models import MasteryDimension, SkillType, UserLanguagePreference
+from app.modules.learner.domain.models import MasteryDimension, UserLanguagePreference
 from app.modules.review.domain.models import ReviewMode
 from app.modules.content.domain.catalog import SegmentTranslation
 from app.modules.assessment.application.attempts import (
@@ -24,9 +24,7 @@ from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.learning.domain.activity_builders import ActivityGenerationError
 from app.modules.learning.application.persistence import ActivityPersistenceService
 from app.modules.learning.application.validation import ActivityValidationService
-from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
 from app.modules.assessment.application.semantic import SemanticAssessmentError
-from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper
 from tests.learning.test_activity_generation import (
     ACTIVITY_ID,
     CONCEPT_ID,
@@ -458,33 +456,3 @@ def test_translation_semantic_target_tampering_fails_before_provider_call():
     with pytest.raises(SemanticAssessmentError, match="source authority"):
         service.assess_attempt(CurrentUser(id=USER_A, role="authenticated", claims={}), ATTEMPT_ID)
     assert provider.calls == 0
-
-
-def test_5j2_enables_translation_review_materialization_and_preserves_reading_mapping():
-    assert EXECUTABLE_REVIEW_MAPPINGS[ReviewMode.TEXT_TO_MEANING] == ActivityType.TRANSLATION
-    mapper = EvidenceSkillMapper()
-    activity = make_activity(activity_type=ActivityType.TRANSLATION)
-    contributions = mapper.map(
-        evidence=Evidence(
-            user_id=USER_A,
-            concept_id=CONCEPT_ID,
-            attempt_id=uuid4(),
-            assessment_id=uuid4(),
-            activity_id=ACTIVITY_ID,
-            learning_object_id=LO_ID,
-            dimension=MasteryDimension.COMPREHENSION,
-            score=1,
-            confidence=0.9,
-        ),
-        activity=activity,
-        concept=Concept(
-            id=CONCEPT_ID,
-            language_code="en",
-            type=ConceptType.PHRASAL_VERB,
-            canonical_text="put something off",
-            normalized_text="put something off",
-            sense_key="to delay doing something",
-        ),
-        language_code="en",
-    )
-    assert [item.skill for item in contributions] == [SkillType.READING]

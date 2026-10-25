@@ -18,19 +18,10 @@ from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.knowledge import Concept, ConceptType, LearningObject
 from app.kernel.activity_types import ActivityType
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.modules.learning.domain.planner import (
-    PlannerConstraints,
-    PlannerRequest,
-    PlannerSessionType,
-    PlanningGoal,
-)
 from app.modules.content.domain.catalog import Language, TranscriptSegment, Video, VideoTranscript
 from app.modules.learner.domain.models import UserLanguagePreference
-from app.modules.learning.application.planner import PlannerService
 from app.modules.learning.application.video_learning import (
     VIDEO_LEARNING_POLICY_VERSION,
-    VIDEO_PRACTICE_ACTIVITY_TYPES,
-    VIDEO_PRACTICE_MAX_ACTIVITIES,
     VideoLearningSessionError,
     VideoLearningSessionService,
 )
@@ -71,57 +62,6 @@ def learning_object(concept_id, *, diagnostics=True):
     )
 
 
-def test_video_pool_reuses_planner_stages_and_selects_distinct_senses():
-    first_id = UUID("00000000-0000-0000-0000-000000000001")
-    second_id = UUID("00000000-0000-0000-0000-000000000002")
-    concepts = {first_id: concept(first_id, "river"), second_id: concept(second_id, "finance")}
-    first, repeated, second = learning_object(first_id), learning_object(first_id), learning_object(second_id)
-    languages = Mock()
-    languages.get_active.return_value = Language(
-        code="en", name_en="English", name_native="English", script="Latn", is_active=True,
-        display_order=1,
-    )
-    preferences = Mock()
-    preferences.get_by_language_for_user.return_value = UserLanguagePreference(
-        id=uuid4(), user_id=USER, language_code="en", support_language_code="vi",
-    )
-    skills = Mock()
-    skills.list_for_user.return_value = []
-    concept_repo = Mock()
-    concept_repo.get_by_id.side_effect = concepts.get
-    concept_repo.list_by_ids.side_effect = lambda ids: [concepts[item] for item in ids if item in concepts]
-    mastery = Mock()
-    mastery.get_for_user.return_value = None
-    mastery.list_for_user_concepts.return_value = []
-    planner = PlannerService(
-        languages=languages, language_preferences=preferences, learner_skill_states=skills,
-        concepts=concept_repo, concept_mastery=mastery,
-    )
-    request = PlannerRequest(
-        goal=PlanningGoal.VOCABULARY,
-        constraints=PlannerConstraints(target_language_code="en", max_activities=3,
-                                       session_type=PlannerSessionType.PRACTICE),
-    )
-
-    ordering = planner.order_candidates_for_learning_objects(
-        user(), request, [first, repeated, second],
-        allowed_activity_types={ActivityType.CLOZE, ActivityType.DICTATION},
-        max_per_concept=1,
-        executable_activity_types_by_object={
-            first.id: {ActivityType.CLOZE}, repeated.id: set(),
-            second.id: {ActivityType.DICTATION},
-        },
-    )
-
-    selected = [item.selected_candidate.scored_candidate.candidate for item in ordering.ordered_candidates]
-    assert len(selected) == 2
-    assert {item.concept_id for item in selected} == {first_id, second_id}
-    assert {item.learning_object_id for item in selected} == {first.id, second.id}
-    assert len({item.activity_type for item in selected}) == 2
-    assert all(item.activity_type not in {ActivityType.WATCH, ActivityType.NOTICE} for item in selected)
-    assert all(item.relevance is not None and item.relevance.eligible for item in selected)
-
-
 def make_video_service(*, ready=True):
     one_id = UUID("00000000-0000-0000-0000-000000000001")
     two_id = UUID("00000000-0000-0000-0000-000000000002")
@@ -157,26 +97,12 @@ def make_video_service(*, ready=True):
     preferences.get_by_language_for_user.return_value = UserLanguagePreference(
         id=uuid4(), user_id=USER, language_code="en", support_language_code="vi",
     )
-    planner = Mock()
-    selected = [
-        SimpleNamespace(sequence_position=index + 1, selected_candidate=SimpleNamespace(
-            scored_candidate=SimpleNamespace(candidate=SimpleNamespace(
-                learning_object_id=row.id, concept_id=row.concept_id,
-                activity_type=activity_type,
-            )),
-        ))
-        for index, (row, activity_type) in enumerate(zip(objects[:2], [ActivityType.CLOZE, ActivityType.DICTATION]))
-    ]
-    planner.order_candidates_for_learning_objects.return_value = SimpleNamespace(ordered_candidates=selected)
     session = LearningSession(
         id=SESSION, user_id=USER, language_code="en", type="practice", status="active",
         goal={"origin": "video_learning", "session_policy_version": VIDEO_LEARNING_POLICY_VERSION,
               "library_item_id": str(LIBRARY_ITEM), "video_id": str(VIDEO)},
     )
     sessions = Mock()
-    sessions.start_or_resume_video_learning_session.side_effect = [
-        (session, True), (session, False),
-    ]
     sessions.get_for_user.return_value = session
     activities = Mock()
     activities.list_for_session.return_value = [
@@ -190,42 +116,14 @@ def make_video_service(*, ready=True):
     service = VideoLearningSessionService(
         library=library, videos=videos, transcripts=transcripts, segments=segments,
         learning_objects=learning_objects, concepts=concept_repo, preferences=preferences,
-        planner=planner, sessions=sessions, activities=activities, generation=Mock(),
+        sessions=sessions, activities=activities, generation=Mock(),
         validation=Mock(), persistence=Mock(), execution=Mock(), answered=answered,
     )
-    return service, sessions, planner
-
-
-def test_start_resume_is_owner_scoped_and_filters_unprepared_objects():
-    service, sessions, planner = make_video_service()
-    first = service.start_or_resume(user(), LIBRARY_ITEM)
-    second = service.start_or_resume(user(), LIBRARY_ITEM)
-    assert first.created and not second.created and first.session_id == second.session_id
-    assert first.activity_count == 2 and first.next_session_activity_id is not None
-    assert len(planner.order_candidates_for_learning_objects.call_args.args[2]) == 2
-    planner_kwargs = planner.order_candidates_for_learning_objects.call_args.kwargs
-    assert planner_kwargs["allowed_activity_types"] == {ActivityType.CLOZE, ActivityType.DICTATION}
-    assert all(types == {ActivityType.CLOZE, ActivityType.DICTATION}
-               for types in planner_kwargs["executable_activity_types_by_object"].values())
-    assert sessions.start_or_resume_video_learning_session.call_count == 2
-    for call in sessions.start_or_resume_video_learning_session.call_args_list:
-        assert call.kwargs["selected"] and len(call.kwargs["selected"]) == 2
-        assert call.kwargs["user_id"] == USER
-    with pytest.raises(VideoLearningSessionError) as denied:
-        service.start_or_resume(user(OTHER), LIBRARY_ITEM)
-    assert denied.value.status_code == 404
-
-
-def test_learning_readiness_is_authoritative():
-    service, sessions, _ = make_video_service(ready=False)
-    with pytest.raises(VideoLearningSessionError) as denied:
-        service.start_or_resume(user(), LIBRARY_ITEM)
-    assert denied.value.code == "learning_not_ready"
-    sessions.start_or_resume_video_learning_session.assert_not_called()
+    return service, sessions
 
 
 def test_next_completion_is_server_owned_and_library_scoped():
-    service, sessions, _ = make_video_service()
+    service, sessions = make_video_service()
     service.answered.applied_activity_ids.side_effect = lambda *, user_id, activity_ids: set(activity_ids)
     result = service.next_activity(user(), SESSION)
     assert result.status == "completed"
@@ -239,7 +137,7 @@ def test_next_completion_is_server_owned_and_library_scoped():
 
 
 def test_materialization_retry_keeps_same_session_activity_and_activity_type():
-    service, _, _ = make_video_service()
+    service, _ = make_video_service()
     selected = service.activities.list_for_session.return_value[0]
     generated = GeneratedActivity(
         session_activity_id=selected.id,
@@ -280,31 +178,8 @@ def test_materialization_retry_keeps_same_session_activity_and_activity_type():
     service.persistence.persist.assert_called_once()
 
 
-def test_default_video_policy_is_provider_neutral_and_executable():
-    assert VIDEO_PRACTICE_MAX_ACTIVITIES == 3
-    assert VIDEO_PRACTICE_ACTIVITY_TYPES == {ActivityType.CLOZE, ActivityType.DICTATION}
-
-
 class FakeVerifier:
     def verify(self, _token):
         return user()
 
 
-def test_video_start_route_requires_auth_and_rejects_client_authority():
-    service, _, _ = make_video_service()
-    app.dependency_overrides.clear()
-    app.dependency_overrides[get_video_learning_service] = lambda: service
-    client = TestClient(app)
-    path = f"/api/v1/v3/learner/me/library/videos/{LIBRARY_ITEM}/learning-sessions"
-    assert client.post(path).status_code == 401
-    app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier()
-    forbidden = client.post(path, headers={"Authorization": "Bearer a.b.c"},
-                            json={"user_id": str(OTHER), "concept_ids": [str(uuid4())]})
-    assert forbidden.status_code == 422
-    successful = client.post(path, headers={"Authorization": "Bearer a.b.c"})
-    assert successful.status_code == 200
-    assert set(successful.json()) == {
-        "session_id", "session_type", "status", "created", "activity_count",
-        "next_session_activity_id",
-    }
-    app.dependency_overrides.clear()

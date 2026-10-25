@@ -362,10 +362,8 @@ def test_jam_report_rejects_silence_and_provider_outage():
 
 # --- Learned items projection --------------------------------------------------------
 
-def test_learned_items_use_only_ready_same_language_library_videos_and_rank_practiced_first():
+def test_learned_items_use_only_ready_same_language_library_videos():
     from app.modules.content.domain.knowledge import Concept, ConceptType
-    from app.modules.learner.domain.models import ConceptMastery
-
     ready, other_language, not_ready = uuid4(), uuid4(), uuid4()
     first_concept, second_concept = uuid4(), uuid4()
     library = Mock()
@@ -389,19 +387,13 @@ def test_learned_items_use_only_ready_same_language_library_videos_and_rank_prac
         Concept(id=second_concept, language_code="en", type=ConceptType.VOCABULARY, canonical_text="usually",
                 normalized_text="usually", sense_key="sense"),
     ]
-    mastery = Mock()
-    mastery.list_for_user_concepts.return_value = [ConceptMastery(
-        user_id=OWNER, concept_id=second_concept, recognition=0.5, comprehension=0.5, listening=0.5, recall=0.5,
-        production=0.5, speaking=0, overall=0.5, confidence=0.5, sample_count=2,
-        last_assessed_at=datetime.now(UTC))]
-
     items = LearnedItemCatalog(library=library, videos=videos, learning_objects=learning_objects,
-                               concepts=concepts, mastery=mastery).for_learner(
+                               concepts=concepts).for_learner(
         OWNER, language_code="en", support_language_code="vi")
 
     assert [(item.text, item.source, item.meaning) for item in items] == [
-        ("usually", "practiced", "thường xuyên"), ("prefer", "from_video", None)]
-    assert items[1].forms == ("prefer", "prefers")
+        ("prefer", "from_video", None), ("usually", "from_video", "thường xuyên")]
+    assert items[0].forms == ("prefer", "prefers")
 
 
 # --- HTTP surface ----------------------------------------------------------------------

@@ -7,12 +7,7 @@ from pydantic import ValidationError
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.learner import get_learner_model_service
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learner.domain.models import (
-    LearnerSkillState,
-    SkillType,
-    Profile,
-    UserLanguagePreference,
-)
+from app.modules.learner.domain.models import Profile, UserLanguagePreference
 from app.modules.learner.application.commands import LearnerInitializationRequest
 from app.modules.content.domain.catalog import Language
 from app.modules.learner.application.learner_model import LearnerModelService
@@ -80,115 +75,20 @@ class FakePreferences:
         return row
 
 
-class FakeSkills:
-    def __init__(self):
-        self.rows = {
-            (USER_A, "en", "listening"): LearnerSkillState(
-                user_id=USER_A,
-                language_code="en",
-                skill=SkillType.LISTENING,
-                score=0.72,
-                confidence=0.81,
-                sample_count=12,
-            ),
-            (USER_A, "ja", "listening"): LearnerSkillState(
-                user_id=USER_A,
-                language_code="ja",
-                skill=SkillType.LISTENING,
-                score=0.31,
-                confidence=0.4,
-                sample_count=3,
-            ),
-            (USER_B, "en", "listening"): LearnerSkillState(
-                user_id=USER_B,
-                language_code="en",
-                skill=SkillType.LISTENING,
-                score=0.99,
-                confidence=0.99,
-                sample_count=99,
-            ),
-        }
-        self.upserts = 0
-
-    def list_for_user(self, user_id, language_code=None):
-        rows = [row for (owner, lang, _), row in self.rows.items() if owner == user_id and (language_code is None or lang == language_code)]
-        return sorted(rows, key=lambda row: (row.language_code, row.skill.value))
-
-    def get_for_user(self, *, user_id, language_code, skill):
-        return self.rows.get((user_id, language_code, skill))
-
-    def upsert_initial(self, *, user_id, language_code, skill):
-        self.upserts += 1
-        row = self.rows.get((user_id, language_code, skill)) or LearnerSkillState(
-            user_id=user_id,
-            language_code=language_code,
-            skill=SkillType(skill),
-            score=0,
-            confidence=0,
-            sample_count=0,
-        )
-        self.rows[(user_id, language_code, skill)] = row
-        return row
-
-
 def make_service():
     parts = {
         "profiles": FakeProfiles(),
         "languages": FakeLanguages(),
         "language_preferences": FakePreferences(),
-        "learner_skill_states": FakeSkills(),
     }
     return LearnerModelService(**parts), parts
 
 
-def test_user_isolation_for_profile_and_skills():
+def test_user_isolation_for_profile():
     service, _ = make_service()
 
     assert service.get_profile(current_user(USER_A)).id == USER_A
     assert service.get_profile(current_user(USER_B)).id == USER_B
-    assert {state.user_id for state in service.list_skill_states(current_user(USER_B))} == {USER_B}
-
-
-def test_client_user_id_cannot_select_another_users_data_at_service_boundary():
-    service, _ = make_service()
-
-    states = service.list_skill_states(current_user(USER_A), language_code="en")
-
-    assert all(state.user_id == USER_A for state in states)
-    assert all(state.score != 0.99 for state in states)
-
-
-def test_skill_states_are_language_specific():
-    service, _ = make_service()
-
-    en = service.list_skill_states(current_user(USER_A), language_code="en")
-    ja = service.list_skill_states(current_user(USER_A), language_code="ja")
-
-    assert en[0].score == 0.72
-    assert ja[0].score == 0.31
-
-
-def test_score_confidence_and_sample_count_validate_schema_semantics():
-    with pytest.raises(ValidationError):
-        LearnerSkillState(user_id=USER_A, language_code="en", skill="listening", score=1.2, confidence=0.1, sample_count=0)
-    with pytest.raises(ValidationError):
-        LearnerSkillState(user_id=USER_A, language_code="en", skill="listening", score=0.2, confidence=-0.1, sample_count=0)
-    with pytest.raises(ValidationError):
-        LearnerSkillState(user_id=USER_A, language_code="en", skill="listening", score=0.2, confidence=0.1, sample_count=-1)
-
-
-def test_initialization_is_conservative_idempotent_and_does_not_overwrite_existing_state():
-    service, parts = make_service()
-
-    first = service.initialize(current_user(USER_A), language_codes=["en"], create_profile=True)
-    second = service.initialize(current_user(USER_A), language_codes=["en"], create_profile=True)
-
-    assert first.profile_status == "reused"
-    assert len(first.initialized_skill_states) == 5
-    assert all(state.score == 0 and state.confidence == 0 and state.sample_count == 0 for state in first.initialized_skill_states)
-    assert len(second.initialized_skill_states) == 0
-    assert len(second.existing_skill_states) == 6
-    assert parts["learner_skill_states"].rows[(USER_A, "en", "listening")].score == 0.72
 
 
 def test_initialization_creates_missing_profile_only_for_current_user():
@@ -210,10 +110,8 @@ def test_get_requests_have_no_learner_state_side_effects():
     service, parts = make_service()
 
     service.get_profile(current_user(USER_A))
-    service.list_skill_states(current_user(USER_A))
 
     assert parts["profiles"].upserts == 0
-    assert parts["learner_skill_states"].upserts == 0
 
 
 class AuthVerifier:
@@ -232,7 +130,7 @@ def test_learner_endpoint_requires_authentication():
     app.dependency_overrides.clear()
     client = TestClient(app)
 
-    response = client.get("/api/v1/v3/learner/me/skills")
+    response = client.get("/api/v1/v3/learner/me/language-profile")
 
     assert response.status_code == 401
     app.dependency_overrides.clear()
@@ -243,8 +141,8 @@ def test_learner_endpoint_rejects_invalid_or_expired_token():
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
     client = TestClient(app)
 
-    invalid = client.get("/api/v1/v3/learner/me/skills", headers={"Authorization": "Bearer not-a-jwt"})
-    expired = client.get("/api/v1/v3/learner/me/skills", headers={"Authorization": "Bearer expired"})
+    invalid = client.get("/api/v1/v3/learner/me/language-profile", headers={"Authorization": "Bearer not-a-jwt"})
+    expired = client.get("/api/v1/v3/learner/me/language-profile", headers={"Authorization": "Bearer expired"})
 
     assert invalid.status_code == 401
     assert expired.status_code == 401
@@ -254,37 +152,15 @@ def test_learner_endpoint_rejects_invalid_or_expired_token():
 class FakeEndpointService:
     def __init__(self):
         self.service, _ = make_service()
-        self.last_language_code = None
 
     def get_profile(self, current_user):
         return self.service.get_profile(current_user)
-
-    def list_skill_states(self, current_user, *, language_code=None):
-        self.last_language_code = language_code
-        return self.service.list_skill_states(current_user, language_code=language_code)
 
     def initialize(self, current_user, *, language_codes, create_profile=True):
         return self.service.initialize(current_user, language_codes=language_codes, create_profile=create_profile)
 
 
-def test_endpoint_user_id_query_does_not_select_other_user():
-    app.dependency_overrides.clear()
-    fake = FakeEndpointService()
-    app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
-    app.dependency_overrides[get_learner_model_service] = lambda: fake
-    client = TestClient(app)
-
-    response = client.get(
-        f"/api/v1/v3/learner/me/skills?user_id={USER_B}&language_code=en",
-        headers={"Authorization": "Bearer a.b.c"},
-    )
-
-    assert response.status_code == 200
-    assert {row["user_id"] for row in response.json()} == {str(USER_A)}
-    app.dependency_overrides.clear()
-
-
-def test_endpoint_initialization_is_idempotent_and_rejects_unknown_language():
+def test_endpoint_initialization_is_idempotent_carries_no_skill_states_and_rejects_unknown_language():
     app.dependency_overrides.clear()
     fake = FakeEndpointService()
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
@@ -308,7 +184,7 @@ def test_endpoint_initialization_is_idempotent_and_rejects_unknown_language():
     )
 
     assert first.status_code == 200
-    assert len(first.json()["initialized_skill_states"]) == 5
-    assert len(second.json()["initialized_skill_states"]) == 0
+    assert first.json()["profile_status"] == second.json()["profile_status"] == "reused"
+    assert set(first.json()) == {"user_id", "profile_status"}
     assert unknown.status_code == 422
     app.dependency_overrides.clear()

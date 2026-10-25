@@ -1,7 +1,6 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
-import { parseSkillStates } from "../progress/progressApi";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,13 +74,10 @@ export function parseLearnerInitializationResponse(raw: unknown): void {
   const r = raw as Record<string, unknown>;
   if (
     typeof r.user_id !== "string" || !UUID_RE.test(r.user_id) ||
-    !(r.profile_status === "skipped" || r.profile_status === "created" || r.profile_status === "reused") ||
-    !Array.isArray(r.initialized_skill_states) || !Array.isArray(r.existing_skill_states)
+    !(r.profile_status === "skipped" || r.profile_status === "created" || r.profile_status === "reused")
   ) {
     throw new ApiError("parse", null, { message: "Invalid learner initialization response" });
   }
-  parseSkillStates(r.initialized_skill_states);
-  parseSkillStates(r.existing_skill_states);
 }
 
 function nullableString(value: unknown): string | null {

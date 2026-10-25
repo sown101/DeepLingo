@@ -22,24 +22,6 @@ export class LearningSessionApi {
     this.attempts = new ActivityAttemptApi(client);
   }
 
-  async startOrResume(libraryItemId: string): Promise<VideoLearningSessionStart> {
-    this.attempts.setContext("practice:" + libraryItemId);
-    try {
-      const raw = await this.client.post<unknown>(
-        `/learner/me/library/videos/${libraryItemId}/learning-sessions`,
-        {},
-      );
-      const result = parseVideoSessionStart(raw);
-      this.attempts.setContext("practice:" + libraryItemId, result.session_id);
-      return result;
-    } catch (error) {
-      if (error instanceof ApiError && error.detail.code === "practice_temporarily_unavailable") {
-        throw error;
-      }
-      throw error;
-    }
-  }
-
   // ADR-020 "I know this": a short check on one occurrence, run like video practice.
   async startKnownCheck(libraryItemId: string, learningObjectId: string): Promise<VideoLearningSessionStart> {
     this.attempts.setContext("known:" + learningObjectId);

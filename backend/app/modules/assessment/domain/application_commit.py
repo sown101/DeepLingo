@@ -24,8 +24,6 @@ class AssessmentApplicationCommit(BaseModel):
     user_id: UUID
     assessment_id: UUID
     attempt_id: UUID
-    mastery: dict[str, Any] | None = None
-    skill_states: list[dict[str, Any]] = Field(default_factory=list)
     review_transition: dict[str, Any] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 

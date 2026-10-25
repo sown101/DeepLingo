@@ -34,12 +34,12 @@ from tests.assessment.test_semantic_assessment import (
 def assess_semantic(activity_type, *, score=1, confidence=0.9, verdict="correct"):
     activity = make_activity(activity_type=activity_type, expected=_expected_for(activity_type))
     provider = FakeProvider(responses=[semantic_output(verdict=verdict, score=score, confidence=confidence)])
-    compat, parts, mastery, skills = make_mastery_compat_service(
+    compat, parts = make_mastery_compat_service(
         activity=activity,
         attempt=make_attempt(_response_for(activity_type)),
         provider=provider,
     )
-    return compat.assess_attempt(current_user(USER_A), ATTEMPT_ID), parts, mastery, skills
+    return compat.assess_attempt(current_user(USER_A), ATTEMPT_ID), parts
 
 
 def _expected_for(activity_type):
@@ -76,42 +76,26 @@ def _response_for(activity_type):
         ("incorrect", 0),
     ],
 )
-def test_accepted_semantic_evidence_reaches_mastery_once_and_only_target_dimension_changes(
+def test_accepted_semantic_evidence_has_the_dimension_of_its_activity(
     activity_type,
     dimension,
     skill,
     verdict,
     score,
 ):
-    result, parts, mastery, skills = assess_semantic(activity_type, score=score, confidence=0.91, verdict=verdict)
-    row = mastery.rows[(USER_A, CONCEPT_ID)]
+    result, parts = assess_semantic(activity_type, score=score, confidence=0.91, verdict=verdict)
 
     assert result.status == "created"
     assert result.assessment.assessor_type == "llm"
     assert result.evidence[0].dimension == dimension
     assert result.evidence[0].score == score
     assert result.evidence[0].confidence == 0.91
-    assert getattr(row, dimension.value) == score / 2
-    for other in [
-        MasteryDimension.RECOGNITION,
-        MasteryDimension.COMPREHENSION,
-        MasteryDimension.LISTENING,
-        MasteryDimension.RECALL,
-        MasteryDimension.PRODUCTION,
-        MasteryDimension.SPEAKING,
-    ]:
-        if other != dimension:
-            assert getattr(row, other.value) == 0
-    assert row.sample_count == 1
-    assert mastery.upserts == 1
-    assert skills.upserts == 1
-    assert [state.skill.value for state in result.skill_states] == [skill]
     assert parts["assessments"].inserts == 1
 
 
 @pytest.mark.parametrize("score", [0.0, 0.25, 0.5, 0.75, 1.0])
 def test_semantic_evidence_preserves_score_exactly(score):
-    result, _, _, _ = assess_semantic(ActivityType.RECALL, score=score, confidence=0.9)
+    result, _ = assess_semantic(ActivityType.RECALL, score=score, confidence=0.9)
 
     assert result.assessment.overall_score == score
     assert result.evidence[0].score == score
@@ -127,12 +111,10 @@ def test_semantic_evidence_preserves_score_exactly(score):
     ],
 )
 def test_confidence_boundary_is_owned_by_semantic_evidence_policy(confidence, has_evidence):
-    result, _, mastery, skills = assess_semantic(ActivityType.RECALL, score=1, confidence=confidence)
+    result, _ = assess_semantic(ActivityType.RECALL, score=1, confidence=confidence)
 
     assert SEMANTIC_EVIDENCE_MIN_CONFIDENCE == 0.7
     assert bool(result.evidence) is has_evidence
-    assert mastery.upserts == (1 if has_evidence else 0)
-    assert skills.upserts == (1 if has_evidence else 0)
 
 
 @pytest.mark.parametrize(
@@ -144,41 +126,34 @@ def test_confidence_boundary_is_owned_by_semantic_evidence_policy(confidence, ha
         ("incorrect", 0.69),
     ],
 )
-def test_semantic_no_evidence_cases_do_not_mutate_learner_state(verdict, confidence):
-    result, parts, mastery, skills = assess_semantic(ActivityType.RECALL, score=0.4, confidence=confidence, verdict=verdict)
+def test_semantic_no_evidence_cases_create_no_evidence(verdict, confidence):
+    result, parts = assess_semantic(ActivityType.RECALL, score=0.4, confidence=confidence, verdict=verdict)
 
     assert result.evidence == []
-    assert result.mastery is None
-    assert result.skill_states == []
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
     assert parts["assessments"].inserts == 1
 
 
-def test_duplicate_semantic_assessment_reuse_does_not_reapply_mastery_or_skill():
+def test_duplicate_semantic_assessment_reuse_does_not_reapply_the_application():
     activity = make_activity(activity_type=ActivityType.RECALL, expected=_expected_for(ActivityType.RECALL))
     provider = FakeProvider(responses=[semantic_output(score=0.75, confidence=0.91)])
-    compat, _, mastery, skills = make_mastery_compat_service(
+    compat, _ = make_mastery_compat_service(
         activity=activity,
         attempt=make_attempt({"text": "It means doing it later."}),
         provider=provider,
     )
 
     first = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
-    mastery_after_first = mastery.rows[(USER_A, CONCEPT_ID)]
     second = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert first.status == "created"
     assert second.status == "reused"
-    assert mastery.upserts == 1
-    assert skills.upserts == 1
-    assert mastery.rows[(USER_A, CONCEPT_ID)] == mastery_after_first
+    assert len(compat.assessment_applications.rows) == 1
 
 
 def test_missing_trusted_concept_fails_before_assessment_or_learner_state_mutation():
     activity = make_activity(activity_type=ActivityType.RECALL, expected=_expected_for(ActivityType.RECALL))
     provider = FakeProvider(responses=[semantic_output(score=1, confidence=0.9)])
-    compat, parts, mastery, skills = make_mastery_compat_service(
+    compat, parts = make_mastery_compat_service(
         activity=activity,
         attempt=make_attempt({"text": "It means doing it later."}),
         provider=provider,
@@ -189,14 +164,12 @@ def test_missing_trusted_concept_fails_before_assessment_or_learner_state_mutati
         compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert parts["assessments"].inserts == 0
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
 
 
-def test_missing_trusted_language_fails_before_mastery_or_skill_mutation():
+def test_missing_trusted_language_fails_before_any_assessment():
     activity = make_activity(activity_type=ActivityType.RECALL, expected=_expected_for(ActivityType.RECALL))
     provider = FakeProvider(responses=[semantic_output(score=1, confidence=0.9)])
-    compat, parts, mastery, skills = make_mastery_compat_service(
+    compat, parts = make_mastery_compat_service(
         activity=activity,
         attempt=make_attempt({"text": "It means doing it later."}),
         provider=provider,
@@ -207,22 +180,16 @@ def test_missing_trusted_language_fails_before_mastery_or_skill_mutation():
         compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert parts["assessments"].inserts == 0
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
 
 
-def test_missing_dimension_mapping_produces_no_fabricated_skill_or_mastery(monkeypatch):
+def test_missing_dimension_mapping_produces_no_fabricated_evidence(monkeypatch):
     import app.modules.assessment.domain.semantic_evidence_policy as policy_module
 
     monkeypatch.delitem(policy_module.SEMANTIC_ACTIVITY_DIMENSION_POLICY, ActivityType.SENTENCE_BUILD)
 
-    result, parts, mastery, skills = assess_semantic(ActivityType.SENTENCE_BUILD, score=1, confidence=0.9)
+    result, parts = assess_semantic(ActivityType.SENTENCE_BUILD, score=1, confidence=0.9)
 
     assert result.evidence == []
-    assert result.mastery is None
-    assert result.skill_states == []
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
     assert parts["assessments"].inserts == 1
 
 
@@ -230,7 +197,7 @@ def test_malformed_semantic_output_and_invalid_score_fail_closed_without_mutatio
     activity = make_activity(activity_type=ActivityType.RECALL, expected=_expected_for(ActivityType.RECALL))
     bad_output = {"verdict": "correct", "score": 2, "confidence": 0.9, "rationale": "x", "evidence_alignment": "x"}
     provider = FakeProvider(responses=[bad_output, bad_output, bad_output])
-    compat, parts, mastery, skills = make_mastery_compat_service(
+    compat, parts = make_mastery_compat_service(
         activity=activity,
         attempt=make_attempt({"text": "It means doing it later."}),
         provider=provider,
@@ -240,8 +207,6 @@ def test_malformed_semantic_output_and_invalid_score_fail_closed_without_mutatio
         compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert parts["assessments"].inserts == 0
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
 
 
 def test_invalid_provenance_is_rejected_before_evidence_can_exist():
@@ -261,7 +226,7 @@ def test_invalid_provenance_is_rejected_before_evidence_can_exist():
 def test_client_cannot_inject_semantic_authority_through_attempt_payload():
     activity = make_activity(activity_type=ActivityType.RECALL, expected=_expected_for(ActivityType.RECALL))
     provider = FakeProvider(responses=[semantic_output(score=0.25, confidence=0.9)])
-    compat, _, mastery, _ = make_mastery_compat_service(
+    compat, _ = make_mastery_compat_service(
         activity=activity,
         attempt=make_attempt(
             {
@@ -286,11 +251,10 @@ def test_client_cannot_inject_semantic_authority_through_attempt_payload():
     assert result.evidence[0].score == 0.25
     assert result.evidence[0].confidence == 0.9
     assert result.evidence[0].dimension == MasteryDimension.RECALL
-    assert mastery.rows[(USER_A, CONCEPT_ID)].recall == 0.125
     assert "hacked" not in str(result.model_dump(mode="json", exclude_none=True))
 
 
-def test_deterministic_mastery_paths_remain_separate_and_unchanged():
+def test_deterministic_paths_remain_separate_and_unchanged():
     cases = [
         (ActivityType.MCQ, {"selected_option": "delay"}, MasteryDimension.RECOGNITION),
         (ActivityType.CLOZE, {"answer": " put  IT off "}, MasteryDimension.RECALL),
@@ -299,7 +263,6 @@ def test_deterministic_mastery_paths_remain_separate_and_unchanged():
     for activity_type, response, dimension in cases:
         service, parts = make_deterministic_mastery_service(
             activity=_deterministic_activity(activity_type),
-            with_skills=True,
         )
         attempt = seed_attempt(service,
             current_user(USER_A),
@@ -310,12 +273,11 @@ def test_deterministic_mastery_paths_remain_separate_and_unchanged():
 
         assert result.status == "created"
         assert result.evidence[0].dimension == dimension
-        assert parts["mastery"].upserts == 1
         assert result.assessment.assessor_type == "deterministic"
 
 
 @pytest.mark.parametrize("activity_type", [ActivityType.WATCH, ActivityType.NOTICE])
-def test_watch_and_notice_remain_no_evidence_for_mastery(activity_type):
+def test_watch_and_notice_remain_no_evidence(activity_type):
     service, parts = make_deterministic_mastery_service(activity=_deterministic_activity(activity_type))
     attempt = seed_attempt(service,
         current_user(USER_A),
@@ -326,7 +288,6 @@ def test_watch_and_notice_remain_no_evidence_for_mastery(activity_type):
 
     assert result.status == "no_evidence"
     assert result.evidence == []
-    assert parts["mastery"].upserts == 0
 
 
 def _deterministic_activity(activity_type):

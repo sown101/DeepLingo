@@ -6,7 +6,6 @@ import { useAuth } from "./AuthProvider";
 import { LibraryApi } from "../features/library/libraryApi";
 import { PlaybackApi } from "../features/video/playbackApi";
 import { LearningSessionApi } from "../features/learningSession/learningSessionApi";
-import { ReviewApi } from "../features/review/reviewApi";
 import { ProgressApi } from "../features/progress/progressApi";
 import { OnboardingApi } from "../features/onboarding/onboardingApi";
 import { SpeakingApi } from "../features/speaking/speakingApi";
@@ -23,7 +22,6 @@ export interface AppContainer {
   library: LibraryApi;
   playback: PlaybackApi;
   learningSession: LearningSessionApi;
-  review: ReviewApi;
   progress: ProgressApi;
   onboarding: OnboardingApi;
   speaking: SpeakingApi;
@@ -48,7 +46,6 @@ export function buildContainer(
     library: new LibraryApi(client),
     playback: new PlaybackApi(client),
     learningSession: new LearningSessionApi(client),
-    review: new ReviewApi(client),
     progress: new ProgressApi(client),
     onboarding: new OnboardingApi(client),
     speaking: new SpeakingApi(client),

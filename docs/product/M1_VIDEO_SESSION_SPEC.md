@@ -69,7 +69,7 @@ nào cũng có thể bỏ qua.
   - `learner/domain/relevance.py`: bộ chọn của M1 không dùng.
   - `my_words` (`mastery_overall`): web ẩn.
   - `mastery_summary` (màn hình tiến bộ): web ẩn.
-  - `planner` và `candidate_scoring`: chỉ còn phục vụ phiên cũ và Flutter.
+  - `planner` và `candidate_scoring`: đã gỡ ở B3 (2026-10-26).
   - `study_plan` và prompt companion: prompt M1 không đưa mastery vào.
   - Danh sách này được rà lại bằng grep ở lát S5.
 

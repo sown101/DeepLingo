@@ -243,8 +243,6 @@ def test_mcq_correct_and_wrong_scores_are_server_derived():
     assert wrong.attempt.response_payload == {"selected_option": 0}
     assert correct_parts["assessments"].inserts == 1
     assert wrong_parts["assessments"].inserts == 1
-    assert correct.mastery is None
-    assert wrong.mastery is None
     assert_no_answer_leak(wrong)
 
 
@@ -291,7 +289,6 @@ def test_no_evidence_and_unsupported_types_do_not_create_assessment(activity_typ
     assert result.status == "no_evidence"
     assert result.assessment is None
     assert result.evidence == []
-    assert result.mastery is None
     assert parts["assessments"].inserts == 0
 
 
@@ -340,8 +337,6 @@ def test_existing_assessment_is_reused_without_second_write_or_mastery_update():
     assert result.status == "reused"
     assert result.assessment.id == ASSESSMENT_ID
     assert parts["assessments"].inserts == 0
-    assert result.mastery is None
-    assert result.skill_states == []
 
 
 def test_attempt_is_immutable_during_assessment():

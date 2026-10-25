@@ -98,7 +98,7 @@ export function verifyServerEvidence(evidence, browser) {
   const rows = evidence.rows;
   const sessions = rows.learning_sessions.filter((r) => r.id === browser.session_id);
   const activities = rows.session_activities.filter((r) => r.session_id === browser.session_id);
-  if (!evidence.mastery_unchanged || !evidence.skills_unchanged || sessions.length !== 1 ||
+  if (sessions.length !== 1 ||
       activities.length !== browser.activity_count || rows.attempts.length !== browser.answered ||
       rows.assessments.length !== browser.answered || rows.assessment_applications.length !== browser.answered ||
       rows.review_states.length < 1 || rows.learner_videos.length !== 0)

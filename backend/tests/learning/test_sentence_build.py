@@ -11,7 +11,7 @@ from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.knowledge import Concept, ConceptType
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Evidence
-from app.modules.learner.domain.models import MasteryDimension, SkillType
+from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import ReviewMode
 from app.modules.assessment.application.attempts import (
     MAX_SENTENCE_BUILD_RESPONSE_LENGTH,
@@ -25,10 +25,7 @@ from app.modules.learning.domain.activity_builders import (
 )
 from app.modules.learning.application.persistence import ActivityPersistenceService
 from app.modules.learning.application.validation import ActivityValidationService
-from app.modules.review.application.activity_mapping import REVIEW_ACTIVITY_MAPPING_POLICY
-from app.modules.review.application.materialization import EXECUTABLE_REVIEW_MAPPINGS
 from app.modules.assessment.application.semantic import SemanticAssessmentError
-from app.modules.learner.domain.skill_mapping import EvidenceSkillMapper
 from tests.learning.test_activity_generation import (
     ACTIVITY_ID,
     CONCEPT_ID,
@@ -391,47 +388,6 @@ def test_sentence_build_hidden_rubric_leakage_and_tampering_fail_closed():
     with pytest.raises(SemanticAssessmentError, match="source authority"):
         service.assess_attempt(CurrentUser(id=USER_A, role="authenticated", claims={}), ATTEMPT_ID)
     assert provider.calls == 0
-
-
-def test_sentence_build_production_evidence_maps_to_existing_grammar_skill():
-    mapper = EvidenceSkillMapper()
-    contributions = mapper.map(
-        evidence=Evidence(
-            user_id=USER_A,
-            concept_id=CONCEPT_ID,
-            attempt_id=uuid4(),
-            assessment_id=uuid4(),
-            activity_id=ACTIVITY_ID,
-            learning_object_id=LO_ID,
-            dimension=MasteryDimension.PRODUCTION,
-            score=1,
-            confidence=0.9,
-        ),
-        activity=make_activity(activity_type=ActivityType.SENTENCE_BUILD),
-        concept=Concept(
-            id=CONCEPT_ID,
-            language_code="en",
-            type=ConceptType.PHRASAL_VERB,
-            canonical_text="put something off",
-            normalized_text="put something off",
-            sense_key="to delay doing something",
-        ),
-        language_code="en",
-    )
-    assert [item.skill for item in contributions] == [SkillType.GRAMMAR]
-
-
-def test_sentence_build_is_enabled_for_production_review_materialization():
-    assert ActivityCapabilityRegistry().resolve(ActivityType.SENTENCE_BUILD).status.value == "supported"
-    assert REVIEW_ACTIVITY_MAPPING_POLICY[ReviewMode.PRODUCTION_PROMPT].supported is True
-    assert EXECUTABLE_REVIEW_MAPPINGS[ReviewMode.PRODUCTION_PROMPT] == ActivityType.SENTENCE_BUILD
-    assert EXECUTABLE_REVIEW_MAPPINGS == {
-        ReviewMode.CONCEPT_TO_MEANING: ActivityType.MCQ,
-        ReviewMode.MEANING_TO_CONCEPT: ActivityType.CLOZE,
-        ReviewMode.AUDIO_TO_TEXT: ActivityType.DICTATION,
-        ReviewMode.TEXT_TO_MEANING: ActivityType.TRANSLATION,
-        ReviewMode.PRODUCTION_PROMPT: ActivityType.SENTENCE_BUILD,
-    }
 
 
 def test_polysemous_production_rubrics_are_concept_and_sense_specific():

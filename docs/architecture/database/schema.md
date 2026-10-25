@@ -8,14 +8,13 @@ backend; the authoritative migration list is `backend/supabase/migrations/`.
 
 DeepLingo v3 models an adaptive learning loop:
 
-`real content -> learning objects -> learner model -> session planner -> practice -> assessment -> mastery update -> review -> next session`
+`real content -> learning objects -> saved words (targets) -> practice -> assessment -> review -> next session`
 
 The schema keeps these concepts separate:
 
 - `dictionary_entries`: linguistic reference information.
 - `concepts`: canonical learnable entities.
 - `learning_objects`: context-specific evidence where a concept occurs.
-- `concept_mastery`: how well a learner knows a concept.
 - `review_states`: when and how the learner should review a concept.
 
 ## Namespace
@@ -44,8 +43,6 @@ User-owned tables:
 
 - `v3.profiles`
 - `v3.user_language_preferences`
-- `v3.learner_skill_states`
-- `v3.concept_mastery`
 - `v3.learning_sessions`
 - `v3.session_activities`
 - `v3.attempts`
@@ -84,7 +81,6 @@ Not allowed as JSONB:
 - language identity
 - translation rows
 - romanization rows
-- mastery scores
 - FSRS current fields
 - statuses
 - timestamps
@@ -98,9 +94,7 @@ Not allowed as JSONB:
 
 This invariant is documented on the column and should be enforced in the backend service layer unless a future schema revision adds a composite denormalized constraint.
 
-`concept_mastery.overall`, `concept_mastery.confidence`, and `concept_mastery.state` are calculated by the backend `MasteryUpdater`, not by database triggers.
-
-`watch` activities represent exposure. They should not directly create strong mastery gains without assessed evidence.
+`watch` activities represent exposure. They create no Evidence without an assessed answer.
 
 ## Security
 

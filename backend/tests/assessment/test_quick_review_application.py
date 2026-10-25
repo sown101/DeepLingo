@@ -63,8 +63,6 @@ def test_a_due_card_answered_at_its_version_moves_the_schedule_and_never_mastery
     result = assess(service)
     assert result.status == "created" and parts["review_states"].state.version == 1
     assert len(parts["review_events"].events) == 1
-    assert parts["mastery"].rows == {} and parts["skill_states"].upserts == 0
-    assert result.mastery is None and result.skill_states == []
 
 
 def test_a_resent_attempt_does_not_move_the_schedule_twice():
@@ -83,7 +81,6 @@ def test_a_second_answer_on_the_same_opportunity_is_only_practice():
     second = assess(service, attempt_number=2)
     assert second.status == "created" and second.review_schedule is None
     assert parts["review_states"].state.version == 1 and len(parts["review_events"].events) == 1
-    assert parts["mastery"].rows == {}
 
 
 def test_an_old_question_after_the_card_changed_and_came_due_again_is_only_practice():
@@ -113,7 +110,6 @@ def test_a_new_card_creates_its_first_state_once_and_otherwise_is_practice():
     assert state.review_mode == ReviewMode.CONCEPT_TO_MEANING and state.version == 1
     second = assess(service, attempt_number=2)  # the card now exists: not a new-card opportunity
     assert second.review_schedule is None and parts["review_states"].state.version == 1
-    assert parts["mastery"].rows == {}
 
 
 def test_a_cas_conflict_reloads_and_closes_the_opportunity():
@@ -147,7 +143,6 @@ def test_other_practice_sessions_keep_their_policy():
     service, parts = make_hardened_service()
     create = create_attempt(service, response={"selected_option": "delay"})
     service.assess_attempt(current_user(USER_A), create.id)
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
 
 
 def test_policy_helpers():
@@ -178,8 +173,8 @@ def test_the_rpc_payload_leaves_out_effects_the_commit_does_not_carry():
     AssessmentApplicationRepository(Client()).apply(AssessmentApplicationCommit(
         user_id=USER_A, assessment_id=uuid4(), attempt_id=uuid4(), metadata={"policy": "quick_review_v1"}))
     assert sent["name"] == "apply_assessment_application"
-    assert "mastery" not in sent["payload"] and "review_transition" not in sent["payload"]
-    assert sent["payload"]["skill_states"] == []
+    assert "review_transition" not in sent["payload"]
+    assert "mastery" not in sent["payload"] and "skill_states" not in sent["payload"]
 
 
 # --- L1a: a graded Quick review answer is one `recognition` event on the learner's target ------------

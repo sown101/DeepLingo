@@ -9,17 +9,6 @@ from app.modules.identity.contracts import CurrentUser
 from app.modules.content.contracts import LearningObject
 from app.modules.assessment.domain.models import Assessment, AssessmentResult, Attempt, Evidence
 from app.modules.learning.contracts import LearningSession, SessionActivity, takes_no_answer
-from app.modules.learner.contracts import (
-    MASTERY_SCORE_DIMENSIONS,
-    EvidenceSkillMapper,
-    LearnerSkillState,
-    SkillAggregationError,
-    SkillContribution,
-    compute_mastery_target,
-    compute_skill_target,
-    mastery_commit_payload,
-    skill_commit_payload,
-)
 from app.modules.review.contracts import (
     ReviewUpdateContext,
     initial_review_state,
@@ -46,14 +35,12 @@ from app.modules.assessment.application.ports import (
     AssessmentApplicationStore,
     AssessmentStore,
     AttemptStore,
-    ConceptMasteryStore,
     ConceptReader,
     LearningObjectReader,
     LearningSessionReader,
     RecognitionRecorder,
     ReviewSchedulingPort,
     SessionActivityReader,
-    SkillStateStore,
     TranscriptSegmentReader,
     VideoTranscriptReader,
 )
@@ -80,11 +67,9 @@ class MasteryEvidenceService:
         *,
         attempts: AttemptStore,
         assessments: AssessmentStore,
-        mastery: ConceptMasteryStore,
         sessions: LearningSessionReader,
         activities: SessionActivityReader,
         learning_objects: LearningObjectReader,
-        skill_states: SkillStateStore | None = None,
         concepts: ConceptReader | None = None,
         transcript_segments: TranscriptSegmentReader | None = None,
         transcripts: VideoTranscriptReader | None = None,
@@ -96,8 +81,6 @@ class MasteryEvidenceService:
     ):
         self.attempts = attempts
         self.assessments = assessments
-        self.mastery = mastery
-        self.skill_states = skill_states
         self.concepts = concepts
         self.transcript_segments = transcript_segments
         self.transcripts = transcripts
@@ -199,31 +182,14 @@ class MasteryEvidenceService:
                 attempt=assessment_result.attempt,
                 assessment=assessment,
                 evidence=[],
-                mastery=None,
-                skill_contributions=[],
-                skill_states=[],
                 status="reused" if application.status == AssessmentApplicationStatus.REUSED else assessment_result.status,
                 messages=[f"Assessment application {application.status.value} by 5G-10G-1."],
             )
 
-        unsupported_dimensions = [item.dimension for item in evidence if item.dimension not in MASTERY_SCORE_DIMENSIONS]
-        if unsupported_dimensions:
-            raise MasteryUpdateError(
-                "Evidence dimension cannot update ConceptMastery: "
-                + ", ".join(dimension.value for dimension in unsupported_dimensions)
-            )
-        # M1 S5 quick_review_v1: the answer reaches ReviewState only; mastery and skills are not
-        # read or written (M1 flows neither write nor read ConceptMastery or LearnerSkillState).
+        # The answer reaches ReviewState only (and the assessment application record); no mastery or skill state exists.
         quick_review = is_quick_review(learning_session)
         if quick_review and self.review_scheduler is None:
             raise MasteryPersistenceError("Quick review requires review scheduling")
-        if quick_review:
-            skill_contributions, current_mastery, updated_mastery, skill_state_pairs = [], None, None, []
-        else:
-            skill_contributions = self._skill_contributions(evidence=evidence, activity=activity, grounding=grounding)
-            current_mastery = self.mastery.get_for_user(user_id=current_user.id, concept_id=grounding.concept_id)
-            updated_mastery = compute_mastery_target(current_mastery, evidence)
-            skill_state_pairs = self._compute_skill_targets(skill_contributions)
         review_decision = None
         review_schedule = None
         review_transition = None
@@ -265,8 +231,6 @@ class MasteryEvidenceService:
                 user_id=current_user.id,
                 assessment_id=assessment.id,
                 attempt_id=assessment_result.attempt.id,
-                mastery=None if quick_review else mastery_commit_payload(current_mastery, updated_mastery),
-                skill_states=[skill_commit_payload(current, target) for current, target in skill_state_pairs],
                 review_transition=review_transition,
                 metadata=metadata,
             )
@@ -284,62 +248,11 @@ class MasteryEvidenceService:
             attempt=assessment_result.attempt,
             assessment=assessment,
             evidence=evidence,
-            mastery=updated_mastery,
-            skill_contributions=skill_contributions,
-            skill_states=[target for _, target in skill_state_pairs],
             review_update=review_decision.model_dump(mode="json") if review_decision is not None else None,
             review_schedule=review_schedule.model_dump(mode="json") if review_schedule is not None else None,
             status=status,
             messages=[f"Assessment application {application.status.value} by 5G-10G-1."],
         )
-
-    def _skill_contributions(
-        self,
-        *,
-        evidence: list[Evidence],
-        activity: SessionActivity,
-        grounding: "_Grounding",
-    ) -> list[SkillContribution]:
-        if self.skill_states is None or self.concepts is None:
-            return []
-        concept = self.concepts.get_by_id(grounding.concept_id)
-        if concept is None:
-            raise MasteryUpdateError("Concept not found for skill aggregation")
-        try:
-            return [
-                contribution
-                for item in evidence
-                for contribution in EvidenceSkillMapper().map(
-                    evidence=item,
-                    activity=activity,
-                    concept=concept,
-                    language_code=concept.language_code,
-                )
-            ]
-        except SkillAggregationError as exc:
-            raise MasteryUpdateError(str(exc)) from exc
-
-    def _compute_skill_targets(
-        self,
-        skill_contributions: list[SkillContribution],
-    ) -> list[tuple[LearnerSkillState | None, LearnerSkillState]]:
-        if self.skill_states is None:
-            return []
-        current_by_key: dict[tuple[UUID, str, str], LearnerSkillState | None] = {}
-        target_by_key: dict[tuple[UUID, str, str], LearnerSkillState] = {}
-        for contribution in skill_contributions:
-            key = (contribution.user_id, contribution.language_code, contribution.skill.value)
-            current = target_by_key.get(key)
-            if current is None:
-                loaded = self.skill_states.get_for_user(
-                    user_id=contribution.user_id,
-                    language_code=contribution.language_code,
-                    skill=contribution.skill.value,
-                )
-                current_by_key[key] = loaded
-                current = loaded
-            target_by_key[key] = compute_skill_target(current, contribution)
-        return [(current_by_key[key], target) for key, target in target_by_key.items()]
 
     def _review_transition_payload(self, review_decision, *, allow_initial: bool = False, opportunity=None):
         """``opportunity``: the Quick review activity; its answer applies only to the exact review

@@ -9,9 +9,7 @@ from tests.assessment.test_evidence_application import (
     FakeAttempts,
     FakeConcepts,
     FakeLearningObjects,
-    FakeMastery,
     FakeSessions,
-    FakeSkillStates,
     TransactionalAssessmentApplications,
     AuthVerifier,
     current_user,
@@ -52,8 +50,6 @@ REVIEW_STATE_ID = UUID("91919191-9191-9191-9191-919191919191")
 def make_hardened_service(*, fail_before_commit=False, activity=None, review_mode=ReviewMode.CONCEPT_TO_MEANING):
     attempts = FakeAttempts()
     assessments = FakeAssessments()
-    mastery = FakeMastery()
-    skill_states = FakeSkillStates()
     review_states = FakeReviewStates(
         initial_review_state(user_id=USER_A, concept_id=CONCEPT_ID, review_mode=review_mode).model_copy(
             update={"id": REVIEW_STATE_ID}
@@ -61,8 +57,6 @@ def make_hardened_service(*, fail_before_commit=False, activity=None, review_mod
     )
     review_events = FakeReviewEvents()
     applications = TransactionalAssessmentApplications(
-        mastery=mastery,
-        skill_states=skill_states,
         review_states=review_states,
         review_events=review_events,
         fail_before_commit=fail_before_commit,
@@ -70,11 +64,9 @@ def make_hardened_service(*, fail_before_commit=False, activity=None, review_mod
     service = MasteryEvidenceService(
         attempts=attempts,
         assessments=assessments,
-        mastery=mastery,
         sessions=FakeSessions(),
         activities=FakeActivities(activity),
         learning_objects=FakeLearningObjects(),
-        skill_states=skill_states,
         concepts=FakeConcepts(),
         review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
         assessment_applications=applications,
@@ -82,8 +74,6 @@ def make_hardened_service(*, fail_before_commit=False, activity=None, review_mod
     return service, {
         "attempts": attempts,
         "assessments": assessments,
-        "mastery": mastery,
-        "skill_states": skill_states,
         "review_states": review_states,
         "review_events": review_events,
         "applications": applications,
@@ -138,7 +128,6 @@ def test_existing_assessment_with_absent_application_is_applied_on_retry():
     assert assessment_only.status == "created"
     assert result.status == "created"
     assert result.messages == ["Assessment application applied by 5G-10G-1."]
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
     assert len(parts["review_events"].events) == 1
     assert assessment_only.assessment.id in parts["applications"].rows
 
@@ -152,8 +141,6 @@ def test_application_already_committed_retry_is_noop_for_learner_state():
 
     assert first.status == "created"
     assert second.status == "reused"
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
-    assert parts["skill_states"].upserts == 2
     assert len(parts["review_states"].updates) == 1
     assert len(parts["review_events"].events) == 1
 
@@ -177,7 +164,6 @@ def test_video_first_assessment_initializes_only_its_mode_and_is_idempotent():
     assert state.review_mode == ReviewMode.CONCEPT_TO_MEANING
     assert state.reps == 1 and state.version == 1
     assert len(parts["review_events"].events) == 1
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
     assert parts["applications"].calls == 2
     assert len(parts["applications"].rows) == 1
 
@@ -189,8 +175,6 @@ def test_failure_before_transaction_commit_leaves_no_partial_learner_state():
     with pytest.raises(MasteryPersistenceError, match="before commit"):
         service.assess_attempt(current_user(USER_A), attempt.id)
 
-    assert parts["mastery"].rows == {}
-    assert parts["skill_states"].rows == {}
     assert parts["review_states"].updates == []
     assert parts["review_events"].events == []
     assert parts["applications"].rows == {}
@@ -207,7 +191,6 @@ def test_concurrent_same_assessment_commits_one_application():
     assert sum(result.status == "reused" for result in results) == 7
     assert parts["assessments"].inserts == 1
     assert len(parts["applications"].rows) == 1
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 1
     assert len(parts["review_events"].events) == 1
 
 
@@ -231,8 +214,6 @@ def test_audio_to_text_dictation_flows_through_atomic_application(response, scor
     assert result.assessment.overall_score == score
     assert result.evidence[0].dimension.value == "listening"
     assert result.evidence[0].score == score
-    assert result.mastery.listening == score / 2
-    assert [state.skill.value for state in result.skill_states] == ["listening"]
     assert result.review_update["review_mode"] == ReviewMode.AUDIO_TO_TEXT.value
     assert result.review_update["grade"] == grade.value
     assert len(parts["review_states"].updates) == 1
@@ -262,7 +243,7 @@ def test_audio_to_text_dictation_assessment_application_is_idempotent():
     assert parts["review_states"].state.review_mode == ReviewMode.AUDIO_TO_TEXT
 
 
-def test_concurrent_distinct_assessments_serialize_shared_mastery_skill_and_review_state():
+def test_concurrent_distinct_assessments_serialize_the_shared_review_state():
     service, parts = make_hardened_service()
     first_attempt = create_attempt(service, attempt_number=1, response={"selected_option": "delay"})
     second_attempt = create_attempt(service, attempt_number=2, response={"selected_option": "wrong"})
@@ -278,9 +259,6 @@ def test_concurrent_distinct_assessments_serialize_shared_mastery_skill_and_revi
     assert {result.status for result in results} == {"created"}
     assert len(parts["applications"].rows) == 2
     assert parts["applications"].conflicts >= 0
-    assert parts["mastery"].rows[(USER_A, CONCEPT_ID)].sample_count == 2
-    assert parts["skill_states"].rows[(USER_A, "en", "vocabulary")].sample_count == 2
-    assert parts["skill_states"].rows[(USER_A, "en", "reading")].sample_count == 2
     assert parts["review_states"].state.reps == 2
     assert parts["review_states"].state.version == 2
     assert len(parts["review_events"].events) == 2

@@ -18,8 +18,8 @@ class AssessmentApplicationRepository:
     def apply(self, commit: AssessmentApplicationCommit) -> AssessmentApplicationResult:
         payload = commit.model_dump(mode="json")
         # An effect the commit does not carry is left out of the payload: the RPC tests
-        # `p_payload->'mastery' is not null`, and a JSON null is not SQL NULL (M1 S5).
-        for key in ("mastery", "review_transition"):
+        # `v_review is not null`, and a JSON null is not SQL NULL (M1 S5).
+        for key in ("review_transition",):
             if payload.get(key) is None:
                 payload.pop(key, None)
         rpc_name = (

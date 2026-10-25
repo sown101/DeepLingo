@@ -26,4 +26,4 @@ def test_web_quick_review_mcq_never_calls_the_configured_semantic_provider(sourc
     result = service.assess_attempt(current_user(USER_A), attempt.id)
     assert result.status == "created"
     provider.generate_structured.assert_not_called()
-    assert len(parts["review_events"].events) == 1 and parts["mastery"].rows == {}
+    assert len(parts["review_events"].events) == 1

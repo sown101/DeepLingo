@@ -190,7 +190,7 @@ def test_model_output_authority_fields_are_rejected(authority_field):
 
 def test_learner_response_cannot_override_language_concept_score_confidence_or_provenance():
     provider = FakeProvider(responses=[semantic_output(score=0.5, confidence=0.9)])
-    compat, _, mastery, _ = make_mastery_compat_service(
+    compat, _ = make_mastery_compat_service(
         attempt=make_attempt(
             {
                 "text": "It means doing it later.",
@@ -212,7 +212,6 @@ def test_learner_response_cannot_override_language_concept_score_confidence_or_p
     assert result.evidence[0].score == 0.5
     assert result.evidence[0].confidence == 0.9
     assert result.evidence[0].provenance == "semantic_assessment:recall"
-    assert mastery.rows[(USER_A, CONCEPT_ID)].recall == 0.25
 
 
 def test_trusted_language_is_required_before_provider_call():
@@ -301,28 +300,24 @@ def test_answer_prompt_model_and_diagnostics_do_not_leak_to_response_or_evidence
 
 def test_rejected_semantic_assessment_causes_zero_learner_state_mutation():
     provider = FakeProvider(responses=[semantic_output(score=1, confidence=0.69)])
-    compat, parts, mastery, skills = make_mastery_compat_service(provider=provider)
+    compat, parts = make_mastery_compat_service(provider=provider)
 
     result = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert result.evidence == []
-    assert result.mastery is None
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
     assert parts["assessments"].inserts == 1
 
 
 def test_duplicate_semantic_assessment_reuse_causes_no_second_mutation():
     provider = FakeProvider(responses=[semantic_output(score=1, confidence=0.9)])
-    compat, _, mastery, skills = make_mastery_compat_service(provider=provider)
+    compat, _ = make_mastery_compat_service(provider=provider)
 
     first = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
     second = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert first.status == "created"
     assert second.status == "reused"
-    assert mastery.upserts == 1
-    assert skills.upserts == 1
+    assert len(compat.assessment_applications.rows) == 1
 
 
 def test_safety_fixture_suite_contains_required_future_calibration_cases():

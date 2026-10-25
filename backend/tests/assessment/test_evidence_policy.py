@@ -29,9 +29,7 @@ from tests.assessment.test_evidence_application import (
     FakeAttempts,
     FakeConcepts,
     FakeLearningObjects,
-    FakeMastery,
     FakeSessions,
-    FakeSkillStates,
     TransactionalAssessmentApplications,
     create_attempt,
     current_user,
@@ -64,17 +62,14 @@ def make_attempt(response=None):
 
 
 def make_policy_service(activity):
-    mastery, skill_states = FakeMastery(), FakeSkillStates()
     return MasteryEvidenceService(
         attempts=FakeAttempts(),
         assessments=FakeAssessments(),
-        mastery=mastery,
         sessions=FakeSessions(),
         activities=FixedActivityRepo(activity),
         learning_objects=FakeLearningObjects(),
-        skill_states=skill_states,
         concepts=FakeConcepts(),
-        assessment_applications=TransactionalAssessmentApplications(mastery=mastery, skill_states=skill_states),
+        assessment_applications=TransactionalAssessmentApplications(),
     )
 
 
@@ -390,11 +385,10 @@ def test_duplicate_assessment_reused_without_sample_inflation():
 
     assert first.status == "created"
     assert second.status == "reused"
-    assert service.mastery.rows[(USER_A, CONCEPT_ID)].sample_count == 1
-    assert service.skill_states.upserts == len(first.skill_contributions)
+    assert len(service.assessment_applications.rows) == 1
 
 
-def test_watch_does_not_change_mastery_or_skill_state():
+def test_watch_creates_no_evidence_and_no_application():
     activity = SessionActivity(
         id=ACTIVITY_ID,
         session_id=UUID("33333333-3333-3333-3333-333333333333"),
@@ -412,5 +406,4 @@ def test_watch_does_not_change_mastery_or_skill_state():
     result = service.assess_attempt(current_user(USER_A), attempt.id)
 
     assert result.status == "no_evidence"
-    assert service.mastery.rows == {}
-    assert service.skill_states.upserts == 0
+    assert service.assessment_applications.rows == {}

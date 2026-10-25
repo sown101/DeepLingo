@@ -1,8 +1,6 @@
 """Learner module object graph and FastAPI dependency providers."""
 from app.bootstrap.wiring.clients import service_client
 from app.modules.learner.application.learner_model import LearnerModelService
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
-from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.modules.learner.infrastructure.profiles import ProfileRepository
 from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
@@ -15,7 +13,6 @@ def get_learner_model_service() -> LearnerModelService:
         profiles=ProfileRepository(supabase_service),
         languages=LanguageRepository(supabase_service),
         language_preferences=UserLanguagePreferenceRepository(supabase_service),
-        learner_skill_states=LearnerSkillStateRepository(supabase_service),
     )
 
 
@@ -193,7 +190,7 @@ def get_my_words_service():
     return MyWordsService(
         saved=SavedConceptRepository(client), known=KnownConceptRepository(client),
         resolver=get_word_concept_service(),
-        concepts=ConceptRepository(client), mastery=ConceptMasteryRepository(client),
+        concepts=ConceptRepository(client),
         reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
         targets=get_word_targets_service(),
     )
@@ -215,11 +212,3 @@ def get_learner_data_export_service():
     )
 
 
-def get_mastery_summary_service():
-    """Read-only distribution of the learner's own ConceptMastery states."""
-    from app.modules.learner.application.mastery_summary import MasterySummaryService
-    client = service_client()
-    return MasterySummaryService(
-        concept_mastery=ConceptMasteryRepository(client),
-        concepts=ConceptRepository(client),
-    )

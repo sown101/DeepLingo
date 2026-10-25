@@ -2,8 +2,6 @@
 import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionView } from "./videoModels";
 import { parseActivityResult, parseAttemptReceipt, parseAssessmentFeedback } from "../shared/activities/activityModels";
 import { parseVideoSessionStart, parseVideoSessionNext } from "../learningSession/learningSessionModels";
-import { parseReviewQueuePreview, parseReviewSessionState } from "../review/reviewModels";
-import { parseSkillStates } from "../progress/progressApi";
 import { youtubeIdFromUrl } from "./playbackApi";
 import { activityExecutions } from "../../contracts/backendV1Fixtures";
 
@@ -343,53 +341,6 @@ describe("learning session DTO parsing", () => {
     expect(() =>
       parseVideoSessionNext({ session_id: LIB_ID, status: "active", activity_count: 2, completed_count: 1, current_activity: null }),
     ).toThrow();
-  });
-});
-
-describe("review DTO parsing", () => {
-  it("parses queue preview", () => {
-    const parsed = parseReviewQueuePreview({ available_count: 3, due_count: 2, overdue_count: 0, new_count: 1, preview: [], metadata: {} });
-    expect(parsed.available_count).toBe(3);
-  });
-
-  it("active review session requires identity", () => {
-    expect(() =>
-      parseReviewSessionState({ status: "active", session: null, progress: { total: 1, completed: 0, pending: 1, ready: 0, failed: 0, remaining: 1, current_position: 1 }, current_activity: null }),
-    ).toThrow();
-  });
-
-  it("nothing_due parses without session", () => {
-    const parsed = parseReviewSessionState({
-      status: "nothing_due",
-      session: null,
-      progress: { total: 0, completed: 0, pending: 0, ready: 0, failed: 0, remaining: 0, current_position: null },
-      current_activity: null,
-      messages: [],
-      metadata: {},
-    });
-    expect(parsed.status).toBe("nothing_due");
-  });
-});
-
-describe("progress DTO parsing", () => {
-  it("parses skill states", () => {
-    const parsed = parseSkillStates([
-      { user_id: LIB_ID, language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
-    ]);
-    expect(parsed[0].skill).toBe("listening");
-  });
-
-  it("rejects out-of-range scores", () => {
-    expect(() =>
-      parseSkillStates([{ user_id: LIB_ID, language_code: "en", skill: "listening", score: 1.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null }]),
-    ).toThrow();
-  });
-
-  it("keeps zero-sample rows parseable (UI decides visibility)", () => {
-    const parsed = parseSkillStates([
-      { user_id: LIB_ID, language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
-    ]);
-    expect(parsed[0].sample_count).toBe(0);
   });
 });
 

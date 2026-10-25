@@ -456,7 +456,7 @@ def test_learned_item_catalog_can_be_limited_to_one_video():
     objects = Mock()
     objects.list_for_videos.return_value = []
     catalog = LearnedItemCatalog(library=library, videos=videos, learning_objects=objects,
-                                 concepts=Mock(), mastery=Mock())
+                                 concepts=Mock())
 
     assert catalog.for_learner(OWNER, language_code="en", support_language_code="vi", video_ids={keep}) == []
     assert videos.get_many_by_ids.call_args.args[0] == [keep]  # one batched read, the selected video only
@@ -469,7 +469,7 @@ def test_learned_item_catalog_uses_caller_resolved_videos_without_listing_the_li
     library, videos, objects = Mock(), Mock(), Mock()
     objects.list_for_videos.return_value = []
     catalog = LearnedItemCatalog(library=library, videos=videos, learning_objects=objects,
-                                 concepts=Mock(), mastery=Mock())
+                                 concepts=Mock())
 
     assert catalog.for_learner(OWNER, language_code="en", support_language_code="vi", owned_videos=[video]) == []
     library.list_for_user.assert_not_called()

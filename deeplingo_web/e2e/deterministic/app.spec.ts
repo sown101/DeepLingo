@@ -121,16 +121,6 @@ async function mockBackend(page: Page): Promise<string[]> {
         quickReviewAnswered = true;
         return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
       }
-      if (url.pathname === `${API}/learner/me/review-queue`) {
-        return json(route, {
-          available_count: 2,
-          due_count: 1,
-          overdue_count: 1,
-          new_count: 0,
-          preview: [{ concept_id: CONCEPT_ID, review_mode: "meaning_to_concept", status: "overdue", language_code: "en" }],
-          metadata: {},
-        });
-      }
       // M2.2: the server picks what Home resumes; Watch then reads the same saved place.
       if (url.pathname === `${API}/learner/me/continue-learning`) {
         return json(route, { item: { library_item_id: LIB_ID, title: "Me at the zoo", thumbnail_url: null,
@@ -149,17 +139,6 @@ async function mockBackend(page: Page): Promise<string[]> {
           days: series,
           active_days: series.filter((d) => d.attempts > 0).length,
           current_streak_days: 3,
-          utc_offset_minutes: 0,
-        });
-      }
-      if (url.pathname === `${API}/learner/me/review-forecast`) {
-        return json(route, {
-          due_now: 2,
-          days: Array.from({ length: 7 }, (_, i) => ({
-            date: new Date(Date.UTC(2026, 9, 14) + i * 86400000).toISOString().slice(0, 10),
-            due: [2, 1, 0, 3, 0, 1, 0][i],
-          })),
-          due_now_by_mode: [{ review_mode: "meaning_to_concept", due: 1 }, { review_mode: "audio_to_text", due: 1 }],
           utc_offset_minutes: 0,
         });
       }
@@ -740,13 +719,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.locator(".occurrence")).toBeFocused();
   });
 
-  test("Review surfaces server availability and defers start to the server", async ({ page }) => {
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start review" })).toBeVisible();
-    await expect(page.getByText("Review is available")).toBeVisible();
-  });
-
   test("Import dialog is a modal: autofocus, Escape cancels, focus restores", async ({ page }) => {
     await page.goto("/library");
     await page.getByRole("button", { name: "Add video" }).click();
@@ -767,9 +739,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Your streak" })).toBeVisible();
     await expect(page.getByText("3 days")).toBeVisible();
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Coming up this week" })).toBeVisible();
-    await expect(page.getByLabel("Today: 2 due")).toBeVisible();
   });
 
   test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
@@ -849,14 +818,6 @@ test.describe("narrow viewport (mobile web)", () => {
     expect(rows.navBelow).toBe(true);
   });
 
-  test("Review renders without horizontal overflow", async ({ page }) => {
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(1);
-  });
 });
 
 test.describe("extra-narrow viewport (320px, long localized text)", () => {

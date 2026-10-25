@@ -87,9 +87,6 @@ explicit `v3, extensions` search path, and are executable by `service_role` but
 not by `anon` or `authenticated`:
 
 - `v3.apply_assessment_application(jsonb)`
-- `v3.reserve_review_materialization(jsonb)`
-- `v3.start_or_resume_review_session(uuid, text, jsonb, integer)`
-- the related materialization transition/result functions
 - `v3.load_curriculum_level(jsonb)` (ADR-019; empty search path, global reference content only)
 
 Their input identities remain checked by the existing transactional contracts.

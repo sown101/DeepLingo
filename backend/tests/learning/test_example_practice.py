@@ -323,7 +323,7 @@ def example_session():
 
 
 def test_the_session_runs_through_next_and_completes_without_marking_anything_known():
-    service, sessions, _ = make_video_service()
+    service, sessions = make_video_service()
     session = example_session()
     sessions.get_for_user.return_value = session
     concept = make_concept()
@@ -345,7 +345,7 @@ def test_the_session_runs_through_next_and_completes_without_marking_anything_kn
 
 
 def test_an_example_session_with_a_foreign_policy_is_not_found():
-    service, sessions, _ = make_video_service()
+    service, sessions = make_video_service()
     session = example_session()
     session.goal["session_policy_version"] = "made-up"
     sessions.get_for_user.return_value = session

@@ -25,11 +25,7 @@ from app.modules.assessment.application.semantic import (
     SemanticAssessmentService,
 )
 from app.main import app
-from tests.assessment.test_evidence_application import (
-    FakeMastery,
-    FakeSkillStates,
-    TransactionalAssessmentApplications,
-)
+from tests.assessment.test_evidence_application import TransactionalAssessmentApplications
 from app.platform.llm.port import LLMProviderError, LLMProviderFailureCategory
 
 
@@ -264,13 +260,9 @@ def make_service(*, activity=None, attempt=None, existing_assessment=None, provi
 
 def make_mastery_compat_service(*, activity=None, attempt=None, provider=None):
     service, parts = make_service(activity=activity, attempt=attempt, provider=provider)
-    mastery = FakeMastery()
-    skills = FakeSkillStates()
     compat = MasteryEvidenceService(
         attempts=parts["attempts"],
         assessments=parts["assessments"],
-        mastery=mastery,
-        skill_states=skills,
         concepts=parts["concepts"],
         transcript_segments=parts["transcript_segments"],
         transcripts=parts["transcripts"],
@@ -278,9 +270,9 @@ def make_mastery_compat_service(*, activity=None, attempt=None, provider=None):
         sessions=parts["sessions"],
         activities=parts["activities"],
         learning_objects=parts["learning_objects"],
-        assessment_applications=TransactionalAssessmentApplications(mastery=mastery, skill_states=skills),
+        assessment_applications=TransactionalAssessmentApplications(),
     )
-    return compat, parts, mastery, skills
+    return compat, parts
 
 
 def assess(service):
@@ -493,17 +485,13 @@ def test_wrong_contradictory_and_lexical_overlap_responses_can_be_rejected(outpu
 
 def test_low_confidence_semantic_assessment_persists_without_evidence_or_mastery():
     provider = FakeProvider(responses=[semantic_output(verdict="correct", score=1, confidence=0.69)])
-    compat, parts, mastery, skills = make_mastery_compat_service(provider=provider)
+    compat, parts = make_mastery_compat_service(provider=provider)
 
     result = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
     assert result.status == "created"
     assert result.assessment.overall_score == 1
     assert result.evidence == []
-    assert result.mastery is None
-    assert result.skill_states == []
-    assert mastery.upserts == 0
-    assert skills.upserts == 0
     assert parts["assessments"].inserts == 1
 
 
@@ -577,7 +565,7 @@ def test_attempt_immutability_and_duplicate_reuse():
 
 def test_cross_user_attempt_returns_not_found_at_endpoint():
     app.dependency_overrides.clear()
-    service, _, _, _ = make_mastery_compat_service(attempt=make_attempt(user_id=USER_B))
+    service, _ = make_mastery_compat_service(attempt=make_attempt(user_id=USER_B))
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
     app.dependency_overrides[get_mastery_evidence_service] = lambda: service
     client = TestClient(app)
@@ -592,7 +580,7 @@ def test_cross_user_attempt_returns_not_found_at_endpoint():
 
 
 def test_mastery_compatibility_applies_semantic_evidence_through_existing_path_once():
-    compat, parts, mastery, skills = make_mastery_compat_service()
+    compat, parts = make_mastery_compat_service()
 
     result = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
     reused = compat.assess_attempt(current_user(USER_A), ATTEMPT_ID)
@@ -601,13 +589,8 @@ def test_mastery_compatibility_applies_semantic_evidence_through_existing_path_o
     assert result.assessment.assessor_type == "llm"
     assert result.evidence[0].dimension.value == "recall"
     assert result.evidence[0].provenance == "semantic_assessment:recall"
-    assert result.mastery.recall == 0.5
-    assert len(result.skill_states) == 1
-    assert mastery.upserts == 1
-    assert skills.upserts == 1
     assert reused.status == "reused"
-    assert mastery.upserts == 1
-    assert skills.upserts == 1
+    assert len(compat.assessment_applications.rows) == 1
     assert parts["assessments"].inserts == 1
 
 
@@ -623,7 +606,7 @@ class AuthVerifier:
 
 
 def test_assessment_endpoint_ignores_client_overrides_and_leaks_no_semantic_context():
-    service, _, _, _ = make_mastery_compat_service(provider=FakeProvider())
+    service, _ = make_mastery_compat_service(provider=FakeProvider())
     app.dependency_overrides.clear()
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier(USER_A)
     app.dependency_overrides[get_mastery_evidence_service] = lambda: service

@@ -210,7 +210,6 @@ def test_a_built_question_is_served_answered_and_moves_only_the_schedule(source)
     result, parts = answer(activity, item["expected_response_payload"]["correct_option"])
     assert result.status == "created" and parts["review_states"].state.version == 1
     assert len(parts["review_events"].events) == 1
-    assert parts["mastery"].rows == {} and result.mastery is None and result.skill_states == []
 
 
 def test_a_video_question_whose_sentence_no_longer_matches_is_not_served():

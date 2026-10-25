@@ -18,12 +18,12 @@ const decoded = (snapshot: unknown) => {
 };
 function setup() {
   const api = {
-    startOrResume:vi.fn(async () => ({session_id:ids.session,session_type:"practice",status:"planned",activity_count:2,created:false,next_session_activity_id:ids.sessionActivity})),
+    startExamplePractice:vi.fn(async () => ({session_id:ids.session,session_type:"practice",status:"planned",activity_count:2,created:false,next_session_activity_id:ids.sessionActivity})),
     next:vi.fn(),
     attempts:{submitAttempt:vi.fn(async () => ({attemptId:"server-receipt"})),assessAttempt:vi.fn(async (): Promise<AssessmentFeedback> => ({status:"unassessed",outcome:"uncertain",score:null,correct:null,feedbackText:null}))},
   };
-  return {api, mount:() => render(<MemoryRouter initialEntries={["/library/videos/item-1/practice"]}><Routes><Route path="/library/videos/:libraryItemId/practice" element={
-    <ContainerProvider container={{learningSession:api} as unknown as AppContainer}><LearningSessionScreen /></ContainerProvider>
+  return {api, mount:() => render(<MemoryRouter initialEntries={["/words/c1/practice"]}><Routes><Route path="/words/:conceptId/practice" element={
+    <ContainerProvider container={{learningSession:api} as unknown as AppContainer}><LearningSessionScreen examplePractice /></ContainerProvider>
   } /></Routes></MemoryRouter>)};
 }
 
@@ -40,7 +40,7 @@ describe("W02 mounted Practice progression", () => {
     await screen.findByLabelText("Your answer for the blank");
     expect(screen.getByText("Practice progress")).toBeVisible();
     expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
-    expect(api.startOrResume).toHaveBeenCalledTimes(1);
+    expect(api.startExamplePractice).toHaveBeenCalledTimes(1);
     expect(api.next.mock.calls).toEqual([[ids.session],[ids.session]]);
     expect(screen.getByText("0 of 2")).toBeInTheDocument();
     expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe("W02 mounted Practice progression", () => {
     resolve(decoded({...raw,status:"completed",completed_count:2}));
     await screen.findByText("Practice complete");
     expect(screen.getByText("2 of 2")).toHaveClass("session-progress-count");
-    expect(api.startOrResume).toHaveBeenCalledTimes(1);
+    expect(api.startExamplePractice).toHaveBeenCalledTimes(1);
     expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
   });
 

@@ -10,8 +10,7 @@ import {
   UnknownActivityCard,
 } from "./sessionParts";
 
-// Video practice, the ADR-020 "I know this" check on one occurrence (knownCheck), or a saved word's
-// example (examplePractice). All run the same server-graded session; only the server decides whether
+// The ADR-020 "I know this" check on one occurrence (knownCheck), or a saved word's example (examplePractice). All run the same server-graded session; only the server decides whether
 // a word is known. Quick review has its own screen (QuickReviewScreen).
 export function LearningSessionScreen(
   { knownCheck = false, examplePractice = false }: { knownCheck?: boolean; examplePractice?: boolean } = {},
@@ -22,9 +21,7 @@ export function LearningSessionScreen(
     key: [knownCheck, examplePractice, libraryItemId, learningObjectId, conceptId].join(":"),
     start: () => examplePractice
       ? learningSession.startExamplePractice(conceptId)
-      : knownCheck
-        ? learningSession.startKnownCheck(libraryItemId, learningObjectId)
-        : learningSession.startOrResume(libraryItemId),
+      : learningSession.startKnownCheck(libraryItemId, learningObjectId),
     next: (sessionId) => learningSession.next(sessionId),
   }, libraryItemId);
   const { state, busy } = runner;
@@ -32,7 +29,7 @@ export function LearningSessionScreen(
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>{examplePractice ? "Practise a word" : knownCheck ? "Quick check" : "Practice"}</h1>
+        <h1>{examplePractice ? "Practise a word" : "Quick check"}</h1>
         <Link className="btn ghost" to={examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
           Leave practice
         </Link>
@@ -86,21 +83,6 @@ export function LearningSessionScreen(
           <div className="row">
             <Link className="btn primary" to="/words">
               My words
-            </Link>
-          </div>
-        </div>
-      ) : null}
-
-      {state.phase === "completed" && !knownCheck && !examplePractice ? (
-        <div className="card complete-card">
-          <h2>Practice complete</h2>
-          <p>Your progress has been saved.</p>
-          <div className="row">
-            <Link className="btn primary" to={`/library/videos/${libraryItemId}`}>
-              Back to video
-            </Link>
-            <Link className="btn secondary" to="/library">
-              Library
             </Link>
           </div>
         </div>

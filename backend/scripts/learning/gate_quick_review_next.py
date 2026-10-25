@@ -275,8 +275,6 @@ def gate(run: base.Run, concepts: list[str]) -> None:
           str({cards[row["concept_id"]]["version"] for row in second}))
     check("other-mode cards untouched", all(row["version"] == 0 for row in run.rows("review_states", user_id=run.learner)
                                             if row["review_mode"] == OTHER_MODE))
-    check("no ConceptMastery row for the learner (M1 boundary)",
-          not run.rows("concept_mastery", user_id=run.learner))
 
 
 if __name__ == "__main__":

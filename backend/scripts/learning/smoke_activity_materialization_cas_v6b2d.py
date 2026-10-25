@@ -243,7 +243,6 @@ def run(args, manifest):
                 "request_statuses": [r.get("status", "receipt_lost") for r in results]}
             report["audit"][label] = {"activity_id": aid, "session_id": row["session_id"], "row_count": 1,
                 "attempt_count": len(rows("attempts", activity_id=aid)),
-                "review_materialization_count": len(rows("review_materializations", session_activity_id=aid)),
                 "payload_hash": digest(row["prompt_payload"]),
                 "expected_response_hash": digest(row["expected_response_payload"]),
                 "materialization_versions": {k: v for k, v in row["prompt_payload"]["_materialization"].items() if k != "provenance"}}

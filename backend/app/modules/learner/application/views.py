@@ -1,15 +1,13 @@
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from app.modules.learner.domain.models import LearnerSkillState, Profile
+from app.modules.learner.domain.models import Profile
 
 
 class LearnerInitializationResult(BaseModel):
     user_id: UUID
     profile_status: str
-    initialized_skill_states: list[LearnerSkillState] = Field(default_factory=list)
-    existing_skill_states: list[LearnerSkillState] = Field(default_factory=list)
 
 
 class LearnerLanguageProfile(BaseModel):

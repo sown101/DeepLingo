@@ -9,8 +9,6 @@ import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionVi
 import { parseVideoWorkspace } from "../features/video/workspace/workspaceModels";
 import { parseActivityResult, parseAssessmentFeedback, parseAttemptReceipt } from "../features/shared/activities/activityModels";
 import { parseVideoSessionNext, parseVideoSessionStart } from "../features/learningSession/learningSessionModels";
-import { parseReviewQueuePreview, parseReviewSessionState } from "../features/review/reviewModels";
-import { parseSkillStates } from "../features/progress/progressApi";
 import {
   activityExecutions,
   apiErrorBodies,
@@ -29,9 +27,6 @@ import {
   playback,
   practiceNext,
   practiceStart,
-  reviewQueue,
-  reviewSessions,
-  skillStates,
   transcript,
   uninitializedLanguageProfile,
   workspace,
@@ -52,7 +47,7 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
 
     expect(parseLearnerInitializationResponse(learnerInitialization)).toBeUndefined();
     expect(() => parseLearnerInitializationResponse({ ...learnerInitialization, profile_status: "unknown" })).toThrow(ApiError);
-    expect(() => parseLearnerInitializationResponse({ ...learnerInitialization, existing_skill_states: undefined })).toThrow(ApiError);
+    expect(() => parseLearnerInitializationResponse({ ...learnerInitialization, profile_status: "future" })).toThrow(ApiError);
   });
 
   it("parses every current Library status and nullable detail while rejecting drift", () => {
@@ -218,32 +213,6 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, feedback_text: " " })).toThrow(ApiError);
   });
 
-  it("keeps Review preview count-only and validates lifecycle count invariants", () => {
-    expect(parseReviewQueuePreview(reviewQueue)).toEqual({ available_count: 3, due_count: 1, overdue_count: 1, new_count: 1 });
-    expect(() => parseReviewQueuePreview({ ...reviewQueue, available_count: 4 })).toThrow(ApiError);
-    expect(parseReviewQueuePreview(reviewQueue)).not.toHaveProperty("preview");
-
-    expect(parseReviewSessionState(reviewSessions.active).status).toBe("active");
-    expect(parseReviewSessionState(reviewSessions.completed).status).toBe("completed");
-    expect(parseReviewSessionState(reviewSessions.nothingDue).session).toBeNull();
-    expect(parseReviewSessionState(reviewSessions.materializationFailed).status).toBe("materialization_failed");
-    expect(() => parseReviewSessionState({ ...reviewSessions.active, progress: { ...reviewSessions.active.progress, remaining: 3 } })).toThrow(ApiError);
-    expect(() => parseReviewSessionState({ ...reviewSessions.completed, current_activity: activityExecutions.mcq })).toThrow(ApiError);
-    expect(() => parseReviewSessionState({ ...reviewSessions.active, status: "future_status" })).toThrow(ApiError);
-    expect(() => parseReviewSessionState({ ...reviewSessions.active, progress: { ...reviewSessions.active.progress, current_position: 4 } })).toThrow(ApiError);
-    expect(() => parseReviewSessionState({ ...reviewSessions.active, progress: { ...reviewSessions.active.progress, completed: undefined } })).toThrow(ApiError);
-    expect(parseReviewSessionState({ ...reviewSessions.active, concept_id: "not-consumed", review_mode: "not-consumed" })).not.toHaveProperty("concept_id");
-  });
-
-  it("validates learner skill enums, nullable timestamps and bounded finite scores", () => {
-    expect(parseSkillStates(skillStates)[0].skill).toBe("listening");
-    expect(parseSkillStates([{ ...skillStates[0], updated_at: null }])[0].updated_at).toBeNull();
-    expect(() => parseSkillStates([{ ...skillStates[0], skill: "future_skill" }])).toThrow(ApiError);
-    expect(() => parseSkillStates([{ ...skillStates[0], score: Number.NaN }])).toThrow(ApiError);
-    expect(() => parseSkillStates([{ ...skillStates[0], confidence: 1.1 }])).toThrow(ApiError);
-    expect(() => parseSkillStates([{ ...skillStates[0], version: undefined }])).toThrow(ApiError);
-    expect(parseSkillStates([{ ...skillStates[0], fsrs: { due: "ignored" }, concept_id: "ignored" }])[0]).not.toHaveProperty("concept_id");
-  });
 });
 
 describe("learner-safe API error compatibility fixtures", () => {

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.learner.contracts import ConceptMastery, LearnerSkillState, MasteryDimension, SkillContribution
+from app.modules.learner.contracts import MasteryDimension
 
 
 class Attempt(BaseModel):
@@ -69,9 +69,6 @@ class AssessmentResult(BaseModel):
     attempt: Attempt
     assessment: Assessment | None = None
     evidence: list[Evidence] = Field(default_factory=list)
-    mastery: ConceptMastery | None = None
-    skill_contributions: list["SkillContribution"] = Field(default_factory=list)
-    skill_states: list[LearnerSkillState] = Field(default_factory=list)
     review_update: dict[str, Any] | None = None
     review_schedule: dict[str, Any] | None = None
     status: str

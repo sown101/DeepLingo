@@ -26,53 +26,6 @@ class LearningSessionRepository(V3Repository):
         result = self.table().insert(data).execute()
         return LearningSession(**result.data[0])
 
-    def start_or_resume_review_session(
-        self,
-        *,
-        user_id: UUID,
-        language_code: str,
-        goal: dict,
-        max_items: int,
-    ) -> tuple[LearningSession, bool]:
-        result = (
-            self.client.rpc(
-                "start_or_resume_review_session",
-                {
-                    "p_user_id": str(user_id),
-                    "p_language_code": language_code,
-                    "p_goal": goal,
-                    "p_max_items": max_items,
-                },
-            )
-            .execute()
-        )
-        row = result.data
-        if isinstance(row, list):
-            row = row[0] if row else {}
-        session = LearningSession(**row["session"])
-        return session, bool(row.get("created"))
-
-    def start_or_resume_video_learning_session(
-        self, *, user_id: UUID, library_item_id: UUID, video_id: UUID,
-        language_code: str, support_language_code: str, policy_version: str,
-        selected: list[dict],
-    ) -> tuple[LearningSession, bool]:
-        result = self.client.rpc(
-            "start_or_resume_video_learning_session",
-            {
-                "p_user_id": str(user_id),
-                "p_library_item_id": str(library_item_id),
-                "p_video_id": str(video_id),
-                "p_language_code": language_code,
-                "p_support_language_code": support_language_code,
-                "p_policy_version": policy_version,
-                "p_selected": selected,
-            },
-        ).execute()
-        row = result.data
-        if isinstance(row, list):
-            row = row[0] if row else {}
-        return LearningSession(**row["session"]), bool(row["created"])
 
     def start_or_resume_known_check_session(
         self, *, user_id: UUID, library_item_id: UUID, video_id: UUID, learning_object_id: UUID,

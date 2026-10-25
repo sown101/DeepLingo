@@ -18,7 +18,7 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, transcript sources (YouTube captions or Gemini YouTube-URL transcription + YouTube Data API), dictionary provider, Celery tasks (`worker/`) |
 | `modules/learner` | profiles/preferences, ConceptMastery, skill state, relevance, skill mapping and mastery/skill target computation |
 | `modules/assessment` | Attempts, grading (deterministic/semantic), Evidence policy, atomic evidence application |
-| `modules/learning` | sessions/activities, planner, activity generation/validation/persistence/execution, video learning, speaking practice |
+| `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, video learning (known check, example practice), speaking practice |
 | `modules/review` | review states/events, eligibility/scoring/selection, context/mapping/materialization, FSRS scheduling |
 
 Each module: `contracts.py` (public surface), `domain/`, `application/` (use cases,
@@ -61,10 +61,10 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
 |---|---|---|---|
 | identity | verified principal, authorization primitives | `TokenVerifier` port; FastAPI auth dependencies (`get_current_user`, `require_self_scoped_user`) | none (Supabase Auth) |
 | content | reference catalog, Concept semantic identity, exact occurrences, Library, preparation, playback | `ContentIngestionService`, `CandidateResolutionService`, `LearningObjectEnrichmentService`, `LearningContentPreparationService`, `LearnerLibraryService`, `LibraryOccurrenceService` (trusted Library sentences for Quick review), `VideoPlaybackService`, `VideoWorkspaceService`, `ConceptInteractionService`, `LanguageCatalogService` | languages, channels, videos, video_transcripts, transcript_segments, segment_translations, romanization_systems, segment_romanizations, dictionary_entries, concepts, concept_dictionary_links, learning_objects, learner_videos, learner_video_workspaces, saved_concepts, learner_new_video_imports, example_sentences, corpus_sentences, video_work_intents (+ playback/claim views) |
-| learner | language profile/preferences, ConceptMastery, skill states, relevance, target computation | `LearnerModelService`; pure `targets.py`, `skill_mapping.py` | profiles, user_language_preferences, concept_mastery, learner_skill_states, learner_companion_*, learner_known_concepts |
+| learner | language profile/preferences, saved words and known marks, companion memory | `LearnerModelService`, `MyWordsService` | profiles, user_language_preferences, learner_companion_*, learner_known_concepts |
 | assessment | Attempts, deterministic/semantic grading, Evidence policy, application coordination | `ActivityAttemptService`, `DeterministicAssessmentService`, `SemanticAssessmentService`, `MasteryEvidenceService` | attempts, assessments, assessment_applications |
-| learning | sessions/activities, planner, activity pipeline, video Practice, speaking practice | `PlannerService`, `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService`, `JamPracticeService` | learning_sessions, session_activities |
-| review | due selection, context/mapping/provenance, materialization, scheduling | `ReviewCandidateService`, eligibility/scoring/selection, `ReviewContextResolver`, `ReviewActivityMapper`, `ReviewActivityMaterializationService`, `ReviewSessionOrchestrationService`, `ReviewScheduler` | review_states, review_events, review_materializations |
+| learning | sessions/activities, activity pipeline, known check, example practice, speaking practice | `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService`, `JamPracticeService` | learning_sessions, session_activities |
+| review | scheduling (FSRS) and the due forecast | `ReviewScheduler`, `ReviewForecastService` | review_states, review_events |
 
 Do not split Library, LLM or FSRS into standalone business modules. Review sessions
 reuse learning's session/activity identities; review owns review-specific goal,
@@ -102,7 +102,7 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 |---|---|---|---|---|---|
 | `GET /languages` | content (`api/languages.py`) | public | supported catalog | none | invented languages |
 | `GET/PUT /learner/me/language-profile` (`user_id` query rejected, 422), `/learner/me/profile`, `POST /learner/me/initialize` | learner | JWT | own identity, supported choices | validated language choices | proficiency/mastery authority |
-| `GET /learner/me/skills` | learner | JWT | Evidence-derived projections | selectors/filter | scores, confidence, targets |
+| `GET /learner/me/review-forecast` | review (`api/routes.py`) | JWT | due counts per day for the caller | `days`, `utc_offset_minutes` | review state/version/FSRS values |
 | `POST/GET /learner/me/library/videos`, `GET .../{id}`, `POST .../{id}/retry`, `POST .../{id}/learning/retry` | content (`api/library.py`) | JWT | association owner, status, dedup, work intent | YouTube URL, owned item, explicit retry | global content/readiness/Concept targets |
 | `GET .../{id}/playback`, `.../{id}/transcript`, `.../{id}/learning-objects/{lo}/concept` | content (`api/playback.py`) | JWT + association | source chain, exact occurrence, bound support language | selectors | invented spans/meanings/sense identity |
 | `GET /learner/me/continue-learning` (M2.2) | content (`api/playback.py`) | JWT; workspace rows of the caller only, each rechecked as an owned, ready Library video | the latest of 5 recent workspaces with a saved position or region; the region only if it matches the current transcript; read-only | none | item choice, position, region, writes of any kind |
@@ -111,11 +111,10 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 | `GET /me/dictionary/search` | content (`api/playback.py`) | JWT; shares the lookup rate limit | dictionary entries and senses, read-only | language + query text | writes of any kind |
 | `POST /learner/me/words/{concept_id}/practice` | learning (`api/routes.py`) | JWT + the learner saved the word; the example belongs to it | one deterministic "choose the meaning" activity on an ExampleSentence; answer key is the dictionary sense (ADR-020 section 7) | none | options, answer, example choice |
 | `POST .../{id}/known-checks` | learning (`api/routes.py`) | JWT + association; prepared, executable occurrence of that video | cloze (+ dictation) known-check session; `known` decided by `v3.mark_concept_known` from applied Assessments (ADR-020) | `learning_object_id` | known claims, scores, activity choice |
-| `POST .../{id}/learning-sessions`, `GET /learner/me/video-learning-sessions/{id}/next` (video Practice, known checks, example practice; not Quick review) | learning (`api/routes.py`) | JWT + resource chain | selection, expected answers, progression | owned selectors | score, type/Concept selection, completion |
+| `GET /learner/me/video-learning-sessions/{id}/next` (known checks, example practice; not Quick review) | learning (`api/routes.py`) | JWT + resource chain | selection, expected answers, progression | owned selectors | score, type/Concept selection, completion |
 | `GET /learner/me/session-activities/{id}/execute` | learning | JWT | owned server-materialized payload | selector | hidden expected answers |
 | `POST /learner/me/session-activities/{id}/attempts` | assessment (`api/routes.py`) | JWT + execution ownership | JWT user, owned target, history number | `submission_id` UUID, `raw_response`, non-authoritative timing | same key/payload returns original receipt; mismatch 409; persistence failure 503 |
 | `POST /learner/me/attempts/{id}/assess` | assessment | JWT + Attempt/session chain | grading, Evidence, targets, provider | Attempt selector | scores, expected response, Evidence, state targets |
-| `GET /learner/me/review-queue`, `POST /learner/me/review-sessions`, `GET .../review-sessions/{id}`, `.../{id}/next` | review (`api/routes.py`) | JWT | due eligibility, mode/context/provenance/completion | `max_items`, selectors | review state/version/rating/FSRS/completion |
 | `POST .../{id}/shadowing/assessments`, `/learner/me/speaking/jam/{topics,sessions,live,report}` | learning (`api/speaking.py`, ADR-014) | JWT + Library/segment chain or signed JAM ticket | server-chosen reference, provider result, grounded LLM output | selectors + raw WAV | scores, Evidence, mastery, review effects, client-supplied topic/hint text |
 | `GET .../{id}/region-questions`, `POST .../{id}/region-questions/{question_id}/answer` | learning (`api/region_questions.py`, M1 S6; questions read from content through a wiring adapter) | JWT + Library/video/current transcript/current region chain; client UUID for idempotency | questions without answer keys; server check of the chosen option, key, quote and explanation after answering | the chosen option index | scores, Evidence, mastery, review effects, answer keys before answering, client-reported correctness |
 | `POST .../{id}/session-summary` | learning (`api/practice_log.py`, M1 S7) | JWT + Library/video/current region chain; client UUID for idempotency | counts of this session rebuilt from the server's practice log, next part | an event UUID | client counts, scores, completion, Evidence, mastery, review effects |
@@ -127,7 +126,7 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 | `GET /`, `GET /health` | bootstrap | public | process facts | none | not a DB/broker/provider readiness check |
 
 Retired and not mounted (404): `/learner/me/planner/*`, `/learner/me/relevance/*`,
-`/learner/me/review-candidates/*`, activity generate/validate/persist proof routes,
+`/learner/me/review-candidates/*`, `/learner/me/skills`, `/learner/me/review-queue`, `/learner/me/review-sessions*`, `POST .../{id}/learning-sessions` (B3, 2026-10-26), activity generate/validate/persist proof routes,
 numbered `/learner/me/attempts` create, and all non-V3 legacy routes.
 Removed in the M1 lean pass (D3, 2026-10-20; no client, script, runbook or CI caller): `/me`,
 `/profile`, `/language-preferences`, `GET /learner/me`, `GET /learner/me/preferences`,

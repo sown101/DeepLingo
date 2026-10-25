@@ -23,17 +23,16 @@ class LearnedItem:
 
 
 class LearnedItemCatalog:
-    def __init__(self, *, library, videos, learning_objects, concepts, mastery):
+    def __init__(self, *, library, videos, learning_objects, concepts):
         self.library = library
         self.videos = videos
         self.learning_objects = learning_objects
         self.concepts = concepts
-        self.mastery = mastery
 
     def for_learner(
         self, user_id: UUID, *, language_code: str, support_language_code: str | None,
         limit: int = 40, max_videos: int = 8, video_ids: set[UUID] | None = None,
-        owned_videos: list | None = None, segment_ids: set[UUID] | None = None, read_mastery: bool = True,
+        owned_videos: list | None = None, segment_ids: set[UUID] | None = None,
     ) -> list[LearnedItem]:
         """``owned_videos``: videos the caller already resolved through the learner's Library.
 
@@ -42,8 +41,7 @@ class LearnedItemCatalog:
         ``segment_ids`` keeps only occurrences in those transcript segments (a study region the
         caller resolved through the Library and the current transcript); such a region needs its own
         prepared occurrences, not the whole video's preparation (M1 S7b), so the video's
-        ``learning_status`` is not required then. ``read_mastery=False`` (M1 flows) neither reads
-        ConceptMastery nor ranks by it.
+        ``learning_status`` is not required then.
         """
         if owned_videos is None:
             candidates = [association.video_id for association in self.library.list_for_user(user_id, limit=50)
@@ -89,17 +87,8 @@ class LearnedItemCatalog:
                     meanings[concept_id] = context["contextual_meaning"].strip()
                     break
 
-        practiced = {
-            str(row.concept_id): row
-            for row in self.mastery.list_for_user_concepts(
-                user_id=user_id, concept_ids=[UUID(item) for item in concepts])
-            if row.sample_count > 0
-        } if read_mastery else {}
-
         def order(concept_id: str):
-            row = practiced.get(concept_id)
-            assessed = row.last_assessed_at.timestamp() if row and row.last_assessed_at else 0.0
-            return (0 if row else 1, -assessed, recency.get(concept_id, 99))
+            return recency.get(concept_id, 99)
 
         items = []
         for concept_id in sorted(concepts, key=order)[:limit]:
@@ -111,7 +100,7 @@ class LearnedItemCatalog:
                 text=canonical,
                 kind=concept.type.value if hasattr(concept.type, "value") else str(concept.type),
                 meaning=meanings.get(concept_id),
-                source="practiced" if concept_id in practiced else "from_video",
+                source="from_video",
                 forms=tuple(dict.fromkeys(form for form in variants if form))[:4],
             ))
         return items

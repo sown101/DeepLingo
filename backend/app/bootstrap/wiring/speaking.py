@@ -34,7 +34,6 @@ from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 from app.modules.content.infrastructure.repositories.learning_objects import (
@@ -218,7 +217,6 @@ def get_jam_practice_service() -> JamPracticeService:
             videos=VideoRepository(client),
             learning_objects=LearningObjectRepository(client),
             concepts=ConceptRepository(client),
-            mastery=ConceptMasteryRepository(client),
         ),
         coach=_language_model(settings.SPEAKING_COACH_MODEL),
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
@@ -353,7 +351,6 @@ def get_companion_service() -> CompanionService:
             videos=VideoRepository(client),
             learning_objects=LearningObjectRepository(client),
             concepts=ConceptRepository(client),
-            mastery=ConceptMasteryRepository(client),
         ),
         library=LearnerVideoRepository(client),
         videos=VideoRepository(client),

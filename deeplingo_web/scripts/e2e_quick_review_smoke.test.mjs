@@ -58,15 +58,14 @@ test("entry defaults to preparation, without any dev request", async () => {
   await assert.rejects(main(["--config", file, "--out", join(dir, "run")]), /no dev calls/);
 });
 
-test("server proof needs the exact Attempt -> Assessment -> application chain and unchanged mastery/skills", () => {
+test("server proof needs the exact Attempt -> Assessment -> application chain", () => {
   const browser = { session_id: "s", activity_count: 1, answered: 1, mcqs: [{ activity_id: "a", attempt_id: "t" }] };
-  const e = { mastery_unchanged: true, skills_unchanged: true, rows: {
+  const e = { rows: {
     learning_sessions: [{ id: "s" }], session_activities: [{ id: "a", session_id: "s" }],
     attempts: [{ id: "t", activity_id: "a" }], assessments: [{ id: "x", attempt_id: "t" }],
     assessment_applications: [{ assessment_id: "x" }], review_states: [{ id: "r" }], learner_videos: [],
   } };
   assert.equal(verifyServerEvidence(e, browser), true);
-  assert.throws(() => verifyServerEvidence({ ...e, skills_unchanged: false }, browser));
   const wrong = structuredClone(e); wrong.rows.assessments[0].attempt_id = "other";
   assert.throws(() => verifyServerEvidence(wrong, browser), /chain_missing/);
 });

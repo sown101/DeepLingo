@@ -30,17 +30,6 @@ export const uninitializedLanguageProfile = {
 export const learnerInitialization = {
   user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
   profile_status: "reused",
-  initialized_skill_states: [],
-  existing_skill_states: [{
-    user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-    language_code: "en",
-    skill: "listening",
-    score: 0,
-    confidence: 0,
-    sample_count: 0,
-    version: 0,
-    updated_at: null,
-  }],
 };
 
 export const librarySummary = {
@@ -237,35 +226,6 @@ export const assessmentFeedback = {
   partial: { status: "assessed", outcome: "partial", correct: false, score: 0.5, feedback_text: "Partly correct." },
   uncertain: { status: "unassessed", outcome: "uncertain", feedback_text: "Unable to assess confidently — try again." },
 };
-
-export const reviewQueue = {
-  available_count: 3,
-  due_count: 1,
-  overdue_count: 1,
-  new_count: 1,
-  preview: [{ concept_id: "cccccccc-cccc-cccc-cccc-cccccccccccc", review_mode: "concept_to_meaning", status: "due", language_code: "en" }],
-  metadata: { authoritative_for_start: false, fsrs: { internal: true } },
-};
-
-const activeReviewProgress = { total: 3, completed: 1, pending: 1, ready: 1, failed: 0, remaining: 2, current_position: 2 };
-
-export const reviewSessions = {
-  active: { status: "active", session: { id: ids.session }, progress: activeReviewProgress, activities: [], current_activity: activityExecutions.mcq, created: true, messages: [], metadata: {} },
-  completed: { status: "completed", session: { id: ids.session }, progress: { total: 2, completed: 1, pending: 0, ready: 0, failed: 1, remaining: 0, current_position: null }, activities: [], current_activity: null, messages: [], metadata: {} },
-  nothingDue: { status: "nothing_due", session: null, progress: { total: 0, completed: 0, pending: 0, ready: 0, failed: 0, remaining: 0, current_position: null }, activities: [], current_activity: null, created: false, messages: [], metadata: {} },
-  materializationFailed: { status: "materialization_failed", session: { id: ids.session }, progress: { total: 2, completed: 0, pending: 1, ready: 0, failed: 1, remaining: 1, current_position: 1 }, activities: [], current_activity: null, messages: ["Safe learner message."], metadata: {} },
-};
-
-export const skillStates = [{
-  user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-  language_code: "en",
-  skill: "listening",
-  score: 0.5,
-  confidence: 0.6,
-  sample_count: 4,
-  version: 1,
-  updated_at: null,
-}];
 
 export const apiErrorBodies = {
   unauthorized401: { detail: "Not authenticated" },

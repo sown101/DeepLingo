@@ -155,8 +155,8 @@ fewer than the required runs. Do not retry a failed run into the same sample set
 ### Cleanup (what the code does, and what is not verified)
 
 `e2e_learner.py cleanup <state>` deletes, for the disposable learner only, in order: `review_events`,
-`assessment_applications`, `review_materializations`, `assessments`, `attempts`, `session_activities`,
-`learning_sessions`, `review_states`, `concept_mastery`, `learner_skill_states`, `saved_concepts`,
+`assessment_applications`, `assessments`, `attempts`, `session_activities`,
+`learning_sessions`, `review_states`, `saved_concepts`,
 `learner_videos`, `user_language_preferences`, `profiles`, then the Auth user. It never touches shared
 content.
 
@@ -278,8 +278,7 @@ The existing `e2e_learner.py cleanup <state>` removes the account's owned rows a
 shared content. For acceptance it still needs readback by that disposable user ID:
 `profiles`, `user_language_preferences`, `learner_videos`, `saved_concepts`, `learning_sessions`,
 `session_activities` (recorded session IDs), `attempts`, `assessments` (recorded attempt IDs),
-`assessment_applications`, `review_states`, `review_events` (recorded review-state IDs) and
-`review_materializations`; also cascade-owned workspace/practice/memory data where present.
+`assessment_applications`, `review_states` and `review_events` (recorded review-state IDs); also cascade-owned workspace/practice/memory data where present.
 `learner_looked_up_concepts` and `learner_quick_review_skips` have profile CASCADE in
 [20261020090000](../../backend/supabase/migrations/20261020090000_quick_review_completion_m1s7d.sql);
 they must also be read back, not silently assumed empty. Confirm Auth user absence separately.

@@ -76,55 +76,6 @@ def test_concurrent_distinct_valid_candidates_return_one_canonical_winner(activi
     assert sorted(item.status.value for item in results) == ["persisted", "reused"]
 
 
-def test_review_receipt_loss_and_reserved_cache_hit_do_not_regenerate():
-    from tests.review.test_activity_materialization import (
-        make_materialization_service,
-        current_user as review_user,
-        CONCEPT_ID,
-    )
-    from app.modules.review.domain.models import ReviewMode
-    service, parts = make_materialization_service(review_mode=ReviewMode.CONCEPT_TO_MEANING)
-    original = parts["persistence"].persist
-
-    def lose_after_commit(*args):
-        original(*args)
-        raise TimeoutError("after CAS")
-
-    parts["persistence"].persist = lose_after_commit
-    first = service.materialize_for_identity(review_user(), concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.CONCEPT_TO_MEANING)
-    second = service.materialize_for_identity(review_user(), concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.CONCEPT_TO_MEANING)
-    assert first.activity == second.activity
-    assert parts["provider"].calls == 1
-    assert parts["activities"].materialize_calls == 1
-
-
-def test_review_failed_generator_reconciles_concurrent_success():
-    from tests.review.test_activity_materialization import (
-        make_materialization_service,
-        current_user as review_user,
-        CONCEPT_ID,
-    )
-    from app.modules.review.domain.models import ReviewMode
-    service, parts = make_materialization_service(review_mode=ReviewMode.CONCEPT_TO_MEANING)
-    generate = parts["generation"].generate
-
-    def another_request_commits_then_provider_fails(user, activity_id):
-        generated = generate(user, activity_id)
-        validated = parts["validation"].validate(user, activity_id, generated.generated_activity)
-        parts["persistence"].persist(user, activity_id,
-            PersistActivityRequest(validated_activity=validated.validated_activity))
-        raise TimeoutError("losing generator fails")
-
-    parts["generation"].generate = another_request_commits_then_provider_fails
-    result = service.materialize_for_identity(review_user(), concept_id=CONCEPT_ID,
-        review_mode=ReviewMode.CONCEPT_TO_MEANING)
-    assert result.status == "ready"
-    assert result.metadata["reservation_status"] == "active"
-    assert parts["activities"].materialize_calls == 1
-
-
 def test_practice_failure_reconciles_only_durable_owner_checked_execution():
     from tests.learning.test_video_learning_session import make_video_service, user, SESSION
     from app.modules.learning.application.views import (
@@ -132,7 +83,7 @@ def test_practice_failure_reconciles_only_durable_owner_checked_execution():
         ActivityExecutionResult,
         ClozeExecution,
     )
-    service, _, _ = make_video_service()
+    service, _ = make_video_service()
     selected = service.activities.list_for_session.return_value[0]
     winner = selected.model_copy(update={"status": "active", "prompt_payload": {"cloze_text": "winner"}})
     service.activities.get_by_id.return_value = winner
@@ -188,7 +139,7 @@ def test_practice_next_uses_real_generation_validation_cas_and_cached_execution(
     answered.applied_activity_ids.return_value = set()
     service = VideoLearningSessionService(
         library=library, videos=Mock(), transcripts=Mock(), segments=Mock(), learning_objects=Mock(), concepts=Mock(),
-        preferences=Mock(), planner=Mock(), sessions=sessions, activities=activities, generation=generation,
+        preferences=Mock(), sessions=sessions, activities=activities, generation=generation,
         validation=ActivityValidationService(generation_service=generation),
         persistence=ActivityPersistenceService(generation_service=generation, activities=activities),
         execution=ExecutionDeliveryService(context=generation), answered=answered,

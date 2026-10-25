@@ -83,10 +83,6 @@ report = {
         {k: r.get(k) for k in ("id", "concept_id", "review_mode", "fsrs_state", "due_at", "version")}
         for r in rows("review_states")
     ],
-    "review_materializations": [
-        {k: r.get(k) for k in ("id", "review_mode", "activity_type", "status", "failure_reason", "learning_session_id")}
-        for r in rows("review_materializations")
-    ],
     "assessment_applications": [
         {k: r.get(k) for k in ("id", "assessment_id", "applied_at")}
         for r in rows("assessment_applications")
@@ -95,9 +91,5 @@ report = {
         {k: r.get(k) for k in ("id", "review_mode", "rating", "reviewed_at")}
         for r in t("review_events").select("*").in_("review_state_id", [s["id"] for s in rows("review_states")] or ["00000000-0000-0000-0000-000000000000"]).execute().data or []
     ]),
-    "concept_mastery": [
-        {k: r.get(k) for k in ("concept_id", "state", "sample_count")}
-        for r in rows("concept_mastery")
-    ],
 }
 print(json.dumps(report, indent=1, default=str))

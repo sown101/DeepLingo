@@ -11,9 +11,7 @@ from tests.assessment.test_evidence_application import (
     FakeAttempts,
     FakeConcepts,
     FakeLearningObjects,
-    FakeMastery,
     FakeSessions,
-    FakeSkillStates,
     TransactionalAssessmentApplications,
     current_user,
 )
@@ -433,19 +431,15 @@ def make_mastery_service_with_review(*, response=None, state=_DEFAULT_REVIEW_STA
     )
     review_states = IntegrationReviewStates(review_state() if state is _DEFAULT_REVIEW_STATE else state)
     review_events = IntegrationReviewEvents()
-    mastery, skill_states = FakeMastery(), FakeSkillStates()
     service = MasteryEvidenceService(
         attempts=FakeAttempts(),
         assessments=FakeAssessments(),
-        mastery=mastery,
         sessions=FakeSessions(),
         activities=FakeActivities(activity_row),
         learning_objects=FakeLearningObjects(learning_object),
-        skill_states=skill_states,
         concepts=FakeConcepts(),
         review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
-        assessment_applications=TransactionalAssessmentApplications(
-            mastery=mastery, skill_states=skill_states, review_states=review_states, review_events=review_events),
+        assessment_applications=TransactionalAssessmentApplications(review_states=review_states, review_events=review_events),
     )
     created_attempt = seed_attempt(service,
         current_user(USER_A),
@@ -493,9 +487,6 @@ def test_concurrent_duplicate_assessment_has_one_review_transition():
     assert sum(1 for result in results if result.status == "created") == 1
     assert sum(1 for result in results if result.status == "reused") == 9
     assert service.assessments.inserts == 1
-    assert service.mastery.upserts == 1
-    assert service.skill_states.upserts == 2
-    assert len(service.skill_states.rows) == 2
     assert len(review_states.updates) == 1
     assert len(review_events.events) == 1
 

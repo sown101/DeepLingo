@@ -15,7 +15,6 @@ from app.modules.assessment.domain.application_commit import AssessmentApplicati
 from app.modules.assessment.domain.models import Assessment, Attempt
 from app.modules.content.contracts import Concept, LearningObject, TranscriptSegment, VideoTranscript
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learner.contracts import ConceptMastery, LearnerSkillState
 from app.modules.learning.contracts import ActivityExecutionResult, LearningSession, SessionActivity
 from app.modules.review.contracts import ReviewGrade, ReviewMode, ReviewState
 
@@ -102,13 +101,6 @@ class VideoTranscriptReader(Protocol):
 
 
 # --- Learner state (read to compute the targets of the atomic application) ------
-
-class ConceptMasteryStore(Protocol):
-    def get_for_user(self, *, user_id: UUID, concept_id: UUID) -> ConceptMastery | None: ...
-
-
-class SkillStateStore(Protocol):
-    def get_for_user(self, *, user_id: UUID, language_code: str, skill: str) -> LearnerSkillState | None: ...
 
 
 # --- Usage ladder (L1a) -------------------------------------------------------

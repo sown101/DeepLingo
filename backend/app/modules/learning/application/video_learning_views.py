@@ -5,8 +5,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.learning.application.views import ActivityExecutionResult
 
 
-class VideoLearningStartRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 class KnownCheckStartRequest(BaseModel):

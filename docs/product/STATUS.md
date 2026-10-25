@@ -42,13 +42,23 @@ service, the legacy `mobile_app/` client, `.opencode/`, and the old plans and re
 and architecture/product documents. Branch `chore/b1-remove-cost-ledger` (local) removes the AI cost ledger and the
 acceptance run: 66 files, about 19,000 lines (code, scripts, tests, runbooks); migration
 `20261027090000_drop_ai_cost_ledger_b1.sql` is written but NOT applied (deploy the code first, then apply).
-The per-learner limit on new video imports stays. Kept because code or a tool points at them: module boundaries, database
+The per-learner limit on new video imports stays.
+Branch `chore/b3-remove-mastery-planner` (local, on top of B1) removes six-dimension mastery, skill states, the old
+planner and candidate scoring, and the old review session (owner choices D1 ii, D2, D3, D4, D5): routes
+`/learner/me/skills`, `/learner/me/review-queue`, `/learner/me/review-sessions*` and `POST .../learning-sessions`
+are gone; the review forecast and `GET /learner/me/review-forecast` stay; the Study Plan counts due cards with the
+forecast's `due_now`. Migration `20261027100000_drop_mastery_review_session_b3.sql` is written but NOT applied
+(deploy the code first, then apply); its SQL has never been executed anywhere. Tested locally: backend suite
+(2241 pass, 10 skip, 3 environment failures as above), import-linter (19 kept), web typecheck, 392 unit tests,
+lint, build and 49 Playwright tests (one run had a single failure that did not reproduce). Not verified: the
+PostgREST repository code and the live e2e workflow `web-product-e2e.yml` (its review step was already stale).
+Kept because code or a tool points at them: module boundaries, database
 schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two review documents.
 
 ## Open decisions (owner)
 
-- Plan "B" (owner decided 2026-10-26): B1 remove the AI cost ledger and acceptance run (done in code, see below);
-  B3 remove six-dimension mastery, skill states, the old planner and candidate scoring; B4 replace the
+- Plan "B" (owner decided 2026-10-26): B1 remove the AI cost ledger and acceptance run and B3 remove mastery,
+  skill states, the old planner and the old review session (both done in code, see Cleanup); B4 replace the
   Attempt -> Assessment -> Evidence chain (needs a design first); B2 (drop Celery/Redis/Beat) is NOT done: Celery stays.
 - B4 design questions: reuse `target_events` as the practice evidence log, keep `attempts`, fold modules 6 -> 3.
 - What the Flutter progress screen shows once mastery is gone.
