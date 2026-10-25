@@ -76,6 +76,7 @@ class UserLanguagePreferenceRepository(V3Repository):
         user_id: UUID,
         learning_language: str,
         support_language: str,
+        extra: dict | None = None,
     ) -> UserLanguagePreference:
         updated_at = datetime.now(timezone.utc).isoformat()
         (
@@ -92,5 +93,6 @@ class UserLanguagePreferenceRepository(V3Repository):
                 "support_language_code": support_language,
                 "is_primary": True,
                 "updated_at": updated_at,
+                **(extra or {}),
             },
         )

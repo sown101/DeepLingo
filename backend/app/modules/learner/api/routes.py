@@ -30,6 +30,8 @@ from app.modules.learner.application.my_words import (
     MyWordView,
     SaveWordRequest,
 )
+from app.modules.learner.application.word_targets import ActivationResult
+from app.modules.learner.domain.word_targets import TargetStatus
 from app.modules.learner.application.mastery_summary import (
     MAX_STRONGEST,
     MasterySummaryError,
@@ -203,7 +205,7 @@ def _words_call(operation, *args):
     try:
         return operation(*args)
     except MyWordsError as exc:
-        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc), **exc.extra}) from exc
 
 
 @router.get("/learner/me/words", response_model=MyWordsView)
@@ -225,6 +227,33 @@ def save_my_word(
     """Saves a word the server resolves from a lookup, a dictionary sense or an occurrence.
     Saving never marks a word known and never changes mastery or review."""
     return _words_call(service.save, current_user, request)
+
+
+class WordStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: TargetStatus
+
+
+@router.put("/learner/me/words/{concept_id}/status", response_model=MyWordView)
+def set_my_word_status(
+    concept_id: UUID,
+    update: WordStatusUpdate,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MyWordsService = Depends(get_my_words_service),
+) -> MyWordView:
+    """L1a: learn it now (beyond the daily gate), pause it, or send it back to the backlog. A known word
+    keeps its status; the server alone decides "known"."""
+    return _words_call(service.set_status, current_user, concept_id, update.status)
+
+
+@router.post("/learner/me/words/activate-today", response_model=ActivationResult)
+def activate_words_today(
+    language_code: str = Query(min_length=2, max_length=16),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: MyWordsService = Depends(get_my_words_service),
+) -> ActivationResult:
+    """L1a: runs the daily gate now (it also runs when a Quick review starts). Idempotent per day."""
+    return _words_call(service.activate_today, current_user, language_code)
 
 
 @router.delete("/learner/me/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)

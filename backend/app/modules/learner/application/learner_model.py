@@ -5,6 +5,8 @@ from app.modules.learner.application.views import (
     LearnerInitializationResult,
 )
 from app.modules.learner.application.commands import LearnerLanguageProfileUpdate
+from app.modules.learner.domain.levels import declarable_levels, normalize_level
+from app.modules.learner.domain.word_targets import validate_daily_new_limit
 from app.modules.learner.domain.models import (
     LearnerSkillState,
     SkillType,
@@ -54,10 +56,27 @@ class LearnerModelService:
         for language_code in (request.learning_language, request.support_language):
             if self.languages.get_active(language_code) is None:
                 raise LearnerModelError(f"Unknown or inactive language: {language_code}")
+        extra: dict = {}
+        if request.declared_level is not None:
+            if request.declared_level.strip() == "":
+                extra["declared_level"] = None
+            else:
+                level = normalize_level(request.learning_language, request.declared_level)
+                if level is None or level not in declarable_levels(request.learning_language):
+                    raise LearnerModelError(
+                        f"declared_level is not a level of the {request.learning_language} scale")
+                extra["declared_level"] = level
+        if request.daily_new_limit is not None:
+            try:
+                extra["daily_new_limit"] = validate_daily_new_limit(request.daily_new_limit)
+            except ValueError as exc:
+                raise LearnerModelError(str(exc)) from exc
+        kwargs = {"extra": extra} if extra else {}
         preference = self.language_preferences.upsert_profile_for_user(
             user_id=current_user.id,
             learning_language=request.learning_language,
             support_language=request.support_language,
+            **kwargs,
         )
         return self._language_profile(preference)
 
@@ -125,6 +144,8 @@ class LearnerModelService:
             learning_language=preference.language_code,
             support_language=support_language,
             is_complete=bool(preference.language_code and support_language),
+            declared_level=preference.declared_level,
+            daily_new_limit=preference.daily_new_limit,
         )
 
 

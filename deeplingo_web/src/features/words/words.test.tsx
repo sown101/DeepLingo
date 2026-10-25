@@ -10,7 +10,8 @@ import { LearningSessionScreen } from "../learningSession/LearningSessionScreen"
 import { parseVideoSessionNext } from "../learningSession/learningSessionModels";
 import { ids } from "../../contracts/backendV1Fixtures";
 import { MyWordsScreen } from "./MyWordsScreen";
-import { parseExamples, parseMyWords, type MyWord } from "./wordsModels";
+import { WordActions } from "./WordActions";
+import { aboveLevelNotice, parseExamples, parseMyWords, parseMyWordsView, type MyWord } from "./wordsModels";
 
 const CONCEPT = "33333333-3333-3333-3333-333333333333";
 const LIB = "11111111-1111-1111-1111-111111111111";
@@ -50,7 +51,7 @@ describe("My words models", () => {
 describe("My words screen", () => {
   function words() {
     return {
-      list: vi.fn(async () => [word(), word({ conceptId: "c2", text: "airport", list: "known", masteryOverall: 0.8 })]),
+      list: vi.fn(async () => ({ words: [word(), word({ conceptId: "c2", text: "airport", list: "known", status: "known", masteryOverall: 0.8 })], summary: null })),
       remove: vi.fn(async () => undefined),
       search: vi.fn(async () => [{
         entryId: "e1", headword: "take off", level: "A2", sourceName: "Wiktionary", sourceLicense: "CC BY-SA 4.0",
@@ -142,7 +143,7 @@ describe("Examples for a saved word", () => {
 
   it("shows a dictionary example with its credit and licence", async () => {
     const api = {
-      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      list: vi.fn(async () => ({ words: [word()], summary: null })), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       examples: vi.fn(async () => parseExamples({ examples: [dictionary] })), writeExample: vi.fn(),
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
@@ -163,7 +164,7 @@ describe("Examples for a saved word", () => {
       source_url: "https://tatoeba.org/en/sentences/show/1", author: "langulo",
     };
     const api = {
-      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      list: vi.fn(async () => ({ words: [word()], summary: null })), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       examples: vi.fn(async () => parseExamples({ examples: [corpus] })), writeExample: vi.fn(),
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
@@ -177,7 +178,7 @@ describe("Examples for a saved word", () => {
 
   it("asks the server to write an example and labels it as written by AI", async () => {
     const api = {
-      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      list: vi.fn(async () => ({ words: [word()], summary: null })), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       examples: vi.fn(async () => []),
       writeExample: vi.fn(async () => parseExamples({ examples: [generated] })),
     };
@@ -191,7 +192,7 @@ describe("Examples for a saved word", () => {
 
   it("says so when the server cannot write an example", async () => {
     const api = {
-      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      list: vi.fn(async () => ({ words: [word()], summary: null })), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       examples: vi.fn(async () => []),
       writeExample: vi.fn(async () => { throw new ApiError("server", 503, { message: "x" }); }),
     };
@@ -305,12 +306,165 @@ describe("Practise a saved word from its example", () => {
       license_url: null, source_url: null,
     }] });
     const words = {
-      list: vi.fn(async () => [word()]), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      list: vi.fn(async () => ({ words: [word()], summary: null })), remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       examples: vi.fn(async () => examples), writeExample: vi.fn(),
     };
     mount(<MyWordsScreen />, { words, onboarding });
     await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
     expect(await screen.findByRole("link", { name: "Practise this word" }))
       .toHaveAttribute("href", `/words/${CONCEPT}/practice`);
+  });
+});
+
+
+// --- L1a: targets, the daily gate and the level warning ------------------------------------------
+
+function aboveLevelError(level = "C1", declared = "A2") {
+  return new ApiError("conflict", 409, {
+    code: "above_level", message: "This word is above your level.",
+    raw: { detail: { code: "above_level", message: "This word is above your level.", level, declared_level: declared } },
+  });
+}
+
+describe("My words targets: models", () => {
+  it("reads the target fields and defaults them for an older server", () => {
+    expect(parseMyWords({ words: [rawWord] })[0]).toMatchObject({
+      status: "active", explicit: true, priority: 0, levelLabel: null, rung: 0, aboveLevel: false,
+    });
+    const view = parseMyWordsView({
+      words: [{ ...rawWord, status: "backlog", explicit: false, priority: 50, level_label: "B1", rung: 4, above_level: true }],
+      summary: { backlog: 4, active: 3, suspended: 1, known: 2, activated_today: 3, daily_new_limit: 10, declared_level: "A2" },
+    });
+    expect(view.words[0]).toMatchObject({ status: "backlog", explicit: false, priority: 50, levelLabel: "B1", rung: 4, aboveLevel: true });
+    expect(view.summary).toEqual({ backlog: 4, active: 3, suspended: 1, known: 2, activatedToday: 3, dailyNewLimit: 10, declaredLevel: "A2" });
+    expect(parseMyWordsView({ words: [] }).summary).toBeNull();
+  });
+
+  it("rejects an unknown status, a rung out of range and a malformed summary", () => {
+    expect(() => parseMyWords({ words: [{ ...rawWord, status: "mastered" }] })).toThrow(ApiError);
+    expect(() => parseMyWords({ words: [{ ...rawWord, rung: 6 }] })).toThrow(ApiError);
+    expect(() => parseMyWords({ words: [{ ...rawWord, rung: 1.5 }] })).toThrow(ApiError);
+    expect(() => parseMyWordsView({ words: [], summary: { backlog: -1 } })).toThrow(ApiError);
+  });
+
+  it("recognises only the server's above-level confirmation", () => {
+    expect(aboveLevelNotice(aboveLevelError("B2", "A1"))).toEqual({ level: "B2", declaredLevel: "A1" });
+    expect(aboveLevelNotice(new ApiError("conflict", 409, { code: "word_known" }))).toBeNull();
+    expect(aboveLevelNotice(new ApiError("validation", 422, { code: "above_level" }))).toBeNull();
+    expect(aboveLevelNotice(new Error("x"))).toBeNull();
+  });
+});
+
+describe("My words targets: screen", () => {
+  const onboarding = {
+    loadProfile: vi.fn(async () => ({
+      learning_language: "en", support_language: "vi", is_complete: true, declared_level: "A2", daily_new_limit: 10,
+    })),
+  };
+  const summary = { backlog: 1, active: 1, suspended: 1, known: 1, activatedToday: 1, dailyNewLimit: 10, declaredLevel: "A2" };
+
+  function api() {
+    const waiting = word({ conceptId: "w1", text: "rely on", status: "backlog", levelLabel: "B1", rung: 0, explicit: true });
+    const learning = word({ conceptId: "w2", text: "give up", status: "active", rung: 4 });
+    const paused = word({ conceptId: "w3", text: "look up", status: "suspended", aboveLevel: true, levelLabel: "C1" });
+    const known = word({ conceptId: "w4", text: "airport", list: "known", status: "known" });
+    return {
+      list: vi.fn(async () => ({ words: [waiting, learning, paused, known], summary })),
+      remove: vi.fn(), search: vi.fn(), save: vi.fn(),
+      setStatus: vi.fn(async () => waiting),
+      saveSettings: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true })),
+    };
+  }
+
+  it("shows today's gate, status tabs with counts, the rung and the level warning", async () => {
+    mount(<MyWordsScreen />, { words: api(), onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    expect(await screen.findByText(/1 of 10 new words started/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Waiting · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Learning · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Paused · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Known · 1" })).toBeInTheDocument();
+    expect(screen.getByText("Used on your own")).toBeInTheDocument();
+    expect(screen.getByText("Above your level")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /Waiting/ }));
+    expect(screen.getByText("rely on")).toBeInTheDocument();
+    expect(screen.queryByText("give up")).not.toBeInTheDocument();
+  });
+
+  it("starts a waiting word now, pauses a learning word, and offers nothing for a known word", async () => {
+    const words = api();
+    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    await userEvent.click(await screen.findByRole("button", { name: "Learn rely on now" }));
+    expect(words.setStatus).toHaveBeenCalledWith("w1", "active");
+    await userEvent.click(screen.getByRole("button", { name: "Pause give up" }));
+    expect(words.setStatus).toHaveBeenCalledWith("w2", "suspended");
+    expect(screen.queryByRole("button", { name: "Learn airport now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pause airport" })).not.toBeInTheDocument();
+  });
+
+  it("saves the daily limit and the learner's level, and refuses a limit outside 1 to 50", async () => {
+    const words = api();
+    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    const limit = await screen.findByLabelText("New words per day");
+    await userEvent.clear(limit);
+    await userEvent.type(limit, "60");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByText("Choose a whole number from 1 to 50.")).toBeInTheDocument();
+    await userEvent.clear(limit);
+    await userEvent.type(limit, "5");
+    await userEvent.selectOptions(screen.getByLabelText("My level"), "B1");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(words.saveSettings).toHaveBeenCalledWith({
+      learningLanguage: "en", supportLanguage: "vi", declaredLevel: "B1", dailyNewLimit: 5,
+    }));
+  });
+
+  it("asks once before adding a word above the learner's level, then adds it", async () => {
+    const words = api();
+    words.search.mockResolvedValue([{
+      entryId: "e9", headword: "ubiquitous", level: "C1", sourceName: null, sourceLicense: null, sourceUrl: null,
+      senses: [{ senseId: "s9", text: "Found everywhere.", partOfSpeech: "adj", reading: null, example: null, meaning: null }],
+    }]);
+    words.save.mockRejectedValueOnce(aboveLevelError()).mockResolvedValueOnce(word({ text: "ubiquitous" }));
+    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    await userEvent.type(await screen.findByLabelText("Add a word"), "ubiquitous");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+    expect(await screen.findByText(/higher than the A2 you set/)).toBeInTheDocument();
+    expect(words.save).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Add anyway" }));
+    await waitFor(() => expect(words.save).toHaveBeenLastCalledWith({
+      source: "dictionary", language_code: "en", entry_id: "e9", sense_id: "s9", acknowledge_above_level: true,
+    }));
+    expect(await screen.findByText(/was added to your words/)).toBeInTheDocument();
+    expect(screen.queryByText(/higher than the A2 you set/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Add to my words from a transcript", () => {
+  const request = { source: "occurrence", library_item_id: LIB, learning_object_id: LO } as const;
+
+  it("saves a word that is within the learner's level straight away", async () => {
+    const words = { save: vi.fn(async () => word()) };
+    mount(<WordActions save={request} />, { words });
+    await userEvent.click(screen.getByRole("button", { name: "Add to my words" }));
+    expect(words.save).toHaveBeenCalledWith(request);
+    expect(await screen.findByRole("button", { name: "Saved to my words" })).toBeDisabled();
+  });
+
+  it("asks for one confirmation for a word above the learner's level and can be cancelled", async () => {
+    const words = {
+      save: vi.fn(async (body: { acknowledge_above_level?: boolean }) => {
+        if (body.acknowledge_above_level) return word();
+        throw aboveLevelError("B2", "A1");
+      }),
+    };
+    mount(<WordActions save={request} />, { words });
+    await userEvent.click(screen.getByRole("button", { name: "Add to my words" }));
+    expect(await screen.findByText(/higher than the A1 you set/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText(/higher than the A1 you set/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add to my words" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add anyway" }));
+    await waitFor(() => expect(words.save).toHaveBeenLastCalledWith({ ...request, acknowledge_above_level: true }));
   });
 });

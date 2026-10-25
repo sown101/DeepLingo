@@ -3868,6 +3868,44 @@ input[type="radio"] {
   color: var(--success);
 }
 
+.badge.status-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.badge.status-known {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge.status-backlog,
+.badge.status-suspended {
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+
+.badge.above-level {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.above-level-confirm {
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.today-panel form {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.today-panel input[type="number"] {
+  width: 5em;
+}
+
 .add-word form {
   gap: 8px;
   flex-wrap: nowrap;

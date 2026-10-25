@@ -1,7 +1,8 @@
 """M1 S5 Quick review: a ready-made batch of meaning questions (policy quick_review_v1).
 
-Due concept_to_meaning ReviewStates come first, then new words: saved words, then words the learner
-looked up (M1 S7d). Words the learner removed with "Bỏ mục này" are left out. Every question is built
+Due concept_to_meaning ReviewStates come first, then new words: the learner's active targets (L1a;
+saved and looked-up words reach `active` through the daily gate, `activation`). Words the learner removed
+with "Bỏ mục này" are left out. Every question is built
 here, without a model, before the first one is shown:
 
 - "choose the meaning in the sentence": an occurrence of the word in one of the learner's own Library
@@ -112,6 +113,13 @@ class SupportMeaningSource(Protocol):
     def sample(self, *, language_code: str, support_language_code: str, limit: int) -> list[SupportMeaning]: ...
 
 
+class NewCardActivation(Protocol):
+    """L1a: the daily gate. Runs before a batch is built so new words are limited to the learner's
+    daily limit; a failure must never stop review of the cards that are already due."""
+
+    def activate_for_today(self, user: CurrentUser, language_code: str): ...
+
+
 class LookedUpWords(Protocol):
     """M1 S7d: Concepts the learner looked up (newest first, unexpired)."""
 
@@ -172,7 +180,7 @@ class QuickReviewService:
                  glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
                  occurrences: OwnedOccurrenceReader | None = None, meanings: SupportMeaningSource | None = None,
                  looked_up: LookedUpWords | None = None, skips: QuickReviewSkips | None = None,
-                 execution: ExecutionDeliveryService | None = None):
+                 execution: ExecutionDeliveryService | None = None, activation: NewCardActivation | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -188,6 +196,7 @@ class QuickReviewService:
         self.looked_up = looked_up
         self.skips = skips
         self.execution = execution
+        self.activation = activation
 
     def preview(self, user: CurrentUser) -> QuickReviewPreview:
         """What the next batch would hold: only questions that can be built (at most one batch)."""
@@ -287,6 +296,11 @@ class QuickReviewService:
 
     def _build(self, user: CurrentUser, language: str, support: str, size: int) -> list[dict]:
         """Up to `size` questions that can be built: due cards first, then new words."""
+        if self.activation is not None:
+            try:
+                self.activation.activate_for_today(user, language)
+            except Exception:  # noqa: BLE001 - due cards must still be reviewable
+                logger.warning("daily activation failed; building the batch without it", exc_info=True)
         items: list[dict] = []
         pool: list[tuple] | None = None
         skipped = self.skips.concept_ids(user.id) if self.skips is not None else set()

@@ -30,7 +30,7 @@ class LanguagePreferenceStore(Protocol):
     def get_profile_for_user(self, user_id: UUID) -> UserLanguagePreference | None: ...
 
     def upsert_profile_for_user(
-        self, *, user_id: UUID, learning_language: str, support_language: str,
+        self, *, user_id: UUID, learning_language: str, support_language: str, extra: dict | None = None,
     ) -> UserLanguagePreference: ...
 
 
@@ -66,3 +66,46 @@ class LearningObjectReader(Protocol):
 
 class LanguageReader(Protocol):
     def get_active(self, code: str) -> Language | None: ...
+
+
+# --- Learner targets (L1a) -------------------------------------------------------
+
+class TargetStore(Protocol):
+    """The learner's targets: rows of `saved_concepts` with a lifecycle status (L1a)."""
+
+    def list_for_user(self, user_id: UUID, *, language_code: str | None = None, status: str | None = None) -> list[dict]: ...
+
+    def get(self, user_id: UUID, concept_id: UUID) -> dict | None: ...
+
+    def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
+
+    def save(self, user_id: UUID, *, concept_id: UUID, save_source: str,
+             source_learning_object_id: UUID | None = None, language_code: str | None = None,
+             level_label: str | None = None, priority: int = 100, explicit: bool = True) -> dict: ...
+
+    def set_status(self, user_id: UUID, *, concept_id: UUID, status: str, now,
+                   only_from: str | None = None) -> dict | None: ...
+
+    def count_activated_since(self, user_id: UUID, *, language_code: str, since) -> int: ...
+
+    def list_backlog(self, user_id: UUID, *, language_code: str, limit: int) -> list[dict]: ...
+
+    def set_rung(self, user_id: UUID, *, concept_id: UUID, rung: int) -> None: ...
+
+    def remove(self, user_id: UUID, *, concept_id: UUID) -> bool: ...
+
+
+class TargetEventStore(Protocol):
+    def record(self, user_id: UUID, *, concept_id: UUID, kind: str, outcome: str, event_key: str, occurred_at,
+               context_key: str | None = None, quote: str | None = None, error_type: str | None = None,
+               judge: dict | None = None) -> None: ...
+
+    def list_for_concept(self, user_id: UUID, concept_id: UUID) -> list[dict]: ...
+
+
+class LookedUpReader(Protocol):
+    def concept_ids_for_user(self, user_id: UUID) -> list[UUID]: ...
+
+
+class KnownIdsReader(Protocol):
+    def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...

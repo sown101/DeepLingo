@@ -27,13 +27,18 @@ class LearnerOwnDataSection:
             "profile": profile[0] if profile else None,
             "language_preferences": rows(
                 "user_language_preferences",
-                "language_code,support_language_code,target_level,learning_goal,is_primary,created_at,updated_at"),
+                "language_code,support_language_code,target_level,declared_level,daily_new_limit,learning_goal,is_primary,"
+                "created_at,updated_at"),
             "skill_states": rows("learner_skill_states", "language_code,skill,score,confidence,sample_count,updated_at"),
             "concept_mastery": rows(
                 "concept_mastery",
                 "concept_id,recognition,comprehension,listening,recall,production,speaking,overall,confidence,"
                 "state,sample_count,last_seen_at,last_assessed_at"),
-            "saved_concepts": rows("saved_concepts", "id,concept_id,note,save_source,created_at"),
+            "saved_concepts": rows(
+                "saved_concepts",
+                "id,concept_id,note,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"
+                "language_code"),
+            "target_events": rows("target_events", "concept_id,kind,outcome,context_key,quote,error_type,occurred_at"),
             "known_concepts": rows("learner_known_concepts", "concept_id,language_code,created_at"),
             "word_groups": [{**group, "items": [item for item in group_items if item["group_id"] == group["id"]]}
                             for group in groups],

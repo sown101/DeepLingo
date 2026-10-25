@@ -33,8 +33,24 @@ def get_companion_memory_service():
     )
 
 
+def get_word_targets_service():
+    """L1a: the learner's targets, the daily gate and the usage ladder."""
+    from app.modules.content.infrastructure.repositories.looked_up_concepts import LookedUpConceptRepository
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.learner.application.word_targets import WordTargetsService
+    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
+    from app.modules.learner.infrastructure.target_events import TargetEventRepository
+    client = service_client()
+    return WordTargetsService(
+        targets=SavedConceptRepository(client), events=TargetEventRepository(client),
+        known=KnownConceptRepository(client), concepts=ConceptRepository(client),
+        preferences=UserLanguagePreferenceRepository(client), profiles=ProfileRepository(client),
+        looked_up=LookedUpConceptRepository(client),
+    )
+
+
 def get_my_words_service():
-    """ADR-020: the learner's saved and known words."""
+    """ADR-020: the learner's saved and known words, with their target status (L1a)."""
     from app.bootstrap.wiring.content import get_word_concept_service
     from app.modules.learner.application.my_words import MyWordsService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
@@ -46,6 +62,7 @@ def get_my_words_service():
         resolver=get_word_concept_service(),
         concepts=ConceptRepository(client), mastery=ConceptMasteryRepository(client),
         reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
+        targets=get_word_targets_service(),
     )
 
 

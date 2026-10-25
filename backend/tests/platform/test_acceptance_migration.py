@@ -30,7 +30,8 @@ def test_the_migration_names_the_constraint_it_expects_and_stops_if_it_is_missin
 
 def test_no_earlier_migration_is_edited_by_this_change():
     migrations = sorted((REPO / "supabase" / "migrations").glob("*.sql"))
-    assert migrations[-1].name == MIGRATION.name  # the new one is last; the earlier ones keep their own text
+    # This migration sorts after every earlier one; later migrations (for example L1a) may follow it.
+    assert MIGRATION in migrations and migrations.index(MIGRATION) > 0
 
 
 def test_the_app_admits_the_kind_the_gate_and_the_cleanup_admit():
