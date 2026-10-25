@@ -50,7 +50,6 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
     VideoTranscriptRepository,
 )
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
-from app.platform.llm.acceptance_speech import azure_client_options
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
@@ -86,7 +85,7 @@ def _pronunciation_assessor() -> AzurePronunciationAssessor | None:
         return None
     return AzurePronunciationAssessor(
         key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
-        client=httpx.Client(timeout=20.0, **azure_client_options()),
+        client=httpx.Client(timeout=20.0),
     )
 
 
@@ -249,7 +248,7 @@ def _speech_synthesizer() -> AzureSpeechSynthesizer | None:
         return None
     return AzureSpeechSynthesizer(
         key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
-        client=httpx.Client(timeout=15.0, **azure_client_options()), rate=settings.COMPANION_TTS_RATE,
+        client=httpx.Client(timeout=15.0), rate=settings.COMPANION_TTS_RATE,
     )
 
 

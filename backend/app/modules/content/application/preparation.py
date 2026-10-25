@@ -4,7 +4,6 @@ import logging
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.modules.content.application.budget_stop import budget_stopped, stopped_by_budget
 from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
 from app.modules.content.application.enrichment import (
     DictionarySenseMismatch,
@@ -88,23 +87,12 @@ class LearningContentPreparationService:
             if trusted(row)
         }
         failures = 0
-        stopped = False  # M2.3c: the cost budget stopped this task; no further AI request is made
         for index, segment in enumerate(segments):
-            if budget_stopped():
-                stopped = True
-                break
             previous = segments[index - 1].text if index > 0 else None
             following = segments[index + 1].text if index + 1 < len(segments) else None
-            try:
-                result = self.resolution.extract_and_resolve_by_segment_id(
-                    segment.id, previous_context=previous, next_context=following,
-                )
-            except Exception as exc:
-                if not (stopped_by_budget(exc) or budget_stopped()):
-                    raise
-                # M2.3c: extraction was refused by the budget. No more AI requests; the stored objects still count.
-                stopped = True
-                break
+            result = self.resolution.extract_and_resolve_by_segment_id(
+                segment.id, previous_context=previous, next_context=following,
+            )
             if result is None:
                 failures += 1
                 continue
@@ -130,10 +118,6 @@ class LearningContentPreparationService:
                 logger.info("LearningObject excluded: no dictionary sense fits video_id=%s object_id=%s",
                             video_id, object_id)
             except LearningObjectEnrichmentError as exc:
-                if stopped_by_budget(exc) or budget_stopped():
-                    # The budget refused this object's AI request. Later stored meanings are still read (no AI).
-                    stopped = True
-                    continue
                 if self.propagate_failures:
                     raise
                 failures += 1
@@ -141,7 +125,7 @@ class LearningContentPreparationService:
 
         if usable:
             outcome = LearningPreparationOutcome("ready", usable, partial_failures=failures)
-        elif failures or stopped:
+        elif failures:
             outcome = LearningPreparationOutcome("failed", 0, "preparation_incomplete", failures)
         else:
             outcome = LearningPreparationOutcome("no_content", 0)

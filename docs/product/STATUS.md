@@ -39,12 +39,18 @@ word lists and bulk import; `c516484` video word profile and personal lexical co
 
 Branch `chore/cleanup-batch-a` (local): removed one-off scripts, unused dependencies, the unused relevance
 service, the legacy `mobile_app/` client, `.opencode/`, and the old plans and review packages; then the old ADRs
-and architecture/product documents. Kept because code or a tool points at them: module boundaries, database
-schema, diagrams, runbooks, privacy notice, the M1 spec and cost-cap design (code comments), two review documents.
+and architecture/product documents. Branch `chore/b1-remove-cost-ledger` (local) removes the AI cost ledger and the
+acceptance run: 66 files, about 19,000 lines (code, scripts, tests, runbooks); migration
+`20261027090000_drop_ai_cost_ledger_b1.sql` is written but NOT applied (deploy the code first, then apply).
+The per-learner limit on new video imports stays. Kept because code or a tool points at them: module boundaries, database
+schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two review documents.
 
 ## Open decisions (owner)
 
-- Replace or keep: six-dimension mastery and skill states, the Attempt -> Assessment -> Evidence chain,
-  Celery/Redis, the AI cost ledger and acceptance-run machinery (up to about 22,000 lines with its tests, counted by keyword search), module layout.
+- Plan "B" (owner decided 2026-10-26): B1 remove the AI cost ledger and acceptance run (done in code, see below);
+  B3 remove six-dimension mastery, skill states, the old planner and candidate scoring; B4 replace the
+  Attempt -> Assessment -> Evidence chain (needs a design first); B2 (drop Celery/Redis/Beat) is NOT done: Celery stays.
+- B4 design questions: reuse `target_events` as the practice evidence log, keep `attempts`, fold modules 6 -> 3.
+- What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; audio storage and consent; voice budget.
 - Chinese compound levels and whether to show coverage labels for Chinese.

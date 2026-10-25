@@ -67,7 +67,7 @@ run's request count merely because their modules are imported.
 
 ### What the existing limits actually cover
 
-- [BudgetedTransport.handle_request](../../backend/app/platform/llm/cost_recording.py) passes through when
+- BudgetedTransport.handle_request passes through when
   no ledger scope exists. [Content tasks](../../backend/app/modules/content/worker/tasks.py) set
   `video_preparation` and `region_preparation`; [cost_context](../../backend/app/platform/llm/cost_context.py)
   explicitly leaves study sessions to M2.3s. Companion's `usage_scope("companion", ...)` is logging,
@@ -75,7 +75,7 @@ run's request count merely because their modules are imported.
 - The transcript worker entry does not establish either preparation ledger scope. Do not infer that
   a new import's transcript provider is covered by those two scopes.
 - The record-trial `BoundedEgressGate` and the newer enforce-trial
-  [provider-boundary wrapper](../../backend/scripts/platform/ai_cost_enforce_runner.py) belong to their
+  provider-boundary wrapper belong to their
   script-created transports. They are not wired into the web's API/worker/Companion instance.
   This handoff borrows neither their request count nor their dollar cap.
 - `E2E_AI_LIMIT_EVIDENCE` is **a documentary cross-reference only**. `assertAiLimitCovers` checks JSON
