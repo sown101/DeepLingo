@@ -21,7 +21,6 @@ export function browserLaunchOptions(env = process.env) {
 // Source-traced provider paths of workspace(). This is an inventory, not enforcement.
 // The occurrence Concept sheet/save and Quick review MCQ are deterministic/read-only-content paths;
 // free-span lookup and dictionary search with translation are different actions, not driven here.
-// See docs/review/m1-web-release-handoff.md for the complete endpoint-to-service trace.
 export const AI_CAPABLE_OPERATIONS = [
   { step: "library import (POST /learner/me/library/videos)",
     via: "LearnerLibraryService.import_video -> prepare_video + admit_video_content_work; a non-ready video can schedule transcript/preparation work",
