@@ -81,8 +81,6 @@ def database():
                                 "prompt_payload": {"cloze": "x"}},
                                {"id": str(uuid4()), "session_id": other_session, "activity_type": "mcq"}],
         "attempts": [{"id": attempt, "user_id": USER, "activity_id": activity, "response_payload": {"text": "fly"}}],
-        "assessments": [{"attempt_id": attempt, "overall_score": 1.0, "feedback": "Good",
-                         "raw_ai_diagnostics": {"prompt": "internal"}}],
         "review_states": [{"id": state, "user_id": USER, "concept_id": CONCEPT, "review_mode": "recall",
                            "due_at": "t", "stability": 3.2, "difficulty": 5.1}],
         "review_events": [{"review_state_id": state, "rating": 3, "reviewed_at": "t",
@@ -112,6 +110,8 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert [row["status"] for row in document["learning"]["sessions"]] == ["completed"]
     assert len(document["learning"]["activities"]) == 1
     assert document["assessment"]["attempts"][0]["response_payload"] == {"text": "fly"}
+    # B4.3: the grade lives on the attempt; no separate assessment section (and no feedback text) is exported.
+    assert set(document["assessment"]) == {"attempts"}
     assert document["review"]["review_events"][0]["rating"] == 3
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:

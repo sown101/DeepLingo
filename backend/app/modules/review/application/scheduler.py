@@ -6,10 +6,10 @@ from app.modules.review.application.ports import (
 
 
 class ReviewScheduler:
-    """The ReviewState store and FSRS adapter an Assessment application computes its transition with.
+    """The ReviewState store and FSRS adapter a graded answer computes its transition with.
 
-    It writes nothing: the transition and its ReviewEvent are committed by the one atomic assessment
-    application (`apply_assessment_application`), never state first and event after.
+    It writes nothing: the transition and its ReviewEvent are committed by the one atomic graded-attempt
+    commit (`submit_graded_attempt`), never state first and event after.
     """
 
     def __init__(
