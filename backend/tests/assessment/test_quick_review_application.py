@@ -180,3 +180,51 @@ def test_the_rpc_payload_leaves_out_effects_the_commit_does_not_carry():
     assert sent["name"] == "apply_assessment_application"
     assert "mastery" not in sent["payload"] and "review_transition" not in sent["payload"]
     assert sent["payload"]["skill_states"] == []
+
+
+# --- L1a: a graded Quick review answer is one `recognition` event on the learner's target ------------
+
+class RecordingRecognition:
+    def __init__(self, *, fail=False):
+        self.calls = []
+        self.fail = fail
+
+    def record_recognition(self, user_id, concept_id, *, correct, attempt_id):
+        if self.fail:
+            raise RuntimeError("target store unavailable")
+        self.calls.append((user_id, concept_id, correct, attempt_id))
+
+
+def test_a_graded_answer_records_one_recognition_event_and_dont_know_counts_as_incorrect():
+    service, _ = quick_service()
+    service.recognition = RecordingRecognition()
+    right = assess(service)  # option 0 is the correct meaning
+    assert service.recognition.calls == [(USER_A, CONCEPT_ID, True, right.attempt.id)]
+    other, _ = quick_service()
+    other.recognition = RecordingRecognition()
+    wrong = assess(other, answer=3)  # "Không nhớ"
+    assert other.recognition.calls == [(USER_A, CONCEPT_ID, False, wrong.attempt.id)]
+
+
+def test_a_resent_attempt_records_the_event_only_once():
+    service, _ = quick_service()
+    service.recognition = RecordingRecognition()
+    attempt = create_attempt(service, response={"selected_option": 0})
+    service.assess_attempt(current_user(USER_A), attempt.id)
+    service.assess_attempt(current_user(USER_A), attempt.id)  # reused
+    assert len(service.recognition.calls) == 1
+
+
+def test_a_failing_recorder_never_breaks_the_answer():
+    service, parts = quick_service()
+    service.recognition = RecordingRecognition(fail=True)
+    result = assess(service)
+    assert result.status == "created" and parts["review_states"].state.version == 1
+
+
+def test_other_practice_sessions_record_no_recognition_event():
+    service, _ = make_hardened_service()
+    service.recognition = RecordingRecognition()
+    attempt = create_attempt(service, response={"selected_option": "delay"})
+    service.assess_attempt(current_user(USER_A), attempt.id)
+    assert service.recognition.calls == []

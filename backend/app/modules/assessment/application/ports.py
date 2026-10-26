@@ -111,6 +111,15 @@ class SkillStateStore(Protocol):
     def get_for_user(self, *, user_id: UUID, language_code: str, skill: str) -> LearnerSkillState | None: ...
 
 
+# --- Usage ladder (L1a) -------------------------------------------------------
+
+class RecognitionRecorder(Protocol):
+    """Learner's target events: a graded Quick review answer is one `recognition` event. It is stored
+    after the atomic application, never raises, and is idempotent per attempt."""
+
+    def record_recognition(self, user_id: UUID, concept_id: UUID, *, correct: bool, attempt_id: UUID) -> None: ...
+
+
 # --- Review scheduling --------------------------------------------------------
 
 class _ReviewStateLookup(Protocol):

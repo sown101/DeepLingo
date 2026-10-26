@@ -3,13 +3,41 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import type { DictionaryEntryResult, ExampleSentence, MyWord, WordList } from "./wordsModels";
+import {
+  aboveLevelNotice,
+  RUNG_LABELS,
+  type AboveLevelNotice,
+  type DictionaryEntryResult,
+  type ExampleSentence,
+  type MyWord,
+  type TargetSummary,
+  type WordStatus,
+} from "./wordsModels";
 
-type Filter = "all" | WordList;
+type Filter = "all" | WordStatus;
 
-// ADR-020 My words: words the learner saved (practised first) and words they proved they
-// know (left out of new practice). Adding by hand picks one dictionary sense; the server
-// resolves the Concept. Removing a known word offers it in practice again.
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Learning" },
+  { value: "backlog", label: "Waiting" },
+  { value: "suspended", label: "Paused" },
+  { value: "known", label: "Known" },
+];
+
+const STATUS_LABEL: Record<WordStatus, string> = {
+  active: "Learning", backlog: "Waiting", suspended: "Paused", known: "Known",
+};
+
+// Levels a learner can say they are at. Chinese is compared only with HSK, never converted to CEFR.
+const LEVELS: Record<string, string[]> = {
+  en: ["A1", "A2", "A2+", "B1", "B1+", "B2", "B2+"],
+  zh: ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"],
+};
+
+// L1a My words: every word the learner saved, looked up or added by hand is a target. New words
+// wait in the backlog; the server starts at most the daily limit of them each day (highest
+// priority first), and only started words get review cards. Known words come only from the
+// server's known check; removing one offers it in practice again.
 export function MyWordsScreen() {
   const { words, onboarding, learningSession } = useContainer();
   const queryClient = useQueryClient();
@@ -25,6 +53,11 @@ export function MyWordsScreen() {
     mutationFn: (conceptId: string) => words.remove(conceptId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-words"] }),
   });
+  const changeStatus = useMutation({
+    mutationFn: (change: { conceptId: string; status: Exclude<WordStatus, "known"> }) =>
+      words.setStatus(change.conceptId, change.status),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-words"] }),
+  });
   // M1 S7d: words taken out of Quick review ("Bỏ mục này") can be brought back here.
   const skipsQuery = useQuery({ queryKey: ["quick-review-skips"], queryFn: () => learningSession.listQuickReviewSkips() });
   const skipped = new Set(skipsQuery.data?.conceptIds ?? []);
@@ -33,24 +66,37 @@ export function MyWordsScreen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["quick-review-skips"] }),
   });
 
-  const all = wordsQuery.data ?? [];
-  const shown = filter === "all" ? all : all.filter((word) => word.list === filter);
-  const counts = { all: all.length, saved: all.filter((w) => w.list === "saved").length, known: all.filter((w) => w.list === "known").length };
+  const all = wordsQuery.data?.words ?? [];
+  const summary = wordsQuery.data?.summary ?? null;
+  const shown = filter === "all" ? all : all.filter((word) => word.status === filter);
+  const count = (value: Filter) => (value === "all" ? all.length : all.filter((word) => word.status === value).length);
+  const busy = remove.isPending || restore.isPending || changeStatus.isPending;
 
   return (
     <section className="stack my-words">
       <div className="row between">
         <h1>My words</h1>
+        <Link className="btn secondary small" to="/words/lists">My lists</Link>
       </div>
       <p className="muted">
-        Saved words come first in your practice. Words you proved you know in a quick check are left out of new
-        practice and only come back in spaced reviews.
+        New words wait here and start a few at a time, so review stays manageable. Words you proved you know in a
+        quick check are left out of new practice and only come back in spaced reviews.
       </p>
+
+      {language && summary ? (
+        <TodayPanel
+          summary={summary}
+          language={language}
+          support={profileQuery.data?.support_language ?? "vi"}
+          dailyLimit={profileQuery.data?.daily_new_limit ?? summary.dailyNewLimit}
+          declaredLevel={profileQuery.data?.declared_level ?? summary.declaredLevel}
+        />
+      ) : null}
 
       {language ? <AddWord languageCode={language} /> : null}
 
       <div className="mode-tabs" role="tablist" aria-label="Filter words">
-        {(["all", "saved", "known"] as const).map((value) => (
+        {FILTERS.map(({ value, label }) => (
           <button
             key={value}
             type="button"
@@ -59,7 +105,7 @@ export function MyWordsScreen() {
             className={filter === value ? "choice active" : "choice"}
             onClick={() => setFilter(value)}
           >
-            {value === "all" ? "All" : value === "saved" ? "Saved" : "Known"} · {counts[value]}
+            {label} · {count(value)}
           </button>
         ))}
       </div>
@@ -75,18 +121,22 @@ export function MyWordsScreen() {
         <p className="muted">
           {filter === "known"
             ? "No known words yet. Tap a highlighted word while watching and choose “I know this”."
-            : "No saved words yet. Tap any word in a transcript and choose “Add to my words”, or add one above."}
+            : filter === "all"
+              ? "No words yet. Tap any word in a transcript and choose “Add to my words”, or add one above."
+              : "No words here."}
         </p>
       ) : null}
 
       <ul className="word-list">
         {shown.map((word) => (
-          <WordRow key={word.conceptId} word={word} busy={remove.isPending || restore.isPending}
+          <WordRow key={word.conceptId} word={word} busy={busy}
                    onRemove={() => remove.mutate(word.conceptId)}
+                   onStatus={(status) => changeStatus.mutate({ conceptId: word.conceptId, status })}
                    skipped={skipped.has(word.conceptId)} onRestore={() => restore.mutate(word.conceptId)} />
         ))}
       </ul>
       {remove.isError ? <p className="error" role="alert">That word could not be removed. Please try again.</p> : null}
+      {changeStatus.isError ? <p className="error" role="alert">That word could not be updated. Please try again.</p> : null}
       {restore.isError ? <p className="error" role="alert">That word could not be added back. Please try again.</p> : null}
       <OutOfQuickReview
         words={(skipsQuery.data?.words ?? []).filter((word) => !all.some((mine) => mine.conceptId === word.conceptId))}
@@ -97,17 +147,71 @@ export function MyWordsScreen() {
   );
 }
 
-function WordRow({ word, busy, onRemove, skipped = false, onRestore }: {
-  word: MyWord; busy: boolean; onRemove: () => void; skipped?: boolean; onRestore?: () => void;
+// Today's gate and the learner's own settings: the level they say they are at (only used to warn
+// about words above it) and how many new words start each day.
+function TodayPanel({ summary, language, support, dailyLimit, declaredLevel }: {
+  summary: TargetSummary; language: string; support: string; dailyLimit: number; declaredLevel: string | null;
 }) {
+  const { words } = useContainer();
+  const queryClient = useQueryClient();
+  const [limit, setLimit] = useState(String(dailyLimit));
+  const [level, setLevel] = useState(declaredLevel ?? "");
+  const levels = LEVELS[language] ?? [];
+  const parsed = Number(limit);
+  const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 50;
+  const save = useMutation({
+    mutationFn: () => words.saveSettings({
+      learningLanguage: language, supportLanguage: support,
+      declaredLevel: levels.length > 0 ? level : null, dailyNewLimit: parsed,
+    }),
+    onSuccess: (profile) => {
+      queryClient.setQueryData(["language-profile"], profile);
+      void queryClient.invalidateQueries({ queryKey: ["my-words"] });
+    },
+  });
+  return (
+    <div className="card stack today-panel">
+      <p>
+        <strong>Today:</strong> {summary.activatedToday} of {summary.dailyNewLimit} new words started ·{" "}
+        {summary.backlog} waiting · {summary.active} learning
+      </p>
+      <form className="row" onSubmit={(event) => { event.preventDefault(); if (valid) save.mutate(); }}>
+        <label htmlFor="daily-new-limit">New words per day</label>
+        <input id="daily-new-limit" type="number" min={1} max={50} value={limit}
+               onChange={(event) => setLimit(event.target.value)} aria-invalid={!valid} />
+        {levels.length > 0 ? (
+          <>
+            <label htmlFor="declared-level">My level</label>
+            <select id="declared-level" value={level} onChange={(event) => setLevel(event.target.value)}>
+              <option value="">Not set</option>
+              {levels.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </>
+        ) : null}
+        <button type="submit" className="btn secondary small" disabled={!valid || save.isPending}>
+          {save.isPending ? "Saving…" : "Save"}
+        </button>
+      </form>
+      {!valid ? <p className="error small" role="alert">Choose a whole number from 1 to 50.</p> : null}
+      {save.isError ? <p className="error small" role="alert">Your settings could not be saved. Please try again.</p> : null}
+      {save.isSuccess ? <p role="status" className="small muted">Saved.</p> : null}
+    </div>
+  );
+}
+
+function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }: {
+  word: MyWord; busy: boolean; onRemove: () => void; onStatus: (status: Exclude<WordStatus, "known">) => void;
+  skipped?: boolean; onRestore?: () => void;
+}) {
+  const known = word.status === "known";
   return (
     <li className="card word-row">
       <div className="row between">
         <div>
           <span className="expression">{word.text}</span>{" "}
-          <span className={word.list === "known" ? "badge known" : "badge saved"}>
-            {word.list === "known" ? "Known" : "Saved"}
-          </span>
+          <span className={`badge status-${word.status}`}>{STATUS_LABEL[word.status]}</span>{" "}
+          {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
+          {word.aboveLevel ? <span className="badge above-level">Above your level</span> : null}
         </div>
         <button type="button" className="btn ghost small" onClick={onRemove} disabled={busy}
                 aria-label={`Remove ${word.text}`}>
@@ -118,7 +222,27 @@ function WordRow({ word, busy, onRemove, skipped = false, onRestore }: {
       <p className="small muted">
         {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
         {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : "Not reviewed yet"}
+        {" · "}
+        <span className="rung" title="How far you have got with this word">
+          {RUNG_LABELS[word.rung] ?? RUNG_LABELS[0]}
+        </span>
       </p>
+      {!known ? (
+        <p className="row small">
+          {word.status !== "active" ? (
+            <button type="button" className="btn secondary small" disabled={busy} onClick={() => onStatus("active")}
+                    aria-label={`Learn ${word.text} now`}>
+              Learn now
+            </button>
+          ) : null}
+          {word.status !== "suspended" ? (
+            <button type="button" className="btn ghost small" disabled={busy} onClick={() => onStatus("suspended")}
+                    aria-label={`Pause ${word.text}`}>
+              Pause
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       {skipped ? (
         <p className="row small">
           <span className="muted">Not in Quick review</span>
@@ -217,22 +341,39 @@ function writeError(error: unknown): string {
   return "An example could not be found right now. Please try again later.";
 }
 
+interface Pick {
+  entryId: string;
+  senseId: string;
+  headword: string;
+  acknowledged?: boolean;
+}
+
 function AddWord({ languageCode }: { languageCode: string }) {
   const { words } = useContainer();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<DictionaryEntryResult[] | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  // A word above the learner's declared level is added only after one confirmation.
+  const [pending, setPending] = useState<{ pick: Pick; notice: AboveLevelNotice } | null>(null);
   const search = useMutation({
     mutationFn: (text: string) => words.search(languageCode, text),
     onSuccess: (found) => setResults(found),
   });
   const save = useMutation({
-    mutationFn: (pick: { entryId: string; senseId: string }) =>
-      words.save({ source: "dictionary", language_code: languageCode, entry_id: pick.entryId, sense_id: pick.senseId }),
+    mutationFn: (pick: Pick) =>
+      words.save({
+        source: "dictionary", language_code: languageCode, entry_id: pick.entryId, sense_id: pick.senseId,
+        ...(pick.acknowledged ? { acknowledge_above_level: true } : {}),
+      }),
     onSuccess: (word) => {
       setAdded(word.text);
+      setPending(null);
       void queryClient.invalidateQueries({ queryKey: ["my-words"] });
+    },
+    onError: (error, pick) => {
+      const notice = aboveLevelNotice(error);
+      if (notice) setPending({ pick, notice });
     },
   });
 
@@ -241,6 +382,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
     const text = query.trim();
     if (!text) return;
     setAdded(null);
+    setPending(null);
     search.mutate(text);
   }
 
@@ -262,6 +404,22 @@ function AddWord({ languageCode }: { languageCode: string }) {
       </form>
       {search.isError ? <p className="error" role="alert">{searchError(search.error)}</p> : null}
       {added ? <p role="status" className="feedback correct">“{added}” was added to your words.</p> : null}
+      {pending ? (
+        <div role="alert" className="above-level-confirm stack">
+          <p>
+            “{pending.pick.headword}” is {pending.notice.level ?? "above"} level
+            {pending.notice.declaredLevel ? `, higher than the ${pending.notice.declaredLevel} you set` : ""}.
+            It may be hard for now. Add it anyway?
+          </p>
+          <p className="row">
+            <button type="button" className="btn secondary small" disabled={save.isPending}
+                    onClick={() => save.mutate({ ...pending.pick, acknowledged: true })}>
+              Add anyway
+            </button>
+            <button type="button" className="btn ghost small" onClick={() => setPending(null)}>Cancel</button>
+          </p>
+        </div>
+      ) : null}
       {results !== null && results.length === 0 ? (
         <p className="muted">This word is not in the dictionary yet.</p>
       ) : null}
@@ -286,7 +444,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
                   type="button"
                   className="btn ghost small"
                   disabled={save.isPending}
-                  onClick={() => save.mutate({ entryId: entry.entryId, senseId: sense.senseId })}
+                  onClick={() => save.mutate({ entryId: entry.entryId, senseId: sense.senseId, headword: entry.headword })}
                 >
                   Add
                 </button>
@@ -301,7 +459,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
           ) : null}
         </div>
       ))}
-      {save.isError ? <p className="error" role="alert">That word could not be added. Please try again.</p> : null}
+      {save.isError && !pending ? <p className="error" role="alert">That word could not be added. Please try again.</p> : null}
     </div>
   );
 }

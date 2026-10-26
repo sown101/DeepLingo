@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID, uuid4
 
 from app.modules.assessment.domain.application_commit import (
@@ -49,6 +50,7 @@ from app.modules.assessment.application.ports import (
     ConceptReader,
     LearningObjectReader,
     LearningSessionReader,
+    RecognitionRecorder,
     ReviewSchedulingPort,
     SessionActivityReader,
     SkillStateStore,
@@ -56,6 +58,9 @@ from app.modules.assessment.application.ports import (
     VideoTranscriptReader,
 )
 from app.platform.llm.port import LLMProvider
+
+
+logger = logging.getLogger(__name__)
 
 
 class MasteryUpdateError(ValueError):
@@ -87,6 +92,7 @@ class MasteryEvidenceService:
         review_scheduler: ReviewSchedulingPort | None = None,
         assessment_applications: AssessmentApplicationStore,
         semantic_max_retries: int | None = None,
+        recognition: RecognitionRecorder | None = None,
     ):
         self.attempts = attempts
         self.assessments = assessments
@@ -102,6 +108,7 @@ class MasteryEvidenceService:
         self.learning_objects = learning_objects
         self.assessment_applications = assessment_applications
         self.semantic_max_retries = semantic_max_retries
+        self.recognition = recognition
 
     def assess_attempt(self, current_user: CurrentUser, attempt_id: UUID) -> AssessmentResult:
         try:
@@ -265,6 +272,14 @@ class MasteryEvidenceService:
             )
         )
         status = "reused" if application.status == AssessmentApplicationStatus.REUSED else "created"
+        if quick_review and self.recognition is not None and application.status != AssessmentApplicationStatus.REUSED:
+            # L1a: one `recognition` event per graded answer, after the commit; its own failure is logged only.
+            try:
+                self.recognition.record_recognition(
+                    current_user.id, grounding.concept_id,
+                    correct=any(item.score >= 0.5 for item in evidence), attempt_id=assessment_result.attempt.id)
+            except Exception:  # noqa: BLE001 - the answer is already committed
+                logger.warning("recognition event not recorded concept_id=%s", grounding.concept_id, exc_info=True)
         return AssessmentResult(
             attempt=assessment_result.attempt,
             assessment=assessment,

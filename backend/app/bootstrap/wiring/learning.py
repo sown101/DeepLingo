@@ -197,12 +197,24 @@ class _RecognitionSchedule:
         return {row.concept_id for row in self.states.list_for_user_concepts(user_id=user_id, concept_ids=concept_ids)}
 
 
+class _ActiveTargets:
+    """L1a: Quick review's new words are the learner's active targets, highest priority first."""
+
+    def __init__(self, targets):
+        self.targets = targets
+
+    def list_for_user(self, user_id):
+        rows = self.targets.list_for_user(user_id, status="active")
+        return sorted(rows, key=lambda row: (-int(row.get("priority") or 0), str(row.get("activated_at") or ""),
+                                              str(row["concept_id"])))
+
+
 def get_quick_review_service():
     """M1 S5: a ready-made batch of deterministic meaning questions (policy quick_review_v1), served
     without generation or a model."""
+    from app.bootstrap.wiring.learner import get_word_targets_service
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
-    from app.modules.content.infrastructure.repositories.looked_up_concepts import LookedUpConceptRepository
     from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
     from app.modules.learning.application.quick_review import QuickReviewService
     from app.modules.learning.infrastructure.quick_review_skips import QuickReviewSkipRepository
@@ -213,7 +225,7 @@ def get_quick_review_service():
     return QuickReviewService(
         profiles=UserLanguagePreferenceRepository(supabase_service),
         schedule=_RecognitionSchedule(ReviewStateRepository(supabase_service)),
-        saved=SavedConceptRepository(supabase_service), known=KnownConceptRepository(supabase_service),
+        saved=_ActiveTargets(SavedConceptRepository(supabase_service)), known=KnownConceptRepository(supabase_service),
         concepts=concepts, examples=ExampleSentenceRepository(supabase_service), glosses=concepts,
         sessions=LearningSessionRepository(supabase_service), activities=SessionActivityRepository(supabase_service),
         occurrences=LibraryOccurrenceService(
@@ -222,9 +234,10 @@ def get_quick_review_service():
             objects=LearningObjectRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         ),
         meanings=_SupportMeanings(SenseTranslationRepository(supabase_service)),
-        looked_up=LookedUpConceptRepository(supabase_service),
+        looked_up=None,  # lookups reach review through the targets gate (L1a)
         skips=QuickReviewSkipRepository(supabase_service),
         execution=get_activity_execution_service(),
+        activation=get_word_targets_service(),
     )
 
 

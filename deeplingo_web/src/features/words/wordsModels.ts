@@ -3,6 +3,11 @@ import { ApiError } from "../../lib/api/errors";
 // ADR-020 My words. The server resolves every Concept and alone decides "known";
 // the client only shows these views and sends selectors.
 export type WordList = "saved" | "known";
+// L1a: where a word is in the learner's plan. `known` is decided by the server's known check only.
+export type WordStatus = "backlog" | "active" | "suspended" | "known";
+
+// The usage ladder R0..R5: how far the learner got with a word.
+export const RUNG_LABELS = ["Seen", "Recognised", "Recalled", "Used with a hint", "Used on your own", "Durable"] as const;
 
 export interface MyWord {
   conceptId: string;
@@ -17,6 +22,27 @@ export interface MyWord {
   masteryState: string | null;
   masteryOverall: number | null;
   nextReviewAt: string | null;
+  status: WordStatus;
+  explicit: boolean;
+  priority: number;
+  levelLabel: string | null;
+  rung: number;
+  aboveLevel: boolean;
+}
+
+export interface TargetSummary {
+  backlog: number;
+  active: number;
+  suspended: number;
+  known: number;
+  activatedToday: number;
+  dailyNewLimit: number;
+  declaredLevel: string | null;
+}
+
+export interface MyWordsView {
+  words: MyWord[];
+  summary: TargetSummary | null;
 }
 
 export interface DictionarySense {
@@ -67,6 +93,14 @@ export function parseMyWord(raw: unknown): MyWord {
   const overall = r.mastery_overall;
   if (overall !== null && overall !== undefined && typeof overall !== "number") fail();
   if (typeof r.saved !== "boolean") fail();
+  const status = r.status === undefined ? "active" : r.status;
+  if (status !== "backlog" && status !== "active" && status !== "suspended" && status !== "known") fail();
+  const rung = r.rung === undefined ? 0 : r.rung;
+  if (typeof rung !== "number" || !Number.isInteger(rung) || rung < 0 || rung > 5) fail();
+  const priority = r.priority === undefined ? 0 : r.priority;
+  if (typeof priority !== "number") fail();
+  if (r.explicit !== undefined && typeof r.explicit !== "boolean") fail();
+  if (r.above_level !== undefined && typeof r.above_level !== "boolean") fail();
   return {
     conceptId: text(r.concept_id),
     languageCode: text(r.language_code),
@@ -80,6 +114,12 @@ export function parseMyWord(raw: unknown): MyWord {
     masteryState: optionalText(r.mastery_state),
     masteryOverall: typeof overall === "number" ? overall : null,
     nextReviewAt: optionalText(r.next_review_at),
+    status,
+    explicit: r.explicit === undefined ? true : (r.explicit as boolean),
+    priority,
+    levelLabel: optionalText(r.level_label),
+    rung,
+    aboveLevel: r.above_level === true,
   };
 }
 
@@ -87,6 +127,46 @@ export function parseMyWords(raw: unknown): MyWord[] {
   const words = record(raw).words;
   if (!Array.isArray(words)) fail();
   return words.map(parseMyWord);
+}
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) fail();
+  return value;
+}
+
+export function parseTargetSummary(raw: unknown): TargetSummary | null {
+  if (raw === null || raw === undefined) return null;
+  const r = record(raw);
+  return {
+    backlog: count(r.backlog),
+    active: count(r.active),
+    suspended: count(r.suspended),
+    known: count(r.known),
+    activatedToday: count(r.activated_today),
+    dailyNewLimit: count(r.daily_new_limit),
+    declaredLevel: optionalText(r.declared_level),
+  };
+}
+
+export function parseMyWordsView(raw: unknown): MyWordsView {
+  return { words: parseMyWords(raw), summary: parseTargetSummary(record(raw).summary) };
+}
+
+// A save that needs one confirmation because the word is above the learner's declared level.
+export interface AboveLevelNotice {
+  level: string | null;
+  declaredLevel: string | null;
+}
+
+export function aboveLevelNotice(error: unknown): AboveLevelNotice | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || error.detail.code !== "above_level") return null;
+  const body = error.detail.raw;
+  const detail = body && typeof body === "object" ? (body as Record<string, unknown>).detail : null;
+  const d = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : {};
+  return {
+    level: typeof d.level === "string" ? d.level : null,
+    declaredLevel: typeof d.declared_level === "string" ? d.declared_level : null,
+  };
 }
 
 export function parseDictionarySearch(raw: unknown): DictionaryEntryResult[] {

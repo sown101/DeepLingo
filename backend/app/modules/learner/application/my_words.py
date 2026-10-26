@@ -16,14 +16,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.content.contracts import Concept
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import ConceptListReader, LanguagePreferenceStore
+from app.modules.learner.application.word_targets import TargetSummary, WordTargetsError, WordTargetsService
 from app.modules.learner.domain.concept_lists import ConceptList, KnownWord, SavedWord, SaveSource
+from app.modules.learner.domain.levels import is_above_level
 from app.modules.learner.domain.models import ConceptMastery
+from app.modules.learner.domain.word_targets import PRIORITY_EXPLICIT, TargetStatus
 
 
 class MyWordsError(ValueError):
-    def __init__(self, message: str, *, status_code: int, code: str):
+    def __init__(self, message: str, *, status_code: int, code: str, extra: dict | None = None):
         self.status_code = status_code
         self.code = code
+        self.extra = extra or {}
         super().__init__(message)
 
 
@@ -36,6 +40,7 @@ class SaveFromLookup(BaseModel):
     start_codepoint: int = Field(ge=0)
     end_codepoint: int = Field(gt=0)
     sense_id: str | None = Field(default=None, max_length=80)
+    acknowledge_above_level: bool = False
 
 
 class SaveFromDictionary(BaseModel):
@@ -45,6 +50,7 @@ class SaveFromDictionary(BaseModel):
     language_code: str = Field(min_length=2, max_length=16)
     entry_id: UUID
     sense_id: str = Field(min_length=1, max_length=80)
+    acknowledge_above_level: bool = False
 
 
 class SaveFromOccurrence(BaseModel):
@@ -53,6 +59,7 @@ class SaveFromOccurrence(BaseModel):
     source: Literal["occurrence"]
     library_item_id: UUID
     learning_object_id: UUID
+    acknowledge_above_level: bool = False
 
 
 SaveWordRequest = Annotated[SaveFromLookup | SaveFromDictionary | SaveFromOccurrence,
@@ -74,12 +81,20 @@ class MyWordView(BaseModel):
     mastery_state: str | None
     mastery_overall: float | None
     next_review_at: datetime | None
+    # L1a: the target's lifecycle. `known` is reported for words proved in a known check.
+    status: Literal["backlog", "active", "suspended", "known"] = "active"
+    explicit: bool = True
+    priority: int = 0
+    level_label: str | None = None
+    rung: int = 0
+    above_level: bool = False
 
 
 class MyWordsView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     words: list[MyWordView]
+    summary: TargetSummary | None = None
 
 
 class WordConceptResolver(Protocol):
@@ -113,7 +128,8 @@ class NextReviewReader(Protocol):
 class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, mastery: MasteryForConcepts, reviews: NextReviewReader,
-                 preferences: LanguagePreferenceStore):
+                 preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None):
+        self.targets = targets
         self.saved = saved
         self.known = known
         self.resolver = resolver
@@ -156,8 +172,18 @@ class MyWordsService:
             source, occurrence = SaveSource.OCCURRENCE, request.learning_object_id
         if concept.id is None:
             raise MyWordsError("This word cannot be saved right now.", status_code=503, code="word_unavailable")
-        saved = SavedWord(**self.saved.save(user.id, concept_id=concept.id, save_source=source.value,
-                                            source_learning_object_id=occurrence))
+        if self.targets is not None:
+            try:
+                row = self.targets.register(
+                    user, concept, save_source=source.value, explicit=True, priority=PRIORITY_EXPLICIT,
+                    source_learning_object_id=occurrence,
+                    acknowledge_above_level=bool(getattr(request, "acknowledge_above_level", False)))
+            except WordTargetsError as exc:
+                raise MyWordsError(str(exc), status_code=exc.status_code, code=exc.code, extra=exc.extra) from exc
+            saved = SavedWord(**row)
+        else:
+            saved = SavedWord(**self.saved.save(user.id, concept_id=concept.id, save_source=source.value,
+                                                source_learning_object_id=occurrence))
         known = self.known.concept_ids_for(user.id, [concept.id])
         return self._views([saved], [], {concept.id: concept}, user, known_ids=known)[0]
 
@@ -168,6 +194,24 @@ class MyWordsService:
         if not (removed_saved or removed_known):
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
 
+    def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> MyWordView:
+        """Learn it now (beyond the daily gate), pause it, or send it back to the backlog."""
+        if self.targets is None:
+            raise MyWordsError("Word status is not available.", status_code=503, code="targets_unavailable")
+        try:
+            row = self.targets.set_status(user, concept_id, status)
+        except WordTargetsError as exc:
+            raise MyWordsError(str(exc), status_code=exc.status_code, code=exc.code, extra=exc.extra) from exc
+        concept = next(iter(self.concepts.list_by_ids([concept_id])), None)
+        if concept is None:
+            raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
+        return self._views([SavedWord(**row)], [], {concept_id: concept}, user, known_ids=set())[0]
+
+    def activate_today(self, user: CurrentUser, language_code: str):
+        if self.targets is None:
+            raise MyWordsError("Word status is not available.", status_code=503, code="targets_unavailable")
+        return self.targets.activate_for_today(user, language_code)
+
     def list(self, user: CurrentUser, language_code: str | None = None) -> MyWordsView:
         language = language_code.strip().casefold() if language_code else None
         saved = [SavedWord(**row) for row in self.saved.list_for_user(user.id)]
@@ -175,8 +219,13 @@ class MyWordsService:
         ids = list(dict.fromkeys([item.concept_id for item in saved] + [item.concept_id for item in known]))
         concepts = {item.id: item for item in (self.concepts.list_by_ids(ids) if ids else [])
                     if language is None or item.language_code == language}
-        return MyWordsView(words=self._views(saved, known, concepts, user,
-                                             known_ids={item.concept_id for item in known}))
+        views = self._views(saved, known, concepts, user, known_ids={item.concept_id for item in known})
+        summary = None
+        if self.targets is not None and language:
+            summary = self.targets.summary(
+                user.id, language, [item.status for item in saved if item.language_code == language],
+                known_count=len([item for item in known if item.language_code == language]))
+        return MyWordsView(words=views, summary=summary)
 
     def _views(self, saved: list[SavedWord], known: list[KnownWord], concepts: dict, user: CurrentUser, *,
                known_ids: set[UUID]) -> list[MyWordView]:
@@ -188,10 +237,13 @@ class MyWordsService:
             user_id=user.id, concept_ids=ids)} if ids else {}
         due = self.reviews.next_due_by_concept(user_id=user.id, concept_ids=ids) if ids else {}
         views = []
+        declared: dict[str, str | None] = {}
         for concept_id in ids:
             concept = concepts[concept_id]
             entry = saved_by_id.get(concept_id)
             known_entry = known_by_id.get(concept_id)
+            if self.targets is not None and concept.language_code not in declared:
+                declared[concept.language_code] = self.targets.settings(user.id, concept.language_code).declared_level
             gloss = (concept.metadata or {}).get("sense_gloss")
             item = mastery.get(concept_id)
             views.append(MyWordView(
@@ -199,10 +251,15 @@ class MyWordsService:
                 kind=concept.type.value if hasattr(concept.type, "value") else str(concept.type),
                 gloss=gloss if isinstance(gloss, str) else None,
                 list=ConceptList.KNOWN if concept_id in known_ids else ConceptList.SAVED,
-                saved=entry is not None, save_source=entry.save_source if entry else None,
+                saved=entry is not None and entry.explicit, save_source=entry.save_source if entry else None,
                 added_at=entry.created_at if entry else (known_entry.created_at if known_entry else None),
                 mastery_state=(item.state.value if hasattr(item.state, "value") else str(item.state)) if item else None,
                 mastery_overall=item.overall if item else None,
                 next_review_at=due.get(concept_id),
+                status="known" if concept_id in known_ids else (entry.status if entry else "active"),
+                explicit=entry.explicit if entry else False, priority=entry.priority if entry else 0,
+                level_label=entry.level_label if entry else None, rung=entry.rung if entry else 0,
+                above_level=bool(entry and is_above_level(concept.language_code, entry.level_label,
+                                                          declared.get(concept.language_code))),
             ))
         return views

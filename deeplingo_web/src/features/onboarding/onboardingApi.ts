@@ -50,10 +50,18 @@ export function parseLanguageProfile(raw: unknown): LearnerLanguageProfile {
   if (typeof r.is_complete !== "boolean") {
     throw new ApiError("parse", null, { message: "Invalid language profile response" });
   }
+  // The level and daily limit are additive: an older server leaves them out and they stay absent here.
+  const declared = r.declared_level === undefined ? undefined : nullableString(r.declared_level);
+  const limit = r.daily_new_limit;
+  if (limit !== undefined && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 50)) {
+    throw new ApiError("parse", null, { message: "Invalid language profile response" });
+  }
   return {
     learning_language: learningLanguage,
     support_language: supportLanguage,
     is_complete: r.is_complete,
+    ...(declared !== undefined ? { declared_level: declared } : {}),
+    ...(limit !== undefined ? { daily_new_limit: limit } : {}),
   };
 }
 

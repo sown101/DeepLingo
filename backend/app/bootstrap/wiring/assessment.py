@@ -3,6 +3,7 @@ from fastapi import Depends
 
 from app.bootstrap.wiring.learning import get_activity_execution_service
 from app.bootstrap.wiring.clients import service_client
+from app.bootstrap.wiring.learner import get_word_targets_service
 from app.bootstrap.wiring.review import build_review_scheduler
 from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.assessment.application.attempts import ActivityAttemptService
@@ -50,6 +51,7 @@ def get_mastery_evidence_service() -> MasteryEvidenceService:
         sessions=LearningSessionRepository(supabase_service),
         activities=SessionActivityRepository(supabase_service),
         learning_objects=LearningObjectRepository(supabase_service),
+        recognition=get_word_targets_service(),
     )
 
 

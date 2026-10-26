@@ -39,7 +39,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
     ("GET", "/learner/me/continue-learning"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
-    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+
     # M1 S4: practice log (selectors and raw Dictation input; practice only).
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/dictation"),
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
@@ -94,6 +95,21 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/words"),
     ("POST", "/learner/me/words"),
     ("DELETE", "/learner/me/words/{concept_id}"),
+    ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
+    ("POST", "/learner/me/words/activate-today"),  # L1a: runs the daily gate
+    # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
+    ("POST", "/learner/me/lists"),
+    ("GET", "/learner/me/lists"),
+    ("GET", "/learner/me/lists/{list_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}"),
+    ("POST", "/learner/me/lists/{list_id}/import"),
+    ("PUT", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
+    ("GET", "/learner/me/video-coverage"),
+    ("GET", "/learner/me/video-coverage/{library_item_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
@@ -119,7 +135,8 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
     ("GET", "/learner/me/continue-learning"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
-    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+    ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
+
     # M1 S4: practice log (selectors and raw Dictation input; practice only).
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/dictation"),
     ("POST", "/learner/me/library/videos/{library_item_id}/practice-events/lookup"),
@@ -172,6 +189,21 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/words"),
     ("POST", "/learner/me/words"),
     ("DELETE", "/learner/me/words/{concept_id}"),
+    ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
+    ("POST", "/learner/me/words/activate-today"),  # L1a: runs the daily gate
+    # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
+    ("POST", "/learner/me/lists"),
+    ("GET", "/learner/me/lists"),
+    ("GET", "/learner/me/lists/{list_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}"),
+    ("POST", "/learner/me/lists/{list_id}/import"),
+    ("PUT", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
+    ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
+    ("GET", "/learner/me/video-coverage"),
+    ("GET", "/learner/me/video-coverage/{library_item_id}"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),

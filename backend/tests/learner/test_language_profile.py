@@ -226,6 +226,9 @@ def test_api_uses_current_user_and_rejects_cross_user_query(api):
         "learning_language": "ja",
         "support_language": "vi",
         "is_complete": True,
+        # L1a added two additive fields to the language profile.
+        "declared_level": None,
+        "daily_new_limit": 10,
     }
     assert service.last_user == USER_A
     assert forbidden.status_code == 422
