@@ -56,10 +56,19 @@ Branch `chore/b4-1-remove-semantic-assessment` (local, on top of B3) is B4.1 of 
 replacement (owner approved option B on 2026-10-26): it removes the AI free-text grader (recall, translation and
 sentence_build activities, their generators and checks, the semantic Evidence policy, the review decision for them),
 the `Evidence` object (the score and the grounded concept now go straight into `ReviewUpdatePolicy`) and the
-`AI_SEMANTIC_ASSESSMENT_MAX_RETRIES` setting. No API or schema change; the web renderers for the removed activity
-types stay until B4.2. `ActivityEvidencePolicy` (with `MasteryDimension`) stays because it is stored inside activity
-payloads, and `AI_SEMANTIC_ASSESSMENT_MODEL` stays because the production provider guard still reads it. Next: B4.2
-(one-step `POST .../answer`, additive migration) and B4.3 (drop `assessments` and `assessment_applications`).
+`AI_SEMANTIC_ASSESSMENT_MAX_RETRIES` setting. No API or schema change. `ActivityEvidencePolicy` (with `MasteryDimension`) stays because it is stored inside activity
+payloads, and `AI_SEMANTIC_ASSESSMENT_MODEL` stays because the production provider guard still reads it.
+Branch `chore/b4-2-answer-endpoint` (local, on top of B4.1) is B4.2, three commits: the additive migration
+`20261027110000_graded_attempt_b4_2.sql` (grading columns on `attempts`, the RPC `submit_graded_attempt`,
+`mark_concept_known` and `quick_review_next_snapshot` reading graded attempts; NOT applied, never executed), the
+backend (`ActivityAnswerService`, `POST /learner/me/session-activities/{id}/answer` replaces `/attempts` and
+`/attempts/{id}/assess`; the first graded answer closes the activity; `Assessment` is no longer written) and the web
+(one-step answer, the pending answer ends with its graded result, no translation or sentence_build renderer).
+Tested locally: backend suite, import-linter, web typecheck, unit tests, lint, build, Playwright (mocked). Not
+verified: the SQL, the PostgREST repository code and Quick review against a real database (`learning-app` has no
+MCQ, Quick review, known-check or example-practice activity yet), the live e2e scripts. Deploy order: apply the
+migration, deploy the code, then B4.3 (drop `assessments`, `assessment_applications`, the old RPCs and
+`review_events.assessment_id`).
 Kept because code or a tool points at them: module boundaries, database
 schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two review documents.
 

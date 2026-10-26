@@ -212,62 +212,6 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
   );
 }
 
-export function TranslationRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
-  const [text, setText] = useState("");
-  if (activity.payload.kind !== "translation") return null;
-  const { instruction, source_text } = activity.payload.execution;
-  return (
-    <div className="stack">
-      <h2>{instruction}</h2>
-      <p className="cloze-text">{source_text}</p>
-      <label htmlFor="translation-answer">Your translation</label>
-      <textarea
-        id="translation-answer"
-        rows={3}
-        value={text}
-        disabled={busy}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <button
-        type="button"
-        className="btn primary"
-        disabled={busy || !text.trim()}
-        onClick={() => onSubmit({ text: text.trim() })}
-      >
-        {busy ? "Submitting…" : "Check"}
-      </button>
-    </div>
-  );
-}
-
-export function SentenceBuildRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
-  const [text, setText] = useState("");
-  if (activity.payload.kind !== "sentence_build") return null;
-  const { instruction, meaning_hint } = activity.payload.execution;
-  return (
-    <div className="stack">
-      <h2>{instruction}</h2>
-      <p className="muted">Hint: {meaning_hint}</p>
-      <label htmlFor="sentence-answer">Your sentence</label>
-      <textarea
-        id="sentence-answer"
-        rows={2}
-        value={text}
-        disabled={busy}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <button
-        type="button"
-        className="btn primary"
-        disabled={busy || !text.trim()}
-        onClick={() => onSubmit({ text: text.trim() })}
-      >
-        {busy ? "Submitting…" : "Check"}
-      </button>
-    </div>
-  );
-}
-
 export function UnknownActivityRenderer({ activity }: { activity: ParsedActivity }) {
   return (
     <div className="stack">

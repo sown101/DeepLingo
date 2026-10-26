@@ -7,13 +7,12 @@ import { parseLibraryVideoSummary, parseLibraryVideoDetail } from "../features/l
 import { parseImportResponse } from "../features/library/libraryApi";
 import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionView } from "../features/video/videoModels";
 import { parseVideoWorkspace } from "../features/video/workspace/workspaceModels";
-import { parseActivityResult, parseAssessmentFeedback, parseAttemptReceipt } from "../features/shared/activities/activityModels";
+import { parseActivityResult, parseAssessmentFeedback } from "../features/shared/activities/activityModels";
 import { parseVideoSessionNext, parseVideoSessionStart } from "../features/learningSession/learningSessionModels";
 import {
   activityExecutions,
   apiErrorBodies,
   assessmentFeedback,
-  attemptReceipts,
   conceptInteraction,
   conceptInteractionFromDictionary,
   ids,
@@ -125,8 +124,6 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
       activityExecutions.mcq,
       activityExecutions.cloze,
       activityExecutions.dictation,
-      activityExecutions.translation,
-      activityExecutions.sentenceBuild,
     ]) {
       expect(parseActivityResult(fixture)?.payload.kind).not.toBe("unknown");
     }
@@ -180,35 +177,17 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseVideoSessionNext({ ...practiceNext.active, completed_count: undefined })).toThrow(ApiError);
   });
 
-  it("keeps Attempt receipts minimal across created and reconciled writes", () => {
-    const created = parseAttemptReceipt(attemptReceipts.created);
-    const reconciled = parseAttemptReceipt(attemptReceipts.reconciled);
-    expect(created).toEqual({ attemptId: ids.attempt });
-    expect(reconciled).toEqual(created);
-    const attemptIdOnly = { attempt_id: attemptReceipts.created.attempt.attempt_id };
-    expect(parseAttemptReceipt({ status: "submitted", attempt: attemptIdOnly, metadata: {} })).toEqual(created);
-    expect(() => parseAttemptReceipt({ ...attemptReceipts.created, attempt: { ...attemptReceipts.created.attempt, attempt_id: "bad-id" } })).toThrow(ApiError);
-    expect(parseAttemptReceipt({ ...attemptReceipts.created, attempt: { ...attemptReceipts.created.attempt, mastery: { score: 1 } } })).not.toHaveProperty("mastery");
-  });
-
-  it("matches current assessed and uncertain feedback serialization without inferring an outcome", () => {
-    for (const fixture of Object.values(assessmentFeedback)) {
-      expect(parseAssessmentFeedback(fixture).outcome).toBeDefined();
-    }
-    // exclude_none omits correct/score for current unassessed feedback.
-    expect(parseAssessmentFeedback(assessmentFeedback.uncertain)).toMatchObject({
-      status: "unassessed", outcome: "uncertain", correct: null, score: null,
+  it("matches the answer result: only correct and incorrect, and nothing is inferred", () => {
+    expect(parseAssessmentFeedback(assessmentFeedback.correct)).toEqual({
+      outcome: "correct", correct: true, score: 1, feedbackText: "Correct.",
     });
-    // Current service can emit assessed feedback without a boolean in internal
-    // feedback; its projection explicitly labels this as incorrect and does not
-    // ask Web to derive correctness from score.
-    expect(parseAssessmentFeedback({ status: "assessed", outcome: "incorrect", score: 1, feedback_text: "Response assessed." }).correct).toBeNull();
-    expect(() => parseAssessmentFeedback({ status: "assessed", correct: true, score: 1, feedback_text: "Correct." })).toThrow(ApiError);
+    expect(parseAssessmentFeedback(assessmentFeedback.incorrect)).toMatchObject({ outcome: "incorrect", correct: false, score: 0 });
     expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, outcome: "future" })).toThrow(ApiError);
+    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, outcome: "partial" })).toThrow(ApiError);
     expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, correct: false })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.partial, correct: true })).toThrow(ApiError);
+    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, correct: undefined })).toThrow(ApiError);
+    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, score: undefined })).toThrow(ApiError);
     expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, score: Number.POSITIVE_INFINITY })).toThrow(ApiError);
-    expect(() => parseAssessmentFeedback({ ...assessmentFeedback.uncertain, correct: true })).toThrow(ApiError);
     expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, feedback_text: undefined })).toThrow(ApiError);
     expect(() => parseAssessmentFeedback({ ...assessmentFeedback.correct, feedback_text: " " })).toThrow(ApiError);
   });

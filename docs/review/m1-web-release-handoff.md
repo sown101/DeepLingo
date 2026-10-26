@@ -57,7 +57,7 @@ every operation in it calls one. Paths are relative to `/api/v1/v3`.
 | Companion learner turn: POST `.../companion/turns` | [CompanionService.turn](../../backend/app/modules/learning/application/companion.py) -> [SpeechTranscriber.transcribe](../../backend/app/modules/learning/application/speech_transcription.py) -> `_model_turn` -> optional agent lookup + plain turn/fallback -> TTS | STT plus text model(s), optional TTS. VAD can reject before STT. `_DictionaryLookup` in [speaking wiring](../../backend/app/bootstrap/wiring/speaking.py) calls dictionary search **without a translation user**, so that tool does not add a sense-translation model call. |
 | Leave Companion: POST `.../companion/finish`, or a closing turn | Client [finishOpenSession](../../deeplingo_web/src/features/companion/CompanionConversation.tsx) -> `CompanionService.finish/_remember/_memory_notes` | Can propose memory with a model only if current consent is on and learner speech exists. Fresh consent is not assumed. Leaving is best effort; a summary response does not prove all finish work was awaited. |
 | Quick review preview/start/next | [QuickReviewService](../../backend/app/modules/learning/application/quick_review.py) -> production deterministic builder; [ExecutionDeliveryService](../../backend/app/modules/learning/application/execution.py) delivers stored payload, without regeneration | **No LLM** on these paths. Missing meaning/distractors yields unavailable/empty; it does not invoke a model to fill gaps. [Bootstrap wiring](../../backend/app/bootstrap/wiring/learning.py) supplies stored gloss/translation/occurrence ports. |
-| Quick review Check: Attempt POST -> assess POST | [ActivityAttemptService](../../backend/app/modules/assessment/application/attempts.py) persists raw keyed response; [MasteryEvidenceService._assessment_service_for_attempt](../../backend/app/modules/assessment/application/evidence_application.py) uses [DeterministicAssessmentService](../../backend/app/modules/assessment/application/deterministic.py); atomic review application | **No AI call**: the AI free-text grader was removed in B4.1 (2026-10-26); every answer is graded from the stored answer key. |
+| Quick review Check: answer POST (B4.2) | [ActivityAnswerService](../../backend/app/modules/assessment/application/answers.py) grades the keyed response from the stored answer key and stores it with the review change in one commit (`submit_graded_attempt`) | **No AI call**: the AI free-text grader was removed in B4.1 (2026-10-26); every answer is graded from the stored answer key. |
 
 Free-span POST `.../lookup` uses [WordLookupService.lookup](../../backend/app/modules/content/application/word_lookup.py)
 and can select/render a dictionary sense with a model; dictionary search with a user/support-language
@@ -155,7 +155,7 @@ fewer than the required runs. Do not retry a failed run into the same sample set
 ### Cleanup (what the code does, and what is not verified)
 
 `e2e_learner.py cleanup <state>` deletes, for the disposable learner only, in order: `review_events`,
-`assessment_applications`, `assessments`, `attempts`, `session_activities`,
+`attempts`, `session_activities`,
 `learning_sessions`, `review_states`, `saved_concepts`,
 `learner_videos`, `user_language_preferences`, `profiles`, then the Auth user. It never touches shared
 content.
@@ -277,8 +277,8 @@ UUID/raw answer/receipt, never generate a replacement submission or automaticall
 The existing `e2e_learner.py cleanup <state>` removes the account's owned rows and Auth user, retaining
 shared content. For acceptance it still needs readback by that disposable user ID:
 `profiles`, `user_language_preferences`, `learner_videos`, `saved_concepts`, `learning_sessions`,
-`session_activities` (recorded session IDs), `attempts`, `assessments` (recorded attempt IDs),
-`assessment_applications`, `review_states` and `review_events` (recorded review-state IDs); also cascade-owned workspace/practice/memory data where present.
+`session_activities` (recorded session IDs), `attempts`,
+`review_states` and `review_events` (recorded review-state IDs); also cascade-owned workspace/practice/memory data where present.
 `learner_looked_up_concepts` and `learner_quick_review_skips` have profile CASCADE in
 [20261020090000](../../backend/supabase/migrations/20261020090000_quick_review_completion_m1s7d.sql);
 they must also be read back, not silently assumed empty. Confirm Auth user absence separately.

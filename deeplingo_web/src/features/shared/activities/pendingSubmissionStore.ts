@@ -12,7 +12,6 @@ export interface PendingSubmission {
   sessionId: string;
   submissionId: string;
   rawResponse: ActivityAnswer;
-  attemptId?: string;
 }
 export interface PendingEnvelope { principalId: string; records: Record<string, PendingSubmission> }
 export interface PendingStorage {
@@ -103,7 +102,7 @@ function validate(raw: unknown): PendingEnvelope {
   for (const item of Object.values(value.records)) {
     if (!item || typeof item.activityId !== "string" || typeof item.sessionId !== "string" ||
       typeof item.submissionId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.submissionId) ||
-      !safeAnswer(item.rawResponse) || (item.attemptId !== undefined && typeof item.attemptId !== "string") ||
+      !safeAnswer(item.rawResponse) ||
       Object.keys(item).some(k => !["activityId", "sessionId", "submissionId", "rawResponse", "attemptId"].includes(k)))
       throw new ApiError("validation", null, { message: "Invalid pending transport state." });
   }
@@ -132,7 +131,16 @@ export class PendingSubmissionStore {
       }
     }
     if (!raw) return { principalId, records: {} };
-    return validate(raw);
+    const value = validate(raw);
+    // Before B4.2 a stored receipt (`attemptId`) meant "saved, not yet assessed". Such an Attempt was never
+    // graded and cannot be graded now, so the record is dropped instead of resent.
+    const legacy = Object.entries(value.records).filter(([, item]) => "attemptId" in item);
+    if (legacy.length) {
+      for (const [context] of legacy) delete value.records[context];
+      if (Object.keys(value.records).length) await this.storage.put(value);
+      else await this.storage.deleteIfPrincipal(principalId);
+    }
+    return value;
   }
 
   async read(principalId: string, context: string): Promise<PendingSubmission | null> {
@@ -150,20 +158,11 @@ export class PendingSubmissionStore {
     if (!safeAnswer(answer)) throw new ApiError("validation", 422, { message: "Invalid raw response." });
     const item = { activityId, sessionId, submissionId: crypto.randomUUID(), rawResponse: { ...answer } };
     value.records[context] = item;
-    await this.storage.put(value); // Must complete BEFORE submitAttempt issues POST.
+    await this.storage.put(value); // Must complete BEFORE submitAnswer issues POST.
     return item;
   }
 
-  async receipt(principalId: string, context: string, submissionId: string, attemptId: string): Promise<void> {
-    const value = await this.load(principalId);
-    const item = value.records[context];
-    if (!item || item.submissionId !== submissionId)
-      throw new ApiError("unauthorized", 401, { message: "Pending scope changed." });
-    item.attemptId = attemptId;
-    await this.storage.put(value);
-  }
-
-  // A25: the server closed the question before this answer was stored; it will never take it.
+  // The answer is finished: graded and received, or refused for good (the question is closed or answered).
   async discard(principalId: string, context: string, submissionId: string): Promise<void> {
     const value = await this.load(principalId);
     if (value.records[context]?.submissionId !== submissionId) return;
@@ -172,11 +171,4 @@ export class PendingSubmissionStore {
     else await this.storage.deleteIfPrincipal(principalId);
   }
 
-  async complete(principalId: string, attemptId: string): Promise<void> {
-    const value = await this.load(principalId);
-    for (const [context, item] of Object.entries(value.records))
-      if (item.attemptId === attemptId) delete value.records[context];
-    if (Object.keys(value.records).length) await this.storage.put(value);
-    else await this.storage.deleteIfPrincipal(principalId);
-  }
 }

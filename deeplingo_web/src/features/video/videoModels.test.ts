@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
 import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionView } from "./videoModels";
-import { parseActivityResult, parseAttemptReceipt, parseAssessmentFeedback } from "../shared/activities/activityModels";
+import { parseActivityResult, parseAssessmentFeedback } from "../shared/activities/activityModels";
 import { parseVideoSessionStart, parseVideoSessionNext } from "../learningSession/learningSessionModels";
 import { youtubeIdFromUrl } from "./playbackApi";
 import { activityExecutions } from "../../contracts/backendV1Fixtures";
@@ -270,39 +270,15 @@ describe("activity execution parsing", () => {
   });
 });
 
-describe("attempt/assessment parsing", () => {
-  it("parses attempt receipt", () => {
-    expect(
-      parseAttemptReceipt({
-        status: "submitted",
-        attempt: { attempt_id: LO_ID, session_activity_id: SEG_ID, attempt_number: 1, activity_type: "cloze", status: "submitted", submitted_at: null },
-        metadata: {},
-      }).attemptId,
-    ).toBe(LO_ID);
+describe("answer feedback parsing", () => {
+  it("parses a graded answer", () => {
+    const feedback = parseAssessmentFeedback({ outcome: "correct", correct: true, score: 1, feedback_text: "Correct." });
+    expect(feedback).toEqual({ outcome: "correct", correct: true, score: 1, feedbackText: "Correct." });
   });
 
-  it("rejects malformed attempt receipt", () => {
-    expect(() => parseAttemptReceipt({ status: "unknown" })).toThrow();
-    expect(() => parseAttemptReceipt({ status: "submitted", attempt: {} })).toThrow();
-  });
-
-  it("parses assessed feedback", () => {
-    const feedback = parseAssessmentFeedback({
-      status: "assessed",
-      outcome: "correct",
-      correct: true,
-      score: 1,
-      feedback_text: "Correct.",
-    });
-    expect(feedback.correct).toBe(true);
-  });
-
-  it("uncertain feedback must be unassessed with no score", () => {
-    expect(() =>
-      parseAssessmentFeedback({ status: "assessed", outcome: "uncertain", correct: null, score: null, feedback_text: null }),
-    ).toThrow();
-    const uncertain = parseAssessmentFeedback({ status: "unassessed", outcome: "uncertain", correct: null, score: null, feedback_text: "Unable to assess confidently ” try again." });
-    expect(uncertain.outcome).toBe("uncertain");
+  it("rejects an outcome the server no longer sends", () => {
+    expect(() => parseAssessmentFeedback({ outcome: "uncertain", correct: false, score: 0, feedback_text: "x" })).toThrow();
+    expect(() => parseAssessmentFeedback({ status: "assessed", outcome: "correct" })).toThrow();
   });
 });
 

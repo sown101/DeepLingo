@@ -1,12 +1,11 @@
-import type { AssessmentFeedback, AttemptReceipt, ParsedActivity } from "../shared/activities/activityModels";
+import type { AssessmentFeedback, ParsedActivity } from "../shared/activities/activityModels";
 import type { VideoLearningSessionNext } from "../../lib/api/dto";
 
 export type LearningSessionPhase =
   | "starting"
   | "loadingActivity"
   | "ready"
-  | "submittingAttempt"
-  | "assessing"
+  | "submitting"
   | "feedback"
   | "loadingNext"
   | "completed"
@@ -16,8 +15,7 @@ export interface LearningSessionError {
   scope:
     | "start"
     | "next"
-    | "attempt"
-    | "assessment"
+    | "answer"
     | "materialization"
     | "unsupported";
   message: string;
@@ -32,7 +30,6 @@ export interface LearningSessionState {
   activity: ParsedActivity | null;
   activityCount: number;
   completedCount: number;
-  attempt: AttemptReceipt | null;
   feedback: AssessmentFeedback | null;
   // Presentation marker only. The adapter persists/reconciles the original key;
   // blind resubmission with a new key remains forbidden.
@@ -50,14 +47,11 @@ export type LearningSessionEvent =
   | { type: "LOAD_NEXT" }
   | { type: "NEXT_SUCCEEDED"; next: VideoLearningSessionNext; activity: ParsedActivity | null }
   | { type: "NEXT_FAILED"; error: LearningSessionError }
-  | { type: "SUBMIT_ATTEMPT" }
-  | { type: "ATTEMPT_SUCCEEDED"; receipt: AttemptReceipt }
-  | { type: "RESTORE_PENDING"; activity: ParsedActivity; receipt: AttemptReceipt; sessionId: string }
-  | { type: "ATTEMPT_AMBIGUOUS" }
-  | { type: "ATTEMPT_FAILED"; error: LearningSessionError }
-  | { type: "ASSESS" }
-  | { type: "ASSESSMENT_SUCCEEDED"; feedback: AssessmentFeedback }
-  | { type: "ASSESSMENT_FAILED"; error: LearningSessionError }
+  | { type: "SUBMIT_ANSWER" }
+  | { type: "RESTORE_PENDING"; activity: ParsedActivity; feedback: AssessmentFeedback; sessionId: string }
+  | { type: "ANSWER_AMBIGUOUS" }
+  | { type: "ANSWER_FAILED"; error: LearningSessionError }
+  | { type: "ANSWER_GRADED"; feedback: AssessmentFeedback }
   | { type: "CONTINUE" }
   | { type: "RESET" };
 
@@ -68,7 +62,6 @@ export const initialLearningSessionState: LearningSessionState = {
   activity: null,
   activityCount: 0,
   completedCount: 0,
-  attempt: null,
   feedback: null,
   ambiguousAttemptActivityId: null,
   known: null,
@@ -99,7 +92,7 @@ export function learningSessionReducer(
     case "START_FAILED":
       return { ...state, phase: "failure", error: event.error };
     case "LOAD_NEXT":
-      return { ...state, phase: "loadingActivity", feedback: null, attempt: null, error: null };
+      return { ...state, phase: "loadingActivity", feedback: null, error: null };
     case "NEXT_SUCCEEDED": {
       if (
         (state.sessionId !== null && event.next.session_id !== state.sessionId) ||
@@ -159,60 +152,39 @@ export function learningSessionReducer(
         activity: event.activity,
         activityCount: event.next.activity_count,
         completedCount: event.next.completed_count,
-        attempt: null,
         feedback: null,
         error: null,
       };
     }
     case "NEXT_FAILED":
       return { ...state, phase: "failure", error: event.error };
-    case "SUBMIT_ATTEMPT":
-      return { ...state, phase: "submittingAttempt", error: null };
+    case "SUBMIT_ANSWER":
+      return { ...state, phase: "submitting", error: null };
     case "RESTORE_PENDING":
-      return { ...state, phase: "assessing", activity: event.activity, attempt: event.receipt, sessionId: event.sessionId, error: null, ambiguousAttemptActivityId: null };
-    case "ATTEMPT_SUCCEEDED":
-      return { ...state, phase: "assessing", attempt: event.receipt };
-    case "ATTEMPT_AMBIGUOUS":
+      return { ...state, phase: "feedback", activity: event.activity, feedback: event.feedback, sessionId: event.sessionId, error: null, ambiguousAttemptActivityId: null };
+    case "ANSWER_AMBIGUOUS":
       // Durable transport state owns recovery; retry uses the ORIGINAL UUID/payload.
       return {
         ...state,
         phase: "failure",
         ambiguousAttemptActivityId: state.activity?.sessionActivityId ?? null,
         error: {
-          scope: "attempt",
+          scope: "answer",
           message:
             "We could not confirm your answer was received. Your original submission is saved locally. " +
             "Retry submission to reconcile it safely; do not enter a replacement answer.",
           retryable: true,
         },
       };
-    case "ATTEMPT_FAILED":
+    case "ANSWER_FAILED":
       return { ...state, phase: "failure", error: event.error };
-    case "ASSESS":
-      return { ...state, phase: "assessing", error: null };
-    case "ASSESSMENT_SUCCEEDED":
+    case "ANSWER_GRADED":
       return { ...state, phase: "feedback", feedback: event.feedback };
-    case "ASSESSMENT_FAILED":
-      return {
-        ...state,
-        phase: "failure",
-        error: {
-          scope: "assessment",
-          message: "Your answer was saved but assessment failed. You can retry assessment.",
-          retryable: true,
-        },
-      };
     case "CONTINUE":
-      return { ...state, phase: "loadingNext", feedback: null, attempt: null };
+      return { ...state, phase: "loadingNext", feedback: null };
     case "RESET":
       return { ...initialLearningSessionState };
     default:
       return state;
   }
-}
-
-// Assessment retry must reuse the SAME attempt ID; a missing attempt means the
-// failure happened before/at attempt creation, not during assessment.
-export function canRetryAssessment(state: LearningSessionState): boolean {
-  return state.attempt !== null && state.phase === "failure" && state.error?.scope === "assessment";
 }

@@ -6,7 +6,6 @@ const VIDEO = "22222222-2222-2222-2222-222222222222";
 const CONCEPT = "66666666-6666-6666-6666-666666666666";
 const SESSION = "33333333-3333-3333-3333-333333333333";
 const ACTIVITY = "44444444-4444-4444-4444-444444444444";
-const RECEIPT = "55555555-5555-5555-5555-555555555555";
 const API = "/api/v1/v3";
 type NextMode = "materialization_failed" | "active" | "completed" | "failure";
 
@@ -53,16 +52,15 @@ async function fixture(page: Page, incompleteB = false) {
         return json(route,{session_id:SESSION,status:nextMode,activity_count:2,completed_count:nextMode==="completed"?2:0,current_activity:nextMode==="active"?activity(owner):null});
       }
       if (path === "/learner/me/session-activities/"+ACTIVITY+"/execute") return json(route,activity(owner));
-      if (path === "/learner/me/session-activities/"+ACTIVITY+"/attempts") {
+      if (path === "/learner/me/session-activities/"+ACTIVITY+"/answer") {
         expect(body).toEqual({raw_response:{text:"learner answer"},submission_id:expect.stringMatching(/^[0-9a-f-]{36}$/)});
         const command = body as {submission_id:string;raw_response:unknown};
         const key = owner+":"+command.submission_id, payload = JSON.stringify(command.raw_response);
         if (fakeAttempts.has(key) && fakeAttempts.get(key)!==payload) return json(route,{detail:"submission_conflict"},409);
         fakeAttempts.set(key,payload);
         if (loseReceipt) { loseReceipt=false; return route.abort("failed"); }
-        return json(route,{status:"submitted",attempt:{attempt_id:RECEIPT}});
+        return json(route,{outcome:"incorrect",correct:false,score:0,feedback_text:"Not quite."});
       }
-      if (path === "/learner/me/attempts/"+RECEIPT+"/assess") return json(route,{status:"unassessed",outcome:"uncertain",feedback_text:"Unable to assess confidently — try again."});
       return json(route,{detail:{message:"unmocked route"}},404);
     }
     if (url.origin === "http://localhost:5173") return route.continue();
@@ -162,14 +160,14 @@ test("W02 materialization/error/loading never complete; only explicit /next comp
   f.releaseNext();
   await page.getByLabel("Your answer for the blank").fill("learner answer");
   await page.getByRole("button",{name:"Check",exact:true}).click();
-  await expect(page.getByRole("heading",{name:/Unable to assess confidently/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Not quite."})).toBeVisible();
   await expect(page.getByText("0 of 2")).toBeVisible();
   await expect(page.getByText("Practice complete")).toHaveCount(0);
   f.setNext("completed");
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Practice complete"})).toBeVisible();
   expect(f.calls.filter((c) => c.path.endsWith("/practice")).length).toBe(startCount);
-  expect(f.calls.filter((c) => c.path.endsWith("/attempts")&&c.method==="POST")).toHaveLength(1);
+  expect(f.calls.filter((c) => c.path.endsWith("/answer")&&c.method==="POST")).toHaveLength(1);
 });
 
 for (const flow of ["Practice"] as const) {
@@ -183,14 +181,13 @@ for (const flow of ["Practice"] as const) {
   await page.getByLabel("Your answer for the blank").fill("learner answer");
   await page.getByRole("button",{name:"Check",exact:true}).click();
   await expect(page.getByRole("button",{name:"Retry submission",exact:true})).toBeVisible();
-  const first=f.calls.filter(c=>c.path.endsWith("/attempts")&&c.method==="POST");
+  const first=f.calls.filter(c=>c.path.endsWith("/answer")&&c.method==="POST");
   expect(first).toHaveLength(1);
   await page.reload();
-  await expect(page.getByRole("heading",{name:/Unable to assess confidently/})).toBeVisible();
-  const attempts=f.calls.filter(c=>c.path.endsWith("/attempts")&&c.method==="POST");
+  await expect(page.getByRole("heading",{name:"Not quite."})).toBeVisible();
+  const attempts=f.calls.filter(c=>c.path.endsWith("/answer")&&c.method==="POST");
   expect(attempts).toHaveLength(2);expect(attempts[1].body).toEqual(attempts[0].body);
   expect(f.fakeAttemptCount()).toBe(1);
   expect(await page.evaluate(()=>localStorage.getItem("deeplingo.pending-submissions.v1"))).toBeNull();
-  expect(f.calls.filter(c=>c.path.endsWith("/assess"))).toHaveLength(1);
  });
 }

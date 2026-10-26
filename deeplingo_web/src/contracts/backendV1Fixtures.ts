@@ -169,8 +169,6 @@ export const activityExecutions = {
     end_ms: 2100,
     prompt: "Type what you hear.",
   }),
-  translation: activity("translation", { instruction: "Translate", source_text: "Hello world.", target_text: "Hello", response_language: "vi" }),
-  sentenceBuild: activity("sentence_build", { instruction: "Write a sentence", target_expression: "hello", meaning_hint: "a greeting", response_language: "en" }),
   unsupportedKnown: activity("watch", { video_id: ids.video, transcript_segment_id: ids.segment, start_ms: 0, end_ms: 1000, transcript_text: "Hello world." }),
 };
 
@@ -207,24 +205,9 @@ export const practiceNext = {
   },
 };
 
-export const attemptReceipts = {
-  created: {
-    status: "submitted",
-    attempt: { attempt_id: ids.attempt, submission_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", session_activity_id: ids.sessionActivity, attempt_number: 1, activity_type: "cloze", status: "submitted", submitted_at: "2026-09-29T10:00:00Z" },
-    metadata: { created: true },
-  },
-  reconciled: {
-    status: "submitted",
-    attempt: { attempt_id: ids.attempt, submission_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", session_activity_id: ids.sessionActivity, attempt_number: 1, activity_type: "cloze", status: "submitted", submitted_at: "2026-09-29T10:00:00Z" },
-    metadata: { created: false },
-  },
-};
-
 export const assessmentFeedback = {
-  correct: { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Correct." },
-  incorrect: { status: "assessed", outcome: "incorrect", correct: false, score: 0, feedback_text: "Not quite." },
-  partial: { status: "assessed", outcome: "partial", correct: false, score: 0.5, feedback_text: "Partly correct." },
-  uncertain: { status: "unassessed", outcome: "uncertain", feedback_text: "Unable to assess confidently — try again." },
+  correct: { outcome: "correct", correct: true, score: 1, feedback_text: "Correct." },
+  incorrect: { outcome: "incorrect", correct: false, score: 0, feedback_text: "Not quite." },
 };
 
 export const apiErrorBodies = {

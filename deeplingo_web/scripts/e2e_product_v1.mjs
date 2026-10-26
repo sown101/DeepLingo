@@ -164,7 +164,7 @@ try {
     await page.waitForURL("**/practice");
     await page.getByRole("heading", { name: "Practice", level: 1 }).waitFor();
 
-    // Server latency per transition (start/next/attempt/assess) is typically
+    // Server latency per transition (start/next/answer) is typically
     // 2-10 s; poll to a time deadline rather than a tight iteration count.
     const practiceDeadline = Date.now() + 180_000;
     let completed = false;

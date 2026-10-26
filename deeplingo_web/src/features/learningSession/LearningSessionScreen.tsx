@@ -93,7 +93,6 @@ export function LearningSessionScreen(
         exit={{ to: `/library/videos/${libraryItemId}`, label: "Back to video" }}
         onRestart={() => runner.dispatch({ type: "START" })}
         onContinue={() => void runner.continueNext()}
-        onRetryAssessment={() => void runner.retryAssessment()}
         onRetrySubmission={() => void runner.retrySubmission()}
       />
     </section>

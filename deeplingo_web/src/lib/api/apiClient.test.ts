@@ -139,9 +139,9 @@ describe("W01 request lifecycle fencing", () => {
     vi.stubGlobal("fetch", fetchMock);
     const scope = new AbortController();
     const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"A",accessToken:TOKEN}),requestScope:{principalId:"A",signal:scope.signal}});
-    await client.post("/learner/me/session-activities/server-id/attempts",{raw_response:{text:"learner input"}});
+    await client.post("/learner/me/session-activities/server-id/answer",{raw_response:{text:"learner input"}});
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/v1/v3/learner/me/session-activities/server-id/attempts");
+    expect(url).toBe("/api/v1/v3/learner/me/session-activities/server-id/answer");
     expect(JSON.parse(init.body as string)).toEqual({raw_response:{text:"learner input"}});
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer " + TOKEN);
   });
@@ -151,7 +151,7 @@ describe("W01 request lifecycle fencing", () => {
     vi.stubGlobal("fetch",fetchMock);
     const controller = new AbortController();
     const client = new ApiClient({baseUrl:"/api/v1/v3",authGateway:fakeGateway({userId:"B",accessToken:"B-token"}),requestScope:{principalId:"A",signal:controller.signal}});
-    await expect(client.post("/learner/me/attempts/A-receipt/assess")).rejects.toMatchObject({kind:"unauthorized"});
+    await expect(client.post("/learner/me/session-activities/A-activity/answer")).rejects.toMatchObject({kind:"unauthorized"});
     controller.abort();
     await expect(client.get("/learner/me/skills")).rejects.toMatchObject({kind:"unauthorized"});
     expect(fetchMock).not.toHaveBeenCalled();

@@ -7,8 +7,9 @@ import { allowedQuickReviewRequest, installQuickReviewFence, receipt, main, veri
 
 test("Quick review permits its exact stored MCQ path and rejects all paid actions", () => {
   assert.equal(allowedQuickReviewRequest("POST", "/learner/me/quick-review/sessions"), true);
-  assert.equal(allowedQuickReviewRequest("POST", "/learner/me/session-activities/a/attempts"), true);
-  assert.equal(allowedQuickReviewRequest("POST", "/learner/me/attempts/b/assess"), true);
+  assert.equal(allowedQuickReviewRequest("POST", "/learner/me/session-activities/a/answer"), true);
+  assert.equal(allowedQuickReviewRequest("POST", "/learner/me/session-activities/a/attempts"), false);
+  assert.equal(allowedQuickReviewRequest("POST", "/learner/me/attempts/b/assess"), false);
   for (const p of ["/learner/me/library/videos", "/learner/me/library/videos/a/workspace/region",
     "/learner/me/companion/sessions", "/learner/me/library/videos/a/lookup", "/learner/me/words",
     "/learner/me/library/videos/a/shadowing/assessments"])
@@ -46,7 +47,7 @@ test("fence refuses another API host and same-origin arbitrary services", async 
 });
 test("fence journals a request before continuing", async () => {
   const records = [];
-  const result = await fenceRequest("POST", config.api_base + "/learner/me/attempts/a/assess", (n, v) => records.push([n, v]));
+  const result = await fenceRequest("POST", config.api_base + "/learner/me/session-activities/a/answer", (n, v) => records.push([n, v]));
   assert.equal(result.continued, true);
   assert.equal(records[0][1].state, "unknown");
 });
@@ -58,16 +59,21 @@ test("entry defaults to preparation, without any dev request", async () => {
   await assert.rejects(main(["--config", file, "--out", join(dir, "run")]), /no dev calls/);
 });
 
-test("server proof needs the exact Attempt -> Assessment -> application chain", () => {
-  const browser = { session_id: "s", activity_count: 1, answered: 1, mcqs: [{ activity_id: "a", attempt_id: "t" }] };
+test("server proof needs one graded Attempt per answered question", () => {
+  const browser = { session_id: "s", activity_count: 1, answered: 1,
+    mcqs: [{ activity_id: "a", submission_id: "k", outcome: "correct" }] };
   const e = { rows: {
     learning_sessions: [{ id: "s" }], session_activities: [{ id: "a", session_id: "s" }],
-    attempts: [{ id: "t", activity_id: "a" }], assessments: [{ id: "x", attempt_id: "t" }],
-    assessment_applications: [{ assessment_id: "x" }], review_states: [{ id: "r" }], learner_videos: [],
+    attempts: [{ id: "t", activity_id: "a", submission_id: "k", outcome: "correct", graded_at: "2026-10-27T00:00:00Z" }],
+    review_states: [{ id: "r" }], learner_videos: [],
   } };
   assert.equal(verifyServerEvidence(e, browser), true);
-  const wrong = structuredClone(e); wrong.rows.assessments[0].attempt_id = "other";
-  assert.throws(() => verifyServerEvidence(wrong, browser), /chain_missing/);
+  const other = structuredClone(e); other.rows.attempts[0].submission_id = "other";
+  assert.throws(() => verifyServerEvidence(other, browser), /graded_attempt_missing/);
+  const ungraded = structuredClone(e); ungraded.rows.attempts[0].graded_at = null;
+  assert.throws(() => verifyServerEvidence(ungraded, browser), /graded_attempt_missing/);
+  const wrongOutcome = structuredClone(e); wrongOutcome.rows.attempts[0].outcome = "incorrect";
+  assert.throws(() => verifyServerEvidence(wrongOutcome, browser), /graded_attempt_missing/);
 });
 
 

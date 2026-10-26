@@ -241,7 +241,7 @@ describe("I know this", () => {
                                        current_activity: null, known: true }),
         activity: null,
       })),
-      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+      attempts: { submitAnswer: vi.fn() },
     };
     mount(<LearningSessionScreen knownCheck />, { learningSession: api },
           `/library/videos/${LIB}/known-check/${LO}`, "/library/videos/:libraryItemId/known-check/:learningObjectId");
@@ -270,7 +270,7 @@ describe("Practise a saved word from its example", () => {
                                      current_activity: null }),
       activity: null,
     })),
-    attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+    attempts: { submitAnswer: vi.fn() },
     ...overrides,
   });
 

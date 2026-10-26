@@ -6,8 +6,8 @@ answered once (one Attempt, the card moved once). Cases, on new cards (batch 1) 
 - forced skip first: the answer is held right after the Python execution check while the skip commits
   (the exact A25 window), then released; it must get 409 activity_closed;
 - forced answer first: the skip arrives after the whole answer; the question stays answered;
-- lost response: the answer is sent again with the same submission UUID and payload; the same Attempt
-  comes back, a second assess is a reuse, and the card moves once;
+- lost response: the answer is sent again with the same submission UUID and payload; the same stored
+  result comes back and the card moves once;
 - free race and staggered race: skip and answer start together, or the skip starts a little later.
 
 It writes to a DEVELOPMENT database only and is never run by the normal test suite. Configuration comes
@@ -117,15 +117,12 @@ class Run:
     # --- API --------------------------------------------------------------------------------
 
     def submit(self, activity_id: str, option: int, submission_id: UUID):
-        return self.client.post(f"{P}/learner/me/session-activities/{activity_id}/attempts", headers=ME,
+        """One step (B4.2): the server grades the answer and stores it."""
+        return self.client.post(f"{P}/learner/me/session-activities/{activity_id}/answer", headers=ME,
                                 json={"submission_id": str(submission_id), "raw_response": {"selected_option": option}})
 
     def answer(self, activity_id: str, option: int, submission_id: UUID | None = None):
-        submitted = self.submit(activity_id, option, submission_id or uuid4())
-        if submitted.status_code != 200:
-            return submitted, None
-        attempt_id = submitted.json()["attempt"]["attempt_id"]
-        return submitted, self.client.post(f"{P}/learner/me/attempts/{attempt_id}/assess", headers=ME, json={})
+        return self.submit(activity_id, option, submission_id or uuid4())
 
     def skip(self, session_id: str, activity_id: str):
         return self.client.post(f"{P}/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip",
@@ -194,10 +191,10 @@ FORCED: dict[str, object] = {}
 
 
 def hold_after_execution_check() -> None:
-    """Patch the attempt service so a chosen submit runs `between` right after its execution check."""
-    from app.modules.assessment.application.attempts import ActivityAttemptService
+    """Patch the answer service so a chosen answer runs `between` right after its execution check."""
+    from app.modules.assessment.application.answers import ActivityAnswerService
 
-    original = ActivityAttemptService.submit_attempt
+    original = ActivityAnswerService.answer
 
     class Held:
         def __init__(self, inner, between):
@@ -208,14 +205,17 @@ def hold_after_execution_check() -> None:
             self.between()
             return result
 
-    def submit(self, current_user, session_activity_id, submission):
+    def answer(self, current_user, session_activity_id, submission):
         between = FORCED.pop(str(session_activity_id), None)
         if between is None:
             return original(self, current_user, session_activity_id, submission)
-        held = ActivityAttemptService(execution_service=Held(self.execution_service, between), attempts=self.attempts)
+        held = ActivityAnswerService(
+            execution_service=Held(self.execution_service, between), attempts=self.attempts, sessions=self.sessions,
+            activities=self.activities, learning_objects=self.learning_objects, concepts=self.concepts,
+            review_scheduler=self.review_scheduler, rung=self.rung)
         return original(held, current_user, session_activity_id, submission)
 
-    ActivityAttemptService.submit_attempt = submit
+    ActivityAnswerService.answer = answer
 
 
 def race(*calls):
@@ -239,17 +239,17 @@ def race(*calls):
 
 # --- cases ---------------------------------------------------------------------------------------
 
-def verdict(run: Run, label: str, row: dict, before: dict | None, submit_r, assess_r, skip_r) -> str:
+def verdict(run: Run, label: str, row: dict, before: dict | None, answer_r, skip_r) -> str:
     after, card = run.activity(row["id"]), run.card(row["concept_id"])
     attempts = run.rows("attempts", activity_id=row["id"])
     before_v, after_v = (before or {}).get("version", 0), (card or {}).get("version", 0)
     events_moved = run.events(card) - (before or {}).get("_events", 0)
     code = lambda response: None if response is None else getattr(response, "status_code", repr(response))  # noqa: E731
-    codes = (code(skip_r), code(submit_r), code(assess_r))
-    detail = f"codes(skip,submit,assess)={codes} status={after['status']} attempts={len(attempts)} v{before_v}->v{after_v}"
+    codes = (code(skip_r), code(answer_r))
+    detail = f"codes(skip,answer)={codes} status={after['status']} attempts={len(attempts)} v{before_v}->v{after_v}"
     skipped = after["status"] == "skipped" and not attempts and after_v == before_v and events_moved == 0
     answered = (after["status"] == "active" and len(attempts) == 1 and after_v == before_v + 1
-                and events_moved == 1 and getattr(assess_r, "status_code", 0) == 200)
+                and events_moved == 1 and getattr(answer_r, "status_code", 0) == 200)
     check(f"{label}: closed unanswered or answered once, never both", skipped != answered, detail)
     check(f"{label}: no 422/500/503", all(code in (200, 409, None) for code in codes), detail)
     if skip_r is not None:
@@ -258,23 +258,23 @@ def verdict(run: Run, label: str, row: dict, before: dict | None, submit_r, asse
         check(f"{label}: skip reports what happened", skip_r.json().get("question_closed") is skipped, detail)
     if skipped:
         check(f"{label}: the losing answer is 409 activity_closed",
-              getattr(submit_r, "status_code", 0) == 409 and "activity_closed" in submit_r.text, detail)
+              getattr(answer_r, "status_code", 0) == 409 and "activity_closed" in answer_r.text, detail)
     return "skip" if skipped else "answer"
 
 
 def forced_skip_first(run: Run, session_id: str, row: dict, label: str) -> None:
     before, box = run.snapshot(row["concept_id"]), {}
     FORCED[row["id"]] = lambda: box.setdefault("skip", run.skip(session_id, row["id"]))
-    submit_r, assess_r = run.answer(row["id"], row["expected_response_payload"]["correct_option"])
-    won = verdict(run, label, row, before, submit_r, assess_r, box.get("skip"))
+    answer_r = run.answer(row["id"], row["expected_response_payload"]["correct_option"])
+    won = verdict(run, label, row, before, answer_r, box.get("skip"))
     check(f"{label}: the skip committed inside the held window and won", "skip" in box and won == "skip")
 
 
 def forced_answer_first(run: Run, session_id: str, row: dict, label: str) -> None:
     before = run.snapshot(row["concept_id"])
-    submit_r, assess_r = run.answer(row["id"], row["expected_response_payload"]["correct_option"])
+    answer_r = run.answer(row["id"], row["expected_response_payload"]["correct_option"])
     skip_r = run.skip(session_id, row["id"])
-    check(f"{label}: the answer won", verdict(run, label, row, before, submit_r, assess_r, skip_r) == "answer")
+    check(f"{label}: the answer won", verdict(run, label, row, before, answer_r, skip_r) == "answer")
 
 
 def lost_response(run: Run, session_id: str, row: dict, label: str) -> None:
@@ -282,23 +282,17 @@ def lost_response(run: Run, session_id: str, row: dict, label: str) -> None:
     option = row["expected_response_payload"]["correct_option"]
     first = run.submit(row["id"], option, submission)  # its response is "lost": the client sends it again
     again = run.submit(row["id"], option, submission)
-    same = (first.status_code == again.status_code == 200
-            and first.json()["attempt"]["attempt_id"] == again.json()["attempt"]["attempt_id"])
-    check(f"{label}: the same UUID and payload return the same Attempt", same, f"{first.status_code}/{again.status_code}")
-    attempt_id = again.json()["attempt"]["attempt_id"] if again.status_code == 200 else None
-    assess_r = run.client.post(f"{P}/learner/me/attempts/{attempt_id}/assess", headers=ME, json={})
-    repeat = run.client.post(f"{P}/learner/me/attempts/{attempt_id}/assess", headers=ME, json={})
-    check(f"{label}: a second assess is a reuse", repeat.status_code == 200, str(repeat.status_code))
-    check(f"{label}: answered once", verdict(run, label, row, before, again, assess_r, None) == "answer")
+    same = first.status_code == again.status_code == 200 and first.json() == again.json()
+    check(f"{label}: the same UUID and payload return the same result", same, f"{first.status_code}/{again.status_code}")
+    check(f"{label}: answered once", verdict(run, label, row, before, again, None) == "answer")
 
 
 def free_race(run: Run, session_id: str, row: dict, label: str, delay: float = 0.0) -> None:
     before = run.snapshot(row["concept_id"])
     option = row["expected_response_payload"]["correct_option"]
-    skip_r, answered = race(lambda: (time.sleep(delay), run.skip(session_id, row["id"]))[1],
+    skip_r, answer_r = race(lambda: (time.sleep(delay), run.skip(session_id, row["id"]))[1],
                             lambda: run.answer(row["id"], option))
-    submit_r, assess_r = answered if isinstance(answered, tuple) else (answered, None)
-    verdict(run, label, row, before, submit_r, assess_r, skip_r)
+    verdict(run, label, row, before, answer_r, skip_r)
 
 
 CASES = [("forced skip first", forced_skip_first), ("forced answer first", forced_answer_first),

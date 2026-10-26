@@ -21,9 +21,7 @@ export function allowedQuickReviewRequest(method, pathname) {
   ].includes(pathname)) return true;
   if (method === "GET" && /^\/learner\/me\/quick-review\/sessions\/[^/]+\/next$/.test(pathname)) return true;
   if (method === "POST" && pathname === "/learner/me/quick-review/sessions") return true;
-  return method === "POST" && (
-    /^\/learner\/me\/session-activities\/[^/]+\/attempts$/.test(pathname) ||
-    /^\/learner\/me\/attempts\/[^/]+\/assess$/.test(pathname));
+  return method === "POST" && /^\/learner\/me\/session-activities\/[^/]+\/answer$/.test(pathname);
 }
 
 // Deny unknown API and external paths, including redirects to a second API host. Persist mutation
@@ -100,14 +98,13 @@ export function verifyServerEvidence(evidence, browser) {
   const activities = rows.session_activities.filter((r) => r.session_id === browser.session_id);
   if (sessions.length !== 1 ||
       activities.length !== browser.activity_count || rows.attempts.length !== browser.answered ||
-      rows.assessments.length !== browser.answered || rows.assessment_applications.length !== browser.answered ||
       rows.review_states.length < 1 || rows.learner_videos.length !== 0)
     throw new Error("server_effects_not_proven");
   for (const mcq of browser.mcqs) {
-    const attempt = rows.attempts.find((r) => r.id === mcq.attempt_id && r.activity_id === mcq.activity_id);
-    const assessment = rows.assessments.find((r) => r.attempt_id === mcq.attempt_id);
-    if (!attempt || !assessment || !rows.assessment_applications.some((r) => r.assessment_id === assessment.id))
-      throw new Error("attempt_assessment_application_chain_missing");
+    // B4.2: one graded Attempt per answered question, found by the submission id the browser sent.
+    const attempt = rows.attempts.find((r) => r.submission_id === mcq.submission_id && r.activity_id === mcq.activity_id);
+    if (!attempt || !attempt.graded_at || attempt.outcome !== mcq.outcome)
+      throw new Error("graded_attempt_missing");
   }
   return true;
 }

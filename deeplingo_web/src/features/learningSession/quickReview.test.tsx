@@ -57,9 +57,7 @@ describe("Quick review (M1 S5)", () => {
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       attempts: {
-        submitAttempt: vi.fn(async () => ({ attemptId: "receipt" })),
-        assessAttempt: vi.fn(async () => ({ status: "assessed", outcome: "incorrect", correct: false, score: 0,
-                                            feedbackText: null })),
+        submitAnswer: vi.fn(async () => ({ outcome: "incorrect", correct: false, score: 0, feedbackText: "Not quite." })),
       },
     };
     mountSession(api);
@@ -76,7 +74,7 @@ describe("Quick review (M1 S5)", () => {
     expect(api.nextQuickReview).toHaveBeenCalledWith(ids.session);
     expect(api.next).not.toHaveBeenCalled();
     // Only the chosen option index is sent ("Không nhớ" is option 3); the server grades it.
-    const call = api.attempts.submitAttempt.mock.calls[0] as unknown as unknown[];
+    const call = api.attempts.submitAnswer.mock.calls[0] as unknown as unknown[];
     expect(call[1]).toEqual({ selected_option: 3 });
     expect(JSON.stringify(call)).not.toMatch(/correct|score|rating|due/);
   });
@@ -87,7 +85,7 @@ describe("Quick review (M1 S5)", () => {
         throw new ApiError("conflict", 409, { code: "quick_review_empty", message: "Nothing to review right now." });
       }),
       nextQuickReview: vi.fn(),
-      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+      attempts: { submitAnswer: vi.fn() },
     };
     mountSession(api);
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing to review right now");
@@ -138,13 +136,13 @@ describe("Quick review completion (M1 S7d)", () => {
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       skipQuickReviewItem: vi.fn(async () => ({ conceptId: "c", questionClosed: true })),
-      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+      attempts: { submitAnswer: vi.fn() },
     };
     mountSession(api);
     await userEvent.click(await screen.findByRole("button", { name: "Bỏ mục này" }));
     expect(await screen.findByText("Quick review done")).toBeInTheDocument();
     expect(api.skipQuickReviewItem).toHaveBeenCalledWith(ids.session, ids.sessionActivity);
-    expect(api.attempts.submitAttempt).not.toHaveBeenCalled();
+    expect(api.attempts.submitAnswer).not.toHaveBeenCalled();
   });
 
   it("an answer to a question closed by a skip elsewhere moves on with no error (A25)", async () => {
@@ -153,8 +151,7 @@ describe("Quick review completion (M1 S7d)", () => {
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       attempts: {
-        submitAttempt: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
-        assessAttempt: vi.fn(),
+        submitAnswer: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
       },
     };
     mountSession(api);
@@ -164,18 +161,16 @@ describe("Quick review completion (M1 S7d)", () => {
     if (check) await userEvent.click(check);
     expect(await screen.findByText("Quick review done")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(api.attempts.assessAttempt).not.toHaveBeenCalled();
     expect(api.nextQuickReview).toHaveBeenCalledTimes(2);
   });
 
-  it("a stored answer whose question was closed is not assessed and moves on with no error (A25)", async () => {
+  it("an answer to a question that is already answered elsewhere moves on with no error (B4.2)", async () => {
     const api = {
       startQuickReview: start,
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       attempts: {
-        submitAttempt: vi.fn(async () => ({ attemptId: "receipt" })),
-        assessAttempt: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
+        submitAnswer: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_answered" }); }),
       },
     };
     mountSession(api);
@@ -185,7 +180,7 @@ describe("Quick review completion (M1 S7d)", () => {
     if (check) await userEvent.click(check);
     expect(await screen.findByText("Quick review done")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(api.attempts.assessAttempt).toHaveBeenCalledWith("receipt");
+    expect(api.attempts.submitAnswer).toHaveBeenCalledTimes(1);
   });
 
   it("a pending answer to a question closed meanwhile is settled on start and the batch goes on (A25)", async () => {
@@ -194,7 +189,7 @@ describe("Quick review completion (M1 S7d)", () => {
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq)),
       attempts: {
         recoverPending: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
-        submitAttempt: vi.fn(), assessAttempt: vi.fn(),
+        submitAnswer: vi.fn(),
       },
     };
     mountSession(api);
@@ -208,7 +203,7 @@ describe("Quick review completion (M1 S7d)", () => {
     const api = {
       startQuickReview: start,
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(withContext({ kind: "video", library_item_id: ITEM, start_ms: 42000 }))),
-      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+      attempts: { submitAnswer: vi.fn() },
     };
     mountSession(api);
     expect(await screen.findByRole("link", { name: "Xem ngữ cảnh" }))
