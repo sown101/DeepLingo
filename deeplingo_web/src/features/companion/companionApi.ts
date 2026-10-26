@@ -13,7 +13,7 @@ import { localDay } from "../plan/planModels";
 const TURN_TIMEOUT_MS = 45_000;
 
 // Learners send only an entry point, selectors, the signed session ticket and raw
-// audio; the backend builds the conversation context (ADR-018).
+// audio; the backend builds the conversation context.
 export class CompanionApi {
   constructor(private readonly client: ApiClient) {}
 
@@ -28,7 +28,7 @@ export class CompanionApi {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);
     form.append("audio", encodeWav(samples), "turn.wav");
-    // Names today's plan, so a closing turn can add next steps to it (ADR-021 G4).
+    // Names today's plan, so a closing turn can add next steps to it.
     form.append("day", localDay());
     return parseCompanionTurn(
       await this.client.postForm<unknown>("/learner/me/companion/turns", form, { timeoutMs: TURN_TIMEOUT_MS }),
@@ -52,7 +52,7 @@ export class CompanionApi {
     return parseCompanionMemory(await this.client.put<unknown>("/learner/me/companion/memory/settings", { enabled }));
   }
 
-  /** The learner corrects a note (ADR-021 G3); the server cleans and bounds the text. */
+  /** The learner corrects a note; the server cleans and bounds the text. */
   async editMemoryNote(noteId: string, text: string): Promise<void> {
     await this.client.request<unknown>("PATCH", `/learner/me/companion/memory/${encodeURIComponent(noteId)}`, {
       body: { text },

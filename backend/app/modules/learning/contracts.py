@@ -1,4 +1,4 @@
-"""Public surface of the learning module (ADR-015)."""
+"""Public surface of the learning module."""
 from app.modules.learning.application.views import (
     ActivityExecutionResult,
     ClozeExecution,

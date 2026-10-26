@@ -1,4 +1,4 @@
-"""Voice companion rules (ADR-018): level policy, offered items and output checks.
+"""Voice companion rules: level policy, offered items and output checks.
 
 The companion is non-evidential practice. These rules only decide whether a model
 turn may be shown to the learner; they never touch learner state.
@@ -39,7 +39,7 @@ class LevelPolicy:
     max_corrections: int = 1
 
 
-# ADR-018: first target learners are absolute beginners (A1 / HSK1).
+# First target learners are absolute beginners (A1 / HSK1).
 BEGINNER = LevelPolicy(band="A1", reply_units_guidance=12, reply_units_max=18)
 BEGINNER_ZH = LevelPolicy(band="HSK1", reply_units_guidance=20, reply_units_max=30)
 
@@ -136,7 +136,7 @@ def reply_within_policy(reply: str, language_code: str) -> bool:
     return bool(text) and spoken_unit_count(text, language_code) <= level_policy(language_code).reply_units_max
 
 
-# ADR-021 G2: the companion may look up one word per turn. The word must be the learner's own
+# The companion may look up one word per turn. The word must be the learner's own
 # (an exact span of this turn's transcript), short, and not one of the offered items, whose
 # meanings the model already has.
 MAX_LOOKUP_CHARS = 40

@@ -1,4 +1,4 @@
-"""Gemini YouTube-URL transcription source (ADR-016).
+"""Gemini YouTube-URL transcription source.
 
 Gemini fetches the public video itself, so no YouTube page or caption request leaves
 DeepLingo. Each fixed clip is transcribed under a strict schema and validated; one clip
@@ -293,7 +293,7 @@ class GeminiYouTubeTranscriber:
 
 
 class GeminiYouTubeContentProvider:
-    """VideoSourceProvider + TranscriptSourceProvider backed by the Data API and Gemini (ADR-016)."""
+    """VideoSourceProvider + TranscriptSourceProvider backed by the Data API and Gemini."""
 
     source = "youtube"
 
@@ -375,7 +375,7 @@ class GeminiYouTubeContentProvider:
         )
 
     def get_translated_transcript(self, external_video_id: str, target_language_code: str) -> SourceTranscriptTrack | None:
-        return None  # ADR-016: this source produces no translated tracks.
+        return None  # This source produces no translated tracks.
 
     def _checked_info(self, video_id: str) -> YouTubeVideoInfo:
         info = self.data_api.get_video(video_id)

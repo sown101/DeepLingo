@@ -1,4 +1,4 @@
-"""Import an open dictionary into v3.dictionary_entries (ADR-017).
+"""Import an open dictionary into v3.dictionary_entries.
 
 Dry run by default: parses the file and prints counts and a sample, writing nothing.
 Writing requires --apply and --confirm-project matching the configured Supabase

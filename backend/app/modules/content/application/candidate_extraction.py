@@ -93,7 +93,7 @@ class CandidateExtractionService:
         # Output validation is permanent for this segment only. It never propagates,
         # so one ungrounded candidate cannot fail a whole claimed preparation.
         skipped = sum(1 for item in response.candidates if item.learning_unit != LearningUnit.REUSABLE)
-        # Grammar comes only from the separate selection pass (ADR-019).
+        # Grammar comes only from the separate selection pass.
         free_grammar = sum(1 for item in response.candidates if item.candidate_type == CandidateType.GRAMMAR_PATTERN)
         try:
             candidates, rejected = self._validate_and_normalize(
@@ -174,7 +174,7 @@ class CandidateExtractionService:
                 # Names, titles, free combinations and filler are not learning targets (DEBT A20).
                 continue
             if item.candidate_type == CandidateType.GRAMMAR_PATTERN:
-                # Grammar is never named freely; the selection pass picks catalogue points (ADR-019).
+                # Grammar is never named freely; the selection pass picks catalogue points.
                 continue
             try:
                 candidate = self._candidate_from_llm(

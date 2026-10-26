@@ -154,7 +154,7 @@ function errorTitle(scope: string): string {
   }
 }
 
-// ADR-020 section 7 and M1 S5: why a session cannot start (server codes).
+// And M1 S5: why a session cannot start (server codes).
 const START_MESSAGES: Record<string, string> = {
   practice_needs_more_words: "Save a few more words to practise this one.",
   word_known: "You already know this word.",

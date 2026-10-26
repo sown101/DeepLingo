@@ -1,6 +1,6 @@
 """M1 S5 Quick review questions: "choose the meaning in this sentence", built without a model.
 
-The answer key is the word's dictionary sense (ADR-017). The sentence is a real occurrence of the word
+The answer key is the word's dictionary sense. The sentence is a real occurrence of the word
 in one of the learner's own Library videos (M1 S7b) or, when there is none, one of its ExampleSentences.
 Wrong options are dictionary senses of other words in the language; senses of the same headword are
 never used. Lexical filtering cannot prove that different headwords are not synonyms. The fourth option is "Không nhớ"

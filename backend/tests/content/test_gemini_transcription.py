@@ -1,4 +1,4 @@
-"""ADR-016 Gemini YouTube-URL transcription source: adapter, bounds, failures, config, wiring."""
+"""Gemini YouTube-URL transcription source: adapter, bounds, failures, config, wiring."""
 import json
 
 import httpx
@@ -486,7 +486,7 @@ def test_gemini_source_is_limited_to_qualified_languages_and_development():
     for unqualified in ("en,ja", "ko", ""):
         with pytest.raises(ValidationError):
             settings(**GEMINI, CONTENT_TRANSCRIPTION_LANGUAGES=unqualified)
-    # ADR-016 amendments 2026-10-20/21 (M2): 20 minutes by default, configurable up to 60 for the benchmark.
+    # Amendments 2026-10-20/21 (M2): 20 minutes by default, configurable up to 60 for the benchmark.
     assert settings(**GEMINI).CONTENT_MAX_VIDEO_SECONDS == 1200
     assert settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=900).CONTENT_MAX_VIDEO_SECONDS == 900  # live pin until C-dev
     assert settings(**GEMINI, CONTENT_MAX_VIDEO_SECONDS=3600).CONTENT_MAX_VIDEO_SECONDS == 3600

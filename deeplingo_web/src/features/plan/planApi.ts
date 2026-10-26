@@ -1,7 +1,7 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { parsePlanItem, type PlanItem } from "./planModels";
 
-// Learners send only a choice per proposal (ADR-021 G1/G4: the companion's follow-ups).
+// Learners send only a choice per proposal (the companion's follow-ups).
 export class PlanApi {
   constructor(private readonly client: ApiClient) {}
 

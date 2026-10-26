@@ -1,4 +1,4 @@
-"""Deterministic checks on companion output (ADR-021 G0).
+"""Deterministic checks on companion output.
 
 These are the rubric parts that code can judge without a model: contract, length, one question
 per turn, support language present, reply language, correction shape, no grading claims, no

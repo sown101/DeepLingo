@@ -21,7 +21,7 @@ export function shadowingSegments(segments: TranscriptSegmentView[]): Transcript
   return segments.filter((segment) => segment.end_ms - segment.start_ms <= 30_000 && segment.text.trim());
 }
 
-// Shadowing beside the video (ADR-014, non-evidential): listen to one sentence on the
+// Shadowing beside the video (non-evidential): listen to one sentence on the
 // page's player, record yourself, and read the server's pronunciation feedback.
 export function ShadowingPanel({
   libraryItemId,

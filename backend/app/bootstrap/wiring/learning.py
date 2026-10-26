@@ -217,7 +217,7 @@ def get_quick_review_service():
 
 
 def get_example_practice_service():
-    """ADR-020 section 7: practise a saved word from an example sentence."""
+    """Practise a saved word from an example sentence."""
     from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
     from app.modules.learning.application.example_practice import ExamplePracticeService

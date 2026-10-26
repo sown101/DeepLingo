@@ -1,4 +1,4 @@
-"""ADR-021 G2: one read-only dictionary lookup per turn, with fallback to the plain turn."""
+"""One read-only dictionary lookup per turn, with fallback to the plain turn."""
 import logging
 
 import pytest

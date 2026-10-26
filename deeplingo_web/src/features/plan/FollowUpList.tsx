@@ -11,7 +11,7 @@ const KIND_LABEL: Record<PlanItem["kind"], string> = {
   add_video: "Add a video",
 };
 
-/** ADR-021 G4: next steps the companion added to today's plan when a conversation ended. */
+/** Next steps the companion added to today's plan when a conversation ended. */
 export function FollowUpList({ items }: { items: PlanItem[] }) {
   const { plan } = useContainer();
   const navigate = useNavigate();

@@ -17,7 +17,7 @@ def get_learner_model_service() -> LearnerModelService:
 
 
 def get_companion_memory_service():
-    """ADR-018 phase 2: learner-owned companion memory and consent (service-role writes)."""
+    """Learner-owned companion memory and consent (service-role writes)."""
     from app.modules.learner.application.companion_memory import CompanionMemoryService
     from app.modules.learner.infrastructure.companion_memory import (
         CompanionMemoryRepository,
@@ -180,7 +180,7 @@ def get_word_list_service():
 
 
 def get_my_words_service():
-    """ADR-020: the learner's saved and known words, with their target status (L1a)."""
+    """The learner's saved and known words, with their target status (L1a)."""
     from app.bootstrap.wiring.content import get_word_concept_service
     from app.modules.learner.application.my_words import MyWordsService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository

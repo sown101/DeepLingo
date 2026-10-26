@@ -1,5 +1,5 @@
 // Pure PCM helpers for speaking practice. The backend accepts only
-// 16 kHz, 16-bit, mono PCM WAV (ADR-014), so every browser recording is
+// 16 kHz, 16-bit, mono PCM WAV, so every browser recording is
 // converted here regardless of the microphone's native sample rate.
 
 export const SPEECH_SAMPLE_RATE = 16_000;

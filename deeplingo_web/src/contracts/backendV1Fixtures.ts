@@ -131,7 +131,7 @@ export const conceptInteraction = {
   dictionary_sense: null,
 };
 
-// Mirrors backend ConceptInteractionView for a meaning translated from a dictionary sense (ADR-017).
+// Mirrors backend ConceptInteractionView for a meaning translated from a dictionary sense.
 export const conceptInteractionFromDictionary = {
   ...conceptInteraction,
   meaning_provenance: "dictionary",

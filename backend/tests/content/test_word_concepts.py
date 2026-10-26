@@ -1,4 +1,4 @@
-"""ADR-020: the Concept of a saved word is resolved on the server, never taken from the client."""
+"""The Concept of a saved word is resolved on the server, never taken from the client."""
 from types import SimpleNamespace
 from uuid import uuid4
 

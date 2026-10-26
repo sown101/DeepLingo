@@ -1,4 +1,4 @@
-// Gapless playback of streamed 16-bit mono PCM (realtime companion, ADR-022).
+// Gapless playback of streamed 16-bit mono PCM (realtime companion).
 //
 // Chunks are scheduled back to back on one AudioContext; flush() drops everything still queued, which
 // is what the learner expects when they interrupt the companion.

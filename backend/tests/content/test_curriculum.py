@@ -1,4 +1,4 @@
-"""ADR-019 phase 1: curriculum file contract, dictionary-grounded targets and the loader."""
+"""Curriculum file contract, dictionary-grounded targets and the loader."""
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -160,7 +160,7 @@ def test_unit_word_count_is_bounded():
     assert any("words" in problem for problem in problems(curriculum(units=unit)))
 
 
-# --- Dictionary grounding (ADR-017) -------------------------------------------------------
+# --- Dictionary grounding -------------------------------------------------------
 
 def test_every_dictionary_problem_is_reported_and_nothing_is_planned():
     unit = UNIT.replace("enwikt:name1", "enwikt:gone").replace(

@@ -26,7 +26,7 @@ class LearningUnit(str, Enum):
 
 
 class GrammarCatalogueItem(BaseModel):
-    """One curriculum grammar point offered to extraction by key (ADR-019)."""
+    """One curriculum grammar point offered to extraction by key."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -49,7 +49,7 @@ class Candidate(BaseModel):
     confidence: float = Field(ge=0, le=1)
     rationale: str | None = None
     context: str | None = None
-    # Set by the server from the grammar catalogue, never by the model (ADR-019).
+    # Set by the server from the grammar catalogue, never by the model.
     grammar_key: str | None = None
     grammar_label: str | None = None
 

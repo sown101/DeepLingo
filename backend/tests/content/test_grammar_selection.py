@@ -1,4 +1,4 @@
-"""ADR-019 grammar selection pass (`grammar_selection_v1`): catalogue keys, exact spans, split sentences."""
+"""Grammar selection pass (`grammar_selection_v1`): catalogue keys, exact spans, split sentences."""
 from uuid import uuid4
 
 import pytest

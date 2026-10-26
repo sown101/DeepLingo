@@ -1,4 +1,4 @@
-"""Grammar inventory readers (ADR-019): item reference -> framework level, nothing else.
+"""Grammar inventory readers: item reference -> framework level, nothing else.
 
 Only the item number and its level are read; the inventory's own descriptions are not
 imported, because DeepLingo writes its explanations and examples itself.

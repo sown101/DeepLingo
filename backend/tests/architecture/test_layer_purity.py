@@ -1,4 +1,4 @@
-"""AST checks for layer rules that import-linter cannot express (ADR-015)."""
+"""AST checks for layer rules that import-linter cannot express."""
 import ast
 import sys
 from pathlib import Path
@@ -30,7 +30,7 @@ def test_module_domain_layer_imports_only_standard_library_and_domain():
                        else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
             for module in modules:
                 root = module.split(".")[0]
-                # ADR-015: stdlib, pydantic, module domain values and module contracts.
+                # Stdlib, pydantic, module domain values and module contracts.
                 assert (root in sys.stdlib_module_names or root == "pydantic"
                         or module.startswith("app.kernel.")
                         or module.startswith("app.modules.")

@@ -1,4 +1,4 @@
-"""ADR-018 voice companion, phase 1: context, strict turn contract, tickets, synthesis, API."""
+"""Voice companion, phase 1: context, strict turn contract, tickets, synthesis, API."""
 import base64
 from types import SimpleNamespace
 from unittest.mock import Mock

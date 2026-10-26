@@ -1,4 +1,4 @@
-/// ADR-020 My words. The server resolves every Concept and alone decides "known";
+/// My words. The server resolves every Concept and alone decides "known";
 /// the app only shows these views and sends selectors.
 library;
 
@@ -201,7 +201,7 @@ final class SaveFromOccurrence extends SaveWordRequest {
   };
 }
 
-/// ADR-020 section 4: an example for a saved word. A dictionary example carries its source
+/// An example for a saved word. A dictionary example carries its source
 /// and licence; an AI-written one is always labelled as such.
 class ExampleSentence {
   const ExampleSentence({

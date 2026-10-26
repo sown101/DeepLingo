@@ -6,7 +6,7 @@ import { ApiError } from "../../lib/api/errors";
 import type { SaveWordRequest } from "./wordsApi";
 import { aboveLevelNotice, type AboveLevelNotice } from "./wordsModels";
 
-// "Add to my words" and, for a prepared occurrence, "I know this" (ADR-020). Saving sends
+// "Add to my words" and, for a prepared occurrence, "I know this". Saving sends
 // selectors only; "I know this" opens a short check that the server grades. A word above the
 // learner's declared level asks for one confirmation before it is added (L1a).
 export function WordActions({

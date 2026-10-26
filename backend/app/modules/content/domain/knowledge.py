@@ -138,7 +138,7 @@ DICTIONARY_SENSE_ID_PATTERN = r"^[a-z]+:[0-9a-f]{16}$"
 
 
 class LLMLearningObjectEnrichment(BaseModel):
-    """Structured enrichment output (ADR-017).
+    """Structured enrichment output.
 
     `sense_id` is required and nullable: the model names one offered dictionary sense or
     explicitly none. Whether the ID was actually offered is checked by the application.

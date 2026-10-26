@@ -1,4 +1,4 @@
-"""Public surface of the identity module (ADR-015).
+"""Public surface of the identity module.
 
 API layers of other modules may additionally import
 ``app.modules.identity.api.dependencies`` for FastAPI authentication dependencies.

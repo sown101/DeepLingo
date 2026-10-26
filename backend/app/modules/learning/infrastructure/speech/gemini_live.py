@@ -1,4 +1,4 @@
-"""Gemini Live (native audio) on Vertex AI, behind the learning RealtimeVoice port (ADR-022).
+"""Gemini Live (native audio) on Vertex AI, behind the learning RealtimeVoice port.
 
 A documented exception to the OpenAI-compatible provider path: the Live API is a bidirectional
 WebSocket. Authentication uses Application Default Credentials (the VM's service account); no key is
@@ -46,7 +46,7 @@ def _string(description: str) -> dict:
     return {"type": "STRING", "description": description}
 
 
-# ADR-022 decision 5: the only functions the model may call; the server validates every argument.
+# The only functions the model may call; the server validates every argument.
 TOOLS = [{"functionDeclarations": [
     {"name": "show_correction", "description": "Show the learner a correction of what they just said.",
      "parameters": {"type": "OBJECT", "properties": {

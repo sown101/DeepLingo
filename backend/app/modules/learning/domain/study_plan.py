@@ -1,4 +1,4 @@
-"""Daily study plan (ADR-021 G1): which proposals a learner sees today, in which order.
+"""Daily study plan: which proposals a learner sees today, in which order.
 
 The composition is deterministic: signals the server already trusts (reviews ready, the newest
 ready video in the learner's Library, saved words, a consented recurring-error note) become at
@@ -106,7 +106,7 @@ MAX_FOLLOW_UPS = 2
 
 
 def compose_follow_ups(*, reviews_ready: int, video: PlanVideo | None) -> list[PlanItemDraft]:
-    """ADR-021 G4: at most two next steps when a conversation ends, chosen by the server.
+    """At most two next steps when a conversation ends, chosen by the server.
 
     Review comes first (it is time-sensitive); practising the video the learner just talked about
     comes second. The wording is a fixed template, so ending a conversation adds no model call.

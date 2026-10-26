@@ -1,4 +1,4 @@
-"""HSK 3.0 vocabulary levels (GF 0025-2021) for CC-CEDICT entries (ADR-019).
+"""HSK 3.0 vocabulary levels (GF 0025-2021) for CC-CEDICT entries.
 
 Reads the community extraction `ivankra/hsk30` (`hsk30.csv`) and imports only the
 word-to-level mapping: each CC-CEDICT entry whose headword and reading match an HSK word

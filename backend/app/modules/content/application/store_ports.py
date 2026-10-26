@@ -1,4 +1,4 @@
-"""Content-owned persistence ports (ADR-015): only the repository methods the content application calls."""
+"""Content-owned persistence ports: only the repository methods the content application calls."""
 from __future__ import annotations
 
 from typing import Protocol
@@ -79,7 +79,7 @@ class DictionaryEntryStore(Protocol):
 
 
 class GrammarCatalogueStore(Protocol):
-    """Curriculum grammar points offered to extraction (ADR-019)."""
+    """Curriculum grammar points offered to extraction."""
 
     def catalogue_for_language(self, language_code: str) -> list[GrammarCatalogueItem]: ...
 
@@ -164,7 +164,7 @@ class LearningObjectStore(Protocol):
     def record_sense_review(
         self, learning_object_id: UUID, *, target_language_code: str, review: dict, raw_ai_diagnostics: dict,
     ) -> LearningObject | None:
-        """ADR-017: withdraw this language's meaning and record that no offered sense fits.
+        """Withdraw this language's meaning and record that no offered sense fits.
 
         `raw_ai_diagnostics` is the caller's prepared result; a claimed store ignores it and merges
         `review` into the locked row instead (A26).

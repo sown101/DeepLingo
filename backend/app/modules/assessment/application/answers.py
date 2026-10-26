@@ -272,7 +272,7 @@ class ActivityAnswerService:
     def _ground(self, activity: SessionActivity) -> tuple[UUID, UUID | None]:
         """The Concept (and occurrence, if any) the answer is about, rechecked from stored rows."""
         if activity.learning_object_id is None and (activity.example_sentence_id is not None or _is_meaning_form(activity)):
-            # M1 S7d / ADR-020 section 7: a Quick review meaning question or an example practice is
+            # M1 S7d: a Quick review meaning question or an example practice is
             # grounded to a Concept (and an ExampleSentence), with no LearningObject.
             if activity.concept_id is None:
                 raise AnswerError("Activity is not grounded to a Concept")

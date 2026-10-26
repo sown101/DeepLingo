@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../../plan/domain/plan_models.dart';
 import 'companion_models.dart';
 
-/// Realtime voice companion events (ADR-022). The backend validates every
+/// Realtime voice companion events. The backend validates every
 /// companion turn, hint and correction before it sends them; the client only
 /// renders them. Malformed or unknown events are dropped, never shown.
 sealed class RealtimeEvent {

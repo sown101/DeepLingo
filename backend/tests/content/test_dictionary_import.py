@@ -1,4 +1,4 @@
-"""ADR-017 CC-CEDICT import: parsing, stable sense IDs, resolver compatibility, safe script."""
+"""CC-CEDICT import: parsing, stable sense IDs, resolver compatibility, safe script."""
 from uuid import uuid4
 
 from app.modules.content.application.knowledge_resolution import DictionaryEntryResolver

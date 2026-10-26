@@ -114,7 +114,7 @@ class LearningContentPreparationService:
                 else:
                     usable += 1
             except DictionarySenseMismatch:
-                # ADR-017: excluded from practice and recorded for review; not a preparation failure.
+                # Excluded from practice and recorded for review; not a preparation failure.
                 logger.info("LearningObject excluded: no dictionary sense fits video_id=%s object_id=%s",
                             video_id, object_id)
             except LearningObjectEnrichmentError as exc:

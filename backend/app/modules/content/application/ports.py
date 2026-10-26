@@ -1,4 +1,4 @@
-"""Ports the content module consumes (ADR-015)."""
+"""Ports the content module consumes."""
 from __future__ import annotations
 
 from typing import Protocol
@@ -27,7 +27,7 @@ class SourceVideoUnavailable(SourceProviderError):
 
 
 class ContentProviderFailure(Exception):
-    """Typed external-provider failure carrying a safe Content failure code (ADR-016).
+    """Typed external-provider failure carrying a safe Content failure code.
 
     Deliberately not a SourceProviderError, so no provider text is matched by markers.
     `code` is one of the existing Content failure codes; `transient` drives retry policy.

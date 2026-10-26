@@ -35,7 +35,7 @@ class ConceptInteractionView(BaseModel):
     support_language_code: str = Field(min_length=1)
     contextual_meaning: str = Field(min_length=1, max_length=600)
     explanation: str | None = Field(default=None, max_length=600)
-    # ADR-017: "dictionary" only when the meaning was translated from a credited dictionary sense.
+    # "dictionary" only when the meaning was translated from a credited dictionary sense.
     meaning_provenance: Literal["dictionary", "unverified"] = "unverified"
     dictionary_sense: DictionarySenseView | None = None
 

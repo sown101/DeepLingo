@@ -1,4 +1,4 @@
-"""Public surface of the review module (ADR-015)."""
+"""Public surface of the review module."""
 from app.modules.review.domain.models import (
     ReviewEvent,
     ReviewGrade,

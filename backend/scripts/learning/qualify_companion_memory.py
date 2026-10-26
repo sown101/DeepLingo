@@ -1,4 +1,4 @@
-"""ADR-018 phase-2 qualification on the development project: memory across two conversations.
+"""Phase-2 qualification on the development project: memory across two conversations.
 
 Session 1 (memory temporarily allowed) ends through `finish`, which stores validated notes;
 session 2 starts with those notes in its context. Afterwards the learner's memory notes are

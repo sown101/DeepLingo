@@ -1,4 +1,4 @@
-"""Grammar selection pass (ADR-019, `grammar_selection_v1`).
+"""Grammar selection pass (`grammar_selection_v1`).
 
 After vocabulary extraction, each segment is asked one narrow question: which curriculum
 grammar points does it use? The model reads the previous and next segment to reconstruct
@@ -7,7 +7,7 @@ target segment. The server also refuses a use whose span touches a segment bound
 not a sentence end, so a fragment never becomes a grammar occurrence. When a grammar point
 lists closed-class `forms` (pronouns, 是, am/is/are ...), the span must contain one of them, so
 a name is never taken for a pronoun. Every kept use is an exact span of the target segment, as
-for any LearningObject (ADR-005).
+for any LearningObject.
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""ADR-020 phase 2: licensed corpus examples sit between the dictionary and AI sentences."""
+"""Licensed corpus examples sit between the dictionary and AI sentences."""
 from types import SimpleNamespace
 from uuid import uuid4
 

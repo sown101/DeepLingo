@@ -1,4 +1,4 @@
-"""Realtime voice companion WebSocket (ADR-022).
+"""Realtime voice companion WebSocket.
 
 Protocol: the client's first text message is {"type": "auth", "token": "<access token>"} (browsers
 cannot set headers on a WebSocket, and a token in the URL would reach logs), then {"type": "start",

@@ -64,7 +64,7 @@ class LearningSessionNext {
   final int completedCount;
   final ActivityExecution? currentActivity;
 
-  /// Known checks only (ADR-020): the server's decision once the check is done.
+  /// Known checks only: the server's decision once the check is done.
   final bool? known;
 
   factory LearningSessionNext.fromJson(Map<String, Object?> json) {

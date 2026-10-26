@@ -1,4 +1,4 @@
-"""Example sentences for a Concept that has no video occurrence (ADR-020 section 4).
+"""Example sentences for a Concept that has no video occurrence.
 
 An ExampleSentence is reference content, never a LearningObject. This module holds the
 vendor-neutral values and the deterministic checks a generated sentence must pass before the
@@ -28,7 +28,7 @@ _LEAKAGE = ("as an ai", "language model", "the target word", "target form", "thi
             "example sentence", "sense_id", "json")
 
 
-# ADR-020 phase 2: Tatoeba sentences are CC BY 2.0 FR and shown with their author.
+# Tatoeba sentences are CC BY 2.0 FR and shown with their author.
 TATOEBA_NAME = "Tatoeba"
 TATOEBA_LICENSE = "CC BY 2.0 FR"
 TATOEBA_LICENSE_URL = "https://creativecommons.org/licenses/by/2.0/fr/"

@@ -1,4 +1,4 @@
-"""Versioned prompt for the daily study plan's wording (ADR-021 G1, `companion-plan-v1`).
+"""Versioned prompt for the daily study plan's wording (`companion-plan-v1`).
 
 The model only rewrites the intro and the reason of proposals the server already chose. It sees
 the proposals' kinds and facts, and the learner's consented recurring-error notes as data.

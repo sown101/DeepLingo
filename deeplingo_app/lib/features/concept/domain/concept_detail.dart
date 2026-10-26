@@ -1,6 +1,6 @@
 import '../../../core/errors/app_failure.dart';
 
-/// ADR-017: `dictionary` only when the meaning was translated from a credited
+/// `dictionary` only when the meaning was translated from a credited
 /// dictionary sense; everything else, including older backends, is unverified.
 enum MeaningProvenance { dictionary, unverified }
 

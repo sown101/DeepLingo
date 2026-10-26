@@ -459,7 +459,7 @@ def _gloss(concept) -> str:
 
 
 def _dictionary_sense(concept) -> tuple[UUID, str] | None:
-    """The (entry, sense) a Concept was made from (ADR-017 sense identity), when it records one."""
+    """The (entry, sense) a Concept was made from (sense identity), when it records one."""
     metadata = concept.metadata or {}
     entry, sense = metadata.get("dictionary_entry_id"), metadata.get("dictionary_sense_id")
     try:

@@ -84,7 +84,7 @@ def test_retired_routes_fail_closed_even_with_identity_rating_and_correctness(me
 
 
 def test_legacy_feature_packages_are_deleted():
-    # ADR-015: legacy features/* and the non-V3 content GET compatibility routes are removed.
+    # Legacy features/* and the non-V3 content GET compatibility routes are removed.
     assert importlib.util.find_spec("app.features") is None
     assert not (ROOT / "app" / "features").exists()
 

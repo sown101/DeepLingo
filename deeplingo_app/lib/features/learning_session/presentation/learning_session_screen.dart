@@ -27,7 +27,7 @@ import '../../learning_session/domain/learning_session_models.dart';
 import '../../learning_session/domain/learning_session_repository.dart';
 import '../../../core/auth/session_manager.dart';
 
-/// ADR-020 "I know this": the same server-graded runner on its own bloc, so the check
+/// "I know this": the same server-graded runner on its own bloc, so the check
 /// never mixes with the video's practice session. Only the server decides "known".
 class KnownCheckScreen extends StatelessWidget {
   const KnownCheckScreen({
@@ -55,7 +55,7 @@ class KnownCheckScreen extends StatelessWidget {
   );
 }
 
-/// ADR-020 section 7: practise a saved word from its example sentence. Same runner on its
+/// Practise a saved word from its example sentence. Same runner on its
 /// own bloc; the app sends the word id only and never claims the word is known.
 class ExamplePracticeScreen extends StatelessWidget {
   const ExamplePracticeScreen({
@@ -684,7 +684,7 @@ class _FailureCard extends StatelessWidget {
   }
 }
 
-/// Why a saved word cannot be practised from its example (server error codes, ADR-020).
+/// Why a saved word cannot be practised from its example (server error codes).
 const _wordPracticeMessages = <String, String>{
   'practice_needs_more_words': 'Save a few more words to practise this one.',
   'word_known': 'You already know this word.',

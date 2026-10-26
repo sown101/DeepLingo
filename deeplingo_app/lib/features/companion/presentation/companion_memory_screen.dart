@@ -7,7 +7,7 @@ import '../../../design_system/tokens/app_typography.dart';
 import '../domain/companion_models.dart';
 import '../domain/companion_repository.dart';
 
-/// What the companion remembers (ADR-018 phase 2). Learner-owned: view,
+/// What the companion remembers. Learner-owned: view,
 /// delete one, delete all, or turn memory off (which deletes everything).
 class CompanionMemoryScreen extends StatefulWidget {
   const CompanionMemoryScreen({super.key});

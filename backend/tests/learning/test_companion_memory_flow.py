@@ -1,4 +1,4 @@
-"""ADR-018 phase 2 in the conversation: memory context, end-of-session notes, finish route."""
+"""In the conversation: memory context, end-of-session notes, finish route."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID

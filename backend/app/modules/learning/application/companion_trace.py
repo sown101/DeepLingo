@@ -1,4 +1,4 @@
-"""Content-free trace of one companion call (ADR-021 G0).
+"""Content-free trace of one companion call.
 
 One log line per start, turn or finish: phase timings, outcome category and counts only. No
 transcript, reply, hint, correction, topic, memory text or identifier is recorded, so the
@@ -27,7 +27,7 @@ class CompanionTrace:
     turn: int | None = None
     model_attempts: int = 0
     last_rejection: str | None = None
-    agent: str | None = None  # ADR-021 G2: respond, lookup or fallback; None when tools are off
+    agent: str | None = None  # Respond, lookup or fallback; None when tools are off
     tool: str | None = None
     reply_units: int | None = None
     has_correction: bool | None = None

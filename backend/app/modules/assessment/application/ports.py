@@ -1,4 +1,4 @@
-"""Ports the assessment module consumes (ADR-015).
+"""Ports the assessment module consumes.
 
 Each Protocol lists only the methods assessment calls. bootstrap/wiring/assessment.py
 passes the concrete repositories/services, which satisfy them structurally.

@@ -1,4 +1,4 @@
-"""Learner speech audio as a validated, vendor-neutral value (ADR-014).
+"""Learner speech audio as a validated, vendor-neutral value.
 
 Clients upload 16 kHz, 16-bit, mono PCM WAV. Audio is processed in memory
 and never persisted; only derived, bounded feedback leaves the request.

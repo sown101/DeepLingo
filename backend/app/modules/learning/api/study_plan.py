@@ -1,4 +1,4 @@
-"""The learner's daily study plan (ADR-021 G1).
+"""The learner's daily study plan.
 
 Learners send only their local date and the choice for a proposal; the server composes the plan
 from its own data and rechecks ownership when a proposal is accepted.

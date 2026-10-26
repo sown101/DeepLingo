@@ -1,4 +1,4 @@
-"""Learner-facing voice-companion projections (ADR-018). Practice only: no scores, no internals."""
+"""Learner-facing voice-companion projections. Practice only: no scores, no internals."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -56,7 +56,7 @@ class CompanionPracticeSuggestionView(_View):
 
 
 class CompanionWordView(_View):
-    """A word the companion looked up (ADR-021 G2): dictionary text with its source, not model text."""
+    """A word the companion looked up: dictionary text with its source, not model text."""
 
     word: str
     headword: str
@@ -67,7 +67,7 @@ class CompanionWordView(_View):
 
 
 class CompanionMemoryUsedView(_View):
-    """A note the companion read for this conversation (ADR-021 G3), shown so the learner knows."""
+    """A note the companion read for this conversation, shown so the learner knows."""
 
     id: UUID
     kind: Literal["interest", "recurring_error", "practised_item", "preference", "session_summary"]

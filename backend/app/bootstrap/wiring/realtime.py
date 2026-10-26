@@ -1,4 +1,4 @@
-"""Composition of the realtime voice companion (ADR-022).
+"""Composition of the realtime voice companion.
 
 Off unless COMPANION_REALTIME_ENABLED is set in development or test; then only the listed learner IDs
 may start a session. The provider adapter authenticates with Application Default Credentials.

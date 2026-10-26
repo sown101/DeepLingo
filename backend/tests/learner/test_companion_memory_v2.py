@@ -1,4 +1,4 @@
-"""ADR-021 G3: memory ranking, reinforcement instead of copies, and learner edits."""
+"""Memory ranking, reinforcement instead of copies, and learner edits."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4

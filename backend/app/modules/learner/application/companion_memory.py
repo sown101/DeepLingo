@@ -1,4 +1,4 @@
-"""Learner-owned companion memory and consent (ADR-018 phase 2).
+"""Learner-owned companion memory and consent.
 
 Writes happen only for a learner who allowed memory; turning memory off deletes every
 note. Nothing here is read by grading, mastery, review or progression.
@@ -73,7 +73,7 @@ class CompanionMemoryService:
         return CompanionMemoryView(status=status, notes=[_note_view(note) for note in notes if note.id is not None])
 
     def edit(self, user_id: UUID, note_id: UUID, text: str) -> CompanionMemoryNoteView:
-        """The learner corrects what the companion remembered (ADR-021 G3)."""
+        """The learner corrects what the companion remembered."""
         if self.status(user_id) != "on":
             raise MemoryEditError("Memory is off.", status_code=409, code="memory_off")
         cleaned = clean_learner_note(text)
@@ -107,7 +107,7 @@ class CompanionMemoryService:
         by_kind: dict[MemoryKind, list[CompanionMemoryNote]] = {}
         for note in notes:
             by_kind.setdefault(note.kind, []).append(note)
-        # ADR-021 G3: within a kind, what the companion noticed most often first, then the newest.
+        # Within a kind, what the companion noticed most often first, then the newest.
         # Notes come newest first and the sort is stable, so equal counts keep that order.
         for kind in (MemoryKind.PREFERENCE, MemoryKind.RECURRING_ERROR, MemoryKind.INTEREST,
                      MemoryKind.PRACTISED_ITEM):
@@ -126,7 +126,7 @@ class CompanionMemoryService:
                  reinforced: list[UUID] | tuple[UUID, ...] = ()) -> bool:
         """Store validated notes; returns False (and stores nothing) without consent.
 
-        ADR-021 G3: a note the companion saw again (``reinforced``, or a new note with the same kind and
+        A note the companion saw again (``reinforced``, or a new note with the same kind and
         text as a stored one) raises that note's count instead of adding a copy.
         """
         if self.status(user_id) != "on":

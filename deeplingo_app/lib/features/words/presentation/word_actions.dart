@@ -8,7 +8,7 @@ import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
 import '../domain/words.dart';
 
-/// "Add to my words" and, for a prepared occurrence, "I know this" (ADR-020). Saving
+/// "Add to my words" and, for a prepared occurrence, "I know this". Saving
 /// sends selectors only; "I know this" opens a short check the server grades.
 class WordActions extends StatefulWidget {
   const WordActions({required this.request, this.onKnownCheck, super.key});

@@ -1,4 +1,4 @@
-"""ADR-020 phase 2: the Tatoeba subset keeps short plain sentences with author and licence."""
+"""The Tatoeba subset keeps short plain sentences with author and licence."""
 import bz2
 
 from app.modules.content.infrastructure.corpus import tatoeba

@@ -1,7 +1,7 @@
 import { ApiError } from "../../lib/api/errors";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
 
-// Voice companion turn (ADR-018). Practice only: the backend builds the context,
+// Voice companion turn. Practice only: the backend builds the context,
 // validates the model turn and returns text, hints and reply audio. Nothing here
 // is learner state, and the client never decides correctness.
 
@@ -28,7 +28,7 @@ export interface CompanionCorrection {
   note: string;
 }
 
-/** A word the companion looked up (ADR-021 G2): dictionary text with its source, not model text. */
+/** A word the companion looked up: dictionary text with its source, not model text. */
 export interface LookedUpWord {
   word: string;
   headword: string;
@@ -68,9 +68,9 @@ export interface CompanionTurn {
   audio: { mime_type: string; base64: string } | null;
   memory_status: MemoryStatus;
   looked_up: LookedUpWord[];
-  /** Notes the companion read for this conversation (ADR-021 G3); opening turn only. */
+  /** Notes the companion read for this conversation; opening turn only. */
   memory_used: { id: string; kind: MemoryKind; text: string }[];
-  /** Next steps added to today's plan when the conversation ended (ADR-021 G4). */
+  /** Next steps added to today's plan when the conversation ended. */
   follow_ups: PlanItem[];
   practice_suggestion: PracticeSuggestion | null;
 }
@@ -180,9 +180,9 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     used_items: items(r.used_items, "used items"),
     next: oneOf(r.next, ["continue", "retry", "close"] as const, "next"),
     audio,
-    // Older backends omit memory (ADR-018 phase 1): treat it as off.
+    // Older backends omit memory: treat it as off.
     memory_status: r.memory_status == null ? "off" : oneOf(r.memory_status, MEMORY_STATUSES, "memory status"),
-    // Older backends omit looked_up (before ADR-021 G2): no lookups.
+    // Older backends omit looked_up (before the dictionary lookup tool): no lookups.
     looked_up: r.looked_up == null ? [] : lookedUp(r.looked_up),
     memory_used: r.memory_used == null ? [] : memoryUsed(r.memory_used),
     follow_ups: r.follow_ups == null ? [] : followUps(r.follow_ups),

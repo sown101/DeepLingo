@@ -1,4 +1,4 @@
-"""Ports for the voice companion (ADR-018). Implementations are chosen in bootstrap."""
+"""Ports for the voice companion. Implementations are chosen in bootstrap."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,7 +44,7 @@ class DictionarySense:
 
 @dataclass(frozen=True)
 class DictionaryWord:
-    """A dictionary entry (ADR-017 source of truth) with its attribution."""
+    """A dictionary entry (source of truth) with its attribution."""
 
     headword: str
     senses: tuple[DictionarySense, ...]
@@ -62,13 +62,13 @@ class LookupRecorder(Protocol):
 
 
 class WordLookup(Protocol):
-    """ADR-021 G2: read-only dictionary search for one word (content module data)."""
+    """Read-only dictionary search for one word (content module data)."""
 
     def lookup(self, word: str, *, language_code: str) -> list[DictionaryWord]: ...
 
 
 class ConversationFollowUps(Protocol):
-    """ADR-021 G4: next steps added to the learner's plan for ``day`` when a conversation ends."""
+    """Next steps added to the learner's plan for ``day`` when a conversation ends."""
 
     def after_conversation(self, user, day, *, library_item_id: UUID | None) -> list: ...
 

@@ -1,4 +1,4 @@
-"""Example sentences (`example_sentences`, ADR-020): shared content, service-role access only."""
+"""Example sentences (`example_sentences`): shared content, service-role access only."""
 from __future__ import annotations
 
 from uuid import UUID
