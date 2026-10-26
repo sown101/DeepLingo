@@ -245,17 +245,3 @@ def test_prepared_sql_has_cas_immutable_guard_and_narrow_authority():
     assert "v_activity.prompt_payload <> '{}'::jsonb" in sql
     assert "delete from" not in sql.lower()
     assert "alter table" not in sql.lower()  # No new state/version column or historical backfill.
-
-
-def test_live_harness_refuses_without_owner_flag_before_manifest_or_network_access():
-    import subprocess
-    import sys
-    from pathlib import Path
-    import ast
-    script = Path("scripts/learning/smoke_activity_materialization_cas_v6b2d.py")
-    ast.parse(script.read_text())
-    result = subprocess.run([sys.executable, str(script), "--manifest", "missing-private-fixture.json"],
-        capture_output=True, text=True, timeout=10)
-    assert result.returncode == 2
-    assert "no hosted action taken" in result.stderr
-    assert "FileNotFoundError" not in result.stderr

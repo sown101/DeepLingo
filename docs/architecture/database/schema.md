@@ -46,7 +46,6 @@ User-owned tables:
 - `v3.learning_sessions`
 - `v3.session_activities`
 - `v3.attempts`
-- `v3.assessments`
 - `v3.review_states`
 - `v3.review_events`
 - `v3.saved_concepts`
@@ -103,7 +102,7 @@ Policies use `to anon`, `to authenticated`, and `(select auth.uid())` patterns.
 Content tables expose public reads where useful.
 User-owned tables are isolated by the authenticated user or by ownership through parent tables.
 
-Review events are intended to be append-only. The schema does not define user insert/update policies for assessments, review states, or review events; trusted backend services should write these using server-side credentials.
+Review events are intended to be append-only. The schema does not define user insert/update policies for review states or review events; trusted backend services should write these using server-side credentials.
 
 ## Seed Data
 

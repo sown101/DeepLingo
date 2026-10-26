@@ -67,8 +67,14 @@ backend (`ActivityAnswerService`, `POST /learner/me/session-activities/{id}/answ
 Tested locally: backend suite, import-linter, web typecheck, unit tests, lint, build, Playwright (mocked). Not
 verified: the SQL, the PostgREST repository code and Quick review against a real database (`learning-app` has no
 MCQ, Quick review, known-check or example-practice activity yet), the live e2e scripts. Deploy order: apply the
-migration, deploy the code, then the drops B1 and B3 (file order = apply order: 110000, 120000, 130000), then B4.3 (drop `assessments`, `assessment_applications`, the old RPCs and
-`review_events.assessment_id`).
+migration, deploy the code, then the drops B1 and B3 (file order = apply order: 110000, 120000, 130000), then B4.3.
+The backfill of B4.2 takes every binary assessment, applied or not, one attempt per activity (fixed on 2026-10-27,
+not yet committed; the old backfill could fail the unique index). B4.3 is `20261027140000_drop_assessments_b4_3.sql`:
+it counts what it removes (RAISE NOTICE), returns the two readers to graded attempts only, drops the two old RPCs,
+the `assessment_id` columns and the tables `assessment_applications` and `assessments`. Decided by the owner: the
+residual assessments are deleted, not archived; the learner export no longer carries an assessment section or feedback
+text. Written, NOT applied, never executed. The CAS v6b2d smoke script, its preflight SQL and its live-harness test were deleted (2026-10-27); the
+CAS behaviour tests of the application stay.
 Kept because code or a tool points at them: module boundaries, database
 schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two review documents.
 

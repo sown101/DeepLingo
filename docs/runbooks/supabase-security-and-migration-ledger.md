@@ -34,7 +34,7 @@ therefore controlled by grants and RLS, not by assuming schema obscurity.
 | V3 profile | Authenticated own-row read/write for non-learning profile fields | Learner for own display profile |
 | V3 language profile | Authenticated own-row read | FastAPI/service only |
 | V3 learner skill state and concept mastery | Authenticated own-row read | FastAPI/service only |
-| V3 sessions, activities, attempts, assessments | Authenticated own-row read | FastAPI/service only |
+| V3 sessions, activities, attempts | Authenticated own-row read | FastAPI/service only |
 | V3 review state, review events, assessment applications, review materializations | Authenticated own-row read | FastAPI/service only |
 | V3 saved concepts, word groups, word-group items | Authenticated own-row read/write | Learner organizational data |
 | V3 companion settings and companion memory (ADR-018) | Authenticated own-row read | FastAPI/service only |
@@ -59,7 +59,6 @@ Authenticated `INSERT`, `UPDATE`, and `DELETE` grants were removed from:
 
 - learner skill state and concept mastery;
 - learning sessions, session activities, and attempts;
-- assessments and assessment applications;
 - review states and review events;
 - review materializations.
 
@@ -86,7 +85,7 @@ The following functions are `SECURITY INVOKER`, owned by `postgres`, have the
 explicit `v3, extensions` search path, and are executable by `service_role` but
 not by `anon` or `authenticated`:
 
-- `v3.apply_assessment_application(jsonb)`
+- `v3.submit_graded_attempt(jsonb)` (B4.2; replaces the dropped assessment application RPCs of B4.3)
 - `v3.load_curriculum_level(jsonb)` (ADR-019; empty search path, global reference content only)
 
 Their input identities remain checked by the existing transactional contracts.

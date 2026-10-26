@@ -62,7 +62,7 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
 | identity | verified principal, authorization primitives | `TokenVerifier` port; FastAPI auth dependencies (`get_current_user`, `require_self_scoped_user`) | none (Supabase Auth) |
 | content | reference catalog, Concept semantic identity, exact occurrences, Library, preparation, playback | `ContentIngestionService`, `CandidateResolutionService`, `LearningObjectEnrichmentService`, `LearningContentPreparationService`, `LearnerLibraryService`, `LibraryOccurrenceService` (trusted Library sentences for Quick review), `VideoPlaybackService`, `VideoWorkspaceService`, `ConceptInteractionService`, `LanguageCatalogService` | languages, channels, videos, video_transcripts, transcript_segments, segment_translations, romanization_systems, segment_romanizations, dictionary_entries, concepts, concept_dictionary_links, learning_objects, learner_videos, learner_video_workspaces, saved_concepts, learner_new_video_imports, example_sentences, corpus_sentences, video_work_intents (+ playback/claim views) |
 | learner | language profile/preferences, saved words and known marks, companion memory | `LearnerModelService`, `MyWordsService` | profiles, user_language_preferences, learner_companion_*, learner_known_concepts |
-| assessment | Attempts, deterministic grading (no AI), activity evidence policy, application coordination | `ActivityAnswerService` | attempts (with the grading columns), legacy assessments / assessment_applications (no longer written, dropped in B4.3) |
+| assessment | Attempts, deterministic grading (no AI), activity evidence policy, application coordination | `ActivityAnswerService` | attempts (with the grading columns; the assessments chain was dropped in B4.3) |
 | learning | sessions/activities, activity pipeline, known check, example practice, speaking practice | `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService`, `JamPracticeService` | learning_sessions, session_activities |
 | review | scheduling (FSRS) and the due forecast | `ReviewScheduler`, `ReviewForecastService` | review_states, review_events |
 
@@ -84,7 +84,7 @@ reservation and scheduling policy.
 | Review -> Learning | generation/validation/persistence/execution ports; learning values via `learning.contracts` |
 | Review -> Assessment | Attempt/Assessment/application reader ports to establish completion |
 | All API layers -> Identity | `identity.api.dependencies`; principal value via `identity.contracts` |
-| Assessment commit -> many tables | one service-role atomic RPC (`apply_assessment_application`), owned by assessment |
+| Graded answer -> many tables | one service-role atomic RPC (`submit_graded_attempt`), owned by assessment |
 
 Assessment and Review interact both ways at the use-case level (Assessment needs
 review proposals; Review needs assessment completion); ports wired in bootstrap keep
