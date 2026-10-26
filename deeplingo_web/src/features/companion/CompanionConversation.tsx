@@ -404,7 +404,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   Tap to send ({Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}s)
                 </button>
               ) : null}
-              {/* M1 Q1: study-plan follow-ups (ADR-021 G4) are not offered on web. */}
+              {/* M1 Q1: study-plan follow-ups are not offered on web. */}
               {phase === "finished" || phase === "failed" ? (
                 <button type="button" className="btn primary" onClick={() => void begin()}>
                   Start a new conversation

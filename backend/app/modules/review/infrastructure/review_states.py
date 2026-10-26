@@ -31,7 +31,7 @@ class ReviewStateRepository(V3Repository):
         return ReviewState(**rows[0]) if rows else None
 
     def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, datetime]:
-        """The earliest due time over every review mode, per Concept (ADR-020 My words)."""
+        """The earliest due time over every review mode, per Concept (My words)."""
         if not concept_ids:
             return {}
         rows = (

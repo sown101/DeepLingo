@@ -1,4 +1,4 @@
-"""ADR-018 phase 2: learner-owned companion memory, consent and the memory API."""
+"""Learner-owned companion memory, consent and the memory API."""
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock

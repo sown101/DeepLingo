@@ -1,4 +1,4 @@
-"""Tatoeba sentences for ADR-020 phase 2 (CC BY 2.0 FR, https://tatoeba.org).
+"""Tatoeba sentences (CC BY 2.0 FR, https://tatoeba.org).
 
 Parses the per-language exports (`<lang>_sentences_detailed.tsv.bz2`, `vie_sentences.tsv.bz2`
 and the `<lang>-vie_links.tsv.bz2` link files) and keeps a bounded subset of short, everyday

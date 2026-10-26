@@ -1,4 +1,4 @@
-"""Realtime voice companion rules (ADR-022): limits and the post-turn transcript checks.
+"""Realtime voice companion rules: limits and the post-turn transcript checks.
 
 Speech in a realtime session cannot be validated before the learner hears it, so the server checks
 each companion transcript after the turn and ends the session on a breach. Nothing here touches
@@ -39,13 +39,13 @@ def clean_transcript(text: str) -> str:
 
 
 # --- Hints and corrections arrive as functions; their arguments are validated like the
-# --- turn-based contract (companion-turn-v1) before the client shows them (ADR-022 decision 5).
+# --- turn-based contract (companion-turn-v1) before the client shows them.
 
 MAX_HINT_WORDS = 3
 
 
 def hint_items(words: list[str], items: tuple[CompanionItem, ...] | list) -> list[CompanionItem]:
-    """Offered items named by the hint; words outside the offered items are dropped (as in JAM, ADR-014)."""
+    """Offered items named by the hint; words outside the offered items are dropped (as in JAM)."""
     by_text = {normalize_for_matching(item.text): item for item in items}
     chosen: list[CompanionItem] = []
     for word in words[:12]:

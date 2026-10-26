@@ -1,4 +1,4 @@
-"""Import a bounded Tatoeba subset as licensed example-sentence candidates (ADR-020 phase 2).
+"""Import a bounded Tatoeba subset as licensed example-sentence candidates.
 
 Tatoeba text is CC BY 2.0 FR: every sentence keeps its author, and learners see the credit.
 Dry run by default: parses the export files, applies the learner filters and prints counts,

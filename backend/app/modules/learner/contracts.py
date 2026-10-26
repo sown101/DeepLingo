@@ -1,4 +1,4 @@
-"""Public surface of the learner module (ADR-015)."""
+"""Public surface of the learner module."""
 from app.modules.learner.domain.models import (
     MasteryDimension,
     Profile,

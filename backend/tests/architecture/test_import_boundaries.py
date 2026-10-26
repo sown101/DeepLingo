@@ -1,4 +1,4 @@
-"""ADR-015 boundary gate: the import-linter contracts in .importlinter must hold."""
+"""Boundary gate: the import-linter contracts in .importlinter must hold."""
 import subprocess
 import sys
 from pathlib import Path

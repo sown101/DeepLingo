@@ -1,6 +1,6 @@
 import '../../../core/errors/app_failure.dart';
 
-/// Learner-facing speaking-practice projections (ADR-014). Scores are server
+/// Learner-facing speaking-practice projections. Scores are server
 /// practice estimates for display; nothing here is learner state.
 
 enum FeedbackBand { excellent, good, fair, retry }

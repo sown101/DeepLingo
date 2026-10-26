@@ -1,4 +1,4 @@
-"""My words: the learner's saved and known words (ADR-020).
+"""My words: the learner's saved and known words.
 
 Saving is a learner request stored in `saved_concepts`; the Concept is always resolved by
 the content module from a trusted lookup, a dictionary sense or an owned occurrence. Known

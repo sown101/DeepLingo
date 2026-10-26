@@ -2,7 +2,7 @@
 
 The backend chooses the reference text from the learner's own Library video;
 the client sends only the segment selector and raw audio. Results are
-non-evidential practice feedback (ADR-014) and nothing is persisted.
+non-evidential practice feedback and nothing is persisted.
 """
 from __future__ import annotations
 

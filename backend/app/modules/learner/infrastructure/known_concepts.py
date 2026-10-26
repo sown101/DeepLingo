@@ -1,4 +1,4 @@
-"""Words the learner proved they know (ADR-020). Rows are written only by the
+"""Words the learner proved they know. Rows are written only by the
 `v3.mark_concept_known` RPC; the learner may remove one to practise the word again."""
 from __future__ import annotations
 

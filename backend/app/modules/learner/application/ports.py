@@ -1,4 +1,4 @@
-"""Ports the learner module consumes (ADR-015).
+"""Ports the learner module consumes.
 
 Each Protocol lists only the methods learner calls. bootstrap/wiring/learner.py
 passes the concrete repositories, which satisfy them structurally.

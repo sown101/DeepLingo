@@ -1,4 +1,4 @@
-"""ADR-020: known words leave practice, saved words come first, and the known check."""
+"""Known words leave practice, saved words come first, and the known check."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID, uuid4

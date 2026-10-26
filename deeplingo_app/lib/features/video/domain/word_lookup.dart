@@ -43,7 +43,7 @@ class WordLookup {
   final String? level;
   final LookupSource? source;
 
-  /// The dictionary sense the server chose; sent back as-is to save the word (ADR-020).
+  /// The dictionary sense the server chose; sent back as-is to save the word.
   final String? senseId;
 
   bool get fromDictionary => provenance == 'translated_from_sense';

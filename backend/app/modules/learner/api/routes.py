@@ -109,7 +109,7 @@ def initialize_learner_model(
 
 
 
-# --- Companion memory (ADR-018 phase 2): learner-owned, consent first ---------------------
+# --- Companion memory: learner-owned, consent first ---------------------
 
 class CompanionMemorySettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -146,7 +146,7 @@ def edit_companion_memory_note(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: CompanionMemoryService = Depends(get_companion_memory_service),
 ) -> CompanionMemoryNoteView:
-    # ADR-021 G3: the learner corrects a note; the server cleans and bounds the text.
+    # The learner corrects a note; the server cleans and bounds the text.
     try:
         return service.edit(current_user.id, note_id, update.text)
     except MemoryEditError as exc:
@@ -203,7 +203,7 @@ def list_my_words(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordsView:
-    """ADR-020: the learner's saved and known words."""
+    """The learner's saved and known words."""
     return _words_call(service.list, current_user, language_code)
 
 

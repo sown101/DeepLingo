@@ -1,4 +1,4 @@
-"""Ports the learning module consumes (ADR-015).
+"""Ports the learning module consumes.
 
 Each Protocol lists only the methods learning calls. bootstrap wiring passes the
 concrete repositories, which satisfy them structurally. Speaking-specific ports
@@ -91,13 +91,13 @@ class LanguagePreferenceReader(Protocol):
 
 
 class ConceptMarksReader(Protocol):
-    """ADR-020: the learner's saved or known Concepts among the given ones."""
+    """The learner's saved or known Concepts among the given ones."""
 
     def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
 
 
 class SavedConceptLister(ConceptMarksReader, Protocol):
-    """ADR-020: the learner's saved Concepts, newest first (rows carry `concept_id`)."""
+    """The learner's saved Concepts, newest first (rows carry `concept_id`)."""
 
     def list_for_user(self, user_id: UUID) -> list[dict]: ...
 

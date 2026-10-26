@@ -1,4 +1,4 @@
-"""HMAC-signed companion session tickets (ADR-018): session context without storage.
+"""HMAC-signed companion session tickets: session context without storage.
 
 The ticket binds learner, languages, entry point, offered items, a bounded turn history
 and a turn counter. Any change invalidates the signature. Consumed ticket IDs are kept in

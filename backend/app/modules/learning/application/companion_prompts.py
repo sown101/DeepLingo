@@ -1,4 +1,4 @@
-"""Versioned voice-companion prompt and strict turn contract (ADR-018, `companion-turn-v2`).
+"""Versioned voice-companion prompt and strict turn contract (`companion-turn-v2`).
 
 v2 (M1 S3): the learner's study region is delimited data (<video_part>, lines s1, s2, ...) and a
 turn may carry one practice suggestion (Dictation or Shadowing of one region line). The server
@@ -169,7 +169,7 @@ Level policy:
 """
 
 
-# --- One read-only tool per turn (ADR-021 G2, `companion-agent-step-v1`) ---------------
+# --- One read-only tool per turn (`companion-agent-step-v1`) ---------------
 
 MAX_LOOKUP_ENTRIES = 2
 MAX_LOOKUP_SENSES = 3
@@ -219,13 +219,13 @@ a meaning. You cannot look up again.
 """
 
 
-# --- End of session: memory notes (ADR-018 phase 2) ----------------------------------
+# --- End of session: memory notes ----------------------------------
 
 class CompanionMemoryProposal(_Strict):
     kind: str = Field(pattern="^(interest|recurring_error|preference|session_summary)$")
     text: str = Field(min_length=1, max_length=200)
     example_quote: str | None = Field(max_length=200)
-    # ADR-021 G3: the reference (n1, n2, ...) of a note in <known> this conversation shows again.
+    # The reference (n1, n2, ...) of a note in <known> this conversation shows again.
     same_as: str | None = Field(max_length=4, pattern="^n[0-9]{1,2}$")
 
 

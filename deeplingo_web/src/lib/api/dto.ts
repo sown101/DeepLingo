@@ -95,7 +95,7 @@ export interface VideoTranscriptView {
   segments: TranscriptSegmentView[];
 }
 
-// ADR-017: "dictionary" only when the meaning was translated from a credited dictionary sense.
+// "dictionary" only when the meaning was translated from a credited dictionary sense.
 export type MeaningProvenance = "dictionary" | "unverified";
 
 export interface DictionarySenseView {
@@ -200,7 +200,7 @@ export interface VideoLearningSessionNext {
   activity_count: number;
   completed_count: number;
   current_activity: ActivityExecutionResult | null;
-  // Known checks only (ADR-020): whether the finished check marked the word known.
+  // Known checks only: whether the finished check marked the word known.
   known?: boolean | null;
 }
 

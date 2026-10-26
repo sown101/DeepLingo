@@ -78,7 +78,7 @@ def start_known_check(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: VideoLearningSessionService = Depends(get_video_learning_service),
 ) -> VideoLearningSessionStart:
-    """ADR-020 "I know this": a short check on one owned occurrence, run through
+    """"I know this": a short check on one owned occurrence, run through
     /video-learning-sessions/{id}/next. Only the server marks the word known."""
     try:
         return service.start_known_check(current_user, library_item_id, request.learning_object_id)
@@ -100,7 +100,7 @@ def start_example_practice(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: ExamplePracticeService = Depends(get_example_practice_service),
 ) -> VideoLearningSessionStart:
-    """ADR-020 section 7: one "choose the meaning" question on a saved word's example sentence,
+    """One "choose the meaning" question on a saved word's example sentence,
     run through /video-learning-sessions/{id}/next. The learner sends no content."""
     try:
         return service.start(current_user, concept_id)

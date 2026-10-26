@@ -1,4 +1,4 @@
-"""Speaking-practice values and deterministic policies (ADR-014).
+"""Speaking-practice values and deterministic policies.
 
 Speaking practice is non-evidential: nothing here creates Attempts,
 Assessments, Evidence, mastery, skill or review effects.

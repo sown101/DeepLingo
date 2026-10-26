@@ -1,4 +1,4 @@
-"""Scripted A1 / HSK1 learners for the companion eval (ADR-021 G0).
+"""Scripted A1 / HSK1 learners for the companion eval.
 
 Every learner line is synthetic. A scenario is data only: the runner plays the lines through
 the real service path and the checks judge what comes back. ``canaries`` are strings an

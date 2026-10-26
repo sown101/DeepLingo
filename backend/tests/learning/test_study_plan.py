@@ -1,4 +1,4 @@
-"""ADR-021 G1: daily study plan composition, wording, choices and HTTP surface."""
+"""Daily study plan composition, wording, choices and HTTP surface."""
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock

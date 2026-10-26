@@ -57,13 +57,13 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
     ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
-    # ADR-014: non-evidential speaking practice (raw audio + selectors only).
+    # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("GET", "/learner/me/speaking/jam/topics"),
     ("POST", "/learner/me/speaking/jam/sessions"),
     ("POST", "/learner/me/speaking/jam/live"),
     ("POST", "/learner/me/speaking/jam/report"),
-    # ADR-018: non-evidential voice companion (raw audio + signed session ticket only).
+    # Non-evidential voice companion (raw audio + signed session ticket only).
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
@@ -73,7 +73,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("PATCH", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
     ("GET", "/learner/me/export"),
-    # ADR-021 G1: daily study plan (local date and a choice per proposal only).
+    # Daily study plan (local date and a choice per proposal only).
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),
     ("POST", "/learner/me/plan/items/{item_id}/dismiss"),
@@ -82,7 +82,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/review-forecast"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
-    # ADR-020: My words (server-resolved Concepts; saved = priority request only) and the
+    # My words (server-resolved Concepts; saved = priority request only) and the
     # "I know this" check, which runs as a video-learning session the server grades.
     ("GET", "/learner/me/words"),
     ("POST", "/learner/me/words"),
@@ -145,7 +145,7 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
     ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
-    # ADR-014: non-evidential speaking practice (raw audio + selectors only).
+    # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("GET", "/learner/me/speaking/jam/topics"),
     ("POST", "/learner/me/speaking/jam/sessions"),
@@ -168,7 +168,7 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/review-forecast"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
-    # ADR-020: My words (server-resolved Concepts; saved = priority request only) and the
+    # My words (server-resolved Concepts; saved = priority request only) and the
     # "I know this" check, which runs as a video-learning session the server grades.
     ("GET", "/learner/me/words"),
     ("POST", "/learner/me/words"),
@@ -334,7 +334,7 @@ def test_openapi_exposes_no_proof_paths_or_authority_bearing_learner_bodies():
 
 
 def test_module_api_layers_define_no_dependency_providers():
-    # ADR-015: providers live only in bootstrap.wiring; routers reference them.
+    # Providers live only in bootstrap.wiring; routers reference them.
     for path in Path("app/modules").rglob("api/*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         providers = [node.name for node in tree.body if isinstance(node, ast.FunctionDef)
@@ -382,7 +382,7 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_routers_do_not_import_other_routers():
-    # Only identity's FastAPI auth dependencies are shared between API layers (ADR-015).
+    # Only identity's FastAPI auth dependencies are shared between API layers.
     for path in Path("app/modules").rglob("api/*.py"):
         own = f"app.modules.{path.parts[2]}.api"
         for module in _imports(path):
@@ -393,7 +393,7 @@ def test_routers_do_not_import_other_routers():
 def test_inner_layers_do_not_import_composition_root():
     for package in ("app/platform", "app/kernel", "app/modules"):
         for path in Path(package).rglob("*.py"):
-            # ADR-015: module api/worker entrypoints may import bootstrap.wiring providers.
+            # Module api/worker entrypoints may import bootstrap.wiring providers.
             if package == "app/modules" and {"api", "worker"} & set(path.parts):
                 continue
             assert not any(module.startswith("app.bootstrap") for module in _imports(path)), path

@@ -1,4 +1,4 @@
-"""Ports the review module consumes (ADR-015).
+"""Ports the review module consumes.
 
 Each Protocol lists only the methods review calls. bootstrap/wiring/review.py
 passes the concrete repositories/services, which satisfy them structurally.
@@ -38,6 +38,6 @@ class ReviewEventStore(Protocol):
 
 
 class SchedulingAlgorithm(Protocol):
-    """FSRS math lives only in the infrastructure FSRSAdapter (ADR-007)."""
+    """FSRS math lives only in the infrastructure FSRSAdapter."""
 
     def apply(self, *, review_state: ReviewState, grade: ReviewGrade) -> FSRSTransition: ...

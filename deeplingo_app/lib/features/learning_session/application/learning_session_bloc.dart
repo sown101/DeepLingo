@@ -73,10 +73,10 @@ class LearningSessionBloc
   final LearningSessionRepository repository;
   final SessionManager? session;
 
-  /// Set for an ADR-020 known check: this bloc then runs that check, not video practice.
+  /// Set for a known check: this bloc then runs that check, not video practice.
   final String? knownCheckLearningObjectId;
 
-  /// Set for ADR-020 section 7: this bloc then practises that saved word from its example.
+  /// Set for example practice: this bloc then practises that saved word from its example.
   final String? examplePracticeConceptId;
   final Map<String, _PendingAssessment> _pendingAssessments = {};
   final Set<String> _ambiguousAttemptKeys = {};

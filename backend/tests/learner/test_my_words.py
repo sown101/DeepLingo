@@ -1,4 +1,4 @@
-"""ADR-020 My words: saving is a request, known comes only from the server's check."""
+"""My words: saving is a request, known comes only from the server's check."""
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock

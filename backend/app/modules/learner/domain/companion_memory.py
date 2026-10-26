@@ -1,4 +1,4 @@
-"""Companion memory (ADR-018 phase 2): short structured notes about a consenting learner.
+"""Companion memory: short structured notes about a consenting learner.
 
 Memory is companion context only. No grading, Evidence, mastery, review or progression
 rule reads it, and it never holds audio or full transcripts.
@@ -54,7 +54,7 @@ class CompanionMemorySetting(BaseModel):
     decided_at: datetime | None = None
 
 
-# ADR-021 G3: learners may correct a note. Practised items are counted by the server, not edited.
+# Learners may correct a note. Practised items are counted by the server, not edited.
 MAX_EDIT_CHARS = 200
 EDITABLE_KINDS = frozenset({MemoryKind.INTEREST, MemoryKind.RECURRING_ERROR, MemoryKind.PREFERENCE,
                             MemoryKind.SESSION_SUMMARY})

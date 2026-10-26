@@ -1,4 +1,4 @@
-"""M2.2 part 3: long-video transcription benchmark (ADR-016 amendment 2026-10-20). Owner approval required to run.
+"""M2.2 part 3: long-video transcription benchmark. Owner approval required to run.
 
 Phase A only: it calls the production `GeminiYouTubeTranscriber` directly and never writes a database.
 Results and the budget ledger are local JSON files (keep them outside the repository).

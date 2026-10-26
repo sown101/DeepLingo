@@ -10,7 +10,7 @@ from app.modules.assessment.domain.models import Attempt
 from app.modules.learner.contracts import MasteryDimension
 
 if TYPE_CHECKING:
-    # Type-only: learning sits above assessment in the module DAG (ADR-015).
+    # Type-only: learning sits above assessment in the module DAG.
     from app.modules.learning.contracts import SessionActivity
 
 

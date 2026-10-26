@@ -1,4 +1,4 @@
-"""ADR-018 phase-1 qualification on the development project: real model, transcription and TTS.
+"""Phase-1 qualification on the development project: real model, transcription and TTS.
 
 Learner turns are synthetic: Azure TTS speaks scripted beginner answers (including mistakes)
 as 16 kHz WAV, which go through the same service path as a client upload. Nothing is

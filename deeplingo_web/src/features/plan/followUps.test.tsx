@@ -11,7 +11,7 @@ import { FollowUpList } from "./FollowUpList";
 import { localDay, parsePlanItem } from "./planModels";
 
 const ITEM = "11111111-1111-1111-1111-111111111111";
-// Minimal backend CompanionTurnView (ADR-018), finished or not as each test needs.
+// Minimal backend CompanionTurnView, finished or not as each test needs.
 const companionTurn = {
   session_ticket: "signed.ticket.value", expires_at: "2026-10-12T10:00:00Z", turn: 1, max_turns: 30,
   finished: false, language_code: "en", support_language_code: "vi", entry: "video", library_item_id: ITEM,

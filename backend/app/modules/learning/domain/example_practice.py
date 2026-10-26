@@ -1,4 +1,4 @@
-"""Deterministic "choose the meaning" activity for a saved word's example sentence (ADR-020 section 7).
+"""Deterministic "choose the meaning" activity for a saved word's example sentence.
 
 The answer key is the dictionary sense of the word, never the example sentence, so the
 activity is valid evidence for every example source, generated included. Nothing here calls

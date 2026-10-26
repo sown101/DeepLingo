@@ -1,4 +1,4 @@
-"""ADR-021 G3: the end-of-session memory call can reinforce stored notes; the opening turn says
+"""The end-of-session memory call can reinforce stored notes; the opening turn says
 which notes the companion read."""
 from uuid import uuid4
 

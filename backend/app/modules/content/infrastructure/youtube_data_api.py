@@ -1,4 +1,4 @@
-"""Official YouTube Data API v3 metadata reader (ADR-016): duration, visibility and audio language.
+"""Official YouTube Data API v3 metadata reader: duration, visibility and audio language.
 
 The key travels in a header, never the URL, because HTTP client logs record request URLs.
 """

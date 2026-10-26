@@ -227,7 +227,7 @@ def get_looked_up_word_recorder():
 
 
 def get_word_concept_service():
-    """ADR-020: Concepts for saved words, from a trusted lookup, a dictionary sense or an occurrence."""
+    """Concepts for saved words, from a trusted lookup, a dictionary sense or an occurrence."""
     from app.modules.content.application.word_concepts import WordConceptService
     from app.modules.content.infrastructure.repositories.concept_dictionary_links import (
         ConceptDictionaryLinkRepository,
@@ -242,7 +242,7 @@ def get_word_concept_service():
 
 
 def get_example_sentence_service():
-    """ADR-020 section 4: dictionary and AI-written examples for a learner's saved word."""
+    """Dictionary and AI-written examples for a learner's saved word."""
     from app.modules.content.application.example_sentences import ExampleSentenceService
     from app.modules.content.infrastructure.repositories.corpus_sentences import CorpusSentenceRepository
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
@@ -296,7 +296,7 @@ def build_content_ingestion_service(supabase_client, *, claim=None) -> ContentIn
 
 
 def _content_source_provider(languages: LanguageRepository):
-    """Select the one configured transcript source (ADR-016); there is no fallback."""
+    """Select the one configured transcript source; there is no fallback."""
     if settings.CONTENT_TRANSCRIPT_SOURCE != "gemini_youtube":
         return YouTubeContentProvider()
     from app.modules.content.infrastructure.gemini_transcription import (

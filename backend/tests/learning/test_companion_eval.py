@@ -1,4 +1,4 @@
-"""ADR-021 G0: the companion eval harness judges, measures and writes nothing on its own."""
+"""The companion eval harness judges, measures and writes nothing on its own."""
 import logging
 from types import SimpleNamespace
 

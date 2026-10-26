@@ -1,4 +1,4 @@
-"""ADR-021 G0 companion eval and baseline on the development project.
+"""Companion eval and baseline on the development project.
 
 Plays scripted A1 / HSK1 learners (scripts/learning/companion_eval/scenarios.py) through the real
 service path with the configured model, then reports deterministic check findings, latency per

@@ -1,1 +1,1 @@
-"""Speech infrastructure adapters for speaking practice (ADR-014)."""
+"""Speech infrastructure adapters for speaking practice."""

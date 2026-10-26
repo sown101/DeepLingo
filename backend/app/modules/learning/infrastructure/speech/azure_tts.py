@@ -1,4 +1,4 @@
-"""Azure Speech text-to-speech over REST (ADR-018 phase 1 default synthesizer).
+"""Azure Speech text-to-speech over REST (default synthesizer).
 
 Implements the learning module's SpeechSynthesizer port; replacing Azure is a new adapter
 plus configuration. The subscription key stays on the server; text and audio are not

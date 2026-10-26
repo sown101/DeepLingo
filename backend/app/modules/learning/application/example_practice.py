@@ -1,4 +1,4 @@
-"""Practise a saved word from an example sentence (ADR-020 section 7).
+"""Practise a saved word from an example sentence.
 
 One "choose the meaning" question: the example sentence is shown, the learner picks the
 dictionary sense of the word. The server picks the example and the options and stores the

@@ -1,4 +1,4 @@
-"""ADR-022 G6.2: the realtime relay - authentication, owner-only switch, limits, relay, checks."""
+"""The realtime relay - authentication, owner-only switch, limits, relay, checks."""
 import asyncio
 import base64
 import json

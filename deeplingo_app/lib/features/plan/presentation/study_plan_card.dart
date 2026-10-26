@@ -40,7 +40,7 @@ String planItemPath(PlanItem item) => switch (item.kind) {
   PlanItemKind.addVideo => AppRoutes.library,
 };
 
-/// Today's plan (ADR-021 G1): a secondary Home panel; its failure never
+/// Today's plan: a secondary Home panel; its failure never
 /// blocks Home, and it is hidden when no plan repository is provided.
 class StudyPlanCard extends StatefulWidget {
   const StudyPlanCard({super.key});

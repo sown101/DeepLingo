@@ -10,7 +10,7 @@ import '../domain/plan_models.dart';
 import '../domain/plan_repository.dart';
 import 'study_plan_card.dart';
 
-/// ADR-021 G4: next steps the companion added to today's plan when a
+/// Next steps the companion added to today's plan when a
 /// conversation ended. Hidden when no plan repository is provided.
 class FollowUpList extends StatefulWidget {
   const FollowUpList({required this.items, super.key});

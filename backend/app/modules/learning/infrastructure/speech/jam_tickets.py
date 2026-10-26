@@ -1,4 +1,4 @@
-"""HMAC-signed JAM tickets: request context without server storage (ADR-014).
+"""HMAC-signed JAM tickets: request context without server storage.
 
 A ticket binds the learner, languages, topic and hint matchers chosen at start.
 Clients round-trip it opaquely; any change invalidates the signature.

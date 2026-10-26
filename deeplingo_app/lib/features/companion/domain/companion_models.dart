@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import '../../../core/errors/app_failure.dart';
 import '../../plan/domain/plan_models.dart';
 
-/// Voice companion turn (ADR-018). Practice only: the backend builds the
+/// Voice companion turn. Practice only: the backend builds the
 /// context, validates the model turn and returns text, hints and reply audio.
 /// Nothing here is learner state, and the client never decides correctness.
 enum CompanionEntry { video, review, home }
@@ -67,7 +67,7 @@ class CompanionAudio {
   final Uint8List bytes;
 }
 
-/// A word the companion looked up (ADR-021 G2): dictionary text with its
+/// A word the companion looked up: dictionary text with its
 /// source, never model-written.
 class LookedUpWord {
   const LookedUpWord({
@@ -149,12 +149,12 @@ class CompanionTurn {
   final MemoryStatus memoryStatus;
   final List<LookedUpWord> lookedUp;
 
-  /// Notes the companion read for this conversation (ADR-021 G3); opening
+  /// Notes the companion read for this conversation; opening
   /// turn only.
   final List<({String id, MemoryKind kind, String text})> memoryUsed;
 
   /// Next steps added to today's plan when the conversation ended
-  /// (ADR-021 G4).
+  ///.
   final List<PlanItem> followUps;
 
   factory CompanionTurn.fromJson(Map<String, Object?> json) {
@@ -241,7 +241,7 @@ class CompanionTurn {
       memoryStatus: json['memory_status'] == null
           ? MemoryStatus.off
           : _memoryStatus(json['memory_status']),
-      // Older backends omit looked_up (before ADR-021 G2): no lookups.
+      // Older backends omit looked_up (before the dictionary lookup tool): no lookups.
       lookedUp: json['looked_up'] == null
           ? const []
           : _lookedUp(json['looked_up']),
@@ -284,7 +284,7 @@ class MemoryNote {
   final int usageCount;
 }
 
-/// What the companion remembers (ADR-018 phase 2); learner-owned.
+/// What the companion remembers; learner-owned.
 class CompanionMemory {
   const CompanionMemory({required this.status, this.notes = const []});
   final MemoryStatus status;

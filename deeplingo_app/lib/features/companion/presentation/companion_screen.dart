@@ -19,7 +19,7 @@ import '../domain/companion_repository.dart';
 import '../../plan/presentation/follow_up_list.dart';
 import '../../../design_system/components/app_voice_orb.dart';
 
-/// Voice companion conversation (ADR-018), opened from a video, Review or Home.
+/// Voice companion conversation, opened from a video, Review or Home.
 class CompanionScreen extends StatelessWidget {
   const CompanionScreen({
     required this.entry,

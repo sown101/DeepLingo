@@ -142,7 +142,7 @@ class ExecutionDeliveryService:
         )
 
     def _example_execution(self, activity: SessionActivity) -> ActivityExecutionResult:
-        """ADR-020 section 7: a stored, deterministic meaning choice on an ExampleSentence."""
+        """A stored, deterministic meaning choice on an ExampleSentence."""
         if activity.activity_type != ActivityType.MCQ or activity.learning_object_id is not None:
             raise ActivityExecutionError("inconsistent_persisted_activity_type")
         payload = activity.prompt_payload or {}

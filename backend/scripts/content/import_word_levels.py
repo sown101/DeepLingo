@@ -1,4 +1,4 @@
-"""Record HSK 3.0 (GF 0025-2021) word levels on CC-CEDICT entries (ADR-019).
+"""Record HSK 3.0 (GF 0025-2021) word levels on CC-CEDICT entries.
 
 Dry run by default: matches every HSK word to its CC-CEDICT entry (headword and reading)
 and prints counts and examples, writing nothing. Writing requires --apply and

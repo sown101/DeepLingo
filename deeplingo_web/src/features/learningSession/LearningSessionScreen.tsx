@@ -10,7 +10,7 @@ import {
   UnknownActivityCard,
 } from "./sessionParts";
 
-// The ADR-020 "I know this" check on one occurrence (knownCheck), or a saved word's example (examplePractice). All run the same server-graded session; only the server decides whether
+// The "I know this" check on one occurrence (knownCheck), or a saved word's example (examplePractice). All run the same server-graded session; only the server decides whether
 // a word is known. Quick review has its own screen (QuickReviewScreen).
 export function LearningSessionScreen(
   { knownCheck = false, examplePractice = false }: { knownCheck?: boolean; examplePractice?: boolean } = {},

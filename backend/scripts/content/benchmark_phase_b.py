@@ -664,7 +664,7 @@ def _production_deps(published: list, failures: list | None = None) -> Deps:  # 
 
 
 def _apply_benchmark_environment(max_video_seconds: int, transcription_model: str) -> None:
-    """Settings for this process only (ADR-016 amendment: up to 3600 s on development for the benchmark)."""
+    """Settings for this process only (up to 3600 s on development for the benchmark)."""
     import os
 
     os.environ.update({"CONTENT_TRANSCRIPT_SOURCE": "gemini_youtube", "AI_TRANSCRIPTION_MODEL": transcription_model,

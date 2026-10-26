@@ -926,7 +926,7 @@ label {
   to { transform: scaleX(1); }
 }
 
-/* Speaking practice (ADR-014): shadowing and JAM. */
+/* Speaking practice: shadowing and JAM. */
 .eyebrow {
   margin: 0 0 4px;
   color: var(--accent);
@@ -1305,7 +1305,7 @@ label {
   }
 }
 
-/* Voice companion (ADR-018) */
+/* Voice companion */
 .companion-log {
   list-style: none;
   margin: 0;
@@ -1363,7 +1363,7 @@ label {
   border-color: var(--danger);
 }
 
-/* ADR-021 G2: a dictionary entry the companion looked up, with its source. */
+/* A dictionary entry the companion looked up, with its source. */
 .bubble.lookup {
   background: var(--primary-soft);
   border-color: var(--primary-soft);
@@ -3836,7 +3836,7 @@ input[type="radio"] {
   margin-right: 0.15em;
 }
 
-/* ADR-020 My words */
+/* My words */
 .word-list {
   list-style: none;
   margin: 0;
@@ -3944,7 +3944,7 @@ input[type="radio"] {
 .example-item p { margin: 0; }
 .example-item mark { background: transparent; font-weight: 600; text-decoration: underline; }
 
-/* Today's plan (ADR-021 G1): the companion's suggestions for today, above the review hero. */
+/* Today's plan: the companion's suggestions for today, above the review hero. */
 .plan-card {
   display: flex;
   flex-direction: column;

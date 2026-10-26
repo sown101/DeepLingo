@@ -1,6 +1,6 @@
 import { ApiError } from "../../lib/api/errors";
 
-// Learner-facing speaking-practice projections (ADR-014). Scores are server
+// Learner-facing speaking-practice projections. Scores are server
 // practice estimates for display only; nothing here is learner state.
 
 export type FeedbackBand = "excellent" | "good" | "fair" | "retry";

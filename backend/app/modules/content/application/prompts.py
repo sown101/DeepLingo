@@ -13,7 +13,7 @@ REGION_QUESTIONS_PROMPT_VERSION = "region_questions_v1"
 
 
 def build_youtube_transcription_prompt(*, clip_seconds: float) -> str:
-    """ADR-016 clip transcription prompt; timestamps are MM:SS.s relative to the clip."""
+    """Clip transcription prompt; timestamps are MM:SS.s relative to the clip."""
     return (
         f"This is a {clip_seconds:.0f}-second clip of the video. Transcribe ALL spoken audio in THIS CLIP "
         "verbatim in its original language, from the first word to the last; do not summarize, translate "
@@ -102,7 +102,7 @@ def build_grammar_selection_prompt(
     previous_context: str | None = None,
     next_context: str | None = None,
 ) -> str:
-    """ADR-019: select curriculum grammar points used in one segment, judged on the whole sentence."""
+    """Select curriculum grammar points used in one segment, judged on the whole sentence."""
     lines = "\n".join(
         f"- {item.key}: {item.pattern} — {item.title}" + (f" (forms: {', '.join(item.forms)})" if item.forms else "")
         for item in catalogue
@@ -159,7 +159,7 @@ def build_word_lookup_prompt(
     unit_text: str,
     senses: list[tuple[str, str]],
 ) -> str:
-    """ADR-017 lookup: choose one offered dictionary sense for this sentence, then render it."""
+    """Lookup: choose one offered dictionary sense for this sentence, then render it."""
     if senses:
         sense_lines = "\n".join(f"[{sense_id}] {text}" for sense_id, text in senses)
         task = f"""Dictionary senses for "{unit_text}" (authoritative; each line starts with its sense_id):
@@ -203,7 +203,7 @@ def build_learning_object_enrichment_prompt(
     difficulty_framework: str | None = None,
     difficulty_levels: tuple[str, ...] = (),
 ) -> str:
-    """ADR-017 enrichment: the model selects an offered dictionary sense; it does not define words."""
+    """Enrichment: the model selects an offered dictionary sense; it does not define words."""
     previous_block = f"\nPrevious segment:\n{previous_segment}\n" if previous_segment else ""
     next_block = f"\nNext segment:\n{next_segment}\n" if next_segment else ""
     translation_block = (
@@ -299,7 +299,7 @@ def build_example_sentence_prompt(
     sense_gloss: str,
     count: int,
 ) -> str:
-    """ADR-020 section 4, source 4: short spoken-register sentences that use one dictionary sense."""
+    """Source 4: short spoken-register sentences that use one dictionary sense."""
     pos = f" [{part_of_speech}]" if part_of_speech else ""
     return f"""Write {count} different example sentences in {source_language} for a beginner (A1 / HSK1 level
 vocabulary where possible).
@@ -328,7 +328,7 @@ def build_example_sense_check_prompt(
     sense_gloss: str,
     sentences: list[str],
 ) -> str:
-    """ADR-020 section 4: a separate judgement that each generated sentence really uses the sense."""
+    """A separate judgement that each generated sentence really uses the sense."""
     lines = chr(10).join(f"[{index}] {text}" for index, text in enumerate(sentences))
     return f"""You check example sentences written in {source_language} for a word learner.
 
@@ -358,7 +358,7 @@ def build_sense_translation_prompt(
     support_language: str,
     senses: list[tuple[str, str]],
 ) -> str:
-    """ADR-017/020: render dictionary senses in the support language without changing their meaning."""
+    """Render dictionary senses in the support language without changing their meaning."""
     lines = "\n".join(f"[{sense_id}] {text}" for sense_id, text in senses)
     return f"""A beginner learning {source_language} looks up "{headword}" in a dictionary whose definitions are in
 English. Translate each definition below into {support_language}.

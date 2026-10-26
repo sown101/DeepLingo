@@ -1,4 +1,4 @@
-"""ADR-020 section 4: dictionary and AI-written examples for saved words, fail closed."""
+"""Dictionary and AI-written examples for saved words, fail closed."""
 from types import SimpleNamespace
 from uuid import uuid4
 

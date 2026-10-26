@@ -1,4 +1,4 @@
-"""Licensed corpus sentences (`corpus_sentences`, ADR-020 phase 2): service-role access only."""
+"""Licensed corpus sentences (`corpus_sentences`): service-role access only."""
 from __future__ import annotations
 
 from app.platform.persistence import V3Repository

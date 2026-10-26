@@ -11,7 +11,7 @@ import { parseCompanionMemory, parseCompanionTurn } from "./companionModels";
 
 const ITEM = "11111111-1111-1111-1111-111111111111";
 
-// Mirrors backend CompanionTurnView (ADR-018).
+// Mirrors backend CompanionTurnView.
 export const companionTurn = {
   session_ticket: "signed.ticket.value",
   expires_at: "2026-10-12T10:00:00Z",

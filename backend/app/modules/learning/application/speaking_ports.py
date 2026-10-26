@@ -1,4 +1,4 @@
-"""Ports and typed failures for speaking practice (ADR-014)."""
+"""Ports and typed failures for speaking practice."""
 from __future__ import annotations
 
 from dataclasses import dataclass

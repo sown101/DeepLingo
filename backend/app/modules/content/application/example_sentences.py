@@ -1,4 +1,4 @@
-"""Example sentences for My words (ADR-020 section 4).
+"""Example sentences for My words.
 
 Order of sources for a saved word: the dictionary's own example for the chosen sense, then a
 generated sentence (written in the learner's target language, at beginner level). Generated
@@ -203,7 +203,7 @@ class ExampleSentenceService:
         ))
 
     def _corpus(self, concept: Concept, gloss: str, support: str) -> list[ExampleSentence]:
-        """Real sentences from the licensed corpus that use this word in this sense (ADR-020 source 3)."""
+        """Real sentences from the licensed corpus that use this word in this sense (source 3)."""
         if self.corpus is None:
             return []
         language, form = concept.language_code, concept.canonical_text

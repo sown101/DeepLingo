@@ -1,6 +1,6 @@
 import '../../../core/errors/app_failure.dart';
 
-/// Daily study plan (ADR-021 G1). The backend chooses the proposals and their
+/// Daily study plan. The backend chooses the proposals and their
 /// order; the app shows them, records the learner's choice and opens the
 /// existing screen for an accepted one.
 enum PlanItemKind { review, conversation, videoPractice, myWords, addVideo }

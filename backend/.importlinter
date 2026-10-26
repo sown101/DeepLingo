@@ -1,4 +1,4 @@
-; Backend boundary contracts (ADR-015). Run: venv/Scripts/lint-imports
+; Backend boundary contracts. Run: venv/Scripts/lint-imports
 ; Also enforced by test/test_architecture_boundaries.py in the normal suite.
 ; There are no exceptions: every contract holds for the whole application.
 
@@ -215,7 +215,7 @@ allowed_importers =
     app.modules.review
     app.bootstrap
 
-; --- Module DAG for published values (ADR-015 2a) ------------------------------
+; --- Module DAG for published values ------------------------------
 ; identity, kernel -> content -> learner -> assessment -> learning -> review.
 ; A module's domain and contracts never import (directly or transitively, at
 ; runtime) a module above it.
