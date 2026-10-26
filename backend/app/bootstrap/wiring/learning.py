@@ -45,7 +45,7 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
 )
 from app.platform.llm.lazy import LazyLLMProvider
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
-from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learning.application.video_learning import VideoLearningSessionService
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
@@ -131,7 +131,7 @@ def get_video_learning_service(
         sessions=LearningSessionRepository(supabase_service),
         activities=SessionActivityRepository(supabase_service),
         generation=generation, validation=validation, persistence=persistence,
-        execution=execution, answered=AssessmentApplicationRepository(supabase_service),
+        execution=execution, answered=AttemptRepository(supabase_service),
     )
 
 

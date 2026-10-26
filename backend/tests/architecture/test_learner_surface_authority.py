@@ -56,8 +56,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
-    ("POST", "/learner/me/session-activities/{session_activity_id}/attempts"),
-    ("POST", "/learner/me/attempts/{attempt_id}/assess"),
+    ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # ADR-014: non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("GET", "/learner/me/speaking/jam/topics"),
@@ -145,8 +144,7 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
-    ("POST", "/learner/me/session-activities/{session_activity_id}/attempts"),
-    ("POST", "/learner/me/attempts/{attempt_id}/assess"),
+    ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # ADR-014: non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("GET", "/learner/me/speaking/jam/topics"),
@@ -211,6 +209,8 @@ REMOVED_ROUTES = [
     ("POST", f"/learner/me/session-activities/{_ID}/validate"),
     ("POST", f"/learner/me/session-activities/{_ID}/persist"),
     ("GET", "/learner/me/review-candidates"),
+    ("POST", f"/learner/me/session-activities/{_ID}/attempts"),
+    ("POST", f"/learner/me/attempts/{_ID}/assess"),
     # B3 (2026-10-26): the old review session, the planner-based video practice start, mastery and skill states.
     ("GET", "/learner/me/review-queue"),
     ("POST", "/learner/me/review-sessions"),

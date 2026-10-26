@@ -16,7 +16,7 @@ class AssessmentDataSection:
 
     def export(self, user_id: UUID) -> dict[str, list[dict]]:
         attempts = select_rows(self.client, "attempts",
-                               "id,activity_id,attempt_number,status,response_payload,submitted_at,duration_ms",
+                               "id,activity_id,attempt_number,status,response_payload,submitted_at,duration_ms,outcome,score,graded_at",
                                filters={"user_id": str(user_id)})
         assessments = select_rows(
             self.client, "assessments",

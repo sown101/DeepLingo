@@ -11,13 +11,11 @@ from fastapi.testclient import TestClient
 from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.content import get_learner_library_service
 from app.bootstrap.wiring.learner import get_learner_model_service
-from app.bootstrap.wiring.assessment import get_mastery_evidence_service
-from app.modules.assessment.domain.models import Attempt
+from app.bootstrap.wiring.assessment import get_activity_answer_service
 from app.modules.review.domain.models import ReviewGrade
 from app.main import app
 from tests.content.test_library import FakeVerifier, USER_A, USER_B, make_service, user
-from tests.assessment.test_application_transaction import make_hardened_service
-from tests.assessment.test_evidence_application import ACTIVITY_ID
+from tests.assessment.answer_fakes import ACTIVITY_ID, make_answer_service
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -144,13 +142,8 @@ def test_cross_user_library_retry_cannot_mutate_resource_but_owner_can_retry():
     assert len(dispatcher.video_ids) == before + 1
 
 
-def test_server_assessment_not_client_rating_schedules_once_and_rejects_wrong_owner(monkeypatch):
-    service, parts = make_hardened_service()
-    attempt_id = uuid4()
-    parts["attempts"].rows[attempt_id] = Attempt(
-        id=attempt_id, activity_id=ACTIVITY_ID, user_id=USER_A,
-        response_payload={"selected_option": "delay"},
-    )
+def test_server_grading_not_client_rating_schedules_once_and_rejects_wrong_owner(monkeypatch):
+    service, parts = make_answer_service()
     adapter = service.review_scheduler.adapter
     calls = []
     original = adapter.apply
@@ -159,25 +152,26 @@ def test_server_assessment_not_client_rating_schedules_once_and_rejects_wrong_ow
         return original(**kwargs)
     monkeypatch.setattr(adapter, "apply", observed)
     app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier(USER_B)
-    app.dependency_overrides[get_mastery_evidence_service] = lambda: service
+    app.dependency_overrides[get_activity_answer_service] = lambda: service
     client = TestClient(app)
-    path = f"/api/v1/v3/learner/me/attempts/{attempt_id}/assess"
-    assert client.post(path).status_code == 401
-    assert client.post(path, headers=AUTH).status_code == 404
-    assert not calls and not parts["review_events"].events
+    path = f"/api/v1/v3/learner/me/session-activities/{ACTIVITY_ID}/answer"
+    body = {"submission_id": str(uuid4()), "raw_response": {"selected_option": 0}}
+    assert client.post(path, json=body).status_code == 401
+    assert client.post(path, headers=AUTH, json=body).status_code == 404
+    assert not calls and not parts.review_events.events
     app.dependency_overrides[get_jwt_verifier] = lambda: FakeVerifier(USER_A)
-    # /assess has no caller grading contract. Even supplied junk cannot author grades.
-    malicious = {"rating": 1, "is_correct": False, "correct": False, "user_id": str(USER_B)}
-    first = client.post(path, headers=AUTH, json=malicious)
-    second = client.post(path, headers=AUTH)
+    # The answer route has no caller grading contract: supplied rating fields are refused outright.
+    malicious = {**body, "rating": 1, "is_correct": False, "correct": False, "user_id": str(USER_B)}
+    assert client.post(path, headers=AUTH, json=malicious).status_code == 422
+    first = client.post(path, headers=AUTH, json=body)
+    second = client.post(path, headers=AUTH, json=body)
     assert first.status_code == second.status_code == 200
-    assert first.json()["outcome"] == "correct"
+    assert first.json()["outcome"] == "correct" and second.json() == first.json()
     # Proposal computation may repeat; only its coordinated durable effects are unique.
     assert calls and all(call["grade"] == ReviewGrade.GOOD for call in calls)
-    assert len(parts["review_states"].updates) == len(parts["review_events"].events) == 1
-    event = parts["review_events"].events[0]
-    assert event.rating == ReviewGrade.GOOD and event.attempt_id == attempt_id
-    assert len(parts["applications"].rows) == 1
+    assert len(parts.review_states.updates) == len(parts.review_events.events) == 1
+    event = parts.review_events.events[0]
+    assert event.rating == ReviewGrade.GOOD and event.attempt_id == next(iter(parts.attempts.attempts))
 
 
 SELF_ROUTES = [("GET", "/learner/me/language-profile"), ("PUT", "/learner/me/language-profile")]

@@ -1,17 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import Enum
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-from app.kernel.activity_types import ActivityType
-
-
-class AttemptSubmissionStatus(str, Enum):
-    SUBMITTED = "submitted"
 
 
 class AttemptSubmission(BaseModel):
@@ -36,19 +29,3 @@ class AttemptSubmission(BaseModel):
         if self.started_at and self.submitted_at and self.submitted_at < self.started_at:
             raise ValueError("submitted_at cannot be earlier than started_at")
         return self
-
-
-class AttemptRecord(BaseModel):
-    attempt_id: UUID
-    submission_id: UUID
-    session_activity_id: UUID
-    attempt_number: int = Field(gt=0)
-    activity_type: ActivityType
-    status: AttemptSubmissionStatus = AttemptSubmissionStatus.SUBMITTED
-    submitted_at: datetime | None = None
-
-
-class AttemptSubmissionResult(BaseModel):
-    status: AttemptSubmissionStatus
-    attempt: AttemptRecord
-    metadata: dict[str, Any] = Field(default_factory=dict)

@@ -2,7 +2,6 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.modules.assessment.domain.policy import DeterministicAssessment
 from app.kernel.activity_types import ActivityType
 from app.modules.assessment.domain.models import Attempt
 from app.modules.learning.domain.session import SessionActivity
@@ -10,33 +9,14 @@ from app.modules.learner.domain.models import MasteryDimension
 from app.modules.assessment.domain.evidence_policy import (
     ActivityEvidencePolicyError,
     POLICY_REGISTRY,
-    assessment_payload,
     evaluate_activity_attempt,
     normalize_text_response,
     resolve_activity_policy,
 )
-from app.modules.assessment.application.evidence_application import (
-    MasteryEvidenceService,
-    MasteryUpdateError,
-)
-from tests.assessment.test_evidence_application import (
-    ACTIVITY_ID,
-    CONCEPT_ID,
-    LEARNING_OBJECT_ID,
-    USER_A,
-    FakeAssessments,
-    FakeAttempts,
-    FakeConcepts,
-    FakeLearningObjects,
-    FakeSessions,
-    TransactionalAssessmentApplications,
-    create_attempt,
-    current_user,
-)
+from tests.assessment.answer_fakes import ACTIVITY_ID, CONCEPT_ID, LEARNING_OBJECT_ID, USER_A
 
 
 ATTEMPT_ID = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-ASSESSMENT_ID = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 
 
 def make_activity(activity_type=ActivityType.MCQ, expected=None):
@@ -58,26 +38,6 @@ def make_attempt(response=None):
         user_id=USER_A,
         response_payload=response if response is not None else {"selected_option": "B"},
     )
-
-
-def make_policy_service(activity):
-    return MasteryEvidenceService(
-        attempts=FakeAttempts(),
-        assessments=FakeAssessments(),
-        sessions=FakeSessions(),
-        activities=FixedActivityRepo(activity),
-        learning_objects=FakeLearningObjects(),
-        concepts=FakeConcepts(),
-        assessment_applications=TransactionalAssessmentApplications(),
-    )
-
-
-class FixedActivityRepo:
-    def __init__(self, activity):
-        self.activity = activity
-
-    def get_by_id(self, activity_id):
-        return self.activity if activity_id == self.activity.id else None
 
 
 def test_every_supported_activity_type_resolves_to_exactly_one_policy():
@@ -259,41 +219,6 @@ def test_client_cannot_submit_score_evidence_skill_or_modality():
     assert policy.evidence_dimensions == [MasteryDimension.RECOGNITION]
 
 
-def test_assessment_payload_carries_score_correctness_and_the_dimension_score_column():
-    policy = resolve_activity_policy(ActivityType.MCQ)
-    evaluation = DeterministicAssessment(
-        activity_type=ActivityType.MCQ,
-        evaluator_type=policy.evaluator_type,
-        status="assessed",
-        correct=True,
-        score=1,
-        confidence=1,
-        reason="test",
-    )
-
-    payload = assessment_payload(
-        assessment_id=ASSESSMENT_ID,
-        attempt=make_attempt(),
-        policy=policy,
-        assessment=evaluation,
-    )
-
-    assert payload["overall_score"] == 1
-    assert payload["meaning_score"] == 1
-    assert payload["feedback"]["assessment"]["correct"] is True
-    assert "evidence" not in payload["feedback"]
-
-
-def test_the_score_column_follows_the_policy_dimension():
-    policy = resolve_activity_policy(ActivityType.CLOZE)
-    evaluation = evaluate_activity_attempt(policy, make_activity(ActivityType.CLOZE, {"answer": "x"}), make_attempt({"answer": "x"}))
-
-    payload = assessment_payload(assessment_id=ASSESSMENT_ID, attempt=make_attempt(), policy=policy, assessment=evaluation)
-
-    assert policy.evidence_dimensions == [MasteryDimension.RECALL]
-    assert payload["meaning_score"] == evaluation.score
-
-
 def test_deterministic_confidence_is_explicit():
     policy = resolve_activity_policy(ActivityType.MCQ)
     evaluation = evaluate_activity_attempt(policy, make_activity(), make_attempt())
@@ -308,47 +233,3 @@ def test_score_confidence_and_weight_are_distinct_fields():
     assert evaluation.score == 0
     assert evaluation.confidence == 1
     assert policy.evidence_weight == 1
-
-
-def test_duplicate_assessment_reused_without_sample_inflation():
-    activity = SessionActivity(
-        id=ACTIVITY_ID,
-        session_id=UUID("33333333-3333-3333-3333-333333333333"),
-        concept_id=CONCEPT_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-        activity_type=ActivityType.MCQ,
-        position=1,
-        prompt_payload={"activity_kind": "mcq"},
-        expected_response_payload={"correct_option": "delay"},
-        status="active",
-    )
-    service = make_policy_service(activity)
-    attempt = create_attempt(service)
-
-    first = service.assess_attempt(current_user(USER_A), attempt.id)
-    second = service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert first.status == "created"
-    assert second.status == "reused"
-    assert len(service.assessment_applications.rows) == 1
-
-
-def test_watch_creates_no_evidence_and_no_application():
-    activity = SessionActivity(
-        id=ACTIVITY_ID,
-        session_id=UUID("33333333-3333-3333-3333-333333333333"),
-        concept_id=CONCEPT_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-        activity_type=ActivityType.WATCH,
-        position=1,
-        prompt_payload={"activity_kind": "watch"},
-        expected_response_payload={},
-        status="active",
-    )
-    service = make_policy_service(activity)
-    attempt = create_attempt(service, {})
-
-    result = service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert result.status == "no_evidence"
-    assert service.assessment_applications.rows == {}

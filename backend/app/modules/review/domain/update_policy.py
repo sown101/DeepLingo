@@ -25,7 +25,6 @@ class ReviewUpdatePolicy:
     def decide(self, context: ReviewUpdateContext) -> ReviewUpdateDecision:
         activity = context.activity
         attempt = context.attempt
-        assessment = context.assessment
         activity_id = activity.id
         attempt_id = attempt.id
         if attempt_id is None:
@@ -46,23 +45,11 @@ class ReviewUpdatePolicy:
                 provenance=f"review_update_policy:{activity.activity_type.value}:exposure_only",
             )
 
-        if context.assessment_status == "reused":
+        if context.score is None:
             return _no_update(
                 context,
-                reason=NoReviewUpdateReason.DUPLICATE_ASSESSMENT,
-                provenance=f"review_update_policy:{activity.activity_type.value}:duplicate",
-            )
-        if context.assessment_status != "created":
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.NO_VALIDATED_OUTCOME,
-                provenance=f"review_update_policy:{activity.activity_type.value}:no_validated_outcome",
-            )
-        if assessment is None:
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.MISSING_ASSESSMENT,
-                provenance=f"review_update_policy:{activity.activity_type.value}:missing_assessment",
+                reason=NoReviewUpdateReason.MISSING_SCORE,
+                provenance=f"review_update_policy:{activity.activity_type.value}:missing_score",
             )
 
         if activity.activity_type in DETERMINISTIC_REVIEW_ACTIVITIES:
@@ -80,7 +67,6 @@ class ReviewUpdatePolicy:
         explicit_review_mode: ReviewMode | None,
     ) -> ReviewUpdateDecision:
         activity = context.activity
-        assessment = context.assessment
         review_mode = DETERMINISTIC_REVIEW_ACTIVITIES[activity.activity_type]
         if explicit_review_mode is not None:
             if explicit_review_mode != review_mode:
@@ -90,19 +76,13 @@ class ReviewUpdatePolicy:
                     provenance=f"review_update_policy:{activity.activity_type.value}:inconsistent_review_provenance",
                 )
             review_mode = explicit_review_mode
-        if assessment is None or assessment.assessor_type != "deterministic":
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.INVALID_ASSESSMENT,
-                provenance=f"review_update_policy:{activity.activity_type.value}:invalid_deterministic_assessment",
-            )
         if context.concept_id is None:
             return _no_update(
                 context,
                 reason=NoReviewUpdateReason.MISSING_CONCEPT,
                 provenance=f"review_update_policy:{activity.activity_type.value}:missing_concept",
             )
-        grade = _binary_score_to_grade(assessment.overall_score)
+        grade = _binary_score_to_grade(context.score)
         if grade is None:
             return _no_update(
                 context,
@@ -167,7 +147,6 @@ def _update(
         concept_id=context.concept_id,
         activity_id=context.activity.id,
         attempt_id=context.attempt.id,
-        assessment_id=context.assessment.id if context.assessment else None,
         learning_object_id=context.learning_object_id,
         review_mode=review_mode,
         grade=grade,
@@ -187,7 +166,6 @@ def _no_update(
         concept_id=context.activity.concept_id,
         activity_id=context.activity.id,
         attempt_id=context.attempt.id,
-        assessment_id=context.assessment.id if context.assessment else None,
         learning_object_id=context.activity.learning_object_id,
         provenance=provenance,
         reason=reason,

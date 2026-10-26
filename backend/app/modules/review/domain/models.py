@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.modules.learning.contracts import AudioContext, LearningSession, SessionActivity
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.contracts import Assessment, Attempt
+from app.modules.assessment.contracts import Attempt
 
 
 class ReviewMode(str, Enum):
@@ -45,12 +45,9 @@ class ReviewUpdateStatus(str, Enum):
 
 class NoReviewUpdateReason(str, Enum):
     EXPOSURE_ONLY = "exposure_only"
-    NO_VALIDATED_OUTCOME = "no_validated_outcome"
-    DUPLICATE_ASSESSMENT = "duplicate_assessment"
     UNSUPPORTED_ACTIVITY = "unsupported_activity"
-    MISSING_ASSESSMENT = "missing_assessment"
+    MISSING_SCORE = "missing_score"
     MISSING_CONCEPT = "missing_concept"
-    INVALID_ASSESSMENT = "invalid_assessment"
     INSUFFICIENT_MAPPING = "insufficient_mapping"
     MISSING_REVIEW_STATE = "missing_review_state"
     INVALID_REVIEW_MODE = "invalid_review_mode"
@@ -117,7 +114,6 @@ class ReviewState(BaseModel):
 class ReviewEvent(BaseModel):
     id: UUID | None = None
     review_state_id: UUID
-    assessment_id: UUID
     attempt_id: UUID | None = None
     review_mode: ReviewMode
     rating: ReviewRating
@@ -166,10 +162,9 @@ class ReviewUpdateContext(BaseModel):
     activity: SessionActivity
     attempt: Attempt
     learning_session: LearningSession | None = None
-    assessment: Assessment | None = None
+    score: float | None = None
     concept_id: UUID | None = None
     learning_object_id: UUID | None = None
-    assessment_status: str
 
 
 class ReviewUpdateDecision(BaseModel):
@@ -178,7 +173,6 @@ class ReviewUpdateDecision(BaseModel):
     concept_id: UUID | None = None
     activity_id: UUID
     attempt_id: UUID
-    assessment_id: UUID | None = None
     learning_object_id: UUID | None = None
     review_mode: ReviewMode | None = None
     grade: ReviewGrade | None = None
@@ -188,8 +182,8 @@ class ReviewUpdateDecision(BaseModel):
     @model_validator(mode="after")
     def validate_decision(self) -> "ReviewUpdateDecision":
         if self.status == ReviewUpdateStatus.UPDATE:
-            if self.concept_id is None or self.assessment_id is None:
-                raise ValueError("review update requires trusted concept and assessment identity")
+            if self.concept_id is None:
+                raise ValueError("review update requires a trusted concept")
             if self.review_mode is None or self.grade is None:
                 raise ValueError("review update requires review mode and grade")
             if self.reason is not None:
@@ -236,7 +230,6 @@ def serialize_review_event_for_insert(event: ReviewEvent) -> dict[str, Any]:
     payload.pop("id", None)
     payload.pop("created_at", None)
     payload["review_state_id"] = str(event.review_state_id)
-    payload["assessment_id"] = str(event.assessment_id)
     payload["attempt_id"] = str(event.attempt_id) if event.attempt_id else None
     payload["review_mode"] = event.review_mode.value
     payload["rating"] = REVIEW_RATING_TO_FSRS_VALUE[event.rating]

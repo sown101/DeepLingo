@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import TYPE_CHECKING
-from uuid import UUID
 
 from app.modules.assessment.domain.policy import ActivityEvidencePolicy, DeterministicAssessment
 from app.kernel.activity_types import ActivityType
@@ -87,16 +86,6 @@ POLICY_REGISTRY: dict[ActivityType, ActivityEvidencePolicy] = {
 }
 
 
-ASSESSMENT_SCORE_FIELD_BY_DIMENSION = {
-    MasteryDimension.RECOGNITION: "meaning_score",
-    MasteryDimension.COMPREHENSION: "meaning_score",
-    MasteryDimension.LISTENING: "meaning_score",
-    MasteryDimension.RECALL: "meaning_score",
-    MasteryDimension.PRODUCTION: "grammar_score",
-    MasteryDimension.SPEAKING: "pronunciation_score",
-}
-
-
 def resolve_activity_policy(activity_type: ActivityType | str) -> ActivityEvidencePolicy:
     try:
         normalized = activity_type if isinstance(activity_type, ActivityType) else ActivityType(activity_type)
@@ -128,29 +117,6 @@ def evaluate_activity_attempt(policy: ActivityEvidencePolicy, activity: SessionA
         status="no_evidence",
         reason="No evaluator implementation is available for this policy.",
     )
-
-
-def assessment_payload(
-    *,
-    assessment_id: UUID,
-    attempt: Attempt,
-    policy: ActivityEvidencePolicy,
-    assessment: DeterministicAssessment,
-) -> dict:
-    payload = {
-        "id": str(assessment_id),
-        "attempt_id": str(attempt.id),
-        "assessor_type": "deterministic",
-        "overall_score": assessment.score,
-        "feedback": {
-            "deterministic": True,
-            "policy": policy.model_dump(mode="json"),
-            "assessment": assessment.model_dump(mode="json"),
-        },
-    }
-    for dimension in policy.evidence_dimensions:
-        payload[ASSESSMENT_SCORE_FIELD_BY_DIMENSION[dimension]] = assessment.score
-    return payload
 
 
 def normalize_text_response(value: object) -> str:

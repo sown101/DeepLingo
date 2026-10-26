@@ -2,9 +2,11 @@ from datetime import datetime
 from uuid import UUID
 
 from app.modules.assessment.application.ports import (
+    ActivityAlreadyAnswered,
     AttemptActivityClosed,
     AttemptOwnershipError,
     AttemptReconciliationConflict,
+    GradedAttemptConflict,
 )
 from app.modules.assessment.domain.models import Attempt
 from app.platform.persistence import V3Repository
@@ -31,60 +33,6 @@ class AttemptRepository(V3Repository):
             if row.get("submitted_at")
         ]
 
-    def get_for_user(self, *, attempt_id: UUID, user_id: UUID) -> Attempt | None:
-        result = (
-            self.table()
-            .select("*")
-            .eq("id", str(attempt_id))
-            .eq("user_id", str(user_id))
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        return Attempt(**rows[0]) if rows else None
-
-    def get_by_activity_number_for_user(
-        self,
-        *,
-        activity_id: UUID,
-        user_id: UUID,
-        attempt_number: int,
-    ) -> Attempt | None:
-        result = (
-            self.table()
-            .select("*")
-            .eq("activity_id", str(activity_id))
-            .eq("user_id", str(user_id))
-            .eq("attempt_number", attempt_number)
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        return Attempt(**rows[0]) if rows else None
-
-    def get_latest_for_activity_user(self, *, activity_id: UUID, user_id: UUID) -> Attempt | None:
-        result = (
-            self.table()
-            .select("*")
-            .eq("activity_id", str(activity_id))
-            .eq("user_id", str(user_id))
-            .order("attempt_number", desc=True)
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        return Attempt(**rows[0]) if rows else None
-
-    def list_for_activity_user(self, *, activity_id: UUID, user_id: UUID) -> list[Attempt]:
-        result = (
-            self.table()
-            .select("*")
-            .eq("activity_id", str(activity_id))
-            .eq("user_id", str(user_id))
-            .order("attempt_number")
-            .execute()
-        )
-        return [Attempt(**row) for row in (result.data or [])]
 
     def get_by_submission_for_user(self, *, user_id: UUID, submission_id: UUID) -> Attempt | None:
         """Owner-scoped, read-only lookup of one transport key (A25 reconcile on a closed question)."""
@@ -99,31 +47,39 @@ class AttemptRepository(V3Repository):
         rows = result.data or []
         return Attempt(**rows[0]) if rows else None
 
-    def create_or_reconcile_attempt(self, data: dict) -> tuple[Attempt, bool]:
-        """One short DB transaction; never SELECT/INSERT or mutable upsert here."""
-        params = {
-            "p_user_id": data["user_id"],
-            "p_activity_id": data["activity_id"],
-            "p_submission_id": data["submission_id"],
-            "p_response_payload": data["response_payload"],
-            "p_started_at": data.get("started_at"),
-            "p_submitted_at": data.get("submitted_at"),
-            "p_duration_ms": data.get("duration_ms"),
-            "p_client_metadata": data.get("client_metadata", {}),
-        }
+    def applied_activity_ids(self, *, user_id: UUID, activity_ids: list[UUID]) -> set[UUID]:
+        """The activities among these with a graded answer of this learner: one read for a whole session."""
+        if not activity_ids:
+            return set()
+        rows = (
+            self.table().select("activity_id")
+            .eq("user_id", str(user_id)).in_("activity_id", [str(item) for item in activity_ids])
+            .not_.is_("graded_at", "null")
+            .execute().data or []
+        )
+        return {UUID(str(row["activity_id"])) for row in rows}
+
+    def submit_graded(self, payload: dict) -> dict:
+        """One short DB transaction (`submit_graded_attempt`); never SELECT/INSERT or mutable upsert here."""
         try:
-            result = self.client.schema(self.schema).rpc("create_or_reconcile_attempt", params).execute()
+            result = self.client.schema(self.schema).rpc("submit_graded_attempt", {"p_payload": payload}).execute()
         except Exception as exc:
-            # Only classified SQL failures become public domain errors; never log bodies.
-            message = getattr(exc, "message", "")
+            # Only classified SQL failures become domain errors; never log bodies.
+            message = getattr(exc, "message", "") or ""
             if message == "submission_conflict":
                 raise AttemptReconciliationConflict("submission_conflict") from exc
+            if message == "activity_answered":
+                raise ActivityAlreadyAnswered("activity_answered") from exc
             if message == "activity_not_found":
                 raise AttemptOwnershipError("activity_not_found") from exc
             if message == "activity_closed":
                 raise AttemptActivityClosed("activity_closed") from exc
+            if message.startswith("graded_attempt_conflict"):
+                raise GradedAttemptConflict(message) from exc
             raise
-        payload = result.data
-        if not isinstance(payload, dict) or not isinstance(payload.get("created"), bool):
-            raise ValueError("invalid_attempt_receipt")
-        return Attempt(**payload["attempt"]), payload["created"]
+        data = result.data
+        if isinstance(data, list):
+            data = data[0] if data else None
+        if not isinstance(data, dict) or data.get("status") not in {"created", "reused"}:
+            raise ValueError("invalid_graded_attempt_receipt")
+        return data

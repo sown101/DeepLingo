@@ -34,7 +34,7 @@ class ReviewScheduleReader(Protocol):
 
 
 class ReviewEventStore(Protocol):
-    def get_for_assessment(self, *, assessment_id: UUID) -> ReviewEvent | None: ...
+    def list_for_review_state(self, *, review_state_id: UUID, limit: int = 50) -> list[ReviewEvent]: ...
 
 
 class SchedulingAlgorithm(Protocol):

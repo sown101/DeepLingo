@@ -7,10 +7,7 @@ from uuid import uuid4
 import pytest
 
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.application.deterministic import (
-    DeterministicAssessmentError,
-    DeterministicAssessmentService,
-)
+from app.modules.assessment.application.answers import ActivityAnswerService, AnswerError
 from app.modules.assessment.domain.evidence_policy import evaluate_activity_attempt, resolve_activity_policy
 from app.modules.content.contracts import Concept, ConceptType, DictionaryEntry, ExampleSentence, ExampleSourceKind
 from app.modules.learning.application.example_practice import ExamplePracticeError, ExamplePracticeService
@@ -298,20 +295,19 @@ def test_the_start_rpc_accepts_only_an_index_key_and_never_resumes_a_text_key_se
 def test_assessment_grounds_an_example_activity_to_its_concept_only():
     concept = make_concept()
     activity = stored_activity(concept, make_example(concept))
-    service = DeterministicAssessmentService(
-        attempts=Mock(), assessments=Mock(), sessions=Mock(), activities=Mock(), learning_objects=Mock(),
+    service = ActivityAnswerService(
+        execution_service=Mock(), attempts=Mock(), sessions=Mock(), activities=Mock(), learning_objects=Mock(),
         concepts=SimpleNamespace(get_by_id=lambda cid: concept if cid == concept.id else None),
     )
-    grounding = service._ground_activity(activity)
-    assert grounding.concept_id == concept.id and grounding.learning_object_id is None
+    assert service._ground(activity) == (concept.id, None)
     service.learning_objects.get_by_id.assert_not_called()
 
     missing = activity.model_copy(update={"concept_id": uuid4()})
-    with pytest.raises(DeterministicAssessmentError):
-        service._ground_activity(missing)
+    with pytest.raises(AnswerError):
+        service._ground(missing)
     ungrounded = activity.model_copy(update={"example_sentence_id": None})
-    with pytest.raises(DeterministicAssessmentError):
-        service._ground_activity(ungrounded)
+    with pytest.raises(AnswerError):
+        service._ground(ungrounded)
 
 
 def example_session():
@@ -362,53 +358,56 @@ def v1_question(concept):
     return activity.model_copy(update={"expected_response_payload": {"correct_option": GLOSS}})
 
 
+class _SpyAttempts:
+    """The graded-attempt store: it may be read, and any write fails the test."""
+
+    def __init__(self, stored=None):
+        self.stored = stored
+        self.writes = 0
+
+    def get_by_submission_for_user(self, *, user_id, submission_id):
+        return self.stored
+
+    def submit_graded(self, payload):
+        self.writes += 1
+        raise AssertionError("a closed question must not be written")
+
+
+def _answer_service(execution, attempts):
+    return ActivityAnswerService(execution_service=execution, attempts=attempts, sessions=Mock(), activities=Mock(),
+                                 learning_objects=Mock())
+
+
 @pytest.mark.parametrize("session_status", ["active", "abandoned"])
 def test_a_v1_text_key_question_is_closed_to_new_answers(session_status):
-    from app.modules.assessment.application.attempts import ActivityAttemptError, ActivityAttemptService
     from app.modules.assessment.domain.attempt_submission import AttemptSubmission
-    from tests.assessment.test_attempt_submission import FakeAttempts
     concept = make_concept()
     activity = v1_question(concept)
     service, generation = execution_service(activity)
     generation.authorized_activity.return_value = (activity, SimpleNamespace(status=session_status))
     with pytest.raises(ActivityExecutionError, match="^activity_closed$"):
         service.get_execution(user(), activity.id)
-    attempts = FakeAttempts()
-    with pytest.raises(ActivityAttemptError, match="^activity_closed$"):
-        ActivityAttemptService(execution_service=service, attempts=attempts).submit_attempt(
+    attempts = _SpyAttempts()
+    with pytest.raises(AnswerError, match="^activity_closed$"):
+        _answer_service(service, attempts).answer(
             user(), activity.id, AttemptSubmission(submission_id=uuid4(), raw_response={"selected_option": 0}))
-    assert attempts.rows == [] and attempts.insert_calls == 0
+    assert attempts.writes == 0
 
 
-def test_a_v1_attempt_stored_earlier_still_returns_its_receipt_on_retry():
-    """The retry contract holds: the same key and answer return the stored Attempt; nothing is written."""
-    from app.modules.assessment.application.attempts import ActivityAttemptService
+def test_a_v1_answer_graded_earlier_still_returns_its_receipt_on_retry():
+    """The retry contract holds: the same key and answer return the stored result; nothing is written."""
+    from datetime import UTC, datetime
     from app.modules.assessment.domain.attempt_submission import AttemptSubmission
     from app.modules.assessment.domain.models import Attempt
-    from tests.assessment.test_attempt_submission import FakeAttempts
     concept = make_concept()
     activity = v1_question(concept)
     service, _ = execution_service(activity)
-    attempts, submission_id = FakeAttempts(), uuid4()
+    submission_id = uuid4()
     stored = Attempt(id=uuid4(), activity_id=activity.id, user_id=USER, submission_id=submission_id,
-                     attempt_number=1, response_payload={"selected_option": 0})
-    attempts.rows.append(stored)
-    receipt = ActivityAttemptService(execution_service=service, attempts=attempts).submit_attempt(
+                     attempt_number=1, response_payload={"selected_option": 0}, outcome="incorrect", score=0,
+                     graded_at=datetime.now(UTC), effects="none")
+    attempts = _SpyAttempts(stored)
+    receipt = _answer_service(service, attempts).answer(
         user(), activity.id, AttemptSubmission(submission_id=submission_id, raw_response={"selected_option": 0}))
-    assert receipt.attempt.attempt_id == stored.id and attempts.insert_calls == 0
-
-
-def test_a_pending_v1_attempt_is_never_graded():
-    """An Attempt stored on a v1 question before the fix is not assessed: no wrong score, no FSRS move."""
-    from app.modules.assessment.application.evidence_application import MasteryUpdateError
-    from tests.assessment.test_application_transaction import create_attempt, make_hardened_service
-    from tests.assessment.test_evidence_application import ACTIVITY_ID, CONCEPT_ID, SESSION_A, USER_A, current_user
-    concept = make_concept()
-    activity = v1_question(concept).model_copy(update={"id": ACTIVITY_ID, "session_id": SESSION_A,
-                                                      "concept_id": CONCEPT_ID})
-    service, parts = make_hardened_service(activity=activity)
-    attempt = create_attempt(service, response={"selected_option": activity.prompt_payload["options"].index(GLOSS)})
-    with pytest.raises(MasteryUpdateError, match="^activity_closed$"):
-        service.assess_attempt(current_user(USER_A), attempt.id)
-    assert parts["assessments"].rows == {} and parts["review_events"].events == []
-    assert parts["applications"].rows == {}
+    assert (receipt.status, receipt.attempt_id, receipt.outcome) == ("reused", stored.id, "incorrect")
+    assert attempts.writes == 0

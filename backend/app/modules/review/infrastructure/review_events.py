@@ -17,14 +17,3 @@ class ReviewEventRepository(V3Repository):
             .execute()
         )
         return [ReviewEvent(**row) for row in (result.data or [])]
-
-    def get_for_assessment(self, *, assessment_id: UUID) -> ReviewEvent | None:
-        result = (
-            self.table()
-            .select("*")
-            .eq("assessment_id", str(assessment_id))
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        return ReviewEvent(**rows[0]) if rows else None
