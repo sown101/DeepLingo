@@ -10,19 +10,12 @@ from app.modules.review.domain.models import (
     ReviewUpdateDecision,
     ReviewUpdateStatus,
 )
-from app.modules.assessment.contracts import SemanticAssessmentVerdict
 
 
 DETERMINISTIC_REVIEW_ACTIVITIES = {
     ActivityType.MCQ: ReviewMode.CONCEPT_TO_MEANING,
     ActivityType.CLOZE: ReviewMode.MEANING_TO_CONCEPT,
     ActivityType.DICTATION: ReviewMode.AUDIO_TO_TEXT,
-}
-
-SEMANTIC_REVIEW_ACTIVITIES = {
-    ActivityType.RECALL: ReviewMode.MEANING_TO_CONCEPT,
-    ActivityType.TRANSLATION: ReviewMode.TEXT_TO_MEANING,
-    ActivityType.SENTENCE_BUILD: ReviewMode.PRODUCTION_PROMPT,
 }
 
 EXPOSURE_ONLY_REVIEW_ACTIVITIES = {ActivityType.WATCH, ActivityType.NOTICE}
@@ -74,8 +67,6 @@ class ReviewUpdatePolicy:
 
         if activity.activity_type in DETERMINISTIC_REVIEW_ACTIVITIES:
             return self._deterministic_decision(context, explicit_review_mode=review_provenance.review_mode)
-        if activity.activity_type in SEMANTIC_REVIEW_ACTIVITIES:
-            return self._semantic_decision(context, explicit_review_mode=review_provenance.review_mode)
         return _no_update(
             context,
             reason=NoReviewUpdateReason.UNSUPPORTED_ACTIVITY,
@@ -105,11 +96,11 @@ class ReviewUpdatePolicy:
                 reason=NoReviewUpdateReason.INVALID_ASSESSMENT,
                 provenance=f"review_update_policy:{activity.activity_type.value}:invalid_deterministic_assessment",
             )
-        if not context.evidence:
+        if context.concept_id is None:
             return _no_update(
                 context,
-                reason=NoReviewUpdateReason.MISSING_EVIDENCE,
-                provenance=f"review_update_policy:{activity.activity_type.value}:missing_evidence",
+                reason=NoReviewUpdateReason.MISSING_CONCEPT,
+                provenance=f"review_update_policy:{activity.activity_type.value}:missing_concept",
             )
         grade = _binary_score_to_grade(assessment.overall_score)
         if grade is None:
@@ -124,68 +115,6 @@ class ReviewUpdatePolicy:
             grade=grade,
             provenance=f"review_update_policy:{activity.activity_type.value}:{_mode_source(explicit_review_mode)}:deterministic_binary",
         )
-
-    def _semantic_decision(
-        self,
-        context: ReviewUpdateContext,
-        *,
-        explicit_review_mode: ReviewMode | None,
-    ) -> ReviewUpdateDecision:
-        activity = context.activity
-        assessment = context.assessment
-        review_mode = SEMANTIC_REVIEW_ACTIVITIES[activity.activity_type]
-        if explicit_review_mode is not None:
-            if explicit_review_mode != review_mode:
-                return _no_update(
-                    context,
-                    reason=NoReviewUpdateReason.INVALID_REVIEW_MODE,
-                    provenance=f"review_update_policy:{activity.activity_type.value}:inconsistent_review_provenance",
-                )
-            review_mode = explicit_review_mode
-        if assessment is None or assessment.assessor_type != "llm":
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.INVALID_ASSESSMENT,
-                provenance=f"review_update_policy:{activity.activity_type.value}:invalid_semantic_assessment",
-            )
-        semantic = (assessment.feedback or {}).get("assessment") or {}
-        evidence_policy = ((assessment.feedback or {}).get("policy") or {})
-        verdict = semantic.get("metadata", {}).get("verdict")
-        if verdict == SemanticAssessmentVerdict.UNCERTAIN.value:
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.UNCERTAIN_SEMANTIC_ASSESSMENT,
-                provenance=f"review_update_policy:{activity.activity_type.value}:uncertain_semantic",
-            )
-        if evidence_policy.get("semantic_evidence_status") != "accepted":
-            reason = NoReviewUpdateReason.LOW_CONFIDENCE
-            if evidence_policy.get("no_evidence_reason") != "low_confidence":
-                reason = NoReviewUpdateReason.MISSING_EVIDENCE
-            return _no_update(
-                context,
-                reason=reason,
-                provenance=f"review_update_policy:{activity.activity_type.value}:semantic_evidence_not_accepted",
-            )
-        if not context.evidence:
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.MISSING_EVIDENCE,
-                provenance=f"review_update_policy:{activity.activity_type.value}:missing_semantic_evidence",
-            )
-        grade = _binary_score_to_grade(assessment.overall_score)
-        if grade is None:
-            return _no_update(
-                context,
-                reason=NoReviewUpdateReason.INSUFFICIENT_MAPPING,
-                provenance=f"review_update_policy:{activity.activity_type.value}:semantic_score_needs_calibration",
-            )
-        return _update(
-            context,
-            review_mode=review_mode,
-            grade=grade,
-            provenance=f"review_update_policy:{activity.activity_type.value}:{_mode_source(explicit_review_mode)}:semantic_binary",
-        )
-
 
 def _binary_score_to_grade(score: float | None) -> ReviewGrade | None:
     if score == 1:
@@ -232,15 +161,14 @@ def _update(
     grade: ReviewGrade,
     provenance: str,
 ) -> ReviewUpdateDecision:
-    evidence = context.evidence[0]
     return ReviewUpdateDecision(
         status=ReviewUpdateStatus.UPDATE,
         user_id=context.current_user_id,
-        concept_id=evidence.concept_id,
+        concept_id=context.concept_id,
         activity_id=context.activity.id,
         attempt_id=context.attempt.id,
         assessment_id=context.assessment.id if context.assessment else None,
-        learning_object_id=evidence.learning_object_id,
+        learning_object_id=context.learning_object_id,
         review_mode=review_mode,
         grade=grade,
         provenance=provenance,

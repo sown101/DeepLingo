@@ -24,9 +24,8 @@ import pytest
 
 from app.modules.content.domain.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
+from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     NoReviewUpdateReason,
     ReviewGrade,
@@ -82,28 +81,13 @@ def assessment(*, score=1, assessor_type="deterministic", feedback=None) -> Asse
     )
 
 
-def evidence(*, score=1, confidence=1, dimension=MasteryDimension.RECOGNITION) -> Evidence:
-    return Evidence(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-        dimension=dimension,
-        score=score,
-        confidence=confidence,
-        provenance="deterministic_mcq",
-    )
-
-
 def context(
     activity_type: ActivityType,
     *,
     score=1,
     status="created",
     assessor_type="deterministic",
-    evidence_rows=None,
+    concept_id=CONCEPT_ID,
     feedback=None,
     learning_session=None,
 ) -> ReviewUpdateContext:
@@ -113,7 +97,8 @@ def context(
         attempt=attempt(),
         learning_session=learning_session,
         assessment=assessment(score=score, assessor_type=assessor_type, feedback=feedback),
-        evidence=[evidence(score=score)] if evidence_rows is None else evidence_rows,
+        concept_id=concept_id,
+        learning_object_id=LEARNING_OBJECT_ID,
         assessment_status=status,
     )
 
@@ -136,9 +121,9 @@ def learning_session(*, session_type="review", goal=None) -> LearningSession:
         (ActivityType.MCQ, ReviewUpdateStatus.UPDATE, None),
         (ActivityType.CLOZE, ReviewUpdateStatus.UPDATE, None),
         (ActivityType.DICTATION, ReviewUpdateStatus.UPDATE, None),
-        (ActivityType.RECALL, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.INVALID_ASSESSMENT),
-        (ActivityType.TRANSLATION, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.INVALID_ASSESSMENT),
-        (ActivityType.SENTENCE_BUILD, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.INVALID_ASSESSMENT),
+        (ActivityType.RECALL, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
+        (ActivityType.TRANSLATION, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
+        (ActivityType.SENTENCE_BUILD, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
         (ActivityType.SPEAKING, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
         (ActivityType.SHADOWING, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
         (ActivityType.ROLEPLAY, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
@@ -246,98 +231,13 @@ def test_non_created_assessments_do_not_update_review_state(status, reason):
     assert decision.reason == reason
 
 
-def test_missing_assessment_or_evidence_does_not_update():
+def test_missing_assessment_or_concept_does_not_update():
     no_assessment = context(ActivityType.MCQ)
     no_assessment.assessment = None
-    no_evidence = context(ActivityType.MCQ, evidence_rows=[])
+    no_concept = context(ActivityType.MCQ, concept_id=None)
 
     assert ReviewUpdatePolicy().decide(no_assessment).reason == NoReviewUpdateReason.MISSING_ASSESSMENT
-    assert ReviewUpdatePolicy().decide(no_evidence).reason == NoReviewUpdateReason.MISSING_EVIDENCE
-
-
-def semantic_feedback(*, status="accepted", reason=None, verdict="correct") -> dict:
-    return {
-        "assessment": {
-            "metadata": {
-                "verdict": verdict,
-                "semantic_assessment_version": "5g8b-semantic-assessment",
-            }
-        },
-        "policy": {
-            "semantic_evidence_status": status,
-            "no_evidence_reason": reason,
-        },
-    }
-
-
-@pytest.mark.parametrize(
-    ("activity_type", "review_mode"),
-    [
-        (ActivityType.RECALL, ReviewMode.MEANING_TO_CONCEPT),
-        (ActivityType.TRANSLATION, ReviewMode.TEXT_TO_MEANING),
-        (ActivityType.SENTENCE_BUILD, ReviewMode.PRODUCTION_PROMPT),
-    ],
-)
-@pytest.mark.parametrize(("score", "grade"), [(1, ReviewGrade.GOOD), (0, ReviewGrade.AGAIN)])
-def test_accepted_semantic_binary_outcome_can_update(activity_type, review_mode, score, grade):
-    row = evidence(score=score, confidence=0.91, dimension=MasteryDimension.RECALL)
-    decision = ReviewUpdatePolicy().decide(
-        context(
-            activity_type,
-            score=score,
-            assessor_type="llm",
-            evidence_rows=[row],
-            feedback=semantic_feedback(verdict="correct" if score == 1 else "incorrect"),
-        )
-    )
-
-    assert decision.status == ReviewUpdateStatus.UPDATE
-    assert decision.grade == grade
-    assert decision.review_mode == review_mode
-
-
-@pytest.mark.parametrize("score", [0.25, 0.5, 0.75])
-def test_semantic_partial_scores_do_not_update_without_calibration(score):
-    row = evidence(score=score, confidence=0.91, dimension=MasteryDimension.RECALL)
-    decision = ReviewUpdatePolicy().decide(
-        context(
-            ActivityType.RECALL,
-            score=score,
-            assessor_type="llm",
-            evidence_rows=[row],
-            feedback=semantic_feedback(verdict="partially_correct"),
-        )
-    )
-
-    assert decision.status == ReviewUpdateStatus.NO_UPDATE
-    assert decision.reason == NoReviewUpdateReason.INSUFFICIENT_MAPPING
-
-
-@pytest.mark.parametrize(
-    ("policy_status", "policy_reason", "verdict", "expected_reason"),
-    [
-        ("no_evidence", "low_confidence", "correct", NoReviewUpdateReason.LOW_CONFIDENCE),
-        ("accepted", None, "uncertain", NoReviewUpdateReason.UNCERTAIN_SEMANTIC_ASSESSMENT),
-        ("no_evidence", "uncertain_assessment", "uncertain", NoReviewUpdateReason.UNCERTAIN_SEMANTIC_ASSESSMENT),
-    ],
-)
-def test_low_confidence_or_uncertain_semantic_outcomes_do_not_update(
-    policy_status,
-    policy_reason,
-    verdict,
-    expected_reason,
-):
-    decision = ReviewUpdatePolicy().decide(
-        context(
-            ActivityType.RECALL,
-            score=1,
-            assessor_type="llm",
-            feedback=semantic_feedback(status=policy_status, reason=policy_reason, verdict=verdict),
-        )
-    )
-
-    assert decision.status == ReviewUpdateStatus.NO_UPDATE
-    assert decision.reason == expected_reason
+    assert ReviewUpdatePolicy().decide(no_concept).reason == NoReviewUpdateReason.MISSING_CONCEPT
 
 
 class FakeReviewStates:

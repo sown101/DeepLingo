@@ -1,6 +1,4 @@
-"""The web Quick review MCQ selects deterministic assessment even with an AI provider wired."""
-from unittest.mock import Mock
-
+"""The web Quick review MCQ is graded by the deterministic assessment, which has no AI dependency."""
 import pytest
 
 from tests.assessment.test_application_transaction import create_attempt, make_hardened_service
@@ -10,13 +8,10 @@ from app.modules.assessment.application.deterministic import DeterministicAssess
 
 
 @pytest.mark.parametrize("source", ["video", "example", "meaning"])
-def test_web_quick_review_mcq_never_calls_the_configured_semantic_provider(source):
+def test_web_quick_review_mcq_is_graded_without_any_ai_dependency(source):
     item = build_batch(source)  # actual production deterministic question builder, fake stores
     service, parts = make_hardened_service(activity=stored(item))
-    provider = Mock()
-    provider.generate_structured.side_effect = AssertionError("Quick review MCQ must not call AI")
-    service.semantic_provider = provider
-    service.transcript_segments = Mock()  # all semantic-dispatch dependencies are present
+    assert not [name for name in vars(service) if "provider" in name or "semantic" in name]
     original = service.sessions.get_for_user
     service.sessions.get_for_user = lambda *, session_id, user_id: original(
         session_id=session_id, user_id=user_id).model_copy(update={"goal": dict(GOAL)})
@@ -25,5 +20,4 @@ def test_web_quick_review_mcq_never_calls_the_configured_semantic_provider(sourc
                       DeterministicAssessmentService)
     result = service.assess_attempt(current_user(USER_A), attempt.id)
     assert result.status == "created"
-    provider.generate_structured.assert_not_called()
     assert len(parts["review_events"].events) == 1

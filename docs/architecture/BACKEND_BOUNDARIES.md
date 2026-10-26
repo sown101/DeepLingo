@@ -17,7 +17,7 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `modules/identity` | principal, token verifier port, JWT verifier, auth dependencies, `/me` |
 | `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, transcript sources (YouTube captions or Gemini YouTube-URL transcription + YouTube Data API), dictionary provider, Celery tasks (`worker/`) |
 | `modules/learner` | profiles/preferences, ConceptMastery, skill state, relevance, skill mapping and mastery/skill target computation |
-| `modules/assessment` | Attempts, grading (deterministic/semantic), Evidence policy, atomic evidence application |
+| `modules/assessment` | Attempts, deterministic grading, activity evidence policy, atomic application of the graded answer |
 | `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, video learning (known check, example practice), speaking practice |
 | `modules/review` | review states/events, eligibility/scoring/selection, context/mapping/materialization, FSRS scheduling |
 
@@ -62,7 +62,7 @@ Each module: `contracts.py` (public surface), `domain/`, `application/` (use cas
 | identity | verified principal, authorization primitives | `TokenVerifier` port; FastAPI auth dependencies (`get_current_user`, `require_self_scoped_user`) | none (Supabase Auth) |
 | content | reference catalog, Concept semantic identity, exact occurrences, Library, preparation, playback | `ContentIngestionService`, `CandidateResolutionService`, `LearningObjectEnrichmentService`, `LearningContentPreparationService`, `LearnerLibraryService`, `LibraryOccurrenceService` (trusted Library sentences for Quick review), `VideoPlaybackService`, `VideoWorkspaceService`, `ConceptInteractionService`, `LanguageCatalogService` | languages, channels, videos, video_transcripts, transcript_segments, segment_translations, romanization_systems, segment_romanizations, dictionary_entries, concepts, concept_dictionary_links, learning_objects, learner_videos, learner_video_workspaces, saved_concepts, learner_new_video_imports, example_sentences, corpus_sentences, video_work_intents (+ playback/claim views) |
 | learner | language profile/preferences, saved words and known marks, companion memory | `LearnerModelService`, `MyWordsService` | profiles, user_language_preferences, learner_companion_*, learner_known_concepts |
-| assessment | Attempts, deterministic/semantic grading, Evidence policy, application coordination | `ActivityAttemptService`, `DeterministicAssessmentService`, `SemanticAssessmentService`, `MasteryEvidenceService` | attempts, assessments, assessment_applications |
+| assessment | Attempts, deterministic grading (no AI), activity evidence policy, application coordination | `ActivityAttemptService`, `DeterministicAssessmentService`, `MasteryEvidenceService` | attempts, assessments, assessment_applications |
 | learning | sessions/activities, activity pipeline, known check, example practice, speaking practice | `ActivityContextService` (owner-checked trusted context; no generator), `ActivityGenerationService`, `ActivityValidationService`, `ActivityPersistenceService`, `ExecutionDeliveryService`, `VideoLearningSessionService`, `QuickReviewService`, `ShadowingPracticeService`, `JamPracticeService` | learning_sessions, session_activities |
 | review | scheduling (FSRS) and the due forecast | `ReviewScheduler`, `ReviewForecastService` | review_states, review_events |
 
@@ -78,7 +78,7 @@ reservation and scheduling policy.
 | Learning -> Learner | preference/mastery/skill reader ports; `LearnerRelevanceScorer` pure function via `learner.contracts` |
 | Learning -> Assessment | `resolve_activity_policy` / `ActivityEvidencePolicy` values via `assessment.contracts` |
 | Assessment -> Learning/Content | session/activity/LO/segment/Concept reader ports and the `ActivityExecutionPort` |
-| Assessment -> Learner | pure target functions (`compute_mastery_target`, `EvidenceSkillMapper`, ...) via `learner.contracts`; mastery/skill reads for the targets of the one atomic application |
+| Assessment -> Learner | the usage-ladder recorder (`record_recognition`) via a port, after the atomic application |
 | Assessment -> Review | `ReviewSchedulingPort`; review values (`ReviewUpdatePolicy`, `ReviewEvent`, ...) via `review.contracts` |
 | Review -> Content/Learner | reader ports for content context, mastery, skills, preferences |
 | Review -> Learning | generation/validation/persistence/execution ports; learning values via `learning.contracts` |
@@ -114,7 +114,7 @@ S = server-authoritative values; L = learner-controlled inputs; F = forbidden cl
 | `GET /learner/me/video-learning-sessions/{id}/next` (known checks, example practice; not Quick review) | learning (`api/routes.py`) | JWT + resource chain | selection, expected answers, progression | owned selectors | score, type/Concept selection, completion |
 | `GET /learner/me/session-activities/{id}/execute` | learning | JWT | owned server-materialized payload | selector | hidden expected answers |
 | `POST /learner/me/session-activities/{id}/attempts` | assessment (`api/routes.py`) | JWT + execution ownership | JWT user, owned target, history number | `submission_id` UUID, `raw_response`, non-authoritative timing | same key/payload returns original receipt; mismatch 409; persistence failure 503 |
-| `POST /learner/me/attempts/{id}/assess` | assessment | JWT + Attempt/session chain | grading, Evidence, targets, provider | Attempt selector | scores, expected response, Evidence, state targets |
+| `POST /learner/me/attempts/{id}/assess` | assessment | JWT + Attempt/session chain | grading from the stored answer key, review transition | Attempt selector | scores, expected response, review targets |
 | `POST .../{id}/shadowing/assessments`, `/learner/me/speaking/jam/{topics,sessions,live,report}` | learning (`api/speaking.py`, ADR-014) | JWT + Library/segment chain or signed JAM ticket | server-chosen reference, provider result, grounded LLM output | selectors + raw WAV | scores, Evidence, mastery, review effects, client-supplied topic/hint text |
 | `GET .../{id}/region-questions`, `POST .../{id}/region-questions/{question_id}/answer` | learning (`api/region_questions.py`, M1 S6; questions read from content through a wiring adapter) | JWT + Library/video/current transcript/current region chain; client UUID for idempotency | questions without answer keys; server check of the chosen option, key, quote and explanation after answering | the chosen option index | scores, Evidence, mastery, review effects, answer keys before answering, client-reported correctness |
 | `POST .../{id}/session-summary` | learning (`api/practice_log.py`, M1 S7) | JWT + Library/video/current region chain; client UUID for idempotency | counts of this session rebuilt from the server's practice log, next part | an event UUID | client counts, scores, completion, Evidence, mastery, review effects |

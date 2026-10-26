@@ -52,6 +52,14 @@ forecast's `due_now`. Migration `20261027100000_drop_mastery_review_session_b3.s
 (2241 pass, 10 skip, 3 environment failures as above), import-linter (19 kept), web typecheck, 392 unit tests,
 lint, build and 49 Playwright tests (one run had a single failure that did not reproduce). Not verified: the
 PostgREST repository code and the live e2e workflow `web-product-e2e.yml` (its review step was already stale).
+Branch `chore/b4-1-remove-semantic-assessment` (local, on top of B3) is B4.1 of the Attempt -> Assessment -> Evidence
+replacement (owner approved option B on 2026-10-26): it removes the AI free-text grader (recall, translation and
+sentence_build activities, their generators and checks, the semantic Evidence policy, the review decision for them),
+the `Evidence` object (the score and the grounded concept now go straight into `ReviewUpdatePolicy`) and the
+`AI_SEMANTIC_ASSESSMENT_MAX_RETRIES` setting. No API or schema change; the web renderers for the removed activity
+types stay until B4.2. `ActivityEvidencePolicy` (with `MasteryDimension`) stays because it is stored inside activity
+payloads, and `AI_SEMANTIC_ASSESSMENT_MODEL` stays because the production provider guard still reads it. Next: B4.2
+(one-step `POST .../answer`, additive migration) and B4.3 (drop `assessments` and `assessment_applications`).
 Kept because code or a tool points at them: module boundaries, database
 schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two review documents.
 
@@ -59,8 +67,9 @@ schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two rev
 
 - Plan "B" (owner decided 2026-10-26): B1 remove the AI cost ledger and acceptance run and B3 remove mastery,
   skill states, the old planner and the old review session (both done in code, see Cleanup); B4 replace the
-  Attempt -> Assessment -> Evidence chain (needs a design first); B2 (drop Celery/Redis/Beat) is NOT done: Celery stays.
-- B4 design questions: reuse `target_events` as the practice evidence log, keep `attempts`, fold modules 6 -> 3.
+  Attempt -> Assessment -> Evidence chain (design approved as option B, B4.1 done in code, B4.2 and B4.3 open); B2 (drop Celery/Redis/Beat) is NOT done: Celery stays.
+- B4 decided: `target_events` stays the ladder log only, `attempts` absorbs the grading columns. Still open: does one
+  graded answer close an activity (needs a read-only count on `learning-app`), and folding modules 6 -> 3 (after B4.3).
 - What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; audio storage and consent; voice budget.
 - Chinese compound levels and whether to show coverage labels for Chinese.

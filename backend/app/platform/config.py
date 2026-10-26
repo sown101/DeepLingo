@@ -82,7 +82,6 @@ class Settings(BaseSettings):
     AI_ACTIVITY_GENERATION_MODEL: str = ""
     AI_ACTIVITY_GENERATION_MAX_RETRIES: int = 2
     AI_SEMANTIC_ASSESSMENT_MODEL: str = ""
-    AI_SEMANTIC_ASSESSMENT_MAX_RETRIES: int = 2
     AI_PROVIDER_MODE: Literal["openai_compatible"] = "openai_compatible"
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
     AI_PROVIDER_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=120)

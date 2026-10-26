@@ -212,8 +212,8 @@ def test_audio_to_text_dictation_flows_through_atomic_application(response, scor
 
     assert result.status == "created"
     assert result.assessment.overall_score == score
-    assert result.evidence[0].dimension.value == "listening"
-    assert result.evidence[0].score == score
+    assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["listening"]
+    assert result.assessment.meaning_score == score
     assert result.review_update["review_mode"] == ReviewMode.AUDIO_TO_TEXT.value
     assert result.review_update["grade"] == grade.value
     assert len(parts["review_states"].updates) == 1

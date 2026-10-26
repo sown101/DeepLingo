@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.modules.learning.contracts import AudioContext, LearningSession, SessionActivity
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.contracts import Assessment, Attempt, Evidence
+from app.modules.assessment.contracts import Assessment, Attempt
 
 
 class ReviewMode(str, Enum):
@@ -49,10 +49,8 @@ class NoReviewUpdateReason(str, Enum):
     DUPLICATE_ASSESSMENT = "duplicate_assessment"
     UNSUPPORTED_ACTIVITY = "unsupported_activity"
     MISSING_ASSESSMENT = "missing_assessment"
-    MISSING_EVIDENCE = "missing_evidence"
+    MISSING_CONCEPT = "missing_concept"
     INVALID_ASSESSMENT = "invalid_assessment"
-    LOW_CONFIDENCE = "low_confidence"
-    UNCERTAIN_SEMANTIC_ASSESSMENT = "uncertain_semantic_assessment"
     INSUFFICIENT_MAPPING = "insufficient_mapping"
     MISSING_REVIEW_STATE = "missing_review_state"
     INVALID_REVIEW_MODE = "invalid_review_mode"
@@ -169,7 +167,8 @@ class ReviewUpdateContext(BaseModel):
     attempt: Attempt
     learning_session: LearningSession | None = None
     assessment: Assessment | None = None
-    evidence: list[Evidence] = Field(default_factory=list)
+    concept_id: UUID | None = None
+    learning_object_id: UUID | None = None
     assessment_status: str
 
 

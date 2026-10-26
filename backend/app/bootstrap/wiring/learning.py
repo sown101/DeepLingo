@@ -69,7 +69,6 @@ def _context_readers() -> dict:
         videos=VideoRepository(supabase_service),
         translations=SegmentTranslationRepository(supabase_service),
         romanizations=SegmentRomanizationRepository(supabase_service),
-        language_preferences=UserLanguagePreferenceRepository(supabase_service),
     )
 
 

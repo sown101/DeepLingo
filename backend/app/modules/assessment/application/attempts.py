@@ -14,8 +14,6 @@ from app.modules.assessment.domain.attempt_submission import (
 from app.modules.learning.contracts import (
     ActivityClosedError,
     MCQExecution,
-    SentenceBuildExecution,
-    TranslationExecution,
     ActivityExecutionError,
 )
 from app.modules.identity.contracts import CurrentUser
@@ -30,8 +28,6 @@ from app.modules.assessment.application.ports import (
 
 
 ACTIVITY_ATTEMPT_VERSION = "6b1c-immutable-submission"
-MAX_TRANSLATION_RESPONSE_LENGTH = 1000
-MAX_SENTENCE_BUILD_RESPONSE_LENGTH = 1000
 
 
 class ActivityAttemptError(ValueError):
@@ -159,16 +155,6 @@ def _validate_raw_response(activity_type: ActivityType, execution: Any, raw_resp
     if activity_type in {ActivityType.CLOZE, ActivityType.DICTATION}:
         _validate_text_response(raw_response)
         return
-    if activity_type == ActivityType.TRANSLATION:
-        if not isinstance(execution, TranslationExecution):
-            raise ActivityAttemptError("invalid_activity_execution")
-        _validate_translation_response(raw_response)
-        return
-    if activity_type == ActivityType.SENTENCE_BUILD:
-        if not isinstance(execution, SentenceBuildExecution):
-            raise ActivityAttemptError("invalid_activity_execution")
-        _validate_sentence_build_response(raw_response)
-        return
     if activity_type == ActivityType.WATCH:
         _validate_watch_response(raw_response)
         return
@@ -192,24 +178,6 @@ def _validate_mcq_response(execution: Any, raw_response: dict[str, Any]) -> None
 def _validate_text_response(raw_response: dict[str, Any]) -> None:
     text = raw_response.get("text")
     if not isinstance(text, str) or not text.strip():
-        raise ActivityAttemptError("malformed_raw_response")
-    _reject_authority_fields(raw_response)
-
-
-def _validate_translation_response(raw_response: dict[str, Any]) -> None:
-    if set(raw_response) != {"text"}:
-        raise ActivityAttemptError("malformed_raw_response")
-    text = raw_response.get("text")
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TRANSLATION_RESPONSE_LENGTH:
-        raise ActivityAttemptError("malformed_raw_response")
-    _reject_authority_fields(raw_response)
-
-
-def _validate_sentence_build_response(raw_response: dict[str, Any]) -> None:
-    if set(raw_response) != {"text"}:
-        raise ActivityAttemptError("malformed_raw_response")
-    text = raw_response.get("text")
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_SENTENCE_BUILD_RESPONSE_LENGTH:
         raise ActivityAttemptError("malformed_raw_response")
     _reject_authority_fields(raw_response)
 

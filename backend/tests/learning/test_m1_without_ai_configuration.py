@@ -37,19 +37,16 @@ def test_learning_factories_build_without_ai_configuration(monkeypatch):
     wiring.get_activity_generation_service()  # Practice: the provider waits for an activity that needs it
 
 
-def test_assessment_factory_builds_without_ai_configuration_and_fails_closed_on_use(monkeypatch):
+def test_assessment_factory_builds_without_any_ai_dependency(monkeypatch):
     import app.bootstrap.wiring.assessment as wiring
     monkeypatch.setattr(wiring, "service_client", lambda: Mock())
-    monkeypatch.setattr(wiring, "OpenAICompatibleLLMProvider", UnconfiguredProvider)
     service = wiring.get_mastery_evidence_service()
-    with pytest.raises(LLMProviderError) as error:
-        service.semantic_provider.generate_structured("grade this", Answer)
-    assert error.value.category == LLMProviderFailureCategory.CONFIGURATION
+    assert not [name for name in vars(service) if "provider" in name or "semantic" in name]
+    assert not hasattr(wiring, "OpenAICompatibleLLMProvider")
 
 
 def test_an_mcq_with_a_stored_answer_is_graded_without_a_model():
     service, parts = make_hardened_service()
-    service.semantic_provider = LazyLLMProvider(UnconfiguredProvider)
     attempt = create_attempt(service, response={"selected_option": "B"})
     result = service.assess_attempt(current_user(USER_A), attempt.id)
     assert result.status == "created" and result.assessment is not None

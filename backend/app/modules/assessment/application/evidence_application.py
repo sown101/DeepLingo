@@ -7,14 +7,13 @@ from app.modules.assessment.domain.application_commit import (
 )
 from app.modules.identity.contracts import CurrentUser
 from app.modules.content.contracts import LearningObject
-from app.modules.assessment.domain.models import Assessment, AssessmentResult, Attempt, Evidence
+from app.modules.assessment.domain.models import AssessmentResult
 from app.modules.learning.contracts import LearningSession, SessionActivity, takes_no_answer
 from app.modules.review.contracts import (
     ReviewUpdateContext,
     initial_review_state,
     ReviewUpdatePolicy,
 )
-from app.modules.assessment.domain.evidence_policy import resolve_activity_policy
 from app.modules.assessment.domain.quick_review import (
     QUICK_REVIEW_ORIGIN,
     QUICK_REVIEW_POLICY_VERSION,
@@ -24,11 +23,6 @@ from app.modules.assessment.domain.quick_review import (
 from app.modules.assessment.application.deterministic import (
     DeterministicAssessmentError,
     DeterministicAssessmentService,
-)
-from app.modules.assessment.application.semantic import (
-    SEMANTIC_ACTIVITY_TYPES,
-    SemanticAssessmentError,
-    SemanticAssessmentService,
 )
 from app.modules.assessment.application.ports import (
     AssessmentApplicationConflict,
@@ -41,10 +35,7 @@ from app.modules.assessment.application.ports import (
     RecognitionRecorder,
     ReviewSchedulingPort,
     SessionActivityReader,
-    TranscriptSegmentReader,
-    VideoTranscriptReader,
 )
-from app.platform.llm.port import LLMProvider
 
 
 logger = logging.getLogger(__name__)
@@ -71,26 +62,18 @@ class MasteryEvidenceService:
         activities: SessionActivityReader,
         learning_objects: LearningObjectReader,
         concepts: ConceptReader | None = None,
-        transcript_segments: TranscriptSegmentReader | None = None,
-        transcripts: VideoTranscriptReader | None = None,
-        semantic_provider: LLMProvider | None = None,
         review_scheduler: ReviewSchedulingPort | None = None,
         assessment_applications: AssessmentApplicationStore,
-        semantic_max_retries: int | None = None,
         recognition: RecognitionRecorder | None = None,
     ):
         self.attempts = attempts
         self.assessments = assessments
         self.concepts = concepts
-        self.transcript_segments = transcript_segments
-        self.transcripts = transcripts
-        self.semantic_provider = semantic_provider
         self.review_scheduler = review_scheduler
         self.sessions = sessions
         self.activities = activities
         self.learning_objects = learning_objects
         self.assessment_applications = assessment_applications
-        self.semantic_max_retries = semantic_max_retries
         self.recognition = recognition
 
     def assess_attempt(self, current_user: CurrentUser, attempt_id: UUID) -> AssessmentResult:
@@ -99,7 +82,7 @@ class MasteryEvidenceService:
                 current_user,
                 attempt_id,
             )
-        except (DeterministicAssessmentError, SemanticAssessmentError) as exc:
+        except DeterministicAssessmentError as exc:
             raise MasteryUpdateError(str(exc)) from exc
 
         activity, learning_session = self._get_authorized_activity_with_session(
@@ -163,8 +146,7 @@ class MasteryEvidenceService:
         assessment = assessment_result.assessment
         if assessment is None or assessment.id is None or assessment_result.attempt.id is None:
             raise MasteryUpdateError("Assessment application requires persistent Attempt and Assessment identity")
-        evidence = assessment_result.evidence
-        if not evidence:
+        if assessment.overall_score is None:
             application = self.assessment_applications.apply(
                 AssessmentApplicationCommit(
                     user_id=current_user.id,
@@ -181,12 +163,11 @@ class MasteryEvidenceService:
             return AssessmentResult(
                 attempt=assessment_result.attempt,
                 assessment=assessment,
-                evidence=[],
                 status="reused" if application.status == AssessmentApplicationStatus.REUSED else assessment_result.status,
                 messages=[f"Assessment application {application.status.value} by 5G-10G-1."],
             )
 
-        # The answer reaches ReviewState only (and the assessment application record); no mastery or skill state exists.
+        # The answer reaches ReviewState only (and the assessment application record).
         quick_review = is_quick_review(learning_session)
         if quick_review and self.review_scheduler is None:
             raise MasteryPersistenceError("Quick review requires review scheduling")
@@ -201,7 +182,8 @@ class MasteryEvidenceService:
                     attempt=assessment_result.attempt,
                     learning_session=_session_with_activity_review_provenance(learning_session, activity),
                     assessment=assessment,
-                    evidence=evidence,
+                    concept_id=grounding.concept_id,
+                    learning_object_id=grounding.learning_object_id,
                     assessment_status="created",
                 )
             )
@@ -241,13 +223,12 @@ class MasteryEvidenceService:
             try:
                 self.recognition.record_recognition(
                     current_user.id, grounding.concept_id,
-                    correct=any(item.score >= 0.5 for item in evidence), attempt_id=assessment_result.attempt.id)
+                    correct=assessment.overall_score >= 0.5, attempt_id=assessment_result.attempt.id)
             except Exception:  # noqa: BLE001 - the answer is already committed
                 logger.warning("recognition event not recorded concept_id=%s", grounding.concept_id, exc_info=True)
         return AssessmentResult(
             attempt=assessment_result.attempt,
             assessment=assessment,
-            evidence=evidence,
             review_update=review_decision.model_dump(mode="json") if review_decision is not None else None,
             review_schedule=review_schedule.model_dump(mode="json") if review_schedule is not None else None,
             status=status,
@@ -316,24 +297,6 @@ class MasteryEvidenceService:
             # to reuse; its leftover Attempt (stored by the pre-A25 race) is never assessed. A24: nor is
             # an Attempt on an example question keyed by text (policy v1), which would be graded wrong.
             raise MasteryUpdateError("activity_closed")
-        if (
-            activity.activity_type in SEMANTIC_ACTIVITY_TYPES
-            and self.semantic_provider is not None
-            and self.concepts is not None
-            and self.transcript_segments is not None
-        ):
-            return SemanticAssessmentService(
-                attempts=self.attempts,
-                assessments=self.assessments,
-                sessions=self.sessions,
-                activities=self.activities,
-                learning_objects=self.learning_objects,
-                concepts=self.concepts,
-                transcript_segments=self.transcript_segments,
-                transcripts=self.transcripts,
-                provider=self.semantic_provider,
-                max_retries=self.semantic_max_retries,
-            )
         return DeterministicAssessmentService(
             attempts=self.attempts,
             assessments=self.assessments,
@@ -372,39 +335,6 @@ class MasteryEvidenceService:
         if learning_object and activity.concept_id and activity.concept_id != learning_object.concept_id:
             raise MasteryUpdateError("Activity concept does not match LearningObject concept")
         return _Grounding(concept_id=concept_id, learning_object_id=activity.learning_object_id)
-
-    def _evidence_from_assessment(
-        self,
-        *,
-        attempt: Attempt,
-        assessment: Assessment,
-        activity: SessionActivity,
-        grounding: "_Grounding",
-    ) -> list[Evidence]:
-        evidence_rows = assessment.feedback.get("evidence") if assessment.feedback else None
-        if isinstance(evidence_rows, list) and evidence_rows:
-            return [Evidence.model_validate(row) for row in evidence_rows]
-        if assessment.overall_score is None:
-            return []
-        policy = resolve_activity_policy(activity.activity_type)
-        dimensions = policy.evidence_dimensions
-        if not dimensions:
-            return []
-        return [
-            Evidence(
-                user_id=attempt.user_id,
-                concept_id=grounding.concept_id,
-                attempt_id=attempt.id,
-                assessment_id=assessment.id,
-                activity_id=activity.id,
-                learning_object_id=grounding.learning_object_id,
-                dimension=dimensions[0],
-                score=assessment.overall_score,
-                weight=policy.evidence_weight,
-                confidence=policy.assessment_confidence,
-            )
-        ]
-
 
 class _Grounding:
     def __init__(self, *, concept_id: UUID, learning_object_id: UUID | None):

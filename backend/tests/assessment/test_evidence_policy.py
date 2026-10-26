@@ -4,14 +4,13 @@ import pytest
 
 from app.modules.assessment.domain.policy import DeterministicAssessment
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.domain.models import Attempt, Evidence
+from app.modules.assessment.domain.models import Attempt
 from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.assessment.domain.evidence_policy import (
     ActivityEvidencePolicyError,
     POLICY_REGISTRY,
     assessment_payload,
-    derive_evidence,
     evaluate_activity_attempt,
     normalize_text_response,
     resolve_activity_policy,
@@ -81,11 +80,18 @@ class FixedActivityRepo:
         return self.activity if activity_id == self.activity.id else None
 
 
-def test_every_activity_type_resolves_to_exactly_one_policy():
-    assert set(POLICY_REGISTRY) == set(ActivityType)
+def test_every_supported_activity_type_resolves_to_exactly_one_policy():
+    removed = {ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD}
+    assert set(POLICY_REGISTRY) == set(ActivityType) - removed
 
-    for activity_type in ActivityType:
+    for activity_type in POLICY_REGISTRY:
         assert resolve_activity_policy(activity_type).activity_type == activity_type
+
+
+@pytest.mark.parametrize("activity_type", [ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD])
+def test_activity_types_without_a_grader_have_no_policy(activity_type):
+    with pytest.raises(ActivityEvidencePolicyError):
+        resolve_activity_policy(activity_type)
 
 
 def test_unknown_activity_type_fails_safely():
@@ -110,23 +116,12 @@ def test_mcq_correct_option_scores_one():
     assert result.score == 1
 
 
-def test_mcq_incorrect_option_scores_zero_with_evidence():
+def test_mcq_incorrect_option_scores_zero():
     policy = resolve_activity_policy(ActivityType.MCQ)
     result = evaluate_activity_attempt(policy, make_activity(), make_attempt({"selected_option": "A"}))
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=result,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-    )
 
     assert result.score == 0
-    assert evidence[0].score == 0
-    assert evidence[0].dimension == MasteryDimension.RECOGNITION
+    assert policy.evidence_dimensions == [MasteryDimension.RECOGNITION]
 
 
 def test_mcq_malformed_response_is_no_evidence():
@@ -186,26 +181,16 @@ def test_cloze_has_no_unintended_multi_dimension_evidence():
     assert resolve_activity_policy(ActivityType.CLOZE).evidence_dimensions == [MasteryDimension.RECALL]
 
 
-def test_dictation_correct_transcription_produces_listening_evidence():
+def test_dictation_correct_transcription_scores_one_on_listening():
     policy = resolve_activity_policy(ActivityType.DICTATION)
     result = evaluate_activity_attempt(
         policy,
         make_activity(ActivityType.DICTATION, {"text": "hello there"}),
         make_attempt({"text": " Hello  There "}),
     )
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=result,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-    )
 
     assert result.score == 1
-    assert [item.dimension for item in evidence] == [MasteryDimension.LISTENING]
+    assert policy.evidence_dimensions == [MasteryDimension.LISTENING]
 
 
 def test_dictation_incorrect_transcription_is_zero_listening_evidence():
@@ -224,7 +209,7 @@ def test_dictation_missing_trusted_text_is_no_evidence():
     assert result.status == "no_evidence"
 
 
-@pytest.mark.parametrize("activity_type", [ActivityType.WATCH, ActivityType.SPEAKING, ActivityType.SHADOWING, ActivityType.ROLEPLAY, ActivityType.NOTICE, ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD, ActivityType.REVIEW])
+@pytest.mark.parametrize("activity_type", [ActivityType.WATCH, ActivityType.SPEAKING, ActivityType.SHADOWING, ActivityType.ROLEPLAY, ActivityType.NOTICE, ActivityType.REVIEW])
 def test_unsupported_activities_return_no_evidence(activity_type):
     policy = resolve_activity_policy(activity_type)
 
@@ -232,16 +217,6 @@ def test_unsupported_activities_return_no_evidence(activity_type):
 
     assert policy.produces_evidence is False
     assert result.status == "no_evidence"
-    assert derive_evidence(
-        policy=policy,
-        assessment=result,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=None,
-    ) == []
 
 
 def test_zero_score_and_no_evidence_remain_distinguishable():
@@ -284,7 +259,7 @@ def test_client_cannot_submit_score_evidence_skill_or_modality():
     assert policy.evidence_dimensions == [MasteryDimension.RECOGNITION]
 
 
-def test_assessment_exists_independently_from_evidence_payload():
+def test_assessment_payload_carries_score_correctness_and_the_dimension_score_column():
     policy = resolve_activity_policy(ActivityType.MCQ)
     evaluation = DeterministicAssessment(
         activity_type=ActivityType.MCQ,
@@ -295,74 +270,44 @@ def test_assessment_exists_independently_from_evidence_payload():
         confidence=1,
         reason="test",
     )
-    evidence: list[Evidence] = []
 
     payload = assessment_payload(
         assessment_id=ASSESSMENT_ID,
         attempt=make_attempt(),
         policy=policy,
         assessment=evaluation,
-        evidence=evidence,
     )
 
     assert payload["overall_score"] == 1
+    assert payload["meaning_score"] == 1
     assert payload["feedback"]["assessment"]["correct"] is True
-    assert payload["feedback"]["evidence"] == []
+    assert "evidence" not in payload["feedback"]
 
 
-def test_evidence_is_derived_according_to_policy_dimensions():
+def test_the_score_column_follows_the_policy_dimension():
     policy = resolve_activity_policy(ActivityType.CLOZE)
     evaluation = evaluate_activity_attempt(policy, make_activity(ActivityType.CLOZE, {"answer": "x"}), make_attempt({"answer": "x"}))
 
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=evaluation,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-    )
+    payload = assessment_payload(assessment_id=ASSESSMENT_ID, attempt=make_attempt(), policy=policy, assessment=evaluation)
 
-    assert [item.dimension for item in evidence] == policy.evidence_dimensions
+    assert policy.evidence_dimensions == [MasteryDimension.RECALL]
+    assert payload["meaning_score"] == evaluation.score
 
 
-def test_confidence_is_explicit_and_not_mastery_confidence():
+def test_deterministic_confidence_is_explicit():
     policy = resolve_activity_policy(ActivityType.MCQ)
     evaluation = evaluate_activity_attempt(policy, make_activity(), make_attempt())
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=evaluation,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=None,
-    )
 
     assert evaluation.confidence == 1
-    assert evidence[0].confidence == 1
 
 
 def test_score_confidence_and_weight_are_distinct_fields():
     policy = resolve_activity_policy(ActivityType.MCQ)
     evaluation = evaluate_activity_attempt(policy, make_activity(), make_attempt({"selected_option": "A"}))
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=evaluation,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=None,
-    )[0]
 
-    assert evidence.score == 0
-    assert evidence.confidence == 1
-    assert evidence.weight == 1
+    assert evaluation.score == 0
+    assert evaluation.confidence == 1
+    assert policy.evidence_weight == 1
 
 
 def test_duplicate_assessment_reused_without_sample_inflation():

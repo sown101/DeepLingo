@@ -3,12 +3,11 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 from app.modules.identity.contracts import CurrentUser
-from app.modules.assessment.domain.models import AssessmentResult, Attempt, Evidence
+from app.modules.assessment.domain.models import AssessmentResult, Attempt
 from app.modules.learning.contracts import SessionActivity
 from app.modules.learner.contracts import MasteryDimension
 from app.modules.assessment.domain.evidence_policy import (
     assessment_payload,
-    derive_evidence,
     evaluate_activity_attempt,
     resolve_activity_policy,
 )
@@ -83,21 +82,11 @@ class DeterministicAssessmentService:
         response_attempt = _safe_attempt_for_response(attempt)
         existing_assessment = self.assessments.get_first_for_attempt(attempt.id)
         if existing_assessment:
-            evidence = self.evidence_from_assessment(
-                attempt=attempt,
-                assessment=existing_assessment,
-                activity=activity,
-                grounding=grounding,
-            )
             return AssessmentResult(
                 attempt=response_attempt,
                 assessment=existing_assessment,
-                evidence=evidence,
-                mastery=None,
-                skill_contributions=[],
-                skill_states=[],
                 status="reused",
-                messages=["Existing assessment reused; mastery was not updated by DeterministicAssessmentService."],
+                messages=["Existing assessment reused by DeterministicAssessmentService."],
             )
 
         policy = resolve_activity_policy(activity.activity_type)
@@ -106,65 +95,35 @@ class DeterministicAssessmentService:
             return AssessmentResult(
                 attempt=response_attempt,
                 assessment=None,
-                evidence=[],
-                mastery=None,
-                skill_contributions=[],
-                skill_states=[],
                 status=deterministic_assessment.status,
                 messages=[deterministic_assessment.reason],
             )
 
-        evidence = derive_evidence(
-            policy=policy,
-            assessment=deterministic_assessment,
-            user_id=current_user.id,
-            concept_id=grounding.concept_id,
-            attempt_id=attempt.id,
-            assessment_id=uuid4(),
-            activity_id=activity.id,
-            learning_object_id=grounding.learning_object_id,
-        )
-        unsupported_dimensions = [item.dimension for item in evidence if item.dimension not in SUPPORTED_DETERMINISTIC_DIMENSIONS]
+        unsupported_dimensions = [d for d in policy.evidence_dimensions if d not in SUPPORTED_DETERMINISTIC_DIMENSIONS]
         if unsupported_dimensions:
             raise DeterministicAssessmentError(
                 "Evidence dimension is not supported by deterministic assessment: "
                 + ", ".join(dimension.value for dimension in unsupported_dimensions)
             )
-        assessment_id = evidence[0].assessment_id if evidence else uuid4()
         write = self.assessments.insert_authoritative_for_attempt(
             assessment_payload(
-                assessment_id=assessment_id,
+                assessment_id=uuid4(),
                 attempt=attempt,
                 policy=policy,
                 assessment=deterministic_assessment,
-                evidence=evidence,
             )
         )
         assessment = write.assessment
         if not write.created:
-            reused_evidence = self.evidence_from_assessment(
-                attempt=attempt,
-                assessment=assessment,
-                activity=activity,
-                grounding=grounding,
-            )
             return AssessmentResult(
                 attempt=response_attempt,
                 assessment=assessment,
-                evidence=reused_evidence,
-                mastery=None,
-                skill_contributions=[],
-                skill_states=[],
                 status="reused",
                 messages=["Existing assessment reused after authoritative attempt-level write."],
             )
         return AssessmentResult(
             attempt=response_attempt,
             assessment=assessment,
-            evidence=evidence,
-            mastery=None,
-            skill_contributions=[],
-            skill_states=[],
             status="created",
             messages=[f"Assessment created by {DETERMINISTIC_ASSESSMENT_VERSION}."],
         )
@@ -215,38 +174,6 @@ class DeterministicAssessmentService:
             if segment is None:
                 raise DeterministicAssessmentError("TranscriptSegment not found for activity")
         return _AssessmentGrounding(concept_id=concept_id, learning_object_id=learning_object.id)
-
-    def evidence_from_assessment(
-        self,
-        *,
-        attempt: Attempt,
-        assessment,
-        activity: SessionActivity,
-        grounding: "_AssessmentGrounding",
-    ) -> list[Evidence]:
-        evidence_rows = assessment.feedback.get("evidence") if assessment.feedback else None
-        if isinstance(evidence_rows, list) and evidence_rows:
-            return [Evidence.model_validate(row) for row in evidence_rows]
-        if assessment.overall_score is None:
-            return []
-        policy = resolve_activity_policy(activity.activity_type)
-        return [
-            Evidence(
-                user_id=attempt.user_id,
-                concept_id=grounding.concept_id,
-                attempt_id=attempt.id,
-                assessment_id=assessment.id,
-                activity_id=activity.id,
-                learning_object_id=grounding.learning_object_id,
-                dimension=dimension,
-                score=assessment.overall_score,
-                weight=policy.evidence_weight,
-                confidence=policy.assessment_confidence,
-                provenance=policy.evaluator_type or f"policy_{policy.activity_type.value}",
-            )
-            for dimension in policy.evidence_dimensions
-        ]
-
 
 class _AssessmentGrounding:
     def __init__(self, *, concept_id: UUID, learning_object_id: UUID | None):

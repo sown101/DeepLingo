@@ -271,7 +271,7 @@ def test_dictation_exact_normalized_match_without_speech_or_similarity_scoring()
     wrong = assess(wrong_service)
 
     assert result.assessment.overall_score == 1
-    assert result.evidence[0].dimension.value == "listening"
+    assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["listening"]
     assert wrong.assessment.overall_score == 0
     assert "speech" not in str(result.model_dump(mode="json")).casefold()
 
@@ -288,7 +288,6 @@ def test_no_evidence_and_unsupported_types_do_not_create_assessment(activity_typ
 
     assert result.status == "no_evidence"
     assert result.assessment is None
-    assert result.evidence == []
     assert parts["assessments"].inserts == 0
 
 

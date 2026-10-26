@@ -10,9 +10,8 @@ from app.bootstrap.wiring.assessment import get_mastery_evidence_service
 from app.modules.identity.contracts import AuthenticationError, CurrentUser
 from app.modules.content.domain.knowledge import LearningObject
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
+from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest
 from app.modules.learning.domain.session import SessionActivity
-from app.modules.learner.domain.models import MasteryDimension
 from app.modules.assessment.application.evidence_application import (
     MasteryEvidenceService,
     MasteryPersistenceError,
@@ -303,7 +302,7 @@ def test_user_a_cannot_access_user_b_activity_or_attempt():
         service.assess_attempt(current_user(USER_A), ATTEMPT_ID)
 
 
-def test_deterministic_correct_answer_creates_assessment_and_evidence():
+def test_deterministic_correct_answer_creates_an_assessment_and_one_application():
     service, parts = make_service()
     attempt = create_attempt(service)
 
@@ -311,11 +310,9 @@ def test_deterministic_correct_answer_creates_assessment_and_evidence():
 
     assert result.status == "created"
     assert result.assessment.overall_score == 1
-    assert result.assessment.feedback["evidence"][0]["assessment_id"] == str(result.assessment.id)
-    assert result.evidence[0].dimension == MasteryDimension.RECOGNITION
-    assert result.evidence[0].assessment_id == result.assessment.id
-    assert result.evidence[0].concept_id == CONCEPT_ID
-    assert result.evidence[0].provenance == "deterministic_mcq"
+    assert result.assessment.meaning_score == 1
+    assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["recognition"]
+    assert "evidence" not in result.assessment.feedback
     assert parts["assessment_applications"].rows == {result.assessment.id: result.assessment.id}
 
 
@@ -326,8 +323,8 @@ def test_deterministic_incorrect_answer_scores_zero_on_the_target_dimension():
     result = service.assess_attempt(current_user(USER_A), attempt.id)
 
     assert result.assessment.overall_score == 0
-    assert result.evidence[0].dimension == MasteryDimension.RECOGNITION
-    assert result.evidence[0].score == 0
+    assert result.assessment.meaning_score == 0
+    assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["recognition"]
 
 
 def test_cloze_exact_normalized_match_updates_recall():
@@ -345,7 +342,7 @@ def test_cloze_exact_normalized_match_updates_recall():
     result = service.assess_attempt(current_user(USER_A), attempt.id)
 
     assert result.assessment.overall_score == 1
-    assert result.evidence[0].dimension == MasteryDimension.RECALL
+    assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["recall"]
 
 
 def test_watch_and_unsupported_activity_types_do_not_fabricate_evidence():
@@ -364,35 +361,15 @@ def test_watch_and_unsupported_activity_types_do_not_fabricate_evidence():
 
     assert result.status == "no_evidence"
     assert result.assessment is None
-    assert result.evidence == []
     assert parts["assessment_applications"].rows == {}
 
 
-def test_invalid_scores_weights_and_dimensions_are_rejected():
+def test_an_assessment_score_outside_zero_to_one_is_rejected():
     with pytest.raises(ValidationError):
         Assessment(attempt_id=ATTEMPT_ID, assessor_type="deterministic", overall_score=1.5)
-    with pytest.raises(ValidationError):
-        Evidence(
-            user_id=USER_A,
-            concept_id=CONCEPT_ID,
-            attempt_id=ATTEMPT_ID,
-            activity_id=ACTIVITY_ID,
-            dimension="recognition",
-            score=0.5,
-            weight=-1,
-        )
-    with pytest.raises(ValidationError):
-        Evidence(
-            user_id=USER_A,
-            concept_id=CONCEPT_ID,
-            attempt_id=ATTEMPT_ID,
-            activity_id=ACTIVITY_ID,
-            dimension="broken",
-            score=0.5,
-        )
 
 
-def test_activity_payload_dimension_override_does_not_control_evidence():
+def test_activity_payload_dimension_override_does_not_control_the_policy():
     activity = SessionActivity(
         id=ACTIVITY_ID,
         session_id=SESSION_A,
@@ -406,7 +383,6 @@ def test_activity_payload_dimension_override_does_not_control_evidence():
 
     result = service.assess_attempt(current_user(USER_A), attempt.id)
 
-    assert result.evidence[0].dimension == MasteryDimension.RECOGNITION
     assert result.assessment.feedback["policy"]["evidence_dimensions"] == ["recognition"]
 
 

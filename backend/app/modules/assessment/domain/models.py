@@ -4,8 +4,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.learner.contracts import MasteryDimension
-
 
 class Attempt(BaseModel):
     id: UUID | None = None
@@ -51,24 +49,9 @@ class Assessment(BaseModel):
     created_at: datetime | None = None
 
 
-class Evidence(BaseModel):
-    user_id: UUID
-    concept_id: UUID
-    attempt_id: UUID
-    assessment_id: UUID | None = None
-    activity_id: UUID
-    learning_object_id: UUID | None = None
-    dimension: MasteryDimension
-    score: float = Field(ge=0, le=1)
-    weight: float = Field(default=1, gt=0, le=5)
-    confidence: float = Field(default=0.6, ge=0, le=1)
-    provenance: str = "deterministic_assessment"
-
-
 class AssessmentResult(BaseModel):
     attempt: Attempt
     assessment: Assessment | None = None
-    evidence: list[Evidence] = Field(default_factory=list)
     review_update: dict[str, Any] | None = None
     review_schedule: dict[str, Any] | None = None
     status: str

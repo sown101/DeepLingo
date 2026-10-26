@@ -4,7 +4,6 @@ from uuid import UUID
 
 from app.modules.identity.contracts import CurrentUser
 from app.modules.content.domain.knowledge import Concept, ConceptType
-from app.modules.assessment.domain.models import Evidence
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import FSRSState, ReviewMode, ReviewState
 from app.modules.content.application.knowledge_resolution import normalize_sense_key

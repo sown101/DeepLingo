@@ -1,16 +1,11 @@
 from __future__ import annotations
 
-import json
 from typing import Any
-
-from pydantic import ValidationError
 
 from app.modules.learning.domain.activity import (
     ActivityGenerationRequest,
     ActivityGenerationStrategy,
     GeneratedActivity,
-    ProductionSemanticTarget,
-    TranslationSemanticTarget,
 )
 from app.kernel.activity_types import ActivityType
 from app.modules.learner.contracts import MasteryDimension
@@ -25,8 +20,6 @@ VALIDATED_ACTIVITY_TYPES = {
     ActivityType.DICTATION,
     ActivityType.MCQ,
     ActivityType.CLOZE,
-    ActivityType.TRANSLATION,
-    ActivityType.SENTENCE_BUILD,
 }
 
 
@@ -39,8 +32,6 @@ VALIDATED_ACTIVITY_TYPES = {
     ActivityType.DICTATION,
     ActivityType.MCQ,
     ActivityType.CLOZE,
-    ActivityType.TRANSLATION,
-    ActivityType.SENTENCE_BUILD,
 }
 
 
@@ -72,10 +63,6 @@ def validate_structure(
         _validate_mcq_structure(generated, reasons)
     elif request.activity_type == ActivityType.CLOZE:
         _validate_cloze_structure(generated, reasons)
-    elif request.activity_type == ActivityType.TRANSLATION:
-        _validate_translation_structure(generated, reasons)
-    elif request.activity_type == ActivityType.SENTENCE_BUILD:
-        _validate_sentence_build_structure(generated, reasons)
 
 
 def validate_source_grounding(
@@ -96,10 +83,6 @@ def validate_source_grounding(
         _validate_mcq_grounding(request, generated, reasons)
     elif request.activity_type == ActivityType.CLOZE:
         _validate_cloze_grounding(request, generated, reasons)
-    elif request.activity_type == ActivityType.TRANSLATION:
-        _validate_translation_grounding(request, generated, reasons)
-    elif request.activity_type == ActivityType.SENTENCE_BUILD:
-        _validate_sentence_build_grounding(request, generated, reasons)
 
 
 def validate_semantics(
@@ -119,12 +102,6 @@ def validate_semantics(
         return
     if request.activity_type == ActivityType.CLOZE:
         _validate_cloze_semantics(request, generated, reasons)
-        return
-    if request.activity_type == ActivityType.TRANSLATION:
-        _validate_translation_semantics(request, generated, reasons)
-        return
-    if request.activity_type == ActivityType.SENTENCE_BUILD:
-        _validate_sentence_build_semantics(request, generated, reasons)
 
 
 def validate_evidence_policy(
@@ -159,17 +136,6 @@ def validate_evidence_policy(
         if not expected or "answer" not in expected:
             reasons.append("cloze_missing_expected_answer")
         return
-    if request.activity_type == ActivityType.TRANSLATION:
-        if policy.produces_evidence or policy.expected_response_type != "none":
-            reasons.append("translation_generation_evidence_policy_mismatch")
-        if not expected or not isinstance(expected.get("semantic_target"), dict):
-            reasons.append("translation_missing_semantic_target")
-        return
-    if request.activity_type == ActivityType.SENTENCE_BUILD:
-        if policy.produces_evidence or policy.expected_response_type != "none":
-            reasons.append("sentence_build_generation_evidence_policy_mismatch")
-        if not expected or not isinstance(expected.get("semantic_target"), dict):
-            reasons.append("sentence_build_missing_semantic_target")
 
 
 def _validate_required_provenance(
@@ -263,53 +229,6 @@ def _validate_cloze_structure(generated: GeneratedActivity, reasons: list[str]) 
         reasons.append("cloze_empty_expected_answer")
     if "______" not in str(payload.get("cloze_text", "")):
         reasons.append("cloze_missing_blank")
-
-
-def _validate_translation_structure(generated: GeneratedActivity, reasons: list[str]) -> None:
-    payload = generated.prompt_payload
-    expected = generated.expected_response_payload or {}
-    for key in ["instruction", "source_text", "target_text", "response_language"]:
-        if not _non_empty(payload.get(key)):
-            reasons.append(f"translation_empty_{key}")
-    if payload.get("activity_kind") != ActivityType.TRANSLATION.value:
-        reasons.append("translation_activity_kind_mismatch")
-    if not isinstance(expected.get("semantic_target"), dict):
-        reasons.append("translation_missing_semantic_target")
-    forbidden_keys = {
-        "semantic_target",
-        "reference_translation",
-        "contextual_meaning",
-        "expected_answer",
-        "expected_response",
-        "rubric",
-        "assessment_instructions",
-    }
-    if forbidden_keys.intersection(_nested_keys(payload)):
-        reasons.append("translation_learner_payload_leaks_rubric")
-
-
-def _validate_sentence_build_structure(generated: GeneratedActivity, reasons: list[str]) -> None:
-    payload = generated.prompt_payload
-    expected = generated.expected_response_payload or {}
-    for key in ["instruction", "target_expression", "meaning_hint", "response_language"]:
-        if not _non_empty(payload.get(key)):
-            reasons.append(f"sentence_build_empty_{key}")
-    if payload.get("activity_kind") != ActivityType.SENTENCE_BUILD.value:
-        reasons.append("sentence_build_activity_kind_mismatch")
-    if not isinstance(expected.get("semantic_target"), dict):
-        reasons.append("sentence_build_missing_semantic_target")
-    forbidden_keys = {
-        "semantic_target",
-        "source_text",
-        "source_occurrence",
-        "reference_sentence",
-        "expected_answer",
-        "expected_response",
-        "rubric",
-        "assessment_instructions",
-    }
-    if forbidden_keys.intersection(_nested_keys(payload)):
-        reasons.append("sentence_build_learner_payload_leaks_rubric")
 
 
 def _validate_watch_grounding(
@@ -455,54 +374,6 @@ def _validate_cloze_grounding(
         reasons.append("cloze_unrelated_text_mutation")
 
 
-def _validate_translation_grounding(
-    request: ActivityGenerationRequest,
-    generated: GeneratedActivity,
-    reasons: list[str],
-) -> None:
-    payload = generated.prompt_payload
-    source = _source(generated)
-    segment = request.context.transcript_segment
-    learning_object = request.context.learning_object
-    if source.get("learning_object_id") != str(learning_object.id):
-        reasons.append("translation_learning_object_mismatch")
-    if source.get("transcript_segment_id") != str(segment.id):
-        reasons.append("translation_transcript_segment_mismatch")
-    if source.get("occurrence_index") != learning_object.occurrence_index:
-        reasons.append("translation_occurrence_mismatch")
-    if _normalize(payload.get("source_text")) != _normalize(segment.text):
-        reasons.append("translation_source_text_mismatch")
-    if _normalize(payload.get("target_text")) != _normalize(learning_object.evidence_text):
-        reasons.append("translation_target_text_mismatch")
-    if not _contains(segment.text, payload.get("target_text")):
-        reasons.append("translation_target_not_grounded")
-    if _normalize(payload.get("response_language")) != _normalize(request.context.support_language_code):
-        reasons.append("translation_response_language_mismatch")
-
-
-def _validate_sentence_build_grounding(
-    request: ActivityGenerationRequest,
-    generated: GeneratedActivity,
-    reasons: list[str],
-) -> None:
-    payload = generated.prompt_payload
-    source = _source(generated)
-    segment = request.context.transcript_segment
-    learning_object = request.context.learning_object
-    if source.get("learning_object_id") != str(learning_object.id):
-        reasons.append("sentence_build_learning_object_mismatch")
-    if source.get("transcript_segment_id") != str(segment.id):
-        reasons.append("sentence_build_transcript_segment_mismatch")
-    if source.get("occurrence_index") != learning_object.occurrence_index:
-        reasons.append("sentence_build_occurrence_mismatch")
-    if _normalize(payload.get("target_expression")) != _normalize(request.context.concept.canonical_text):
-        reasons.append("sentence_build_canonical_target_mismatch")
-    if _normalize(payload.get("response_language")) != _normalize(request.language_code):
-        reasons.append("sentence_build_response_language_mismatch")
-    if _normalize(segment.text) == _normalize(payload.get("source_text")):
-        reasons.append("sentence_build_source_sentence_exposed")
-
-
 def _validate_mcq_semantics(
     request: ActivityGenerationRequest,
     generated: GeneratedActivity,
@@ -534,90 +405,6 @@ def _validate_cloze_semantics(
     target = generated.prompt_payload.get("target_span")
     if _normalize(expected) != _normalize(target):
         reasons.append("cloze_expected_answer_mismatch")
-
-
-def _validate_translation_semantics(
-    request: ActivityGenerationRequest,
-    generated: GeneratedActivity,
-    reasons: list[str],
-) -> None:
-    raw_target = (generated.expected_response_payload or {}).get("semantic_target")
-    try:
-        target = TranslationSemanticTarget.model_validate(raw_target)
-    except ValidationError:
-        reasons.append("translation_invalid_semantic_target")
-        return
-    learning_object = request.context.learning_object
-    segment = request.context.transcript_segment
-    expected_ids = [
-        (target.concept_id, request.concept_id),
-        (target.learning_object_id, request.learning_object_id),
-        (target.transcript_segment_id, segment.id),
-    ]
-    if any(actual != expected for actual, expected in expected_ids):
-        reasons.append("translation_semantic_target_identity_mismatch")
-    if _normalize(target.target_text) != _normalize(learning_object.evidence_text):
-        reasons.append("translation_semantic_target_span_mismatch")
-    if _normalize(target.concept_text) != _normalize(request.context.concept.canonical_text):
-        reasons.append("translation_semantic_target_concept_mismatch")
-    if target.concept_sense_key != request.context.concept.sense_key:
-        reasons.append("translation_semantic_target_sense_mismatch")
-    if _normalize(target.source_language) != _normalize(request.language_code):
-        reasons.append("translation_semantic_target_source_language_mismatch")
-    if _normalize(target.response_language) != _normalize(request.context.support_language_code):
-        reasons.append("translation_semantic_target_response_language_mismatch")
-    trusted_meaning = _trusted_translation_meaning(request)
-    if not trusted_meaning or _normalize(target.contextual_meaning) != _normalize(trusted_meaning):
-        reasons.append("translation_semantic_target_meaning_mismatch")
-    visible = json.dumps(generated.prompt_payload, ensure_ascii=False, sort_keys=True).casefold()
-    for hidden in [target.contextual_meaning, (generated.expected_response_payload or {}).get("reference_translation")]:
-        normalized_hidden = " ".join(str(hidden or "").strip().split()).casefold()
-        if len(normalized_hidden) >= 4 and normalized_hidden in visible:
-            reasons.append("translation_learner_payload_leaks_rubric")
-            break
-
-
-def _validate_sentence_build_semantics(
-    request: ActivityGenerationRequest,
-    generated: GeneratedActivity,
-    reasons: list[str],
-) -> None:
-    raw_target = (generated.expected_response_payload or {}).get("semantic_target")
-    try:
-        target = ProductionSemanticTarget.model_validate(raw_target)
-    except ValidationError:
-        reasons.append("sentence_build_invalid_semantic_target")
-        return
-    learning_object = request.context.learning_object
-    segment = request.context.transcript_segment
-    expected_ids = [
-        (target.concept_id, request.concept_id),
-        (target.learning_object_id, request.learning_object_id),
-        (target.transcript_segment_id, segment.id),
-    ]
-    if any(actual != expected for actual, expected in expected_ids):
-        reasons.append("sentence_build_semantic_target_identity_mismatch")
-    if _normalize(target.canonical_target_expression) != _normalize(request.context.concept.canonical_text):
-        reasons.append("sentence_build_semantic_target_concept_mismatch")
-    if target.concept_sense_key != request.context.concept.sense_key:
-        reasons.append("sentence_build_semantic_target_sense_mismatch")
-    if _normalize(target.occurrence_text) != _normalize(learning_object.evidence_text):
-        reasons.append("sentence_build_semantic_target_occurrence_mismatch")
-    if _normalize(target.source_occurrence) != _normalize(segment.text):
-        reasons.append("sentence_build_semantic_target_source_mismatch")
-    if _normalize(target.learning_language) != _normalize(request.language_code):
-        reasons.append("sentence_build_semantic_target_learning_language_mismatch")
-    if _normalize(target.support_language) != _normalize(request.context.support_language_code):
-        reasons.append("sentence_build_semantic_target_support_language_mismatch")
-    trusted_meaning = _trusted_translation_meaning(request)
-    if not trusted_meaning or _normalize(target.contextual_meaning) != _normalize(trusted_meaning):
-        reasons.append("sentence_build_semantic_target_meaning_mismatch")
-    if _normalize(generated.prompt_payload.get("meaning_hint")) != _normalize(target.contextual_meaning):
-        reasons.append("sentence_build_meaning_hint_mismatch")
-    visible = json.dumps(generated.prompt_payload, ensure_ascii=False, sort_keys=True).casefold()
-    source_occurrence = " ".join(target.source_occurrence.strip().split()).casefold()
-    if len(source_occurrence) >= 4 and source_occurrence in visible:
-        reasons.append("sentence_build_source_sentence_exposed")
 
 
 def _policy_matches(policy, expected_response_type: str, dimensions: list[MasteryDimension]) -> bool:
@@ -685,19 +472,6 @@ def _trusted_semantic_text(request: ActivityGenerationRequest) -> str:
         ]
         if item
     )
-
-
-def _trusted_translation_meaning(request: ActivityGenerationRequest) -> str | None:
-    diagnostics = request.context.learning_object.raw_ai_diagnostics or {}
-    enrichment = diagnostics.get("enrichment") if isinstance(diagnostics, dict) else None
-    if not isinstance(enrichment, dict):
-        return None
-    if _normalize(enrichment.get("source_language_code")) != _normalize(request.language_code):
-        return None
-    if _normalize(enrichment.get("target_language_code")) != _normalize(request.context.support_language_code):
-        return None
-    value = enrichment.get("contextual_meaning")
-    return " ".join(value.strip().split()) if isinstance(value, str) and value.strip() else None
 
 
 def _non_empty(value: object) -> bool:

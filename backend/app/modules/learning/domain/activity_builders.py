@@ -7,8 +7,6 @@ from app.modules.learning.domain.activity import (
     ActivityGenerationResult,
     ActivityGenerationStrategy,
     GeneratedActivity,
-    ProductionSemanticTarget,
-    TranslationSemanticTarget,
 )
 from app.modules.learning.domain.audio import audio_context_prompt_payload
 from app.kernel.activity_types import ActivityType
@@ -22,12 +20,6 @@ GENERATION_CONTRACT_VERSION = "5g3-llm-activity-generation"
 DETERMINISTIC_GENERATION_VERSION = "5g2-deterministic"
 
 
-TRANSLATION_GENERATION_VERSION = "5j1-translation-deterministic"
-
-
-SENTENCE_BUILD_GENERATION_VERSION = "5k1-sentence-build-deterministic"
-
-
 VIDEO_CLOZE_GENERATION_VERSION = "6a7b-video-cloze-exact-occurrence"
 
 
@@ -35,8 +27,6 @@ DETERMINISTIC_ACTIVITY_TYPES = {
     ActivityType.WATCH,
     ActivityType.NOTICE,
     ActivityType.DICTATION,
-    ActivityType.TRANSLATION,
-    ActivityType.SENTENCE_BUILD,
 }
 
 
@@ -64,15 +54,10 @@ class ActivityCapabilityRegistry:
                 evidence_policy=policy,
             )
         if normalized in DETERMINISTIC_ACTIVITY_TYPES:
-            reason = (
-                "Activity has a deterministic, target-focused semantic generator."
-                if normalized in {ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD}
-                else "Activity has a Round 5G-2 deterministic, source-grounded generator."
-            )
             return ActivityCapability(
                 activity_type=normalized,
                 status=ActivityCapabilityStatus.SUPPORTED,
-                reason=reason,
+                reason="Activity has a Round 5G-2 deterministic, source-grounded generator.",
                 allowed_future_strategies=[ActivityGenerationStrategy.DETERMINISTIC],
                 evidence_policy=policy,
             )
@@ -112,10 +97,6 @@ class DeterministicActivityGenerator(ActivityGenerator):
             return generated_result(request, _dictation_activity(request))
         if request.activity_type == ActivityType.CLOZE and is_video_learning_request(request):
             return generated_result(request, _video_cloze_activity(request), round_name="6A-7B")
-        if request.activity_type == ActivityType.TRANSLATION:
-            return generated_result(request, _translation_activity(request), round_name="5J-1")
-        if request.activity_type == ActivityType.SENTENCE_BUILD:
-            return generated_result(request, _sentence_build_activity(request), round_name="5K-1")
         return deferred_result(request, f"No deterministic Round 5G-2 generator exists for {request.activity_type.value}.")
 
 
@@ -335,147 +316,6 @@ def _video_cloze_activity(request: ActivityGenerationRequest) -> GeneratedActivi
     )
 
 
-def _translation_activity(request: ActivityGenerationRequest) -> GeneratedActivity:
-    segment = required_segment(request)
-    learning_object = request.context.learning_object
-    concept = request.context.concept
-    target_text = " ".join(learning_object.evidence_text.strip().split())
-    if not target_text or not contains_text(segment.text, target_text):
-        raise ActivityGenerationError("TRANSLATION target span is not grounded in the selected occurrence")
-    response_language = normalize_language(request.context.support_language_code or "")
-    if not response_language:
-        raise ActivityGenerationError("Trusted support language is required for TRANSLATION")
-    contextual_meaning = _trusted_contextual_meaning(request, response_language)
-    semantic_target = TranslationSemanticTarget(
-        concept_id=request.concept_id,
-        learning_object_id=request.learning_object_id,
-        transcript_segment_id=segment.id,
-        concept_type=concept.type.value,
-        concept_text=concept.canonical_text,
-        concept_sense_key=concept.sense_key,
-        target_text=target_text,
-        contextual_meaning=contextual_meaning,
-        source_language=request.language_code,
-        response_language=response_language,
-    )
-    prompt_payload = {
-        "activity_kind": "translation",
-        "instruction": "Translate the highlighted expression as it is used here.",
-        "source_text": segment.text,
-        "target_text": target_text,
-        "response_language": response_language,
-        "source": {
-            "learning_object_id": str(learning_object.id),
-            "transcript_segment_id": str(segment.id),
-            "video_id": str(learning_object.video_id),
-            "occurrence_index": learning_object.occurrence_index,
-            "start_ms": learning_object.start_ms,
-            "end_ms": learning_object.end_ms,
-        },
-    }
-    expected_response_payload = {
-        "semantic_target": semantic_target.model_dump(mode="json"),
-        "reference_translation": request.context.translation.text if request.context.translation else None,
-        "reference_usage": "supporting_evidence_not_exact_match",
-    }
-    provenance = {
-        **_provenance(request),
-        "generation_version": TRANSLATION_GENERATION_VERSION,
-        "language_code": request.language_code,
-        "response_language": response_language,
-        "semantic_target_version": semantic_target.rubric_version,
-    }
-    return GeneratedActivity(
-        session_activity_id=request.session_activity_id,
-        activity_type=request.activity_type,
-        prompt_payload=prompt_payload,
-        expected_response_payload=expected_response_payload,
-        provenance=provenance,
-        generation_strategy=ActivityGenerationStrategy.DETERMINISTIC,
-        generation_version=TRANSLATION_GENERATION_VERSION,
-        status="generated",
-    )
-
-
-def _sentence_build_activity(request: ActivityGenerationRequest) -> GeneratedActivity:
-    segment = required_segment(request)
-    learning_object = request.context.learning_object
-    concept = request.context.concept
-    target_expression = " ".join(concept.canonical_text.strip().split())
-    if not target_expression:
-        raise ActivityGenerationError("Trusted canonical production form is required for SENTENCE_BUILD")
-    occurrence_text = " ".join(learning_object.evidence_text.strip().split())
-    if not occurrence_text or not contains_text(segment.text, occurrence_text):
-        raise ActivityGenerationError("SENTENCE_BUILD occurrence is not grounded in the selected source")
-    learning_language = normalize_language(request.language_code)
-    support_language = normalize_language(request.context.support_language_code or "")
-    if not learning_language or not support_language:
-        raise ActivityGenerationError("Trusted learning and support languages are required for SENTENCE_BUILD")
-    contextual_meaning = _trusted_contextual_meaning(request, support_language)
-    instruction = _sentence_build_instruction(support_language)
-    semantic_target = ProductionSemanticTarget(
-        concept_id=request.concept_id,
-        learning_object_id=request.learning_object_id,
-        transcript_segment_id=segment.id,
-        concept_type=concept.type.value,
-        canonical_target_expression=target_expression,
-        concept_sense_key=concept.sense_key,
-        occurrence_text=occurrence_text,
-        contextual_meaning=contextual_meaning,
-        learning_language=learning_language,
-        support_language=support_language,
-        source_occurrence=segment.text,
-    )
-    prompt_payload = {
-        "activity_kind": ActivityType.SENTENCE_BUILD.value,
-        "instruction": instruction,
-        "target_expression": target_expression,
-        "meaning_hint": contextual_meaning,
-        "response_language": learning_language,
-        "source": {
-            "learning_object_id": str(learning_object.id),
-            "transcript_segment_id": str(segment.id),
-            "video_id": str(learning_object.video_id),
-            "occurrence_index": learning_object.occurrence_index,
-            "start_ms": learning_object.start_ms,
-            "end_ms": learning_object.end_ms,
-        },
-    }
-    expected_response_payload = {
-        "semantic_target": semantic_target.model_dump(mode="json"),
-        "reference_usage": "hidden_source_grounding_not_copyable_answer",
-    }
-    provenance = {
-        **_provenance(request),
-        "generation_version": SENTENCE_BUILD_GENERATION_VERSION,
-        "language_code": learning_language,
-        "support_language": support_language,
-        "response_language": learning_language,
-        "semantic_target_version": semantic_target.rubric_version,
-    }
-    return GeneratedActivity(
-        session_activity_id=request.session_activity_id,
-        activity_type=request.activity_type,
-        prompt_payload=prompt_payload,
-        expected_response_payload=expected_response_payload,
-        provenance=provenance,
-        generation_strategy=ActivityGenerationStrategy.DETERMINISTIC,
-        generation_version=SENTENCE_BUILD_GENERATION_VERSION,
-        status="generated",
-    )
-
-
-def _sentence_build_instruction(support_language: str) -> str:
-    instructions = {
-        "en": "Write your own sentence using the expression below.",
-        "vi": "Hãy viết một câu của riêng bạn sử dụng cụm từ dưới đây.",
-    }
-    return instructions.get(
-        normalize_language(support_language),
-        "Write your own sentence using the expression below.",
-    )
-
-
 def required_segment(request: ActivityGenerationRequest):
     segment = request.context.transcript_segment
     if segment is None:
@@ -501,21 +341,6 @@ def _provenance(request: ActivityGenerationRequest) -> dict:
         "audio_context_provenance_version": audio_context.provenance_version if audio_context else None,
         "evidence_policy": request.capability.evidence_policy.model_dump(mode="json"),
     }
-
-
-def _trusted_contextual_meaning(request: ActivityGenerationRequest, response_language: str) -> str:
-    diagnostics = request.context.learning_object.raw_ai_diagnostics or {}
-    enrichment = diagnostics.get("enrichment") if isinstance(diagnostics, dict) else None
-    if not isinstance(enrichment, dict):
-        raise ActivityGenerationError("Trusted support-language contextual meaning is required")
-    if normalize_language(enrichment.get("source_language_code") or "") != normalize_language(request.language_code):
-        raise ActivityGenerationError("Contextual meaning source language does not match Session language")
-    if normalize_language(enrichment.get("target_language_code") or "") != response_language:
-        raise ActivityGenerationError("Contextual meaning does not match trusted support language")
-    meaning = " ".join(str(enrichment.get("contextual_meaning") or "").strip().split())
-    if not meaning:
-        raise ActivityGenerationError("Trusted support-language contextual meaning is required")
-    return meaning
 
 
 def contains_text(haystack: str, needle: str) -> bool:

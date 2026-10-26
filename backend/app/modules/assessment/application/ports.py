@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from app.modules.assessment.domain.application_commit import AssessmentApplicationCommit, AssessmentApplicationResult
 from app.modules.assessment.domain.models import Assessment, Attempt
-from app.modules.content.contracts import Concept, LearningObject, TranscriptSegment, VideoTranscript
+from app.modules.content.contracts import Concept, LearningObject, TranscriptSegment
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.contracts import ActivityExecutionResult, LearningSession, SessionActivity
 from app.modules.review.contracts import ReviewGrade, ReviewMode, ReviewState
@@ -94,10 +94,6 @@ class LearningObjectReader(Protocol):
 
 class TranscriptSegmentReader(Protocol):
     def get_by_id(self, segment_id: UUID) -> TranscriptSegment | None: ...
-
-
-class VideoTranscriptReader(Protocol):
-    def get_by_id(self, transcript_id: UUID) -> VideoTranscript | None: ...
 
 
 # --- Learner state (read to compute the targets of the atomic application) ------

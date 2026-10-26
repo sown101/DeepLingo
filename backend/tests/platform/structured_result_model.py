@@ -1,3 +1,4 @@
+"""A structured-output model for the provider adapter tests (kept from the removed AI grader; test-only)."""
 from __future__ import annotations
 
 from enum import Enum
