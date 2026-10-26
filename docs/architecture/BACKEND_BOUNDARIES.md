@@ -16,7 +16,7 @@ contract is a failing test. Paths are relative to `backend/app`.
 | `kernel/` | `ActivityType` only (shared vocabulary; ADR-015 2a) |
 | `modules/identity` | principal, token verifier port, JWT verifier, auth dependencies, `/me` |
 | `modules/content` | catalog, Concepts/occurrences, ingestion, extraction/resolution/enrichment/preparation, Library, playback, transcript sources (YouTube captions or Gemini YouTube-URL transcription + YouTube Data API), dictionary provider, Celery tasks (`worker/`) |
-| `modules/learner` | profiles/preferences, ConceptMastery, skill state, relevance, skill mapping and mastery/skill target computation |
+| `modules/learner` | profiles/preferences, targets (saved concepts, daily gate, usage ladder), word lists and bulk import, video coverage, companion memory |
 | `modules/assessment` | Attempts, deterministic grading, activity evidence policy, atomic application of the graded answer |
 | `modules/learning` | sessions/activities, activity generation/validation/persistence/execution, video learning (known check, example practice), speaking practice |
 | `modules/review` | review states/events, eligibility/scoring/selection, context/mapping/materialization, FSRS scheduling |
@@ -75,12 +75,12 @@ reservation and scheduling policy.
 | Consumer -> provider | How |
 |---|---|
 | Learning -> Content | reader ports for Concepts, LearningObjects, segments, transcripts, videos, translations, romanizations; content values from `content.contracts` |
-| Learning -> Learner | preference/mastery/skill reader ports; `LearnerRelevanceScorer` pure function via `learner.contracts` |
+| Learning -> Learner | preference and target reader ports via `learner.contracts` |
 | Learning -> Assessment | `resolve_activity_policy` / `ActivityEvidencePolicy` values via `assessment.contracts` |
 | Assessment -> Learning/Content | session/activity/LO/segment/Concept reader ports and the `ActivityExecutionPort` |
 | Assessment -> Learner | the usage-ladder recorder (`record_recognition`) via a port, after the atomic application |
 | Assessment -> Review | `ReviewSchedulingPort`; review values (`ReviewUpdatePolicy`, `ReviewEvent`, ...) via `review.contracts` |
-| Review -> Content/Learner | reader ports for content context, mastery, skills, preferences |
+| Review -> Content/Learner | reader ports for content context and preferences |
 | Review -> Learning | generation/validation/persistence/execution ports; learning values via `learning.contracts` |
 | Review -> Assessment | Attempt/Assessment/application reader ports to establish completion |
 | All API layers -> Identity | `identity.api.dependencies`; principal value via `identity.contracts` |
@@ -132,7 +132,7 @@ Removed in the M1 lean pass (D3, 2026-10-20; no client, script, runbook or CI ca
 `PUT /learner/me/preferences/{code}`, `/learner/me/concepts/{id}/mastery`, `/learner/me/review-states/{id}`,
 and the content operator routes `/videos/ingest`, `/videos/{id}`, `/videos/{id}/transcripts`,
 `/transcripts/{id}/segments`, `/extraction/candidates`, `/extraction/resolve`, `/learning-objects/{id}/enrich`.
-`/learner/me/profile` stays: `scripts/review/smoke_semantic_review.py` calls it.
+`/learner/me/profile` stays.
 
 For persistence and failure semantics see data authority; for
 open items see the debt register.
