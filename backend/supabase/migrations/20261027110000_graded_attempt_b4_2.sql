@@ -10,10 +10,13 @@
 -- Grading detail (the old `feedback`) is deliberately not stored on attempts: learners can read their own attempts
 -- through the Data API (SEC-01 revoked it for assessments), and only the outcome is needed.
 --
--- v3.mark_concept_known and v3.quick_review_next_snapshot now read the graded Attempts instead of the applied
--- Assessments. v3.review_events no longer needs an Assessment: the Attempt is its idempotency identity.
+-- v3.mark_concept_known and v3.quick_review_next_snapshot read the graded Attempts, and still accept an Attempt that
+-- only has an applied Assessment (an answer the previous application version stored after the backfill ran), so the
+-- time between applying this file and deploying the application loses no answer. B4.3 removes that legacy branch.
+-- v3.review_events no longer needs an Assessment: the Attempt is its idempotency identity.
 --
--- Deploy order: apply this file first, then the application version of this change, then the B4.3 drops.
+-- Deploy order: apply this file first, then the application version of this change, then the drops
+-- (20261027120000_drop_ai_cost_ledger_b1, 20261027130000_drop_mastery_review_session_b3) and B4.3.
 -- Not applied to any environment by this file's author; applying it needs the owner's approval.
 
 -- 1. Grading columns on attempts --------------------------------------------------------------------------
@@ -160,7 +163,11 @@ begin
     nullif(p_payload->>'duration_ms', '')::integer,
     coalesce(p_payload->'client_metadata', '{}'::jsonb),
     v_outcome, v_score, now(), v_effects, p_payload->>'grader'
-  ) returning * into v_attempt;
+  ) on conflict (user_id, submission_id) do nothing returning * into v_attempt;
+  if not found then
+    -- The same key was stored meanwhile for another activity: the activity row lock does not serialize that.
+    raise exception using errcode = '23505', message = 'submission_conflict';
+  end if;
 
   if v_review is not null then
     v_target := v_review->'review_state';
@@ -287,11 +294,19 @@ begin
   end if;
 
   select count(*) into v_total from v3.session_activities where session_id = v_session.id;
-  -- Each activity has at most one graded Attempt (the first one closes it).
-  select count(*), max(t.id::text)::uuid into v_passed, v_attempt_id
-  from v3.session_activities sa
-  join v3.attempts t on t.activity_id = sa.id and t.user_id = p_user_id and t.graded_at is not null
-  where sa.session_id = v_session.id and t.score >= 1;
+  -- Each activity counts once, by its latest graded Attempt (the first one closes it), or by the latest applied
+  -- Assessment of a legacy Attempt that was never graded.
+  select count(*), max(latest.attempt_id::text)::uuid into v_passed, v_attempt_id
+  from (
+    select distinct on (sa.id) sa.id, t.id as attempt_id, coalesce(t.score, a.overall_score) as score
+    from v3.session_activities sa
+    join v3.attempts t on t.activity_id = sa.id and t.user_id = p_user_id
+    left join v3.assessments a on a.attempt_id = t.id and t.graded_at is null
+    left join v3.assessment_applications aa on aa.assessment_id = a.id and aa.user_id = p_user_id
+    where sa.session_id = v_session.id and (t.graded_at is not null or aa.id is not null)
+    order by sa.id, coalesce(t.graded_at, aa.applied_at) desc
+  ) latest
+  where latest.score >= 1;
 
   if v_total < 1 or v_passed <> v_total then
     if v_session.status in ('planned', 'active') then
@@ -345,7 +360,9 @@ begin
   where a.session_id = v_session.id and a.status not in ('skipped', 'completed')
     and not exists (
       select 1 from v3.attempts t
-      where t.activity_id = a.id and t.user_id = p_user_id and t.graded_at is not null
+      where t.activity_id = a.id and t.user_id = p_user_id
+        and (t.graded_at is not null
+             or exists (select 1 from v3.assessment_applications ap where ap.attempt_id = t.id and ap.user_id = p_user_id))
     )
   order by a.position
   limit 1;
@@ -366,7 +383,9 @@ begin
     'applied_activity_ids', coalesce(
       (select jsonb_agg(distinct t.activity_id) from v3.attempts t
        join v3.session_activities a on a.id = t.activity_id
-       where a.session_id = v_session.id and t.user_id = p_user_id and t.graded_at is not null),
+       where a.session_id = v_session.id and t.user_id = p_user_id
+         and (t.graded_at is not null
+              or exists (select 1 from v3.assessment_applications ap where ap.attempt_id = t.id and ap.user_id = p_user_id))),
       '[]'::jsonb),
     'open_activity_id', v_open.id,
     'learning_object', case when v_object.id is null then null else to_jsonb(v_object) end,

@@ -7,10 +7,10 @@
 -- review forecast still reads them. Existing learning_sessions rows of type 'review' stay as history.
 --
 -- v3.apply_assessment_application is replaced first so it no longer writes mastery or skill states; its payload keys
--- 'mastery' and 'skill_states' are now ignored. Quick review, known check and example practice keep using it.
+-- 'mastery' and 'skill_states' are now ignored. Nothing calls it after B4.2 (v3.submit_graded_attempt); B4.3 drops it.
 --
--- Deploy the application version of this change before applying this file. Not applied to any environment by this
--- file's author; applying it needs the owner's approval. The first statement is a plain replace, the rest is drops
+-- Order: apply 20261027110000_graded_attempt_b4_2 first, deploy the application, then this file (file order = apply
+-- order). Not applied to any environment by this file's author; applying it needs the owner's approval. The first statement is a plain replace, the rest is drops
 -- without cascade: a drop that still has a dependent object fails and rolls back the whole file.
 
 create or replace function v3.apply_assessment_application(p_payload jsonb)

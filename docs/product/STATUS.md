@@ -41,13 +41,13 @@ Branch `chore/cleanup-batch-a` (local): removed one-off scripts, unused dependen
 service, the legacy `mobile_app/` client, `.opencode/`, and the old plans and review packages; then the old ADRs
 and architecture/product documents. Branch `chore/b1-remove-cost-ledger` (local) removes the AI cost ledger and the
 acceptance run: 66 files, about 19,000 lines (code, scripts, tests, runbooks); migration
-`20261027090000_drop_ai_cost_ledger_b1.sql` is written but NOT applied (deploy the code first, then apply).
+`20261027120000_drop_ai_cost_ledger_b1.sql` is written but NOT applied (deploy the code first, then apply).
 The per-learner limit on new video imports stays.
 Branch `chore/b3-remove-mastery-planner` (local, on top of B1) removes six-dimension mastery, skill states, the old
 planner and candidate scoring, and the old review session (owner choices D1 ii, D2, D3, D4, D5): routes
 `/learner/me/skills`, `/learner/me/review-queue`, `/learner/me/review-sessions*` and `POST .../learning-sessions`
 are gone; the review forecast and `GET /learner/me/review-forecast` stay; the Study Plan counts due cards with the
-forecast's `due_now`. Migration `20261027100000_drop_mastery_review_session_b3.sql` is written but NOT applied
+forecast's `due_now`. Migration `20261027130000_drop_mastery_review_session_b3.sql` is written but NOT applied
 (deploy the code first, then apply); its SQL has never been executed anywhere. Tested locally: backend suite
 (2241 pass, 10 skip, 3 environment failures as above), import-linter (19 kept), web typecheck, 392 unit tests,
 lint, build and 49 Playwright tests (one run had a single failure that did not reproduce). Not verified: the
@@ -67,7 +67,7 @@ backend (`ActivityAnswerService`, `POST /learner/me/session-activities/{id}/answ
 Tested locally: backend suite, import-linter, web typecheck, unit tests, lint, build, Playwright (mocked). Not
 verified: the SQL, the PostgREST repository code and Quick review against a real database (`learning-app` has no
 MCQ, Quick review, known-check or example-practice activity yet), the live e2e scripts. Deploy order: apply the
-migration, deploy the code, then B4.3 (drop `assessments`, `assessment_applications`, the old RPCs and
+migration, deploy the code, then the drops B1 and B3 (file order = apply order: 110000, 120000, 130000), then B4.3 (drop `assessments`, `assessment_applications`, the old RPCs and
 `review_events.assessment_id`).
 Kept because code or a tool points at them: module boundaries, database
 schema, diagrams, runbooks, privacy notice, the M1 spec (eval manifest), two review documents.

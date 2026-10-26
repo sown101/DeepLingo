@@ -68,12 +68,32 @@ def test_the_rpc_rejects_a_null_or_inconsistent_payload() -> None:
     assert "(v_effects = 'review_state') = (v_review is not null)" in body
 
 
-def test_the_readers_no_longer_use_assessments() -> None:
+def test_the_readers_prefer_graded_attempts_and_accept_a_legacy_applied_assessment_only_for_ungraded_ones() -> None:
+    """Between applying the file and deploying the application, the old version still stores answers the old way."""
     sql = _sql()
     for name in ("v3.mark_concept_known", "v3.quick_review_next_snapshot"):
         body = _function(sql, name)
-        assert "assessment" not in body
         assert "graded_at is not null" in body
+        assert "v3.assessment_applications" in body  # the legacy branch, removed by B4.3
+    known = _function(sql, "v3.mark_concept_known")
+    assert "left join v3.assessments a on a.attempt_id = t.id and t.graded_at is null" in known
+    assert "order by sa.id, coalesce(t.graded_at, aa.applied_at) desc" in known
+    snapshot = _function(sql, "v3.quick_review_next_snapshot")
+    assert snapshot.count("ap.attempt_id = t.id and ap.user_id = p_user_id") == 2  # the open question and the applied ids
+
+
+def test_the_rpc_never_reads_or_writes_assessments() -> None:
+    body = _function(_sql(), "v3.submit_graded_attempt")
+    assert "v3.assessments" not in body and "v3.assessment_applications" not in body
+
+
+def test_a_key_stored_meanwhile_for_another_activity_is_a_submission_conflict_not_a_raw_error() -> None:
+    body = _function(_sql(), "v3.submit_graded_attempt")
+    insert = body.index("insert into v3.attempts")
+    conflict = body.index("on conflict (user_id, submission_id) do nothing returning * into v_attempt;")
+    refused = body.index("raise exception using errcode = '23505', message = 'submission_conflict';", conflict)
+    assert insert < conflict < refused < body.index("if v_review is not null then")
+    assert "if not found then" in body[conflict:refused]
 
 
 def test_review_events_no_longer_need_an_assessment() -> None:

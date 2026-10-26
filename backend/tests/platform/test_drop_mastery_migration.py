@@ -1,7 +1,7 @@
 from pathlib import Path
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
-DROP = MIGRATIONS / "20261027100000_drop_mastery_review_session_b3.sql"
+DROP = MIGRATIONS / "20261027130000_drop_mastery_review_session_b3.sql"
 
 
 def _sql() -> str:
