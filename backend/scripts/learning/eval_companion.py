@@ -50,7 +50,7 @@ def main() -> int:
     parser.add_argument("--scenario", nargs="*", default=[])
     parser.add_argument("--with-audio", action="store_true", help="speak and transcribe the learner lines")
     parser.add_argument("--no-tts", action="store_true", help="skip reply synthesis")
-    parser.add_argument("--tools", action="store_true", help="ADR-021 G2: allow one dictionary lookup per turn")
+    parser.add_argument("--tools", action="store_true", help="allow one dictionary lookup per turn")
     parser.add_argument("--price-in", type=float, help="USD per 1M input tokens, for a cost estimate")
     parser.add_argument("--price-out", type=float, help="USD per 1M output tokens, for a cost estimate")
     args = parser.parse_args()

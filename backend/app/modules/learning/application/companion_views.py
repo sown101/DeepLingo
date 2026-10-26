@@ -104,9 +104,9 @@ class CompanionTurnView(_View):
     memory_used: list[CompanionMemoryUsedView] = Field(
         default_factory=list, description="Notes the companion read for this conversation (opening turn only).")
     follow_ups: list[StudyPlanItemView] = Field(
-        default_factory=list, description="Next steps added to today's plan when the conversation ends (ADR-021 G4).")
+        default_factory=list, description="Next steps added to today's plan when the conversation ends.")
     looked_up: list[CompanionWordView] = Field(
-        default_factory=list, description="Dictionary entries for a word the learner used (ADR-021 G2).")
+        default_factory=list, description="Dictionary entries for a word the learner used.")
     practice_suggestion: CompanionPracticeSuggestionView | None = Field(
         default=None, description="A practice tool on one line of the study region (M1 S3); opens only on request.")
 

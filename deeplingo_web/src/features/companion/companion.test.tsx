@@ -55,7 +55,7 @@ describe("companion turn parsing", () => {
     expect(turn.audio?.mime_type).toBe("audio/mpeg");
   });
 
-  it("accepts looked-up dictionary words and treats a missing field as none (ADR-021 G2)", () => {
+  it("accepts looked-up dictionary words and treats a missing field as none", () => {
     expect(parseCompanionTurn(companionTurn).looked_up).toEqual([]);
     const turn = parseCompanionTurn({ ...companionTurn, looked_up: [lookedUpFarm] });
     expect(turn.looked_up[0].senses[0].part_of_speech).toBe("noun");
@@ -185,7 +185,7 @@ describe("CompanionScreen", () => {
   });
 });
 
-describe("companion memory (ADR-018 phase 2)", () => {
+describe("companion memory", () => {
   const note = {
     id: "22222222-2222-2222-2222-222222222222",
     language_code: "en",
@@ -264,7 +264,7 @@ describe("companion memory (ADR-018 phase 2)", () => {
     expect(await screen.findByText("off")).toBeInTheDocument();
   });
 
-  it("lets the learner correct a note and shows how often it was noticed (ADR-021 G3)", async () => {
+  it("lets the learner correct a note and shows how often it was noticed", async () => {
     const user = userEvent.setup();
     const repeated = { ...note, usage_count: 3 };
     const companion = {

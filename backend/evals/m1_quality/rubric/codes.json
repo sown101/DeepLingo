@@ -2,7 +2,7 @@
   "schema_version": "m1-quality-eval/codes-v1",
   "companion": {
     "categories": [
-      {"id": "meaning_in_context", "name_vi": "Giải thích nghĩa đúng ngữ cảnh (ADR-017)"},
+      {"id": "meaning_in_context", "name_vi": "Giải thích nghĩa đúng ngữ cảnh"},
       {"id": "listening_support", "name_vi": "Hỗ trợ khi nghe chưa hiểu, cách diễn đạt khó"},
       {"id": "practice_opportunity", "name_vi": "Tạo cơ hội để người học trả lời, không giảng dài"},
       {"id": "practice_tool_suggestion", "name_vi": "Gợi ý đúng Dictation/Shadowing, đúng câu trong vùng"},

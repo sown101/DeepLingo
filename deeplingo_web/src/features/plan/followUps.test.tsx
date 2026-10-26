@@ -30,7 +30,7 @@ const practice = {
   video_title: "Neil's difficult summer job", companion_entry: null,
 };
 
-describe("follow-ups on a finished conversation (ADR-021 G4)", () => {
+describe("follow-ups on a finished conversation", () => {
   it("parses follow-ups with the plan item rules and treats a missing field as none", () => {
     const finished = { ...companionTurn, finished: true, session_ticket: null, expires_at: null };
     expect(parseCompanionTurn(finished).follow_ups).toEqual([]);

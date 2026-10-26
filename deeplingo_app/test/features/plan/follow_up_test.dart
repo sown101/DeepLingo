@@ -81,7 +81,7 @@ Widget _app(_Plans plans, List<PlanItem> items) =>
 
 void main() {
   test(
-    'a finished turn decodes follow-ups with the plan item rules (ADR-021 G4)',
+    'a finished turn decodes follow-ups with the plan item rules',
     () {
       final finished = turnJson(ticket: null, finished: true, next: 'close');
       expect(decodeCompanionTurn(finished).followUps, isEmpty);
