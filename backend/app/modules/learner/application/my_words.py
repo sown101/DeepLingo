@@ -19,7 +19,6 @@ from app.modules.learner.application.ports import ConceptListReader, LanguagePre
 from app.modules.learner.application.word_targets import TargetSummary, WordTargetsError, WordTargetsService
 from app.modules.learner.domain.concept_lists import ConceptList, KnownWord, SavedWord, SaveSource
 from app.modules.learner.domain.levels import is_above_level
-from app.modules.learner.domain.models import ConceptMastery
 from app.modules.learner.domain.word_targets import PRIORITY_EXPLICIT, TargetStatus
 
 
@@ -78,8 +77,6 @@ class MyWordView(BaseModel):
     saved: bool
     save_source: SaveSource | None
     added_at: datetime | None
-    mastery_state: str | None
-    mastery_overall: float | None
     next_review_at: datetime | None
     # L1a: the target's lifecycle. `known` is reported for words proved in a known check.
     status: Literal["backlog", "active", "suspended", "known"] = "active"
@@ -117,24 +114,19 @@ class KnownConceptStore(Protocol):
     def remove(self, user_id: UUID, *, concept_id: UUID) -> bool: ...
 
 
-class MasteryForConcepts(Protocol):
-    def list_for_user_concepts(self, *, user_id: UUID, concept_ids: list[UUID]) -> list[ConceptMastery]: ...
-
-
 class NextReviewReader(Protocol):
     def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, datetime]: ...
 
 
 class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
-                 concepts: ConceptListReader, mastery: MasteryForConcepts, reviews: NextReviewReader,
+                 concepts: ConceptListReader, reviews: NextReviewReader,
                  preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None):
         self.targets = targets
         self.saved = saved
         self.known = known
         self.resolver = resolver
         self.concepts = concepts
-        self.mastery = mastery
         self.reviews = reviews
         self.preferences = preferences
 
@@ -233,8 +225,6 @@ class MyWordsService:
         known_by_id = {item.concept_id: item for item in known}
         order = list(dict.fromkeys([item.concept_id for item in saved] + [item.concept_id for item in known]))
         ids = [concept_id for concept_id in order if concept_id in concepts]
-        mastery = {item.concept_id: item for item in self.mastery.list_for_user_concepts(
-            user_id=user.id, concept_ids=ids)} if ids else {}
         due = self.reviews.next_due_by_concept(user_id=user.id, concept_ids=ids) if ids else {}
         views = []
         declared: dict[str, str | None] = {}
@@ -245,7 +235,6 @@ class MyWordsService:
             if self.targets is not None and concept.language_code not in declared:
                 declared[concept.language_code] = self.targets.settings(user.id, concept.language_code).declared_level
             gloss = (concept.metadata or {}).get("sense_gloss")
-            item = mastery.get(concept_id)
             views.append(MyWordView(
                 concept_id=concept_id, language_code=concept.language_code, text=concept.canonical_text,
                 kind=concept.type.value if hasattr(concept.type, "value") else str(concept.type),
@@ -253,8 +242,6 @@ class MyWordsService:
                 list=ConceptList.KNOWN if concept_id in known_ids else ConceptList.SAVED,
                 saved=entry is not None and entry.explicit, save_source=entry.save_source if entry else None,
                 added_at=entry.created_at if entry else (known_entry.created_at if known_entry else None),
-                mastery_state=(item.state.value if hasattr(item.state, "value") else str(item.state)) if item else None,
-                mastery_overall=item.overall if item else None,
                 next_review_at=due.get(concept_id),
                 status="known" if concept_id in known_ids else (entry.status if entry else "active"),
                 explicit=entry.explicit if entry else False, priority=entry.priority if entry else 0,

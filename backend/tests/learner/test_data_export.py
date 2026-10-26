@@ -67,8 +67,8 @@ def database():
     return FakeClient({
         "profiles": [{"id": USER, "display_name": "Sơn", "timezone": "Asia/Ho_Chi_Minh", "created_at": "t"},
                      {"id": OTHER, "display_name": "Someone else"}],
-        "concept_mastery": [{"user_id": USER, "concept_id": CONCEPT, "overall": 0.4, "state": "learning"},
-                            {"user_id": OTHER, "concept_id": str(uuid4()), "overall": 0.9}],
+        "learner_known_concepts": [{"user_id": USER, "concept_id": CONCEPT, "language_code": "en", "created_at": "t"},
+                                   {"user_id": OTHER, "concept_id": str(uuid4()), "language_code": "en", "created_at": "t"}],
         "learner_companion_memory": [{"user_id": USER, "kind": "interest", "text": "Thích bóng đá"}],
         "learner_videos": [{"id": item, "user_id": USER, "video_id": video, "created_at": "t"}],
         "learner_video_workspaces": [{"library_item_id": item, "user_id": USER, "position_ms": 520_000},
@@ -81,8 +81,6 @@ def database():
                                 "prompt_payload": {"cloze": "x"}},
                                {"id": str(uuid4()), "session_id": other_session, "activity_type": "mcq"}],
         "attempts": [{"id": attempt, "user_id": USER, "activity_id": activity, "response_payload": {"text": "fly"}}],
-        "assessments": [{"attempt_id": attempt, "overall_score": 1.0, "feedback": "Good",
-                         "raw_ai_diagnostics": {"prompt": "internal"}}],
         "review_states": [{"id": state, "user_id": USER, "concept_id": CONCEPT, "review_mode": "recall",
                            "due_at": "t", "stability": 3.2, "difficulty": 5.1}],
         "review_events": [{"review_state_id": state, "rating": 3, "reviewed_at": "t",
@@ -105,17 +103,19 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
 
     assert document["format"] == EXPORT_FORMAT and document["user_id"] == USER
     assert document["learner"]["profile"]["display_name"] == "Sơn"
-    assert [row["overall"] for row in document["learner"]["concept_mastery"]] == [0.4]
+    assert [row["concept_id"] for row in document["learner"]["known_concepts"]] == [CONCEPT]
     assert document["learner"]["companion_memory"][0]["text"] == "Thích bóng đá"
     assert document["library"][0]["video"]["title"] == "Neil's job"
     assert [row["watch_position_ms"] for row in document["library"]] == [520_000]
     assert [row["status"] for row in document["learning"]["sessions"]] == ["completed"]
     assert len(document["learning"]["activities"]) == 1
     assert document["assessment"]["attempts"][0]["response_payload"] == {"text": "fly"}
+    # B4.3: the grade lives on the attempt; no separate assessment section (and no feedback text) is exported.
+    assert set(document["assessment"]) == {"attempts"}
     assert document["review"]["review_events"][0]["rating"] == 3
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:
-        if table in {"concept_mastery", "learning_sessions", "attempts", "review_states", "learner_videos",
+        if table in {"learner_known_concepts", "learning_sessions", "attempts", "review_states", "learner_videos",
                      "learner_companion_memory", "learner_video_workspaces"}:
             assert filters == {"user_id": USER}
 

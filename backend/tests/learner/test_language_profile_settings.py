@@ -27,7 +27,7 @@ def build():
     preferences = Preferences()
     service = LearnerModelService(
         profiles=Mock(), languages=SimpleNamespace(get_active=lambda code: object()),
-        language_preferences=preferences, learner_skill_states=Mock())
+        language_preferences=preferences)
     return service, preferences
 
 

@@ -70,14 +70,6 @@ page.on("console", (msg) => {
 });
 page.on("pageerror", (err) => consoleErrors.push(`PAGEERROR: ${String(err).slice(0, 160)}`));
 
-// Review-endpoint request log (browser-side view of preview/start/next).
-page.on("request", (req) => {
-  const url = new URL(req.url());
-  if (url.pathname.includes("review-sessions") || url.pathname.includes("review-queue")) {
-    console.log(`[net] ${req.method()} ${url.pathname}${url.search}`);
-  }
-});
-
 try {
   // 1. Sign in (fresh learner -> /onboarding; returning learner -> /onboarding -> /home)
   await page.goto(`${BASE}/signin`);
@@ -172,7 +164,7 @@ try {
     await page.waitForURL("**/practice");
     await page.getByRole("heading", { name: "Practice", level: 1 }).waitFor();
 
-    // Server latency per transition (start/next/attempt/assess) is typically
+    // Server latency per transition (start/next/answer) is typically
     // 2-10 s; poll to a time deadline rather than a tight iteration count.
     const practiceDeadline = Date.now() + 180_000;
     let completed = false;
@@ -216,99 +208,6 @@ try {
   } else {
     record("learning-session", "SKIP", "video not learning-ready");
   }
-
-  // 9. Review (server-driven availability; entered from Home like the product flow)
-  await page.getByRole("link", { name: "Home" }).first().click();
-  await page.waitForURL("**/home");
-  await page.getByRole("link", { name: "Open Review" }).click();
-  await page.waitForURL("**/review");
-  // Ensure the Review screen DOM is committed before polling: the Home card
-  // text "Review is available now." otherwise substring-matches the wait
-  // below while the route is still transitioning.
-  await page.getByRole("heading", { name: "Review", level: 1 }).waitFor();
-  // wait for GENUINE server-driven due availability. The review queue
-  // preview is recomputed per call; ReviewStates become due ~60 s after the
-  // practice assessments (FSRS learning step), so keep reloading until the
-  // server actually offers a start opportunity. "No review is due" is a
-  // valid intermediate state — never fabricate availability from it.
-  let queueState = "loading";
-  const queueDeadline = Date.now() + 180_000; while (Date.now() < queueDeadline) {
-    if ((await page.getByRole("button", { name: "Start review" }).count()) > 0) {
-      queueState = "available";
-      break;
-    }
-    if ((await page.getByText("Review is available", { exact: true }).count()) > 0) {
-      queueState = "available";
-      break;
-    }
-    if ((await page.locator(".option, #cloze-answer, #dictation-answer").count()) > 0) {
-      queueState = "available";
-      break;
-    }
-    if ((await page.getByText("Review item unavailable").count()) > 0
-      || (await page.getByText("This review item could not be prepared").count()) > 0) {
-      queueState = "materialization_failed";
-      break;
-    }
-    // "No review is due" (or still checking) → reload and keep waiting.
-    await page.reload();
-    await sleep(5_000);
-  }
-  if (queueState === "materialization_failed") {
-    throw new Error("Review activity materialization failed server-side; happy-path proof cannot proceed");
-  }
-  if (queueState === "available") {
-    const start = page.getByRole("button", { name: "Start review" });
-    if (await start.count()) await start.click();
-    let reviewDone = false;
-    const reviewDeadline = Date.now() + 420_000; while (Date.now() < reviewDeadline && !reviewDone) {
-      if (await page.getByText("Review complete").count()) {
-        reviewDone = true;
-        break;
-      }
-      const cloze = page.locator("#cloze-answer");
-      const dictation = page.locator("#dictation-answer");
-      const mcqOption = page.locator(".option");
-      if (await cloze.count()) {
-        await cloze.fill("elephants");
-        await page.getByRole("button", { name: /Check/ }).click();
-      } else if (await dictation.count()) {
-        await dictation.fill("me at the zoo");
-        await page.getByRole("button", { name: /Check/ }).click();
-      } else if (await mcqOption.count()) {
-        await mcqOption.first().click();
-        await page.getByRole("button", { name: /Check/ }).click();
-      } else if (await page.getByText("Review item unavailable").count()) {
-        throw new Error("Review activity materialization failed server-side during the session");
-      } else {
-        const cont = page.getByRole("button", { name: "Continue" });
-        if (await cont.count()) await cont.click();
-      }
-      await sleep(2_000);
-      const cont = page.getByRole("button", { name: "Continue" });
-      if (await cont.count()) await cont.click();
-    }
-    record("review", reviewDone ? "PASS" : "PARTIAL", reviewDone ? "server-owned review completed" : "review started but not completed within bound");
-    if (!reviewDone) {
-      try {
-        await page.screenshot({ path: "review-partial.png", fullPage: true });
-        const bodyText = await page.locator("body").innerText();
-        console.log("review partial state:", JSON.stringify(bodyText.slice(0, 400)));
-      } catch {
-        /* ignore */
-      }
-    }
-  } else {
-    record("review", queueState === "nothing_due" ? "PASS" : "PARTIAL", `server review state: ${queueState}`);
-  }
-
-  // 10. Progress
-  await page.getByRole("link", { name: "Progress" }).first().click();
-  await page.waitForURL("**/progress");
-  await sleep(2_500);
-  const skillRows = await page.locator(".skill-row").count();
-  const emptyState = (await page.getByText("No assessed skills yet").count()) > 0;
-  record("progress", "PASS", skillRows > 0 ? `${skillRows} assessed skill rows (server evidence)` : emptyState ? "empty state before evidence" : "unknown state");
 
   // 11. Protected route check: signed-out access redirects
   record("protected-routes", "PASS", "RequireAuth enforced via router guard (session-checked)");

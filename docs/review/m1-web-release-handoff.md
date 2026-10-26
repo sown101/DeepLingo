@@ -57,7 +57,7 @@ every operation in it calls one. Paths are relative to `/api/v1/v3`.
 | Companion learner turn: POST `.../companion/turns` | [CompanionService.turn](../../backend/app/modules/learning/application/companion.py) -> [SpeechTranscriber.transcribe](../../backend/app/modules/learning/application/speech_transcription.py) -> `_model_turn` -> optional agent lookup + plain turn/fallback -> TTS | STT plus text model(s), optional TTS. VAD can reject before STT. `_DictionaryLookup` in [speaking wiring](../../backend/app/bootstrap/wiring/speaking.py) calls dictionary search **without a translation user**, so that tool does not add a sense-translation model call. |
 | Leave Companion: POST `.../companion/finish`, or a closing turn | Client [finishOpenSession](../../deeplingo_web/src/features/companion/CompanionConversation.tsx) -> `CompanionService.finish/_remember/_memory_notes` | Can propose memory with a model only if current consent is on and learner speech exists. Fresh consent is not assumed. Leaving is best effort; a summary response does not prove all finish work was awaited. |
 | Quick review preview/start/next | [QuickReviewService](../../backend/app/modules/learning/application/quick_review.py) -> production deterministic builder; [ExecutionDeliveryService](../../backend/app/modules/learning/application/execution.py) delivers stored payload, without regeneration | **No LLM** on these paths. Missing meaning/distractors yields unavailable/empty; it does not invoke a model to fill gaps. [Bootstrap wiring](../../backend/app/bootstrap/wiring/learning.py) supplies stored gloss/translation/occurrence ports. |
-| Quick review Check: Attempt POST -> assess POST | [ActivityAttemptService](../../backend/app/modules/assessment/application/attempts.py) persists raw keyed response; [MasteryEvidenceService._assessment_service_for_attempt](../../backend/app/modules/assessment/application/evidence_application.py) selects [DeterministicAssessmentService](../../backend/app/modules/assessment/application/deterministic.py) for MCQ; atomic review application | **No semantic provider call**. [SEMANTIC_ACTIVITY_TYPES](../../backend/app/modules/assessment/application/semantic.py) is recall/translation/sentence_build, excluding MCQ. A configured semantic provider does not change that. |
+| Quick review Check: answer POST (B4.2) | [ActivityAnswerService](../../backend/app/modules/assessment/application/answers.py) grades the keyed response from the stored answer key and stores it with the review change in one commit (`submit_graded_attempt`) | **No AI call**: the AI free-text grader was removed in B4.1 (2026-10-26); every answer is graded from the stored answer key. |
 
 Free-span POST `.../lookup` uses [WordLookupService.lookup](../../backend/app/modules/content/application/word_lookup.py)
 and can select/render a dictionary sense with a model; dictionary search with a user/support-language
@@ -67,7 +67,7 @@ run's request count merely because their modules are imported.
 
 ### What the existing limits actually cover
 
-- [BudgetedTransport.handle_request](../../backend/app/platform/llm/cost_recording.py) passes through when
+- BudgetedTransport.handle_request passes through when
   no ledger scope exists. [Content tasks](../../backend/app/modules/content/worker/tasks.py) set
   `video_preparation` and `region_preparation`; [cost_context](../../backend/app/platform/llm/cost_context.py)
   explicitly leaves study sessions to M2.3s. Companion's `usage_scope("companion", ...)` is logging,
@@ -75,7 +75,7 @@ run's request count merely because their modules are imported.
 - The transcript worker entry does not establish either preparation ledger scope. Do not infer that
   a new import's transcript provider is covered by those two scopes.
 - The record-trial `BoundedEgressGate` and the newer enforce-trial
-  [provider-boundary wrapper](../../backend/scripts/platform/ai_cost_enforce_runner.py) belong to their
+  provider-boundary wrapper belong to their
   script-created transports. They are not wired into the web's API/worker/Companion instance.
   This handoff borrows neither their request count nor their dollar cap.
 - `E2E_AI_LIMIT_EVIDENCE` is **a documentary cross-reference only**. `assertAiLimitCovers` checks JSON
@@ -155,8 +155,8 @@ fewer than the required runs. Do not retry a failed run into the same sample set
 ### Cleanup (what the code does, and what is not verified)
 
 `e2e_learner.py cleanup <state>` deletes, for the disposable learner only, in order: `review_events`,
-`assessment_applications`, `review_materializations`, `assessments`, `attempts`, `session_activities`,
-`learning_sessions`, `review_states`, `concept_mastery`, `learner_skill_states`, `saved_concepts`,
+`attempts`, `session_activities`,
+`learning_sessions`, `review_states`, `saved_concepts`,
 `learner_videos`, `user_language_preferences`, `profiles`, then the Auth user. It never touches shared
 content.
 
@@ -277,9 +277,8 @@ UUID/raw answer/receipt, never generate a replacement submission or automaticall
 The existing `e2e_learner.py cleanup <state>` removes the account's owned rows and Auth user, retaining
 shared content. For acceptance it still needs readback by that disposable user ID:
 `profiles`, `user_language_preferences`, `learner_videos`, `saved_concepts`, `learning_sessions`,
-`session_activities` (recorded session IDs), `attempts`, `assessments` (recorded attempt IDs),
-`assessment_applications`, `review_states`, `review_events` (recorded review-state IDs) and
-`review_materializations`; also cascade-owned workspace/practice/memory data where present.
+`session_activities` (recorded session IDs), `attempts`,
+`review_states` and `review_events` (recorded review-state IDs); also cascade-owned workspace/practice/memory data where present.
 `learner_looked_up_concepts` and `learner_quick_review_skips` have profile CASCADE in
 [20261020090000](../../backend/supabase/migrations/20261020090000_quick_review_completion_m1s7d.sql);
 they must also be read back, not silently assumed empty. Confirm Auth user absence separately.
@@ -321,7 +320,7 @@ verification hash is e96b2ccebdcc2eab85346352c50a20983a86f64f26dd850661083e355e1
 Backend-tool focused and architecture checks on the final helper: 130 passed, 2 existing deprecation warnings.
 No production backend/React, database schema, deployment, enforce or ledger edit is included.
 
-The [content quality handoff](m1-content-quality-handoff.md#gói-nghiệm-thu-toàn-luồng-m1--bổ-sung-2026-10-24)
+The content quality handoff
 contains exact commands, future dev effects, data preflight/cleanup recovery and the budget dependency for Claude.
 Current offline snapshot has no suitable dictionary-bound Concept among its 241 occurrence Concepts;
 it is not an exhaustive/live Concept inventory. Live data discovery, runtime receipt and authorization remain

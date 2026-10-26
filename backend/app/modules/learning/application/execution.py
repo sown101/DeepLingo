@@ -13,11 +13,8 @@ from app.modules.learning.application.views import (
     MCQContext,
     MCQExecution,
     NoticeExecution,
-    SentenceBuildExecution,
-    TranslationExecution,
     WatchExecution,
 )
-from app.modules.learning.domain.activity import ProductionSemanticTarget, TranslationSemanticTarget
 from app.modules.learning.domain.audio import audio_context_execution_payload
 from app.modules.identity.contracts import CurrentUser
 from app.kernel.activity_types import ActivityType
@@ -46,8 +43,6 @@ EXECUTABLE_ACTIVITY_TYPES = {
     ActivityType.DICTATION,
     ActivityType.MCQ,
     ActivityType.CLOZE,
-    ActivityType.TRANSLATION,
-    ActivityType.SENTENCE_BUILD,
 }
 
 
@@ -210,10 +205,6 @@ def _verify_payload_integrity(activity: SessionActivity, request) -> None:
         raise ActivityExecutionError("persisted_language_mismatch")
     if activity.activity_type == ActivityType.DICTATION:
         _verify_dictation_audio(payload, request)
-    if activity.activity_type == ActivityType.TRANSLATION:
-        _verify_translation_payload(activity, request)
-    if activity.activity_type == ActivityType.SENTENCE_BUILD:
-        _verify_sentence_build_payload(activity, request)
 
 
 def _execution_payload(activity: SessionActivity, language_code: str):
@@ -228,10 +219,6 @@ def _execution_payload(activity: SessionActivity, language_code: str):
         return _mcq_execution(payload)
     if activity.activity_type == ActivityType.CLOZE:
         return _cloze_execution(payload)
-    if activity.activity_type == ActivityType.TRANSLATION:
-        return _translation_execution(payload)
-    if activity.activity_type == ActivityType.SENTENCE_BUILD:
-        return _sentence_build_execution(payload)
     raise ActivityExecutionError("unsupported_activity_type")
 
 
@@ -315,92 +302,6 @@ def _mcq_execution(payload: dict[str, Any]) -> MCQExecution:
 
 def _cloze_execution(payload: dict[str, Any]) -> ClozeExecution:
     return ClozeExecution(cloze_text=_required_text(payload, "cloze_text"))
-
-
-def _translation_execution(payload: dict[str, Any]) -> TranslationExecution:
-    return TranslationExecution(
-        instruction=_required_text(payload, "instruction"),
-        source_text=_required_text(payload, "source_text"),
-        target_text=_required_text(payload, "target_text"),
-        response_language=_required_text(payload, "response_language"),
-    )
-
-
-def _sentence_build_execution(payload: dict[str, Any]) -> SentenceBuildExecution:
-    return SentenceBuildExecution(
-        instruction=_required_text(payload, "instruction"),
-        target_expression=_required_text(payload, "target_expression"),
-        meaning_hint=_required_text(payload, "meaning_hint"),
-        response_language=_required_text(payload, "response_language"),
-    )
-
-
-def _verify_translation_payload(activity: SessionActivity, request) -> None:
-    try:
-        target = TranslationSemanticTarget.model_validate(
-            (activity.expected_response_payload or {}).get("semantic_target")
-        )
-    except ValidationError as exc:
-        raise ActivityExecutionError("malformed_persisted_payload") from exc
-    payload = activity.prompt_payload or {}
-    segment = request.context.transcript_segment
-    if (
-        target.concept_id != request.concept_id
-        or target.learning_object_id != request.learning_object_id
-        or segment is None
-        or target.transcript_segment_id != segment.id
-        or target.concept_sense_key != request.context.concept.sense_key
-        or _normalize_text(target.concept_text) != _normalize_text(request.context.concept.canonical_text)
-        or _normalize_text(target.target_text) != _normalize_text(request.context.learning_object.evidence_text)
-        or _normalize_language(target.source_language) != _normalize_language(request.language_code)
-        or _normalize_language(target.response_language)
-        != _normalize_language(request.context.support_language_code)
-    ):
-        raise ActivityExecutionError("persisted_source_chain_mismatch")
-    if (
-        _normalize_text(payload.get("source_text")) != _normalize_text(segment.text)
-        or _normalize_text(payload.get("target_text")) != _normalize_text(target.target_text)
-        or _normalize_language(payload.get("response_language"))
-        != _normalize_language(target.response_language)
-    ):
-        raise ActivityExecutionError("persisted_translation_authority_mismatch")
-
-
-def _verify_sentence_build_payload(activity: SessionActivity, request) -> None:
-    try:
-        target = ProductionSemanticTarget.model_validate(
-            (activity.expected_response_payload or {}).get("semantic_target")
-        )
-    except ValidationError as exc:
-        raise ActivityExecutionError("malformed_persisted_payload") from exc
-    payload = activity.prompt_payload or {}
-    segment = request.context.transcript_segment
-    if (
-        target.concept_id != request.concept_id
-        or target.learning_object_id != request.learning_object_id
-        or segment is None
-        or target.transcript_segment_id != segment.id
-        or target.concept_sense_key != request.context.concept.sense_key
-        or _normalize_text(target.canonical_target_expression)
-        != _normalize_text(request.context.concept.canonical_text)
-        or _normalize_text(target.occurrence_text)
-        != _normalize_text(request.context.learning_object.evidence_text)
-        or _normalize_text(target.source_occurrence) != _normalize_text(segment.text)
-        or _normalize_language(target.learning_language) != _normalize_language(request.language_code)
-        or _normalize_language(target.support_language)
-        != _normalize_language(request.context.support_language_code)
-    ):
-        raise ActivityExecutionError("persisted_source_chain_mismatch")
-    if (
-        _normalize_text(payload.get("target_expression"))
-        != _normalize_text(target.canonical_target_expression)
-        or _normalize_text(payload.get("meaning_hint")) != _normalize_text(target.contextual_meaning)
-        or _normalize_language(payload.get("response_language"))
-        != _normalize_language(target.learning_language)
-        or "source_text" in payload
-        or "source_occurrence" in payload
-    ):
-        raise ActivityExecutionError("persisted_sentence_build_authority_mismatch")
 
 
 def _required_source(payload: dict[str, Any]) -> dict[str, Any]:

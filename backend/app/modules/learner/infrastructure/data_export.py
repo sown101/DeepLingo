@@ -29,11 +29,6 @@ class LearnerOwnDataSection:
                 "user_language_preferences",
                 "language_code,support_language_code,target_level,declared_level,daily_new_limit,learning_goal,is_primary,"
                 "created_at,updated_at"),
-            "skill_states": rows("learner_skill_states", "language_code,skill,score,confidence,sample_count,updated_at"),
-            "concept_mastery": rows(
-                "concept_mastery",
-                "concept_id,recognition,comprehension,listening,recall,production,speaking,overall,confidence,"
-                "state,sample_count,last_seen_at,last_assessed_at"),
             "saved_concepts": rows(
                 "saved_concepts",
                 "id,concept_id,note,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"

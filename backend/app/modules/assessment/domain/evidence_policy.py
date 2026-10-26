@@ -3,11 +3,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import TYPE_CHECKING
-from uuid import UUID
 
 from app.modules.assessment.domain.policy import ActivityEvidencePolicy, DeterministicAssessment
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.domain.models import Attempt, Evidence
+from app.modules.assessment.domain.models import Attempt
 from app.modules.learner.contracts import MasteryDimension
 
 if TYPE_CHECKING:
@@ -60,24 +59,6 @@ POLICY_REGISTRY: dict[ActivityType, ActivityEvidencePolicy] = {
         modality_requirements=["dictation_activity"],
         produces_evidence=True,
     ),
-    ActivityType.RECALL: ActivityEvidencePolicy(
-        activity_type=ActivityType.RECALL,
-        expected_response_type="none",
-        produces_evidence=False,
-        no_evidence_reason="RECALL has no trustworthy deterministic evaluator.",
-    ),
-    ActivityType.TRANSLATION: ActivityEvidencePolicy(
-        activity_type=ActivityType.TRANSLATION,
-        expected_response_type="none",
-        produces_evidence=False,
-        no_evidence_reason="TRANSLATION has no trustworthy deterministic evaluator.",
-    ),
-    ActivityType.SENTENCE_BUILD: ActivityEvidencePolicy(
-        activity_type=ActivityType.SENTENCE_BUILD,
-        expected_response_type="none",
-        produces_evidence=False,
-        no_evidence_reason="SENTENCE_BUILD has no trustworthy deterministic evaluator.",
-    ),
     ActivityType.SPEAKING: ActivityEvidencePolicy(
         activity_type=ActivityType.SPEAKING,
         expected_response_type="none",
@@ -102,16 +83,6 @@ POLICY_REGISTRY: dict[ActivityType, ActivityEvidencePolicy] = {
         produces_evidence=False,
         no_evidence_reason="REVIEW has no single deterministic evidence policy yet.",
     ),
-}
-
-
-ASSESSMENT_SCORE_FIELD_BY_DIMENSION = {
-    MasteryDimension.RECOGNITION: "meaning_score",
-    MasteryDimension.COMPREHENSION: "meaning_score",
-    MasteryDimension.LISTENING: "meaning_score",
-    MasteryDimension.RECALL: "meaning_score",
-    MasteryDimension.PRODUCTION: "grammar_score",
-    MasteryDimension.SPEAKING: "pronunciation_score",
 }
 
 
@@ -146,63 +117,6 @@ def evaluate_activity_attempt(policy: ActivityEvidencePolicy, activity: SessionA
         status="no_evidence",
         reason="No evaluator implementation is available for this policy.",
     )
-
-
-def derive_evidence(
-    *,
-    policy: ActivityEvidencePolicy,
-    assessment: DeterministicAssessment,
-    user_id: UUID,
-    concept_id: UUID,
-    attempt_id: UUID,
-    assessment_id: UUID,
-    activity_id: UUID,
-    learning_object_id: UUID | None,
-) -> list[Evidence]:
-    if assessment.status != "assessed" or assessment.score is None:
-        return []
-    return [
-        Evidence(
-            user_id=user_id,
-            concept_id=concept_id,
-            attempt_id=attempt_id,
-            assessment_id=assessment_id,
-            activity_id=activity_id,
-            learning_object_id=learning_object_id,
-            dimension=dimension,
-            score=assessment.score,
-            weight=policy.evidence_weight,
-            confidence=assessment.confidence if assessment.confidence is not None else policy.assessment_confidence,
-            provenance=policy.evaluator_type or f"policy_{policy.activity_type.value}",
-        )
-        for dimension in policy.evidence_dimensions
-    ]
-
-
-def assessment_payload(
-    *,
-    assessment_id: UUID,
-    attempt: Attempt,
-    policy: ActivityEvidencePolicy,
-    assessment: DeterministicAssessment,
-    evidence: list[Evidence],
-) -> dict:
-    payload = {
-        "id": str(assessment_id),
-        "attempt_id": str(attempt.id),
-        "assessor_type": "deterministic",
-        "overall_score": assessment.score,
-        "feedback": {
-            "deterministic": True,
-            "policy": policy.model_dump(mode="json"),
-            "assessment": assessment.model_dump(mode="json"),
-            "evidence": [item.model_dump(mode="json") for item in evidence],
-        },
-    }
-    for item in evidence:
-        score_field = ASSESSMENT_SCORE_FIELD_BY_DIMENSION[item.dimension]
-        payload[score_field] = item.score
-    return payload
 
 
 def normalize_text_response(value: object) -> str:

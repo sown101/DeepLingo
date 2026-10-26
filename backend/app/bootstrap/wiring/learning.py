@@ -20,11 +20,8 @@ from app.modules.learning.application.activity_context import ActivityContextSer
 from app.modules.learning.application.execution import ExecutionDeliveryService
 from app.modules.learning.application.persistence import ActivityPersistenceService
 from app.modules.learning.application.validation import ActivityValidationService
-from app.modules.learning.application.planner import PlannerService
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.content.infrastructure.repositories.languages import LanguageRepository
-from app.modules.learner.infrastructure.learner_skill_states import LearnerSkillStateRepository
 from app.modules.content.infrastructure.repositories.learning_objects import (
     LearningObjectRepository,
 )
@@ -48,30 +45,12 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
 )
 from app.platform.llm.lazy import LazyLLMProvider
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
-from app.modules.assessment.infrastructure.assessment_applications import AssessmentApplicationRepository
+from app.modules.assessment.infrastructure.attempts import AttemptRepository
 from app.modules.learning.application.video_learning import VideoLearningSessionService
+from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
 from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
-from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 
-
-
-def get_planner_service() -> PlannerService:
-    if supabase_service is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Supabase service client is not configured",
-        )
-    return PlannerService(
-        languages=LanguageRepository(supabase_service),
-        language_preferences=UserLanguagePreferenceRepository(supabase_service),
-        learner_skill_states=LearnerSkillStateRepository(supabase_service),
-        learning_objects=LearningObjectRepository(supabase_service),
-        concepts=ConceptRepository(supabase_service),
-        concept_mastery=ConceptMasteryRepository(supabase_service),
-        sessions=LearningSessionRepository(supabase_service),
-        activities=SessionActivityRepository(supabase_service),
-    )
 
 
 def _context_readers() -> dict:
@@ -90,7 +69,6 @@ def _context_readers() -> dict:
         videos=VideoRepository(supabase_service),
         translations=SegmentTranslationRepository(supabase_service),
         romanizations=SegmentRomanizationRepository(supabase_service),
-        language_preferences=UserLanguagePreferenceRepository(supabase_service),
     )
 
 
@@ -136,7 +114,6 @@ def get_activity_execution_service() -> ExecutionDeliveryService:
 
 
 def get_video_learning_service(
-    planner: PlannerService = Depends(get_planner_service),
     generation: ActivityGenerationService = Depends(get_activity_generation_service),
     validation: ActivityValidationService = Depends(get_activity_validation_service),
     persistence: ActivityPersistenceService = Depends(get_activity_persistence_service),
@@ -151,12 +128,10 @@ def get_video_learning_service(
         learning_objects=LearningObjectRepository(supabase_service),
         concepts=ConceptRepository(supabase_service),
         preferences=UserLanguagePreferenceRepository(supabase_service),
-        planner=planner, sessions=LearningSessionRepository(supabase_service),
+        sessions=LearningSessionRepository(supabase_service),
         activities=SessionActivityRepository(supabase_service),
         generation=generation, validation=validation, persistence=persistence,
-        execution=execution, answered=AssessmentApplicationRepository(supabase_service),
-        saved_concepts=SavedConceptRepository(supabase_service),
-        known_concepts=KnownConceptRepository(supabase_service),
+        execution=execution, answered=AttemptRepository(supabase_service),
     )
 
 

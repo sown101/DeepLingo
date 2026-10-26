@@ -9,7 +9,7 @@ from fastapi import Depends
 
 from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.learner import get_companion_memory_service, get_my_words_service
-from app.bootstrap.wiring.review import get_review_session_orchestration_service
+from app.bootstrap.wiring.review import get_review_forecast_service
 from app.bootstrap.wiring.speaking import _language_model
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
@@ -17,21 +17,20 @@ from app.modules.learner.domain.concept_lists import ConceptList
 from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
 from app.modules.learning.application.study_plan import StudyPlanService
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
-from app.modules.review.application.views import ReviewSessionStartRequest
 from app.platform.config import settings
 
-# Enough to size a review proposal; the review session itself recomputes its selection.
+# Enough to size a review proposal.
 REVIEW_COUNT_CAP = 20
 
 
 class _ReviewReadiness:
-    def __init__(self, orchestration):
-        self.orchestration = orchestration
+    """Cards due now or overdue, from the review forecast (not scoped to a language: it counts the learner's cards)."""
+
+    def __init__(self, forecast):
+        self.forecast = forecast
 
     def ready_count(self, user, *, language_code: str) -> int:
-        preview = self.orchestration.preview_queue(
-            user, ReviewSessionStartRequest(max_items=REVIEW_COUNT_CAP, target_language_code=language_code))
-        return preview.available_count
+        return min(self.forecast.forecast(user, days=1, utc_offset_minutes=0).due_now, REVIEW_COUNT_CAP)
 
 
 class _SavedWordCount:
@@ -43,13 +42,13 @@ class _SavedWordCount:
         return sum(1 for word in words if word.list == ConceptList.SAVED)
 
 
-def get_study_plan_service(orchestration=Depends(get_review_session_orchestration_service)) -> StudyPlanService:
+def get_study_plan_service(forecast=Depends(get_review_forecast_service)) -> StudyPlanService:
     client = service_client()
     return StudyPlanService(
         preferences=UserLanguagePreferenceRepository(client),
         library=LearnerVideoRepository(client),
         videos=VideoRepository(client),
-        reviews=_ReviewReadiness(orchestration),
+        reviews=_ReviewReadiness(forecast),
         saved_words=_SavedWordCount(get_my_words_service()),
         memory=get_companion_memory_service(),
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),

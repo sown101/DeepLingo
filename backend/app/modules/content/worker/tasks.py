@@ -4,7 +4,6 @@ from uuid import UUID
 
 from app.platform.celery import celery_app
 from app.platform.config import settings
-from app.platform.llm.cost_context import ledger_scope
 from app.platform.llm.usage import usage_scope
 from app.platform.supabase import supabase_service
 from app.modules.content.domain.work_claims import StaleContentClaim
@@ -46,19 +45,6 @@ def _claim(intents, persistent_id, stage):
         return None
 
 
-def _budget_stop_failure(budget) -> ContentFailure | None:
-    """M2.3c: the failure a stopped budget task records; None when the budget did not stop it."""
-    if budget is None:
-        return None
-    if not budget.valid:  # a malformed preparation scope is a programming fault, never retried
-        return ContentFailure(ContentFailureClass.PERMANENT, "configuration_error")
-    if budget.stop is None:
-        return None
-    if budget.stop in ("exhausted", "locked"):
-        return ContentFailure(ContentFailureClass.PERMANENT, "budget_exhausted")
-    if budget.stop == "unavailable":
-        return ContentFailure(ContentFailureClass.TRANSIENT, "budget_unavailable", True)
-    return ContentFailure(ContentFailureClass.PERMANENT, "configuration_error")
 
 
 def _failure(intents, claim, *, failure):
@@ -130,8 +116,7 @@ def prepare_video_learning_content(self, work_intent_id: str):
                 claim.intent_id, claim.stage, claim.generation, claim.epoch, claim.lease_expires_at.isoformat())
     try:
         service = build_learning_content_preparation_service(supabase_service, claim=claim)
-        with ledger_scope("video_preparation", claim.video_id) as budget:  # M2.3b/M2.3c: cost ledger scope
-            outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
+        outcome = service.prepare_claimed(claim.video_id, persist_terminal=False)
         if outcome.status != "failed":
             intents.finish_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
                                        support_language_code=service.support_language_code if outcome.usable_count else None,
@@ -142,9 +127,6 @@ def prepare_video_learning_content(self, work_intent_id: str):
     except Exception as exc:
         return _failure(intents, claim, failure=classify_content_failure(exc))
     if outcome.status == "failed":
-        stopped = _budget_stop_failure(budget)  # M2.3c: a stopped budget names the failure; nothing was left unsent
-        if stopped is not None:
-            return _failure(intents, claim, failure=stopped)
         # Provider/transport errors propagate from the async factory. A completed
         # failed outcome here represents rejected/missing trusted usable content.
         return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
@@ -169,8 +151,7 @@ def prepare_video_region(self, work_intent_id: str):
                 claim.lease_expires_at.isoformat())
     try:
         service = build_region_preparation_service(supabase_service, claim=claim)
-        with usage_scope("region_preparation", claim.region_preparation_id), \
-                ledger_scope("region_preparation", claim.region_preparation_id) as budget:  # M1 S7 log; M2.3b/c ledger
+        with usage_scope("region_preparation", claim.region_preparation_id):  # M1 S7 log
             outcome = service.prepare_claimed(claim)
         if outcome.status != "failed":
             intents.finish_region_preparation(claim, status=outcome.status, usable_count=outcome.usable_count,
@@ -181,9 +162,6 @@ def prepare_video_region(self, work_intent_id: str):
     except Exception as exc:
         return _failure(intents, claim, failure=classify_content_failure(exc))
     if outcome.status == "failed":
-        stopped = _budget_stop_failure(budget)  # M2.3c: a stopped budget names the failure; nothing was left unsent
-        if stopped is not None:
-            return _failure(intents, claim, failure=stopped)
         return _failure(intents, claim, failure=ContentFailure(ContentFailureClass.PERMANENT, "validation_failed"))
     return {"status": outcome.status, "video_id": str(claim.video_id),
             "region_preparation_id": str(claim.region_preparation_id),
@@ -192,9 +170,6 @@ def prepare_video_region(self, work_intent_id: str):
 
 @celery_app.task(name="deeplingo.reconcile_content_work_intents")
 def reconcile_content_work_intents():
-    if settings.CONTENT_WORK_DISPATCH_HOLD:  # approved acceptance window: no recovery, no re-dispatch, no database read
-        logger.warning("Content reconcile held by CONTENT_WORK_DISPATCH_HOLD: nothing recovered or re-dispatched")
-        return {"held": True, "recovered": 0, "scanned": 0, "dispatched": 0}
     if supabase_service is None:
         raise RuntimeError("Supabase service client is not configured")
     intents = build_work_intents(supabase_service)

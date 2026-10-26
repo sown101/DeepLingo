@@ -9,7 +9,6 @@ from app.kernel.activity_types import ActivityType
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.ports import (
     ConceptReader,
-    LanguagePreferenceReader,
     LearningObjectReader,
     LearningSessionReader,
     SegmentRomanizationReader,
@@ -55,7 +54,6 @@ class ActivityContextService:
         videos: VideoReader | None = None,
         translations: SegmentTranslationReader | None = None,
         romanizations: SegmentRomanizationReader | None = None,
-        language_preferences: LanguagePreferenceReader | None = None,
         registry: ActivityCapabilityRegistry | None = None,
     ):
         self.sessions = sessions
@@ -67,7 +65,6 @@ class ActivityContextService:
         self.videos = videos
         self.translations = translations
         self.romanizations = romanizations
-        self.language_preferences = language_preferences
         self.registry = registry or ActivityCapabilityRegistry()
 
     def build_request(self, current_user: CurrentUser, session_activity_id: UUID, *,
@@ -138,25 +135,10 @@ class ActivityContextService:
                 and session.goal.get("origin") in VIDEO_PRACTICE_ORIGINS
             ),
         )
-        support_language_code = None
-        translation_language_code = session.language_code
-        if activity.activity_type in {ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD}:
-            if self.language_preferences is None:
-                raise ActivityGenerationError("Trusted learner language profile is required for semantic text generation")
-            preference = self.language_preferences.get_by_language_for_user(
-                user_id=current_user.id,
-                language_code=session.language_code,
-            )
-            if preference is None or not normalize_language(preference.support_language_code or ""):
-                raise ActivityGenerationError("Trusted support language is required for semantic text generation")
-            if normalize_language(preference.language_code) != normalize_language(session.language_code):
-                raise ActivityGenerationError("Learner language profile does not match Session language")
-            support_language_code = normalize_language(preference.support_language_code or "")
-            translation_language_code = support_language_code
         translation = (
             self.translations.get_by_segment_language(
                 learning_object.transcript_segment_id,
-                translation_language_code,
+                session.language_code,
             )
             if self.translations is not None and not for_delivery
             else None
@@ -176,7 +158,6 @@ class ActivityContextService:
             transcript_segment=transcript_segment,
             transcript=transcript,
             translation=translation,
-            support_language_code=support_language_code,
             romanizations=romanizations,
             evidence_policy=capability.evidence_policy,
             audio_context=audio_context,

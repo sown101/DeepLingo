@@ -48,28 +48,12 @@ class ClozeExecution(BaseModel):
     cloze_text: str
 
 
-class TranslationExecution(BaseModel):
-    instruction: str
-    source_text: str
-    target_text: str
-    response_language: str
-
-
-class SentenceBuildExecution(BaseModel):
-    instruction: str
-    target_expression: str
-    meaning_hint: str
-    response_language: str
-
-
 ActivityExecutionPayload = (
     WatchExecution
     | NoticeExecution
     | DictationExecution
     | MCQExecution
     | ClozeExecution
-    | TranslationExecution
-    | SentenceBuildExecution
 )
 
 

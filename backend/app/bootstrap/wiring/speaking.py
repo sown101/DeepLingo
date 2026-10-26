@@ -34,7 +34,6 @@ from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
-from app.modules.learner.infrastructure.concept_mastery import ConceptMasteryRepository
 from app.modules.content.infrastructure.repositories.concepts import ConceptRepository
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
 from app.modules.content.infrastructure.repositories.learning_objects import (
@@ -50,7 +49,6 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
     VideoTranscriptRepository,
 )
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
-from app.platform.llm.acceptance_speech import azure_client_options
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
@@ -86,7 +84,7 @@ def _pronunciation_assessor() -> AzurePronunciationAssessor | None:
         return None
     return AzurePronunciationAssessor(
         key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
-        client=httpx.Client(timeout=20.0, **azure_client_options()),
+        client=httpx.Client(timeout=20.0),
     )
 
 
@@ -219,7 +217,6 @@ def get_jam_practice_service() -> JamPracticeService:
             videos=VideoRepository(client),
             learning_objects=LearningObjectRepository(client),
             concepts=ConceptRepository(client),
-            mastery=ConceptMasteryRepository(client),
         ),
         coach=_language_model(settings.SPEAKING_COACH_MODEL),
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
@@ -249,7 +246,7 @@ def _speech_synthesizer() -> AzureSpeechSynthesizer | None:
         return None
     return AzureSpeechSynthesizer(
         key=settings.AZURE_SPEECH_KEY, region=settings.AZURE_SPEECH_REGION,
-        client=httpx.Client(timeout=15.0, **azure_client_options()), rate=settings.COMPANION_TTS_RATE,
+        client=httpx.Client(timeout=15.0), rate=settings.COMPANION_TTS_RATE,
     )
 
 
@@ -354,7 +351,6 @@ def get_companion_service() -> CompanionService:
             videos=VideoRepository(client),
             learning_objects=LearningObjectRepository(client),
             concepts=ConceptRepository(client),
-            mastery=ConceptMasteryRepository(client),
         ),
         library=LearnerVideoRepository(client),
         videos=VideoRepository(client),

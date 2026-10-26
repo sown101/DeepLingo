@@ -8,7 +8,6 @@ from app.bootstrap.wiring.learner import (
     get_companion_memory_service,
     get_learner_data_export_service,
     get_learner_model_service,
-    get_mastery_summary_service,
     get_my_words_service,
     get_video_coverage_service,
     get_word_list_service,
@@ -48,12 +47,6 @@ from app.modules.learner.application.word_lists import (
 )
 from app.modules.learner.application.word_targets import ActivationResult
 from app.modules.learner.domain.word_targets import TargetStatus
-from app.modules.learner.application.mastery_summary import (
-    MAX_STRONGEST,
-    MasterySummaryError,
-    MasterySummaryService,
-    MasterySummaryView,
-)
 from app.modules.learner.application.commands import (
     LearnerInitializationRequest,
     LearnerLanguageProfileUpdate,
@@ -63,7 +56,7 @@ from app.modules.learner.application.views import (
     LearnerInitializationResult,
     LearnerLanguageProfile,
 )
-from app.modules.learner.domain.models import LearnerSkillState, Profile
+from app.modules.learner.domain.models import Profile
 
 router = APIRouter()
 
@@ -97,15 +90,6 @@ def update_learner_language_profile(
         return service.update_language_profile(current_user, request)
     except LearnerModelError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-
-
-@router.get("/learner/me/skills", response_model=list[LearnerSkillState])
-def list_learner_skill_states(
-    language_code: str | None = Query(default=None),
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: LearnerModelService = Depends(get_learner_model_service),
-) -> list[LearnerSkillState]:
-    return service.list_skill_states(current_user, language_code=language_code)
 
 
 @router.post("/learner/me/initialize", response_model=LearnerInitializationResult)
@@ -203,18 +187,7 @@ def export_learner_data(
     )
 
 
-@router.get("/learner/me/mastery-summary", response_model=MasterySummaryView)
-def get_learner_mastery_summary(
-    strongest: int = Query(default=5, ge=0, le=MAX_STRONGEST),
-    language_code: str | None = Query(default=None, min_length=2, max_length=16),
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: MasterySummaryService = Depends(get_mastery_summary_service),
-) -> MasterySummaryView:
-    """Stored mastery states for the signed-in learner. Read-only projection."""
-    try:
-        return service.summary(current_user, strongest_limit=strongest, language_code=language_code)
-    except MasterySummaryError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
 
 
 def _words_call(operation, *args):

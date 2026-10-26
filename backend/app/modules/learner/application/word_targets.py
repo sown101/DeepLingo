@@ -207,26 +207,28 @@ class WordTargetsService:
         when = occurred_at or self.clock()
         self.events.record(user_id, concept_id=concept_id, kind=kind.value, outcome=outcome.value, event_key=event_key,
                            occurred_at=when, context_key=context_key, quote=quote, error_type=error_type, judge=judge)
+        return self._refresh_rung(user_id, concept_id)
+
+    def _refresh_rung(self, user_id: UUID, concept_id: UUID) -> int | None:
         if self.targets.get(user_id, concept_id) is None:
             return None
         tz = resolve_timezone(self._timezone_name(user_id))
         history = [
             TargetEvent(kind=EventKind(row["kind"]), outcome=Outcome(row["outcome"]),
-                        occurred_at=_parse_time(row["occurred_at"]) or when, context_key=row.get("context_key"))
+                        occurred_at=_parse_time(row["occurred_at"]) or self.clock(), context_key=row.get("context_key"))
             for row in self.events.list_for_concept(user_id, concept_id)
         ]
         rung = rung_from_events(history, tz)
         self.targets.set_rung(user_id, concept_id=concept_id, rung=rung)
         return rung
 
-    def record_recognition(self, user_id: UUID, concept_id: UUID, *, correct: bool, attempt_id: UUID) -> None:
-        """Best effort from a graded Quick review answer: never raises, so an answer is never lost to it."""
+    def refresh_rung(self, user_id: UUID, concept_id: UUID) -> None:
+        """Recomputes the stored rung from the Concept's events (the Quick review `recognition` event was stored
+        with the graded answer). Best effort: never raises, the projection can be recomputed any time."""
         try:
-            self.record_event(user_id, concept_id, kind=EventKind.RECOGNITION,
-                              outcome=Outcome.CORRECT if correct else Outcome.INCORRECT,
-                              event_key=f"quick_review:{attempt_id}")
-        except Exception:  # noqa: BLE001 - the answer is already committed
-            logger.warning("target recognition event not stored concept_id=%s", concept_id, exc_info=True)
+            self._refresh_rung(user_id, concept_id)
+        except Exception:  # noqa: BLE001 - the answer and its event are already committed
+            logger.warning("target rung not refreshed concept_id=%s", concept_id, exc_info=True)
 
     def _timezone_name(self, user_id: UUID) -> str | None:
         profile = self.profiles.get_by_user_id(user_id)

@@ -57,10 +57,6 @@ activity_ids = [a["id"] for a in activities] or ["00000000-0000-0000-0000-000000
 attempts = (
     t("attempts").select("*").in_("activity_id", activity_ids).execute().data or []
 )
-attempt_ids = [a["id"] for a in attempts] or ["00000000-0000-0000-0000-000000000000"]
-assessments = (
-    t("assessments").select("*").in_("attempt_id", attempt_ids).execute().data or []
-)
 
 report = {
     "review_sessions": [
@@ -72,32 +68,16 @@ report = {
         for r in activities
     ],
     "attempts": [
-        {k: r.get(k) for k in ("id", "activity_id", "attempt_number", "status", "submitted_at")}
+        {k: r.get(k) for k in ("id", "activity_id", "attempt_number", "status", "submitted_at", "outcome", "score", "graded_at", "effects")}
         for r in attempts
-    ],
-    "assessments": [
-        {k: r.get(k) for k in ("id", "attempt_id", "assessor_type", "overall_score", "assessed_at")}
-        for r in assessments
     ],
     "review_states": [
         {k: r.get(k) for k in ("id", "concept_id", "review_mode", "fsrs_state", "due_at", "version")}
         for r in rows("review_states")
     ],
-    "review_materializations": [
-        {k: r.get(k) for k in ("id", "review_mode", "activity_type", "status", "failure_reason", "learning_session_id")}
-        for r in rows("review_materializations")
-    ],
-    "assessment_applications": [
-        {k: r.get(k) for k in ("id", "assessment_id", "applied_at")}
-        for r in rows("assessment_applications")
-    ],
     "review_events": ([
         {k: r.get(k) for k in ("id", "review_mode", "rating", "reviewed_at")}
         for r in t("review_events").select("*").in_("review_state_id", [s["id"] for s in rows("review_states")] or ["00000000-0000-0000-0000-000000000000"]).execute().data or []
     ]),
-    "concept_mastery": [
-        {k: r.get(k) for k in ("concept_id", "state", "sample_count")}
-        for r in rows("concept_mastery")
-    ],
 }
 print(json.dumps(report, indent=1, default=str))

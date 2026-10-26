@@ -1,8 +1,8 @@
 # M1 — Đặc tả phiên học video
 
 **Trạng thái:** phạm vi được chủ dự án chốt ngày 2026-10-19 (quyết định Q1–Q4 bên dưới); chưa bắt đầu triển khai.
-Đây là *task specification* của mốc M1 trong [kế hoạch tổng thể](DEEPLINGO_MASTER_PLAN.md). Với M1, file này
-thắng [kế hoạch video](VIDEO_LEARNING_PLAN.md) khi hai file khác nhau. Tiến độ ghi ở [STATUS](STATUS.md), không ghi ở đây.
+Đây là *task specification* của mốc M1 trong kế hoạch tổng thể. Với M1, file này
+thắng kế hoạch video khi hai file khác nhau. Tiến độ ghi ở [STATUS](STATUS.md), không ghi ở đây.
 
 ## 1. Kết quả cần đạt
 
@@ -62,14 +62,14 @@ nào cũng có thể bỏ qua.
 ### 4.4 Chính sách áp dụng kết quả Ôn nhanh (assessment + review)
 - Đường đi: MCQ → Attempt (UUID bền, ADR-009) → Assessment tất định → Evidence `recognition` → chính sách `quick_review_v1` → một commit atomic.
 - Commit chỉ có `review_transition`. **Khóa `mastery` phải bị bỏ hẳn khỏi payload, không gửi `null`.** Lý do: JSON `null` không phải SQL `NULL` trong `v_mastery is not null` của RPC [031](../../backend/supabase/migrations/031_assessment_application_transaction.sql). `skill_states` để rỗng. Dùng lại RPC hiện có.
-- Ôn nhanh dùng `goal.origin = 'quick_review'`. Muốn tạo thẻ mới thì cần migration forward-only mở rộng danh sách origin trong `apply_first_video_learning_assessment`, theo đúng mẫu migration ADR-020.
+- Ôn nhanh dùng `goal.origin = 'quick_review'`. Muốn tạo thẻ mới thì cần migration forward-only mở rộng danh sách origin trong hàm chấm (đã thay bằng `submit_graded_attempt` ở B4.2 và bỏ hàm cũ ở B4.3), theo đúng mẫu migration ADR-020.
 - **Quy tắc lượt ôn:** câu hỏi chỉ được cấp như một lượt ôn khi thẻ đang đến hạn, hoặc chưa tồn tại (thẻ mới). Lúc cấp, câu hỏi ghi lại `source_review_state_version`; trường này đã có trong materialization của review. Một Attempt chỉ cập nhật FSRS khi phiên bản ReviewState lúc áp dụng **bằng đúng** phiên bản đó. Với thẻ mới, điều kiện là thẻ vẫn chưa tồn tại. Nếu sau khi retry CAS và đọc lại mà phiên bản đã khác, Attempt chỉ được tính là luyện thêm. Tuyệt đối không áp dụng lên phiên bản mới. Hiện tại đường áp dụng dùng `state.version` vừa đọc lại ([evidence_application.py:438](../../backend/app/modules/assessment/application/evidence_application.py)), nên quy tắc này là thay đổi bắt buộc. Muốn ôn tiếp thì phải được cấp một câu hỏi mới.
 - Còn một việc phải chốt ở bước thiết kế đầu của lát S5: dùng một session trộn thẻ đến hạn và thẻ mới, hay hai loại session. Ràng buộc hiện tại: RPC tạo thẻ mới yêu cầu `review_origin = false`.
 - Các chỗ đang đọc mastery và cách xử lý:
   - `learner/domain/relevance.py`: bộ chọn của M1 không dùng.
   - `my_words` (`mastery_overall`): web ẩn.
   - `mastery_summary` (màn hình tiến bộ): web ẩn.
-  - `planner` và `candidate_scoring`: chỉ còn phục vụ phiên cũ và Flutter.
+  - `planner` và `candidate_scoring`: đã gỡ ở B3 (2026-10-26).
   - `study_plan` và prompt companion: prompt M1 không đưa mastery vào.
   - Danh sách này được rà lại bằng grep ở lát S5.
 

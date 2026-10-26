@@ -21,7 +21,6 @@ const QUESTION_ID = "66666666-7777-8888-9999-aaaaaaaaaaaa";
 const CONCEPT_ID = "53a24597-033f-461e-95f7-4c8e8ad02ed5";
 const QR_SESSION = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
 const QR_ACTIVITY = "88888888-9999-4aaa-8bbb-cccccccccccc";
-const QR_ATTEMPT = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
 
 const readyVideo = {
   library_item_id: LIB_ID,
@@ -112,24 +111,11 @@ async function mockBackend(page: Page): Promise<string[]> {
               execution: { question: "What does “elephant” mean?", options: ["con voi", "con hổ", "con mèo", "Không nhớ"] },
             } } });
       }
-      if (url.pathname === `${API}/learner/me/session-activities/${QR_ACTIVITY}/attempts`) {
+      if (url.pathname === `${API}/learner/me/session-activities/${QR_ACTIVITY}/answer`) {
         const body = route.request().postDataJSON() as { raw_response: unknown; submission_id: string };
         expect.soft(body.raw_response, "only the chosen option is sent").toEqual({ selected_option: 0 });
-        return json(route, { status: "submitted", attempt: { attempt_id: QR_ATTEMPT } });
-      }
-      if (url.pathname === `${API}/learner/me/attempts/${QR_ATTEMPT}/assess`) {
         quickReviewAnswered = true;
-        return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
-      }
-      if (url.pathname === `${API}/learner/me/review-queue`) {
-        return json(route, {
-          available_count: 2,
-          due_count: 1,
-          overdue_count: 1,
-          new_count: 0,
-          preview: [{ concept_id: CONCEPT_ID, review_mode: "meaning_to_concept", status: "overdue", language_code: "en" }],
-          metadata: {},
-        });
+        return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
       }
       // M2.2: the server picks what Home resumes; Watch then reads the same saved place.
       if (url.pathname === `${API}/learner/me/continue-learning`) {
@@ -149,17 +135,6 @@ async function mockBackend(page: Page): Promise<string[]> {
           days: series,
           active_days: series.filter((d) => d.attempts > 0).length,
           current_streak_days: 3,
-          utc_offset_minutes: 0,
-        });
-      }
-      if (url.pathname === `${API}/learner/me/review-forecast`) {
-        return json(route, {
-          due_now: 2,
-          days: Array.from({ length: 7 }, (_, i) => ({
-            date: new Date(Date.UTC(2026, 9, 14) + i * 86400000).toISOString().slice(0, 10),
-            due: [2, 1, 0, 3, 0, 1, 0][i],
-          })),
-          due_now_by_mode: [{ review_mode: "meaning_to_concept", due: 1 }, { review_mode: "audio_to_text", due: 1 }],
           utc_offset_minutes: 0,
         });
       }
@@ -381,14 +356,10 @@ test.describe("deterministic browser gate — signed in", () => {
             options: ["con voi", "con mèo", "con hổ", "Không nhớ"] }
         } } });
     });
-    await page.route("**/session-activities/*/attempts", (route) => {
+    await page.route("**/session-activities/*/answer", (route) => {
       expect(route.request().postDataJSON().raw_response).toEqual({ selected_option: 0 });
-      return json(route, { status: "submitted", attempt: {
-        attempt_id: answered ? "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff" : QR_ATTEMPT } });
-    });
-    await page.route("**/attempts/*/assess", (route) => {
       answered++;
-      return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
+      return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
     });
     await page.goto("/home");
     const result = await quickReview(page);
@@ -465,29 +436,32 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("main").getByRole("link", { name: "Home" })).toBeVisible();
   });
 
-  test("assessment network error shows retry and reuses same attempt receipt without fabricating score", async ({ page }) => {
-    let assessAttempts = 0;
-    await page.route("**/attempts/*/assess", (route) => {
-      assessAttempts++;
-      if (assessAttempts === 1) {
+  test("a lost answer response shows retry and resends the same submission without fabricating a score", async ({ page }) => {
+    const submissions: string[] = [];
+    // Recovery reads the question again before it resends the saved answer.
+    await page.route("**/session-activities/*/execute", (route) => json(route, { status: "ready", reason: null, metadata: {}, activity: {
+      session_activity_id: QR_ACTIVITY, activity_type: "mcq", learning_object_id: null, language_code: "en",
+      execution: { question: "What does “elephant” mean?", options: ["con voi", "con hổ", "con mèo", "Không nhớ"] } } }));
+    await page.route("**/session-activities/*/answer", (route) => {
+      submissions.push(route.request().postDataJSON().submission_id);
+      if (submissions.length === 1) {
         return route.abort("failed");
       }
-      return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
+      return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
     });
 
     await page.goto("/review/quick");
     await page.getByRole("radio", { name: "con voi" }).click();
     await page.getByRole("button", { name: "Check" }).click();
 
-    // Session error card surfaces failure with retry check
-    await expect(page.getByText(/Your answer was saved/i)).toBeVisible();
-    const retryBtn = page.getByRole("button", { name: "Retry assessment" });
+    // The error card names the unconfirmed answer and offers to resend the original submission.
+    const retryBtn = page.getByRole("button", { name: "Retry submission" });
     await expect(retryBtn).toBeVisible();
 
-    // Retry assessment succeeds and shows feedback without fabricating score
     await retryBtn.click();
     await expect(page.getByText("Đúng rồi.")).toBeVisible();
-    expect(assessAttempts).toBe(2);
+    expect(submissions).toHaveLength(2);
+    expect(submissions[1]).toBe(submissions[0]);
   });
 
   test("changing region updates workspace and occurrences without leaking old region data", async ({ page }) => {
@@ -740,13 +714,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.locator(".occurrence")).toBeFocused();
   });
 
-  test("Review surfaces server availability and defers start to the server", async ({ page }) => {
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start review" })).toBeVisible();
-    await expect(page.getByText("Review is available")).toBeVisible();
-  });
-
   test("Import dialog is a modal: autofocus, Escape cancels, focus restores", async ({ page }) => {
     await page.goto("/library");
     await page.getByRole("button", { name: "Add video" }).click();
@@ -767,9 +734,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Your streak" })).toBeVisible();
     await expect(page.getByText("3 days")).toBeVisible();
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Coming up this week" })).toBeVisible();
-    await expect(page.getByLabel("Today: 2 due")).toBeVisible();
   });
 
   test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
@@ -849,14 +813,6 @@ test.describe("narrow viewport (mobile web)", () => {
     expect(rows.navBelow).toBe(true);
   });
 
-  test("Review renders without horizontal overflow", async ({ page }) => {
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(1);
-  });
 });
 
 test.describe("extra-narrow viewport (320px, long localized text)", () => {
@@ -1055,7 +1011,6 @@ test.describe("Quick review smoke entry", () => {
       const seen = await mockBackend(page);
       let answered = 0;
       const id = (n: number) => n === 0 ? QR_ACTIVITY : LO_ID;
-      const attempt = (n: number) => n === 0 ? QR_ATTEMPT : QUESTION_ID;
       const open = () => ({ session_id: QR_SESSION, status: "active", activity_count: count, completed_count: answered,
         current_activity: { status: "ready", reason: null, metadata: {}, activity: {
           session_activity_id: id(answered), activity_type: "mcq", learning_object_id: null, language_code: "en",
@@ -1068,23 +1023,19 @@ test.describe("Quick review smoke entry", () => {
       });
       await page.route("**/quick-review/sessions/*/next", (route) => json(route, answered === count
         ? { session_id: QR_SESSION, status: "completed", activity_count: count, completed_count: count, current_activity: null } : open()));
-      await page.route("**/session-activities/*/attempts", (route) => {
+      await page.route("**/session-activities/*/answer", (route) => {
         const body = route.request().postDataJSON();
         expect(body.raw_response).toEqual({ selected_option: 0 });
         expect(body.submission_id).toMatch(/^[0-9a-f-]{36}$/);
-        return json(route, { status: "submitted", attempt: { attempt_id: attempt(answered) } });
-      });
-      await page.route("**/attempts/*/assess", (route) => {
         answered += 1;
-        return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng." });
+        return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Đúng." });
       });
       await page.goto("http://localhost:5173/home");
       const receipts: string[] = [];
       const result = await driveQuickReviewSmoke(page, { checkpoint: (stage: string) => receipts.push(stage) });
       expect(result).toMatchObject({ answered: count, activity_count: count, completed_count: count, server_completed: true });
       expect(result.mcqs).toHaveLength(count);
-      expect(receipts).toContain("mcq-001-submitted");
-      expect(receipts).toContain("mcq-001-assessed");
+      expect(receipts).toContain("mcq-001-answered");
       expect(receipts.at(-1)).toBe("server-completed");
       expect(seen.some((r) => /companion|lookup|workspace|POST.*library/.test(r))).toBe(false);
     });

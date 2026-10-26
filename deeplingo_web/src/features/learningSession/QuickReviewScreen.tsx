@@ -77,7 +77,6 @@ export function QuickReviewScreen() {
         exit={{ to: "/home", label: "Home" }}
         onRestart={() => runner.dispatch({ type: "START" })}
         onContinue={() => void runner.continueNext()}
-        onRetryAssessment={() => void runner.retryAssessment()}
         onRetrySubmission={() => void runner.retrySubmission()}
       />
     </section>

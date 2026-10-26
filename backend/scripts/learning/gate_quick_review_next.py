@@ -209,11 +209,8 @@ def run_batch(run: base.Run, label: str, *, expect_due: int, library_items: set[
         check(f"{label} q{step + 1}: no answer in what next serves", "correct_option" not in json.dumps(data))
         served.append(activity_id)
         option = rows[step]["expected_response_payload"]["correct_option"]
-        submitted = timed("submit", lambda: run.submit(activity_id, option, uuid4()))
-        attempt_id = submitted.json()["attempt"]["attempt_id"]
-        assessed = timed("assess", lambda: run.client.post(f"{P}/learner/me/attempts/{attempt_id}/assess", headers=ME, json={}))
-        check(f"{label} q{step + 1}: answered", submitted.status_code == 200 and assessed.status_code == 200,
-              f"{submitted.status_code}/{assessed.status_code} {assessed.text[:120]}")
+        answered = timed("answer", lambda: run.submit(activity_id, option, uuid4()))
+        check(f"{label} q{step + 1}: answered", answered.status_code == 200, f"{answered.status_code} {answered.text[:120]}")
     check(f"{label}: completed through Quick review's next", nxt.status_code == 200 and data.get("status") == "completed"
           and data.get("completed_count") == len(rows), json.dumps(data)[:200])
     check(f"{label}: every question served once", served == [row["id"] for row in rows])
@@ -275,8 +272,6 @@ def gate(run: base.Run, concepts: list[str]) -> None:
           str({cards[row["concept_id"]]["version"] for row in second}))
     check("other-mode cards untouched", all(row["version"] == 0 for row in run.rows("review_states", user_id=run.learner)
                                             if row["review_mode"] == OTHER_MODE))
-    check("no ConceptMastery row for the learner (M1 boundary)",
-          not run.rows("concept_mastery", user_id=run.learner))
 
 
 if __name__ == "__main__":

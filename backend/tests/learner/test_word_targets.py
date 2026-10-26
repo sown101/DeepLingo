@@ -311,11 +311,16 @@ def test_an_event_for_a_concept_that_is_not_a_target_is_kept_without_a_rung():
     assert "x" in env.events.rows
 
 
-def test_a_graded_answer_event_never_raises():
+def test_refreshing_the_rung_follows_the_stored_events_and_never_raises():
+    """A graded Quick review answer stores its event inside the atomic commit; the rung is only a projection."""
     env = build()
     word = add_backlog(env, 1)[0]
-    env.events.fail = True
-    env.service.record_recognition(USER_ID, word.id, correct=True, attempt_id=uuid4())  # must not raise
-    env.events.fail = False
-    env.service.record_recognition(USER_ID, word.id, correct=True, attempt_id=uuid4())
+    env.events.record(USER_ID, concept_id=word.id, kind=EventKind.RECOGNITION.value, outcome=Outcome.CORRECT.value,
+                      event_key=f"quick_review:{uuid4()}", occurred_at=datetime.now(UTC))
+    env.service.refresh_rung(USER_ID, word.id)
     assert env.targets.rows[word.id]["rung"] == 1
+    env.targets.rows[word.id]["rung"] = 0  # a projection that fell behind is repaired by the next refresh
+    env.service.refresh_rung(USER_ID, word.id)
+    assert env.targets.rows[word.id]["rung"] == 1
+    env.service.events = SimpleNamespace(list_for_concept=lambda *_: (_ for _ in ()).throw(RuntimeError("down")))
+    env.service.refresh_rung(USER_ID, word.id)  # must not raise

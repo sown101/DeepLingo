@@ -37,9 +37,6 @@ const LearningSessionScreen = lazy(() =>
 const QuickReviewScreen = lazy(() =>
   import("./features/learningSession/QuickReviewScreen").then((m) => ({ default: m.QuickReviewScreen })),
 );
-const ReviewScreen = lazy(() =>
-  import("./features/review/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
-);
 const ShadowingScreen = lazy(() =>
   import("./features/speaking/ShadowingScreen").then((m) => ({ default: m.ShadowingScreen })),
 );
@@ -123,7 +120,6 @@ function AppRoutesWithContainer() {
                 <Route path="/library" element={<LibraryScreen />} />
                 <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
-                <Route path="/library/videos/:libraryItemId/practice" element={<LearningSessionScreen />} />
                 <Route
                   path="/library/videos/:libraryItemId/known-check/:learningObjectId"
                   element={<LearningSessionScreen knownCheck />}
@@ -138,7 +134,6 @@ function AppRoutesWithContainer() {
                 <Route path="/companion" element={<CompanionScreen />} />
                 <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
                 <Route path="/companion/realtime" element={<RealtimeScreen />} />
-                <Route path="/review" element={<ReviewScreen />} />
                 {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
                 <Route path="/progress" element={<Navigate to="/home" replace />} />
                 <Route path="/account" element={<AccountScreen />} />

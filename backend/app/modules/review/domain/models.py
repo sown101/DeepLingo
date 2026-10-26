@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.modules.learning.contracts import AudioContext, LearningSession, SessionActivity
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.contracts import Assessment, Attempt, Evidence
+from app.modules.assessment.contracts import Attempt
 
 
 class ReviewMode(str, Enum):
@@ -43,50 +43,11 @@ class ReviewUpdateStatus(str, Enum):
     NO_UPDATE = "no_update"
 
 
-class ReviewCandidateStatus(str, Enum):
-    NEW = "new"
-    DUE = "due"
-    OVERDUE = "overdue"
-
-
-class ReviewEligibilityReason(str, Enum):
-    WRONG_OWNER = "wrong_owner"
-    INVALID_REVIEW_STATE = "invalid_review_state"
-    MISSING_CONCEPT = "missing_concept"
-    INVALID_REVIEW_MODE = "invalid_review_mode"
-    INVALID_LANGUAGE = "invalid_language"
-    MISSING_REQUIRED_CONTEXT = "missing_required_context"
-    UNSUPPORTED_REVIEW_MODE = "unsupported_review_mode"
-    OTHER_STRUCTURAL_REASON = "other_structural_reason"
-
-
-class ReviewScoreFactorName(str, Enum):
-    MASTERY_GAP = "mastery_gap"
-    SKILL_GAP = "skill_gap"
-    RELEVANCE = "relevance"
-    LEARNING_VALUE = "learning_value"
-    DIFFICULTY_FIT = "difficulty_fit"
-    OVERDUE_SIGNAL = "overdue_signal"
-
-
-class ReviewScoreFactorStatus(str, Enum):
-    AVAILABLE = "available"
-    UNAVAILABLE = "unavailable"
-
-
-REVIEW_SELECTION_MAX_CANDIDATES = 50
-
-
 class NoReviewUpdateReason(str, Enum):
     EXPOSURE_ONLY = "exposure_only"
-    NO_VALIDATED_OUTCOME = "no_validated_outcome"
-    DUPLICATE_ASSESSMENT = "duplicate_assessment"
     UNSUPPORTED_ACTIVITY = "unsupported_activity"
-    MISSING_ASSESSMENT = "missing_assessment"
-    MISSING_EVIDENCE = "missing_evidence"
-    INVALID_ASSESSMENT = "invalid_assessment"
-    LOW_CONFIDENCE = "low_confidence"
-    UNCERTAIN_SEMANTIC_ASSESSMENT = "uncertain_semantic_assessment"
+    MISSING_SCORE = "missing_score"
+    MISSING_CONCEPT = "missing_concept"
     INSUFFICIENT_MAPPING = "insufficient_mapping"
     MISSING_REVIEW_STATE = "missing_review_state"
     INVALID_REVIEW_MODE = "invalid_review_mode"
@@ -150,273 +111,9 @@ class ReviewState(BaseModel):
         return self
 
 
-class ReviewCandidate(BaseModel):
-    candidate_id: str
-    concept_id: UUID
-    review_mode: ReviewMode
-    review_state_id: UUID
-    source_review_state_version: int | None = Field(default=None, ge=0)
-    language_code: str
-    status: ReviewCandidateStatus
-    due_at: datetime
-    state: FSRSState
-    overdue_by_seconds: int = Field(default=0, ge=0)
-
-
-class ReviewCandidateList(BaseModel):
-    items: list[ReviewCandidate] = Field(default_factory=list)
-    generated_at: datetime
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class ReviewCandidateEligibility(BaseModel):
-    candidate_id: str
-    concept_id: UUID
-    review_mode: ReviewMode | str
-    review_state_id: UUID | None = None
-    source_review_state_version: int | None = Field(default=None, ge=0)
-    language_code: str | None = None
-    candidate_status: ReviewCandidateStatus | None = None
-    eligible: bool
-    reasons: list[ReviewEligibilityReason] = Field(default_factory=list)
-
-
-class ReviewCandidateEligibilityList(BaseModel):
-    items: list[ReviewCandidateEligibility] = Field(default_factory=list)
-    generated_at: datetime
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class ReviewScoreFactor(BaseModel):
-    name: ReviewScoreFactorName
-    value: float | None = None
-    configured_weight: float = Field(ge=0, le=1)
-    effective_weight: float = Field(default=0, ge=0, le=1)
-    weighted_score: float = Field(default=0, ge=0, le=1)
-    status: ReviewScoreFactorStatus
-    source: str
-    reason: str | None = None
-
-    @field_validator("value")
-    @classmethod
-    def validate_score_value(cls, value: float | None) -> float | None:
-        if value is None:
-            return None
-        if not isfinite(value) or value < 0 or value > 1:
-            raise ValueError("review score factor value must be between 0 and 1")
-        return value
-
-    @model_validator(mode="after")
-    def validate_factor_state(self) -> "ReviewScoreFactor":
-        if self.status == ReviewScoreFactorStatus.AVAILABLE and self.value is None:
-            raise ValueError("available review score factor requires a value")
-        if self.status == ReviewScoreFactorStatus.UNAVAILABLE and self.value is not None:
-            raise ValueError("unavailable review score factor cannot include a value")
-        return self
-
-
-class ReviewScoreFactors(BaseModel):
-    mastery_gap: ReviewScoreFactor
-    skill_gap: ReviewScoreFactor
-    relevance: ReviewScoreFactor
-    learning_value: ReviewScoreFactor
-    difficulty_fit: ReviewScoreFactor
-    overdue_signal: ReviewScoreFactor
-
-
-class ReviewCandidateScore(BaseModel):
-    candidate_id: str
-    concept_id: UUID
-    review_mode: ReviewMode | str
-    review_state_id: UUID | None = None
-    source_review_state_version: int | None = Field(default=None, ge=0)
-    language_code: str | None = None
-    candidate_status: ReviewCandidateStatus | None = None
-    eligible: bool
-    score: float | None = Field(default=None, ge=0, le=1)
-    factors: ReviewScoreFactors | None = None
-    eligibility: ReviewCandidateEligibility
-    scoring_policy_version: str
-    generated_at: datetime
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @model_validator(mode="after")
-    def validate_scoring_shape(self) -> "ReviewCandidateScore":
-        if self.eligible:
-            if self.score is None or self.factors is None:
-                raise ValueError("eligible scored review candidate requires score and factors")
-        else:
-            if self.score is not None:
-                raise ValueError("ineligible review candidate cannot include score")
-        return self
-
-
-class ReviewCandidateScoreList(BaseModel):
-    items: list[ReviewCandidateScore] = Field(default_factory=list)
-    generated_at: datetime
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class ReviewSelectionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    max_candidates: int = Field(default=10, ge=1, le=REVIEW_SELECTION_MAX_CANDIDATES)
-
-
-class SelectedReviewCandidate(BaseModel):
-    candidate_id: str
-    concept_id: UUID
-    review_mode: ReviewMode | str
-    review_state_id: UUID | None = None
-    source_review_state_version: int | None = Field(default=None, ge=0)
-    language_code: str | None = None
-    candidate_status: ReviewCandidateStatus | None = None
-    score: float = Field(ge=0, le=1)
-    rank_position: int = Field(ge=1)
-    selection_position: int = Field(ge=1)
-    selection_reason: str
-    scoring_policy_version: str
-    selection_policy_version: str
-
-
-class ReviewSelectionResult(BaseModel):
-    selected: list[SelectedReviewCandidate] = Field(default_factory=list)
-    count: int = Field(ge=0)
-    max_candidates: int = Field(ge=1, le=REVIEW_SELECTION_MAX_CANDIDATES)
-    generated_at: datetime
-    selection_policy_version: str
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @model_validator(mode="after")
-    def validate_selection_count(self) -> "ReviewSelectionResult":
-        if self.count != len(self.selected):
-            raise ValueError("selection count must match selected candidates")
-        if self.count > self.max_candidates:
-            raise ValueError("selection count cannot exceed max_candidates")
-        return self
-
-
-class ReviewContextResolutionStatus(str, Enum):
-    RESOLVED = "resolved"
-    UNAVAILABLE = "unavailable"
-    INVALID = "invalid"
-    UNSUPPORTED = "unsupported"
-
-
-class ReviewContextResolutionReason(str, Enum):
-    MISSING_SELECTED_CANDIDATE = "missing_selected_candidate"
-    MISSING_CONCEPT = "missing_concept"
-    MISSING_LEARNING_OBJECT = "missing_learning_object"
-    INCOMPATIBLE_LEARNING_OBJECT = "incompatible_learning_object"
-    MISSING_SOURCE_SEGMENT = "missing_source_segment"
-    MISSING_SOURCE_TEXT = "missing_source_text"
-    MISSING_TRANSCRIPT = "missing_transcript"
-    INVALID_LANGUAGE = "invalid_language"
-    UNSUPPORTED_REVIEW_MODE = "unsupported_review_mode"
-    MISSING_REQUIRED_AUDIO = "missing_required_audio"
-    AMBIGUOUS_CONTEXT = "ambiguous_context"
-
-
-class ReviewContext(BaseModel):
-    concept_id: UUID
-    review_mode: ReviewMode
-    learning_object_id: UUID
-    transcript_segment_id: UUID
-    source_text: str
-    language_code: str
-    translation: str | None = None
-    translation_language_code: str | None = None
-    romanizations: list[dict[str, Any]] = Field(default_factory=list)
-    evidence_text: str
-    previous_context: str | None = None
-    next_context: str | None = None
-    start_ms: int
-    end_ms: int
-    audio_context: AudioContext | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("source_text", "evidence_text")
-    @classmethod
-    def require_context_text(cls, value: str) -> str:
-        text = " ".join((value or "").strip().split())
-        if not text:
-            raise ValueError("review context text fields must be non-empty")
-        return text
-
-
-class ReviewContextResolutionResult(BaseModel):
-    status: ReviewContextResolutionStatus
-    context: ReviewContext | None = None
-    selected_candidate: SelectedReviewCandidate | None = None
-    reason: ReviewContextResolutionReason | None = None
-    generated_at: datetime
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @model_validator(mode="after")
-    def validate_context_status(self) -> "ReviewContextResolutionResult":
-        if self.status == ReviewContextResolutionStatus.RESOLVED:
-            if self.context is None or self.reason is not None:
-                raise ValueError("resolved review context requires context and no unresolved reason")
-        else:
-            if self.context is not None or self.reason is None:
-                raise ValueError("unresolved review context requires a reason and no context")
-        return self
-
-
-class ReviewActivityPlanStatus(str, Enum):
-    SUPPORTED = "supported"
-    UNSUPPORTED = "unsupported"
-    UNRESOLVED = "unresolved"
-
-
-class ReviewActivityPlanReason(str, Enum):
-    CONTEXT_UNRESOLVED = "context_unresolved"
-    UNSUPPORTED_REVIEW_MODE = "unsupported_review_mode"
-    MISSING_REQUIRED_CONTEXT = "missing_required_context"
-    MISSING_SOURCE_TEXT = "missing_source_text"
-    MISSING_TRANSLATION = "missing_translation"
-    MISSING_AUDIO = "missing_audio"
-    MISSING_PRODUCTION_CONTEXT = "missing_production_context"
-    INCOMPATIBLE_CONTEXT = "incompatible_context"
-    UNSUPPORTED_ACTIVITY_TYPE = "unsupported_activity_type"
-    UNSUPPORTED_GENERATION_CAPABILITY = "unsupported_generation_capability"
-    UNSUPPORTED_ASSESSMENT_CAPABILITY = "unsupported_assessment_capability"
-    UNSUPPORTED_EVIDENCE_CAPABILITY = "unsupported_evidence_capability"
-
-
-class ReviewActivityPlan(BaseModel):
-    status: ReviewActivityPlanStatus
-    review_mode: ReviewMode
-    activity_type: ActivityType | None = None
-    concept_id: UUID | None = None
-    learning_object_id: UUID | None = None
-    transcript_segment_id: UUID | None = None
-    required_context: dict[str, bool] = Field(default_factory=dict)
-    reason: ReviewActivityPlanReason | None = None
-    mapping_policy_version: str
-    generation_capability: str
-    assessment_capability: str
-    evidence_capability: str
-    review_scheduling_compatible: bool = False
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @model_validator(mode="after")
-    def validate_plan_shape(self) -> "ReviewActivityPlan":
-        if self.status == ReviewActivityPlanStatus.SUPPORTED:
-            if self.activity_type is None or self.concept_id is None or self.learning_object_id is None:
-                raise ValueError("supported review activity plan requires activity and trusted source identity")
-            if self.reason is not None:
-                raise ValueError("supported review activity plan cannot include an unresolved reason")
-        else:
-            if self.reason is None:
-                raise ValueError("unsupported or unresolved review activity plan requires a reason")
-        return self
-
-
 class ReviewEvent(BaseModel):
     id: UUID | None = None
     review_state_id: UUID
-    assessment_id: UUID
     attempt_id: UUID | None = None
     review_mode: ReviewMode
     rating: ReviewRating
@@ -465,9 +162,9 @@ class ReviewUpdateContext(BaseModel):
     activity: SessionActivity
     attempt: Attempt
     learning_session: LearningSession | None = None
-    assessment: Assessment | None = None
-    evidence: list[Evidence] = Field(default_factory=list)
-    assessment_status: str
+    score: float | None = None
+    concept_id: UUID | None = None
+    learning_object_id: UUID | None = None
 
 
 class ReviewUpdateDecision(BaseModel):
@@ -476,7 +173,6 @@ class ReviewUpdateDecision(BaseModel):
     concept_id: UUID | None = None
     activity_id: UUID
     attempt_id: UUID
-    assessment_id: UUID | None = None
     learning_object_id: UUID | None = None
     review_mode: ReviewMode | None = None
     grade: ReviewGrade | None = None
@@ -486,8 +182,8 @@ class ReviewUpdateDecision(BaseModel):
     @model_validator(mode="after")
     def validate_decision(self) -> "ReviewUpdateDecision":
         if self.status == ReviewUpdateStatus.UPDATE:
-            if self.concept_id is None or self.assessment_id is None:
-                raise ValueError("review update requires trusted concept and assessment identity")
+            if self.concept_id is None:
+                raise ValueError("review update requires a trusted concept")
             if self.review_mode is None or self.grade is None:
                 raise ValueError("review update requires review mode and grade")
             if self.reason is not None:
@@ -534,7 +230,6 @@ def serialize_review_event_for_insert(event: ReviewEvent) -> dict[str, Any]:
     payload.pop("id", None)
     payload.pop("created_at", None)
     payload["review_state_id"] = str(event.review_state_id)
-    payload["assessment_id"] = str(event.assessment_id)
     payload["attempt_id"] = str(event.attempt_id) if event.attempt_id else None
     payload["review_mode"] = event.review_mode.value
     payload["rating"] = REVIEW_RATING_TO_FSRS_VALUE[event.rating]

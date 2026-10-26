@@ -50,7 +50,7 @@ routing and guards with **zero external systems**:
 
 ## Full Product E2E (Category B — external integration)
 
-`scripts/e2e_product_v1.mjs` + `scripts/e2e_review_leg.mjs` exercise the real
+`scripts/e2e_product_v1.mjs` exercises the real
 journey. These are **honestly classified as non-deterministic** because they
 require:
 

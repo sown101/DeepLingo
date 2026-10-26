@@ -120,7 +120,7 @@ def _expect_denied(response: httpx.Response, label: str) -> int:
 def _cleanup(client: httpx.Client, user_ids: list[UUID]) -> dict[str, Any]:
     errors: list[str] = []
     for user_id in user_ids:
-        for table in ("learner_skill_states", "user_language_preferences"):
+        for table in ("user_language_preferences",):
             try:
                 supabase_service.schema("v3").table(table).delete().eq("user_id", str(user_id)).execute()
             except Exception as exc:  # cleanup must continue
@@ -182,10 +182,6 @@ def main() -> int:
                 if language_profile.get("support_language") != "vi":
                     raise RuntimeError("Authorized language-profile write did not persist")
 
-                service_skills = _expect_ok(api.get(f"{API_PREFIX}/learner/me/skills", headers=auth_a))
-                if not service_skills:
-                    raise RuntimeError("FastAPI service path did not return initialized skill state")
-
             rest_headers_a = _headers(settings.SUPABASE_KEY, token_a, profile="v3")
             rest_root = f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1"
 
@@ -199,24 +195,24 @@ def main() -> int:
                 headers=rest_headers_a,
                 params={"select": "id", "id": f"eq.{user_b}"},
             )
-            own_skills = client.get(
-                f"{rest_root}/learner_skill_states",
+            own_preferences = client.get(
+                f"{rest_root}/user_language_preferences",
                 headers=rest_headers_a,
-                params={"select": "user_id,skill", "user_id": f"eq.{user_a}"},
+                params={"select": "user_id,language_code", "user_id": f"eq.{user_a}"},
             )
-            cross_skills = client.get(
-                f"{rest_root}/learner_skill_states",
+            cross_preferences = client.get(
+                f"{rest_root}/user_language_preferences",
                 headers=rest_headers_a,
-                params={"select": "user_id,skill", "user_id": f"eq.{user_b}"},
+                params={"select": "user_id,language_code", "user_id": f"eq.{user_b}"},
             )
             if own_profile.status_code != 200 or len(own_profile.json()) != 1:
                 raise RuntimeError("Own-row profile read failed")
             if cross_profile.status_code != 200 or cross_profile.json() != []:
                 raise RuntimeError("Cross-user profile read was not denied by RLS")
-            if own_skills.status_code != 200 or not own_skills.json():
-                raise RuntimeError("Own-row skill-state read failed")
-            if cross_skills.status_code != 200 or cross_skills.json() != []:
-                raise RuntimeError("Cross-user skill-state read was not denied by RLS")
+            if own_preferences.status_code != 200 or not own_preferences.json():
+                raise RuntimeError("Own-row language-preference read failed")
+            if cross_preferences.status_code != 200 or cross_preferences.json() != []:
+                raise RuntimeError("Cross-user language-preference read was not denied by RLS")
 
             preference_write = client.patch(
                 f"{rest_root}/user_language_preferences",
@@ -224,25 +220,20 @@ def main() -> int:
                 params={"user_id": f"eq.{user_a}"},
                 json={"support_language_code": "en"},
             )
-            skill_write = client.patch(
-                f"{rest_root}/learner_skill_states",
-                headers={**rest_headers_a, "Prefer": "return=representation"},
-                params={"user_id": f"eq.{user_a}"},
-                json={"score": 1},
-            )
             attempt_write = client.post(
                 f"{rest_root}/attempts",
                 headers={**rest_headers_a, "Prefer": "return=representation"},
                 json={"user_id": str(user_a)},
             )
             critical_rpc = client.post(
-                f"{rest_root}/rpc/start_or_resume_review_session",
+                f"{rest_root}/rpc/start_or_resume_quick_review_session",
                 headers=rest_headers_a,
                 json={
                     "p_user_id": str(user_a),
                     "p_language_code": "en",
-                    "p_candidates": [],
-                    "p_max_items": 1,
+                    "p_support_language_code": "vi",
+                    "p_policy_version": "smoke",
+                    "p_items": [],
                 },
             )
 
@@ -253,7 +244,7 @@ def main() -> int:
                 params={"select": "code", "limit": "1"},
             )
             anon_authority = client.get(
-                f"{rest_root}/learner_skill_states",
+                f"{rest_root}/user_language_preferences",
                 headers=anon_headers,
                 params={"select": "user_id", "limit": "1"},
             )
@@ -265,22 +256,20 @@ def main() -> int:
                     "status": "passed",
                     "cross_user": {
                         "profile_hidden": True,
-                        "skill_state_hidden": True,
+                        "language_preference_hidden": True,
                     },
                     "own_row_reads": {
                         "profile": True,
-                        "skill_state": True,
+                        "language_preference": True,
                     },
                     "direct_authority_writes": {
                         "language_profile_http": _expect_denied(preference_write, "language-profile write"),
-                        "skill_state_http": _expect_denied(skill_write, "skill-state write"),
                         "attempt_http": _expect_denied(attempt_write, "attempt write"),
                         "critical_rpc_http": _expect_denied(critical_rpc, "critical RPC invocation"),
                     },
                     "service_authority": {
                         "initialization": True,
                         "language_profile_write": True,
-                        "skill_read": True,
                     },
                     "content_visibility": {
                         "anon_public_content": True,

@@ -16,7 +16,6 @@ from app.modules.content.application.enrichment import (
     LearningObjectEnrichmentError,
     LearningObjectEnrichmentService,
 )
-from app.modules.content.application.budget_stop import budget_stopped, stopped_by_budget
 from app.modules.content.application.knowledge_resolution import V3CandidateResolutionService
 from app.modules.content.application.preparation import LearningPreparationOutcome
 from app.modules.content.domain.occurrence_spans import (
@@ -108,26 +107,15 @@ class RegionPreparationService:
         rows: dict[UUID, object] = {}
         failures = 0
         extracted = 0
-        stopped = False  # M2.3c: the cost budget stopped this task; no further AI request is made
         for index in indexes:
-            if budget_stopped():
-                stopped = True
-                break
             segment = ordered[index]
             if segment.sequence_number in covered:
                 continue
             previous = ordered[index - 1].text if index > 0 else None
             following = ordered[index + 1].text if index + 1 < len(ordered) else None
-            try:
-                result = self.resolution.extract_and_resolve_by_segment_id(
-                    segment.id, previous_context=previous, next_context=following,
-                )
-            except Exception as exc:
-                if not (stopped_by_budget(exc) or budget_stopped()):
-                    raise
-                # M2.3c: extraction was refused by the budget. No more AI requests; the stored objects still count.
-                stopped = True
-                break
+            result = self.resolution.extract_and_resolve_by_segment_id(
+                segment.id, previous_context=previous, next_context=following,
+            )
             extracted += 1
             if result is None:
                 failures += 1
@@ -153,10 +141,6 @@ class RegionPreparationService:
                 logger.info("LearningObject excluded: no dictionary sense fits region_id=%s object_id=%s",
                             region.id, object_id)
             except LearningObjectEnrichmentError as exc:
-                if stopped_by_budget(exc) or budget_stopped():
-                    # The budget refused this object's AI request. Later stored meanings are still read (no AI).
-                    stopped = True
-                    continue
                 if self.propagate_failures:
                     raise
                 failures += 1
@@ -165,14 +149,14 @@ class RegionPreparationService:
         if usable:
             # M1 S7b: a part with failed sentences is usable but not "covered": another part over
             # the same sentences extracts them again (PARTIAL_PREPARATION is excluded from coverage).
-            outcome = LearningPreparationOutcome("ready", usable, PARTIAL_PREPARATION if failures or stopped else None,
+            outcome = LearningPreparationOutcome("ready", usable, PARTIAL_PREPARATION if failures else None,
                                                  partial_failures=failures)
-        elif failures or stopped:
+        elif failures:
             outcome = LearningPreparationOutcome("failed", 0, "preparation_incomplete", failures)
         else:
             outcome = LearningPreparationOutcome("no_content", 0)
         questions_status = None
-        if outcome.status != "failed" and self.questions is not None and not budget_stopped():
+        if outcome.status != "failed" and self.questions is not None:
             questions_status = self.questions.generate(
                 sentences=[RegionSentence(ref=f"s{number}", segment_id=ordered[index].id, text=ordered[index].text)
                            for number, index in enumerate(indexes, start=1)],

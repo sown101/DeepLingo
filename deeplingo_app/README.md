@@ -1,6 +1,6 @@
 # DeepLingo Frontend V2 (F2)
 
-Independent Flutter entry point. The legacy `../mobile_app` remains reference-only.
+Independent Flutter entry point. The old `mobile_app` client was removed and stays in git history.
 The backend is authoritative for activity selection, answers, assessment and review.
 
 Run with build-time configuration (publishable/anon key only; never service-role):
@@ -47,7 +47,7 @@ F2 tests cover profile repository and Bloc behavior, backend-owned language
 options, production onboarding wiring, completion-aware routing, session
 restoration, JWT authorization, and the existing auth/design-system regressions.
 Later slices added review sessions (F3), video Practice, durable Attempt recovery and
-non-evidential speaking practice ([ADR-014](../docs/architecture/adr/014-speaking-practice.md)).
+non-evidential speaking practice (ADR-014).
 
 Live device smokes in `integration_test/` are development-only and not run in CI.
 They use a disposable development learner (never a service-role key) supplied

@@ -19,8 +19,6 @@ export interface MyWord {
   saved: boolean;
   saveSource: "lookup" | "manual" | "occurrence" | null;
   addedAt: string | null;
-  masteryState: string | null;
-  masteryOverall: number | null;
   nextReviewAt: string | null;
   status: WordStatus;
   explicit: boolean;
@@ -90,8 +88,6 @@ export function parseMyWord(raw: unknown): MyWord {
   if (list !== "saved" && list !== "known") fail();
   const source = r.save_source;
   if (source !== null && source !== undefined && source !== "lookup" && source !== "manual" && source !== "occurrence") fail();
-  const overall = r.mastery_overall;
-  if (overall !== null && overall !== undefined && typeof overall !== "number") fail();
   if (typeof r.saved !== "boolean") fail();
   const status = r.status === undefined ? "active" : r.status;
   if (status !== "backlog" && status !== "active" && status !== "suspended" && status !== "known") fail();
@@ -111,8 +107,6 @@ export function parseMyWord(raw: unknown): MyWord {
     saved: r.saved,
     saveSource: (source ?? null) as MyWord["saveSource"],
     addedAt: optionalText(r.added_at),
-    masteryState: optionalText(r.mastery_state),
-    masteryOverall: typeof overall === "number" ? overall : null,
     nextReviewAt: optionalText(r.next_review_at),
     status,
     explicit: r.explicit === undefined ? true : (r.explicit as boolean),

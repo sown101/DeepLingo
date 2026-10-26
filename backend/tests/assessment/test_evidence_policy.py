@@ -2,44 +2,21 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.modules.assessment.domain.policy import DeterministicAssessment
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.domain.models import Attempt, Evidence
+from app.modules.assessment.domain.models import Attempt
 from app.modules.learning.domain.session import SessionActivity
 from app.modules.learner.domain.models import MasteryDimension
 from app.modules.assessment.domain.evidence_policy import (
     ActivityEvidencePolicyError,
     POLICY_REGISTRY,
-    assessment_payload,
-    derive_evidence,
     evaluate_activity_attempt,
     normalize_text_response,
     resolve_activity_policy,
 )
-from app.modules.assessment.application.evidence_application import (
-    MasteryEvidenceService,
-    MasteryUpdateError,
-)
-from tests.assessment.test_evidence_application import (
-    ACTIVITY_ID,
-    CONCEPT_ID,
-    LEARNING_OBJECT_ID,
-    USER_A,
-    FakeAssessments,
-    FakeAttempts,
-    FakeConcepts,
-    FakeLearningObjects,
-    FakeMastery,
-    FakeSessions,
-    FakeSkillStates,
-    TransactionalAssessmentApplications,
-    create_attempt,
-    current_user,
-)
+from tests.assessment.answer_fakes import ACTIVITY_ID, CONCEPT_ID, LEARNING_OBJECT_ID, USER_A
 
 
 ATTEMPT_ID = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-ASSESSMENT_ID = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 
 
 def make_activity(activity_type=ActivityType.MCQ, expected=None):
@@ -63,34 +40,18 @@ def make_attempt(response=None):
     )
 
 
-def make_policy_service(activity):
-    mastery, skill_states = FakeMastery(), FakeSkillStates()
-    return MasteryEvidenceService(
-        attempts=FakeAttempts(),
-        assessments=FakeAssessments(),
-        mastery=mastery,
-        sessions=FakeSessions(),
-        activities=FixedActivityRepo(activity),
-        learning_objects=FakeLearningObjects(),
-        skill_states=skill_states,
-        concepts=FakeConcepts(),
-        assessment_applications=TransactionalAssessmentApplications(mastery=mastery, skill_states=skill_states),
-    )
+def test_every_supported_activity_type_resolves_to_exactly_one_policy():
+    removed = {ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD}
+    assert set(POLICY_REGISTRY) == set(ActivityType) - removed
 
-
-class FixedActivityRepo:
-    def __init__(self, activity):
-        self.activity = activity
-
-    def get_by_id(self, activity_id):
-        return self.activity if activity_id == self.activity.id else None
-
-
-def test_every_activity_type_resolves_to_exactly_one_policy():
-    assert set(POLICY_REGISTRY) == set(ActivityType)
-
-    for activity_type in ActivityType:
+    for activity_type in POLICY_REGISTRY:
         assert resolve_activity_policy(activity_type).activity_type == activity_type
+
+
+@pytest.mark.parametrize("activity_type", [ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD])
+def test_activity_types_without_a_grader_have_no_policy(activity_type):
+    with pytest.raises(ActivityEvidencePolicyError):
+        resolve_activity_policy(activity_type)
 
 
 def test_unknown_activity_type_fails_safely():
@@ -115,23 +76,12 @@ def test_mcq_correct_option_scores_one():
     assert result.score == 1
 
 
-def test_mcq_incorrect_option_scores_zero_with_evidence():
+def test_mcq_incorrect_option_scores_zero():
     policy = resolve_activity_policy(ActivityType.MCQ)
     result = evaluate_activity_attempt(policy, make_activity(), make_attempt({"selected_option": "A"}))
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=result,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-    )
 
     assert result.score == 0
-    assert evidence[0].score == 0
-    assert evidence[0].dimension == MasteryDimension.RECOGNITION
+    assert policy.evidence_dimensions == [MasteryDimension.RECOGNITION]
 
 
 def test_mcq_malformed_response_is_no_evidence():
@@ -191,26 +141,16 @@ def test_cloze_has_no_unintended_multi_dimension_evidence():
     assert resolve_activity_policy(ActivityType.CLOZE).evidence_dimensions == [MasteryDimension.RECALL]
 
 
-def test_dictation_correct_transcription_produces_listening_evidence():
+def test_dictation_correct_transcription_scores_one_on_listening():
     policy = resolve_activity_policy(ActivityType.DICTATION)
     result = evaluate_activity_attempt(
         policy,
         make_activity(ActivityType.DICTATION, {"text": "hello there"}),
         make_attempt({"text": " Hello  There "}),
     )
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=result,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-    )
 
     assert result.score == 1
-    assert [item.dimension for item in evidence] == [MasteryDimension.LISTENING]
+    assert policy.evidence_dimensions == [MasteryDimension.LISTENING]
 
 
 def test_dictation_incorrect_transcription_is_zero_listening_evidence():
@@ -229,7 +169,7 @@ def test_dictation_missing_trusted_text_is_no_evidence():
     assert result.status == "no_evidence"
 
 
-@pytest.mark.parametrize("activity_type", [ActivityType.WATCH, ActivityType.SPEAKING, ActivityType.SHADOWING, ActivityType.ROLEPLAY, ActivityType.NOTICE, ActivityType.RECALL, ActivityType.TRANSLATION, ActivityType.SENTENCE_BUILD, ActivityType.REVIEW])
+@pytest.mark.parametrize("activity_type", [ActivityType.WATCH, ActivityType.SPEAKING, ActivityType.SHADOWING, ActivityType.ROLEPLAY, ActivityType.NOTICE, ActivityType.REVIEW])
 def test_unsupported_activities_return_no_evidence(activity_type):
     policy = resolve_activity_policy(activity_type)
 
@@ -237,16 +177,6 @@ def test_unsupported_activities_return_no_evidence(activity_type):
 
     assert policy.produces_evidence is False
     assert result.status == "no_evidence"
-    assert derive_evidence(
-        policy=policy,
-        assessment=result,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=None,
-    ) == []
 
 
 def test_zero_score_and_no_evidence_remain_distinguishable():
@@ -289,128 +219,17 @@ def test_client_cannot_submit_score_evidence_skill_or_modality():
     assert policy.evidence_dimensions == [MasteryDimension.RECOGNITION]
 
 
-def test_assessment_exists_independently_from_evidence_payload():
-    policy = resolve_activity_policy(ActivityType.MCQ)
-    evaluation = DeterministicAssessment(
-        activity_type=ActivityType.MCQ,
-        evaluator_type=policy.evaluator_type,
-        status="assessed",
-        correct=True,
-        score=1,
-        confidence=1,
-        reason="test",
-    )
-    evidence: list[Evidence] = []
-
-    payload = assessment_payload(
-        assessment_id=ASSESSMENT_ID,
-        attempt=make_attempt(),
-        policy=policy,
-        assessment=evaluation,
-        evidence=evidence,
-    )
-
-    assert payload["overall_score"] == 1
-    assert payload["feedback"]["assessment"]["correct"] is True
-    assert payload["feedback"]["evidence"] == []
-
-
-def test_evidence_is_derived_according_to_policy_dimensions():
-    policy = resolve_activity_policy(ActivityType.CLOZE)
-    evaluation = evaluate_activity_attempt(policy, make_activity(ActivityType.CLOZE, {"answer": "x"}), make_attempt({"answer": "x"}))
-
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=evaluation,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-    )
-
-    assert [item.dimension for item in evidence] == policy.evidence_dimensions
-
-
-def test_confidence_is_explicit_and_not_mastery_confidence():
+def test_deterministic_confidence_is_explicit():
     policy = resolve_activity_policy(ActivityType.MCQ)
     evaluation = evaluate_activity_attempt(policy, make_activity(), make_attempt())
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=evaluation,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=None,
-    )
 
     assert evaluation.confidence == 1
-    assert evidence[0].confidence == 1
 
 
 def test_score_confidence_and_weight_are_distinct_fields():
     policy = resolve_activity_policy(ActivityType.MCQ)
     evaluation = evaluate_activity_attempt(policy, make_activity(), make_attempt({"selected_option": "A"}))
-    evidence = derive_evidence(
-        policy=policy,
-        assessment=evaluation,
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=None,
-    )[0]
 
-    assert evidence.score == 0
-    assert evidence.confidence == 1
-    assert evidence.weight == 1
-
-
-def test_duplicate_assessment_reused_without_sample_inflation():
-    activity = SessionActivity(
-        id=ACTIVITY_ID,
-        session_id=UUID("33333333-3333-3333-3333-333333333333"),
-        concept_id=CONCEPT_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-        activity_type=ActivityType.MCQ,
-        position=1,
-        prompt_payload={"activity_kind": "mcq"},
-        expected_response_payload={"correct_option": "delay"},
-        status="active",
-    )
-    service = make_policy_service(activity)
-    attempt = create_attempt(service)
-
-    first = service.assess_attempt(current_user(USER_A), attempt.id)
-    second = service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert first.status == "created"
-    assert second.status == "reused"
-    assert service.mastery.rows[(USER_A, CONCEPT_ID)].sample_count == 1
-    assert service.skill_states.upserts == len(first.skill_contributions)
-
-
-def test_watch_does_not_change_mastery_or_skill_state():
-    activity = SessionActivity(
-        id=ACTIVITY_ID,
-        session_id=UUID("33333333-3333-3333-3333-333333333333"),
-        concept_id=CONCEPT_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-        activity_type=ActivityType.WATCH,
-        position=1,
-        prompt_payload={"activity_kind": "watch"},
-        expected_response_payload={},
-        status="active",
-    )
-    service = make_policy_service(activity)
-    attempt = create_attempt(service, {})
-
-    result = service.assess_attempt(current_user(USER_A), attempt.id)
-
-    assert result.status == "no_evidence"
-    assert service.mastery.rows == {}
-    assert service.skill_states.upserts == 0
+    assert evaluation.score == 0
+    assert evaluation.confidence == 1
+    assert policy.evidence_weight == 1

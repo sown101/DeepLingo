@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // dev build with ALL backend traffic intercepted by page.route fixtures and
 // all external networks (Supabase, YouTube) aborted. They never touch a real
 // backend, real auth, or an AI provider. The full Product E2E (scripts/
-// e2e_product_v1.mjs, scripts/e2e_review_leg.mjs) is a separate
+// e2e_product_v1.mjs) is a separate
 // external-integration proof and must not be merged into this gate.
 export default defineConfig({
   testDir: "./e2e/deterministic",

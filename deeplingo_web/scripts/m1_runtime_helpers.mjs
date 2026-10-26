@@ -119,33 +119,23 @@ export async function quickReview(page, { strict = false, onStep = () => {} } = 
     if (strict && (activity?.activity_type !== "mcq" || !activity?.session_activity_id))
       throw new Error("Expected stored MCQ activity");
     onStep(step + "-open", { session_id: sessionId, activity_id: activity?.session_activity_id });
-    const submitted = strict ? page.waitForResponse((r) => r.request().method() === "POST" &&
-      new URL(r.url()).pathname.endsWith("/session-activities/" + activity.session_activity_id + "/attempts")) : null;
-    const assessed = strict ? page.waitForResponse((r) => r.request().method() === "POST" &&
-      /\/attempts\/[^/]+\/assess$/.test(new URL(r.url()).pathname)) : null;
+    const graded = strict ? page.waitForResponse((r) => r.request().method() === "POST" &&
+      new URL(r.url()).pathname.endsWith("/session-activities/" + activity.session_activity_id + "/answer")) : null;
     // A failed UI action can leave a waiter unused; handle rejection while retaining
     // the original promise so an awaited failure still stops the run.
-    submitted?.catch(() => {});
-    assessed?.catch(() => {});
+    graded?.catch(() => {});
     // Deliberately choose a visible option; never inspect the hidden answer key.
     await page.getByRole("radio").first().check();
     await page.getByRole("button", { name: "Check", exact: true }).click();
     if (strict) {
-      const response = await submitted;
-      const body = await response.json();
-      const attemptId = body.attempt?.attempt_id;
+      const response = await graded;
+      const feedback = await response.json();
       const submissionId = response.request().postDataJSON()?.submission_id;
-      if (!response.ok() || !attemptId || !submissionId) throw new Error("Missing keyed Attempt receipt");
-      onStep(step + "-submitted", { activity_id: activity.session_activity_id, attempt_id: attemptId, submission_id: submissionId });
-      const assessment = await assessed;
-      const feedback = await assessment.json();
-      if (!assessment.ok() || feedback.status !== "assessed" ||
-          !new URL(assessment.url()).pathname.endsWith("/attempts/" + attemptId + "/assess"))
-        throw new Error("Assessment did not confirm this Attempt");
-      const record = { activity_id: activity.session_activity_id, attempt_id: attemptId, submission_id: submissionId,
-        assessment_status: feedback.status, outcome: feedback.outcome };
+      if (!response.ok() || !submissionId || !["correct", "incorrect"].includes(feedback.outcome))
+        throw new Error("The server did not grade this answer");
+      const record = { activity_id: activity.session_activity_id, submission_id: submissionId, outcome: feedback.outcome };
       mcqs.push(record);
-      onStep(step + "-assessed", record);
+      onStep(step + "-answered", record);
     }
     const nextButton = page.getByRole("button", { name: "Continue", exact: true });
     await nextButton.waitFor();

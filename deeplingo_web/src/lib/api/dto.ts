@@ -170,20 +170,6 @@ export interface DictationExecution {
   prompt: string;
 }
 
-export interface TranslationExecution {
-  instruction: string;
-  source_text: string;
-  target_text: string;
-  response_language: string;
-}
-
-export interface SentenceBuildExecution {
-  instruction: string;
-  target_expression: string;
-  meaning_hint: string;
-  response_language: string;
-}
-
 export interface ActivityExecution {
   session_activity_id: string;
   activity_type: ActivityType;
@@ -233,15 +219,13 @@ export interface AttemptSubmissionResult {
   metadata: Record<string, unknown>;
 }
 
-export type LearnerAssessmentStatus = "assessed" | "unassessed";
-export type LearnerAssessmentOutcome = "correct" | "incorrect" | "partial" | "uncertain";
+export type LearnerAssessmentOutcome = "correct" | "incorrect";
 
 export interface LearnerAssessmentFeedback {
-  status: LearnerAssessmentStatus;
-  outcome: LearnerAssessmentOutcome | null;
-  correct: boolean | null;
-  score: number | null;
-  feedback_text: string | null;
+  outcome: LearnerAssessmentOutcome;
+  correct: boolean;
+  score: number;
+  feedback_text: string;
 }
 
 export type ReviewMode =
@@ -285,17 +269,6 @@ export type SkillType =
   | "grammar"
   | "speaking"
   | "pronunciation";
-
-export interface LearnerSkillState {
-  user_id: string;
-  language_code: string;
-  skill: SkillType;
-  score: number;
-  confidence: number;
-  sample_count: number;
-  version: number;
-  updated_at: string | null;
-}
 
 export interface Language {
   code: string;

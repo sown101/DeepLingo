@@ -4,12 +4,10 @@ import {
   McqRenderer,
   ClozeRenderer,
   DictationRenderer,
-  TranslationRenderer,
-  SentenceBuildRenderer,
   UnknownActivityRenderer,
 } from "../shared/activities/ActivityRenderers";
 import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
-import { canRetryAssessment, type LearningSessionState } from "./learningSessionReducer";
+import type { LearningSessionState } from "./learningSessionReducer";
 
 // Presentation shared by the session screens (practice, checks, Quick review).
 
@@ -25,10 +23,6 @@ export function ActivitySwitch(props: {
       return <ClozeRenderer {...props} />;
     case "dictation":
       return <DictationRenderer {...props} />;
-    case "translation":
-      return <TranslationRenderer {...props} />;
-    case "sentence_build":
-      return <SentenceBuildRenderer {...props} />;
     default:
       return <UnknownActivityRenderer activity={props.activity} />;
   }
@@ -51,8 +45,7 @@ export function SessionStatus({ state }: { state: LearningSessionState }) {
   if (state.phase === "starting" || state.phase === "loadingActivity" || state.phase === "loadingNext") {
     return <p role="status">Loading…</p>;
   }
-  if (state.phase === "submittingAttempt") return <p role="status">Submitting your answer…</p>;
-  if (state.phase === "assessing") return <p role="status">Checking your answer…</p>;
+  if (state.phase === "submitting") return <p role="status">Submitting your answer…</p>;
   return null;
 }
 
@@ -72,18 +65,14 @@ export function FeedbackCard({
   onContinue,
   busy,
 }: {
-  feedback: { outcome: string; correct: boolean | null; score: number | null; feedbackText: string | null };
+  feedback: { outcome: string; correct: boolean; score: number; feedbackText: string };
   onContinue: () => void;
   busy: boolean;
 }) {
   const headline =
     feedback.outcome === "correct"
       ? "Correct."
-      : feedback.outcome === "incorrect"
-        ? "Not quite."
-        : feedback.outcome === "partial"
-          ? "Partly correct."
-          : "Unable to assess confidently — try again.";
+      : "Not quite.";
   return (
     <div className="card feedback-card" data-outcome={feedback.outcome}>
       <h2 className={feedbackClass(feedback.outcome)}>{headline}</h2>
@@ -100,14 +89,12 @@ export function SessionErrorCard({
   exit,
   onRestart,
   onContinue,
-  onRetryAssessment,
   onRetrySubmission,
 }: {
   state: LearningSessionState;
   exit: { to: string; label: string };
   onRestart: () => void;
   onContinue: () => void;
-  onRetryAssessment: () => void;
   onRetrySubmission: () => void;
 }) {
   if (state.phase !== "failure" || !state.error) return null;
@@ -126,12 +113,7 @@ export function SessionErrorCard({
             Retry
           </button>
         ) : null}
-        {canRetryAssessment(state) ? (
-          <button type="button" className="btn primary" onClick={onRetryAssessment}>
-            Retry assessment
-          </button>
-        ) : null}
-        {state.error.scope === "attempt" ? (
+        {state.error.scope === "answer" ? (
           <button type="button" className="btn secondary" disabled={!state.error.retryable} onClick={onRetrySubmission}>
             Retry submission
           </button>
@@ -150,8 +132,6 @@ function feedbackClass(outcome: string): string {
       return "feedback correct";
     case "incorrect":
       return "feedback incorrect";
-    case "partial":
-      return "feedback partial";
     default:
       return "feedback";
   }
@@ -165,10 +145,8 @@ function errorTitle(scope: string): string {
       return "Loading the next activity failed";
     case "materialization":
       return "Activity unavailable";
-    case "attempt":
+    case "answer":
       return "Your answer could not be confirmed";
-    case "assessment":
-      return "Assessment failed";
     case "unsupported":
       return "Activity not supported";
     default:
@@ -227,22 +205,14 @@ export function nextError(error: unknown) {
   };
 }
 
-export function attemptError(error: unknown) {
+export function answerError(error: unknown) {
   const api = error instanceof ApiError ? error : null;
   if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "attempt" as const, message: "We lost contact while submitting. Please retry.", retryable: true };
+    return { scope: "answer" as const, message: "We lost contact while submitting. Please retry.", retryable: true };
   }
   return {
-    scope: "attempt" as const,
+    scope: "answer" as const,
     message: "Your answer could not be submitted. Please retry.",
-    retryable: true,
-  };
-}
-
-export function assessmentError(_error: unknown) {
-  return {
-    scope: "assessment" as const,
-    message: "Your answer was saved but assessment failed. You can retry assessment.",
     retryable: true,
   };
 }

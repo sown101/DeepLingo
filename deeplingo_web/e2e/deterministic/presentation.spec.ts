@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { ids, libraryDetail, reviewQueue, reviewSessions, practiceNext, practiceStart } from "../../src/contracts/backendV1Fixtures";
+import { ids, libraryDetail, practiceNext, practiceStart } from "../../src/contracts/backendV1Fixtures";
 
 const API = "/api/v1/v3";
 const JWT = "presentation-dummy-jwt.header.token";
@@ -38,14 +38,9 @@ async function setup(page: Page) {
       if (url.pathname === `${API}/learner/me/library/videos/${ids.libraryItem}`) {
         return json(route, libraryDetail);
       }
-      if (url.pathname.endsWith("/learning-sessions")) return json(route, practiceStart);
+      if (url.pathname.endsWith("/practice")) return json(route, practiceStart);
       if (url.pathname === `${API}/learner/me/video-learning-sessions/${ids.session}/next`) {
         return json(route, practiceNext.active);
-      }
-      if (url.pathname === `${API}/learner/me/review-queue`) return json(route, reviewQueue);
-      if (url.pathname === `${API}/learner/me/review-sessions`) return json(route, reviewSessions.active);
-      if (url.pathname === `${API}/learner/me/review-sessions/${ids.session}/next`) {
-        return json(route, reviewSessions.active);
       }
       return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "fixture route not found" }) });
     }
@@ -55,26 +50,15 @@ async function setup(page: Page) {
 }
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`Practice and Review remain readable without horizontal overflow at ${width}px`, async ({ page }) => {
+  test(`Practice remains readable without horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await setup(page);
 
-    await page.goto(`/library/videos/${ids.libraryItem}/practice`);
-    await expect(page.getByRole("heading", { name: "Practice", level: 1 })).toBeVisible();
+    await page.goto("/words/66666666-6666-6666-6666-666666666666/practice");
+    await expect(page.getByRole("heading", { name: "Practise a word", level: 1 })).toBeVisible();
     await expect(page.getByText("Practice progress")).toBeVisible();
     await expect(page.locator(".session-progress-count")).toHaveText("0 of 2");
     await expect(page.getByLabel("Your answer for the blank")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-
-    await page.goto("/review");
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    await userEventClick(page, "Start review");
-    await expect(page.getByText("Choose one")).toBeVisible();
-    await expect(page.getByRole("radio").first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   });
-}
-
-async function userEventClick(page: Page, name: string) {
-  await page.getByRole("button", { name, exact: true }).click();
 }

@@ -538,14 +538,13 @@ class CompanionService:
                     segment_ids = {UUID(line.segment_id) for line in lines}
                     learned = self.catalog.for_learner(
                         user.id, language_code=language, support_language_code=support, owned_videos=[video],
-                        segment_ids=segment_ids, read_mastery=False,
+                        segment_ids=segment_ids,
                     ) or self.catalog.for_learner(
                         user.id, language_code=language, support_language_code=support, owned_videos=[video],
-                        read_mastery=False,
                     )
                     return video.title, excerpt, self._offered(learned), lines
             learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support,
-                                               owned_videos=[video], read_mastery=False)
+                                               owned_videos=[video])
             return video.title, self._excerpt(video), self._offered(learned), ()
         if library_item_id is not None:
             raise SpeakingPracticeError("invalid_input", "companion_selector_unexpected",

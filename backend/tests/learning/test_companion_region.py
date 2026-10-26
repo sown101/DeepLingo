@@ -69,10 +69,9 @@ def test_a_study_region_is_the_conversation_context_as_delimited_lines():
     assert "<video_part>\n(before) It was raining a lot.\n[s1 00:08] I missed my train this morning." in prompt
     assert "[s2 00:12] So I ended up taking a taxi.\n(after) The taxi was expensive.\n</video_part>" in prompt
     assert "<excerpt>" not in prompt and "suggest_practice: only when the learner" in prompt
-    # Region items first, never ranked by mastery (M1 flows do not read ConceptMastery).
+    # Region items first.
     call = service.catalog.calls[0]
     assert call["segment_ids"] == {UUID(SEG_A), UUID(SEG_B)}
-    assert call["read_mastery"] is False
     lines = service.tickets.read(view.session_ticket).region_lines
     assert [(line.ref, line.segment_id, line.start_ms, line.end_ms) for line in lines] == [
         ("s1", SEG_A, 8_000, 12_000), ("s2", SEG_B, 12_000, 15_500)]
@@ -107,7 +106,6 @@ def test_without_a_region_the_video_start_is_delimited_data_and_suggestions_are_
     prompt = service.model.prompts[0]
     assert "<excerpt>\nI love flying. Airports are stressful.\n</excerpt>" in prompt
     assert "suggest_practice: always null" in prompt and "<video_part>" not in prompt
-    assert service.catalog.calls[0]["read_mastery"] is False  # M1 S7b: no video conversation reads mastery
     assert view.practice_suggestion is None and service.tickets.read(view.session_ticket).region_lines == ()
 
 
@@ -129,13 +127,12 @@ def test_a_chosen_part_is_enough_even_when_the_whole_video_is_not_prepared():
         "conflict", "companion_video_not_ready")
 
 
-def test_a_region_without_prepared_items_offers_the_video_items_still_without_mastery():
+def test_a_region_without_prepared_items_offers_the_video_items():
     service = region_service()
     service.catalog.for_learner = Mock(side_effect=[[], [FLY]])
     service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
     first, second = service.catalog.for_learner.call_args_list
     assert "segment_ids" in first.kwargs and "segment_ids" not in second.kwargs
-    assert first.kwargs["read_mastery"] is False and second.kwargs["read_mastery"] is False
     assert f"item_id={FLY.concept_id}" in service.model.prompts[0]
 
 
@@ -216,10 +213,10 @@ def test_the_adapter_returns_nothing_for_a_foreign_stale_or_invalid_region(kwarg
     assert adapter.for_learner(OWNER, ITEM_ID) is None
 
 
-def test_the_catalog_can_keep_only_region_occurrences_and_skip_mastery():
+def test_the_catalog_can_keep_only_region_occurrences():
     video = SimpleNamespace(id=uuid4(), original_language_code="en", learning_status="ready")
     inside, outside, kept_concept = uuid4(), uuid4(), uuid4()
-    objects, concepts, mastery = Mock(), Mock(), Mock()
+    objects, concepts = Mock(), Mock()
     objects.list_for_videos.return_value = [
         SimpleNamespace(video_id=video.id, concept_id=uuid4(), transcript_segment_id=outside, evidence_text="far",
                         raw_ai_diagnostics=None),
@@ -228,13 +225,11 @@ def test_the_catalog_can_keep_only_region_occurrences_and_skip_mastery():
     concepts.list_by_ids.side_effect = lambda ids: [SimpleNamespace(
         id=concept_id, language_code="en", sense_key="k", canonical_text="end up", type="expression")
         for concept_id in ids]
-    catalog = LearnedItemCatalog(library=Mock(), videos=Mock(), learning_objects=objects, concepts=concepts,
-                                 mastery=mastery)
+    catalog = LearnedItemCatalog(library=Mock(), videos=Mock(), learning_objects=objects, concepts=concepts)
     items = catalog.for_learner(OWNER, language_code="en", support_language_code="vi", owned_videos=[video],
-                                segment_ids={inside}, read_mastery=False)
+                                segment_ids={inside})
     assert [(item.concept_id, item.source) for item in items] == [(str(kept_concept), "from_video")]
     assert concepts.list_by_ids.call_args.args[0] == [kept_concept]
-    mastery.list_for_user_concepts.assert_not_called()
 
 
 # --- M1 S7b: the real catalog with the service ------------------------------------------------
@@ -243,15 +238,13 @@ def real_catalog(occurrences):
     from app.modules.content.contracts import Concept, ConceptType
     taxi = Concept(id=uuid4(), language_code="en", type=ConceptType.PHRASAL_VERB, canonical_text="end up",
                    normalized_text="end up", sense_key="to finally be")
-    objects, concepts, mastery = Mock(), Mock(), Mock()
+    objects, concepts = Mock(), Mock()
     objects.list_for_videos.side_effect = lambda ids: [
         SimpleNamespace(video_id=VIDEO_ID, concept_id=taxi.id, transcript_segment_id=UUID(segment),
                         evidence_text="ended up", raw_ai_diagnostics=None)
         for segment in occurrences] if VIDEO_ID in ids else []
     concepts.list_by_ids.side_effect = lambda ids: [taxi] if taxi.id in ids else []
-    mastery.list_for_user_concepts.side_effect = AssertionError("M1 video conversations never read mastery")
-    return LearnedItemCatalog(library=Mock(), videos=Mock(), learning_objects=objects, concepts=concepts,
-                              mastery=mastery), taxi
+    return LearnedItemCatalog(library=Mock(), videos=Mock(), learning_objects=objects, concepts=concepts), taxi
 
 
 def test_a_prepared_part_is_enough_with_the_real_catalog_when_the_video_is_not_ready():

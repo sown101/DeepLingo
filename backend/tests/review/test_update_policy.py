@@ -1,34 +1,12 @@
-from tests.assessment.test_evidence_application import (
-    seed_attempt,
-    ACTIVITY_ID,
-    ASSESSMENT_ID,
-    CONCEPT_ID,
-    LEARNING_OBJECT_ID,
-    SESSION_A,
-    USER_A,
-    FakeActivities,
-    FakeAssessments,
-    FakeAttempts,
-    FakeConcepts,
-    FakeLearningObjects,
-    FakeMastery,
-    FakeSessions,
-    FakeSkillStates,
-    TransactionalAssessmentApplications,
-    current_user,
-)
-from datetime import UTC, datetime
-from concurrent.futures import ThreadPoolExecutor
-from threading import Lock
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 
-from app.modules.content.domain.knowledge import LearningObject
+from tests.assessment.answer_fakes import ACTIVITY_ID, CONCEPT_ID, LEARNING_OBJECT_ID, SESSION_A, USER_A
+
 from app.kernel.activity_types import ActivityType
-from app.modules.assessment.domain.models import Assessment, Attempt, AttemptCreateRequest, Evidence
+from app.modules.assessment.domain.models import Attempt
 from app.modules.learning.domain.session import LearningSession, SessionActivity
-from app.modules.learner.domain.models import MasteryDimension
 from app.modules.review.domain.models import (
     NoReviewUpdateReason,
     ReviewGrade,
@@ -39,11 +17,6 @@ from app.modules.review.domain.models import (
     initial_review_state,
 )
 from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
-from app.modules.assessment.application.evidence_application import (
-    MasteryEvidenceService,
-    MasteryPersistenceError,
-)
-from app.modules.review.application.scheduler import ReviewScheduler
 from app.modules.review.domain.update_policy import ReviewUpdatePolicy
 
 
@@ -74,39 +47,11 @@ def attempt(response=None) -> Attempt:
     )
 
 
-def assessment(*, score=1, assessor_type="deterministic", feedback=None) -> Assessment:
-    return Assessment(
-        id=ASSESSMENT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessor_type=assessor_type,
-        overall_score=score,
-        feedback=feedback or {"assessment": {"status": "assessed"}},
-    )
-
-
-def evidence(*, score=1, confidence=1, dimension=MasteryDimension.RECOGNITION) -> Evidence:
-    return Evidence(
-        user_id=USER_A,
-        concept_id=CONCEPT_ID,
-        attempt_id=ATTEMPT_ID,
-        assessment_id=ASSESSMENT_ID,
-        activity_id=ACTIVITY_ID,
-        learning_object_id=LEARNING_OBJECT_ID,
-        dimension=dimension,
-        score=score,
-        confidence=confidence,
-        provenance="deterministic_mcq",
-    )
-
-
 def context(
     activity_type: ActivityType,
     *,
     score=1,
-    status="created",
-    assessor_type="deterministic",
-    evidence_rows=None,
-    feedback=None,
+    concept_id=CONCEPT_ID,
     learning_session=None,
 ) -> ReviewUpdateContext:
     return ReviewUpdateContext(
@@ -114,9 +59,9 @@ def context(
         activity=activity(activity_type),
         attempt=attempt(),
         learning_session=learning_session,
-        assessment=assessment(score=score, assessor_type=assessor_type, feedback=feedback),
-        evidence=[evidence(score=score)] if evidence_rows is None else evidence_rows,
-        assessment_status=status,
+        score=score,
+        concept_id=concept_id,
+        learning_object_id=LEARNING_OBJECT_ID,
     )
 
 
@@ -138,9 +83,9 @@ def learning_session(*, session_type="review", goal=None) -> LearningSession:
         (ActivityType.MCQ, ReviewUpdateStatus.UPDATE, None),
         (ActivityType.CLOZE, ReviewUpdateStatus.UPDATE, None),
         (ActivityType.DICTATION, ReviewUpdateStatus.UPDATE, None),
-        (ActivityType.RECALL, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.INVALID_ASSESSMENT),
-        (ActivityType.TRANSLATION, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.INVALID_ASSESSMENT),
-        (ActivityType.SENTENCE_BUILD, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.INVALID_ASSESSMENT),
+        (ActivityType.RECALL, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
+        (ActivityType.TRANSLATION, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
+        (ActivityType.SENTENCE_BUILD, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
         (ActivityType.SPEAKING, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
         (ActivityType.SHADOWING, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
         (ActivityType.ROLEPLAY, ReviewUpdateStatus.NO_UPDATE, NoReviewUpdateReason.UNSUPPORTED_ACTIVITY),
@@ -233,159 +178,12 @@ def test_non_binary_deterministic_score_does_not_invent_grade(score):
     assert decision.reason == NoReviewUpdateReason.INSUFFICIENT_MAPPING
 
 
-@pytest.mark.parametrize(
-    ("status", "reason"),
-    [
-        ("reused", NoReviewUpdateReason.DUPLICATE_ASSESSMENT),
-        ("no_evidence", NoReviewUpdateReason.NO_VALIDATED_OUTCOME),
-        ("unsupported", NoReviewUpdateReason.NO_VALIDATED_OUTCOME),
-    ],
-)
-def test_non_created_assessments_do_not_update_review_state(status, reason):
-    decision = ReviewUpdatePolicy().decide(context(ActivityType.MCQ, status=status))
+def test_missing_score_or_concept_does_not_update():
+    no_score = context(ActivityType.MCQ, score=None)
+    no_concept = context(ActivityType.MCQ, concept_id=None)
 
-    assert decision.status == ReviewUpdateStatus.NO_UPDATE
-    assert decision.reason == reason
-
-
-def test_missing_assessment_or_evidence_does_not_update():
-    no_assessment = context(ActivityType.MCQ)
-    no_assessment.assessment = None
-    no_evidence = context(ActivityType.MCQ, evidence_rows=[])
-
-    assert ReviewUpdatePolicy().decide(no_assessment).reason == NoReviewUpdateReason.MISSING_ASSESSMENT
-    assert ReviewUpdatePolicy().decide(no_evidence).reason == NoReviewUpdateReason.MISSING_EVIDENCE
-
-
-def semantic_feedback(*, status="accepted", reason=None, verdict="correct") -> dict:
-    return {
-        "assessment": {
-            "metadata": {
-                "verdict": verdict,
-                "semantic_assessment_version": "5g8b-semantic-assessment",
-            }
-        },
-        "policy": {
-            "semantic_evidence_status": status,
-            "no_evidence_reason": reason,
-        },
-    }
-
-
-@pytest.mark.parametrize(
-    ("activity_type", "review_mode"),
-    [
-        (ActivityType.RECALL, ReviewMode.MEANING_TO_CONCEPT),
-        (ActivityType.TRANSLATION, ReviewMode.TEXT_TO_MEANING),
-        (ActivityType.SENTENCE_BUILD, ReviewMode.PRODUCTION_PROMPT),
-    ],
-)
-@pytest.mark.parametrize(("score", "grade"), [(1, ReviewGrade.GOOD), (0, ReviewGrade.AGAIN)])
-def test_accepted_semantic_binary_outcome_can_update(activity_type, review_mode, score, grade):
-    row = evidence(score=score, confidence=0.91, dimension=MasteryDimension.RECALL)
-    decision = ReviewUpdatePolicy().decide(
-        context(
-            activity_type,
-            score=score,
-            assessor_type="llm",
-            evidence_rows=[row],
-            feedback=semantic_feedback(verdict="correct" if score == 1 else "incorrect"),
-        )
-    )
-
-    assert decision.status == ReviewUpdateStatus.UPDATE
-    assert decision.grade == grade
-    assert decision.review_mode == review_mode
-
-
-@pytest.mark.parametrize("score", [0.25, 0.5, 0.75])
-def test_semantic_partial_scores_do_not_update_without_calibration(score):
-    row = evidence(score=score, confidence=0.91, dimension=MasteryDimension.RECALL)
-    decision = ReviewUpdatePolicy().decide(
-        context(
-            ActivityType.RECALL,
-            score=score,
-            assessor_type="llm",
-            evidence_rows=[row],
-            feedback=semantic_feedback(verdict="partially_correct"),
-        )
-    )
-
-    assert decision.status == ReviewUpdateStatus.NO_UPDATE
-    assert decision.reason == NoReviewUpdateReason.INSUFFICIENT_MAPPING
-
-
-@pytest.mark.parametrize(
-    ("policy_status", "policy_reason", "verdict", "expected_reason"),
-    [
-        ("no_evidence", "low_confidence", "correct", NoReviewUpdateReason.LOW_CONFIDENCE),
-        ("accepted", None, "uncertain", NoReviewUpdateReason.UNCERTAIN_SEMANTIC_ASSESSMENT),
-        ("no_evidence", "uncertain_assessment", "uncertain", NoReviewUpdateReason.UNCERTAIN_SEMANTIC_ASSESSMENT),
-    ],
-)
-def test_low_confidence_or_uncertain_semantic_outcomes_do_not_update(
-    policy_status,
-    policy_reason,
-    verdict,
-    expected_reason,
-):
-    decision = ReviewUpdatePolicy().decide(
-        context(
-            ActivityType.RECALL,
-            score=1,
-            assessor_type="llm",
-            feedback=semantic_feedback(status=policy_status, reason=policy_reason, verdict=verdict),
-        )
-    )
-
-    assert decision.status == ReviewUpdateStatus.NO_UPDATE
-    assert decision.reason == expected_reason
-
-
-class FakeReviewStates:
-    def __init__(self, state: ReviewState | None = None):
-        self.state = state
-        self.updates = []
-        self.lock = Lock()
-
-    def get_for_user(self, *, user_id, concept_id, review_mode):
-        if (
-            self.state
-            and self.state.user_id == user_id
-            and self.state.concept_id == concept_id
-            and self.state.review_mode == review_mode
-        ):
-            return self.state
-        return None
-
-    def update_scheduling_state(self, review_state):
-        with self.lock:
-            self.updates.append(review_state)
-            self.state = review_state
-            return review_state
-
-
-class FakeReviewEvents:
-    def __init__(self):
-        self.events = []
-        self.lock = Lock()
-
-    def get_for_assessment(self, *, assessment_id):
-        with self.lock:
-            return next((event for event in self.events if event.assessment_id == assessment_id), None)
-
-    def append(self, event):
-        with self.lock:
-            existing = next((row for row in self.events if row.assessment_id == event.assessment_id), None)
-            if existing is not None:
-                raise RuntimeError("duplicate review event")
-            self.events.append(event)
-            return event
-
-
-class FailingReviewEvents(FakeReviewEvents):
-    def append(self, event):
-        raise RuntimeError("event write failed")
+    assert ReviewUpdatePolicy().decide(no_score).reason == NoReviewUpdateReason.MISSING_SCORE
+    assert ReviewUpdatePolicy().decide(no_concept).reason == NoReviewUpdateReason.MISSING_CONCEPT
 
 
 def review_state(review_mode=ReviewMode.CONCEPT_TO_MEANING) -> ReviewState:
@@ -407,104 +205,6 @@ def test_fsrs_adapter_is_the_only_direct_fsrs_boundary_for_review_scheduler():
     adapter_source = open("app/modules/review/infrastructure/fsrs_adapter.py", encoding="utf-8").read()
     assert "from fsrs import" not in scheduler_source
     assert "from fsrs import" in adapter_source
-
-
-class IntegrationReviewStates(FakeReviewStates):
-    pass
-
-
-class IntegrationReviewEvents(FakeReviewEvents):
-    pass
-
-
-_DEFAULT_REVIEW_STATE = object()
-
-
-def make_mastery_service_with_review(*, response=None, state=_DEFAULT_REVIEW_STATE):
-    activity_row = activity(ActivityType.MCQ)
-    learning_object = LearningObject(
-        id=LEARNING_OBJECT_ID,
-        concept_id=CONCEPT_ID,
-        video_id=uuid4(),
-        transcript_segment_id=uuid4(),
-        evidence_text="putting it off",
-        start_ms=0,
-        end_ms=1000,
-    )
-    review_states = IntegrationReviewStates(review_state() if state is _DEFAULT_REVIEW_STATE else state)
-    review_events = IntegrationReviewEvents()
-    mastery, skill_states = FakeMastery(), FakeSkillStates()
-    service = MasteryEvidenceService(
-        attempts=FakeAttempts(),
-        assessments=FakeAssessments(),
-        mastery=mastery,
-        sessions=FakeSessions(),
-        activities=FakeActivities(activity_row),
-        learning_objects=FakeLearningObjects(learning_object),
-        skill_states=skill_states,
-        concepts=FakeConcepts(),
-        review_scheduler=ReviewScheduler(review_states=review_states, review_events=review_events, adapter=FSRSAdapter()),
-        assessment_applications=TransactionalAssessmentApplications(
-            mastery=mastery, skill_states=skill_states, review_states=review_states, review_events=review_events),
-    )
-    created_attempt = seed_attempt(service,
-        current_user(USER_A),
-        AttemptCreateRequest(activity_id=ACTIVITY_ID, response_payload=response or {"selected_option": "delay"}),
-    )
-    return service, created_attempt, review_states, review_events
-
-
-def test_mastery_pipeline_can_apply_one_review_update_after_valid_assessment():
-    service, created_attempt, review_states, review_events = make_mastery_service_with_review()
-
-    result = service.assess_attempt(current_user(USER_A), created_attempt.id)
-
-    assert result.status == "created"
-    assert result.review_update["status"] == "update"
-    assert result.review_update["grade"] == "good"
-    assert result.review_schedule["review_state"]["reps"] == 1
-    assert len(review_states.updates) == 1
-    assert len(review_events.events) == 1
-
-
-def test_duplicate_assessment_does_not_produce_second_review_update():
-    service, created_attempt, review_states, review_events = make_mastery_service_with_review()
-
-    first = service.assess_attempt(current_user(USER_A), created_attempt.id)
-    second = service.assess_attempt(current_user(USER_A), created_attempt.id)
-
-    assert first.status == "created"
-    assert second.status == "reused"  # the reused application commits no second transition
-    assert len(review_states.updates) == 1
-    assert len(review_events.events) == 1
-
-
-def test_concurrent_duplicate_assessment_has_one_review_transition():
-    service, created_attempt, review_states, review_events = make_mastery_service_with_review()
-
-    with ThreadPoolExecutor(max_workers=10) as executor:
-        results = list(
-            executor.map(
-                lambda _: service.assess_attempt(current_user(USER_A), created_attempt.id),
-                range(10),
-            )
-        )
-
-    assert sum(1 for result in results if result.status == "created") == 1
-    assert sum(1 for result in results if result.status == "reused") == 9
-    assert service.assessments.inserts == 1
-    assert service.mastery.upserts == 1
-    assert service.skill_states.upserts == 2
-    assert len(service.skill_states.rows) == 2
-    assert len(review_states.updates) == 1
-    assert len(review_events.events) == 1
-
-
-def test_review_scheduling_failure_is_not_reported_as_clean_success():
-    service, created_attempt, _, _ = make_mastery_service_with_review(state=None)
-
-    with pytest.raises(MasteryPersistenceError, match="failed before commit"):
-        service.assess_attempt(current_user(USER_A), created_attempt.id)
 
 
 def test_policy_has_zero_persistence_writes_and_no_mastery_mutation_path():

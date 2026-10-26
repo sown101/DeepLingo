@@ -168,8 +168,7 @@ def setup(store, client, base: str, run_dir: Path, recipe: dict, run_id: str) ->
     baseline = readback(store, uid)
     if any(baseline[table] for table in ("review_states", "attempts", "learning_sessions", "learner_videos")):
         raise RuntimeError("disposable_learner_has_unexpected_preexisting_learning_state")
-    atomic_new(run_dir / "learner-baseline.json", {"run_id": run_id, "user_id": uid,
-        "mastery_sha256": digest(baseline["concept_mastery"]), "skills_sha256": digest(baseline["learner_skill_states"])})
+    atomic_new(run_dir / "learner-baseline.json", {"run_id": run_id, "user_id": uid})
     return {"state_path": str(state_path), "user_id": uid}
 
 
@@ -197,8 +196,8 @@ def create_disposable(store, run_dir: Path, run_id: str, *, full: bool = False) 
     return {"state_path": str(state_path), "user_id": uid}
 
 
-OWNED = ("review_states", "attempts", "learning_sessions", "assessment_applications", "review_materializations",
-    "saved_concepts", "learner_videos", "user_language_preferences", "concept_mastery", "learner_skill_states",
+OWNED = ("review_states", "attempts", "learning_sessions",
+    "saved_concepts", "learner_videos", "user_language_preferences",
     "learner_practice_events", "learner_video_workspaces", "learner_region_preparation_requests",
     "learner_companion_memory", "learner_companion_settings", "learner_looked_up_concepts", "learner_quick_review_skips",
     "companion_plans", "companion_proposals")
@@ -209,8 +208,7 @@ def readback(store, uid: str, prior: dict | None = None) -> dict:
     rows["profiles"] = store.rows("profiles", {"id": "eq." + uid})
     # Indirect ownership remains queryable even after its parent was deleted.
     parents = prior or rows
-    for table, parent, field in (("assessments", "attempts", "attempt_id"),
-                                 ("session_activities", "learning_sessions", "session_id"),
+    for table, parent, field in (("session_activities", "learning_sessions", "session_id"),
                                  ("review_events", "review_states", "review_state_id")):
         ids = [str(UUID(r["id"])) for r in parents[parent]]
         rows[table] = store.rows(table, {field: "in.(" + ",".join(ids) + ")"}) if ids else []
@@ -220,7 +218,7 @@ def readback(store, uid: str, prior: dict | None = None) -> dict:
 def safe_readback(rows: dict) -> dict:
     """Do not export answer payloads, learner responses or memory text."""
     allowed = {"id", "user_id", "attempt_id", "session_id", "session_activity_id", "activity_id", "review_state_id",
-               "concept_id", "version", "status", "review_mode", "assessment_id", "application_policy_version"}
+               "concept_id", "version", "status", "review_mode", "submission_id", "outcome", "score", "graded_at", "effects"}
     return {table: [{k: v for k, v in row.items() if k in allowed} for row in values]
             for table, values in rows.items()}
 
@@ -377,8 +375,7 @@ def main() -> int:
             baseline = json.loads((args.run_dir / "learner-baseline.json").read_text())
             setup_receipt = json.loads((args.run_dir / "setup-result.json").read_text())
             result = {"run_id": config["run_id"], "user_id": identity["user_id"],
-                      "rows": safe_readback(rows), "mastery_unchanged": digest(rows["concept_mastery"]) == baseline["mastery_sha256"],
-                      "skills_unchanged": digest(rows["learner_skill_states"]) == baseline["skills_sha256"],
+                      "rows": safe_readback(rows),
                       "first_recognition_state_confirmed": review_state_confirmed(rows, setup_receipt["concept_id"])}
             atomic_new(args.run_dir / "server-readback.json", result)
             if not result["first_recognition_state_confirmed"]:

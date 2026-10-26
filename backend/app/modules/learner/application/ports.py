@@ -10,7 +10,7 @@ from uuid import UUID
 
 from app.modules.content.contracts import Concept, Language, LearningObject
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learner.domain.models import ConceptMastery, LearnerSkillState, Profile, UserLanguagePreference
+from app.modules.learner.domain.models import Profile, UserLanguagePreference
 from app.modules.learner.domain.video_coverage import VideoProfile
 from app.modules.learner.domain.word_lists import SenseCandidate
 
@@ -37,23 +37,7 @@ class LanguagePreferenceStore(Protocol):
     ) -> UserLanguagePreference: ...
 
 
-class SkillStateStore(Protocol):
-    def list_for_user(self, user_id: UUID, language_code: str | None = None) -> list[LearnerSkillState]: ...
-
-    def get_for_user(self, *, user_id: UUID, language_code: str, skill: str) -> LearnerSkillState | None: ...
-
-    def upsert_initial(self, *, user_id: UUID, language_code: str, skill: str) -> LearnerSkillState: ...
-
-
-class ConceptMasteryReader(Protocol):
-    def get_for_user(self, *, user_id: UUID, concept_id: UUID) -> ConceptMastery | None: ...
-
-
 # --- Content reads ------------------------------------------------------------
-
-class ConceptMasteryListReader(Protocol):
-    def list_for_user(self, *, user_id: UUID) -> list[ConceptMastery]: ...
-
 
 class ConceptListReader(Protocol):
     def list_by_ids(self, concept_ids: list) -> list[Concept]: ...

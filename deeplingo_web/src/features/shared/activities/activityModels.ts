@@ -6,8 +6,6 @@ import type {
   DictationExecution,
   McqContext,
   McqExecution,
-  SentenceBuildExecution,
-  TranslationExecution,
 } from "../../../lib/api/dto";
 
 export type ActivityAnswer = { selected_option: number } | { text: string };
@@ -21,21 +19,15 @@ export interface ParsedActivity {
     | { kind: "mcq"; execution: McqExecution }
     | { kind: "cloze"; execution: ClozeExecution }
     | { kind: "dictation"; execution: DictationExecution }
-    | { kind: "translation"; execution: TranslationExecution }
-    | { kind: "sentence_build"; execution: SentenceBuildExecution }
     | { kind: "unknown" };
 }
 
-export interface AttemptReceipt {
-  attemptId: string;
-}
-
+// The server's result of one graded answer (B4.2): the only outcomes are correct and incorrect.
 export interface AssessmentFeedback {
-  status: "assessed" | "unassessed";
-  outcome: "correct" | "incorrect" | "partial" | "uncertain";
-  correct: boolean | null;
-  score: number | null;
-  feedbackText: string | null;
+  outcome: "correct" | "incorrect";
+  correct: boolean;
+  score: number;
+  feedbackText: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -128,57 +120,6 @@ export function parseActivityResult(raw: unknown): ParsedActivity | null {
       }
       throw new ApiError("parse", null, { message: "Invalid dictation execution" });
     }
-    case "translation": {
-      const e = objectOf(execution);
-      if (
-        e &&
-        typeof e.instruction === "string" && e.instruction.trim() &&
-        typeof e.source_text === "string" && e.source_text.trim() &&
-        typeof e.target_text === "string" && e.target_text.trim() &&
-        e.source_text.includes(e.target_text) &&
-        typeof e.response_language === "string" && e.response_language.trim()
-      ) {
-        return {
-          ...base,
-          activityType: "translation",
-          payload: {
-            kind: "translation",
-            execution: {
-              instruction: e.instruction,
-              source_text: e.source_text,
-              target_text: e.target_text,
-              response_language: e.response_language,
-            },
-          },
-        };
-      }
-      throw new ApiError("parse", null, { message: "Invalid translation execution" });
-    }
-    case "sentence_build": {
-      const e = objectOf(execution);
-      if (
-        e &&
-        typeof e.instruction === "string" && e.instruction.trim() &&
-        typeof e.target_expression === "string" && e.target_expression.trim() &&
-        typeof e.meaning_hint === "string" && e.meaning_hint.trim() &&
-        typeof e.response_language === "string" && e.response_language.trim()
-      ) {
-        return {
-          ...base,
-          activityType: "sentence_build",
-          payload: {
-            kind: "sentence_build",
-            execution: {
-              instruction: e.instruction,
-              target_expression: e.target_expression,
-              meaning_hint: e.meaning_hint,
-              response_language: e.response_language,
-            },
-          },
-        };
-      }
-      throw new ApiError("parse", null, { message: "Invalid sentence-build execution" });
-    }
     default:
       return { ...base, activityType: "unknown", payload: { kind: "unknown" } };
   }
@@ -207,74 +148,16 @@ export function parseAudioPayload(raw: unknown): AudioExecutionPayload | null {
   };
 }
 
-export function parseAttemptReceipt(raw: unknown): AttemptReceipt {
-  if (!raw || typeof raw !== "object") {
-    throw new ApiError("parse", null, { message: "Invalid attempt receipt" });
-  }
-  const r = raw as Record<string, unknown>;
-  if (r.status !== "submitted" || !r.attempt || typeof r.attempt !== "object") {
-    throw new ApiError("parse", null, { message: "Invalid attempt receipt" });
-  }
-  const attempt = r.attempt as Record<string, unknown>;
-  if (typeof attempt.attempt_id !== "string" || !UUID_RE.test(attempt.attempt_id)) {
-    throw new ApiError("parse", null, { message: "Invalid attempt receipt" });
-  }
-  return { attemptId: attempt.attempt_id };
-}
-
 export function parseAssessmentFeedback(raw: unknown): AssessmentFeedback {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new ApiError("parse", null, { message: "Invalid assessment feedback" });
-  }
+  const invalid = () => new ApiError("parse", null, { message: "Invalid answer feedback" });
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalid();
   const r = raw as Record<string, unknown>;
-  const status = r.status;
-  const outcome = r.outcome;
-  const correct = r.correct;
-  const score = r.score;
-  const text = r.feedback_text;
-  const isStatus = (v: unknown): v is "assessed" | "unassessed" => v === "assessed" || v === "unassessed";
-  const isOutcome = (v: unknown): v is AssessmentFeedback["outcome"] =>
-    v === "correct" || v === "incorrect" || v === "partial" || v === "uncertain";
-  if (!isStatus(status)) {
-    throw new ApiError("parse", null, { message: "Invalid assessment feedback" });
-  }
-  if (correct !== undefined && correct !== null && typeof correct !== "boolean") {
-    throw new ApiError("parse", null, { message: "Invalid assessment correctness" });
-  }
-  if (score !== undefined && score !== null &&
-    (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1)) {
-    throw new ApiError("parse", null, { message: "Invalid assessment score" });
-  }
-  if (outcome === "uncertain") {
-    if (status !== "unassessed" || (correct !== null && correct !== undefined) || (score !== null && score !== undefined)) {
-      throw new ApiError("parse", null, { message: "Invalid uncertain assessment feedback" });
-    }
-  } else if (status === "assessed") {
-    if (!isOutcome(outcome) || outcome === "uncertain" ||
-      (correct !== null && correct !== undefined && typeof correct !== "boolean") ||
-      typeof score !== "number" || !Number.isFinite(score)) {
-      throw new ApiError("parse", null, { message: "Incomplete assessed feedback" });
-    }
-    if (
-      (outcome === "correct" && correct !== true) ||
-      (outcome === "incorrect" && correct === true) ||
-      (outcome === "partial" && correct !== false)
-    ) {
-      throw new ApiError("parse", null, { message: "Inconsistent assessed feedback" });
-    }
-  } else if (status === "unassessed" || !isOutcome(outcome)) {
-    throw new ApiError("parse", null, { message: "Invalid assessment feedback" });
-  }
-  if (typeof text !== "string" || !text.trim()) {
-    throw new ApiError("parse", null, { message: "Invalid assessment feedback text" });
-  }
-  return {
-    status,
-    outcome: outcome as AssessmentFeedback["outcome"],
-    correct: typeof correct === "boolean" ? correct : null,
-    score: typeof score === "number" ? score : null,
-    feedbackText: typeof text === "string" ? text : null,
-  };
+  const { outcome, correct, score, feedback_text: text } = r;
+  if (outcome !== "correct" && outcome !== "incorrect") throw invalid();
+  if (typeof correct !== "boolean" || correct !== (outcome === "correct")) throw invalid();
+  if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1) throw invalid();
+  if (typeof text !== "string" || !text.trim()) throw invalid();
+  return { outcome, correct, score, feedbackText: text };
 }
 
 function objectOf(value: unknown): Record<string, unknown> | null {

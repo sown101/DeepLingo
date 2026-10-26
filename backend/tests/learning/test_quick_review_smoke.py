@@ -104,7 +104,7 @@ def test_readback_queries_indirect_rows_after_parent_deleted():
             return []
     previous = {"attempts": [{"id": aid}], "learning_sessions": [{"id": sid}], "review_states": [{"id": rid}]}
     smoke.readback(Store(), str(uuid4()), previous)
-    assert ("assessments", {"attempt_id": f"in.({aid})"}) in calls
+    assert not [table for table, _ in calls if table in ("assessments", "assessment_applications")]
     assert ("session_activities", {"session_id": f"in.({sid})"}) in calls
     assert ("review_events", {"review_state_id": f"in.({rid})"}) in calls
 

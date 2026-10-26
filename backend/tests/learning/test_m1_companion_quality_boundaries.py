@@ -27,7 +27,6 @@ def test_all_40_scripts_execute_every_line_through_real_service(scenario):
     assert all(c.error is None for c in result.calls)
     assert not result.hard_failures
     assert all("<video_part>" in p for p in service.model.prompts[:-1])
-    assert all(call["read_mastery"] is False for call in service.catalog.calls)
 
 
 def test_new_conversation_uses_new_region_and_old_ticket_keeps_its_server_context():

@@ -5,7 +5,7 @@ import httpx
 import pytest
 from openai import APIStatusError
 
-from app.modules.assessment.domain.semantic import LLMSemanticAssessment
+from tests.platform.structured_result_model import LLMSemanticAssessment
 from app.platform.config import settings
 from app.platform.llm import openai_compatible as providers_module
 from app.modules.content.infrastructure import llm_enrichment as enrichment_module

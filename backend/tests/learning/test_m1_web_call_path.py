@@ -1,29 +1,21 @@
-"""The web Quick review MCQ selects deterministic assessment even with an AI provider wired."""
-from unittest.mock import Mock
+"""The web Quick review MCQ is graded from the stored key, with no AI dependency."""
+from uuid import uuid4
 
 import pytest
 
-from tests.assessment.test_application_transaction import create_attempt, make_hardened_service
-from tests.assessment.test_evidence_application import USER_A, current_user
-from tests.learning.test_quick_review_end_to_end import GOAL, build_batch, stored
-from app.modules.assessment.application.deterministic import DeterministicAssessmentService
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
+from tests.assessment.answer_fakes import ACTIVITY_ID, USER_A, current_user, make_answer_service
+from tests.learning.test_quick_review_end_to_end import GOAL, build_batch, executor, stored
 
 
 @pytest.mark.parametrize("source", ["video", "example", "meaning"])
-def test_web_quick_review_mcq_never_calls_the_configured_semantic_provider(source):
+def test_web_quick_review_mcq_is_graded_without_any_ai_dependency(source):
     item = build_batch(source)  # actual production deterministic question builder, fake stores
-    service, parts = make_hardened_service(activity=stored(item))
-    provider = Mock()
-    provider.generate_structured.side_effect = AssertionError("Quick review MCQ must not call AI")
-    service.semantic_provider = provider
-    service.transcript_segments = Mock()  # all semantic-dispatch dependencies are present
-    original = service.sessions.get_for_user
-    service.sessions.get_for_user = lambda *, session_id, user_id: original(
-        session_id=session_id, user_id=user_id).model_copy(update={"goal": dict(GOAL)})
-    attempt = create_attempt(service, response={"selected_option": item["expected_response_payload"]["correct_option"]})
-    assert isinstance(service._assessment_service_for_attempt(current_user(USER_A), attempt.id),
-                      DeterministicAssessmentService)
-    result = service.assess_attempt(current_user(USER_A), attempt.id)
-    assert result.status == "created"
-    provider.generate_structured.assert_not_called()
-    assert len(parts["review_events"].events) == 1 and parts["mastery"].rows == {}
+    activity = stored(item)
+    service, parts = make_answer_service(activity=activity, goal=GOAL, execution=executor(activity))
+    assert not [name for name in vars(service) if "provider" in name or "semantic" in name]
+    submission = AttemptSubmission(
+        submission_id=uuid4(), raw_response={"selected_option": item["expected_response_payload"]["correct_option"]})
+    result = service.answer(current_user(USER_A), ACTIVITY_ID, submission)
+    assert result.status == "created" and result.outcome == "correct"
+    assert len(parts.review_events.events) == 1

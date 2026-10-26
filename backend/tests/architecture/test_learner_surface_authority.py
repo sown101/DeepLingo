@@ -28,7 +28,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
     ("POST", "/learner/me/initialize"),
-    ("GET", "/learner/me/skills"),
     ("GET", "/learner/me/library/videos"),
     ("POST", "/learner/me/library/videos"),
     ("GET", "/learner/me/library/videos/{library_item_id}"),
@@ -55,15 +54,9 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/quick-review/skips"),
     ("DELETE", "/learner/me/quick-review/skips/{concept_id}"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
-    ("POST", "/learner/me/library/videos/{library_item_id}/learning-sessions"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
-    ("POST", "/learner/me/session-activities/{session_activity_id}/attempts"),
-    ("POST", "/learner/me/attempts/{attempt_id}/assess"),
-    ("GET", "/learner/me/review-queue"),
-    ("POST", "/learner/me/review-sessions"),
-    ("GET", "/learner/me/review-sessions/{session_id}"),
-    ("GET", "/learner/me/review-sessions/{session_id}/next"),
+    ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # ADR-014: non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("GET", "/learner/me/speaking/jam/topics"),
@@ -87,7 +80,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     # Read-only learner statistics (practice calendar, review forecast, mastery summary).
     ("GET", "/learner/me/activity-calendar"),
     ("GET", "/learner/me/review-forecast"),
-    ("GET", "/learner/me/mastery-summary"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
     # ADR-020: My words (server-resolved Concepts; saved = priority request only) and the
@@ -124,7 +116,6 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
     ("POST", "/learner/me/initialize"),
-    ("GET", "/learner/me/skills"),
     ("GET", "/learner/me/library/videos"),
     ("POST", "/learner/me/library/videos"),
     ("GET", "/learner/me/library/videos/{library_item_id}"),
@@ -151,15 +142,9 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/quick-review/skips"),
     ("DELETE", "/learner/me/quick-review/skips/{concept_id}"),
     ("GET", "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept"),
-    ("POST", "/learner/me/library/videos/{library_item_id}/learning-sessions"),
     ("GET", "/learner/me/video-learning-sessions/{session_id}/next"),
     ("GET", "/learner/me/session-activities/{session_activity_id}/execute"),
-    ("POST", "/learner/me/session-activities/{session_activity_id}/attempts"),
-    ("POST", "/learner/me/attempts/{attempt_id}/assess"),
-    ("GET", "/learner/me/review-queue"),
-    ("POST", "/learner/me/review-sessions"),
-    ("GET", "/learner/me/review-sessions/{session_id}"),
-    ("GET", "/learner/me/review-sessions/{session_id}/next"),
+    ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # ADR-014: non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
     ("GET", "/learner/me/speaking/jam/topics"),
@@ -181,7 +166,6 @@ CLIENT_CONTRACT = {
     # Read-only learner statistics (practice calendar, review forecast, mastery summary).
     ("GET", "/learner/me/activity-calendar"),
     ("GET", "/learner/me/review-forecast"),
-    ("GET", "/learner/me/mastery-summary"),
     # Read-only meaning of any selected word or phrase in an owned transcript.
     ("POST", "/learner/me/library/videos/{library_item_id}/lookup"),
     # ADR-020: My words (server-resolved Concepts; saved = priority request only) and the
@@ -225,6 +209,16 @@ REMOVED_ROUTES = [
     ("POST", f"/learner/me/session-activities/{_ID}/validate"),
     ("POST", f"/learner/me/session-activities/{_ID}/persist"),
     ("GET", "/learner/me/review-candidates"),
+    ("POST", f"/learner/me/session-activities/{_ID}/attempts"),
+    ("POST", f"/learner/me/attempts/{_ID}/assess"),
+    # B3 (2026-10-26): the old review session, the planner-based video practice start, mastery and skill states.
+    ("GET", "/learner/me/review-queue"),
+    ("POST", "/learner/me/review-sessions"),
+    ("GET", f"/learner/me/review-sessions/{_ID}"),
+    ("GET", f"/learner/me/review-sessions/{_ID}/next"),
+    ("POST", f"/learner/me/library/videos/{_ID}/learning-sessions"),
+    ("GET", "/learner/me/skills"),
+    ("GET", "/learner/me/mastery-summary"),
     ("GET", "/learner/me/review-candidates/eligibility"),
     ("GET", "/learner/me/review-candidates/scoring"),
     ("GET", "/learner/me/review-candidates/selection"),
@@ -352,7 +346,6 @@ def test_video_learning_provider_composes_learning_providers():
     params = api_dependencies.get_video_learning_service.__defaults__
     dependencies = {param.dependency for param in params}
     assert dependencies == {
-        api_dependencies.get_planner_service,
         api_dependencies.get_activity_generation_service,
         api_dependencies.get_activity_validation_service,
         api_dependencies.get_activity_persistence_service,
@@ -361,17 +354,19 @@ def test_video_learning_provider_composes_learning_providers():
 
 
 def test_bootstrap_dependency_override_reaches_product_route():
+    from app.modules.learner.application.views import LearnerLanguageProfile
+
     class FakeLearnerModel:
-        def list_skill_states(self, current_user, language_code=None):
+        def get_language_profile(self, current_user):
             assert current_user.id == USER_A
-            return []
+            return LearnerLanguageProfile(learning_language="en", support_language="vi", is_complete=True)
 
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()
     app.dependency_overrides[get_learner_model_service] = lambda: FakeLearnerModel()
     try:
-        response = TestClient(app).get(f"{PREFIX}/learner/me/skills", headers={"Authorization": "Bearer a.b.c"})
+        response = TestClient(app).get(f"{PREFIX}/learner/me/language-profile", headers={"Authorization": "Bearer a.b.c"})
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json()["learning_language"] == "en"
     finally:
         app.dependency_overrides.clear()
 

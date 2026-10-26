@@ -9,7 +9,6 @@ from fastapi.responses import JSONResponse
 
 from app.platform.body_limit import BodySizeLimitMiddleware
 from app.platform.config import settings
-from app.platform.llm import acceptance as acceptance_run
 from app.platform.logging import setup_logging
 from app.platform.persistence import request_read_cache
 
@@ -81,7 +80,6 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     setup_logging()
-    acceptance_run.configure_from_settings(settings)  # M1 acceptance run: off unless isolated and configured
     app = FastAPI(
         title=settings.PROJECT_NAME,
         version="1.0.0",

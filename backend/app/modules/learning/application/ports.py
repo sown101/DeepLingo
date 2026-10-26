@@ -21,7 +21,7 @@ from app.modules.content.contracts import (
     Video,
     VideoTranscript,
 )
-from app.modules.learner.contracts import ConceptMastery, LearnerSkillState, UserLanguagePreference
+from app.modules.learner.contracts import UserLanguagePreference
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 
 
@@ -88,16 +88,6 @@ class LanguagePreferenceReader(Protocol):
     def list_for_user(self, user_id: UUID) -> list[UserLanguagePreference]: ...
 
     def get_by_language_for_user(self, *, user_id: UUID, language_code: str) -> UserLanguagePreference | None: ...
-
-
-class ConceptMasteryReader(Protocol):
-    def get_for_user(self, *, user_id: UUID, concept_id: UUID) -> ConceptMastery | None: ...
-
-    def list_for_user_concepts(self, *, user_id: UUID, concept_ids: list[UUID]) -> list[ConceptMastery]: ...
-
-
-class SkillStateReader(Protocol):
-    def list_for_user(self, user_id: UUID, language_code: str | None = None) -> list[LearnerSkillState]: ...
 
 
 class ConceptMarksReader(Protocol):

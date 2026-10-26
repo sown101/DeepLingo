@@ -12,8 +12,7 @@ recommendations were filtered — see §14).
 
 Governance: this document describes presentation only. It cannot override
 product architecture or server authority (§13). Product semantics and
-backend contracts are defined in `/AGENTS.md`,
-`/docs/architecture/DATA_AUTHORITY.md` and
+backend contracts are defined in `/AGENTS.md` and
 [`../AGENTS.md`](../../AGENTS.md) / [`../docs/web-boundary.md`](../../docs/web-boundary.md).
 
 ---
@@ -277,7 +276,7 @@ This design system documents presentation. It cannot and must not override
 product architecture: the UI never invents or implies **mastery, FSRS
 state/ratings, due dates, scores, Evidence, activity selection, ReviewMode,
 expected answers, Concept identity or completion**. Those are server-owned
-(see `/AGENTS.md`, `/docs/architecture/DATA_AUTHORITY.md`). Any visual
+(see `/AGENTS.md`). Any visual
 treatment that would display an inferred value from any of those
 categories is a boundary violation, not a style choice. Where the UI shows
 scores, it shows server projections with honest caveats (Progress:

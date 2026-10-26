@@ -5,16 +5,12 @@ from app.modules.learning.application.views import (
     DictationExecution,
     MCQExecution,
     NoticeExecution,
-    SentenceBuildExecution,
-    TranslationExecution,
     WatchExecution,
 )
 from app.modules.learning.domain.activity import (
     ActivityGenerationRequest,
     ActivityGenerationResult,
     GeneratedActivity,
-    ProductionSemanticTarget,
-    TranslationSemanticTarget,
 )
 from app.modules.learning.domain.persistence import (
     ActivityPersistenceResult,

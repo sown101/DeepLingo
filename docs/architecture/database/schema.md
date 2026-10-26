@@ -8,14 +8,13 @@ backend; the authoritative migration list is `backend/supabase/migrations/`.
 
 DeepLingo v3 models an adaptive learning loop:
 
-`real content -> learning objects -> learner model -> session planner -> practice -> assessment -> mastery update -> review -> next session`
+`real content -> learning objects -> saved words (targets) -> practice -> assessment -> review -> next session`
 
 The schema keeps these concepts separate:
 
 - `dictionary_entries`: linguistic reference information.
 - `concepts`: canonical learnable entities.
 - `learning_objects`: context-specific evidence where a concept occurs.
-- `concept_mastery`: how well a learner knows a concept.
 - `review_states`: when and how the learner should review a concept.
 
 ## Namespace
@@ -44,12 +43,9 @@ User-owned tables:
 
 - `v3.profiles`
 - `v3.user_language_preferences`
-- `v3.learner_skill_states`
-- `v3.concept_mastery`
 - `v3.learning_sessions`
 - `v3.session_activities`
 - `v3.attempts`
-- `v3.assessments`
 - `v3.review_states`
 - `v3.review_events`
 - `v3.saved_concepts`
@@ -84,7 +80,6 @@ Not allowed as JSONB:
 - language identity
 - translation rows
 - romanization rows
-- mastery scores
 - FSRS current fields
 - statuses
 - timestamps
@@ -98,9 +93,7 @@ Not allowed as JSONB:
 
 This invariant is documented on the column and should be enforced in the backend service layer unless a future schema revision adds a composite denormalized constraint.
 
-`concept_mastery.overall`, `concept_mastery.confidence`, and `concept_mastery.state` are calculated by the backend `MasteryUpdater`, not by database triggers.
-
-`watch` activities represent exposure. They should not directly create strong mastery gains without assessed evidence.
+`watch` activities represent exposure. They create no Evidence without an assessed answer.
 
 ## Security
 
@@ -109,7 +102,7 @@ Policies use `to anon`, `to authenticated`, and `(select auth.uid())` patterns.
 Content tables expose public reads where useful.
 User-owned tables are isolated by the authenticated user or by ownership through parent tables.
 
-Review events are intended to be append-only. The schema does not define user insert/update policies for assessments, review states, or review events; trusted backend services should write these using server-side credentials.
+Review events are intended to be append-only. The schema does not define user insert/update policies for review states or review events; trusted backend services should write these using server-side credentials.
 
 ## Seed Data
 

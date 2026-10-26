@@ -28,15 +28,18 @@ from app.modules.learning.application.quick_review import DueReviewCard, QuickRe
 from app.modules.learning.domain.quick_review import QUICK_REVIEW_POLICY_VERSION
 from app.modules.learning.domain.session import LearningSession, SessionActivity
 from app.modules.review.domain.models import ReviewMode
-from tests.assessment.test_application_transaction import REVIEW_STATE_ID, create_attempt, make_hardened_service
-from tests.assessment.test_evidence_application import (
+from app.modules.assessment.domain.attempt_submission import AttemptSubmission
+from tests.assessment.answer_fakes import (
+    REVIEW_STATE_ID,
     ACTIVITY_ID,
     CONCEPT_ID,
     LEARNING_OBJECT_ID,
     SESSION_A,
     USER_A,
     USER_B,
+    AuthVerifier,
     current_user,
+    make_answer_service,
 )
 
 VIDEO_ID, TRACK_ID, SEGMENT_ID, LIBRARY_ITEM = uuid4(), uuid4(), uuid4(), uuid4()
@@ -174,12 +177,9 @@ def serving(activity: SessionActivity, *, before: list[SessionActivity] = (), ch
 
 def answer(activity: SessionActivity, option: int):
     """The answer through the real assessment and quick_review_v1 application."""
-    service, parts = make_hardened_service(activity=activity)
-    original = service.sessions.get_for_user
-    service.sessions.get_for_user = lambda *, session_id, user_id: (
-        original(session_id=session_id, user_id=user_id).model_copy(update={"goal": dict(GOAL)}))
-    attempt = create_attempt(service, response={"selected_option": option})
-    return service.assess_attempt(current_user(USER_A), attempt.id), parts
+    service, parts = make_answer_service(activity=activity, goal=GOAL, execution=executor(activity))
+    submission = AttemptSubmission(submission_id=uuid4(), raw_response={"selected_option": option})
+    return service.answer(current_user(USER_A), ACTIVITY_ID, submission), parts
 
 
 @pytest.mark.parametrize("source", ["video", "example", "meaning"])
@@ -208,9 +208,8 @@ def test_a_built_question_is_served_answered_and_moves_only_the_schedule(source)
         assert execution.question == "What does “put off” mean?" and execution.context is None
 
     result, parts = answer(activity, item["expected_response_payload"]["correct_option"])
-    assert result.status == "created" and parts["review_states"].state.version == 1
-    assert len(parts["review_events"].events) == 1
-    assert parts["mastery"].rows == {} and result.mastery is None and result.skill_states == []
+    assert result.status == "created" and parts.review_states.state.version == 1
+    assert len(parts.review_events.events) == 1
 
 
 def test_a_video_question_whose_sentence_no_longer_matches_is_not_served():
@@ -247,7 +246,6 @@ def test_the_execute_route_answers_409_for_a_closed_question():
     from app.main import app
     from app.bootstrap.wiring.identity import get_jwt_verifier
     from app.bootstrap.wiring.learning import get_activity_execution_service
-    from tests.assessment.test_attempt_submission import AuthVerifier
     activity = stored(build_batch("meaning")).model_copy(update={"status": "skipped"})
     old = dict(app.dependency_overrides)
     app.dependency_overrides[get_jwt_verifier] = lambda: AuthVerifier()

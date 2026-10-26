@@ -20,7 +20,7 @@ const LO = "44444444-4444-4444-4444-444444444444";
 const rawWord = {
   concept_id: CONCEPT, language_code: "en", text: "give up", kind: "expression", gloss: "To stop trying.",
   list: "saved", saved: true, save_source: "lookup", added_at: "2026-10-16T00:00:00Z",
-  mastery_state: null, mastery_overall: null, next_review_at: null,
+  next_review_at: null,
 };
 
 function word(overrides: Partial<MyWord> = {}): MyWord {
@@ -51,7 +51,7 @@ describe("My words models", () => {
 describe("My words screen", () => {
   function words() {
     return {
-      list: vi.fn(async () => ({ words: [word(), word({ conceptId: "c2", text: "airport", list: "known", status: "known", masteryOverall: 0.8 })], summary: null })),
+      list: vi.fn(async () => ({ words: [word(), word({ conceptId: "c2", text: "airport", list: "known", status: "known" })], summary: null })),
       remove: vi.fn(async () => undefined),
       search: vi.fn(async () => [{
         entryId: "e1", headword: "take off", level: "A2", sourceName: "Wiktionary", sourceLicense: "CC BY-SA 4.0",
@@ -241,7 +241,7 @@ describe("I know this", () => {
                                        current_activity: null, known: true }),
         activity: null,
       })),
-      attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+      attempts: { submitAnswer: vi.fn() },
     };
     mount(<LearningSessionScreen knownCheck />, { learningSession: api },
           `/library/videos/${LIB}/known-check/${LO}`, "/library/videos/:libraryItemId/known-check/:learningObjectId");
@@ -270,7 +270,7 @@ describe("Practise a saved word from its example", () => {
                                      current_activity: null }),
       activity: null,
     })),
-    attempts: { submitAttempt: vi.fn(), assessAttempt: vi.fn() },
+    attempts: { submitAnswer: vi.fn() },
     ...overrides,
   });
 

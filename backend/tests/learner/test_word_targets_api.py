@@ -34,7 +34,6 @@ def api():
     words = MyWordsService(
         saved=env.targets, known=known, resolver=resolver,
         concepts=SimpleNamespace(list_by_ids=lambda ids: [resolved["concept"]] if resolved["concept"].id in ids else []),
-        mastery=SimpleNamespace(list_for_user_concepts=lambda **_: []),
         reviews=SimpleNamespace(next_due_by_concept=lambda **_: {}),
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kw: object()),
         targets=env.service,

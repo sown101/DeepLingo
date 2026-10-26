@@ -3,7 +3,6 @@ from celery.signals import after_setup_logger, after_setup_task_logger, worker_p
 
 from app.platform.celery import celery_app
 from app.platform.config import settings
-from app.platform.llm import acceptance as acceptance_run
 from app.platform.logging import install_redaction
 
 
@@ -21,9 +20,6 @@ celery_app.conf.update(
         },
     },
 )
-
-# M1 acceptance run: after the schedule above, so a run that is on replaces it (it runs no beat schedule).
-acceptance_run.configure_from_settings(settings)
 
 
 @worker_process_shutdown.connect

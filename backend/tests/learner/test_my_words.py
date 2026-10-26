@@ -70,7 +70,6 @@ def service(resolved=None, *, learns_en=True):
     return MyWordsService(
         saved=FakeSaved(), known=FakeKnown(), resolver=resolver,
         concepts=SimpleNamespace(list_by_ids=lambda ids: [resolved] if resolved.id in ids else []),
-        mastery=SimpleNamespace(list_for_user_concepts=lambda **_: []),
         reviews=SimpleNamespace(next_due_by_concept=lambda **kwargs: {resolved.id: due}),
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kwargs: (
             object() if learns_en and kwargs["language_code"] == "en" else None)),

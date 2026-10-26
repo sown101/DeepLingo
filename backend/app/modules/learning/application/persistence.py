@@ -10,8 +10,6 @@ from pydantic import ValidationError
 from app.modules.learning.domain.activity import (
     ActivityGenerationRequest,
     GeneratedActivity,
-    ProductionSemanticTarget,
-    TranslationSemanticTarget,
 )
 from app.modules.learning.domain.persistence import (
     ActivityPersistenceResult,
@@ -171,50 +169,6 @@ def _verify_expected_response_policy(request: ActivityGenerationRequest, generat
             raise ActivityPersistenceError("CLOZE evidence policy mismatch")
         if not expected or not expected.get("answer"):
             raise ActivityPersistenceError("CLOZE missing validated expected answer")
-        return
-    if generated.activity_type == ActivityType.TRANSLATION:
-        if policy.produces_evidence or policy.expected_response_type != "none":
-            raise ActivityPersistenceError("TRANSLATION generation evidence policy mismatch")
-        try:
-            target = TranslationSemanticTarget.model_validate((expected or {}).get("semantic_target"))
-        except ValidationError as exc:
-            raise ActivityPersistenceError("TRANSLATION missing validated semantic target") from exc
-        segment = request.context.transcript_segment
-        if (
-            target.concept_id != request.concept_id
-            or target.learning_object_id != request.learning_object_id
-            or segment is None
-            or target.transcript_segment_id != segment.id
-            or target.concept_sense_key != request.context.concept.sense_key
-            or _normalize_language(target.response_language)
-            != _normalize_language(request.context.support_language_code)
-        ):
-            raise ActivityPersistenceError("TRANSLATION semantic target does not match trusted source chain")
-        return
-    if generated.activity_type == ActivityType.SENTENCE_BUILD:
-        if policy.produces_evidence or policy.expected_response_type != "none":
-            raise ActivityPersistenceError("SENTENCE_BUILD generation evidence policy mismatch")
-        try:
-            target = ProductionSemanticTarget.model_validate((expected or {}).get("semantic_target"))
-        except ValidationError as exc:
-            raise ActivityPersistenceError("SENTENCE_BUILD missing validated semantic target") from exc
-        segment = request.context.transcript_segment
-        if (
-            target.concept_id != request.concept_id
-            or target.learning_object_id != request.learning_object_id
-            or segment is None
-            or target.transcript_segment_id != segment.id
-            or target.concept_sense_key != request.context.concept.sense_key
-            or _normalize_text(target.canonical_target_expression)
-            != _normalize_text(request.context.concept.canonical_text)
-            or _normalize_text(target.occurrence_text)
-            != _normalize_text(request.context.learning_object.evidence_text)
-            or _normalize_text(target.source_occurrence) != _normalize_text(segment.text)
-            or _normalize_language(target.learning_language) != _normalize_language(request.language_code)
-            or _normalize_language(target.support_language)
-            != _normalize_language(request.context.support_language_code)
-        ):
-            raise ActivityPersistenceError("SENTENCE_BUILD semantic target does not match trusted source chain")
         return
     raise ActivityPersistenceError("Unsupported activity type for persistence")
 
