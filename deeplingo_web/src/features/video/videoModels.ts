@@ -1,10 +1,15 @@
 import { ApiError } from "../../lib/api/errors";
 import type {
   ConceptInteractionView,
+  DictionarySenseView,
+  MeaningProvenance,
   LearningObjectOccurrenceView,
+  LookupProvenance,
+  LookupSourceView,
   PlayableVideo,
   TranscriptSegmentView,
   VideoTranscriptView,
+  WordLookupView,
 } from "../../lib/api/dto";
 
 const UUID_RE =
@@ -180,7 +185,57 @@ export function parseConceptInteractionView(raw: unknown): ConceptInteractionVie
     support_language_code: str(r.support_language_code, "support_language_code"),
     contextual_meaning: meaning,
     explanation,
+    ...parseMeaningSource(r),
   };
+}
+
+// An older backend omits both fields: its meanings are unverified. A "dictionary" meaning
+// must carry its sense and licence credit, with https links only.
+function parseMeaningSource(r: Record<string, unknown>): {
+  meaning_provenance: MeaningProvenance;
+  dictionary_sense: DictionarySenseView | null;
+} {
+  const provenance = r.meaning_provenance ?? "unverified";
+  if (provenance === "unverified") {
+    if (r.dictionary_sense != null) {
+      throw new ApiError("parse", null, { message: "Invalid meaning provenance" });
+    }
+    return { meaning_provenance: "unverified", dictionary_sense: null };
+  }
+  if (provenance !== "dictionary") {
+    throw new ApiError("parse", null, { message: "Invalid meaning provenance" });
+  }
+  const d = object(r.dictionary_sense, "Invalid dictionary sense");
+  return {
+    meaning_provenance: "dictionary",
+    dictionary_sense: {
+      headword: str(d.headword, "headword"),
+      reading: optionalText(d.reading, "reading"),
+      part_of_speech: optionalText(d.part_of_speech, "part_of_speech"),
+      definition: str(d.definition, "definition"),
+      source_name: str(d.source_name, "source_name"),
+      source_url: httpsUrl(d.source_url, "source_url"),
+      license_name: str(d.license_name, "license_name"),
+      license_url: httpsUrl(d.license_url, "license_url"),
+    },
+  };
+}
+
+function optionalText(value: unknown, key: string): string | null {
+  if (value == null) return null;
+  return str(value, key);
+}
+
+function httpsUrl(value: unknown, key: string): string {
+  const text = str(value, key);
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new ApiError("parse", null, { message: `Invalid ${key}` });
+  }
+  if (url.protocol !== "https:") throw new ApiError("parse", null, { message: `Invalid ${key}` });
+  return url.toString();
 }
 
 function object(value: unknown, message: string): Record<string, unknown> {
@@ -213,4 +268,76 @@ function nullableString(value: unknown, key: string): string | null {
   if (value === null) return null;
   if (typeof value === "string") return value;
   throw new ApiError("parse", null, { message: `Invalid ${key}` });
+}
+
+const LOOKUP_PROVENANCE = ["translated_from_sense", "ai_unverified", "dictionary_only", "unavailable"] as const;
+
+export function parseWordLookupView(raw: unknown, segmentText: string): WordLookupView {
+  const r = object(raw, "Invalid lookup response");
+  const count = [...segmentText].length;
+  const at = (value: unknown) => {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > count) {
+      throw new ApiError("parse", null, { message: "Invalid lookup span" });
+    }
+    return value;
+  };
+  const [selectionStart, selectionEnd, unitStart, unitEnd] = [
+    at(r.selection_start), at(r.selection_end), at(r.unit_start), at(r.unit_end),
+  ];
+  if (selectionEnd <= selectionStart || unitEnd <= unitStart || unitStart > selectionStart || unitEnd < selectionEnd) {
+    throw new ApiError("parse", null, { message: "Invalid lookup span" });
+  }
+  const unitText = str(r.unit_text, "unit_text");
+  if ([...segmentText].slice(unitStart, unitEnd).join("") !== unitText) {
+    throw new ApiError("parse", null, { message: "Invalid lookup unit" });
+  }
+  if (r.unit_kind !== "word" && r.unit_kind !== "phrase") {
+    throw new ApiError("parse", null, { message: "Invalid lookup unit kind" });
+  }
+  if (typeof r.selection_is_part !== "boolean") {
+    throw new ApiError("parse", null, { message: "Invalid lookup flag" });
+  }
+  const provenance = r.meaning_provenance;
+  if (typeof provenance !== "string" || !(LOOKUP_PROVENANCE as readonly string[]).includes(provenance)) {
+    throw new ApiError("parse", null, { message: "Invalid lookup provenance" });
+  }
+  const meaning = nullableString(r.meaning, "meaning");
+  if ((provenance === "translated_from_sense" || provenance === "ai_unverified") && meaning === null) {
+    throw new ApiError("parse", null, { message: "Lookup meaning missing" });
+  }
+  const gloss = nullableString(r.dictionary_gloss, "dictionary_gloss");
+  let source: LookupSourceView | null = null;
+  if (r.source != null) {
+    const s = object(r.source, "Invalid lookup source");
+    source = {
+      name: str(s.name, "source.name"),
+      license_name: str(s.license_name, "source.license_name"),
+      license_url: httpsUrl(s.license_url, "source.license_url"),
+      entry_url: httpsUrl(s.entry_url, "source.entry_url"),
+    };
+  }
+  // A dictionary credit always comes with the dictionary text it credits.
+  if ((source === null) !== (gloss === null)) {
+    throw new ApiError("parse", null, { message: "Invalid lookup source" });
+  }
+  return {
+    segment_id: uuid(r.segment_id),
+    selection_start: selectionStart,
+    selection_end: selectionEnd,
+    unit_start: unitStart,
+    unit_end: unitEnd,
+    unit_text: unitText,
+    unit_kind: r.unit_kind,
+    selection_is_part: r.selection_is_part,
+    headword: nullableString(r.headword, "headword"),
+    reading: nullableString(r.reading, "reading"),
+    part_of_speech: nullableString(r.part_of_speech, "part_of_speech"),
+    dictionary_gloss: gloss,
+    sense_id: nullableString(r.sense_id, "sense_id"),
+    meaning,
+    note: nullableString(r.note, "note"),
+    meaning_provenance: provenance as LookupProvenance,
+    level: nullableString(r.level, "level"),
+    source,
+  };
 }

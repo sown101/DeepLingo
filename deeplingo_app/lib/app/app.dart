@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api/api_client.dart';
 import '../core/auth/session_manager.dart';
+import '../core/cache/read_cache.dart';
 import '../design_system/theme/app_theme.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/auth/domain/auth_repository.dart';
@@ -12,12 +13,24 @@ import '../features/concept/data/api_concept_repository.dart';
 import '../features/concept/domain/concept_repository.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/onboarding/domain/onboarding_repository.dart';
+import '../features/progress/data/api_learner_stats_repository.dart';
 import '../features/progress/domain/learner_skill.dart';
+import '../features/progress/domain/learner_stats.dart';
+import '../features/review/domain/review_forecast.dart';
 import '../features/library/domain/library_repository.dart';
 import '../features/learning_session/application/learning_session_bloc.dart';
 import '../features/learning_session/domain/learning_session_repository.dart';
 import '../features/review/application/review_bloc.dart';
 import '../features/review/domain/review_repository.dart';
+import '../features/companion/data/api_companion_repository.dart';
+import '../features/words/data/api_words_repository.dart';
+import '../features/words/domain/words.dart';
+import '../features/companion/domain/companion_repository.dart';
+import '../features/plan/data/api_plan_repository.dart';
+import '../features/plan/domain/plan_repository.dart';
+import '../features/privacy/data/account_data_repository.dart';
+import '../features/speaking/data/api_speaking_repository.dart';
+import '../features/speaking/domain/speaking_repository.dart';
 import '../features/video/data/api_video_repository.dart';
 import '../features/video/domain/video_repository.dart';
 
@@ -25,6 +38,7 @@ class DeepLingoV2App extends StatelessWidget {
   const DeepLingoV2App({
     required this.router,
     required this.session,
+    required this.readCache,
     required this.api,
     required this.authRepository,
     required this.onboardingRepository,
@@ -38,6 +52,7 @@ class DeepLingoV2App extends StatelessWidget {
 
   final GoRouter router;
   final SessionManager session;
+  final ReadCache readCache;
   final ApiClient api;
   final AuthRepository authRepository;
   final OnboardingRepository onboardingRepository;
@@ -51,6 +66,7 @@ class DeepLingoV2App extends StatelessWidget {
   Widget build(BuildContext context) => MultiProvider(
     providers: [
       ChangeNotifierProvider<SessionManager>.value(value: session),
+      ChangeNotifierProvider<ReadCache>.value(value: readCache),
       RepositoryProvider<ApiClient>.value(value: api),
       RepositoryProvider<AuthRepository>.value(value: authRepository),
       RepositoryProvider<OnboardingRepository>.value(
@@ -67,6 +83,30 @@ class DeepLingoV2App extends StatelessWidget {
       ),
       RepositoryProvider<VideoRepository>(
         create: (_) => ApiVideoRepository(api),
+      ),
+      RepositoryProvider<SpeakingRepository>(
+        create: (_) => ApiSpeakingRepository(api),
+      ),
+      RepositoryProvider<CompanionRepository>(
+        create: (_) => ApiCompanionRepository(api),
+      ),
+      RepositoryProvider<WordsRepository>(
+        create: (_) => ApiWordsRepository(api),
+      ),
+      RepositoryProvider<StudyPlanRepository>(
+        create: (_) => ApiStudyPlanRepository(api),
+      ),
+      RepositoryProvider<AccountDataRepository>(
+        create: (_) => ApiAccountDataRepository(api),
+      ),
+      RepositoryProvider<ApiLearnerStatsRepository>(
+        create: (_) => ApiLearnerStatsRepository(api),
+      ),
+      RepositoryProvider<LearnerStatsRepository>(
+        create: (context) => context.read<ApiLearnerStatsRepository>(),
+      ),
+      RepositoryProvider<ReviewForecastRepository>(
+        create: (context) => context.read<ApiLearnerStatsRepository>(),
       ),
     ],
     child: MultiBlocProvider(
@@ -88,7 +128,8 @@ class DeepLingoV2App extends StatelessWidget {
         title: 'DeepLingo V2',
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
-        themeMode: ThemeMode.system,
+        // Locked to light until a dark design exists (owner decision 2026-10-14).
+        themeMode: ThemeMode.light,
         routerConfig: router,
       ),
     ),

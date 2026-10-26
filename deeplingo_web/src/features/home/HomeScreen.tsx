@@ -1,52 +1,52 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { ActivityHeatmap } from "../progress/ActivityHeatmap";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
-import type { LibraryVideoSummary, ReviewQueuePreview, LearnerSkillState } from "../../lib/api/dto";
+import { QuickReviewCard } from "../learningSession/QuickReviewCard";
+import { ContinueLearningCard } from "./ContinueLearningCard";
+import type { LibraryVideoSummary } from "../../lib/api/dto";
 
+// M1 Q1: Home shows no study-plan card and no skill scores (LearnerSkillState); that data is kept
+// on the server and Flutter still uses it. M1 D1: Quick review is the review on web; the old Review
+// session has no entry here (an open one still resumes at /review).
 export function HomeScreen() {
-  const { library, review, progress } = useContainer();
+  const { library, progress } = useContainer();
 
-  const results = useQueries({
-    queries: [
-      {
-        queryKey: ["home", "review-queue"],
-        queryFn: () => review.previewQueue(1),
-      },
-      {
-        queryKey: ["home", "library"],
-        queryFn: () => library.listVideos(),
-      },
-      {
-        queryKey: ["home", "skills"],
-        queryFn: () => progress.loadSkills(),
-      },
-    ],
+  const libraryQuery = useQuery({
+    queryKey: ["home", "library"],
+    queryFn: () => library.listVideos(),
   });
-
-  const [reviewQuery, libraryQuery, skillsQuery] = results;
-  const loading =
-    reviewQuery.isLoading || libraryQuery.isLoading || skillsQuery.isLoading;
-  const failed =
-    reviewQuery.isError || libraryQuery.isError || skillsQuery.isError;
-
-  const preview = reviewQuery.data as ReviewQueuePreview | undefined;
+  // Secondary panel: its failure never blocks the rest of Home.
+  const calendarQuery = useQuery({
+    queryKey: ["home", "activity-calendar"],
+    queryFn: () => progress.loadActivityCalendar(35),
+  });
+  const calendar = calendarQuery.data;
+  const loading = libraryQuery.isLoading;
+  const failed = libraryQuery.isError;
   const videos = (libraryQuery.data as LibraryVideoSummary[] | undefined) ?? [];
-  const skills = (skillsQuery.data as LearnerSkillState[] | undefined) ?? [];
-  const assessedSkillCount = skills.filter((s) => s.sample_count > 0).length;
 
   function refresh() {
-    reviewQuery.refetch();
     libraryQuery.refetch();
-    skillsQuery.refetch();
   }
 
+  const readyVideos = videos
+    .filter((v) => v.processing_status === "ready")
+    .slice(0, 3);
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
   return (
-    <section className="stack">
-      <div className="page-head">
-        <h1>Home</h1>
-        <button type="button" className="btn ghost" onClick={refresh}>
-          Refresh
-        </button>
+    <section className="stack home-screen">
+      <div className="page-head home-head">
+        <div className="stack tight">
+          <p className="home-date">
+            {now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+          </p>
+          <h1>Home</h1>
+          <p className="home-greeting">{greeting} — ready for a few minutes?</p>
+        </div>
       </div>
 
       {loading ? <p role="status">Loading your dashboard…</p> : null}
@@ -57,45 +57,91 @@ export function HomeScreen() {
         />
       ) : null}
 
-      <div className="card-grid">
-        <div className="card">
-          <h2>Continue learning</h2>
+      <ContinueLearningCard />
+
+      <QuickReviewCard />
+
+      <section className="streak-card" aria-labelledby="home-streak">
+        <div className="streak-head">
+          <h2 id="home-streak">Your streak</h2>
+          {calendar ? (
+            <span className="streak-value">
+              {calendar.current_streak_days} day{calendar.current_streak_days === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </div>
+        {calendar ? (
+          <>
+            <ActivityHeatmap days={calendar.days} label="Practice in the last 5 weeks" />
+            <span className="muted small">Last 5 weeks · darker means more practice</span>
+          </>
+        ) : calendarQuery.isError ? (
+          <p className="muted small">Your practice calendar is unavailable right now.</p>
+        ) : (
+          <p className="muted small" role="status">Loading your practice days…</p>
+        )}
+      </section>
+
+      <section className="home-section" aria-labelledby="home-continue">
+        <div className="home-section-head">
+          <h2 id="home-continue">Continue watching</h2>
+          <Link className="home-section-link" to="/library">
+            {videos.length === 0 ? "Open Library" : "Continue in Library"}
+          </Link>
+        </div>
+        {readyVideos.length === 0 ? (
           <p className="muted">
             {videos.length === 0
               ? "Add a video to your Library to begin."
               : "Pick up from your Library. Your videos are ready whenever you are."}
           </p>
-          <Link className="btn primary" to="/library">
-            {videos.length === 0 ? "Open Library" : "Continue in Library"}
-          </Link>
-        </div>
+        ) : (
+          <div className="home-videos">
+            {readyVideos.map((video) => (
+              <Link key={video.library_item_id} className="home-video" to={`/library/videos/${video.library_item_id}`}>
+                <span className="home-video-thumb">
+                  {video.thumbnail_url ? <img src={video.thumbnail_url} alt="" loading="lazy" /> : null}
+                </span>
+                <span className="home-video-body">
+                  <strong>{video.title}</strong>
+                  <span className="muted small">
+                    {formatDuration(video.duration_ms)}
+                    {video.learning_status === "ready"
+                      ? ` · ${video.learning_object_count} learning item${video.learning_object_count === 1 ? "" : "s"}`
+                      : ""}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
 
-        <div className="card">
-          <h2>Review</h2>
-          <p className="muted">
-            {preview && preview.available_count > 0
-              ? "Review is available now."
-              : "No review is available right now."}
-          </p>
-          <Link className="btn secondary" to="/review">
-            Open Review
-          </Link>
-        </div>
-
-        <div className="card">
-          <h2>Your progress</h2>
-          <p className="muted">
-            {assessedSkillCount === 0
-              ? "Your practice progress will appear here after assessment."
-              : `Practice evidence is available for ${assessedSkillCount} skill${assessedSkillCount === 1 ? "" : "s"}.`}
-          </p>
-          <Link className="btn secondary" to="/progress">
-            View Progress
-          </Link>
-        </div>
+      <div className="home-practice">
+        <Link className="home-tile-link accent" to="/companion?entry=home">
+          <span className="home-tile-icon companion" aria-hidden="true" />
+          <span className="home-tile-text">
+            <strong>Talk with your companion</strong>
+            <span>A short voice chat using words from your videos.</span>
+          </span>
+        </Link>
+        <Link className="home-tile-link soft" to="/speaking">
+          <span className="home-tile-icon speaking" aria-hidden="true" />
+          <span className="home-tile-text">
+            <strong>Speak for one minute</strong>
+            <span>Hints pop up with words you already know.</span>
+          </span>
+        </Link>
       </div>
+
     </section>
   );
+}
+
+function formatDuration(durationMs: number | null): string {
+  if (durationMs === null || durationMs <= 0) return "Video";
+  const totalSeconds = Math.floor(durationMs / 1000);
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
 }
 
 function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {

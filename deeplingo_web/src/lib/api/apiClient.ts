@@ -6,9 +6,13 @@ export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export interface RequestOptions {
   method?: ApiMethod;
   body?: unknown;
+  /** Multipart body; the browser sets the boundary Content-Type. */
+  form?: FormData;
   query?: Record<string, string>;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Lets a small save finish while the page unloads (fetch keepalive). */
+  keepalive?: boolean;
 }
 
 export interface ApiClientOptions {
@@ -50,6 +54,9 @@ export class ApiClient {
   put<T>(path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
     return this.request<T>("PUT", path, { ...options, body });
   }
+  postForm<T>(path: string, form: FormData, options: RequestOptions = {}): Promise<T> {
+    return this.request<T>("POST", path, { ...options, form, body: undefined });
+  }
 
   async request<T>(method: ApiMethod, path: string, options: RequestOptions = {}): Promise<T> {
     if (!path.startsWith("/") || path.startsWith("//")) {
@@ -76,11 +83,12 @@ export class ApiClient {
         method,
         headers: {
           Accept: "application/json",
-          ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(options.body !== undefined && !options.form ? { "Content-Type": "application/json" } : {}),
           Authorization: `Bearer ${session.accessToken}`,
         },
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
         signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       });
       const parsed = await this.parseBody(response);
       // A late old-user response (including 401) cannot affect the new session.

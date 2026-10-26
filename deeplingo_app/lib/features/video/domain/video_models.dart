@@ -144,8 +144,13 @@ class VideoTranscript {
   VideoTranscript({
     required this.libraryItemId,
     required List<TranscriptSegmentView> segments,
+    this.languageCode = '',
   }) : segments = List.unmodifiable(segments);
   final String libraryItemId;
+
+  /// Transcript language; Chinese, Japanese and Thai are looked up per character.
+  final String languageCode;
+  bool get isUnspaced => const {'zh', 'ja', 'th'}.contains(languageCode);
   final List<TranscriptSegmentView> segments;
   bool get hasTranslation =>
       segments.any((segment) => segment.translation != null);
@@ -157,7 +162,7 @@ class VideoTranscript {
     if (raw is! List || raw.isEmpty) {
       throw const FormatException('Transcript unavailable');
     }
-    requiredText(json, 'language_code');
+    final languageCode = requiredText(json, 'language_code');
     final segments = raw
         .map((value) => TranscriptSegmentView.fromJson(videoObject(value)))
         .toList();
@@ -172,6 +177,7 @@ class VideoTranscript {
     return VideoTranscript(
       libraryItemId: requiredText(json, 'library_item_id'),
       segments: segments,
+      languageCode: languageCode,
     );
   }
 }

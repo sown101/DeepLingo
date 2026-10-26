@@ -10,6 +10,18 @@ import '../errors/app_failure.dart';
 
 typedef ApiLogHook = void Function(String method, String path, int? statusCode);
 
+/// One in-memory file part for multipart uploads (e.g. a speaking WAV clip).
+class MultipartBytes {
+  const MultipartBytes({
+    required this.field,
+    required this.filename,
+    required this.bytes,
+  });
+  final String field;
+  final String filename;
+  final List<int> bytes;
+}
+
 /// Paths are relative to /api/v1/v3; feature repositories never attach JWTs.
 class ApiClient {
   ApiClient({
@@ -18,13 +30,21 @@ class ApiClient {
     required http.Client httpClient,
     this.timeout = const Duration(seconds: 15),
     this.onRequest,
+    this.onWrite,
   }) : _baseUrl = Uri.parse(baseUrl.replaceFirst(RegExp(r'/$'), '')),
        _http = httpClient;
   final Uri _baseUrl;
+
+  /// Base URL of the V3 API, for clients that are not HTTP (realtime WebSocket).
+  Uri get baseUrl => _baseUrl;
   final SessionManager session;
   final http.Client _http;
   final Duration timeout;
   final ApiLogHook? onRequest;
+
+  /// Runs after every non-GET request, even a failed or timed-out one, because
+  /// its server-side effect is unknown to the client (read caches go stale).
+  final VoidCallback? onWrite;
 
   Future<Object?> get(String path, {Map<String, String>? query}) =>
       request('GET', path, query: query);
@@ -38,11 +58,83 @@ class ApiClient {
     String path, {
     Map<String, String>? query,
     Object? body,
+  }) => _send(method, path, query: query, build: (uri, token) {
+    final request = http.Request(method, uri);
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    });
+    if (body != null) request.body = jsonEncode(body);
+    return request;
+  });
+
+  /// Multipart POST; the JSON response contract and failures match [request].
+  Future<Object?> postMultipart(
+    String path, {
+    Map<String, String> fields = const {},
+    required List<MultipartBytes> files,
+    Duration? timeout,
+  }) => _send(
+    'POST',
+    path,
+    timeoutOverride: timeout,
+    build: (uri, token) {
+      final request = http.MultipartRequest('POST', uri)
+        ..headers.addAll({
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        })
+        ..fields.addAll(fields);
+      for (final file in files) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            file.field,
+            file.bytes,
+            filename: file.filename,
+          ),
+        );
+      }
+      return request;
+    },
+  );
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Duration? timeoutOverride,
+    required http.BaseRequest Function(Uri uri, String token) build,
   }) async {
+    try {
+      return await _sendOnce(
+        method,
+        path,
+        query: query,
+        timeoutOverride: timeoutOverride,
+        build: build,
+      );
+    } finally {
+      if (method != 'GET') onWrite?.call();
+    }
+  }
+
+  Future<Object?> _sendOnce(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Duration? timeoutOverride,
+    required http.BaseRequest Function(Uri uri, String token) build,
+    bool retriedAfterRefresh = false,
+  }) async {
+    final limit = timeoutOverride ?? timeout;
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw ArgumentError.value(path, 'path', 'Expected a relative API path');
     }
-    final token = session.accessToken;
+    if (session.status != SessionStatus.authenticated) {
+      throw const UnauthorizedFailure();
+    }
+    final token = await session.freshAccessToken();
     final principal = session.principalId;
     if (session.status != SessionStatus.authenticated || token == null) {
       throw const UnauthorizedFailure();
@@ -53,16 +145,8 @@ class ApiClient {
     );
     try {
       if (kDebugMode) debugPrint('API $method $uri');
-      final request = http.Request(method, uri);
-      request.headers.addAll({
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      });
-      if (body != null) request.body = jsonEncode(body);
-      final streamed = await _http.send(request).timeout(timeout);
-      final response = await http.Response.fromStream(streamed)
-          .timeout(timeout);
+      final streamed = await _http.send(build(uri, token)).timeout(limit);
+      final response = await http.Response.fromStream(streamed).timeout(limit);
       if (session.principalId != principal ||
           session.status != SessionStatus.authenticated) {
         throw const UnauthorizedFailure();
@@ -78,6 +162,18 @@ class ApiClient {
         }
       }
       if (response.statusCode == 401) {
+        // An expired token is renewed once and the request retried; only a
+        // second rejection or a failed renewal signs the learner out.
+        if (!retriedAfterRefresh && await session.refreshAfterRejection()) {
+          return await _sendOnce(
+            method,
+            path,
+            query: query,
+            timeoutOverride: timeoutOverride,
+            build: build,
+            retriedAfterRefresh: true,
+          );
+        }
         await session.invalidate();
         throw UnauthorizedFailure(detail: decoded);
       }

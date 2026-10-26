@@ -25,8 +25,15 @@ class VideoDetailCubit extends Cubit<VideoDetailState> {
   final LibraryRepository repository;
   final String libraryItemId;
 
+  /// Shows the last known detail while revalidating; a failed revalidation
+  /// keeps it on screen, a failed first load shows the error state.
   Future<void> load() async {
-    emit(const VideoDetailState(status: VideoDetailLoadStatus.loading));
+    final known = state.detail ?? repository.cachedVideoDetail(libraryItemId);
+    emit(
+      known == null
+          ? const VideoDetailState(status: VideoDetailLoadStatus.loading)
+          : VideoDetailState(status: VideoDetailLoadStatus.loaded, detail: known),
+    );
     try {
       final detail = await repository.loadVideoDetail(libraryItemId);
       if (isClosed) return;
@@ -34,7 +41,7 @@ class VideoDetailCubit extends Cubit<VideoDetailState> {
         VideoDetailState(status: VideoDetailLoadStatus.loaded, detail: detail),
       );
     } on AppFailure catch (failure) {
-      if (isClosed) return;
+      if (isClosed || known != null) return;
       emit(
         VideoDetailState(
           status: VideoDetailLoadStatus.failure,
@@ -42,7 +49,7 @@ class VideoDetailCubit extends Cubit<VideoDetailState> {
         ),
       );
     } catch (_) {
-      if (isClosed) return;
+      if (isClosed || known != null) return;
       emit(
         const VideoDetailState(
           status: VideoDetailLoadStatus.failure,

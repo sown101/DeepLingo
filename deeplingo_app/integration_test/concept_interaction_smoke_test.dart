@@ -1,5 +1,6 @@
 // Development-only real Auth/backend/YouTube/Concept smoke.
 // Dart defines contain a disposable learner, never a service-role key.
+import 'package:deeplingo_app/design_system/components/app_tab_bar.dart';
 import 'package:deeplingo_app/app/bootstrap.dart';
 import 'package:deeplingo_app/features/concept/presentation/concept_sheet.dart';
 import 'package:deeplingo_app/features/video/application/video_cubit.dart';
@@ -36,7 +37,7 @@ void main() {
       password: const String.fromEnvironment('SMOKE_PASSWORD'),
     );
     await until(
-      () => find.byType(NavigationBar).evaluate().isNotEmpty,
+      () => find.byType(AppTabBar).evaluate().isNotEmpty,
       'Authenticated shell',
     );
     await tester.tap(find.byIcon(Icons.local_library_outlined));

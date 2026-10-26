@@ -3,8 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
+import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../design_system/components/app_banner.dart';
+import '../../../../design_system/components/app_entrance.dart';
 import '../../../../design_system/components/app_bottom_sheet.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
@@ -18,6 +20,7 @@ import '../../application/library_bloc.dart';
 import '../../domain/library_repository.dart';
 import '../widgets/add_youtube_video_sheet.dart';
 import '../widgets/library_video_card.dart';
+import '../../../../design_system/components/app_tab_bar.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -26,8 +29,12 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends State<LibraryScreen>
+    with RevalidateWhenVisible {
   late final LibraryBloc _bloc;
+
+  @override
+  void revalidate() => _bloc.add(const LibraryRefreshed());
 
   @override
   void initState() {
@@ -78,6 +85,7 @@ class LibraryView extends StatelessWidget {
         ],
       ),
       body: SafeArea(
+        bottom: false,
         child: BlocBuilder<LibraryBloc, LibraryState>(
           builder: (context, state) {
             if (state.status == LibraryLoadStatus.loading &&
@@ -109,7 +117,7 @@ class LibraryView extends StatelessWidget {
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: AppSpacing.screenPadding,
+                padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
                 children: [
                   Row(
                     children: [
@@ -154,17 +162,20 @@ class LibraryView extends StatelessWidget {
                     _ActionFailureBanner(failure: failure),
                   ],
                   const SizedBox(height: AppSpacing.lg),
-                  for (final item in state.items) ...[
-                    LibraryVideoCard(
-                      video: item,
-                      isRetrying: state.retryingItemIds.contains(
-                        item.libraryItemId,
-                      ),
-                      onRetry: () => context.read<LibraryBloc>().add(
-                        LibraryVideoRetryRequested(item.libraryItemId),
-                      ),
-                      onOpen: () => context.push(
-                        AppRoutes.libraryVideoPath(item.libraryItemId),
+                  for (final (index, item) in state.items.indexed) ...[
+                    AppEntrance(
+                      index: index,
+                      child: LibraryVideoCard(
+                        video: item,
+                        isRetrying: state.retryingItemIds.contains(
+                          item.libraryItemId,
+                        ),
+                        onRetry: () => context.read<LibraryBloc>().add(
+                          LibraryVideoRetryRequested(item.libraryItemId),
+                        ),
+                        onOpen: () => context.push(
+                          AppRoutes.libraryVideoPath(item.libraryItemId),
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -179,6 +190,31 @@ class LibraryView extends StatelessWidget {
   }
 }
 
+/// O12: why an import was refused for budget or rate reasons (server error codes), else null.
+(String title, String message, IconData icon)? importLimitPresentation(
+  AppFailure failure,
+) {
+  final detail = failure.detail;
+  final nested = detail is Map ? detail['detail'] : null;
+  final code = nested is Map
+      ? nested['code']
+      : (detail is Map ? detail['code'] : null);
+  return switch (code) {
+    'new_video_budget_exhausted' => (
+      'Import limit reached',
+      'You have reached the limit for importing new videos for now. '
+          'Videos that are already prepared do not count. Please try again later.',
+      Icons.hourglass_bottom_rounded,
+    ),
+    'import_rate_limited' => (
+      'Slow down a little',
+      'Too many import requests. Please wait a moment and try again.',
+      Icons.speed_rounded,
+    ),
+    _ => null,
+  };
+}
+
 class _ActionFailureBanner extends StatelessWidget {
   const _ActionFailureBanner({required this.failure});
 
@@ -186,7 +222,8 @@ class _ActionFailureBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final presentation = FailurePresenter.present(failure);
+    final presentation =
+        importLimitPresentation(failure) ?? FailurePresenter.present(failure);
     return AppBanner(
       title: presentation.$1,
       message: presentation.$2,
@@ -203,7 +240,7 @@ class _LibrarySkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView(
-    padding: AppSpacing.screenPadding,
+    padding: tabBarScrollPadding(context, AppSpacing.screenPadding),
     children: [
       const AppSkeleton(width: 150, height: 26),
       const SizedBox(height: AppSpacing.sm),

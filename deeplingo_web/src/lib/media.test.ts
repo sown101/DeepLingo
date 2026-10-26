@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   YOUTUBE_EMBED_ORIGIN,
   isTrustedPlayerMessage,
+  playerIsPlaying,
+  playerPositionMs,
+  readPlayerMessage,
   postPlayerCommand,
   youTubeEmbedSrc,
 } from "./media";
@@ -62,5 +65,31 @@ describe("postPlayerCommand", () => {
       },
     } as unknown as HTMLIFrameElement;
     expect(() => postPlayerCommand(frame, { func: "pauseVideo" })).not.toThrow();
+  });
+});
+
+describe("readPlayerMessage", () => {
+  const frame = {} as Window;
+  const event = (data: unknown, origin = YOUTUBE_EMBED_ORIGIN, source: Window | null = frame) =>
+    ({ origin, source, data }) as unknown as MessageEvent;
+
+  it("parses the JSON strings the embed actually posts", () => {
+    const message = readPlayerMessage(event(JSON.stringify({ event: "infoDelivery", info: { currentTime: 12.34 } })), frame);
+    expect(message).not.toBeNull();
+    expect(playerPositionMs(message!)).toBe(12340);
+  });
+
+  it("ignores untrusted, malformed or eventless messages", () => {
+    expect(readPlayerMessage(event('{"event":"infoDelivery"}', "https://evil.example"), frame)).toBeNull();
+    expect(readPlayerMessage(event("not json"), frame)).toBeNull();
+    expect(readPlayerMessage(event({ info: 1 }), frame)).toBeNull();
+  });
+
+  it("reads playing state from state changes and info deliveries", () => {
+    expect(playerIsPlaying({ event: "onStateChange", info: 1 })).toBe(true);
+    expect(playerIsPlaying({ event: "onStateChange", info: 2 })).toBe(false);
+    expect(playerIsPlaying({ event: "infoDelivery", info: { playerState: 3 } })).toBe(true);
+    expect(playerIsPlaying({ event: "infoDelivery", info: { currentTime: 1 } })).toBeNull();
+    expect(playerPositionMs({ event: "infoDelivery", info: { currentTime: -1 } })).toBeNull();
   });
 });

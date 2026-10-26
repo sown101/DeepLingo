@@ -1,0 +1,464 @@
+"""Realtime voice companion relay (ADR-022): learner <-> server <-> Gemini Live.
+
+The learner's client opens a WebSocket to the backend and authenticates with its first message. The
+server checks the owner-only switch and the limits, builds the conversation context exactly like the
+turn-based mode, opens the provider session and relays audio both ways. After each companion turn the
+transcript is checked and a breach ends the session. When the session ends, memory and follow-ups run
+as in the turn-based mode. Nothing here creates Attempts or Evidence or changes learner state; no
+audio or transcript is logged.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import threading
+import time
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import Literal, Protocol
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from app.modules.learning.application.companion import CompanionService, PreparedConversation
+from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
+from app.modules.learning.application.speaking_ports import SpeakingPracticeError
+from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message
+from app.modules.learning.domain.companion import lookup_word_allowed
+from app.modules.learning.domain.realtime import (
+    INPUT_SAMPLE_RATE,
+    RealtimeLimits,
+    clean_transcript,
+    hint_items,
+    transcript_breach,
+    valid_audio_frame,
+    valid_correction,
+    valid_hint,
+)
+
+logger = logging.getLogger(__name__)
+
+AUTH_TIMEOUT_S = 10
+MAX_HISTORY_MESSAGES = 80
+HELP_CUE = ("(The learner tapped Help. Call show_hint with help for answering your last question, "
+            "then wait for them to answer. Do not read the hint aloud.)")
+
+
+# --- Provider port -------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class AudioOut:
+    pcm: bytes
+    sample_rate: int
+
+
+@dataclass(frozen=True)
+class TranscriptPiece:
+    role: Literal["learner", "companion"]
+    text: str
+
+
+@dataclass(frozen=True)
+class TurnComplete:
+    pass
+
+
+@dataclass(frozen=True)
+class Interrupted:
+    pass
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    args: dict
+
+
+RealtimeEvent = AudioOut | TranscriptPiece | TurnComplete | Interrupted | ToolCall
+
+
+class RealtimeUnavailable(Exception):
+    """The provider session could not be opened or broke; never learner failure."""
+
+
+class RealtimeConnection(Protocol):
+    async def send_audio(self, pcm: bytes) -> None: ...
+
+    async def send_tool_response(self, call_id: str, name: str, response: dict) -> None: ...
+
+    async def send_text(self, text: str) -> None:
+        """A server-written cue for the model (never learner text)."""
+        ...
+
+    def events(self) -> AsyncIterator[RealtimeEvent]: ...
+
+    async def close(self) -> None: ...
+
+
+class RealtimeVoice(Protocol):
+    model_name: str
+
+    async def open(self, *, language_code: str, instruction: str, silence_ms: int) -> RealtimeConnection: ...
+
+
+class ClientChannel(Protocol):
+    """The learner's WebSocket, as seen by the relay."""
+
+    async def receive(self) -> tuple[str, bytes | str | None]:
+        """("bytes", data) | ("text", data) | ("closed", None)."""
+        ...
+
+    async def send_json(self, message: dict) -> None: ...
+
+    async def send_bytes(self, data: bytes) -> None: ...
+
+    async def close(self, code: int) -> None: ...
+
+
+class TokenVerifier(Protocol):
+    def verify(self, token: str): ...
+
+
+# --- Limits (process-local, like the speaking rate limiter) ---------------------------------
+
+class RealtimeGate:
+    """Concurrent sessions and seconds per learner per UTC day. Process-local: one API process."""
+
+    def __init__(self, limits: RealtimeLimits, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+        self.limits = limits
+        self.clock = clock
+        self._active = 0
+        self._used: dict[tuple[UUID, date], float] = {}
+        self._lock = threading.Lock()
+
+    def acquire(self, user_id: UUID) -> int | None:
+        """Seconds this session may last, or None when a limit is reached."""
+        with self._lock:
+            used = self._used.get((user_id, self.clock().date()), 0.0)
+            left = self.limits.daily_seconds_per_learner - used
+            if self._active >= self.limits.max_concurrent_sessions or left < 30:
+                return None
+            self._active += 1
+            return int(min(self.limits.max_session_seconds, left))
+
+    def release(self, user_id: UUID, seconds: float) -> None:
+        with self._lock:
+            self._active = max(0, self._active - 1)
+            key = (user_id, self.clock().date())
+            self._used[key] = self._used.get(key, 0.0) + max(0.0, seconds)
+
+
+# --- Messages from the learner's client ------------------------------------------------------
+
+class _Auth(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["auth"]
+    token: str
+
+
+class _Start(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["start"]
+    entry: CompanionEntry
+    library_item_id: UUID | None = None
+    day: date | None = None
+
+
+@dataclass
+class _Session:
+    user: object
+    prepared: PreparedConversation
+    day: date | None
+    started: float
+    history: list[CompanionMessage] = field(default_factory=list)
+    learner_turn: list[str] = field(default_factory=list)
+    companion_turn: list[str] = field(default_factory=list)
+    end_reason: str | None = None
+    breach: str | None = None
+    turns: int = 0
+    hints: int = 0
+    corrections: int = 0
+    rejected_calls: int = 0
+    help_requests: int = 0
+    output_rate: int | None = None
+    audio_in_s: float = 0.0
+    audio_out_s: float = 0.0
+
+
+@dataclass(frozen=True)
+class RealtimePolicy:
+    enabled: bool
+    allowed_user_ids: frozenset[UUID]
+    limits: RealtimeLimits
+
+
+def _client_action(data) -> str | None:
+    try:
+        message = json.loads(data or "")
+    except ValueError:
+        return None
+    return message.get("type") if isinstance(message, dict) and isinstance(message.get("type"), str) else None
+
+
+def _text(value) -> str | None:
+    return " ".join(value.split()) if isinstance(value, str) and value.strip() else None
+
+
+def _last_learner(session: _Session) -> str:
+    return next((message.text for message in reversed(session.history) if message.role == "learner"), "")
+
+
+class RealtimeCompanionService:
+    def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
+                 verifier: TokenVerifier, policy: RealtimePolicy):
+        self.companion = companion
+        self.voice = voice
+        self.gate = gate
+        self.verifier = verifier
+        self.policy = policy
+
+    async def run(self, channel: ClientChannel) -> None:
+        user = await self._authenticate(channel)
+        if user is None:
+            return
+        if not self.policy.enabled or self.voice is None or user.id not in self.policy.allowed_user_ids:
+            await self._refuse(channel, 4403, "realtime_not_available",
+                               "Realtime conversation is not available for this account.")
+            return
+        start = await self._start_message(channel)
+        if start is None:
+            return
+        budget = self.gate.acquire(user.id)
+        if budget is None:
+            await self._refuse(channel, 4429, "realtime_limit",
+                               "You have reached the realtime limit for now. Try the regular conversation.")
+            return
+        session = None
+        try:
+            try:
+                prepared = await asyncio.to_thread(self.companion.prepare, user, start.entry, start.library_item_id)
+            except SpeakingPracticeError as exc:
+                await self._refuse(channel, 4400, exc.code, str(exc))
+                return
+            session = _Session(user=user, prepared=prepared, day=start.day, started=time.monotonic())
+            await self._converse(channel, session, budget)
+        finally:
+            self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
+
+    # --- Steps -------------------------------------------------------------------------------
+
+    async def _authenticate(self, channel: ClientChannel):
+        try:
+            kind, data = await asyncio.wait_for(channel.receive(), AUTH_TIMEOUT_S)
+            auth = _Auth.model_validate_json(data) if kind == "text" else None
+        except (asyncio.TimeoutError, ValidationError, ValueError):
+            auth = None
+        if auth is None or auth.token.count(".") != 2:
+            await self._refuse(channel, 4401, "authentication_required", "Sign in again.")
+            return None
+        try:
+            return await asyncio.to_thread(self.verifier.verify, auth.token.strip())
+        except Exception:
+            await self._refuse(channel, 4401, "authentication_required", "Sign in again.")
+            return None
+
+    async def _start_message(self, channel: ClientChannel) -> _Start | None:
+        try:
+            kind, data = await asyncio.wait_for(channel.receive(), AUTH_TIMEOUT_S)
+            return _Start.model_validate_json(data) if kind == "text" else None
+        except (asyncio.TimeoutError, ValidationError, ValueError):
+            await self._refuse(channel, 4400, "realtime_start_invalid", "Choose where to start the conversation.")
+            return None
+
+    async def _converse(self, channel: ClientChannel, session: _Session, budget: int) -> None:
+        ticket = session.prepared.ticket
+        instruction = build_realtime_instruction(
+            learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
+            excerpt=ticket.excerpt, memory_notes=list(ticket.memory_notes),
+            support_language=ticket.support_language_code)
+        try:
+            connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,
+                                               silence_ms=self.policy.limits.end_of_turn_silence_ms)
+        except Exception as exc:
+            logger.warning("realtime provider unavailable error=%s", type(exc).__name__)
+            await self._refuse(channel, 1011, "realtime_unavailable",
+                               "Realtime conversation is unavailable right now. Try the regular conversation.")
+            session.end_reason = "provider_unavailable"
+            self._trace(session)
+            return
+        await channel.send_json({"type": "ready", "max_seconds": budget, "input_sample_rate": INPUT_SAMPLE_RATE,
+                                 "language_code": ticket.language_code, "topic": ticket.topic,
+                                 "memory_status": session.prepared.memory_status})
+        upstream = asyncio.create_task(self._from_learner(channel, connection, session))
+        downstream = asyncio.create_task(self._from_provider(channel, connection, session))
+        try:
+            done, _ = await asyncio.wait({upstream, downstream}, timeout=budget,
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                session.end_reason = session.end_reason or "time_limit"
+        finally:
+            for task in (upstream, downstream):
+                task.cancel()
+            await asyncio.gather(upstream, downstream, return_exceptions=True)
+            await connection.close()
+        self._flush_turn(session)
+        finished = await self._finish(session)
+        await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
+                                            "remembered": finished.remembered if finished else False,
+                                            "follow_ups": [item.model_dump(mode="json")
+                                                           for item in (finished.follow_ups if finished else [])]}))
+        await self._safe(channel.close(1000))
+        self._trace(session)
+
+    async def _from_learner(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session) -> None:
+        while True:
+            kind, data = await channel.receive()
+            if kind == "closed":
+                session.end_reason = session.end_reason or "learner_left"
+                return
+            if kind == "text":
+                action = _client_action(data)
+                if action == "end":
+                    session.end_reason = session.end_reason or "learner_ended"
+                    return
+                if action == "help" and session.help_requests < 20:
+                    session.help_requests += 1
+                    await connection.send_text(HELP_CUE)
+                continue  # other control text is ignored
+            if not valid_audio_frame(data):
+                session.end_reason = "invalid_audio"
+                return
+            session.audio_in_s += len(data) / 2 / INPUT_SAMPLE_RATE
+            await connection.send_audio(data)
+
+    async def _from_provider(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session) -> None:
+        language = session.prepared.ticket.language_code
+        try:
+            async for event in connection.events():
+                if isinstance(event, AudioOut):
+                    if event.sample_rate != session.output_rate:
+                        # Binary frames carry no header: say the format before the first one, and on change.
+                        session.output_rate = event.sample_rate
+                        await channel.send_json({"type": "audio_format", "sample_rate": event.sample_rate,
+                                                 "encoding": "pcm_s16le", "channels": 1})
+                    session.audio_out_s += len(event.pcm) / 2 / event.sample_rate
+                    await channel.send_bytes(event.pcm)
+                elif isinstance(event, TranscriptPiece):
+                    text = clean_transcript(event.text) if event.role == "companion" else event.text
+                    (session.learner_turn if event.role == "learner" else session.companion_turn).append(text)
+                    if text:
+                        await channel.send_json({"type": "transcript", "role": event.role, "text": text})
+                elif isinstance(event, ToolCall):
+                    await self._tool_call(channel, connection, session, event)
+                elif isinstance(event, Interrupted):
+                    await channel.send_json({"type": "interrupted"})
+                elif isinstance(event, TurnComplete):
+                    breach = transcript_breach("".join(session.companion_turn), language)
+                    self._flush_turn(session)
+                    await channel.send_json({"type": "turn_complete"})
+                    if breach is not None:
+                        session.breach, session.end_reason = breach, "policy"
+                        return
+        except RealtimeUnavailable as exc:
+            logger.warning("realtime provider closed error=%s", type(exc).__name__)
+        session.end_reason = session.end_reason or "provider_closed"
+
+    async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session,
+                         call: ToolCall) -> None:
+        """Validate a function call like the turn-based contract; only valid content reaches the learner."""
+        ticket = session.prepared.ticket
+        args = call.args if isinstance(call.args, dict) else {}
+        learner_said = " ".join("".join(session.learner_turn).split()) or _last_learner(session)
+        response: dict = {"shown": False}
+        if call.name == "show_hint":
+            items = hint_items([str(word) for word in args.get("words") or [] if isinstance(word, str)], ticket.items)
+            fields = {key: _text(args.get(key)) for key in ("question", "frame", "frame_reason", "model_sentence")}
+            if valid_hint(question=fields["question"], frame=fields["frame"],
+                                                frame_reason=fields["frame_reason"],
+                                                model_sentence=fields["model_sentence"],
+                                                language_code=ticket.language_code):
+                await channel.send_json({"type": "hint", **fields, "items": [
+                    {"id": item.item_id, "text": item.text, "meaning": item.meaning} for item in items]})
+                response, session.hints = {"shown": True, "words_shown": [item.text for item in items]}, session.hints + 1
+        elif call.name == "show_correction":
+            quote, suggestion, note = (_text(args.get(key)) or "" for key in ("quote", "suggestion", "note"))
+            if valid_correction(quote=quote, suggestion=suggestion, note=note, learner_said=learner_said):
+                await channel.send_json({"type": "correction", "quote": quote, "suggestion": suggestion,
+                                         "note": note})
+                response, session.corrections = {"shown": True}, session.corrections + 1
+        elif call.name == "lookup_word":
+            response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
+        else:
+            response = {"error": "unknown function"}
+        if response.get("shown") is False and "error" not in response:
+            session.rejected_calls += 1
+        await connection.send_tool_response(call.id, call.name, response)
+
+    async def _lookup(self, channel: ClientChannel, session: _Session, word: str | None, learner_said: str) -> dict:
+        ticket = session.prepared.ticket
+        lookup = self.companion.word_lookup
+        allowed = lookup_word_allowed(word, learner_said, ticket.items, ticket.language_code)
+        if lookup is None or allowed is None:
+            return {"found": False}
+        try:
+            entries = [entry for entry in await asyncio.to_thread(lookup.lookup, allowed,
+                                                                  language_code=ticket.language_code)
+                       if entry.senses][:2]
+        except Exception as exc:
+            logger.warning("realtime lookup unavailable error=%s", type(exc).__name__)
+            return {"found": False}
+        if not entries:
+            return {"found": False}
+        await channel.send_json({"type": "looked_up", "word": allowed, "entries": [{
+            "headword": entry.headword,
+            "senses": [{"text": sense.text, "part_of_speech": sense.part_of_speech} for sense in entry.senses[:3]],
+            "source_name": entry.source_name, "source_license": entry.source_license, "source_url": entry.source_url,
+        } for entry in entries]})
+        # The model sees the dictionary text as data in the function response.
+        return {"found": True, "entries": [{"headword": entry.headword[:60],
+                                            "senses": [sense.text[:120] for sense in entry.senses[:3]]}
+                                           for entry in entries]}
+
+    def _flush_turn(self, session: _Session) -> None:
+        said = " ".join("".join(session.learner_turn).split())
+        reply = " ".join("".join(session.companion_turn).split())
+        if said:
+            session.history.append(CompanionMessage(role="learner", text=clip_message(said)))
+        if reply:
+            session.history.append(CompanionMessage(role="companion", text=clip_message(reply)))
+            session.turns += 1
+        session.history = session.history[-MAX_HISTORY_MESSAGES:]
+        session.learner_turn, session.companion_turn = [], []
+
+    async def _finish(self, session: _Session):
+        try:
+            return await asyncio.to_thread(self.companion.end_conversation, session.user, session.prepared,
+                                           list(session.history), session.day)
+        except Exception as exc:
+            logger.warning("realtime end of conversation failed error=%s", type(exc).__name__)
+            return None
+
+    async def _refuse(self, channel: ClientChannel, code: int, error: str, message: str) -> None:
+        await self._safe(channel.send_json({"type": "error", "code": error, "message": message}))
+        await self._safe(channel.close(code))
+
+    @staticmethod
+    async def _safe(action) -> None:
+        try:
+            await action
+        except Exception:
+            pass  # the learner may already have gone
+
+    def _trace(self, session: _Session) -> None:
+        """Content-free: durations, counts and outcome codes only."""
+        logger.info(
+            "companion_realtime_trace entry=%s language=%s end=%s breach=%s turns=%s hints=%s corrections=%s "
+            "rejected_calls=%s help=%s audio_in_s=%.1f audio_out_s=%.1f session_s=%.1f model=%s prompt=%s",
+            session.prepared.ticket.entry.value, session.prepared.ticket.language_code, session.end_reason,
+            session.breach, session.turns, session.hints, session.corrections, session.rejected_calls,
+            session.help_requests, session.audio_in_s, session.audio_out_s,
+            time.monotonic() - session.started, getattr(self.voice, "model_name", None), REALTIME_PROMPT_VERSION,
+        )

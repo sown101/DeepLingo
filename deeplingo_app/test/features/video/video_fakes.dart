@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/domain/video_repository.dart';
+import 'package:deeplingo_app/features/video/domain/word_lookup.dart';
 
 const video = PlayableVideo(
   libraryItemId: 'item',
@@ -42,6 +43,22 @@ class FakeVideoRepository implements VideoRepository {
   Future<VideoTranscript> loadTranscript(String id) async {
     if (transcriptError != null) throw transcriptError!;
     return transcript;
+  }
+
+  final lookups = <(String, int, int)>[];
+  WordLookup Function(TranscriptSegmentView, int, int)? lookupResult;
+
+  @override
+  Future<WordLookup> lookupWord(
+    String libraryItemId,
+    TranscriptSegmentView segment, {
+    required int start,
+    required int end,
+  }) async {
+    lookups.add((segment.id, start, end));
+    final result = lookupResult;
+    if (result == null) throw StateError('no lookup configured');
+    return result(segment, start, end);
   }
 }
 
@@ -85,6 +102,12 @@ class FakeVideoMedia extends ChangeNotifier implements VideoMediaController {
   @override
   Future<void> seek(Duration position) async {
     sought = position;
+  }
+
+  double? rate;
+  @override
+  Future<void> setRate(double rate) async {
+    this.rate = rate;
   }
 
   @override

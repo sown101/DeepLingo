@@ -71,6 +71,16 @@ class _Repository implements LearningSessionRepository {
   }
 
   @override
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<LearningSessionSummary> startExamplePractice(String conceptId) =>
+      throw UnimplementedError();
+
+  @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
     nextCalls++;
     if (nextFailures.isNotEmpty) throw nextFailures.removeFirst();

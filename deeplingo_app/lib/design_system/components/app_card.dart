@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_elevation.dart';
+import '../tokens/app_motion.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
 
@@ -70,12 +71,48 @@ class AppCard extends StatelessWidget {
     );
 
     if (onTap != null) {
-      content = Material(
-        color: Colors.transparent,
-        child: InkWell(borderRadius: radius, onTap: onTap, child: content),
+      content = _PressScale(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(borderRadius: radius, onTap: onTap, child: content),
+        ),
       );
     }
 
     return content;
+  }
+}
+
+/// Subtle press-down feedback for tappable cards.
+class _PressScale extends StatefulWidget {
+  const _PressScale({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _pressed = false;
+
+  void _set(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.98 : 1,
+        duration: reduceMotion ? Duration.zero : AppMotion.fast,
+        curve: AppMotion.standard,
+        child: widget.child,
+      ),
+    );
   }
 }

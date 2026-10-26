@@ -148,4 +148,87 @@ void main() {
     );
     client.close();
   });
+
+  group('expired access tokens', () {
+    test('a token about to expire is refreshed before the request', () async {
+      final session = RefreshingSession(freshToken: 'renewed-token');
+      final client = ApiClient(
+        baseUrl: 'https://api.example/api/v1/v3',
+        session: session,
+        httpClient: MockClient((request) async {
+          expect(request.headers['Authorization'], 'Bearer renewed-token');
+          return http.Response('{}', 200);
+        }),
+      );
+      await client.get('/learner/me');
+      expect(session.invalidationCalls, 0);
+      client.close();
+    });
+
+    test(
+      'a 401 renews the session once, retries and keeps the learner signed in',
+      () async {
+        final session = RefreshingSession(
+          renewedAfterRejection: 'second-token',
+        );
+        final seen = <String?>[];
+        final client = ApiClient(
+          baseUrl: 'https://api.example/api/v1/v3',
+          session: session,
+          httpClient: MockClient((request) async {
+            seen.add(request.headers['Authorization']);
+            return seen.length == 1
+                ? http.Response('{"detail":"expired"}', 401)
+                : http.Response('{"ok":true}', 200);
+          }),
+        );
+        expect(await client.post('/learner/me/initialize'), {'ok': true});
+        expect(seen, ['Bearer jwt-token', 'Bearer second-token']);
+        expect(session.invalidationCalls, 0);
+        expect(session.status, SessionStatus.authenticated);
+        client.close();
+      },
+    );
+
+    test('a failed renewal or a second 401 signs the learner out', () async {
+      for (final renewed in [null, 'second-token']) {
+        final session = RefreshingSession(renewedAfterRejection: renewed);
+        var calls = 0;
+        final client = ApiClient(
+          baseUrl: 'https://api.example/api/v1/v3',
+          session: session,
+          httpClient: MockClient((request) async {
+            calls++;
+            return http.Response('{}', 401);
+          }),
+        );
+        await expectLater(
+          client.get('/learner/me'),
+          throwsA(isA<UnauthorizedFailure>()),
+        );
+        expect(calls, renewed == null ? 1 : 2);
+        expect(session.invalidationCalls, 1);
+        client.close();
+      }
+    });
+  });
+}
+
+class RefreshingSession extends FakeSession {
+  RefreshingSession({this.freshToken, this.renewedAfterRejection});
+  final String? freshToken;
+  final String? renewedAfterRejection;
+
+  @override
+  Future<String?> freshAccessToken() async {
+    if (freshToken != null) token = freshToken;
+    return token;
+  }
+
+  @override
+  Future<bool> refreshAfterRejection() async {
+    if (renewedAfterRejection == null) return false;
+    token = renewedAfterRejection;
+    return true;
+  }
 }

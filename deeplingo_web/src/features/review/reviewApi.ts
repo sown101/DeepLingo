@@ -1,7 +1,7 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
 import type { ReviewQueuePreview, ReviewSessionState } from "../../lib/api/dto";
-import { parseReviewQueuePreview, parseReviewSessionState } from "./reviewModels";
+import { parseReviewForecast, parseReviewQueuePreview, parseReviewSessionState, type ReviewForecast } from "./reviewModels";
 import { ActivityAttemptApi } from "../shared/activities/activityAttemptApi";
 
 export class ReviewApi {
@@ -10,6 +10,14 @@ export class ReviewApi {
   constructor(private readonly client: ApiClient) {
     this.attempts = new ActivityAttemptApi(client);
     this.attempts.setContext("review");
+  }
+
+  async loadForecast(days = 7): Promise<ReviewForecast> {
+    return parseReviewForecast(
+      await this.client.get<unknown>("/learner/me/review-forecast", {
+        query: { days: String(days), utc_offset_minutes: String(-new Date().getTimezoneOffset()) },
+      }),
+    );
   }
 
   async previewQueue(maxItems = 1): Promise<ReviewQueuePreview> {

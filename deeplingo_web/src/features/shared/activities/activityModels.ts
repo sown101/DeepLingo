@@ -4,6 +4,7 @@ import type {
   AudioExecutionPayload,
   ClozeExecution,
   DictationExecution,
+  McqContext,
   McqExecution,
   SentenceBuildExecution,
   TranslationExecution,
@@ -50,8 +51,11 @@ export function parseActivityResult(raw: unknown): ParsedActivity | null {
   if (!result || result.status !== "ready" || !objectOf(result.activity)) {
     throw new ApiError("parse", null, { message: "Invalid activity execution response" });
   }
+  // Nullable fields may be absent: /video-learning-sessions/{id}/next is served with
+  // response_model_exclude_none, so a null reason or learning_object_id is omitted.
+  // A present value is still validated strictly.
   if (
-    (result.reason !== null && typeof result.reason !== "string") ||
+    (result.reason != null && typeof result.reason !== "string") ||
     !objectOf(result.metadata)
   ) {
     throw new ApiError("parse", null, { message: "Invalid activity execution response" });
@@ -63,7 +67,7 @@ export function parseActivityResult(raw: unknown): ParsedActivity | null {
   if (
     !UUID_RE.test(id) || !language.trim() ||
     typeof type !== "string" || !(BACKEND_ACTIVITY_TYPES as readonly string[]).includes(type) ||
-    (a.learning_object_id !== null && (typeof a.learning_object_id !== "string" || !UUID_RE.test(a.learning_object_id))) ||
+    (a.learning_object_id != null && (typeof a.learning_object_id !== "string" || !UUID_RE.test(a.learning_object_id))) ||
     !objectOf(a.execution)
   ) {
     throw new ApiError("parse", null, { message: "Invalid activity execution response" });
@@ -81,7 +85,14 @@ export function parseActivityResult(raw: unknown): ParsedActivity | null {
         e.options.length === 4 &&
         e.options.every((o) => typeof o === "string" && o.trim())
       ) {
-        return { ...base, activityType: "mcq", payload: { kind: "mcq", execution: { question: e.question, options: e.options as string[] } } };
+        return {
+          ...base,
+          activityType: "mcq",
+          payload: {
+            kind: "mcq",
+            execution: { question: e.question, options: e.options as string[], context: parseMcqContext(e.context) },
+          },
+        };
       }
       throw new ApiError("parse", null, { message: "Invalid MCQ execution" });
     }
@@ -269,4 +280,18 @@ export function parseAssessmentFeedback(raw: unknown): AssessmentFeedback {
 function objectOf(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+// A malformed context only hides "Xem ngữ cảnh"; the question itself still works.
+function parseMcqContext(raw: unknown): McqContext | null {
+  const r = objectOf(raw);
+  if (!r) return null;
+  if (r.kind === "video" && typeof r.library_item_id === "string" && UUID_RE.test(r.library_item_id)
+      && typeof r.start_ms === "number" && Number.isInteger(r.start_ms) && r.start_ms >= 0) {
+    return { kind: "video", library_item_id: r.library_item_id, start_ms: r.start_ms };
+  }
+  if (r.kind === "example" && typeof r.source_kind === "string") {
+    return { kind: "example", source_kind: r.source_kind };
+  }
+  return null;
 }

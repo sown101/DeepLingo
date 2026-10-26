@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { safeInternalLocation } from "../../lib/navigation";
+import { AuthLayout } from "./AuthLayout";
 
 export function AuthScreen() {
   const { gateway } = useAuth();
@@ -52,9 +53,9 @@ export function AuthScreen() {
   }
 
   return (
-    <div className="page-center">
-      <form className="card auth-card" onSubmit={submit}>
-        <h1>DeepLingo</h1>
+    <AuthLayout>
+      <form className="auth-card" onSubmit={submit}>
+        <h1>{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
         <p className="muted">
           {mode === "signin" ? "Sign in to continue learning." : "Create your learner account."}
         </p>
@@ -106,7 +107,10 @@ export function AuthScreen() {
         >
           {mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
         </button>
+        <Link className="btn link" to="/privacy">
+          Privacy
+        </Link>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

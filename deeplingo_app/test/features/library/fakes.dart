@@ -84,4 +84,10 @@ class FakeLibraryRepository implements LibraryRepository {
           item: libraryDetail(id: libraryItemId),
         );
   }
+
+  @override
+  List<LibraryVideoSummary>? get cachedLibrary => null;
+
+  @override
+  LibraryVideoDetail? cachedVideoDetail(String libraryItemId) => null;
 }

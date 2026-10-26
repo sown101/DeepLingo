@@ -2,9 +2,10 @@
 
 ## Status
 
-Accepted architectural direction in 6B-0 (2026-09-27).
-Current behavior and migration gaps remain in [the audit](../AUDIT_6B0.md).
-No production migration is executed by accepting this decision.
+Accepted architectural direction in 6B-0 (2026-09-27). Its package-structure and
+migration-style parts are superseded by [ADR-015](015-backend-module-structure.md)
+(2026-10-05), including the "narrow compatibility bridges" advice below; the layering
+direction stands and is implemented and machine-checked.
 
 ## Context
 
@@ -19,5 +20,5 @@ Organize target code by bounded business module first. Inside each, API calls ap
 6B-0 does not move packages. Existing violations are recorded.
 Beta-0 records the enforceable forward rules (placement, composition root, API,
 persistence, legacy, server authority) in the
-[backend architecture contract](../BACKEND_BOUNDARIES.md#backend-architecture-contract-beta-0-effective-immediately). Use vertical migrations and narrow compatibility bridges rather than a global horizontal rewrite or shared-kernel dumping ground.
+[backend architecture contract](../BACKEND_BOUNDARIES.md#rules). Use vertical migrations and narrow compatibility bridges rather than a global horizontal rewrite or shared-kernel dumping ground.
 

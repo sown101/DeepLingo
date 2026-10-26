@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { reviewQueue, reviewSessions } from "../../contracts/backendV1Fixtures";
@@ -12,6 +13,14 @@ function makeReview() {
     previewQueue: vi.fn(async (): Promise<ReviewQueuePreview> => reviewQueue),
     startOrResume: vi.fn(async (): Promise<ReviewSessionState> => reviewSessions.active as ReviewSessionState),
     nextActivity: vi.fn(async (): Promise<ReviewSessionState> => reviewSessions.active as ReviewSessionState),
+    loadForecast: vi.fn(async () => ({
+      due_now: 2,
+      days: [
+        { date: "2026-10-14", due: 2 },
+        { date: "2026-10-15", due: 1 },
+      ],
+      due_now_by_mode: [{ review_mode: "concept_to_meaning" as const, due: 2 }],
+    })),
     attempts: {
       recoverPending: vi.fn(async () => null),
       submitAttempt: vi.fn(),
@@ -21,12 +30,15 @@ function makeReview() {
 }
 
 function mount(review: ReturnType<typeof makeReview>) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter initialEntries={["/review"]}>
-      <ContainerProvider container={{ review } as unknown as AppContainer}>
-        <ReviewScreen />
-      </ContainerProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/review"]}>
+        <ContainerProvider container={{ review } as unknown as AppContainer}>
+          <ReviewScreen />
+        </ContainerProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -41,6 +53,8 @@ describe("Review presentation state boundaries", () => {
     expect(screen.queryByRole("heading", { name: "Review is available" })).not.toBeInTheDocument();
 
     await waitFor(() => expect(review.previewQueue).toHaveBeenCalledOnce());
+    // A preview of one item could never count more than one (capped by max_items).
+    expect(review.previewQueue).toHaveBeenCalledWith(20);
     await act(async () => resolveQueue(reviewQueue));
     expect(await screen.findByRole("heading", { name: "Review is available" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Start review" })).toBeVisible();
@@ -105,5 +119,26 @@ describe("Review presentation state boundaries", () => {
     mount(nothingDue);
     expect(await screen.findByRole("heading", { name: "No review is due" })).toBeVisible();
     expect(nothingDue.startOrResume).not.toHaveBeenCalled();
+  });
+});
+
+describe("Review forecast panel", () => {
+  it("shows the server forecast and due-now counts beside the start card", async () => {
+    const review = makeReview();
+    mount(review);
+
+    expect(await screen.findByRole("heading", { name: "Coming up this week" })).toBeVisible();
+    expect(screen.getByLabelText("Today: 2 due")).toBeInTheDocument();
+    expect(screen.getByText("Meaning")).toBeVisible();
+    expect(review.loadForecast).toHaveBeenCalledWith(7);
+  });
+
+  it("keeps the review flow usable when the forecast fails", async () => {
+    const review = makeReview();
+    review.loadForecast.mockRejectedValue(new Error("offline"));
+    mount(review);
+
+    expect(await screen.findByRole("heading", { name: "Review is available" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Coming up this week" })).not.toBeInTheDocument();
   });
 });

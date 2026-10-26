@@ -1,202 +1,76 @@
-# DeepLingo engineering constitution
+# DeepLingo agent rules
 
-## Mission
+DeepLingo is a language-learning product: learners study from real content such as videos,
+guided by a companion. The code is `backend/` (FastAPI, PostgreSQL/Supabase, Celery),
+`deeplingo_app/` (Flutter) and `deeplingo_web/` (React/TypeScript); these facts come from the
+code, not from legacy docs.
 
-DeepLingo turns trusted real content into an adaptive learning loop.
-Preserve Product Flow V1 while making future work maintainable and safe.
-The backend owns pedagogy; clients present it and submit learner interaction.
-This constitution establishes direction, not a claim that all code conforms.
+The owner is redesigning the project (decided 2026-10-25): learning method, architecture,
+domain model, data and component rules are not yet re-decided. Everything written before that
+date is **legacy**: ADRs, architecture docs, product plans, `docs/product/STATUS.md` and the
+former AGENTS.md files (`docs/archive/legacy-rules/`). Legacy records what was tried and why.
+It is evidence, not authority.
 
-## Repository ownership
+## Whose instruction wins
 
-- `backend/`: canonical backend/domain authority; FastAPI, PostgreSQL/Supabase, Celery and AI.
-- `deeplingo_app/`: active Flutter V2 mobile presentation client.
-- `deeplingo_web/`: active React/TypeScript web presentation client.
-- `mobile_app/`: read-only legacy reference; do not extend its product behavior.
-- `docs/architecture/`: canonical cross-project architecture and ADRs.
-- `backend/docs/architecture/`: implementation-round records and schema history.
-- Tests and smoke scripts belong with the component they verify.
-- Local secrets, attachments, logs and temporary account state are not source.
+1. Platform safety, then the owner's current instruction in chat.
+2. These rules.
+3. Legacy documents: never cite one as proof that something is correct. If a task depends on a
+   legacy decision, name it and ask the owner whether it still holds.
 
-## Sources of truth
+A task may propose a change to these rules but must not silently override them. When a task
+conflicts with a rule, state the conflict and ask.
 
-Read the relevant documents before changing the boundary they describe.
+## Safety
 
-- [Architecture](docs/architecture/ARCHITECTURE.md)
-- [Domain model](docs/architecture/DOMAIN_MODEL.md)
-- [Backend boundaries](docs/architecture/BACKEND_BOUNDARIES.md)
-- [Data authority](docs/architecture/DATA_AUTHORITY.md)
-- [Active frontend architecture](docs/architecture/FRONTEND_ARCHITECTURE.md)
-- [Scaling strategy](docs/architecture/SCALING_STRATEGY.md)
-- [6B-0 audit, debt and migration plan](docs/architecture/AUDIT_6B0.md)
-- [ADR index](docs/architecture/adr/README.md)
-- [Optional agent toolchain selection](docs/architecture/AGENT_TOOLCHAIN.md)
-- [Backend rules](backend/AGENTS.md)
-- [Flutter rules](deeplingo_app/AGENTS.md)
-- [React web rules](deeplingo_web/AGENTS.md)
+- Do not change any live, shared or paid environment (database migrations, grants, deploys, AI
+  or provider calls beyond a stated budget) without the owner's explicit approval for that
+  action in this session. Name the environment first.
+- Never print, log or commit secrets, tokens, service-role keys or learner data. Never put them
+  in client code or `VITE_` values.
+- Do not delete, move or overwrite files you did not create, and do not run `git reset --hard`,
+  `git clean`, `git checkout -- <path>` or a forced push, without approval. Commit or push only
+  when asked.
+- Preserve uncommitted work by other people or agents.
+- Existing automated checks (tests, import-linter, `tests/architecture`) stay green. Do not
+  weaken, skip or delete one to make a change pass; changing one needs the owner's approval and
+  a stated reason.
+- Do not delete shared or global content when cleaning up learner test data.
 
-Historical task records are evidence of their round, not automatic current policy.
-For example, pre-5L-4 surface-only Concept identity is superseded.
-OpenCode is a coding tool, not a DeepLingo runtime provider.
-Old Speech next-step recommendations do not authorize Speech implementation.
-The root README tree is historical and does not identify today's production app.
+## How to work
 
-## Instruction precedence
+- Before editing a file, read it and the tests that cover it.
+- Change only the files and lines the task needs. Keep the surrounding code's naming,
+  formatting and structure. Put unrelated problems in your report instead of fixing them.
+- Write the minimum that solves the task: no speculative features, abstractions or
+  configuration. Remove only code that your own change made unused; mention other dead code.
+- Before a change that touches more than one file, a schema, or an external service, write in
+  the reply the assumption you rely on and the command or observation that will show it worked.
+- Ask the owner when the decision is theirs: product direction, learning method, architecture.
+- Done means the check you named ran and passed. For a bug, add a test that fails before the
+  fix and passes after it.
+- Normal tests must not need live AI credentials or quota.
+- Commit messages follow `type(scope): subject`, as in `git log`.
 
-Platform safety and explicit authorization requirements always apply.
-Within project engineering decisions, resolve instructions in this order:
+## Reporting to the owner
 
-1. This root constitution.
-2. Accepted architecture decision records.
-3. Canonical architecture documents.
-4. Applicable local/module AGENTS.md.
-5. Current task specification.
-6. Optional external skills.
-7. Coding-agent defaults.
+- Write to the owner in Vietnamese unless asked otherwise.
+- Report in this order: what works and how it was verified (command and result); what was not
+  verified; what is blocked or risky; the next step.
+- Use these terms exactly and never blur them: **code written**, **tested locally**,
+  **verified in a real environment**.
+- Never claim a check passed unless you ran it in this session. Do not present a historical
+  result as a new one. Report an unknown outcome (timeout, partial write) as unknown.
 
-A task can propose changing architecture but cannot silently override it.
-When a task conflicts with a rule, state the conflict and request owner approval.
-Update the decision and affected documents in an explicitly approved change.
-Local rules specialize their scope; they cannot weaken root invariants.
-External workflow guidance is advisory and never a required runtime dependency.
-Do not install agent toolchains unless the task explicitly authorizes installation.
+## Documents
 
-## Architecture
+- One place per fact. Progress belongs in one status file, currently
+  `docs/product/STATUS.md` (legacy, to be rewritten).
+- Do not create per-round or per-task documents. Put evidence of a round in the commit message
+  or PR description.
+- Create a new `.md` file only when the task asks for it; otherwise update the existing one.
 
-Use a modular monolith with business ownership before technical layering.
-The layering below is the backend target, not mandatory frontend ceremony.
-Flutter and React are independent feature-first presentation clients with thin
-API contracts and server-owned pedagogy; neither depends on the other or legacy app.
-Share API/product semantics, not a second frontend domain-authority package.
-The canonical bounded modules are identity, content, learning, assessment,
-learner and review. Library is part of content.
-One PostgreSQL system can support multiple business owners and atomic effects.
-Separate API and worker processes do not make the system microservices.
-Do not introduce Neo4j into the V3 learning path.
-Existing legacy Neo4j code is debt, not precedent.
-Do not create modules solely for symmetry or folder aesthetics.
+## Components
 
-Within a module:
-
-`API -> Application -> Domain`
-
-Application depends on abstract ports; infrastructure implements them.
-Bootstrap selects implementations and supplies configuration.
-Domain must not import FastAPI, Supabase, SQL drivers, Redis, Celery,
-HTTP clients, vendor SDKs, environment settings or client transport DTOs.
-Domain rules may use standard types and vendor-neutral validated values.
-Pydantic alone does not establish a boundary: classify each model by purpose.
-External ports belong to the module that consumes the capability.
-Do not use a global service locator or a shared-kernel dumping ground.
-Cross-module calls use narrow application contracts, not another module's tables.
-Preserve critical cross-module database transactions during migration.
-Internal synchronous coordination is acceptable; distributed messaging is not required.
-
-## Domain invariants
-
-- DictionaryEntry is linguistic reference, not a Concept or an occurrence.
-- Concept is semantic-sense identity, not just normalized surface text.
-- LearningObject is one exact trusted occurrence of a Concept.
-- ConceptMastery is concept-specific learning, not broad Skill or scheduling.
-- LearnerSkillState is language/skill aggregation, not a Concept score.
-- ReviewState is per-learner, per-Concept, per-ReviewMode scheduling.
-- ReviewMode is not an alias for ActivityType.
-- Attempt records learner input; Assessment evaluates it; Evidence is policy-approved signal.
-- AssessmentApplication marks durable application of one authoritative Assessment.
-- FSRS math belongs only in FSRSAdapter.
-- Exposure or viewing alone cannot fabricate strong assessed mastery.
-- Unsupported enum values do not constitute modality enablement.
-
-## Authority
-
-Derive V3 learner identity from verified CurrentUser.
-Recheck ownership when resolving Library, session, activity and Attempt IDs.
-Client IDs select resources to authorize; they are not proof of ownership.
-Client language preferences are requests validated against supported languages.
-Execution language is resolved from persisted server context.
-Backend chooses Concept, occurrence, activities, ReviewMode and expected answers.
-Backend determines scores, Evidence, mastery, skills, FSRS and completion.
-Backend configuration chooses provider/model; clients cannot override them.
-Never accept client grading, learner-state targets or review ratings as authority.
-Public content reads are not a learner-state mutation permission.
-Never expose service-role keys or provider credentials to clients.
-Legacy caller-user-id routes remain debt even when grants currently block writes.
-Do not copy legacy authority patterns into new routes.
-
-## LLM rules
-
-LLMs can propose grounded content and structured judgments, not learner state.
-Keep strict schemas, required fields, enum constraints and extra-field rejection.
-Keep score/confidence bounds, confidence policy, leakage and injection protections.
-Never parse arbitrary prose with regex to bypass canonical structured contracts.
-Fail closed on missing context, invalid structure, refusal or provider failure.
-Do not interpret provider outage as evidence of learner failure.
-Do not silently switch providers or let a provider choose pedagogy.
-Prompt changes require versions and contract tests in their consuming module.
-Qualification is environment/model/task-specific, not a blanket SDK guarantee.
-
-## Think before coding
-
-Read existing code, tests and history relevant to the requested behavior.
-State important assumptions and unresolved choices before consequential changes.
-Define scope and observable success criteria before implementation.
-Separate diagnosis, proposals and authorized implementation.
-Choose the simplest sufficient solution that preserves trusted contracts.
-Explain meaningful tradeoffs with concrete evidence.
-Prefer vertical slices over mechanical whole-tree moves.
-Keep edits surgical; do not perform drive-by cleanup.
-Preserve dirty worktrees and changes owned by other people or agents.
-Do not overwrite user work or use destructive Git recovery.
-Do not claim proof from a historical test result as a newly run test.
-
-## Scope and migration
-
-Documentation tasks do not authorize runtime behavior or schema changes.
-Boundary migrations preserve URLs, JSON contracts, stable IDs and policies.
-Keep compatibility facades only with explicit ownership and removal criteria.
-Avoid duplicate scoring, assessment, review or content pipelines.
-Do not change policy weights, thresholds or FSRS parameters during code movement.
-Keep transactional state application synchronous and atomic.
-Split reliability improvements into explicitly scoped tasks after boundary work.
-Do not add Speech or other post-V1 modalities without a separate authorized task.
-Microservice extraction requires the criteria in the scaling strategy and an ADR.
-
-## Database rules
-
-PostgreSQL is the durable source of truth; Redis is transport/cache only.
-Use migrations for schema/grants/RLS changes, not undocumented dashboard edits.
-Never rewrite deployed migrations or blindly replay the legacy baseline.
-Record intended environment and obtain authorization before live mutations.
-Service-role access bypasses RLS: server ownership checks remain mandatory.
-Separate own-profile/organizational writes from pedagogical state writes.
-Keep RPC privileges narrow and search paths explicit.
-SQL commits server-computed effects; it does not duplicate grading or FSRS.
-Keep external HTTP/LLM calls outside database transactions.
-Idempotency and compare-and-swap are business contracts, not optional optimizations.
-Unknown write outcomes must be reconciled; do not blindly retry append-only commands.
-Deleting learner test data must not delete shared global content.
-
-## Verification
-
-Use focused tests for the affected invariant and owner boundaries.
-Run full backend regression for production backend changes.
-Run Flutter tests and analysis for production Flutter changes.
-Run web typecheck/tests/build and affected browser gates for production React changes.
-Use integration tests for auth, RPC/concurrency and process boundaries when changed.
-Normal tests must not depend on live AI credentials or quota.
-Live gates require an authorized non-production environment and cleanup plan.
-Check schema/leakage/injection gates when prompts or providers change.
-Test wrong-owner and forbidden-authority paths, not only happy paths.
-Document skipped tests, warnings, unavailable infrastructure and remaining debt.
-Documentation-only work requires link, consistency and scope verification.
-
-## Definition of done
-
-Requested scope is implemented or a precise blocker is reported.
-Affected owners, contracts, invariants and failure paths are accounted for.
-Verification evidence matches exactly what was run.
-No accidental production, schema, API or dependency changes remain.
-Documentation distinguishes current behavior from target and proposed work.
-Secrets and temporary artifacts are absent from the deliverable.
-The handoff states remaining risks and one relevant next task.
-Do not start that next task without authorization.
+`backend/`, `deeplingo_app/` and `deeplingo_web/` each have a short AGENTS.md with commands.
+`mobile_app/` is a read-only legacy reference; do not extend it.

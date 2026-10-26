@@ -1,0 +1,203 @@
+import logging
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+
+from app.modules.identity.api.dependencies import require_authenticated_user
+from app.modules.identity.contracts import CurrentUser
+from app.modules.content.application.concept_interaction_views import ConceptInteractionView
+from app.modules.content.application.playback_views import PlayableVideo, VideoTranscriptView
+from app.modules.content.application.concept_interaction import (
+    ConceptInteractionError,
+    ConceptInteractionService,
+)
+from app.modules.content.application.library import LearnerLibraryError
+from app.modules.content.application.playback import VideoPlaybackService
+from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
+from app.modules.content.application.word_concepts import (
+    DictionarySearchEntryView,
+    LookedUpWordRecorder,
+    WordConceptService,
+)
+from app.modules.content.application.word_lookup import WordLookupRequest, WordLookupService, WordLookupView
+from app.modules.content.application.workspace import (
+    ContinueLearningView,
+    StudyRegionRequest,
+    VideoWorkspaceService,
+    VideoWorkspaceView,
+    WatchPositionRequest,
+)
+from app.platform.rate_limit import SlidingWindowLimiter
+from app.bootstrap.wiring.content import (
+    get_concept_interaction_service,
+    get_example_sentence_service,
+    get_video_playback_service,
+    get_video_workspace_limiter,
+    get_video_workspace_service,
+    get_word_concept_service,
+    get_word_lookup_limiter,
+    get_looked_up_word_recorder,
+    get_word_lookup_service,
+)
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+def _safe_call(operation, user, item_id):
+    try:
+        return operation(user, item_id)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception as exc:
+        logger.exception("Video read failed")
+        raise HTTPException(503, {"code": "video_service_unavailable", "message": "Video service is temporarily unavailable."}) from exc
+
+
+@router.get("/learner/me/library/videos/{library_item_id}/playback", response_model=PlayableVideo)
+def get_playable_video(library_item_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
+                       service: VideoPlaybackService = Depends(get_video_playback_service)):
+    return _safe_call(service.playable, user, library_item_id)
+
+
+@router.get("/learner/me/library/videos/{library_item_id}/transcript", response_model=VideoTranscriptView)
+def get_video_transcript(library_item_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
+                         service: VideoPlaybackService = Depends(get_video_playback_service)):
+    return _safe_call(service.transcript, user, library_item_id)
+
+
+@router.get("/learner/me/continue-learning", response_model=ContinueLearningView)
+def get_continue_learning(user: CurrentUser = Depends(require_authenticated_user),
+                          service: VideoWorkspaceService = Depends(get_video_workspace_service)):
+    """M2.2: the learner's most recently saved workspace (own Library, ready video); read only."""
+    return service.continue_learning(user)
+
+
+@router.get("/learner/me/library/videos/{library_item_id}/workspace", response_model=VideoWorkspaceView)
+def get_video_workspace(library_item_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
+                        service: VideoWorkspaceService = Depends(get_video_workspace_service)):
+    """M1 S1: saved watch position and study region of an owned Library item."""
+    return _safe_call(service.get, user, library_item_id)
+
+
+@router.put("/learner/me/library/videos/{library_item_id}/workspace/position", response_model=VideoWorkspaceView)
+def save_watch_position(library_item_id: UUID, request: WatchPositionRequest,
+                        user: CurrentUser = Depends(require_authenticated_user),
+                        service: VideoWorkspaceService = Depends(get_video_workspace_service),
+                        limiter: SlidingWindowLimiter = Depends(get_video_workspace_limiter)):
+    """Where to resume; the server bounds it to the video. Not Evidence or completion."""
+    if not limiter.allow(str(user.id), "position"):
+        raise HTTPException(429, {"code": "workspace_rate_limited",
+                                  "message": "Too many saves. Please wait a moment."})
+    return _safe_call(lambda u, i: service.save_position(u, i, request), user, library_item_id)
+
+
+@router.put("/learner/me/library/videos/{library_item_id}/workspace/region", response_model=VideoWorkspaceView)
+def save_study_region(library_item_id: UUID, request: StudyRegionRequest,
+                      user: CurrentUser = Depends(require_authenticated_user),
+                      service: VideoWorkspaceService = Depends(get_video_workspace_service),
+                      limiter: SlidingWindowLimiter = Depends(get_video_workspace_limiter)):
+    """The study region: a segment range of the current transcript of an owned video."""
+    if not limiter.allow(str(user.id), "region"):
+        raise HTTPException(429, {"code": "workspace_rate_limited",
+                                  "message": "Too many saves. Please wait a moment."})
+    return _safe_call(lambda u, i: service.save_region(u, i, request), user, library_item_id)
+
+
+@router.get(
+    "/learner/me/library/videos/{library_item_id}/learning-objects/{learning_object_id}/concept",
+    response_model=ConceptInteractionView,
+)
+def get_concept_for_occurrence(
+    library_item_id: UUID,
+    learning_object_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: ConceptInteractionService = Depends(get_concept_interaction_service),
+):
+    try:
+        return service.get(user, library_item_id, learning_object_id)
+    except ConceptInteractionError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception as exc:
+        logger.exception("Concept interaction read failed")
+        raise HTTPException(503, {"code": "concept_service_unavailable",
+                                  "message": "Concept is temporarily unavailable."}) from exc
+
+
+@router.post("/learner/me/library/videos/{library_item_id}/lookup", response_model=WordLookupView)
+def lookup_word(
+    library_item_id: UUID,
+    request: WordLookupRequest,
+    background: BackgroundTasks,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordLookupService = Depends(get_word_lookup_service),
+    recorder: LookedUpWordRecorder = Depends(get_looked_up_word_recorder),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Meaning of any word or phrase the learner selects in the transcript. M1 S7d: a word resolved
+    to one dictionary sense also becomes a Quick review candidate, recorded after the response."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "lookup_rate_limited",
+                                  "message": "Too many lookups. Please wait a moment."})
+    try:
+        view = service.lookup(user, library_item_id, request)
+        background.add_task(recorder.from_workspace, user, library_item_id, segment_id=request.segment_id,
+                            start_codepoint=request.start_codepoint, end_codepoint=request.end_codepoint,
+                            sense_id=view.sense_id, provenance=view.meaning_provenance)
+        return view
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception as exc:
+        logger.exception("Word lookup failed")
+        raise HTTPException(503, {"code": "lookup_unavailable",
+                                  "message": "Lookup is temporarily unavailable."}) from exc
+
+
+@router.get("/learner/me/dictionary/search", response_model=list[DictionarySearchEntryView])
+def search_dictionary(
+    language_code: str = Query(min_length=2, max_length=16),
+    q: str = Query(min_length=1, max_length=80),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordConceptService = Depends(get_word_concept_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Dictionary senses for adding a word by hand (ADR-020). Read-only reference data."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "lookup_rate_limited",
+                                  "message": "Too many lookups. Please wait a moment."})
+    return service.search(language_code=language_code.strip().casefold(), query=q, user=user)
+
+
+def _example_call(operation, user, concept_id):
+    try:
+        return operation(user, concept_id)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception as exc:
+        logger.exception("Example sentences failed")
+        raise HTTPException(503, {"code": "example_unavailable",
+                                  "message": "Examples are temporarily unavailable."}) from exc
+
+
+@router.get("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)
+def list_word_examples(
+    concept_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: ExampleSentenceService = Depends(get_example_sentence_service),
+):
+    """Examples already stored for one of the learner's saved words (ADR-020)."""
+    return _example_call(service.list, user, concept_id)
+
+
+@router.post("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)
+def write_word_examples(
+    concept_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: ExampleSentenceService = Depends(get_example_sentence_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Writes an example for a saved word that has none. The learner sends no content."""
+    if not limiter.allow(str(user.id), "example"):
+        raise HTTPException(429, {"code": "example_rate_limited",
+                                  "message": "Too many examples requested. Please wait a moment."})
+    return _example_call(service.generate, user, concept_id)

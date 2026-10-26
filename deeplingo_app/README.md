@@ -40,13 +40,30 @@ and integration tests. Antigravity owns `design_system/**`,
 Support language now means the language used for explanations and semantic
 learner responses; it is not necessarily the UI locale. The Flutter domain
 stores canonical codes only, while display labels and icons remain presentation
-concerns. Assessment currently returns a broad backend result; F3 will project
-feedback only and should seek a lean learner-facing response contract.
+concerns. Assessment responses are the learner-safe feedback projection only
+(see [F3 review integration](F3_REVIEW_INTEGRATION.md)).
 
 F2 tests cover profile repository and Bloc behavior, backend-owned language
 options, production onboarding wiring, completion-aware routing, session
 restoration, JWT authorization, and the existing auth/design-system regressions.
-The next recommended vertical slice is F3 review-session production integration.
+Later slices added review sessions (F3), video Practice, durable Attempt recovery and
+non-evidential speaking practice ([ADR-014](../docs/architecture/adr/014-speaking-practice.md)).
+
+Live device smokes in `integration_test/` are development-only and not run in CI.
+They use a disposable development learner (never a service-role key) supplied
+through a private defines file alongside the run-time defines above, e.g.
+`flutter test integration_test/<file> -d <device> --dart-define-from-file=<private.json>`;
+remove that learner afterwards ([Flutter rules](AGENTS.md)).
+
+| File | Extra defines |
+|---|---|
+| `video_player_smoke_test.dart` | `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `SMOKE_LIBRARY_ITEM` |
+| `concept_interaction_smoke_test.dart` | the above plus `SMOKE_LEARNING_OBJECT` |
+| `learning_session_product_flow_test.dart` | `V6A8_E2E_EMAIL`, `V6A8_E2E_PASSWORD`, `V6A8_E2E_LIBRARY_ITEM_ID` |
+| `home_progress_product_flow_test.dart` | `V6A9_E2E_EMAIL`, `V6A9_E2E_PASSWORD`, `V6A9_E2E_LIBRARY_ITEM_ID` |
+| `new_user_signup_v6a10_test.dart` | `V6A10_E2E_EMAIL`, `V6A10_E2E_PASSWORD` |
+| `full_new_user_product_v6a10_test.dart` | the above plus `V6A10_E2E_ONBOARDED`, `V6A10_E2E_PRACTICE_COMPLETED` |
+| `manual_video_smoke.dart` | `SMOKE_EMAIL`, `SMOKE_PASSWORD`; an entrypoint for manual touch/lifecycle checks (`flutter run -t integration_test/manual_video_smoke.dart`) |
 
 On Windows when the Pub plugin cache is on `C:` and the project on `D:`, this
 starter disables Kotlin incremental compilation in `android/gradle.properties`

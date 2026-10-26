@@ -41,7 +41,7 @@ for candidate in (ROOT, BACKEND):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from app.core.config import settings  # noqa: E402
+from app.platform.config import settings  # noqa: E402
 
 
 def _guard() -> None:
@@ -114,7 +114,7 @@ def cleanup(state_path: str) -> None:
 def _remove_learner_rows(user_id: str) -> None:
     """Removes ONLY this disposable learner's rows; shared global content
     (videos, concepts, learning objects) is retained."""
-    from app.db.supabase import supabase_service  # noqa: E402
+    from app.platform.supabase import supabase_service  # noqa: E402
 
     if supabase_service is None:
         raise RuntimeError("Supabase service client is unavailable")

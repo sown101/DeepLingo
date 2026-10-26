@@ -34,11 +34,35 @@ const LearningSessionScreen = lazy(() =>
     default: m.LearningSessionScreen,
   })),
 );
+const QuickReviewScreen = lazy(() =>
+  import("./features/learningSession/QuickReviewScreen").then((m) => ({ default: m.QuickReviewScreen })),
+);
 const ReviewScreen = lazy(() =>
   import("./features/review/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
 );
-const ProgressScreen = lazy(() =>
-  import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })),
+const ShadowingScreen = lazy(() =>
+  import("./features/speaking/ShadowingScreen").then((m) => ({ default: m.ShadowingScreen })),
+);
+const JamScreen = lazy(() =>
+  import("./features/speaking/JamScreen").then((m) => ({ default: m.JamScreen })),
+);
+const CompanionScreen = lazy(() =>
+  import("./features/companion/CompanionScreen").then((m) => ({ default: m.CompanionScreen })),
+);
+const RealtimeScreen = lazy(() =>
+  import("./features/companion/RealtimeScreen").then((m) => ({ default: m.RealtimeScreen })),
+);
+const MyWordsScreen = lazy(() =>
+  import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
+);
+const PrivacyScreen = lazy(() =>
+  import("./features/privacy/PrivacyScreen").then((m) => ({ default: m.PrivacyScreen })),
+);
+const CompanionMemoryScreen = lazy(() =>
+  import("./features/companion/CompanionMemoryScreen").then((m) => ({ default: m.CompanionMemoryScreen })),
+);
+const AccountScreen = lazy(() =>
+  import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
 );
 
 function ConfigGate({ children }: { children: React.ReactNode }) {
@@ -83,6 +107,7 @@ function AppRoutesWithContainer() {
         <Routes>
           <Route path="/signin" element={<AuthGate />} />
           <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
+          <Route path="/privacy" element={<PrivacyScreen />} />
           <Route path="/reset-password" element={<ResetPasswordScreen />} />
           <Route element={<RequireAuth />}>
             <Route path="/onboarding" element={<OnboardingGate />} />
@@ -93,8 +118,22 @@ function AppRoutesWithContainer() {
                 <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
                 <Route path="/library/videos/:libraryItemId/practice" element={<LearningSessionScreen />} />
+                <Route
+                  path="/library/videos/:libraryItemId/known-check/:learningObjectId"
+                  element={<LearningSessionScreen knownCheck />}
+                />
+                <Route path="/words" element={<MyWordsScreen />} />
+                <Route path="/words/:conceptId/practice" element={<LearningSessionScreen examplePractice />} />
+                <Route path="/review/quick" element={<QuickReviewScreen />} />
+                <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
+                <Route path="/speaking" element={<JamScreen />} />
+                <Route path="/companion" element={<CompanionScreen />} />
+                <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
+                <Route path="/companion/realtime" element={<RealtimeScreen />} />
                 <Route path="/review" element={<ReviewScreen />} />
-                <Route path="/progress" element={<ProgressScreen />} />
+                {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
+                <Route path="/progress" element={<Navigate to="/home" replace />} />
+                <Route path="/account" element={<AccountScreen />} />
               </Route>
             </Route>
           </Route>

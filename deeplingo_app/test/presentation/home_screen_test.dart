@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import 'package:deeplingo_app/app/app_shell.dart';
 import 'package:deeplingo_app/app/router.dart';
-import 'package:deeplingo_app/design_system/components/app_buttons.dart';
-import 'package:deeplingo_app/design_system/components/app_card.dart';
+import 'package:deeplingo_app/core/cache/read_cache.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/home/presentation/screens/home_screen.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
@@ -14,14 +16,21 @@ import 'package:deeplingo_app/features/progress/domain/learner_skill.dart';
 import 'package:deeplingo_app/features/review/domain/review_models.dart';
 import 'package:deeplingo_app/features/review/domain/review_repository.dart';
 
+import '../core/api_client_test.dart' show FakeSession;
 import '../features/library/fakes.dart';
 
 class _FakeReviewRepo extends Fake implements ReviewRepository {
   _FakeReviewRepo({this.available = 0});
   int available;
+  int calls = 0;
+  int? lastMaxItems;
+  Completer<void>? gate;
 
   @override
   Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async {
+    calls++;
+    lastMaxItems = maxItems;
+    await gate?.future;
     return ReviewQueuePreview(
       availableCount: available,
       dueCount: available,
@@ -29,6 +38,9 @@ class _FakeReviewRepo extends Fake implements ReviewRepository {
       newCount: 0,
     );
   }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 class _FakeProgressRepo implements ProgressRepository {
@@ -37,6 +49,9 @@ class _FakeProgressRepo implements ProgressRepository {
 
   @override
   Future<List<LearnerSkillState>> loadSkills() async => skills;
+
+  @override
+  List<LearnerSkillState>? get cachedSkills => null;
 }
 
 Widget _buildTestApp({
@@ -44,32 +59,54 @@ Widget _buildTestApp({
   required LibraryRepository libraryRepo,
   required ProgressRepository progressRepo,
   double textScaleFactor = 1.0,
+  ReadCache? readCache,
 }) {
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     routes: [
-      ShellRoute(
-        builder: (context, state, child) => AppShell(child: child),
-        routes: [
-          GoRoute(
-            path: AppRoutes.home,
-            builder: (context, state) => const HomeScreen(),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.home,
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.review,
-            builder: (context, state) => const Scaffold(body: Text('Review Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.review,
+                builder: (context, state) => const Scaffold(body: Text('Review Flow')),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.library,
-            builder: (context, state) => const Scaffold(body: Text('Library Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.library,
+                builder: (context, state) => const Scaffold(body: Text('Library Flow')),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.progress,
-            builder: (context, state) => const Scaffold(body: Text('Progress Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.progress,
+                builder: (context, state) => const Scaffold(body: Text('Progress Flow')),
+              ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.profile,
-            builder: (context, state) => const Scaffold(body: Text('Profile Flow')),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.profile,
+                builder: (context, state) => const Scaffold(body: Text('Profile Flow')),
+              ),
+            ],
           ),
         ],
       ),
@@ -78,6 +115,8 @@ Widget _buildTestApp({
 
   return MultiRepositoryProvider(
     providers: [
+      if (readCache != null)
+        ChangeNotifierProvider<ReadCache>.value(value: readCache),
       RepositoryProvider<ReviewRepository>.value(value: reviewRepo),
       RepositoryProvider<LibraryRepository>.value(value: libraryRepo),
       RepositoryProvider<ProgressRepository>.value(value: progressRepo),
@@ -107,75 +146,62 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify Greeting header
-    expect(find.text('Your next step'), findsOneWidget);
-    expect(find.text('Pick up where you left off or practice what is due.'), findsOneWidget);
+    // Mockup hierarchy: today's plan -> continue watching -> practice -> progress.
+    final planPos = tester.getTopLeft(find.text('TODAY’S PLAN')).dy;
+    final watchPos = tester.getTopLeft(find.text('Continue watching')).dy;
+    final practicePos = tester.getTopLeft(find.text('Talk with your companion')).dy;
+    final progressPos = tester.getTopLeft(find.text('Your progress')).dy;
 
-    // Verify Canonical Cards in top-to-bottom layout order
-    final greetingPos = tester.getTopLeft(find.text('Your next step')).dy;
-    final reviewPos = tester.getTopLeft(
-      find.descendant(of: find.byType(AppCard), matching: find.text('Review')),
-    ).dy;
-    final libraryPos = tester.getTopLeft(
-      find.descendant(of: find.byType(AppCard), matching: find.text('Continue learning')),
-    ).dy;
-    final progressPos = tester.getTopLeft(
-      find.descendant(of: find.byType(AppCard), matching: find.text('Your progress')),
-    ).dy;
-
-    expect(greetingPos < reviewPos, isTrue, reason: 'Greeting appears before Review');
-    expect(reviewPos < libraryPos, isTrue, reason: 'Review card appears before Library card');
-    expect(libraryPos < progressPos, isTrue, reason: 'Library card appears before Progress card');
+    expect(planPos < watchPos, isTrue, reason: 'Today plan appears before Continue watching');
+    expect(watchPos < practicePos, isTrue, reason: 'Continue watching appears before practice tiles');
+    expect(practicePos < progressPos, isTrue, reason: 'Practice tiles appear before Progress');
   });
 
-  testWidgets('Card discipline: Review card takes primary CTA when items are due', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 3);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
+  testWidgets('The review count is not capped at one and shows a plus at the cap', (tester) async {
+    final repo = _FakeReviewRepo(available: 20);
     await tester.pumpWidget(
       _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
+        reviewRepo: repo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
       ),
     );
     await tester.pumpAndSettle();
 
-    // Review button should be AppPrimaryButton
-    final reviewButton = find.widgetWithText(AppPrimaryButton, 'Open Review');
-    expect(reviewButton, findsOneWidget);
-
-    // Continue learning should be AppSecondaryButton
-    final libraryButton = find.widgetWithText(AppSecondaryButton, 'Open Library');
-    expect(libraryButton, findsOneWidget);
-
-    // Progress button should be AppSecondaryButton
-    final progressButton = find.widgetWithText(AppSecondaryButton, 'View Progress');
-    expect(progressButton, findsOneWidget);
+    expect(repo.lastMaxItems, 20);
+    expect(find.text('20+ words to review'), findsOneWidget);
   });
 
-  testWidgets('Card discipline: Continue learning takes primary CTA when Review is caught up', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 0);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
+  testWidgets('Today plan shows the server review count and Open Review', (tester) async {
     await tester.pumpWidget(
       _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
+        reviewRepo: _FakeReviewRepo(available: 3),
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
       ),
     );
     await tester.pumpAndSettle();
 
-    // Review button should be AppSecondaryButton
-    final reviewButton = find.widgetWithText(AppSecondaryButton, 'Open Review');
-    expect(reviewButton, findsOneWidget);
+    expect(find.text('3 words to review'), findsOneWidget);
+    expect(find.text('Review is available now.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Open Review'), findsOneWidget);
+    expect(find.text('Open Library'), findsOneWidget);
+    expect(find.text('View Progress'), findsOneWidget);
+  });
 
-    // Continue learning should be AppPrimaryButton
-    final libraryButton = find.widgetWithText(AppPrimaryButton, 'Open Library');
-    expect(libraryButton, findsOneWidget);
+  testWidgets('Today plan never claims due items when Review is caught up', (tester) async {
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: _FakeReviewRepo(available: 0),
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('You are all caught up'), findsOneWidget);
+    expect(find.text('No review is available right now.'), findsOneWidget);
+    expect(find.textContaining('to review'), findsNothing);
   });
 
   testWidgets('Progress card displays assessed skill copy when skills are assessed', (tester) async {
@@ -249,7 +275,7 @@ void main() {
     // Tap Home in bottom nav
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Your next step'), findsOneWidget);
+    expect(find.text('Continue watching'), findsOneWidget);
   });
 
   testWidgets('Responsive & Scaling: 320dp small viewport renders without overflow', (tester) async {
@@ -307,5 +333,94 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tabs stay alive: returning to Home does not reload it', (tester) async {
+    final reviewRepo = _FakeReviewRepo();
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reviewRepo.calls, 1);
+
+    await tester.tap(find.byIcon(Icons.local_library_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.home_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue watching'), findsOneWidget);
+    expect(reviewRepo.calls, 1);
+  });
+
+  testWidgets('Home shows Library and Progress while Review is still loading', (tester) async {
+    final reviewRepo = _FakeReviewRepo(available: 1)..gate = Completer<void>();
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Checking review…'), findsOneWidget);
+    expect(find.text('Add a video to your Library to begin.'), findsOneWidget);
+
+    reviewRepo.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Checking review…'), findsNothing);
+    expect(find.text('Review is available now.'), findsOneWidget);
+  });
+
+  testWidgets('A write revalidates the visible Home without a loading screen', (tester) async {
+    final reviewRepo = _FakeReviewRepo();
+    final readCache = ReadCache(FakeSession());
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+        readCache: readCache,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No review is available right now.'), findsOneWidget);
+
+    reviewRepo.available = 3;
+    readCache.markAllStale();
+    await tester.pump();
+    expect(find.text('Loading your learning journey…'), findsNothing);
+    await tester.pumpAndSettle();
+
+    expect(reviewRepo.calls, 2);
+    expect(find.text('Review is available now.'), findsOneWidget);
+  });
+
+  testWidgets('A hidden tab defers revalidation until it is shown again', (tester) async {
+    final reviewRepo = _FakeReviewRepo();
+    final readCache = ReadCache(FakeSession());
+    await tester.pumpWidget(
+      _buildTestApp(
+        reviewRepo: reviewRepo,
+        libraryRepo: FakeLibraryRepository(),
+        progressRepo: _FakeProgressRepo(),
+        readCache: readCache,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.local_library_outlined));
+    await tester.pumpAndSettle();
+
+    readCache.markAllStale();
+    await tester.pumpAndSettle();
+    expect(reviewRepo.calls, 1, reason: 'offstage Home must not refetch');
+
+    await tester.tap(find.byIcon(Icons.home_outlined));
+    await tester.pumpAndSettle();
+    expect(reviewRepo.calls, 2);
   });
 }

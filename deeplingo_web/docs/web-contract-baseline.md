@@ -30,7 +30,7 @@ and Practice `/next`.
 | Import/retry/learning retry `POST /learner/me/library/videos`, `/{id}/retry`, `/{id}/learning/retry` | `LearnerVideoImportResponse`; service returns dynamic nonempty `command_status` and detail. Same detail response for all three commands (202) | `parseImportResponse` + `parseLibraryVideoDetail` | `command_status` required string (backend model intentionally leaves it open); `item` required detail. | Envelope and strict detail decoder now fail on malformed success; command-status enum remains intentionally open because backend has no closed enum. |
 | Playback `GET /learner/me/library/videos/{id}/playback` | `PlayableVideo`; service constructs an owned item/video projection; model constrains provider to `youtube`, external ID to 11 chars, duration nonnegative | `parsePlayableVideo` | IDs UUID; provider `youtube`; external ID YouTube ID; duration nullable/nonnegative. | Web validates the security-relevant playback shape and is at least as strict for consumed fields. No current risk found. |
 | Transcript `GET /learner/me/library/videos/{id}/transcript` | `VideoTranscriptView`; service emits nonempty sorted segments, occurrence annotations already checked against trusted source text, explicit nullable translation, romanization/LO arrays; malformed stored annotations are filtered server-side | `parseVideoTranscriptView` / segment and nested parsers | Segment UUID, 1-based sequence, nonempty text, valid timing; translation nullable; arrays required by current service; occurrence UUID and code-point range. Translation language nullable. Unknown safe-projection extras ignored. | Decoder now rejects malformed segment/occurrence/nested rows instead of silently dropping them; requires explicit nullable translation language and current-service arrays. Server-filtered invalid persisted annotations remain absent from valid fixtures. |
-| Occurrence Concept `GET /learner/me/library/videos/{id}/learning-objects/{lo}/concept` | `ConceptInteractionView`; service returns exact trusted occurrence, source slice matches occurrence, meaning required; optional explanation | `parseConceptInteractionView` | IDs UUID; expression/source/meaning required; code-point range and exact source slice; explanation nullable. | Web enforces exact slice/range, model bounds for expression/context, and explicit nullable explanation. Concept ID, sense key, mastery and diagnostics are not emitted/consumed. |
+| Occurrence Concept `GET /learner/me/library/videos/{id}/learning-objects/{lo}/concept` | `ConceptInteractionView`; service returns exact trusted occurrence, source slice matches occurrence, meaning required; optional explanation; `meaning_provenance` (`dictionary`/`unverified`) with `dictionary_sense` (headword, reading, part of speech, definition, source/licence names and https URLs) only for dictionary meanings (ADR-017) | `parseConceptInteractionView` | IDs UUID; expression/source/meaning required; code-point range and exact source slice; explanation nullable; absent provenance means `unverified`; `dictionary` requires a complete sense with https links and `unverified` forbids one. | Web enforces exact slice/range, model bounds for expression/context, explicit nullable explanation and provenance/sense consistency; the sheet labels AI meanings and shows dictionary credit links. Concept ID, sense key, sense ID, mastery and diagnostics are not emitted/consumed. Flutter decodes the same rules and shows the credit as selectable text (no link-opening dependency). |
 | Practice start `POST /learner/me/library/videos/{id}/learning-sessions` | `VideoLearningSessionStart`; service returns one or more activities and `session_id,status,created,activity_count,next_session_activity_id`; start status comes from session (`planned|active|completed` in current path), count is 1–3 (`VIDEO_PRACTICE_MAX_ACTIVITIES`) | `parseVideoSessionStart` | `session_id` UUID; `session_type` literal `practice`; created bool; count integer 1–3; next activity UUID or null. Unknown extras ignored. | Web checks current service statuses/count and UUIDs; start requires the nullable next-ID field explicitly and ties null to completed. |
 | Practice next `GET /learner/me/video-learning-sessions/{id}/next` | `VideoLearningSessionNext`, `exclude_none=True`; service emits `active` + ready current activity, `completed` + count equality/null activity, or `materialization_failed` + null activity; completed count in `[0,total]` | `parseVideoSessionNext` then activity decoder | Session UUID, count fields; current activity nullable/omitted only under `exclude_none`; current service statuses are active/completed/materialization_failed (never planned here). Unknown extras ignored. | Decoder now rejects `planned`, impossible counts, malformed nested activities and count/status mismatches; W02 server-owned completion remains intact. |
 | Activity execution `GET /learner/me/session-activities/{id}/execute` and execution embedded in Practice/Review `/next` | `ActivityExecutionResult`; `ExecutionDeliveryService` returns `status="ready"`, activity object, metadata; Web-supported semantic payloads: mcq, cloze, dictation, translation, sentence_build. Backend model also includes watch/notice; Web maps known unsupported types to an unrenderable `unknown` state | `parseActivityResult`, activity-specific execution parsers | Activity ID UUID; activity type backend enum; LO nullable; payload required by type. Dictation window requires ordered nonnegative integer bounds and current YouTube provider/ID. `reason` nullable; `metadata` object. Internal expected response is excluded by service projection. | Decoder now rejects malformed wrapper/identity/supported payloads and unknown future enum values. Known backend enum values without a Web renderer remain unrenderable. Current service narrows the backend's string provider to YouTube; that source-policy narrowing is a compatibility risk if ingestion adds providers. |
@@ -124,28 +124,36 @@ explicit safe subsets for Attempt receipts, queue counts, Review sessions and
 activity execution. Decoder omission does not compensate for backend leakage;
 safe projection must occur before HTTP serialization.
 
+Absent versus null (2026-10-11): routes declared with `response_model_exclude_none`
+(for example `GET /learner/me/video-learning-sessions/{id}/next`) omit null fields, so a
+nullable field may be absent rather than `null`. Decoders treat absent nullable fields
+(`reason`, `learning_object_id` in activity execution) as null and still validate any
+present value strictly. Fixtures built by hand with explicit `null` did not catch this;
+backend-emitted fixtures are tracked as debt A22.
+
 ## Backend evidence reviewed
 
-Route/model/service evidence: [foundation router](../../backend/app/api/routers/v3_foundation.py),
-[learner router](../../backend/app/api/routers/v3_learner.py),
-[Library router](../../backend/app/api/routers/v3_library.py),
-[playback router](../../backend/app/api/routers/v3_video_playback.py),
-[Practice router](../../backend/app/api/routers/v3_video_learning.py),
-[assessment router](../../backend/app/api/routers/v3_mastery.py),
-[Library model](../../backend/app/domain/models/library.py) and
-[Library service](../../backend/app/domain/services/learner_library.py),
-[playback model](../../backend/app/domain/models/video_playback.py) and
-[playback service](../../backend/app/domain/services/video_playback.py),
-[Concept interaction model](../../backend/app/domain/models/concept_interaction.py),
-[Practice session model](../../backend/app/domain/models/video_learning_session.py)
-and [Practice session service](../../backend/app/domain/services/video_learning_session.py),
-[activity execution model](../../backend/app/domain/models/activity_execution.py)
-and [execution service](../../backend/app/domain/services/activity_execution.py),
-[Attempt model](../../backend/app/domain/models/activity_attempt.py) and
-[Attempt service](../../backend/app/domain/services/activity_attempt.py),
-[feedback model](../../backend/app/domain/models/assessment_feedback.py), and
-[Review model](../../backend/app/domain/models/review_session.py) and
-[Review orchestration service](../../backend/app/domain/services/review_session_orchestration.py).
+Route/model/service evidence (paths updated to the ADR-015 module layout):
+[learner routes](../../backend/app/modules/learner/api/routes.py),
+[review routes](../../backend/app/modules/review/api/routes.py),
+[Library router](../../backend/app/modules/content/api/library.py),
+[playback router](../../backend/app/modules/content/api/playback.py),
+[Practice/execution routes](../../backend/app/modules/learning/api/routes.py),
+[assessment router](../../backend/app/modules/assessment/api/routes.py),
+[Library model](../../backend/app/modules/content/domain/library.py) and
+[Library service](../../backend/app/modules/content/application/library.py),
+[playback model](../../backend/app/modules/content/application/playback_views.py) and
+[playback service](../../backend/app/modules/content/application/playback.py),
+[Concept interaction model](../../backend/app/modules/content/application/concept_interaction_views.py),
+[Practice session model](../../backend/app/modules/learning/application/video_learning_views.py)
+and [Practice session service](../../backend/app/modules/learning/application/video_learning.py),
+[activity execution model](../../backend/app/modules/learning/application/views.py)
+and [execution service](../../backend/app/modules/learning/application/execution.py),
+[Attempt model](../../backend/app/modules/assessment/domain/attempt_submission.py) and
+[Attempt service](../../backend/app/modules/assessment/application/attempts.py),
+[feedback model](../../backend/app/modules/assessment/api/feedback.py), and
+[Review model](../../backend/app/modules/review/application/views.py) and
+[Review orchestration service](../../backend/app/modules/review/application/session_orchestration.py).
 
 ## Remaining contract debt
 

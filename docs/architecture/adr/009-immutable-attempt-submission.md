@@ -2,8 +2,11 @@
 
 ## Status
 
-Accepted design by the explicit 6B-1C project-owner task, 2026-09-27.
-Updated 2026-09-28: the owner authorized the exact migration only on hosted development sqlcckgdfxyrepqawahn. Migration, real PostgreSQL concurrency and Android native-plugin/process-death reconciliation passed. A02 and Android 6A-8 are CLOSED. [6B-1C-R](../../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) then passed real React same-profile browser-process restart/reconciliation and closed A10 on development. This is not other-environment DDL authorization or release certification. See [dated 6B-1C evidence](../../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md).
+Accepted 2026-09-27 (6B-1C). Implemented and qualified only on development
+`sqlcckgdfxyrepqawahn`: migration, real PostgreSQL concurrency, Android native
+process death (A02, 6A-8) and real React whole-browser restart with strict IndexedDB
+write-before-network (A10, [6B-1C-R evidence](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md)) passed.
+Other environments are not certified.
 
 ## Context
 
@@ -44,4 +47,4 @@ Source/unit/synthetic browser proof does not close A02/A10. Closure requires act
 
 Exact source 20260927145417 SQL maps to hosted management-API history version 20260927172542 by matching SQL MD5 and unchanged source SHA256. Do not blindly replay or repair migration history as part of another task. Empty historical tables were disclosed; future immutability, real concurrent receipts and unchanged graded relationships/effects were verified. Native Android DataStore survived actual process death; React hosted reload/account isolation passed. Separate whole-browser stop runs did not restore pending, with cause not established; A10 stays OPEN without changing the accepted contract to accommodate the failure.
 
-The preceding paragraph is the historical 6B-1C checkpoint. The [6B-1C-R addendum](../../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) isolated immediate localStorage write-back loss with a same-profile Chromium probe, corrected only React pending transport durability, and passed hosted same-profile whole-browser process-death recovery and account isolation. A10 is now CLOSED on development; backend/schema/accepted Attempt semantics are unchanged.
+The preceding paragraph is the historical 6B-1C checkpoint. The [6B-1C-R addendum](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) isolated immediate localStorage write-back loss with a same-profile Chromium probe, corrected only React pending transport durability, and passed hosted same-profile whole-browser process-death recovery and account isolation. A10 is now CLOSED on development; backend/schema/accepted Attempt semantics are unchanged.

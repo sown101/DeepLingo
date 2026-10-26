@@ -59,3 +59,46 @@ describe("TranscriptText occurrence rendering", () => {
     expect(onOccurrenceTap).toHaveBeenCalledWith([LO_1]);
   });
 });
+
+describe("TranscriptText word lookup", () => {
+  it("gives the code-point span of any tapped word, after astral characters too", async () => {
+    const onWordTap = vi.fn();
+    const onOccurrenceTap = vi.fn();
+    const text = "😀 I gave up.";
+    const occurrences: LearningObjectOccurrenceView[] = [{ learning_object_id: LO_1, start_codepoint: 2, end_codepoint: 3 }];
+    render(<TranscriptText text={text} occurrences={occurrences} onOccurrenceTap={onOccurrenceTap} onWordTap={onWordTap} />);
+    await userEvent.click(screen.getByText("up"));
+    expect(onWordTap).toHaveBeenCalledWith({ start: 9, end: 11 });
+    await userEvent.click(screen.getByText("gave"));
+    expect(onWordTap).toHaveBeenLastCalledWith({ start: 4, end: 8 });
+    await userEvent.click(screen.getByRole("button", { name: "I" }));
+    expect(onOccurrenceTap).toHaveBeenCalledWith([LO_1]);
+    expect(onWordTap).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes every Chinese character tappable on its own", async () => {
+    const onWordTap = vi.fn();
+    render(<TranscriptText text="我起床。" occurrences={[]} unspaced onOccurrenceTap={vi.fn()} onWordTap={onWordTap} />);
+    await userEvent.click(screen.getByText("床"));
+    expect(onWordTap).toHaveBeenCalledWith({ start: 2, end: 3 });
+    expect(screen.getByText("。")).not.toHaveClass("word");
+  });
+
+  it("maps a text selection back to code points", async () => {
+    const { selectionSpan } = await import("./TranscriptText");
+    const { container } = render(
+      <TranscriptText text="😀 I gave up." occurrences={[]} onOccurrenceTap={vi.fn()} onWordTap={vi.fn()} />,
+    );
+    const gave = screen.getByText("gave").firstChild as Text;
+    const up = screen.getByText("up").firstChild as Text;
+    const range = document.createRange();
+    range.setStart(gave, 1);
+    range.setEnd(up, 1);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(selectionSpan(container as HTMLElement)).toEqual({ start: 5, end: 10 });
+    selection.removeAllRanges();
+    expect(selectionSpan(container as HTMLElement)).toBeNull();
+  });
+});

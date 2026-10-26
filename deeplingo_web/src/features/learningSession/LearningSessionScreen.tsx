@@ -1,222 +1,97 @@
-import { useEffect, useReducer, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useContainer } from "../../app/container";
-import { ApiError } from "../../lib/api/errors";
+import { useSessionRunner } from "./useSessionRunner";
 import {
-  initialLearningSessionState,
-  learningSessionReducer,
-  canRetryAssessment,
-} from "./learningSessionReducer";
-import {
-  McqRenderer,
-  ClozeRenderer,
-  DictationRenderer,
-  TranslationRenderer,
-  SentenceBuildRenderer,
-  UnknownActivityRenderer,
-} from "../shared/activities/ActivityRenderers";
-import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
+  ActivitySwitch,
+  FeedbackCard,
+  SessionErrorCard,
+  SessionProgress,
+  SessionStatus,
+  UnknownActivityCard,
+} from "./sessionParts";
 
-export function LearningSessionScreen() {
-  const { libraryItemId = "" } = useParams();
+// Video practice, the ADR-020 "I know this" check on one occurrence (knownCheck), or a saved word's
+// example (examplePractice). All run the same server-graded session; only the server decides whether
+// a word is known. Quick review has its own screen (QuickReviewScreen).
+export function LearningSessionScreen(
+  { knownCheck = false, examplePractice = false }: { knownCheck?: boolean; examplePractice?: boolean } = {},
+) {
+  const { libraryItemId = "", learningObjectId = "", conceptId = "" } = useParams();
   const { learningSession } = useContainer();
-  const [state, dispatch] = useReducer(learningSessionReducer, {
-    ...initialLearningSessionState,
-    libraryItemId,
-  });
-
-  // Refs guard against duplicate in-flight submissions and StrictMode double
-  // effects; durable original-command recovery is owned by the shared adapter.
-  const inFlight = useRef(false);
-  const startGenerationRef = useRef(0);
-
-  useEffect(() => {
-    if (state.phase !== "starting") return;
-    const generation = ++startGenerationRef.current;
-    inFlight.current = true;
-    learningSession
-      .startOrResume(libraryItemId)
-      .then(async (start) => {
-        if (generation !== startGenerationRef.current) return;
-        dispatch({
-          type: "START_SUCCEEDED",
-          sessionId: start.session_id,
-          activityCount: start.activity_count,
-        });
-        if (await recoverAndAssess()) return;
-        if (generation !== startGenerationRef.current) return;
-        dispatch({ type: "LOAD_NEXT" });
-        return learningSession
-          .next(start.session_id)
-          .then((result) => {
-            if (generation !== startGenerationRef.current) return;
-            dispatch({ type: "NEXT_SUCCEEDED", next: result.state, activity: result.activity });
-          })
-          .catch((error) => {
-            if (generation !== startGenerationRef.current) return;
-            dispatch({ type: "NEXT_FAILED", error: nextError(error) });
-          });
-      })
-      .catch((error) => {
-        if (generation !== startGenerationRef.current) return;
-        dispatch({ type: "START_FAILED", error: startError(error) });
-      })
-      .finally(() => {
-        inFlight.current = false;
-      });
-  }, [state.phase, libraryItemId, learningSession]);
-
-
-  async function recoverAndAssess() {
-    const recovered = await learningSession.attempts.recoverPending?.();
-    if (!recovered) return false;
-    dispatch({ type: "RESTORE_PENDING", ...recovered });
-    try {
-      const feedback = await learningSession.attempts.assessAttempt(recovered.receipt.attemptId);
-      dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
-    } catch {
-      dispatch({ type: "ASSESSMENT_FAILED", error: { scope: "assessment", message: "Your answer was saved. Retry assessment.", retryable: true } });
-    }
-    return true;
-  }
-  async function retrySubmission() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    try {
-      if (!await recoverAndAssess()) {
-        dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "No durable pending submission is available. Reload to read server state; do not replace an unknown submission.", retryable: false } });
-      }
-    }
-    catch (error) {
-      dispatch({ type: "ATTEMPT_FAILED", error: { scope: "attempt", message: "Pending answer could not be reconciled. It has not been replaced.", retryable: !(error instanceof ApiError && error.kind === "conflict") } });
-    } finally { inFlight.current = false; }
-  }
-
-  async function runActivityLifecycle(activity: ParsedActivity, answer: ActivityAnswer) {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    dispatch({ type: "SUBMIT_ATTEMPT" });
-    try {
-      let receipt = state.attempt;
-      if (!receipt) {
-        try {
-          receipt = await learningSession.attempts.submitAttempt(activity.sessionActivityId, answer);
-        } catch (error) {
-          if (isAmbiguous(error)) {
-            dispatch({ type: "ATTEMPT_AMBIGUOUS" });
-            return;
-          }
-          dispatch({ type: "ATTEMPT_FAILED", error: { ...attemptError(error), retryable: !(error instanceof ApiError && error.kind === "conflict") } });
-          return;
-        }
-        dispatch({ type: "ATTEMPT_SUCCEEDED", receipt });
-      }
-      dispatch({ type: "ASSESS" });
-      try {
-        const feedback = await learningSession.attempts.assessAttempt(receipt.attemptId);
-        dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
-      } catch (error) {
-        // Assessment retry must REUSE the same Attempt; the receipt is kept.
-        dispatch({ type: "ASSESSMENT_FAILED", error: assessmentError(error) });
-      }
-    } finally {
-      inFlight.current = false;
-    }
-  }
-
-  async function retryAssessment() {
-    if (!state.attempt || inFlight.current) return;
-    inFlight.current = true;
-    dispatch({ type: "ASSESS" });
-    try {
-      const feedback = await learningSession.attempts.assessAttempt(state.attempt.attemptId);
-      dispatch({ type: "ASSESSMENT_SUCCEEDED", feedback });
-    } catch (error) {
-      dispatch({ type: "ASSESSMENT_FAILED", error: assessmentError(error) });
-    } finally {
-      inFlight.current = false;
-    }
-  }
-
-  async function continueNext() {
-    if (!state.sessionId || inFlight.current) return;
-    inFlight.current = true;
-    dispatch({ type: "CONTINUE" });
-    try {
-      const result = await learningSession.next(state.sessionId);
-      dispatch({ type: "NEXT_SUCCEEDED", next: result.state, activity: result.activity });
-    } catch (error) {
-      dispatch({ type: "NEXT_FAILED", error: nextError(error) });
-    } finally {
-      inFlight.current = false;
-    }
-  }
-
-  useEffect(() => {
-    if (state.phase === "ready" && state.activity?.payload.kind === "unknown") {
-      // Unknown execution cannot submit; learner can only leave or continue.
-    }
-  }, [state.phase, state.activity]);
-
-  const isBusy =
-    state.phase === "submittingAttempt" || state.phase === "assessing" || state.phase === "loadingNext";
-  const progressLabel =
-    state.activityCount > 0
-      ? `${state.completedCount} of ${state.activityCount}`
-      : null;
+  const runner = useSessionRunner({
+    key: [knownCheck, examplePractice, libraryItemId, learningObjectId, conceptId].join(":"),
+    start: () => examplePractice
+      ? learningSession.startExamplePractice(conceptId)
+      : knownCheck
+        ? learningSession.startKnownCheck(libraryItemId, learningObjectId)
+        : learningSession.startOrResume(libraryItemId),
+    next: (sessionId) => learningSession.next(sessionId),
+  }, libraryItemId);
+  const { state, busy } = runner;
 
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>Practice</h1>
-        <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
+        <h1>{examplePractice ? "Practise a word" : knownCheck ? "Quick check" : "Practice"}</h1>
+        <Link className="btn ghost" to={examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
           Leave practice
         </Link>
       </div>
-      {progressLabel ? (
-        <div className="session-progress">
-          <span className="session-progress-label">Practice progress</span>
-          <strong className="session-progress-count">{progressLabel}</strong>
-        </div>
-      ) : null}
-
-      {state.phase === "starting" || state.phase === "loadingActivity" || state.phase === "loadingNext" ? (
-        <p role="status">Loading…</p>
-      ) : null}
+      <SessionProgress state={state} />
+      <SessionStatus state={state} />
 
       {state.phase === "ready" && state.activity ? (
-        <div className="card">
+        <div className="card activity-card">
           <ActivitySwitch
             activity={state.activity}
-            busy={isBusy}
+            busy={busy}
             onSubmit={(answer) => {
-              void runActivityLifecycle(state.activity!, answer);
+              void runner.submit(state.activity!, answer);
             }}
           />
         </div>
       ) : null}
 
       {state.phase === "ready" && state.activity?.payload.kind === "unknown" ? (
-        <div className="card">
-          <UnknownActivityRenderer activity={state.activity} />
-          <button type="button" className="btn primary" onClick={() => void continueNext()}>
-            Continue
-          </button>
+        <UnknownActivityCard activity={state.activity} onContinue={() => void runner.continueNext()} />
+      ) : null}
+
+      {state.phase === "feedback" && state.feedback ? (
+        <FeedbackCard feedback={state.feedback} onContinue={() => void runner.continueNext()} busy={busy} />
+      ) : null}
+
+      {state.phase === "completed" && knownCheck ? (
+        <div className="card complete-card" aria-live="polite">
+          <h2>{state.known ? "Marked as known" : "Keep practising this word"}</h2>
+          <p>
+            {state.known
+              ? "You got every question right, so this word will not come up in new practice. It stays in your reviews, spaced far apart."
+              : "Not every answer was right, so this word stays in your practice. Your answers were saved."}
+          </p>
+          <div className="row">
+            <Link className="btn primary" to={`/library/videos/${libraryItemId}/watch`}>
+              Back to video
+            </Link>
+            <Link className="btn secondary" to="/words">
+              My words
+            </Link>
+          </div>
         </div>
       ) : null}
 
-      {state.phase === "submittingAttempt" ? <p role="status">Submitting your answer…</p> : null}
-      {state.phase === "assessing" ? <p role="status">Checking your answer…</p> : null}
-
-      {state.phase === "feedback" && state.feedback ? (
-        <FeedbackCard
-          feedback={state.feedback}
-          onContinue={() => void continueNext()}
-          busy={isBusy}
-        />
+      {state.phase === "completed" && examplePractice ? (
+        <div className="card complete-card" aria-live="polite">
+          <h2>Practice complete</h2>
+          <p>Your answer was saved. This word comes back in your reviews.</p>
+          <div className="row">
+            <Link className="btn primary" to="/words">
+              My words
+            </Link>
+          </div>
+        </div>
       ) : null}
 
-      {state.phase === "completed" ? (
+      {state.phase === "completed" && !knownCheck && !examplePractice ? (
         <div className="card complete-card">
           <h2>Practice complete</h2>
           <p>Your progress has been saved.</p>
@@ -231,185 +106,14 @@ export function LearningSessionScreen() {
         </div>
       ) : null}
 
-      {state.phase === "failure" && state.error ? (
-        <div className="card error-card" role="alert">
-          <h2>{errorTitle(state.error.scope)}</h2>
-          <p>{state.error.message}</p>
-          <div className="row">
-            {state.error.scope === "start" ? (
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => dispatch({ type: "START" })}
-              >
-                Retry
-              </button>
-            ) : null}
-            {state.error.scope === "next" || state.error.scope === "materialization" ? (
-              <button type="button" className="btn primary" onClick={() => void continueNext()}>
-                Retry
-              </button>
-            ) : null}
-            {canRetryAssessment(state) ? (
-              <button type="button" className="btn primary" onClick={() => void retryAssessment()}>
-                Retry assessment
-              </button>
-            ) : null}
-            {state.error.scope === "attempt" ? (
-              <button type="button" className="btn secondary" disabled={!state.error.retryable} onClick={() => void retrySubmission()}>
-                Retry submission
-              </button>
-            ) : null}
-            <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
-              Back to video
-            </Link>
-          </div>
-        </div>
-      ) : null}
+      <SessionErrorCard
+        state={state}
+        exit={{ to: `/library/videos/${libraryItemId}`, label: "Back to video" }}
+        onRestart={() => runner.dispatch({ type: "START" })}
+        onContinue={() => void runner.continueNext()}
+        onRetryAssessment={() => void runner.retryAssessment()}
+        onRetrySubmission={() => void runner.retrySubmission()}
+      />
     </section>
   );
-}
-
-function ActivitySwitch(props: {
-  activity: ParsedActivity;
-  busy: boolean;
-  onSubmit: (answer: ActivityAnswer) => void;
-}) {
-  switch (props.activity.payload.kind) {
-    case "mcq":
-      return <McqRenderer {...props} />;
-    case "cloze":
-      return <ClozeRenderer {...props} />;
-    case "dictation":
-      return <DictationRenderer {...props} />;
-    case "translation":
-      return <TranslationRenderer {...props} />;
-    case "sentence_build":
-      return <SentenceBuildRenderer {...props} />;
-    default:
-      return <UnknownActivityRenderer activity={props.activity} />;
-  }
-}
-
-function FeedbackCard({
-  feedback,
-  onContinue,
-  busy,
-}: {
-  feedback: { outcome: string; correct: boolean | null; score: number | null; feedbackText: string | null };
-  onContinue: () => void;
-  busy: boolean;
-}) {
-  const headline =
-    feedback.outcome === "correct"
-      ? "Correct."
-      : feedback.outcome === "incorrect"
-        ? "Not quite."
-        : feedback.outcome === "partial"
-          ? "Partly correct."
-          : "Unable to assess confidently — try again.";
-  return (
-    <div className="card feedback-card">
-      <h2 className={feedbackClass(feedback.outcome)}>{headline}</h2>
-      {feedback.feedbackText ? <p className="muted">{feedback.feedbackText}</p> : null}
-      <button type="button" className="btn primary" onClick={onContinue} disabled={busy}>
-        {busy ? "Loading…" : "Continue"}
-      </button>
-    </div>
-  );
-}
-
-function feedbackClass(outcome: string): string {
-  switch (outcome) {
-    case "correct":
-      return "feedback correct";
-    case "incorrect":
-      return "feedback incorrect";
-    case "partial":
-      return "feedback partial";
-    default:
-      return "feedback";
-  }
-}
-
-function errorTitle(scope: string): string {
-  switch (scope) {
-    case "start":
-      return "Practice could not start";
-    case "next":
-      return "Loading the next activity failed";
-    case "materialization":
-      return "Activity unavailable";
-    case "attempt":
-      return "Your answer could not be confirmed";
-    case "assessment":
-      return "Assessment failed";
-    case "unsupported":
-      return "Activity not supported";
-    default:
-      return "Something went wrong";
-  }
-}
-
-function isAmbiguous(error: unknown): boolean {
-  // Ambiguous outcome: network/timeout failure on the Attempt POST. The
-  // request may or may not have committed; blind resubmission is forbidden.
-  return error instanceof ApiError && (error.kind === "network" || error.kind === "timeout");
-}
-
-function startError(error: unknown) {
-  const api = error instanceof ApiError ? error : null;
-  if (api?.detail.code === "practice_temporarily_unavailable") {
-    return { scope: "start" as const, message: "Practice is temporarily unavailable. Please retry.", retryable: true };
-  }
-  if (api?.kind === "conflict" && api.detail.message === "submission_conflict") {
-    return { scope: "start" as const, message: "The original submission conflicts with the stored response. It has not been replaced.", retryable: false };
-  }
-  if (api?.kind === "conflict") {
-    return {
-      scope: "start" as const,
-      message: "This video is not ready for practice yet.",
-      retryable: false,
-      code: api.detail.code,
-    };
-  }
-  if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "start" as const, message: "We could not reach the server. Please retry.", retryable: true };
-  }
-  return { scope: "start" as const, message: "Practice could not start. Please retry.", retryable: true };
-}
-
-function nextError(error: unknown) {
-  const api = error instanceof ApiError ? error : null;
-  if (api?.detail.code === "practice_temporarily_unavailable") {
-    return { scope: "next" as const, message: "Practice is temporarily unavailable. Please retry.", retryable: true };
-  }
-  if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "next" as const, message: "Loading the next activity timed out. You can safely retry.", retryable: true };
-  }
-  return {
-    scope: "next" as const,
-    message: "Loading the next activity failed. You can safely retry.",
-    retryable: true,
-  };
-}
-
-function attemptError(error: unknown) {
-  const api = error instanceof ApiError ? error : null;
-  if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "attempt" as const, message: "We lost contact while submitting. Please retry.", retryable: true };
-  }
-  return {
-    scope: "attempt" as const,
-    message: "Your answer could not be submitted. Please retry.",
-    retryable: true,
-  };
-}
-
-function assessmentError(_error: unknown) {
-  return {
-    scope: "assessment" as const,
-    message: "Your answer was saved but assessment failed. You can retry assessment.",
-    retryable: true,
-  };
 }

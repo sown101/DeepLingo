@@ -1,0 +1,572 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { ContainerProvider, type AppContainer } from "../../../app/container";
+import { ApiError } from "../../../lib/api/errors";
+import { YOUTUBE_EMBED_ORIGIN } from "../../../lib/media";
+import type { TranscriptSegmentView } from "../../../lib/api/dto";
+import { WatchScreen } from "../WatchScreen";
+import { parseCompanionTurn } from "../../companion/companionModels";
+import {
+  formatClock,
+  parseVideoWorkspace,
+  regionSegments,
+  type RegionPreparationView,
+  type VideoWorkspaceView,
+} from "./workspaceModels";
+import { parseSessionSummary, summaryLines } from "./sessionSummary";
+
+const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
+const TRACK = "bbbbbbbb-2222-3333-4444-555555555555";
+const WATCH = "/library/videos/:libraryItemId/watch";
+
+// Longer than the 20-segment preparation head: 30 sentences of 4 s each.
+const segments: TranscriptSegmentView[] = Array.from({ length: 30 }, (_, i) => ({
+  segment_id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+  sequence: i + 1,
+  text: `Sentence number ${i + 1}.`,
+  start_ms: i * 4000,
+  end_ms: (i + 1) * 4000,
+  translation: null,
+  romanizations: [],
+  learning_objects: [],
+}));
+
+// A tiny stand-in for the server: what was saved is what the next page load reads.
+function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: RegionPreparationView | null = null) {
+  let state: VideoWorkspaceView = { library_item_id: LIB, position_ms: null, region: null, ...initial };
+  const playback = {
+    getPlayableVideo: vi.fn().mockResolvedValue({
+      library_item_id: LIB, video_id: LIB, provider: "youtube", external_video_id: "jNQXAC9IVRw",
+      title: "Long talk", language_code: "en", duration_ms: 120_000,
+    }),
+    getTranscript: vi.fn().mockResolvedValue({
+      library_item_id: LIB, language_code: "en", translation_language_code: null, segments,
+    }),
+    getWorkspace: vi.fn(async () => structuredClone(state)),
+    saveWatchPosition: vi.fn(async (_id: string, ms: number) => {
+      state = { ...state, position_ms: ms };
+      return structuredClone(state);
+    }),
+    recordDictation: vi.fn(async () => undefined),
+    recordLookup: vi.fn(async () => undefined),
+    getRegionQuestions: vi.fn(async () => ({ status: "no_region", questions: [] })),
+    // M1 S7: the summary of the part saved last, with the next three sentences as the next part.
+    summarizeSession: vi.fn(async (_id: string, requestId: string) => {
+      const start = segments.findIndex((s) => s.segment_id === state.region?.start_segment_id);
+      const end = segments.findIndex((s) => s.segment_id === state.region?.end_segment_id);
+      const part = (from: number, to: number) => ({
+        start_segment_id: segments[from].segment_id, end_segment_id: segments[to].segment_id,
+        start_ms: segments[from].start_ms, end_ms: segments[to].end_ms, segment_count: to - from + 1,
+      });
+      return parseSessionSummary({
+        id: requestId, status: "created", part: part(start, end), dictation_sentences: 2, dictation_words_right: 7,
+        dictation_words_total: 9, dictation_hints: 1, shadowing_sentences: 0, questions_answered: 0,
+        questions_right: 0, lookups: 1, looked_up: ["ended up"], companion_turns: 3, completed: true,
+        next_part: end + 3 < segments.length ? part(end + 1, end + 3) : null,
+      }, requestId);
+    }),
+    saveStudyRegion: vi.fn(async (_id: string, start: string, end: string) => {
+      const first = segments.findIndex((s) => s.segment_id === start);
+      const last = segments.findIndex((s) => s.segment_id === end);
+      state = {
+        ...state,
+        region: {
+          transcript_id: TRACK, start_segment_id: start, end_segment_id: end,
+          start_ms: segments[first].start_ms, end_ms: segments[last].end_ms, segment_count: last - first + 1,
+          preparation: structuredClone(preparation),
+        },
+      };
+      return structuredClone(state);
+    }),
+  };
+  return {
+    playback,
+    get state() { return state; },
+    // The server finished (or changed) the region's preparation since the last read.
+    setPreparation(next: RegionPreparationView | null) {
+      if (state.region) state = { ...state, region: { ...state.region, preparation: next } };
+    },
+  };
+}
+
+function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`, companion: object = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ContainerProvider container={{ playback, companion } as unknown as AppContainer}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path={WATCH} element={<WatchScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </ContainerProvider>
+    </QueryClientProvider>,
+  );
+}
+
+// Drives the embed the way YouTube does: trusted origin, from the player frame itself.
+async function connectPlayer() {
+  const frame = (await screen.findByTitle("Long talk")) as HTMLIFrameElement;
+  const target = frame.contentWindow!;
+  const posted = vi.spyOn(target, "postMessage").mockImplementation(() => {});
+  const send = (data: object) =>
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { origin: YOUTUBE_EMBED_ORIGIN, source: target, data: JSON.stringify(data) }));
+    });
+  const commands = () =>
+    posted.mock.calls.map(([raw]) => JSON.parse(raw as string) as { func: string; args: unknown[] });
+  const seeks = () => commands().filter((c) => c.func === "seekTo").map((c) => c.args[0]);
+  return { send, commands, seeks };
+}
+
+// A background refetch, as when the learner returns to the tab.
+async function refocusWindow() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  focusManager.setFocused(undefined);
+}
+
+describe("video workspace (M1 S1)", () => {
+  it("resumes the saved position, saves while watching and resumes again after a reload", async () => {
+    const server = fakeServer({ position_ms: 52_400 });
+    const view = renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await screen.findByText("Continuing from 00:52");
+    player.send({ event: "onReady" });
+    expect(player.seeks()).toEqual([52.4]);
+
+    player.send({ event: "infoDelivery", info: { currentTime: 60, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    await waitFor(() => expect(server.playback.saveWatchPosition).toHaveBeenCalledWith(LIB, 60_000, { keepalive: false }));
+
+    // Reload: a new page reads what the server kept.
+    view.unmount();
+    renderWorkspace(server.playback);
+    const reloaded = await connectPlayer();
+    await screen.findByText("Continuing from 01:00");
+    reloaded.send({ event: "onReady" });
+    expect(reloaded.seeks()).toEqual([60]);
+  });
+
+  it("switching tabs keeps one player and closing a tool returns it to the watched position", async () => {
+    const server = fakeServer({ position_ms: 30_000 });
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await screen.findByText("Continuing from 00:30");
+    player.send({ event: "onReady" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByRole("tab", { name: "Dictation", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    // The tool plays a sentence elsewhere in the video.
+    player.send({ event: "infoDelivery", info: { currentTime: 4.2, playerState: 1 } });
+    fireEvent.click(screen.getByRole("tab", { name: "Shadowing" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Questions" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
+    expect(screen.getAllByTitle("Long talk")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    player.send({ event: "infoDelivery", info: { currentTime: 9, playerState: 1 } });
+    fireEvent.click(screen.getByRole("button", { name: "Close Dictation" }));
+    expect(screen.getByRole("tab", { name: "Companion", selected: true })).toBeInTheDocument();
+    expect(player.seeks().at(-1)).toBe(30);
+    // While a tool held the player, the resume point stayed where the learner was watching.
+    player.send({ event: "onStateChange", info: 2 });
+    for (const [, ms] of server.playback.saveWatchPosition.mock.calls) expect(ms).toBe(30_000);
+  });
+
+  it("chooses a study part near the end of a long video by segment IDs and keeps it after reload", async () => {
+    const server = fakeServer();
+    const view = renderWorkspace(server.playback);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    fireEvent.click(within(transcript).getByText("Sentence number 29."));
+    expect(screen.getByText("Now choose the last sentence of the part.")).toBeInTheDocument();
+    fireEvent.click(within(transcript).getByText("Sentence number 26."));
+
+    await screen.findByText(/01:40–01:56/);
+    expect(server.playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[25].segment_id, segments[28].segment_id);
+    expect(transcript.querySelectorAll("[data-in-region]")).toHaveLength(4);
+    expect(screen.getByText(/4 sentences/)).toBeInTheDocument();
+
+    // Tools practise only the chosen part.
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByText("Practising your study part")).toBeInTheDocument();
+
+    view.unmount();
+    renderWorkspace(server.playback);
+    await screen.findByText(/01:40–01:56/);
+    expect(screen.getByRole("region", { name: "Transcript" }).querySelectorAll("[data-in-region]")).toHaveLength(4);
+  });
+
+  it("shows server region refusals and lets the learner choose again", async () => {
+    const server = fakeServer();
+    server.playback.saveStudyRegion.mockRejectedValueOnce(new ApiError("validation", 422, { code: "region_invalid" }));
+    renderWorkspace(server.playback);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    fireEvent.click(within(transcript).getByText("Sentence number 1."));
+    fireEvent.click(within(transcript).getByText("Sentence number 30."));
+    expect(await screen.findByRole("alert")).toHaveTextContent("too long");
+    expect(screen.getByText("Choose the first sentence of the part.")).toBeInTheDocument();
+  });
+
+  it("a failed workspace read still plays the video and never overwrites the saved position", async () => {
+    const server = fakeServer({ position_ms: 600_000 });
+    server.playback.getWorkspace.mockRejectedValue(new ApiError("server", 503, {}));
+    const view = renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await screen.findByRole("region", { name: "Transcript" });
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalled());
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    view.unmount();
+    expect(player.seeks()).toEqual([]);
+    expect(server.playback.saveWatchPosition).not.toHaveBeenCalled();
+    expect(server.state.position_ms).toBe(600_000);
+  });
+
+  it("after a failed read, a successful retry offers the saved point to a learner already watching", async () => {
+    const server = fakeServer({ position_ms: 600_000 });
+    server.playback.getWorkspace.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalledTimes(1));
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+
+    await refocusWindow();
+    expect(await screen.findByText("You were at 10:00")).toBeInTheDocument();
+    expect(player.seeks()).toEqual([]);
+    expect(server.playback.saveWatchPosition).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue 10:00" }));
+    expect(player.seeks()).toEqual([600]);
+    player.send({ event: "infoDelivery", info: { currentTime: 607, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    await waitFor(() => expect(server.playback.saveWatchPosition).toHaveBeenCalledWith(LIB, 607_000, { keepalive: false }));
+    for (const [, ms] of server.playback.saveWatchPosition.mock.calls) expect(ms).not.toBe(5000);
+  });
+
+  it("after a failed read, a successful retry resumes a learner who has not started", async () => {
+    const server = fakeServer({ position_ms: 600_000 });
+    server.playback.getWorkspace.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalledTimes(1));
+    player.send({ event: "onReady" });
+    await refocusWindow();
+    expect(await screen.findByText("Continuing from 10:00")).toBeInTheDocument();
+    expect(player.seeks()).toEqual([600]);
+    expect(screen.queryByText("You were at 10:00")).not.toBeInTheDocument();
+  });
+
+  it("a successful read with no saved position saves while watching", async () => {
+    const server = fakeServer();
+    renderWorkspace(server.playback);
+    const player = await connectPlayer();
+    await waitFor(() => expect(server.playback.getWorkspace).toHaveBeenCalled());
+    await screen.findByRole("region", { name: "Transcript" });
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    player.send({ event: "onStateChange", info: 2 });
+    await waitFor(() => expect(server.playback.saveWatchPosition).toHaveBeenCalledWith(LIB, 5000, { keepalive: false }));
+    expect(player.seeks()).toEqual([]);
+  });
+
+  it("opening a tool from a deep link returns to the resume point when closed", async () => {
+    const server = fakeServer({ position_ms: 12_000 });
+    renderWorkspace(server.playback, `/library/videos/${LIB}/watch?mode=shadowing`);
+    const player = await connectPlayer();
+    expect(await screen.findByRole("tab", { name: "Shadowing", selected: true })).toBeInTheDocument();
+    await screen.findByText("Continuing from 00:12");
+    player.send({ event: "onReady" });
+    player.send({ event: "infoDelivery", info: { currentTime: 80, playerState: 1 } });
+    fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
+    expect(player.seeks().at(-1)).toBe(12);
+  });
+});
+
+// Mirrors backend CompanionTurnView with an M1 S3 practice suggestion on sentence 12.
+function companionOpening() {
+  return parseCompanionTurn({
+    session_ticket: "signed.ticket", expires_at: "2026-10-19T10:00:00Z", turn: 0, max_turns: 30, finished: false,
+    language_code: "en", support_language_code: "vi", entry: "video", library_item_id: LIB, topic: "Long talk",
+    learner_transcript: null, reply: "What happens in this part?", reply_support: "Chuyện gì xảy ra ở đoạn này?",
+    hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [],
+    next: "continue", audio: null, audio_status: "unavailable", memory_status: "off",
+    practice_suggestion: {
+      tool: "dictation", segment_id: segments[11].segment_id, start_ms: 44_000, end_ms: 48_000,
+      reason: "Nghe chép câu này để nhận ra từng từ.",
+    },
+  });
+}
+
+describe("practice log (M1 S4)", () => {
+  it("a checked Dictation answer is reported once with a fresh ID, and a failed report changes nothing", async () => {
+    const server = fakeServer();
+    server.playback.recordDictation.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    await connectPlayer();
+    fireEvent.click(await screen.findByRole("tab", { name: "Dictation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hard · type it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start dictation" }));
+    fireEvent.change(screen.getByLabelText("Type what you hear"), { target: { value: "Sentence number one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(server.playback.recordDictation).toHaveBeenCalledTimes(1));
+    const [item, event] = server.playback.recordDictation.mock.calls[0] as unknown as [string, Record<string, unknown>];
+    expect(item).toBe(LIB);
+    expect(event).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/), segment_id: segments[0].segment_id, level: "hard",
+      answer: "Sentence number one", hint_shown: false,
+    });
+    expect(screen.getByText(/of 3 words right/)).toBeInTheDocument();
+  });
+});
+
+describe("companion in the workspace (M1 S3)", () => {
+  it("starts only when asked and its suggestion opens Dictation at that sentence", async () => {
+    const server = fakeServer();
+    const companion = { start: vi.fn().mockResolvedValue(companionOpening()), turn: vi.fn(),
+                        finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
+    renderWorkspace(server.playback, undefined, companion);
+    fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    await screen.findByText("What happens in this part?");
+    expect(companion.start).toHaveBeenCalledWith("video", LIB);
+
+    // A suggestion is only a button: nothing opens until the learner chooses it.
+    expect(screen.getByRole("tab", { name: "Companion", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open Dictation" }));
+    expect(screen.getByRole("tab", { name: "Dictation", selected: true })).toBeInTheDocument();
+    expect(screen.getByText("Starting from sentence 12 of 30.")).toBeInTheDocument();
+
+    // Closing the tool returns to the same conversation; it was not restarted.
+    fireEvent.click(screen.getByRole("button", { name: "Close Dictation" }));
+    expect(screen.getByText("What happens in this part?")).toBeVisible();
+    expect(companion.start).toHaveBeenCalledTimes(1);
+    // Opening Dictation by hand afterwards starts at the watched sentence again.
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByText("Starting from sentence 1 of 30.")).toBeInTheDocument();
+  });
+
+  it("opening the video does not start a conversation", async () => {
+    const server = fakeServer();
+    const companion = { start: vi.fn(), turn: vi.fn(), finish: vi.fn(), setMemoryEnabled: vi.fn() };
+    renderWorkspace(server.playback, undefined, companion);
+    await screen.findByRole("button", { name: "Start talking" });
+    expect(companion.start).not.toHaveBeenCalled();
+  });
+});
+
+const PENDING: RegionPreparationView = { status: "pending", usable_count: 0, retryable: false, reset_at: null, questions_status: null };
+
+async function choosePart(first: string, last: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
+  const transcript = screen.getByRole("region", { name: "Transcript" });
+  fireEvent.click(within(transcript).getByText(first));
+  fireEvent.click(within(transcript).getByText(last));
+}
+
+describe("study part preparation (M1 S2)", () => {
+  it("shows the part being prepared and reads it again until it is ready", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = fakeServer({}, PENDING);
+      renderWorkspace(server.playback);
+      await choosePart("Sentence number 3.", "Sentence number 5.");
+      await screen.findByText(/Preparing words for this part/);
+      const reads = server.playback.getWorkspace.mock.calls.length;
+      server.setPreparation({ status: "ready", usable_count: 3, retryable: false, reset_at: null, questions_status: null });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      await screen.findByText(/Words ready/);
+      expect(server.playback.getWorkspace.mock.calls.length).toBeGreaterThan(reads);
+      // Ready is final: no more polling.
+      const settled = server.playback.getWorkspace.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      expect(server.playback.getWorkspace.mock.calls.length).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failed, retryable preparation asks again for the same part", async () => {
+    const server = fakeServer({}, { status: "failed", usable_count: 0, retryable: true, reset_at: null, questions_status: null });
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByText(/We could not prepare words for this part/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
+    expect(server.playback.saveStudyRegion).toHaveBeenLastCalledWith(LIB, segments[2].segment_id, segments[4].segment_id);
+  });
+
+  it("a part that is not prepared still keeps every practice tool available", async () => {
+    const server = fakeServer({}, { status: "budget_exhausted", usable_count: 0, retryable: false, reset_at: null, questions_status: null });
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByText(/You have prepared many parts today/);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
+    expect(screen.getByRole("button", { name: "Start dictation" })).toBeEnabled();
+  });
+});
+
+describe("workspace decoder", () => {
+  const region = {
+    transcript_id: TRACK, start_segment_id: segments[0].segment_id, end_segment_id: segments[1].segment_id,
+    start_ms: 0, end_ms: 8000, segment_count: 2, preparation: null,
+  };
+
+  it("accepts the server view and rejects another item, bad numbers and bad regions", () => {
+    expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: 5, region, updated_at: null }, LIB).region).toEqual(region);
+    expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: null, region: null }, LIB).position_ms).toBeNull();
+    const preparing = { ...region, preparation: { ...PENDING, reset_at: "2026-10-20T01:00:00Z" } };
+    expect(parseVideoWorkspace({ library_item_id: LIB, position_ms: 1, region: preparing }, LIB).region?.preparation)
+      .toEqual(preparing.preparation);
+    for (const bad of [
+      { library_item_id: TRACK, position_ms: 1, region: null },
+      { library_item_id: LIB, position_ms: -1, region: null },
+      { library_item_id: LIB, position_ms: "5", region: null },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, end_ms: 0 } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, start_segment_id: "x" } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, segment_count: 0 } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, status: "mastered" } } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, retryable: "no" } } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, usable_count: -1 } } },
+      { library_item_id: LIB, position_ms: 1, region: { ...region, preparation: { ...PENDING, reset_at: "soon" } } },
+      null,
+    ]) {
+      expect(() => parseVideoWorkspace(bad, LIB)).toThrow(ApiError);
+    }
+  });
+
+  it("maps a region onto the transcript only when this transcript holds it", () => {
+    expect(regionSegments(segments, region)).toHaveLength(2);
+    expect(regionSegments(segments, { ...region, start_segment_id: TRACK })).toEqual([]);
+    expect(regionSegments(segments, null)).toEqual([]);
+    expect(formatClock(520_000)).toBe("08:40");
+    expect(formatClock(3_725_000)).toBe("1:02:05");
+  });
+});
+
+describe("end of session (M1 S7)", () => {
+  it("Finish shows the server summary and Next studies the following sentences", async () => {
+    const server = fakeServer();
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { name: "You practised 00:08–00:20" });
+    const [item, id] = server.playback.summarizeSession.mock.calls[0] as unknown as [string, string];
+    expect(item).toBe(LIB);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(screen.getByText("Dictation: 2 sentences, 7 of 9 words right, 1 hint")).toBeInTheDocument();
+    expect(screen.getByText("Looked up: ended up")).toBeInTheDocument();
+    expect(screen.getByText("Companion: 3 turns")).toBeInTheDocument();
+    expect(screen.queryByText(/Shadowing:/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next: 00:20–00:32" }));
+    await waitFor(() =>
+      expect(server.playback.saveStudyRegion).toHaveBeenLastCalledWith(LIB, segments[5].segment_id, segments[7].segment_id),
+    );
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /You practised/ })).toBeNull());
+  });
+
+  it("a failed Finish is retried with the same ID, and a new Finish gets a new one", async () => {
+    const server = fakeServer();
+    server.playback.summarizeSession.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByText("We could not make your summary. Please try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await screen.findByRole("heading", { name: /You practised/ });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(server.playback.summarizeSession).toHaveBeenCalledTimes(3));
+    const ids = server.playback.summarizeSession.mock.calls.map((call) => (call as unknown as [string, string])[1]);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it("the decoder rejects another request's summary and the lines skip what was not practised", () => {
+    const part = { start_segment_id: segments[0].segment_id, end_segment_id: segments[1].segment_id, start_ms: 0,
+                   end_ms: 8000, segment_count: 2 };
+    const id = "cccccccc-2222-3333-4444-555555555555";
+    expect(() => parseSessionSummary({ id, part }, LIB)).toThrow(ApiError);
+    expect(() => parseSessionSummary({ id, part: { ...part, end_ms: 0 } }, id)).toThrow(ApiError);
+    const empty = parseSessionSummary({ id, part, next_part: null }, id);
+    expect(summaryLines(empty)).toEqual([]);
+    expect(summaryLines({ ...empty, questions_answered: 3, questions_right: 2, shadowing_sentences: 1 })).toEqual([
+      "Shadowing: 1 sentence",
+      "Questions: 2 of 3 right",
+    ]);
+  });
+});
+
+describe("pilot fixes (M1 S7b)", () => {
+  it("a new study part ends the conversation about the old one and starts fresh", async () => {
+    const server = fakeServer();
+    const companion = { start: vi.fn().mockResolvedValue(companionOpening()), turn: vi.fn(),
+                        finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
+    renderWorkspace(server.playback, undefined, companion);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByRole("button", { name: "Change part" });  // saved: the companion is about this part
+    fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    await screen.findByText("What happens in this part?");
+    fireEvent.click(screen.getByRole("button", { name: "Change part" }));
+    const transcript = screen.getByRole("region", { name: "Transcript" });
+    fireEvent.click(within(transcript).getByText("Sentence number 8."));
+    fireEvent.click(within(transcript).getByText("Sentence number 9."));
+    await waitFor(() => expect(screen.queryByText("What happens in this part?")).toBeNull());
+    expect(screen.getByRole("button", { name: "Start talking" })).toBeInTheDocument();
+    expect(companion.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("a busy preparation keeps every tool and offers to ask again", async () => {
+    const server = fakeServer({}, { status: "busy", usable_count: 0, retryable: true, reset_at: null, questions_status: null });
+    renderWorkspace(server.playback);
+    await choosePart("Sentence number 3.", "Sentence number 5.");
+    await screen.findByText(/Many parts are being prepared right now/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
+  });
+
+  it("questions for a part that was never prepared are not polled", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = fakeServer();
+      server.playback.getRegionQuestions.mockResolvedValue({ status: "not_prepared", questions: [] });
+      renderWorkspace(server.playback, `/library/videos/${LIB}/watch?mode=questions`);
+      await screen.findByText(/Questions come once this part is prepared/);
+      const reads = server.playback.getRegionQuestions.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      expect(server.playback.getRegionQuestions.mock.calls.length).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Xem ngữ cảnh (M1 S7d)", () => {
+  it("opens the video at the Quick review sentence instead of the saved position", async () => {
+    const server = fakeServer({ position_ms: 52_400 });
+    renderWorkspace(server.playback, `/library/videos/${LIB}/watch?at=8000`);
+    const player = await connectPlayer();
+    await screen.findByText("Continuing from 00:08");
+    player.send({ event: "onReady" });
+    expect(player.seeks()).toEqual([8]);
+  });
+});

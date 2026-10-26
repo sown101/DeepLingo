@@ -89,6 +89,8 @@ export function LibraryScreen() {
     },
   });
 
+  const [filter, setFilter] = useState<FilterKey>("all");
+
   function refresh() {
     libraryQuery.refetch();
   }
@@ -96,11 +98,11 @@ export function LibraryScreen() {
   return (
     <section className="stack">
       <div className="page-head">
-        <h1>Library</h1>
+        <div className="stack tight">
+          <h1>Library</h1>
+          <p className="muted page-sub">Import a YouTube video to start learning from real content.</p>
+        </div>
         <div className="row">
-          <button type="button" className="btn ghost" onClick={refresh}>
-            Refresh
-          </button>
           <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
             Add video
           </button>
@@ -134,8 +136,29 @@ export function LibraryScreen() {
         </div>
       ) : null}
 
+      {videos.length > 0 ? (
+        <div className="segmented" role="group" aria-label="Filter videos">
+          <span
+            className="segmented-thumb"
+            aria-hidden="true"
+            style={{ transform: `translateX(${FILTERS.findIndex((f) => f.key === filter) * 100}%)` }}
+          />
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={filter === f.key}
+              className={filter === f.key ? "active" : ""}
+              onClick={() => setFilter(f.key)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <ul className="library-list">
-        {videos.map((video) => (
+        {videos.filter((video) => matchesFilter(video, filter)).map((video) => (
           <LibraryCard
             key={video.library_item_id}
             video={video}
@@ -343,6 +366,13 @@ export function importErrorMessage(error: unknown): string {
     if (error.detail.code === "invalid_video_url") {
       return "That link is not a valid YouTube URL.";
     }
+    // O12: importing a video that still needs AI work spends a per-learner budget.
+    if (error.detail.code === "new_video_budget_exhausted") {
+      return "You have reached the limit for importing new videos for now. Videos that are already prepared do not count. Please try again later.";
+    }
+    if (error.detail.code === "import_rate_limited") {
+      return "Too many import requests. Please wait a moment and try again.";
+    }
     if (error.kind === "network" || error.kind === "timeout") {
       return "We could not reach the server. Please try again.";
     }
@@ -352,4 +382,25 @@ export function importErrorMessage(error: unknown): string {
     return "The video could not be imported. Please check the link and try again.";
   }
   return "The video could not be imported. Please try again.";
+}
+
+type FilterKey = "all" | "ready" | "preparing";
+
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "ready", label: "Ready" },
+  { key: "preparing", label: "Preparing" },
+];
+
+// Presentation-only filter over server statuses; it never changes them.
+function matchesFilter(video: LibraryVideoSummary, filter: FilterKey): boolean {
+  if (filter === "all") return true;
+  const ready = video.processing_status === "ready" && video.learning_status === "ready";
+  if (filter === "ready") return ready;
+  return (
+    video.processing_status === "pending" ||
+    video.processing_status === "processing" ||
+    (video.processing_status === "ready" &&
+      (video.learning_status === "processing" || video.learning_status === "not_started"))
+  );
 }

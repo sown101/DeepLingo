@@ -1,124 +1,85 @@
-# DeepLingo architecture constitution
+# DeepLingo architecture
 
-Status: canonical direction established by 6B-0, 2026-09-27.
-Audit result: PASS WITH DEBT. Product milestone completion is not public-release readiness.
-6B-0 established the direction; the 6B-1B runtime-surface closure below is separately
-authorized. No package migration, database change or provider qualification.
+High-level architecture of the system. [Root governance](../../AGENTS.md) defines rule
+precedence; these documents specialize it:
 
-## Read this first
+- [Domain model](DOMAIN_MODEL.md) — owners, entities and invariants.
+- [Backend boundaries](BACKEND_BOUNDARIES.md) — package map, dependency rules, API ownership.
+- [Data authority](DATA_AUTHORITY.md) — table owners, authority map, transaction map.
+- [Async reliability](ASYNC_RELIABILITY.md) — Content worker delivery/claim/retry model.
+- [Frontend architecture](FRONTEND_ARCHITECTURE.md) — both active clients.
+- [Scaling strategy](SCALING_STRATEGY.md) — measure first, extraction gates.
+- [AI provider policy](AI_PROVIDER_POLICY.md) — provider/environment eligibility.
+- [Debt register](DEBT_REGISTER.md) — open and closed debt with scope.
+- [ADRs](adr/README.md) — accepted decisions; [runbooks](../runbooks/) — operations.
 
-This is the high-level architecture, not a fictional description of today's folders.
-[Audit](AUDIT_6B0.md) records current evidence, violations and proposed migration.
-[Domain](DOMAIN_MODEL.md), [boundaries](BACKEND_BOUNDARIES.md),
-[authority](DATA_AUTHORITY.md), [scaling](SCALING_STRATEGY.md) and
-[ADRs](adr/README.md) specialize this constitution.
-[Async reliability](ASYNC_RELIABILITY.md) records the 6B-2A failure model
-and the development-deployed, live-proven 6B-2B Content delivery-intent
-implementation adopted in [ADR-010](adr/010-durable-content-work-delivery.md).
-[Frontend architecture](FRONTEND_ARCHITECTURE.md) covers both active clients,
-their current gaps and React-specific governance (6B-0A).
-[Root governance](../../AGENTS.md) defines agent precedence.
+Per-round implementation records and live-run evidence were removed from the tree on
+2026-10-06; they remain in git history (last present at commit `12eeee3`) and are
+linked by permalink where a document cites them. A round's old next-step
+recommendation is not authorization. Product milestones are not public-release
+readiness: qualification so far is development-only (see the debt register).
 
-Existing implementation history remains under
-[backend architecture records](../../backend/docs/architecture/backend/) and
-[product records](../../backend/docs/architecture/product/).
-Do not treat a round's old next-step recommendation as authorization.
-The pre-5L-4 Concept collapse finding and pre-6A-4 substring-only occurrence
-findings are superseded by sense identity and exact-span hardening.
+## System
 
-## Current architecture
+One FastAPI deployment and separately running Celery workers + Beat share one
+PostgreSQL (Supabase). Supabase Auth supplies identity. The backend uses service-role
+Supabase/PostgREST repositories and SQL RPCs for atomic multi-table effects; SQL
+migrations define persistence (no ORM). Redis is the Celery broker, not a database.
+Two active presentation clients — Flutter (`deeplingo_app`) and React
+(`deeplingo_web`) — consume learner-safe V3 contracts. `mobile_app` is a read-only
+legacy reference.
 
-One FastAPI deployment and independently running Celery workers share PostgreSQL.
-Supabase Auth supplies identity; service-role repositories use Supabase/PostgREST.
-Redis is the broker, not the authoritative learning database.
-No canonical V3 ORM layer was found: SQL migrations define persistence;
-Pydantic models are used as database values, domain values and transport DTOs.
+## Backend structure ([ADR-015](adr/015-backend-module-structure.md))
 
-Today's package organization is mixed:
-
-- `app/main.py` mounts V3 `api/routers/v3_*` and only the 15 public content GETs
-  in legacy videos/channels/subtitles. 6B-1B retires the other legacy HTTP surfaces.
-- `domain/models` and `domain/services` are global horizontal packages.
-- `repositories/v3` holds concrete PostgREST adapters and RPC calls.
-- `services/ai`, `services/content`, `core` and `workers` hold integration/wiring.
-- Router factories compose concrete dependencies, notably `v3_learner.py`.
-- Many domain services import concrete repositories; some import settings/HTTP errors.
-- Legacy Neo4j health/shutdown integration still exists. Direct Vocabulary FSRS
-  is removed by 6B-1B; the canonical FSRSAdapter math/placement is unchanged.
-- `deeplingo_app` is the active Flutter V2 mobile presentation client.
-- `deeplingo_web` is the active React/TypeScript web presentation client, with
-  feature-first workflows, JWT API adapters and browser-specific media/design.
-- `mobile_app` remains read-only legacy reference. Neither active frontend depends
-  on the other; 6B-0A adds coverage, not redesign or public-release certification.
-
-These are modular business capabilities in a monolith, not cleanly isolated
-bounded packages yet. Passing tests does not prove dependency isolation.
-The [6B-1B record](../../backend/docs/architecture/backend/legacy-authority-surface-v6b1b.md)
-closes A01/A03. [6B-1C implementation and dated live evidence](../../backend/docs/architecture/backend/immutable-attempt-reconciliation-v6b1c.md) introduces immutable UUID-keyed submission and durable client recovery. Authorized development migration, PostgreSQL concurrency and native Android process-death proof passed: A02 and Android 6A-8 are CLOSED. [6B-1C-R real React browser-process proof](../../backend/docs/architecture/backend/react-browser-restart-v6b1cr.md) closes A10 on the same development project with strict write-before-network storage and principal isolation. No other-environment deployment is certified; [6B-0B agent-toolchain audit](AGENT_TOOLCHAIN.md) is complete without a runtime dependency. This is the owner-authorized exception to preserving the old mutable/unnumbered HTTP contracts.
-
-## Approved target
-
-A modular monolith, with Clean Architecture *inside business-owned modules*:
-This is the backend target. Both independent frontends remain feature-first,
-with thin safe transport contracts and server-owned pedagogy, not backend layering.
+A modular monolith organized by business ownership, with Clean/Hexagonal layering
+inside each module:
 
 ```text
-app/
-  bootstrap/                    concrete assembly, settings, process lifecycle
-  core/                         minimal technical support, no pedagogical rules
+backend/app/
+  main.py                  ASGI entry: app = create_app()
+  bootstrap/               api.py, worker.py (Celery -A), wiring/<module>.py
+  platform/                config, logging, Supabase clients, Celery app, LLM port/transport
+  kernel/                  ActivityType only (shared vocabulary)
   modules/
-    identity/
-    content/                    includes learner Library
-    learning/
-    assessment/
-    learner/
-    review/
+    identity/  content/ (incl. Library)  learner/  assessment/  learning/  review/
+      contracts.py  domain/  application/ (ports.py)  infrastructure/  api/  [worker/]
 ```
 
-Each module may use `domain/`, `application/`, `ports/`,
-`infrastructure/` and `api/` when useful. This is a target, not a mandate
-to create empty folders or to move the code in 6B-0.
-Ports are owned by the consuming application capability.
-A pure rule is domain; a use case loading/saving or coordinating is application.
-HTTP/JWT/DB/vendor integration is infrastructure or API, never domain.
-Validated vendor-neutral models may use Pydantic; API response/request DTOs are
-still transport even if their file currently says domain.
+- A pure rule is domain; a use case loading, saving or coordinating is application;
+  HTTP/JWT/DB/vendor integration is infrastructure or API, never domain.
+- Other modules are imported only through `contracts.py`; cross-module behavior goes
+  through the consumer's `application/ports.py` Protocols wired in `bootstrap/wiring`.
+- Published values form a DAG `identity`/`kernel` -> `content` -> `learner` ->
+  `assessment` -> `learning` -> `review`; back-edges are type-only or ports.
+- All of this is enforced by `backend/.importlinter` in the normal test suite.
 
-## Dependency graph
+Clients stay feature-first with thin transport contracts; they do not mirror backend
+layering and never own pedagogy.
+
+## Module interactions
 
 ```text
 HTTP / Celery entry point
-        -> owning application use case
-             -> pure domain policies/values
-             -> abstract persistence/provider/module ports
-Infrastructure -------- implements those ports
-Bootstrap ------------- injects implementations/settings
+  -> owning application use case
+       -> pure domain policies/values
+       -> consumer-owned ports (persistence, providers, other modules)
+Infrastructure implements ports; bootstrap injects implementations and settings.
 
-Learning   -> Content read contract + Learner snapshot contract
-Review     -> Content + Learner read contracts
-Review     -> Learning materialize/progression contract
-Review     -> Assessment completion/read contract
-Assessment -> Learning authorized execution/context read contract
-Assessment -> Content trusted-context read contract
-Assessment -> Learner target-proposal contract
-Assessment -> Review scheduling-proposal contract
-Assessment -> atomic application-commit port
+Learning   -> Content (trusted context reads), Learner (preferences, mastery, relevance)
+Review     -> Content + Learner reads, Learning (materialization pipeline), Assessment (completion reads)
+Assessment -> Learning (authorized execution/context), Content (trusted context),
+              Learner (pure target computation), Review (scheduling port)
+Assessment -> one atomic application-commit RPC for all learner/review effects
 ```
 
-Arrows denote application contracts, not domain imports or table access.
-Assessment and Review have a use-case-level interaction cycle today. Break
-implementation/import cycles through consumer-owned ports and bootstrap wiring;
-do not pretend these business interactions disappear by moving folders.
-No recursive coordination: Review requests completion/materialization; only
-Assessment owns applying evidence effects. Learning does not call Review to grade.
-Identity is the shared principal boundary; modules receive a verified principal.
-Library is content-owned association policy, not a separate module.
+Arrows are application-level contracts, not table access. Assessment and Review
+interact both ways at the use-case level; ports and bootstrap wiring keep imports
+acyclic. Only Assessment applies evidence effects; Review requests completion and
+materialization; Learning never calls Review to grade. Identity supplies a verified
+principal at the entry point. Internal synchronous calls are the norm; learner-state
+effects must not become independently delivered events.
 
-Internal synchronous calls are appropriate. Narrow internal facts may support
-non-critical projections after commit, but are not implemented or required here.
-Mastery/skill/review application must not become independently delivered events.
-
-## Product and authority paths
+## Product and authority path
 
 ```text
 Auth -> CurrentUser -> persisted language profile
@@ -132,31 +93,38 @@ Practice / due Review -> server selection -> session/activity
   -> server progression -> Progress / return to content
 ```
 
-Attempt, Assessment and state application are distinct durable boundaries.
-A stored Assessment alone does not prove its effects were applied.
-Client submits interaction, never scores, ratings or learner-state targets.
-The LLM proposes/assesses structured information, never owns learner state.
+Attempt, Assessment and state application are distinct durable boundaries; a stored
+Assessment alone does not prove its effects were applied. Clients submit interaction,
+never scores, ratings or learner-state targets. LLMs propose or assess structured
+information and never own learner state. Speaking practice (shadowing, JAM) is
+non-evidential and outside this path ([ADR-014](adr/014-speaking-practice.md)).
 
-## External integration ownership
+## External integrations
 
-| System | Current boundary | Target owner |
-|---|---|---|
-| Supabase Auth | `core/security.py`, API auth dependency | identity verifier adapter/port |
-| PostgreSQL/Supabase | `db/supabase.py`, concrete repositories, RPC SQL | each owner's persistence adapters; bootstrap clients |
-| Redis/Celery | `core/celery.py`, dispatchers, workers | content job port; process infrastructure |
-| YouTube/transcript | content providers/normalizer, legacy youtube_service | content source ports/adapters |
-| LLM gateway | LLMProvider/OpenAICompatibleLLMProvider | consumer-owned structured port; reusable transport adapter |
-| FSRS package | `domain/services/fsrs_adapter.py` | review FSRSAdapter infrastructure |
-| Flutter | JWT API adapters, BLoCs, shared renderer | separate presentation client, no backend domain dependency |
-| React web | Bearer API adapters, TanStack read cache, local reducers, shared renderers | separate feature-first presentation client, same backend authority |
+| System | Boundary |
+|---|---|
+| Supabase Auth | `modules/identity/infrastructure/jwt_verifier.py` behind the `TokenVerifier` port; `modules/identity/api/dependencies.py` |
+| PostgreSQL / Supabase | `platform/supabase.py` process clients; each module's `infrastructure/` repositories; SQL RPCs in `backend/supabase/migrations` |
+| Redis / Celery | `platform/celery.py`; `bootstrap/worker.py` entrypoint; `modules/content/worker/` tasks and dispatch |
+| YouTube / transcripts | one configured transcript source behind content source ports: caption tracks (`modules/content/infrastructure/{youtube,sources}.py`) or Gemini YouTube-URL transcription with YouTube Data API metadata (`gemini_transcription.py`, `youtube_data_api.py`; [ADR-016](adr/016-gemini-youtube-transcription-source.md)) |
+| Dictionaries | `v3.dictionary_entries` behind the content `DictionaryProvider` port; open dictionaries are the source of truth for meanings ([ADR-017](adr/017-dictionary-grounded-meanings.md), planned) |
+| LLM gateway | `platform/llm/port.py` (LLMProvider) and `platform/llm/openai_compatible.py`; prompts versioned in each consuming module; billed token usage logged per call (`llm_usage`) |
+| Speech (ADR-014) | `modules/learning/infrastructure/speech/` (Azure pronunciation, JAM tickets); LLM audio transcription |
+| FSRS | `modules/review/infrastructure/fsrs_adapter.py` behind the `SchedulingAlgorithm` port |
+| Flutter / React | separate presentation clients over Bearer-JWT V3 APIs |
 
-No new Neo4j, microservice, speech, broker or external agent dependency is approved.
-The monolith scales first through query efficiency and process/workload isolation.
-See [scaling and extraction gates](SCALING_STRATEGY.md).
+No Neo4j, microservice, additional broker or external agent runtime dependency is
+approved. Extraction requires the criteria in the [scaling strategy](SCALING_STRATEGY.md)
+and an ADR. The [product vision](../product/PRODUCT_VISION.md) plans a learner companion
+agent; it needs its own ADR (tools are server APIs, the server keeps authority) before
+any agent runtime is added.
 
-## Change and evidence policy
+The development deployment (one GCP VM running API, Linux prefork worker, Beat, Redis
+and Caddy via `backend/deploy/compose.yaml`; web on Firebase Hosting) is described in the
+[GCP runbook](../runbooks/gcp-staging.md). It uses the development Supabase project.
 
-Keep current URLs, JSON contracts, IDs, thresholds and transaction semantics during
-boundary extraction. Record exceptions instead of normalizing them as valid rules.
-6B-1 is a proposed sequence only; 6B-2 owns later job/reliability improvements.
-Review release blockers independently from this documentation milestone.
+## Change policy
+
+Structural moves preserve URLs, JSON contracts, IDs, thresholds and transaction
+semantics. Reliability or behavior changes are separately scoped tasks with their own
+evidence. Record exceptions in the debt register instead of normalizing them as rules.

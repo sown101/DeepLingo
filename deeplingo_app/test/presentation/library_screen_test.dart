@@ -35,6 +35,7 @@ Future<LibraryBloc> _pumpLibrary(
 }
 
 void main() {
+  libraryImportLimitTests();
   testWidgets('empty Library shows Add Video interaction and submits URL', (
     tester,
   ) async {
@@ -216,4 +217,40 @@ class _CompletingRepository extends FakeLibraryRepository {
     loadedDetailId = libraryItemId;
     return completer.future;
   }
+}
+
+void libraryImportLimitTests() {
+  test('import budget and rate limits get their own plain messages', () {
+    const budget = ServerFailure(
+      statusCode: 429,
+      detail: {
+        'detail': {
+          'code': 'new_video_budget_exhausted',
+          'message': 'internal text',
+        },
+      },
+    );
+    final shown = importLimitPresentation(budget)!;
+    expect(shown.$1, 'Import limit reached');
+    expect(shown.$2, contains('already prepared do not count'));
+    expect(shown.$2, isNot(contains('internal text')));
+
+    const limited = UnknownFailure(
+      detail: {
+        'detail': {'code': 'import_rate_limited', 'message': 'x'},
+      },
+    );
+    expect(importLimitPresentation(limited)!.$1, 'Slow down a little');
+    expect(importLimitPresentation(const NetworkFailure()), isNull);
+    expect(
+      importLimitPresentation(
+        const ServerFailure(
+          detail: {
+            'detail': {'code': 'content_backlog_full'},
+          },
+        ),
+      ),
+      isNull,
+    );
+  });
 }

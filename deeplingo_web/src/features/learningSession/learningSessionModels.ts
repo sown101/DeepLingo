@@ -6,7 +6,32 @@ const START_STATUSES = ["planned", "active", "completed"] as const;
 const NEXT_STATUSES = ["active", "completed", "materialization_failed"] as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function parseVideoSessionStart(raw: unknown): VideoLearningSessionStart {
+export interface QuickReviewPreview {
+  language_code: string;
+  due_count: number;
+  new_count: number;
+}
+
+export function parseQuickReviewPreview(raw: unknown): QuickReviewPreview {
+  const r = object(raw, "Invalid quick review response");
+  const count = (value: unknown) => {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+      throw new ApiError("parse", null, { message: "Invalid quick review response" });
+    }
+    return value;
+  };
+  if (typeof r.language_code !== "string" || !r.language_code) {
+    throw new ApiError("parse", null, { message: "Invalid quick review response" });
+  }
+  return { language_code: r.language_code, due_count: count(r.due_count), new_count: count(r.new_count) };
+}
+
+// Practice, known checks and example practice hold at most 3 questions; Quick review batches up to 20
+// (server MAX_BATCH). The caller passes the bound of its own flow.
+export const PRACTICE_MAX_ACTIVITIES = 3;
+export const QUICK_REVIEW_MAX_ACTIVITIES = 20;
+
+export function parseVideoSessionStart(raw: unknown, maxActivities = PRACTICE_MAX_ACTIVITIES): VideoLearningSessionStart {
   const r = object(raw, "Invalid learning session start response");
   const sessionId = typeof r.session_id === "string" ? r.session_id : "";
   const status = typeof r.status === "string" ? r.status : "";
@@ -17,7 +42,7 @@ export function parseVideoSessionStart(raw: unknown): VideoLearningSessionStart 
     !UUID_RE.test(sessionId) ||
     r.session_type !== "practice" ||
     typeof created !== "boolean" ||
-    typeof count !== "number" || !Number.isSafeInteger(count) || count < 1 || count > 3 ||
+    typeof count !== "number" || !Number.isSafeInteger(count) || count < 1 || count > maxActivities ||
     (nextId !== null && (typeof nextId !== "string" || !UUID_RE.test(nextId)))
   ) {
     throw new ApiError("parse", null, { message: "Invalid learning session start response" });
@@ -38,16 +63,20 @@ export function parseVideoSessionStart(raw: unknown): VideoLearningSessionStart 
   };
 }
 
-export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
+export function parseVideoSessionNext(raw: unknown, maxActivities = PRACTICE_MAX_ACTIVITIES): VideoLearningSessionNext {
   const r = object(raw, "Invalid learning session progression response");
   const sessionId = typeof r.session_id === "string" ? r.session_id : "";
   const status = typeof r.status === "string" ? r.status : "";
   const activityCount = r.activity_count;
   const completedCount = r.completed_count;
   const currentActivity = r.current_activity;
+  const known = r.known;
+  if (known !== undefined && known !== null && typeof known !== "boolean") {
+    throw new ApiError("parse", null, { message: "Invalid learning session progression response" });
+  }
   if (
     !UUID_RE.test(sessionId) ||
-    typeof activityCount !== "number" || !Number.isSafeInteger(activityCount) || activityCount < 1 || activityCount > 3 ||
+    typeof activityCount !== "number" || !Number.isSafeInteger(activityCount) || activityCount < 1 || activityCount > maxActivities ||
     typeof completedCount !== "number" || !Number.isSafeInteger(completedCount) ||
     completedCount < 0 || completedCount > activityCount ||
     (currentActivity !== null && currentActivity !== undefined &&
@@ -76,6 +105,7 @@ export function parseVideoSessionNext(raw: unknown): VideoLearningSessionNext {
     activity_count: activityCount,
     completed_count: completedCount,
     current_activity: (currentActivity ?? null) as VideoLearningSessionNext["current_activity"],
+    known: typeof known === "boolean" ? known : null,
   };
 }
 

@@ -5,31 +5,9 @@
 ACCEPTED, 2026-10-01, scoped to authorized development sqlcckgdfxyrepqawahn.
 6B-2E-R completed the remaining real admission/retry/poison/worker/broker gates;
 B2-04 CLOSED there only. Not a public-release or infrastructure-uptime guarantee.
-[Current qualification and residual debt](../../../backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
+[Current qualification and residual debt](https://github.com/sown101/DeepLingo/blob/12eeee3/backend/docs/architecture/backend/admission-redis-recovery-report-v6b2er.md).
 Specializes [ADR-010](010-durable-content-work-delivery.md) and
 [ADR-011](011-content-worker-lease-fencing.md), without replacing their contracts.
-
-## Qualification history (superseded checkpoints)
-
-Owner subsequently authorized the original reviewed hosted migration. It failed
-PostgreSQL compile (42601) and fully rolled back; no live policy proof ran.
-[Exact attempt/rollback report](../../../backend/docs/architecture/backend/content-retry-policy-live-report-v6b2e.md).
-Status remains PROPOSED; corrected artifact needs separate review/authorization.
-
-6B-2E-C subsequently prepared a self-contained corrective with isolated PostgreSQL
-16.15 compile/budget/due/race/grant proof and green regression. READY FOR HOSTED
-RE-APPLY only, no hosted mutation; B2-04 OPEN and this ADR still PROPOSED.
-[Corrective artifact/hash/evidence](../../../backend/docs/architecture/backend/content-retry-corrective-report-v6b2e.md).
-New owner exact-file/hash approval required before resuming development live gates.
-
-Subsequent exact corrective authorization applied unchanged on development
-sqlcckgdfxyrepqawahn, hosted history 20261001053159. Schema/grants/RLS and actual
-hosted role denials passed; one interrupted durable retry survived process restart.
-Resumed admission cap setup hit a 40s ReadTimeout and stopped. Manifest DB cleanup
-and shared fingerprints passed; post-cleanup Redis PING timed out, so broker residue
-is not verified. **Status remains PROPOSED; B2-04 OPEN.** No policy/schema hotfix,
-original migration replay or 6B-2F. Corrective is already installed; do not reapply.
-[Historical interrupted hosted report](../../../backend/docs/architecture/backend/content-retry-corrective-hosted-live-report-v6b2e.md).
 
 ## Context
 
@@ -80,8 +58,24 @@ and supported hard-time-limit enforcement remain debt for separate qualification
 No workflow platform, DLQ, new scheduler, distributed module messaging or learner
 pipeline change. Queue split, fairness and cap tuning require measured scale triggers.
 
-[Local report](../../../backend/docs/architecture/backend/content-retry-policy-report-v6b2e.md)
-and [authorized-live-gate runbook](../../../backend/docs/architecture/backend/content-retry-policy-runbook-v6b2e.md)
-define historical evidence, cleanup and scope; the current report above supersedes
-their readiness statements. B2-04 is CLOSED; B2-01/B2-02/A09 retain only
-their prior authorized development closures. 6B-2F has not begun.
+
+## Region preparation stage (2026-10-19)
+
+Extends this decision; does not supersede it. Migration `20261019120000_region_preparation_m1s2` (owner-approved 2026-10-19; applied to the development project `sqlcckgdfxyrepqawahn` only).
+
+- Region intents use the preparation budget unchanged: 3 claims, the same exponential delays
+  and failure classes. Retry exhaustion, permanent failure and lease loss mark only the region
+  `failed`; the Video is never marked failed by a region.
+- A failed, retryable region is re-admitted as a new generation when a learner asks for the
+  same region again; re-admission is not charged to the learner's region budget.
+- The per-learner region budget (`REGION_PREPARATION_LIMIT` per `REGION_PREPARATION_WINDOW_HOURS`,
+  defaults 20 per 24 h) is a cost bound, not a measured capacity; production numbers wait for
+  the cost data of O03.
+- M1 S6: question generation is the last, best-effort step of a region that did not fail. A
+  provider or schema failure records `questions_status = 'failed'` on the region and never fails
+  or retries the region; the questions come back only with a new preparation version.
+- M1 S7b (migration `20261019220000_pilot_fixes_m1s7b`, applied to the development project only; 24/24 rolled-back checks): region admission takes the shared
+  admission lock before the Video lock and admits no new or re-admitted region intent while 50
+  Content intents are active (`busy`, not charged to the learner's region budget), like Video
+  admission. A ready region with failed sentences records `partial_preparation` and does not count
+  as covering its sentences, so an overlapping region extracts them again.

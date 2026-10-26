@@ -5,8 +5,12 @@ is defined here.
 
 ## 1. Deployment model
 
-No hosting platform has been selected yet. Two legitimate architectures are
-supported by configuration; nothing in the app assumes either one.
+Current development deployment (2026-10-11): **cross-origin**. The SPA is on
+Firebase Hosting (`firebase.json`: SPA rewrite, `no-cache` shell, immutable hashed
+assets) and calls the API on a GCP VM behind Caddy HTTPS; `BACKEND_CORS_ORIGINS`
+lists the Hosting origins. See the [GCP runbook](../../docs/runbooks/gcp-staging.md).
+Both architectures below remain supported by configuration; nothing in the app
+assumes either one.
 
 | Model | Browser API base | CORS | Notes |
 | --- | --- | --- | --- |
@@ -33,7 +37,7 @@ supported by configuration; nothing in the app assumes either one.
 ## 3. CORS (backend, configuration-driven)
 
 `backend/app/main.py` now derives CORS from `BACKEND_CORS_ORIGINS`
-(comma-separated; `backend/app/core/config.py`):
+(comma-separated; `backend/app/platform/config.py`):
 
 - explicit configured origins are the production policy — no reflected
   origins, no wildcard default;
@@ -45,7 +49,7 @@ supported by configuration; nothing in the app assumes either one.
 - methods limited to `GET, POST, PUT, OPTIONS`; headers limited to
   `Accept, Content-Type, Authorization`.
 
-Focused tests: `backend/test/test_v3_cors.py` (configured origin accepted,
+Focused tests: `backend/tests/platform/test_cors.py` (configured origin accepted,
 unconfigured rejected, dev default works, Authorization preflight allowed,
 no wildcard regression, multi-origin configuration).
 

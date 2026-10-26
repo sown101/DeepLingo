@@ -163,6 +163,15 @@ export class PendingSubmissionStore {
     await this.storage.put(value);
   }
 
+  // A25: the server closed the question before this answer was stored; it will never take it.
+  async discard(principalId: string, context: string, submissionId: string): Promise<void> {
+    const value = await this.load(principalId);
+    if (value.records[context]?.submissionId !== submissionId) return;
+    delete value.records[context];
+    if (Object.keys(value.records).length) await this.storage.put(value);
+    else await this.storage.deleteIfPrincipal(principalId);
+  }
+
   async complete(principalId: string, attemptId: string): Promise<void> {
     const value = await this.load(principalId);
     for (const [context, item] of Object.entries(value.records))

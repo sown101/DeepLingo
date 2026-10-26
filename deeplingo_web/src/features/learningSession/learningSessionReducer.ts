@@ -39,6 +39,8 @@ export interface LearningSessionState {
   ambiguousAttemptActivityId: string | null;
   error: LearningSessionError | null;
   startGeneration: number;
+  // Known checks only: the server's decision once the check is complete.
+  known: boolean | null;
 }
 
 export type LearningSessionEvent =
@@ -69,6 +71,7 @@ export const initialLearningSessionState: LearningSessionState = {
   attempt: null,
   feedback: null,
   ambiguousAttemptActivityId: null,
+  known: null,
   error: null,
   startGeneration: 0,
 };
@@ -126,6 +129,7 @@ export function learningSessionReducer(
           activity: null,
           activityCount: event.next.activity_count,
           completedCount: event.next.completed_count,
+          known: event.next.known ?? null,
           error: null,
         };
       }

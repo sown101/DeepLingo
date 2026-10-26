@@ -37,6 +37,9 @@ class _Reviews extends Fake implements ReviewRepository {
       newCount: 0,
     );
   }
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 class _Progress implements ProgressRepository {
@@ -53,6 +56,9 @@ class _Progress implements ProgressRepository {
     }
     return skills;
   }
+
+  @override
+  List<LearnerSkillState>? get cachedSkills => null;
 }
 
 LearnerSkillState _skill(LearnerSkill skill, int samples) => LearnerSkillState(
@@ -218,7 +224,8 @@ void main() {
     expect(reviews.calls, 2);
     expect(find.text('No review is available right now.'), findsOneWidget);
     reviews.failOnce = true;
-    await tester.tap(find.byTooltip('Refresh Home'));
+    // Pull to refresh (Home has no refresh button in the mockup).
+    await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1200);
     await tester.pumpAndSettle();
     expect(find.text('Service Unavailable'), findsOneWidget);
     await tester.tap(find.text('Try Again'));
@@ -266,7 +273,8 @@ void main() {
     expect(find.text('2 assessed activities'), findsOneWidget);
     expect(find.text('Speaking · ja'), findsNothing);
     progress.skills = [_skill(LearnerSkill.reading, 1)];
-    await tester.tap(find.byTooltip('Refresh Progress'));
+    // Pull to refresh (Progress has no refresh button in the mockup).
+    await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1200);
     await tester.pumpAndSettle();
     expect(find.text('Reading · ja'), findsOneWidget);
     expect(find.text('Listening · ja'), findsNothing);

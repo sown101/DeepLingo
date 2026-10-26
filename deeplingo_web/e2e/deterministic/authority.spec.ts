@@ -45,7 +45,6 @@ async function fixture(page: Page, incompleteB = false) {
       if (path === "/languages") return json(route,[{code:"en",name_en:"English",name_native:"English",script:"Latin",is_active:true,display_order:1},{code:"vi",name_en:"Vietnamese",name_native:"Vietnamese",script:"Latin",is_active:true,display_order:2}]);
       if (path === "/learner/me/library/videos") return json(route,[item]);
       if (path === "/learner/me/library/videos/"+ITEM) return json(route,item);
-      if (path === "/learner/me/skills") return json(route,owner==="A"?[{user_id:user(owner).id,language_code:"en",skill:"listening",score:0.8,confidence:0.9,sample_count:2,version:1,updated_at:null}]:[]);
       if (path === "/learner/me/review-queue") return json(route,{available_count:owner==="A"?1:0,due_count:owner==="A"?1:0,overdue_count:0,new_count:0});
       if (path === "/learner/me/review-sessions") return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
       if (path.startsWith("/learner/me/review-sessions/")) return json(route,{status:"active",session:{id:SESSION},progress:{total:1,completed:0,pending:0,ready:1,failed:0,remaining:1,current_position:1},current_activity:activity(owner)});
@@ -84,43 +83,48 @@ async function login(page: Page, owner: string) {
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
 }
 const nav = (page:Page, name:string) => page.getByRole("navigation",{name:"Primary"}).getByRole("link",{name,exact:true});
+// M1 Q1: web no longer links to video Practice or Progress; in-flight sessions stay reachable by URL.
+// Navigate inside the same SPA (no reload), so cache isolation is still what is tested.
+const spaGo = (page:Page, path:string) => page.evaluate((p) => {
+  window.history.pushState({}, "", p);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}, path);
 
 test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/practice", async ({page}) => {
   const f = await fixture(page);
   await page.goto("/signin");
   await login(page,"A");
-  await expect(page.getByText("Review is available now.")).toBeVisible();
-  await expect(page.getByText("Practice evidence is available for 1 skill.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
+  await expect(nav(page,"Review")).toHaveCount(0); // M1 D1: an open old Review session resumes by URL
+  await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
+  await expect(nav(page,"Progress")).toHaveCount(0);
   await nav(page,"Library").click();
   await expect(page.getByText("A private video")).toBeVisible();
   await page.getByRole("link",{name:"Open",exact:true}).click();
-  await page.getByRole("link",{name:"Practice",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
   await expect(page.getByText("A private",{exact:false}).first()).toBeVisible();
   await page.getByLabel("Your answer for the blank").fill("A private answer");
-  await nav(page,"Progress").click();
-  await expect(page.getByLabel("80 percent")).toBeVisible();
+  await spaGo(page,"/progress");
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
+  await expect(page.getByLabel("80 percent")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await page.getByRole("link",{name:"Open Review",exact:true}).click();
+  await spaGo(page,"/review");
   await page.getByRole("button",{name:"Start review",exact:true}).click();
   await page.getByLabel("Your answer for the blank").fill("A private review input");
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
   await login(page,"B");
-  await expect(page.getByText("No review is available right now.")).toBeVisible();
-  await expect(page.getByText("Your practice progress will appear here after assessment.")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await nav(page,"Library").click();
   await expect(page.getByText("B private video")).toBeVisible();
   await expect(page.getByText("A private video")).toHaveCount(0);
-  await nav(page,"Progress").click();
-  await expect(page.getByRole("heading",{name:"No assessed skills yet"})).toBeVisible();
-  await expect(page.getByLabel("80 percent")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await page.getByRole("link",{name:"Open Review",exact:true}).click();
+  await spaGo(page,"/review");
   await expect(page.getByRole("heading",{name:"No review is due"})).toBeVisible();
   await expect(page.getByLabel("Your answer for the blank")).toHaveCount(0);
   await nav(page,"Library").click();
   await page.getByRole("link",{name:"Open",exact:true}).click();
-  await page.getByRole("link",{name:"Practice",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
   await expect(page.getByText("B private",{exact:false}).first()).toBeVisible();
   await expect(page.getByLabel("Your answer for the blank")).toHaveValue("");
   await expect(page.getByText("A private",{exact:false})).toHaveCount(0);
@@ -147,7 +151,7 @@ test("W02 materialization/error/loading never complete; only explicit /next comp
   await login(page,"A");
   await nav(page,"Library").click();
   await page.getByRole("link",{name:"Open",exact:true}).click();
-  await page.getByRole("link",{name:"Practice",exact:true}).click();
+  await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
   await expect(page.getByRole("alert")).toContainText("could not be prepared");
   const startCount = f.calls.filter((c) => c.path.endsWith("/learning-sessions")).length;
   await expect(page.getByText("Practice complete")).toHaveCount(0);
@@ -183,9 +187,9 @@ for (const flow of ["Practice", "Review"] as const) {
   if(flow==="Practice"){
    await nav(page,"Library").click();
    await page.getByRole("link",{name:"Open",exact:true}).click();
-   await page.getByRole("link",{name:"Practice",exact:true}).click();
+   await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/library/videos/"+ITEM+"/practice");
   }else{
-   await page.getByRole("link",{name:"Open Review",exact:true}).click();
+   await spaGo(page,"/review");
    await page.getByRole("button",{name:"Start review",exact:true}).click();
   }
   f.loseNextReceipt();

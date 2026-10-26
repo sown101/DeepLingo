@@ -55,6 +55,7 @@ class LearningSessionNext {
     required this.activityCount,
     required this.completedCount,
     this.currentActivity,
+    this.known,
   });
 
   final String sessionId;
@@ -63,13 +64,22 @@ class LearningSessionNext {
   final int completedCount;
   final ActivityExecution? currentActivity;
 
+  /// Known checks only (ADR-020): the server's decision once the check is done.
+  final bool? known;
+
   factory LearningSessionNext.fromJson(Map<String, Object?> json) {
     final rawId = json['session_id'];
     final rawStatus = json['status'];
     final rawActivityCount = json['activity_count'];
     final rawCompletedCount = json['completed_count'];
     final rawActivity = json['current_activity'];
+    final rawKnown = json['known'];
     final status = _status(rawStatus);
+    if (rawKnown != null && rawKnown is! bool) {
+      throw const FormatException(
+        'Invalid learning session progression response',
+      );
+    }
     if (rawId is! String ||
         rawId.isEmpty ||
         rawActivityCount is! int ||
@@ -99,6 +109,7 @@ class LearningSessionNext {
       activityCount: rawActivityCount,
       completedCount: rawCompletedCount,
       currentActivity: current,
+      known: rawKnown as bool?,
     );
   }
 }

@@ -1,0 +1,288 @@
+{
+  "schema_version": "m1-editorial-cases-v1",
+  "observed_at": "2026-10-23T10:51:07.067937+00:00",
+  "project_id": "sqlcckgdfxyrepqawahn",
+  "human_acceptance": "pending",
+  "shared_data_modified": false,
+  "attribution": "Dictionary text: English Wiktionary via kaikki.org (CC BY-SA/GFDL); Vietnamese renderings are stored AI translations, not approved editorial definitions.",
+  "cases": [
+    {
+      "id": "cq-find-out-001",
+      "legacy_sample_id": "qr-sample-26",
+      "status": "pending_human_editorial_decision",
+      "finding": "nonlexical_synonym_distractor_not_detectable_by_lexical_gate",
+      "source": {
+        "concept": {
+          "id": "c3e08e2f-2e6d-4104-a50c-009594a2a5dd",
+          "type": "phrasal_verb",
+          "metadata": {
+            "source": "candidate_resolution",
+            "sense_gloss": "to discover or learn information",
+            "candidate_type": "PHRASAL_VERB",
+            "sense_identity_version": "sense-key-v1"
+          },
+          "sense_key": "to discover or learn information",
+          "created_at": "2026-10-15T17:23:44.264077+00:00",
+          "updated_at": "2026-10-15T17:23:44.264077+00:00",
+          "language_code": "en",
+          "canonical_text": "find out",
+          "normalized_text": "find out",
+          "difficulty_level": null,
+          "difficulty_score": null
+        },
+        "category": "dictionary_reference_verified",
+        "sentence": "Okay, well, we will find out at the end of the program.",
+        "video_id": "8ddd1838-c070-4a69-a257-9f4d7d5df586",
+        "enrichment": {
+          "model": "gemini-3.5-flash-lite",
+          "provider": "openai_compatible",
+          "sense_id": "enwikt:ba71f0f68ee81681",
+          "concept_id": "c3e08e2f-2e6d-4104-a50c-009594a2a5dd",
+          "confidence": 0.95,
+          "difficulty": {
+            "level": "A2",
+            "score": 0.3,
+            "framework": "CEFR",
+            "confidence": 0.9,
+            "provenance": "ai"
+          },
+          "explanation": "Cụm từ 'find out' trong ngữ cảnh này có nghĩa là biết được hoặc khám phá ra điều gì đó sau khi tìm hiểu hoặc chờ đợi.",
+          "translation": null,
+          "generated_at": "2026-10-15T17:24:33.071166+00:00",
+          "learning_value": {
+            "score": 0.8,
+            "rationale": "Phát hiện một cụm động từ phổ biến trong giao tiếp hàng ngày.",
+            "confidence": 0.9
+          },
+          "prompt_version": "learning_object_enrichment_v2_dictionary_sense",
+          "dictionary_sense": {
+            "pos": "verb",
+            "text": "To discover, as by asking or investigating.",
+            "reading": null,
+            "headword": "find out",
+            "provider": "en-wiktionary",
+            "sense_id": "enwikt:ba71f0f68ee81681",
+            "dictionary_entry_id": "1bad09c9-8881-44a6-8717-b009192daf11"
+          },
+          "concept_sense_key": "to discover or learn information",
+          "contextual_meaning": "khám phá, tìm ra thông tin",
+          "meaning_provenance": "translated_from_sense",
+          "translation_source": null,
+          "dictionary_entry_ids": [
+            "1bad09c9-8881-44a6-8717-b009192daf11"
+          ],
+          "source_language_code": "en",
+          "target_language_code": "vi"
+        },
+        "target_form": "find out",
+        "next_context": null,
+        "end_codepoint": 28,
+        "start_codepoint": 20,
+        "previous_context": "I think it's b) attachment theory.",
+        "learning_object_id": "16416902-b08d-4c19-a06f-0559f875e661",
+        "transcript_segment_id": "f7b5b347-df25-4703-ab01-a9d8c242480d"
+      },
+      "reproduction": {
+        "concept": {
+          "id": "c3e08e2f-2e6d-4104-a50c-009594a2a5dd",
+          "type": "phrasal_verb",
+          "metadata": {
+            "source": "candidate_resolution",
+            "sense_gloss": "to discover or learn information",
+            "candidate_type": "PHRASAL_VERB",
+            "sense_identity_version": "sense-key-v1"
+          },
+          "sense_key": "to discover or learn information",
+          "created_at": "2026-10-15T17:23:44.264077+00:00",
+          "updated_at": "2026-10-15T17:23:44.264077+00:00",
+          "language_code": "en",
+          "canonical_text": "find out",
+          "normalized_text": "find out",
+          "difficulty_level": null,
+          "difficulty_score": null
+        },
+        "meaning": "khám phá, tìm ra thông tin",
+        "sentence": "Okay, well, we will find out at the end of the program.",
+        "video_id": "8ddd1838-c070-4a69-a257-9f4d7d5df586",
+        "target_form": "find out",
+        "part_of_speech": "verb",
+        "dictionary_sense": {
+          "pos": "verb",
+          "text": "To discover, as by asking or investigating.",
+          "reading": null,
+          "headword": "find out",
+          "provider": "en-wiktionary",
+          "sense_id": "enwikt:ba71f0f68ee81681",
+          "dictionary_entry_id": "1bad09c9-8881-44a6-8717-b009192daf11"
+        },
+        "enrichment_version": "learning_object_enrichment_v2_dictionary_sense",
+        "learning_object_id": "16416902-b08d-4c19-a06f-0559f875e661",
+        "transcript_segment_id": "f7b5b347-df25-4703-ab01-a9d8c242480d"
+      },
+      "pool": [
+        {
+          "meaning": "dành toàn bộ thời gian, công sức cho việc gì",
+          "headword": "devote",
+          "sense_id": "enwikt:07cc203a2700f08a",
+          "language_code": "en",
+          "part_of_speech": "verb",
+          "prompt_version": "learning_object_enrichment_v2_dictionary_sense",
+          "dictionary_entry_id": "f8ac09b0-4d91-479a-b8ec-44b5518f9a1f"
+        },
+        {
+          "meaning": "phơi bày, vạch trần, phát hiện",
+          "headword": "uncover",
+          "sense_id": "enwikt:4ac47a50c7a15503",
+          "language_code": "en",
+          "part_of_speech": "verb",
+          "prompt_version": "learning_object_enrichment_v2_dictionary_sense",
+          "dictionary_entry_id": "7dbaf119-a59b-4230-9bf5-7abbdc1dd4ce"
+        }
+      ],
+      "required_action": [
+        "Human reviewer decides whether uncover is also a defensible answer in this sentence.",
+        "Propose a general dictionary-grounded semantic exclusion/curated distractor mechanism if needed; do not add a word-specific denylist.",
+        "Keep this sample visible and unaccepted until reviewed."
+      ]
+    },
+    {
+      "id": "cq-contraction-001",
+      "legacy_sample_id": "qr-sample-28",
+      "status": "pending_human_editorial_decision",
+      "finding": "stored_sense_and_translation_not_supported_by_context",
+      "source": {
+        "concept": {
+          "id": "7a7af89e-b69c-4a12-9e48-0208e02e7a9c",
+          "type": "vocabulary",
+          "metadata": {
+            "source": "candidate_resolution",
+            "sense_gloss": "the process of becoming smaller",
+            "candidate_type": "WORD",
+            "sense_identity_version": "sense-key-v1"
+          },
+          "sense_key": "the process of becoming smaller",
+          "created_at": "2026-10-15T17:23:32.833069+00:00",
+          "updated_at": "2026-10-15T17:23:32.833069+00:00",
+          "language_code": "en",
+          "canonical_text": "contraction",
+          "normalized_text": "contraction",
+          "difficulty_level": null,
+          "difficulty_score": null
+        },
+        "category": "dictionary_reference_verified",
+        "sentence": "Is it a) contraction theory,",
+        "video_id": "8ddd1838-c070-4a69-a257-9f4d7d5df586",
+        "enrichment": {
+          "model": "gemini-3.5-flash-lite",
+          "provider": "openai_compatible",
+          "sense_id": "enwikt:100dc532d01cfe7c",
+          "concept_id": "7a7af89e-b69c-4a12-9e48-0208e02e7a9c",
+          "confidence": 0.8,
+          "difficulty": {
+            "level": "B2",
+            "score": 0.6,
+            "framework": "CEFR",
+            "confidence": 0.8,
+            "provenance": "ai"
+          },
+          "explanation": "Từ này được dùng trong ngữ cảnh học thuật để chỉ tên một học thuyết.",
+          "translation": null,
+          "generated_at": "2026-10-15T17:24:27.458364+00:00",
+          "learning_value": {
+            "score": 0.7,
+            "rationale": "Cung cấp từ vựng học thuật quan trọng trong tên gọi của một lý thuyết.",
+            "confidence": 0.8
+          },
+          "prompt_version": "learning_object_enrichment_v2_dictionary_sense",
+          "dictionary_sense": {
+            "pos": "noun",
+            "text": "A stage of wound healing during which the wound edges are gradually pulled together.",
+            "reading": null,
+            "headword": "contraction",
+            "provider": "en-wiktionary",
+            "sense_id": "enwikt:100dc532d01cfe7c",
+            "dictionary_entry_id": "9d66f009-db6d-4a30-b578-20b823b63215"
+          },
+          "concept_sense_key": "the process of becoming smaller",
+          "contextual_meaning": "sự co lại hoặc giảm bớt về kích thước",
+          "meaning_provenance": "translated_from_sense",
+          "translation_source": null,
+          "dictionary_entry_ids": [
+            "9d66f009-db6d-4a30-b578-20b823b63215"
+          ],
+          "source_language_code": "en",
+          "target_language_code": "vi"
+        },
+        "target_form": "contraction",
+        "next_context": "b) attachment theory,",
+        "end_codepoint": 20,
+        "start_codepoint": 9,
+        "previous_context": "and their romantic relationships as adults. But what is this theory called?",
+        "learning_object_id": "1e14448e-236a-40aa-a2c8-fb306c42ee90",
+        "transcript_segment_id": "a4547a3e-4816-4780-b5a6-72d39f0d0867"
+      },
+      "reproduction": {
+        "concept": {
+          "id": "7a7af89e-b69c-4a12-9e48-0208e02e7a9c",
+          "type": "vocabulary",
+          "metadata": {
+            "source": "candidate_resolution",
+            "sense_gloss": "the process of becoming smaller",
+            "candidate_type": "WORD",
+            "sense_identity_version": "sense-key-v1"
+          },
+          "sense_key": "the process of becoming smaller",
+          "created_at": "2026-10-15T17:23:32.833069+00:00",
+          "updated_at": "2026-10-15T17:23:32.833069+00:00",
+          "language_code": "en",
+          "canonical_text": "contraction",
+          "normalized_text": "contraction",
+          "difficulty_level": null,
+          "difficulty_score": null
+        },
+        "meaning": "sự co lại hoặc giảm bớt về kích thước",
+        "sentence": "Is it a) contraction theory,",
+        "video_id": "8ddd1838-c070-4a69-a257-9f4d7d5df586",
+        "target_form": "contraction",
+        "part_of_speech": "noun",
+        "dictionary_sense": {
+          "pos": "noun",
+          "text": "A stage of wound healing during which the wound edges are gradually pulled together.",
+          "reading": null,
+          "headword": "contraction",
+          "provider": "en-wiktionary",
+          "sense_id": "enwikt:100dc532d01cfe7c",
+          "dictionary_entry_id": "9d66f009-db6d-4a30-b578-20b823b63215"
+        },
+        "enrichment_version": "learning_object_enrichment_v2_dictionary_sense",
+        "learning_object_id": "1e14448e-236a-40aa-a2c8-fb306c42ee90",
+        "transcript_segment_id": "a4547a3e-4816-4780-b5a6-72d39f0d0867"
+      },
+      "pool": [
+        {
+          "meaning": "nỗi đau lòng sâu sắc hoặc sự đau khổ tinh thần",
+          "headword": "heartbreak",
+          "sense_id": "enwikt:cd074c7569be91db",
+          "language_code": "en",
+          "part_of_speech": "noun",
+          "prompt_version": "learning_object_enrichment_v2_dictionary_sense",
+          "dictionary_entry_id": "ec71769b-ae1d-45ec-a5f7-9a3ed803d92e"
+        },
+        {
+          "meaning": "vụ cướp",
+          "headword": "heist",
+          "sense_id": "enwikt:0ef532b2f1eea5ee",
+          "language_code": "en",
+          "part_of_speech": "noun",
+          "prompt_version": "learning_object_enrichment_v2_dictionary_sense",
+          "dictionary_entry_id": "9c910d46-163c-4123-8f09-ce512830bd8e"
+        }
+      ],
+      "required_action": [
+        "Review full transcript and dictionary senses; decide whether the quiz-option mention is a useful occurrence at all.",
+        "Choose an attested fitting sense or withdraw via the existing no-matching-sense review path; do not invent a definition.",
+        "Review translation against selected sense; prepare separate authorized shared-data remediation and re-export."
+      ]
+    }
+  ]
+}

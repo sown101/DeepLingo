@@ -24,6 +24,70 @@ import '../../shared/activity/presentation/renderers/translation_activity_render
 import '../../learning_session/application/learning_session_bloc.dart';
 import '../../learning_session/application/learning_session_state.dart';
 import '../../learning_session/domain/learning_session_models.dart';
+import '../../learning_session/domain/learning_session_repository.dart';
+import '../../../core/auth/session_manager.dart';
+
+/// ADR-020 "I know this": the same server-graded runner on its own bloc, so the check
+/// never mixes with the video's practice session. Only the server decides "known".
+class KnownCheckScreen extends StatelessWidget {
+  const KnownCheckScreen({
+    required this.libraryItemId,
+    required this.learningObjectId,
+    this.playbackFactory = const ProductionDictationPlaybackControllerFactory(),
+    super.key,
+  });
+
+  final String libraryItemId;
+  final String learningObjectId;
+  final DictationPlaybackControllerFactory playbackFactory;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (context) => LearningSessionBloc(
+      repository: context.read<LearningSessionRepository>(),
+      session: _sessionOf(context),
+      knownCheckLearningObjectId: learningObjectId,
+    ),
+    child: LearningSessionScreen(
+      libraryItemId: libraryItemId,
+      playbackFactory: playbackFactory,
+    ),
+  );
+}
+
+/// ADR-020 section 7: practise a saved word from its example sentence. Same runner on its
+/// own bloc; the app sends the word id only and never claims the word is known.
+class ExamplePracticeScreen extends StatelessWidget {
+  const ExamplePracticeScreen({
+    required this.conceptId,
+    this.playbackFactory = const ProductionDictationPlaybackControllerFactory(),
+    super.key,
+  });
+
+  final String conceptId;
+  final DictationPlaybackControllerFactory playbackFactory;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (context) => LearningSessionBloc(
+      repository: context.read<LearningSessionRepository>(),
+      session: _sessionOf(context),
+      examplePracticeConceptId: conceptId,
+    ),
+    child: LearningSessionScreen(
+      libraryItemId: '',
+      playbackFactory: playbackFactory,
+    ),
+  );
+}
+
+SessionManager? _sessionOf(BuildContext context) {
+  try {
+    return context.read<SessionManager>();
+  } catch (_) {
+    return null; // tests and previews without an auth session
+  }
+}
 
 class LearningSessionScreen extends StatefulWidget {
   const LearningSessionScreen({
@@ -139,7 +203,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
         context,
         'Loading your next activity…',
       ),
-      LearningSessionStage.completed => _buildCompletion(context),
+      LearningSessionStage.completed => _buildCompletion(context, state),
       LearningSessionStage.error => _buildFailure(context, state),
       LearningSessionStage.unsupportedActivity => _buildUnsupportedActivity(
         context,
@@ -152,7 +216,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
   Widget _buildLoading(BuildContext context, String message) => Scaffold(
     backgroundColor: context.appTheme.bg,
     appBar: AppBar(
-      title: const Text('Practice'),
+      title: Text(_title),
       leading: IconButton(
         icon: const Icon(Icons.close_rounded),
         tooltip: 'Leave practice',
@@ -208,6 +272,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
           }
         },
         onReplay: () => _playback?.replay(),
+        playerHost: _playback?.buildHost(),
       ),
       translationRenderer: TranslationActivityRenderer(
         controller: _textController,
@@ -225,7 +290,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     final shell = Scaffold(
       backgroundColor: context.appTheme.bg,
       appBar: AppBar(
-        title: const Text('Practice'),
+        title: Text(_title),
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           tooltip: 'Leave practice',
@@ -270,22 +335,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
         ),
       ),
     );
-    if (_playback == null) return shell;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        shell,
-        Positioned(
-          left: -160,
-          bottom: 0,
-          width: 160,
-          height: 90,
-          child: IgnorePointer(
-            child: Opacity(opacity: 0.01, child: _playback!.buildHost()),
-          ),
-        ),
-      ],
-    );
+    return shell;
   }
 
   Widget _buildUnsupportedActivity(
@@ -296,7 +346,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     if (activity == null) return _buildFailure(context, state);
     return Scaffold(
       backgroundColor: context.appTheme.bg,
-      appBar: AppBar(title: const Text('Practice')),
+      appBar: AppBar(title: Text(_title)),
       body: SafeArea(
         child: Padding(
           padding: AppSpacing.screenPadding,
@@ -336,6 +386,11 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
         'Practice is not ready yet',
       _ when learningSessionErrorCode(failure) == 'practice_unavailable' =>
         'No practice items available',
+      _
+          when _wordPracticeMessages.containsKey(
+            learningSessionErrorCode(failure),
+          ) =>
+        'This word cannot be practised yet',
       _ when state.attemptOutcomeUnknown => 'Practice paused safely',
       ActivityUnavailable() => 'Activity temporarily unavailable',
       _ => 'Practice paused',
@@ -346,11 +401,13 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
             'learning_not_ready' || 'learning_language_not_ready' => 'Learning material is still being prepared. Return to the video and check again soon.',
             'practice_unavailable' =>
               'No practice items are available for this video yet.',
+            final String code when _wordPracticeMessages.containsKey(code) =>
+              _wordPracticeMessages[code]!,
             _ => failure.message,
           };
     return Scaffold(
       backgroundColor: context.appTheme.bg,
-      appBar: AppBar(title: const Text('Practice')),
+      appBar: AppBar(title: Text(_title)),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -381,11 +438,12 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     );
   }
 
-  Widget _buildCompletion(BuildContext context) {
+  Widget _buildCompletion(BuildContext context, LearningSessionState state) {
+    final known = state.known == true;
     final theme = context.appTheme;
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: const Text('Practice')),
+      appBar: AppBar(title: Text(_title)),
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -398,13 +456,22 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.check_circle_outline_rounded,
+                      _knownCheck && !known
+                          ? Icons.replay_rounded
+                          : Icons.check_circle_outline_rounded,
                       size: 52,
-                      color: theme.success,
+                      color: _knownCheck && !known
+                          ? theme.warning
+                          : theme.success,
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Text(
-                      'Practice complete',
+                      !_knownCheck
+                          ? 'Practice complete'
+                          : known
+                          ? 'Marked as known'
+                          : 'Keep practising this word',
+                      key: const Key('session-complete-title'),
                       style: AppTypography.displayMedium.copyWith(
                         color: theme.textPrimary,
                       ),
@@ -412,7 +479,14 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Your progress has been saved.',
+                      !_knownCheck
+                          ? 'Your progress has been saved.'
+                          : known
+                          ? 'You got every answer right, so this word will '
+                                'not come up in new practice. It stays in your '
+                                'reviews, spaced far apart.'
+                          : 'Not every answer was right, so this word stays '
+                                'in your practice. Your answers were saved.',
                       style: AppTypography.bodyMedium.copyWith(
                         color: theme.textSecondary,
                       ),
@@ -420,7 +494,9 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     AppPrimaryButton(
-                      label: 'Back to video',
+                      label: _examplePractice
+                          ? 'Back to my words'
+                          : 'Back to video',
                       onPressed: _returnToVideo,
                     ),
                   ],
@@ -454,6 +530,18 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
       });
     }
   }
+
+  bool get _knownCheck =>
+      context.read<LearningSessionBloc>().knownCheckLearningObjectId != null;
+
+  bool get _examplePractice =>
+      context.read<LearningSessionBloc>().examplePracticeConceptId != null;
+
+  String get _title => _examplePractice
+      ? 'Practise a word'
+      : _knownCheck
+      ? 'Quick check'
+      : 'Practice';
 
   void _returnToVideo() {
     _playback?.pause();
@@ -595,3 +683,12 @@ class _FailureCard extends StatelessWidget {
     );
   }
 }
+
+/// Why a saved word cannot be practised from its example (server error codes, ADR-020).
+const _wordPracticeMessages = <String, String>{
+  'practice_needs_more_words': 'Save a few more words to practise this one.',
+  'word_known': 'You already know this word.',
+  'example_unavailable':
+      'This word has no example to practise yet. Open its examples first.',
+  'word_not_found': 'This word is no longer in your words.',
+};

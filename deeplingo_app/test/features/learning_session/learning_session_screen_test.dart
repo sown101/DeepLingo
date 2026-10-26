@@ -67,6 +67,38 @@ class _Repository implements LearningSessionRepository {
     );
   }
 
+  final List<(String, String)> knownChecks = [];
+  final List<String> examplePractices = [];
+  AppFailure? examplePracticeFailure;
+
+  @override
+  Future<LearningSessionSummary> startExamplePractice(String conceptId) async {
+    examplePractices.add(conceptId);
+    if (examplePracticeFailure case final failure?) throw failure;
+    return const LearningSessionSummary(
+      sessionId: 'session-1',
+      sessionType: 'practice',
+      status: LearningSessionStatus.completed,
+      created: false,
+      activityCount: 1,
+    );
+  }
+
+  @override
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  ) async {
+    knownChecks.add((libraryItemId, learningObjectId));
+    return const LearningSessionSummary(
+      sessionId: 'session-1',
+      sessionType: 'practice',
+      status: LearningSessionStatus.completed,
+      created: false,
+      activityCount: 1,
+    );
+  }
+
   @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
     nextCalls++;
@@ -346,5 +378,128 @@ void main() {
     expect(find.text('Check'), findsNothing);
     expect(repository.attemptCalls, 0);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'known check runs on its own bloc and shows the server decision',
+    (tester) async {
+      final repository = _Repository();
+      repository.nextResults.add(
+        const LearningSessionNext(
+          sessionId: 'session-1',
+          status: LearningSessionStatus.completed,
+          activityCount: 1,
+          completedCount: 1,
+          known: true,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: RepositoryProvider<LearningSessionRepository>.value(
+            value: repository,
+            child: KnownCheckScreen(
+              libraryItemId: 'library-1',
+              learningObjectId: 'lo-1',
+              playbackFactory: _PlaybackFactory(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.knownChecks, [('library-1', 'lo-1')]);
+      expect(repository.startCalls, 0);
+      // A completed start still asks the server for its decision.
+      expect(repository.nextCalls, 1);
+      expect(find.text('Quick check'), findsOneWidget);
+      expect(find.text('Marked as known'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'example practice starts from the word id and never claims known',
+    (tester) async {
+      final repository = _Repository();
+      repository.nextResults.add(
+        const LearningSessionNext(
+          sessionId: 'session-1',
+          status: LearningSessionStatus.completed,
+          activityCount: 1,
+          completedCount: 1,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: RepositoryProvider<LearningSessionRepository>.value(
+            value: repository,
+            child: ExamplePracticeScreen(
+              conceptId: 'word-1',
+              playbackFactory: _PlaybackFactory(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(repository.examplePractices, ['word-1']);
+      expect(repository.startCalls, 0);
+      expect(repository.knownChecks, isEmpty);
+      expect(find.text('Practise a word'), findsOneWidget);
+      expect(find.text('Practice complete'), findsOneWidget);
+      expect(find.text('Marked as known'), findsNothing);
+      expect(find.text('Back to my words'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('example practice explains why a word cannot be practised', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..examplePracticeFailure = const ValidationFailure(
+        statusCode: 409,
+        detail: {
+          'detail': {'code': 'practice_needs_more_words', 'message': 'x'},
+        },
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: RepositoryProvider<LearningSessionRepository>.value(
+          value: repository,
+          child: ExamplePracticeScreen(
+            conceptId: 'word-1',
+            playbackFactory: _PlaybackFactory(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('This word cannot be practised yet'), findsOneWidget);
+    expect(
+      find.text('Save a few more words to practise this one.'),
+      findsOneWidget,
+    );
+    // A word-level conflict is final: nothing to retry.
+    expect(find.text('Retry Practice'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('a non-boolean known flag is rejected', () {
+    expect(
+      () => LearningSessionNext.fromJson({
+        'session_id': 's',
+        'status': 'completed',
+        'activity_count': 1,
+        'completed_count': 1,
+        'current_activity': null,
+        'known': 'yes',
+      }),
+      throwsFormatException,
+    );
   });
 }

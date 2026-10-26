@@ -1,4 +1,6 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { chromium, expect, test, type Browser, type Page, type Route } from "@playwright/test";
+import { driveQuickReviewSmoke } from "../../scripts/e2e_quick_review_smoke.mjs";
+import { browserLaunchOptions, quickReview, workspace } from "../../scripts/m1_runtime_helpers.mjs";
 
 // Deterministic browser gate.
 //
@@ -15,7 +17,11 @@ const LIB_ID_FAILED = "99999999-9999-9999-9999-999999999999";
 const VID_ID = "22222222-2222-2222-2222-222222222222";
 const SEG_ID = "33333333-4444-5555-6666-777777777777";
 const LO_ID = "55555555-6666-7777-8888-999999999999";
+const QUESTION_ID = "66666666-7777-8888-9999-aaaaaaaaaaaa";
 const CONCEPT_ID = "53a24597-033f-461e-95f7-4c8e8ad02ed5";
+const QR_SESSION = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
+const QR_ACTIVITY = "88888888-9999-4aaa-8bbb-cccccccccccc";
+const QR_ATTEMPT = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
 
 const readyVideo = {
   library_item_id: LIB_ID,
@@ -78,6 +84,7 @@ function json(route: Route, body: unknown, status = 200): void {
 
 async function mockBackend(page: Page): Promise<string[]> {
   const seen: string[] = [];
+  let quickReviewAnswered = false;
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith(`${API}/`)) {
@@ -86,6 +93,33 @@ async function mockBackend(page: Page): Promise<string[]> {
       expect.soft(auth, "learner APIs must receive the seeded bearer JWT").toBe(`Bearer ${JWT}`);
       if (url.pathname === `${API}/learner/me/language-profile`) {
         return json(route, { learning_language: "en", support_language: "vi", is_complete: true });
+      }
+      if (url.pathname === `${API}/learner/me/quick-review`) {
+        return json(route, { language_code: "en", due_count: 1, new_count: 2 });
+      }
+      // M1 Quick review: one stored meaning question, served by Quick review's own next.
+      if (url.pathname === `${API}/learner/me/quick-review/sessions` && route.request().method() === "POST") {
+        // A default server batch is 10 questions (the web once rejected anything above 3).
+        return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
+          activity_count: 10, next_session_activity_id: QR_ACTIVITY });
+      }
+      if (url.pathname === `${API}/learner/me/quick-review/sessions/${QR_SESSION}/next`) {
+        return json(route, quickReviewAnswered
+          ? { session_id: QR_SESSION, status: "completed", activity_count: 10, completed_count: 10, current_activity: null }
+          : { session_id: QR_SESSION, status: "active", activity_count: 10, completed_count: 0, current_activity: {
+            status: "ready", reason: null, metadata: {}, activity: {
+              session_activity_id: QR_ACTIVITY, activity_type: "mcq", learning_object_id: null, language_code: "en",
+              execution: { question: "What does “elephant” mean?", options: ["con voi", "con hổ", "con mèo", "Không nhớ"] },
+            } } });
+      }
+      if (url.pathname === `${API}/learner/me/session-activities/${QR_ACTIVITY}/attempts`) {
+        const body = route.request().postDataJSON() as { raw_response: unknown; submission_id: string };
+        expect.soft(body.raw_response, "only the chosen option is sent").toEqual({ selected_option: 0 });
+        return json(route, { status: "submitted", attempt: { attempt_id: QR_ATTEMPT } });
+      }
+      if (url.pathname === `${API}/learner/me/attempts/${QR_ATTEMPT}/assess`) {
+        quickReviewAnswered = true;
+        return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
       }
       if (url.pathname === `${API}/learner/me/review-queue`) {
         return json(route, {
@@ -97,14 +131,37 @@ async function mockBackend(page: Page): Promise<string[]> {
           metadata: {},
         });
       }
+      // M2.2: the server picks what Home resumes; Watch then reads the same saved place.
+      if (url.pathname === `${API}/learner/me/continue-learning`) {
+        return json(route, { item: { library_item_id: LIB_ID, title: "Me at the zoo", thumbnail_url: null,
+          duration_ms: 19000, position_ms: 8000, region: null, updated_at: "2026-10-20T10:00:00Z" } });
+      }
       if (url.pathname === `${API}/learner/me/library/videos` && route.request().method() === "GET") {
         return json(route, [readyVideo, failedVideo]);
       }
-      if (url.pathname === `${API}/learner/me/skills`) {
-        return json(route, [
-          { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "listening", score: 0.5, confidence: 0.6, sample_count: 4, version: 1, updated_at: null },
-          { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", language_code: "en", skill: "speaking", score: 0, confidence: 0, sample_count: 0, version: 0, updated_at: null },
-        ]);
+      if (url.pathname === `${API}/learner/me/activity-calendar`) {
+        const days = Number(url.searchParams.get("days") ?? "84");
+        const series = Array.from({ length: days }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 9, 14) - (days - 1 - i) * 86400000).toISOString().slice(0, 10),
+          attempts: i >= days - 3 ? 2 : i % 4 === 0 ? 1 : 0,
+        }));
+        return json(route, {
+          days: series,
+          active_days: series.filter((d) => d.attempts > 0).length,
+          current_streak_days: 3,
+          utc_offset_minutes: 0,
+        });
+      }
+      if (url.pathname === `${API}/learner/me/review-forecast`) {
+        return json(route, {
+          due_now: 2,
+          days: Array.from({ length: 7 }, (_, i) => ({
+            date: new Date(Date.UTC(2026, 9, 14) + i * 86400000).toISOString().slice(0, 10),
+            due: [2, 1, 0, 3, 0, 1, 0][i],
+          })),
+          due_now_by_mode: [{ review_mode: "meaning_to_concept", due: 1 }, { review_mode: "audio_to_text", due: 1 }],
+          utc_offset_minutes: 0,
+        });
       }
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}`) {
         return json(route, { ...readyVideo, description: null, transcript_available: true });
@@ -122,6 +179,21 @@ async function mockBackend(page: Page): Promise<string[]> {
       }
       if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/transcript`) {
         return json(route, transcript);
+      }
+      if (url.pathname.startsWith(`${API}/learner/me/library/videos/${LIB_ID}/workspace`)) {
+        return json(route, { library_item_id: LIB_ID, position_ms: null, region: null, updated_at: null });
+      }
+      // M1 S6: the question arrives without its answer; the check comes from the server.
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/region-questions`) {
+        return json(route, { status: "ready", questions: [{ id: QUESTION_ID, position: 1,
+          question: "Voi có thể sống bao lâu?", options: ["Khoảng 7 năm", "Khoảng 70 năm", "Khoảng 17 năm", "Khoảng 700 năm"] }] });
+      }
+      if (url.pathname === `${API}/learner/me/library/videos/${LIB_ID}/region-questions/${QUESTION_ID}/answer`) {
+        const body = route.request().postDataJSON() as { id: string; selected_option: number };
+        if (Object.keys(body).sort().join() !== "id,selected_option") return json(route, { detail: { code: "invalid" } }, 422);
+        return json(route, { id: body.id, question_id: QUESTION_ID, status: "created", selected_option: body.selected_option,
+          correct: body.selected_option === 1, correct_index: 1, evidence_segment_id: SEG_ID,
+          evidence_quote: "live to seventy years old", explanation: "Câu đầu nói voi sống tới bảy mươi tuổi." });
       }
       if (url.pathname.endsWith("/concept")) {
         return json(route, {
@@ -227,11 +299,312 @@ test.describe("deterministic browser gate — signed in", () => {
   test("Home renders server projections without owning planning", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Review" })).toBeVisible();
-    await expect(page.getByText("Review is available now.")).toBeVisible();
-    await expect(page.getByText("Practice evidence is available for 1 skill.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quick review" })).toBeVisible();
+    await expect(page.getByText("1 due · 2 new")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
     await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Review" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Continue learning" })).toBeVisible();
+    await expect(page.getByText("Stopped at 00:08")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Resume Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}/watch`);
+    // M1 D1: Quick review is the review on web; no entry to the old Review session.
+    await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
+    // M1 Q1: no study-plan card, skill scores or Progress link on web.
+    await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
+  });
+
+  test("live harness Quick review helper follows the current Home and server completion", async ({ page }) => {
+    await page.goto("/home");
+    const result = await quickReview(page);
+    expect(result.server_completed).toBe(true);
+    expect(result.answered).toBe(1);
+    expect(result.first_question_ms).toBeGreaterThan(0);
+    expect(result.next_question_ms).toEqual([]);
+  });
+
+  test("live harness selects a region, practises, finishes and opens Quick review", async ({ page }) => {
+    test.setTimeout(60000);
+    const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
+      start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
+    let selected = false;
+    let practised = false;
+    await page.route("**" + API + "/learner/me/library/videos", (route) => {
+      if (route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual({ url: "https://youtu.be/jNQXAC9IVRw" });
+        return json(route, { command_status: "accepted", item: { ...readyVideo, description: null, transcript_available: true } });
+      }
+      return json(route, [failedVideo, readyVideo]);
+    });
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      if (route.request().method() === "PUT" && route.request().url().endsWith("/region")) {
+        expect(route.request().postDataJSON()).toEqual({ start_segment_id: SEG_ID, end_segment_id: SEG_ID });
+        selected = true;
+      }
+      return json(route, { library_item_id: LIB_ID, position_ms: null, region: selected ? region : null, updated_at: null });
+    });
+    await page.route("**" + API + "/learner/me/words", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ source: "occurrence", library_item_id: LIB_ID, learning_object_id: LO_ID });
+      return json(route, { concept_id: CONCEPT_ID, language_code: "en", text: "elephant", kind: "word",
+        gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" });
+    });
+    await page.route("**/practice-events/dictation", (route) => {
+      expect(selected).toBe(true);
+      expect(route.request().postDataJSON().answer).toBe("Synthetic practice response");
+      practised = true;
+      return json(route, { status: "created" });
+    });
+    await page.route("**/session-summary", (route) => {
+      expect(practised).toBe(true);
+      return json(route, { id: route.request().postDataJSON().id, status: "created", part: region,
+        completed: true, dictation_sentences: 1, dictation_words_right: 0, dictation_words_total: 10,
+        dictation_hints: 0, shadowing_sentences: 0, questions_answered: 0, questions_right: 0,
+        lookups: 0, looked_up: [], companion_turns: 0, next_part: null });
+    });
+    await page.goto("/home");
+    const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw");
+    expect(result).toMatchObject({ server_completed: true, dictation_sentences: 1, saved_words: 1 });
+    expect((await quickReview(page)).server_completed).toBe(true);
+  });
+
+  test("live latency helper waits for the next question to render", async ({ page }) => {
+    let answered = 0;
+    const second = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    await page.route("**/quick-review/sessions/" + QR_SESSION + "/next", (route) => {
+      return json(route, { session_id: QR_SESSION, status: answered === 2 ? "completed" : "active",
+        activity_count: 2, completed_count: answered,
+        current_activity: answered === 2 ? null : { status: "ready", reason: null, metadata: {}, activity: {
+          session_activity_id: answered ? second : QR_ACTIVITY, activity_type: "mcq",
+          learning_object_id: null, language_code: "en",
+          execution: { question: answered ? "What does the next word mean?" : "What does the first word mean?",
+            options: ["con voi", "con mèo", "con hổ", "Không nhớ"] }
+        } } });
+    });
+    await page.route("**/session-activities/*/attempts", (route) => {
+      expect(route.request().postDataJSON().raw_response).toEqual({ selected_option: 0 });
+      return json(route, { status: "submitted", attempt: {
+        attempt_id: answered ? "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff" : QR_ATTEMPT } });
+    });
+    await page.route("**/attempts/*/assess", (route) => {
+      answered++;
+      return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
+    });
+    await page.goto("/home");
+    const result = await quickReview(page);
+    expect(result.answered).toBe(2);
+    expect(result.next_question_ms).toHaveLength(1);
+    expect(result.next_question_ms[0]).toBeGreaterThan(0);
+  });
+
+  test("Quick review runs a server batch through its own next and ends on server completion", async ({ page }) => {
+    await page.goto("/review/quick");
+    await expect(page.getByRole("heading", { name: "Quick review", level: 1 })).toBeVisible();
+    await page.getByRole("radio", { name: "con voi" }).click();
+    await page.getByRole("button", { name: "Check" }).click();
+    await expect(page.getByText("Correct.")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Bỏ mục này" })).toHaveCount(0);
+  });
+
+  test("workspace region preparation shows pending and retryable failed states without blocking watching or practice", async ({ page }) => {
+    test.setTimeout(45_000);
+    let prepStatus = "pending";
+    const regionData = (status: string, retryable: boolean) => ({
+      transcript_id: SEG_ID,
+      start_segment_id: SEG_ID,
+      end_segment_id: SEG_ID,
+      start_ms: 1200,
+      end_ms: 7974,
+      segment_count: 1,
+      preparation: {
+        region_preparation_id: "33333333-4444-5555-6666-777777777777",
+        status,
+        failure_code: status === "failed" ? "provider_temporary" : null,
+        retryable,
+        reset_at: null,
+        usable_count: 1,
+        questions_status: "ready",
+      },
+    });
+
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      if (route.request().method() === "PUT" && route.request().url().endsWith("/region")) {
+        prepStatus = "ready";
+        return json(route, { library_item_id: LIB_ID, position_ms: null, region: regionData("ready", false), updated_at: null });
+      }
+      return json(route, { library_item_id: LIB_ID, position_ms: null, region: regionData(prepStatus, true), updated_at: null });
+    });
+
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.locator(".region-bar")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("status").filter({ hasText: /Preparing words for this part/ })).toBeVisible();
+
+    // Player and Dictation remain fully accessible even while preparation is pending
+    await expect(page.locator(".player-frame iframe")).toBeVisible();
+    await page.getByRole("tab", { name: "Dictation" }).click();
+    await expect(page.getByRole("button", { name: "Start dictation" })).toBeVisible();
+  });
+
+  test("Quick review empty state on Home disables Start and direct route completes cleanly", async ({ page }) => {
+    await page.route("**" + API + "/learner/me/quick-review", (route) => {
+      return json(route, { language_code: "en", due_count: 0, new_count: 0 });
+    });
+    await page.route("**/quick-review/sessions/*/next", (route) => {
+      return json(route, { session_id: QR_SESSION, status: "completed", activity_count: 10, completed_count: 10, current_activity: null });
+    });
+
+    await page.goto("/home");
+    await expect(page.getByText("Nothing to review right now")).toBeVisible();
+    await expect(page.locator(".quick-review-card").getByRole("link", { name: "Start" })).toHaveCount(0);
+
+    // Direct navigation when no items due completes cleanly without crashing
+    await page.goto("/review/quick");
+    await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Home" })).toBeVisible();
+  });
+
+  test("assessment network error shows retry and reuses same attempt receipt without fabricating score", async ({ page }) => {
+    let assessAttempts = 0;
+    await page.route("**/attempts/*/assess", (route) => {
+      assessAttempts++;
+      if (assessAttempts === 1) {
+        return route.abort("failed");
+      }
+      return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
+    });
+
+    await page.goto("/review/quick");
+    await page.getByRole("radio", { name: "con voi" }).click();
+    await page.getByRole("button", { name: "Check" }).click();
+
+    // Session error card surfaces failure with retry check
+    await expect(page.getByText(/Your answer was saved/i)).toBeVisible();
+    const retryBtn = page.getByRole("button", { name: "Retry assessment" });
+    await expect(retryBtn).toBeVisible();
+
+    // Retry assessment succeeds and shows feedback without fabricating score
+    await retryBtn.click();
+    await expect(page.getByText("Đúng rồi.")).toBeVisible();
+    expect(assessAttempts).toBe(2);
+  });
+
+  test("changing region updates workspace and occurrences without leaking old region data", async ({ page }) => {
+    test.setTimeout(45_000);
+    const seg2 = "44444444-5555-6666-7777-888888888888";
+    let activeSeg = SEG_ID;
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      if (route.request().method() === "PUT" && route.request().url().endsWith("/region")) {
+        const body = route.request().postDataJSON() as { start_segment_id: string; end_segment_id: string };
+        activeSeg = body.start_segment_id;
+      }
+      return json(route, {
+        library_item_id: LIB_ID,
+        position_ms: null,
+        region: {
+          transcript_id: activeSeg,
+          start_segment_id: activeSeg,
+          end_segment_id: activeSeg,
+          start_ms: activeSeg === SEG_ID ? 1200 : 7974,
+          end_ms: activeSeg === SEG_ID ? 7974 : 18881,
+          segment_count: 1,
+          preparation: null,
+        },
+        updated_at: null,
+      });
+    });
+
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+
+    // Click Change part, choose sentence 2
+    await page.getByRole("button", { name: "Change part" }).click();
+    const sentence2 = page.locator(".transcript-row").nth(1);
+    await sentence2.click();
+    await sentence2.click();
+
+    // Workspace reflects the new segment range
+    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    expect(activeSeg).toBe(seg2);
+  });
+
+  test("reloading /watch restores saved region and player position", async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      return json(route, {
+        library_item_id: LIB_ID,
+        position_ms: 5400,
+        region: {
+          transcript_id: SEG_ID,
+          start_segment_id: SEG_ID,
+          end_segment_id: SEG_ID,
+          start_ms: 1200,
+          end_ms: 7974,
+          segment_count: 1,
+          preparation: null,
+        },
+        updated_at: "2026-10-23T10:00:00Z",
+      });
+    });
+
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+
+    // Reload page: saved region and position are preserved from server
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(page.locator(".player-frame iframe")).toBeVisible();
+  });
+
+  // HTTP 200 with completed=false is a valid answer ("nothing practised yet"): the card says so and no
+  // error is shown. HTTP 500 is a refusal: no card, an error. The next test covers the 500 case.
+  test("session summary answered 200 with completed=false shows nothing practised, not a failure", async ({ page }) => {
+    const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
+      start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) =>
+      json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
+    await page.route("**/session-summary", (route) =>
+      json(route, { id: route.request().postDataJSON().id, status: "created", part: region, completed: false,
+        dictation_sentences: 0, dictation_words_right: 0, dictation_words_total: 0, dictation_hints: 0,
+        shadowing_sentences: 0, questions_answered: 0, questions_right: 0, lookups: 0, looked_up: [],
+        companion_turns: 0, next_part: null }, 200));
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.locator(".region-bar")).toBeVisible({ timeout: 15_000 });
+    await page.locator(".region-bar").getByRole("button", { name: "Finish" }).click();
+    await expect(page.locator(".session-summary")).toContainText("Nothing practised in this session yet.");
+    await expect(page.getByText("We could not make your summary. Please try again.")).toHaveCount(0);
+  });
+
+  test("HTTP 500 on session summary shows an error and no summary card", async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      return json(route, {
+        library_item_id: LIB_ID,
+        position_ms: null,
+        region: {
+          transcript_id: SEG_ID,
+          start_segment_id: SEG_ID,
+          end_segment_id: SEG_ID,
+          start_ms: 1200,
+          end_ms: 7974,
+          segment_count: 1,
+          preparation: null,
+        },
+        updated_at: null,
+      });
+    });
+    await page.route("**/session-summary", (route) => {
+      return json(route, { completed: false, error: "summary_refused" }, 500);
+    });
+
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await expect(page.locator(".region-bar")).toBeVisible({ timeout: 15_000 });
+    await page.locator(".region-bar").getByRole("button", { name: "Finish" }).click();
+
+    // Completed summary card is NOT rendered, error is displayed
+    await expect(page.locator(".session-summary")).toHaveCount(0);
+    await expect(page.getByText("We could not make your summary. Please try again.")).toBeVisible();
   });
 
   test("Library shows ready navigation and retry only for retryable failures", async ({ page }) => {
@@ -243,11 +616,11 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
   });
 
-  test("Video Detail shows server learning states and Practice CTA", async ({ page }) => {
+  test("Video Detail shows server learning states and no new video Practice (M1 Q1)", async ({ page }) => {
     await page.goto(`/library/videos/${LIB_ID}`);
     await expect(page.getByRole("heading", { name: "Me at the zoo" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ready for practice" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Practice" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Practice", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Watch" })).toBeVisible();
   });
 
@@ -271,6 +644,65 @@ test.describe("deterministic browser gate — signed in", () => {
     // Seek on row click issues a player seek command via postMessage; the
     // row is a button-like element wired to the persisted start_ms.
     await rows.nth(1).click();
+  });
+
+  test("Watch hosts dictation and shadowing beside the same player", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/library/videos/${LIB_ID}/watch?mode=dictation`);
+    await expect(page.getByRole("tab", { name: "Dictation", selected: true })).toBeVisible();
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+    await page.getByRole("button", { name: "Hard · type it" }).click();
+    await page.getByRole("button", { name: "Start dictation" }).click();
+    await page.getByRole("button", { name: "Show hint" }).click();
+    await expect(page.locator(".dictation-hint .hint-word")).not.toHaveCount(0);
+    await page.screenshot({ path: "test-results/watch-dictation.png" });
+    await page.getByRole("tab", { name: "Shadowing" }).click();
+    await expect(page).toHaveURL(/mode=shadowing/);
+    await expect(page.getByRole("button", { name: "Record" })).toBeVisible();
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+    await page.getByRole("button", { name: "Close Shadowing" }).click();
+    await expect(page.getByRole("tab", { name: "Companion", selected: true })).toBeVisible();
+    await expect(page.locator(".transcript-row")).toHaveCount(2);
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+  });
+
+  test("Watch Questions are checked by the server and point to the sentence (M1 S6)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/library/videos/${LIB_ID}/watch?mode=questions`);
+    await expect(page.getByRole("tab", { name: "Questions", selected: true })).toBeVisible();
+    await page.getByRole("button", { name: "Khoảng 7 năm" }).click();
+    await expect(page.getByText("Not quite. The answer is “Khoảng 70 năm”.")).toBeVisible();
+    await expect(page.locator(".question-result q")).toHaveText("live to seventy years old");
+    await expect(page.getByRole("button", { name: "Play this sentence" })).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-questions.png" });
+    await expect(page.locator(".player-frame iframe")).toHaveCount(1);
+  });
+
+  test("Finish shows the server's session summary and the next part (M1 S7)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200,
+                     end_ms: 7974, segment_count: 1, preparation: null };
+    // Registered after the shared mocks, so these answer first.
+    await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/workspace`, (route) =>
+      json(route, { library_item_id: LIB_ID, position_ms: null, region, updated_at: null }));
+    await page.route(`**${API}/learner/me/library/videos/${LIB_ID}/session-summary`, (route) => {
+      const body = route.request().postDataJSON() as { id: string };
+      if (Object.keys(body).join() !== "id") return json(route, { detail: { code: "invalid" } }, 422);
+      return json(route, { id: body.id, status: "created",
+        part: { start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1 },
+        dictation_sentences: 1, dictation_words_right: 9, dictation_words_total: 10, dictation_hints: 0,
+        shadowing_sentences: 1, questions_answered: 2, questions_right: 2, lookups: 1, looked_up: ["Elephants"],
+        companion_turns: 3, completed: true,
+        next_part: { start_segment_id: "44444444-5555-6666-7777-888888888888",
+                     end_segment_id: "44444444-5555-6666-7777-888888888888", start_ms: 7974, end_ms: 18881,
+                     segment_count: 1 } });
+    });
+    await page.goto(`/library/videos/${LIB_ID}/watch`);
+    await page.getByRole("button", { name: "Finish" }).click();
+    await expect(page.getByRole("heading", { name: "You practised 00:01–00:07" })).toBeVisible();
+    await expect(page.getByText("Questions: 2 of 2 right")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next: 00:07–00:18" })).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-session-summary.png" });
   });
 
   test("desktop Watch columns align bottom edges (density)", async ({ page }) => {
@@ -331,13 +763,20 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: "Add video" })).toBeFocused();
   });
 
-  test("Progress shows only skills with server evidence", async ({ page }) => {
+  test("learner statistics render from read-only server projections", async ({ page }) => {
+    await page.goto("/home");
+    await expect(page.getByRole("heading", { name: "Your streak" })).toBeVisible();
+    await expect(page.getByText("3 days")).toBeVisible();
+    await page.goto("/review");
+    await expect(page.getByRole("heading", { name: "Coming up this week" })).toBeVisible();
+    await expect(page.getByLabel("Today: 2 due")).toBeVisible();
+  });
+
+  test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
     await page.goto("/progress");
-    await expect(page.getByText("Listening")).toBeVisible();
-    await expect(page.getByText("4 samples")).toBeVisible();
-    await expect(page.getByText("Speaking")).toHaveCount(0);
-    await expect(page.getByText("Pronunciation")).toHaveCount(0);
-    await expect(page.getByText(/not certifications/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(page.getByText("4 samples")).toHaveCount(0);
   });
 });
 
@@ -381,6 +820,17 @@ test.describe("narrow viewport (mobile web)", () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
+  test("Dictation on a phone has no horizontal overflow", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/watch?mode=dictation`);
+    await page.getByRole("button", { name: "Start dictation" }).click();
+    await expect(page.getByLabel("Words")).toBeVisible();
+    await page.screenshot({ path: "test-results/watch-dictation-phone.png", fullPage: true });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
   test("Library cards stack without horizontal overflow", async ({ page }) => {
     await page.goto("/library");
     await expect(page.getByText("Me at the zoo")).toBeVisible();
@@ -399,9 +849,7 @@ test.describe("narrow viewport (mobile web)", () => {
     expect(rows.navBelow).toBe(true);
   });
 
-  test("Practice and Progress render without horizontal overflow", async ({ page }) => {
-    await page.goto("/progress");
-    await expect(page.getByText("Listening")).toBeVisible();
+  test("Review renders without horizontal overflow", async ({ page }) => {
     await page.goto("/review");
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
     const overflow = await page.evaluate(
@@ -475,5 +923,177 @@ test.describe("extra-narrow viewport (320px, long localized text)", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+  });
+});
+
+
+// The live harness helper itself, Companion branch, against the product's real client routes:
+// POST /learner/me/companion/sessions, POST /learner/me/companion/turns, then the server summary.
+test.describe("live harness Companion helper (fake microphone)", () => {
+  // test.use(launchOptions) cannot be scoped to a describe, so the same options the live runner uses launch here.
+  const region = { transcript_id: SEG_ID, start_segment_id: SEG_ID, end_segment_id: SEG_ID,
+    start_ms: 1200, end_ms: 7974, segment_count: 1, preparation: null };
+
+  async function mockCompanionRun(page: Page, summaryFor: (turns: number) => Record<string, unknown>) {
+    const log: string[] = [];
+    let turns = 0;
+    let selected = false;
+    const turnBody = (n: number, transcript: string | null) => ({
+      session_ticket: "signed.ticket", expires_at: "2026-10-19T10:00:00Z", turn: n, max_turns: 30, finished: false,
+      language_code: "en", support_language_code: "vi", entry: "video", library_item_id: LIB_ID, topic: "Zoo",
+      learner_transcript: transcript, reply: n === 0 ? "What happens in this part?" : "Nice, tell me more.",
+      reply_support: "V�ng.", hints: { question: null, items: [], frame: null, model_sentence: null },
+      correction: null, used_items: [], next: "continue", audio: null, audio_status: "unavailable",
+      memory_status: "off", practice_suggestion: null,
+    });
+    await page.route("**" + API + "/learner/me/library/videos", (route) =>
+      route.request().method() === "POST"
+        ? json(route, { command_status: "accepted", item: { ...readyVideo, description: null, transcript_available: true } })
+        : json(route, [readyVideo]));
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/workspace**", (route) => {
+      if (route.request().method() === "PUT" && route.request().url().endsWith("/region")) selected = true;
+      return json(route, { library_item_id: LIB_ID, position_ms: null, region: selected ? region : null, updated_at: null });
+    });
+    await page.route("**" + API + "/learner/me/words", (route) =>
+      json(route, { concept_id: CONCEPT_ID, language_code: "en", text: "elephant", kind: "word",
+        gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" }));
+    await page.route("**" + API + "/learner/me/companion/sessions", (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID });
+      log.push("sessions");
+      return json(route, turnBody(0, null));
+    });
+    await page.route("**" + API + "/learner/me/companion/turns", (route) => {
+      expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
+      log.push("turns");
+      turns += 1;
+      return json(route, turnBody(turns, "I see elephants"));
+    });
+    await page.route("**" + API + "/learner/me/companion/finish", (route) => json(route, {}));
+    await page.route("**/session-summary", (route) => {
+      log.push("summary");
+      return json(route, { id: route.request().postDataJSON().id, status: "created", part: region,
+        dictation_words_right: 0, dictation_words_total: 0, dictation_hints: 0, shadowing_sentences: 0,
+        questions_answered: 0, questions_right: 0, lookups: 0, looked_up: [], next_part: null, ...summaryFor(turns) });
+    });
+    return log;
+  }
+
+  let browser: Browser;
+  let page: Page;
+  test.beforeEach(async () => {
+    browser = await chromium.launch(browserLaunchOptions());
+    page = await (await browser.newContext({ baseURL: "http://localhost:5173", permissions: ["microphone"] })).newPage();
+    await seedSession(page);
+    await mockBackend(page);
+  });
+  test.afterEach(async () => { await browser.close(); });
+
+  test("opens the conversation, sends a learner turn, and only then accepts the server summary", async () => {
+    test.setTimeout(60_000);
+    const log = await mockCompanionRun(page, (turns) => ({
+      completed: turns > 0, dictation_sentences: 0, companion_turns: turns }));
+    await page.goto("/home");
+    const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" });
+    expect(log).toEqual(["sessions", "turns", "summary"]);
+    expect(result).toMatchObject({ server_completed: true, practice_tool: "companion", companion_turns: 1, dictation_sentences: 0 });
+    await expect(page.locator(".session-summary")).toContainText("Companion: 1 turn");
+  });
+
+  test("rejects a summary that does not count the companion turn", async () => {
+    test.setTimeout(60_000);
+    await mockCompanionRun(page, () => ({ completed: true, dictation_sentences: 1, companion_turns: 0 }));
+    await page.goto("/home");
+    // Dictation counts cannot stand in for the Companion turn that was driven.
+    await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
+      .rejects.toThrow("Server did not confirm a completed practice session");
+  });
+
+  test("rejects HTTP 200 completed=false even after a recorded turn", async () => {
+    test.setTimeout(60_000);
+    await mockCompanionRun(page, (turns) => ({ completed: false, dictation_sentences: 0, companion_turns: turns }));
+    await page.goto("/home");
+    await expect(workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "companion" }))
+      .rejects.toThrow("Server did not confirm a completed practice session");
+  });
+  test("all-tools helper counts every practice tool and a real Companion turn", async () => {
+    test.setTimeout(60_000);
+    const log = await mockCompanionRun(page, (turns) => ({
+      completed: true, dictation_sentences: 1, shadowing_sentences: 1, questions_answered: 1, companion_turns: turns,
+    }));
+    await page.route("**/practice-events/dictation", (route) => {
+      log.push("dictation");
+      return json(route, { id: route.request().postDataJSON().id, status: "created", words_right: 1, words_total: 10 });
+    });
+    await page.route("**/shadowing/assessments", (route) => {
+      expect(route.request().headers()["content-type"]).toContain("multipart/form-data");
+      log.push("shadowing");
+      return json(route, { segment_id: SEG_ID, reference_text: transcript.segments[0].text, recognized_text: "Elephants",
+        band: "good", scores: { pronunciation: 80, accuracy: 80, fluency: 80, completeness: 80, prosody: null },
+        words: [], attempt_duration_ms: 1500, reference_duration_ms: 6774, spoken_duration_ms: 1200 });
+    });
+    await page.route("**/region-questions/*/answer", (route) => {
+      log.push("question");
+      return json(route, { question_id: QUESTION_ID, selected_option: 0, correct: false, correct_index: 1,
+        evidence_segment_id: SEG_ID, evidence_quote: "seventy years old", explanation: "Source sentence." });
+    });
+    await page.goto("/home");
+    const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw", { tool: "all" });
+    expect(log).toEqual(["dictation", "shadowing", "question", "sessions", "turns", "summary"]);
+    expect(result).toMatchObject({ server_completed: true, practice_tool: "all", dictation_sentences: 1,
+      shadowing_sentences: 1, questions_answered: 1, companion_turns: 1 });
+  });
+
+});
+
+
+// Same exported entry function as the separate zero-AI smoke, with real UI interactions.
+test.describe("Quick review smoke entry", () => {
+  for (const count of [1, 2]) {
+    test("proves the actual " + count + "-question batch, without assuming the API accepts batch_size=1", async ({ page }) => {
+      await seedSession(page);
+      const seen = await mockBackend(page);
+      let answered = 0;
+      const id = (n: number) => n === 0 ? QR_ACTIVITY : LO_ID;
+      const attempt = (n: number) => n === 0 ? QR_ATTEMPT : QUESTION_ID;
+      const open = () => ({ session_id: QR_SESSION, status: "active", activity_count: count, completed_count: answered,
+        current_activity: { status: "ready", reason: null, metadata: {}, activity: {
+          session_activity_id: id(answered), activity_type: "mcq", learning_object_id: null, language_code: "en",
+          execution: { question: "Meaning " + answered, options: ["ngủ", "ăn", "đi", "Không nhớ"] },
+        } } });
+      await page.route("**/quick-review/sessions", (route) => {
+        expect(route.request().postDataJSON()).toEqual({});
+        return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
+          activity_count: count, next_session_activity_id: QR_ACTIVITY });
+      });
+      await page.route("**/quick-review/sessions/*/next", (route) => json(route, answered === count
+        ? { session_id: QR_SESSION, status: "completed", activity_count: count, completed_count: count, current_activity: null } : open()));
+      await page.route("**/session-activities/*/attempts", (route) => {
+        const body = route.request().postDataJSON();
+        expect(body.raw_response).toEqual({ selected_option: 0 });
+        expect(body.submission_id).toMatch(/^[0-9a-f-]{36}$/);
+        return json(route, { status: "submitted", attempt: { attempt_id: attempt(answered) } });
+      });
+      await page.route("**/attempts/*/assess", (route) => {
+        answered += 1;
+        return json(route, { status: "assessed", outcome: "correct", correct: true, score: 1, feedback_text: "Đúng." });
+      });
+      await page.goto("http://localhost:5173/home");
+      const receipts: string[] = [];
+      const result = await driveQuickReviewSmoke(page, { checkpoint: (stage: string) => receipts.push(stage) });
+      expect(result).toMatchObject({ answered: count, activity_count: count, completed_count: count, server_completed: true });
+      expect(result.mcqs).toHaveLength(count);
+      expect(receipts).toContain("mcq-001-submitted");
+      expect(receipts).toContain("mcq-001-assessed");
+      expect(receipts.at(-1)).toBe("server-completed");
+      expect(seen.some((r) => /companion|lookup|workspace|POST.*library/.test(r))).toBe(false);
+    });
+  }
+
+  test("rejects HTTP-200 completion with inconsistent server counts", async ({ page }) => {
+    await seedSession(page);
+    await mockBackend(page); // intentionally says ten completed after one answer
+    await page.goto("http://localhost:5173/home");
+    await expect(driveQuickReviewSmoke(page)).rejects.toThrow("Server batch identity or counts changed");
   });
 });

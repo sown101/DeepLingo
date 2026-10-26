@@ -1,14 +1,31 @@
 import '../../../core/api/api_client.dart';
+import '../../../core/cache/read_cache.dart';
 import '../domain/library_models.dart';
 import '../domain/library_repository.dart';
 
 class ApiLibraryRepository implements LibraryRepository {
-  const ApiLibraryRepository(this._api);
+  const ApiLibraryRepository(this._api, {this._cache});
+
+  static const _libraryKey = 'library.list';
+  static String _detailKey(String libraryItemId) =>
+      'library.detail.$libraryItemId';
 
   final ApiClient _api;
+  final ReadCache? _cache;
 
   @override
-  Future<List<LibraryVideoSummary>> loadLibrary() async {
+  List<LibraryVideoSummary>? get cachedLibrary =>
+      _cache?.peek<List<LibraryVideoSummary>>(_libraryKey);
+
+  @override
+  LibraryVideoDetail? cachedVideoDetail(String libraryItemId) =>
+      _cache?.peek<LibraryVideoDetail>(_detailKey(libraryItemId));
+
+  @override
+  Future<List<LibraryVideoSummary>> loadLibrary() =>
+      _cache?.fetch(_libraryKey, _loadLibrary) ?? _loadLibrary();
+
+  Future<List<LibraryVideoSummary>> _loadLibrary() async {
     final response = await _api.get('/learner/me/library/videos');
     return decodeLibraryResponse(() {
       if (response is! List) {
@@ -31,7 +48,12 @@ class ApiLibraryRepository implements LibraryRepository {
       );
 
   @override
-  Future<LibraryVideoDetail> loadVideoDetail(String libraryItemId) async {
+  Future<LibraryVideoDetail> loadVideoDetail(String libraryItemId) {
+    Future<LibraryVideoDetail> load() => _loadVideoDetail(libraryItemId);
+    return _cache?.fetch(_detailKey(libraryItemId), load) ?? load();
+  }
+
+  Future<LibraryVideoDetail> _loadVideoDetail(String libraryItemId) async {
     final response = await _api.get(
       '/learner/me/library/videos/$libraryItemId',
     );

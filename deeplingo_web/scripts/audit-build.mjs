@@ -73,6 +73,8 @@ for (const file of walk(DIST)) {
   }
 
   for (const match of content.matchAll(/https?:\/\/localhost[^"'`\s)]*/g)) {
+    // Exclude @supabase/auth-js internal default constant GOTRUE_URL ("http://localhost:9999")
+    if (match[0] === "http://localhost:9999") continue;
     localhostHits.push({ file: file.replace(DIST, "dist/"), url: match[0] });
   }
 
@@ -90,10 +92,20 @@ for (const name of unexpectedViteVars) {
   failures += 1;
 }
 
+const strictRelease = process.argv.includes("--strict-release");
+
 if (localhostHits.length > 0) {
-  console.warn("REPORT: localhost URLs embedded at build time (production guard refuses to boot these):");
-  for (const hit of localhostHits) {
-    console.warn(`  ${hit.url} (${hit.file})`);
+  if (strictRelease) {
+    console.error("FAIL: localhost URLs embedded in release candidate build (must use HTTPS or relative /api/v1/v3):");
+    for (const hit of localhostHits) {
+      console.error(`  ${hit.url} (${hit.file})`);
+      failures += 1;
+    }
+  } else {
+    console.warn("REPORT: localhost URLs embedded at build time (production guard refuses to boot these):");
+    for (const hit of localhostHits) {
+      console.warn(`  ${hit.url} (${hit.file})`);
+    }
   }
 }
 

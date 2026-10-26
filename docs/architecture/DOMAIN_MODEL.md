@@ -1,7 +1,7 @@
 # Canonical domain model
 
-Status: 6B-0 constitution; current implementations cited below.
-Ownership is business authority, not current filename or a new database schema.
+Canonical business owners, entities and invariants. Code lives in `backend/app/modules/<owner>/`
+(ADR-015); ownership is business authority, not a new database schema.
 
 ## Domain ownership matrix
 
@@ -9,7 +9,7 @@ Ownership is business authority, not current filename or a new database schema.
 |---|---|---|
 | identity | CurrentUser, verified principal, authorization capabilities | verification, own-resource primitives, trusted ingestor check |
 | content | Language/reference catalog, Channel, Video, VideoTranscript, TranscriptSegment, SegmentTranslation, RomanizationSystem, SegmentRomanization, DictionaryEntry, Concept, ConceptDictionaryLink, LearningObject, Library association, prepared context | ingestion/normalization, trusted resolution, spans, enrichment, preparation/readiness, playback/Concept views |
-| learning | LearningSession, SessionActivity, ActivityType, PlannerContext/Candidate/Decision, GeneratedActivity, ValidatedActivity | relevance-assisted planning, eligibility/scoring/ordering, generation/validation/persistence/execution, Practice progression |
+| learning | LearningSession, SessionActivity, ActivityType (shared via `app/kernel`), PlannerContext/Candidate/Decision, GeneratedActivity, ValidatedActivity | relevance-assisted planning, eligibility/scoring/ordering, generation/validation/persistence/execution, Practice progression |
 | assessment | Attempt, Assessment, Evidence, semantic verdict/decision, AssessmentApplication | raw submission, deterministic/semantic evaluation, acceptance policy, authoritative application coordination |
 | learner | Profile, language preferences/profile, ConceptMastery, MasteryDimension, LearnerSkillState, SkillType, SkillContribution, relevance projection | learner initialization, validated preferences, mastery target calculation, evidence-to-skill mapping/aggregation |
 | review | ReviewState, ReviewMode, ReviewGrade, ReviewEvent, ReviewCandidate/Context/ActivityPlan, materialization reservation, review-session policy/view | due selection, mapping/provenance, FSRS scheduling proposal, review start/resume/progression |
@@ -46,7 +46,7 @@ Frontend UTF-16 conversion is rendering only; it cannot redefine the span.
 Source text is not interchangeable with translated or normalized display text.
 
 Evidence:
-[knowledge models](../../backend/app/domain/models/knowledge.py),
+[knowledge models](../../backend/app/modules/content/domain/knowledge.py),
 [sense migration](../../backend/supabase/migrations/20260924023458_v5l4_concept_sense_identity.sql),
 [span migration](../../backend/supabase/migrations/20260924030255_trusted_transcript_occurrence_spans_v6a4.sql).
 
@@ -76,6 +76,8 @@ direction/scheduling opportunity. Explicit server mapping chooses a compatible a
 Concept-to-meaning, meaning-to-concept, audio-to-text, text-to-meaning and production
 can share generic activity infrastructure without losing review provenance.
 Enum members for speaking/shadowing/roleplay do not mean those modalities are enabled.
+[ADR-014](adr/014-speaking-practice.md) enables shadowing and JAM only as non-evidential
+practice feedback outside Attempt/Assessment/Evidence; speaking review/assessment stays disabled.
 Audio context is trusted source-video timing, not learner-owned grading context.
 
 Video Practice currently selects bounded unique Concepts/types from usable prepared
@@ -89,9 +91,9 @@ ordering and bounded video planning do not imply unrestricted general planning.
 `Attempt != Assessment != Evidence`.
 
 Attempt: raw learner interaction, durable ownership and activity linkage.
-Canonical Flutter submission assigns attempt_number on the server and inserts.
+Clients submit a durable UUID-keyed raw response; the server allocates the history number
+in the sole immutable writer RPC ([ADR-009](adr/009-immutable-attempt-submission.md)).
 Client timing/metadata are observational, not grading authority.
-The older V3 numbered upsert endpoint is a current exception/debt.
 
 Assessment: one authoritative evaluation per Attempt, persisted independently of
 learner-state effects. Deterministic evaluation uses trusted expected response.
@@ -112,8 +114,7 @@ Assessment, not assume existence means completion.
 
 FSRSAdapter alone translates ReviewState/ReviewGrade into FSRS library inputs and
 back into a proposed ReviewState transition. No SQL/client/provider FSRS formulas.
-Its current location under domain is a vendor-boundary migration gap.
-Legacy vocabulary direct FSRS is an explicit violation outside the canonical V3 loop.
+It is review infrastructure behind the `SchedulingAlgorithm` port; nothing else imports the FSRS SDK.
 
 LLMs return proposals or judgments constrained by canonical schema, grounding,
 leakage validation and injection protection. They cannot mutate identity, mastery,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../design_system/components/app_buttons.dart';
+import '../../../../../design_system/components/app_entrance.dart';
+import '../../../../../design_system/tokens/app_motion.dart';
 import '../../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../../design_system/tokens/app_radius.dart';
 import '../../../../../design_system/tokens/app_spacing.dart';
@@ -62,7 +64,27 @@ class ActivityFeedbackSheet extends StatelessWidget {
       ),
     };
 
-    return Container(
+    // Motion reflects the outcome the server returned; it never decides it.
+    final Widget heading = Row(
+      children: [
+        resolvedOutcome == ActivityAssessmentOutcome.correct
+            ? AppPop(child: Icon(icon, color: fgColor, size: 28))
+            : Icon(icon, color: fgColor, size: 28),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text(
+            title ?? defaultTitle,
+            style: AppTypography.headlineSmall.copyWith(
+              color: fgColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    final sheet = Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: bgColor,
@@ -79,19 +101,9 @@ class ActivityFeedbackSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Icon(icon, color: fgColor, size: 28),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    title ?? defaultTitle,
-                    style: AppTypography.headlineSmall.copyWith(
-                      color: fgColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+              resolvedOutcome == ActivityAssessmentOutcome.incorrect
+                  ? AppShake(child: heading)
+                  : heading,
               if (expectedAnswer != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
@@ -117,6 +129,23 @@ class ActivityFeedbackSheet extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    if (reduceMotion) return sheet;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 1, end: 0),
+      duration: AppMotion.sheetEnter,
+      curve: AppMotion.decelerate,
+      // A short lift + fade keeps Continue on screen (and tappable) from
+      // the first frame.
+      builder: (context, t, child) => Opacity(
+        opacity: 1 - t,
+        child: FractionalTranslation(
+          translation: Offset(0, 0.2 * t),
+          child: child,
+        ),
+      ),
+      child: sheet,
     );
   }
 }

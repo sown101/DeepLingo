@@ -19,6 +19,9 @@ abstract interface class VideoMediaController implements Listenable {
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
+
+  /// Playback speed (0.25-2); dictation practice slows sentences down.
+  Future<void> setRate(double rate);
   Future<void> close();
 }
 

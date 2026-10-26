@@ -6,6 +6,7 @@ import { parseLanguages, parseLanguageProfile, parseLearnerInitializationRespons
 import { parseLibraryVideoSummary, parseLibraryVideoDetail } from "../features/library/libraryModels";
 import { parseImportResponse } from "../features/library/libraryApi";
 import { parsePlayableVideo, parseVideoTranscriptView, parseConceptInteractionView } from "../features/video/videoModels";
+import { parseVideoWorkspace } from "../features/video/workspace/workspaceModels";
 import { parseActivityResult, parseAssessmentFeedback, parseAttemptReceipt } from "../features/shared/activities/activityModels";
 import { parseVideoSessionNext, parseVideoSessionStart } from "../features/learningSession/learningSessionModels";
 import { parseReviewQueuePreview, parseReviewSessionState } from "../features/review/reviewModels";
@@ -16,6 +17,7 @@ import {
   assessmentFeedback,
   attemptReceipts,
   conceptInteraction,
+  conceptInteractionFromDictionary,
   ids,
   languageProfile,
   languages,
@@ -32,6 +34,7 @@ import {
   skillStates,
   transcript,
   uninitializedLanguageProfile,
+  workspace,
 } from "./backendV1Fixtures";
 
 describe("current backend contract fixtures at Web decoder boundaries", () => {
@@ -75,6 +78,14 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseLibraryVideoDetail({ ...libraryDetail, description: undefined })).toThrow(ApiError);
   });
 
+  it("parses the workspace fixture, an empty workspace and rejects another Library item", () => {
+    expect(parseVideoWorkspace(workspace, ids.libraryItem)).toEqual({
+      library_item_id: ids.libraryItem, position_ms: 520000, region: workspace.region,
+    });
+    expect(parseVideoWorkspace({ ...workspace, position_ms: null, region: null, updated_at: null }, ids.libraryItem).region).toBeNull();
+    expect(() => parseVideoWorkspace(workspace, ids.video)).toThrow(ApiError);
+  });
+
   it("parses playback, transcript and Concept fixtures and rejects malformed success items", () => {
     expect(parsePlayableVideo(playback).external_video_id).toBe("jNQXAC9IVRw");
     expect(parsePlayableVideo({ ...playback, duration_ms: null }).duration_ms).toBeNull();
@@ -93,6 +104,25 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseConceptInteractionView({ ...conceptInteraction, explanation: "   " })).toThrow(ApiError);
     expect(() => parseConceptInteractionView({ ...conceptInteraction, end_codepoint: 500 })).toThrow(ApiError);
     expect(parseConceptInteractionView({ ...conceptInteraction, expected_answer: "ignored" })).not.toHaveProperty("expected_answer");
+
+    expect(parseConceptInteractionView(conceptInteraction).meaning_provenance).toBe("unverified");
+    const fromDictionary = parseConceptInteractionView(conceptInteractionFromDictionary);
+    expect(fromDictionary.meaning_provenance).toBe("dictionary");
+    expect(fromDictionary.dictionary_sense).toEqual(conceptInteractionFromDictionary.dictionary_sense);
+    // An older backend that omits both fields serves unverified meanings.
+    const { meaning_provenance: _p, dictionary_sense: _d, ...older } = conceptInteraction;
+    expect(parseConceptInteractionView(older)).toMatchObject({ meaning_provenance: "unverified", dictionary_sense: null });
+    const sense = conceptInteractionFromDictionary.dictionary_sense;
+    for (const broken of [
+      { ...conceptInteraction, meaning_provenance: "dictionary" },
+      { ...conceptInteraction, dictionary_sense: sense },
+      { ...conceptInteraction, meaning_provenance: "verified_by_ai" },
+      { ...conceptInteractionFromDictionary, dictionary_sense: { ...sense, source_url: "javascript:alert(1)" } },
+      { ...conceptInteractionFromDictionary, dictionary_sense: { ...sense, license_url: "http://example.test/" } },
+      { ...conceptInteractionFromDictionary, dictionary_sense: { ...sense, definition: "" } },
+    ]) {
+      expect(() => parseConceptInteractionView(broken)).toThrow(ApiError);
+    }
   });
 
   it("accepts only current executable activity wrappers and supported payload shapes", () => {
@@ -123,6 +153,20 @@ describe("current backend contract fixtures at Web decoder boundaries", () => {
     expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, activity_type: "future_modality" } })).toThrow(ApiError);
     expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, session_activity_id: undefined } })).toThrow(ApiError);
     expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, expected_response: "not for display" } })).not.toThrow();
+  });
+
+  it("accepts the exclude_none /next shape where null reason and learning_object_id are omitted", () => {
+    const { reason: _reason, ...withoutReason } = activityExecutions.cloze;
+    const { learning_object_id: _lo, ...activityWithoutLo } = activityExecutions.cloze.activity;
+    const omitted = { ...withoutReason, activity: activityWithoutLo };
+    const parsed = parseActivityResult(omitted);
+    expect(parsed?.payload.kind).toBe("cloze");
+    expect(parsed?.learningObjectId).toBeNull();
+    const next = parseVideoSessionNext({ ...practiceNext.active, current_activity: omitted });
+    expect(next.current_activity).not.toBeNull();
+    // Present values are still validated strictly.
+    expect(() => parseActivityResult({ ...activityExecutions.cloze, reason: 7 })).toThrow(ApiError);
+    expect(() => parseActivityResult({ ...activityExecutions.cloze, activity: { ...activityExecutions.cloze.activity, learning_object_id: "not-a-uuid" } })).toThrow(ApiError);
   });
 
   it("decodes Practice lifecycle shapes and preserves server count/status authority", () => {

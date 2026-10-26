@@ -91,6 +91,23 @@ export const playback = {
   duration_ms: 19000,
 };
 
+// M1 S1/S2 VideoWorkspaceView (GET .../workspace and both PUT saves).
+export const workspace = {
+  library_item_id: ids.libraryItem,
+  position_ms: 520000,
+  region: {
+    transcript_id: ids.video,
+    start_segment_id: ids.segment,
+    end_segment_id: ids.segment,
+    start_ms: 0,
+    end_ms: 4000,
+    segment_count: 1,
+    // M1 S2 RegionPreparationView (S6: questions_status), as the backend serializes it.
+    preparation: { status: "processing", usable_count: 0, retryable: false, reset_at: null, questions_status: null },
+  },
+  updated_at: "2026-10-19T08:40:00Z",
+};
+
 export const transcriptSegment = {
   segment_id: ids.segment,
   sequence: 1,
@@ -121,6 +138,24 @@ export const conceptInteraction = {
   support_language_code: "vi",
   contextual_meaning: "lời chào",
   explanation: null,
+  meaning_provenance: "unverified",
+  dictionary_sense: null,
+};
+
+// Mirrors backend ConceptInteractionView for a meaning translated from a dictionary sense (ADR-017).
+export const conceptInteractionFromDictionary = {
+  ...conceptInteraction,
+  meaning_provenance: "dictionary",
+  dictionary_sense: {
+    headword: "hello",
+    reading: null,
+    part_of_speech: "intj",
+    definition: "A greeting (salutation) said when meeting someone.",
+    source_name: "Wiktionary",
+    source_url: "https://en.wiktionary.org/wiki/hello",
+    license_name: "CC BY-SA 4.0",
+    license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
+  },
 };
 
 export const activity = (activityType: string, execution: unknown) => ({

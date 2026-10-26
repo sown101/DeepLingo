@@ -1,94 +1,19 @@
-# Backend engineering rules
+# Backend
 
-Inherit [root governance](../AGENTS.md). Canonical rules and the audited gaps are
-in [backend boundaries](../docs/architecture/BACKEND_BOUNDARIES.md),
-[data authority](../docs/architecture/DATA_AUTHORITY.md) and
-[6B-0 audit](../docs/architecture/AUDIT_6B0.md).
-This file defines target constraints without pretending current imports conform.
+Inherits the root [rules](../AGENTS.md). Former backend rules are archived in
+`../docs/archive/legacy-rules/backend-AGENTS.md` (evidence, not authority).
 
-## Business ownership
+## Commands
 
-- identity: CurrentUser, verified identity and authorization primitives.
-- content: reference content, semantic Concepts, occurrences, Library and preparation.
-- learning: planner, sessions, activities, generation/validation/execution/progression.
-- assessment: Attempts, grading, Evidence policy and AssessmentApplication coordination.
-- learner: language profile/preferences, ConceptMastery, skill mapping/aggregation.
-- review: due selection, context/mapping/provenance, scheduling, events and FSRSAdapter.
-- bootstrap: configuration and concrete wiring, not business policy.
+Run from `backend/`.
 
-The current horizontal `app/domain`, `app/repositories/v3`, `app/api/routers`
-structure is audited legacy organization. Do not mechanically move it all.
-Follow the [backend architecture contract](../docs/architecture/BACKEND_BOUNDARIES.md#backend-architecture-contract-beta-0-effective-immediately)
-for all new code: no new files in `domain/services`; construction in `app/bootstrap/`.
-Migrate approved vertical slices into business-owned modules with compatibility
-imports where necessary; do not build a parallel semantic subsystem.
+- All tests: `venv/Scripts/python.exe -m pytest -q` (`pytest.ini` points at `tests/`).
+- Boundary checks: `venv/Scripts/python.exe -m pytest -q tests/architecture` (import-linter
+  contracts in `.importlinter`). Keep green.
+- Worker: `celery -A app.bootstrap.worker`.
+- Migrations: `supabase/migrations/`. Never edit a migration that was already applied. Applying
+  one to any environment needs the owner's approval for that environment.
 
-## Dependencies
+## Cautions
 
-API translates HTTP/DTOs into application commands and safe responses.
-Application uses domain values/rules and abstract ports.
-Infrastructure implements persistence, JWT verification, source, job and AI ports.
-Domain does not import FastAPI, settings, repositories, vendor SDKs or transport DTOs.
-FSRSAdapter is vendor-facing review infrastructure even though currently under domain.
-Cross-module reads use narrow contracts, not borrowed repositories.
-Assessment coordinates learner/review proposals through ports and one atomic commit.
-Keep Evidence acceptance in assessment; target-value computation in learner/review.
-No event bus is required for synchronous critical learner effects.
-
-## Authentication and exposure
-
-Derive learner identity from verified CurrentUser; recheck owner-scoped resource chains.
-Service-role persistence makes route/service authorization mandatory despite RLS.
-Do not copy legacy query-user-id or fallback-test-user patterns.
-Content mutation requires trusted ingestor authorization or an authorized worker.
-Never use editable user_metadata as a privileged role.
-Document auth-mode capability differences; auth-server currently drops app_metadata.
-Do not expand legacy routes or promote broad internal proof DTOs to client authority.
-6B-1C retires the older numbered V3 Attempt upsert path; never restore it.
-
-## Persistence
-
-SQL migrations define durable schema, constraints, grants and transactional contracts.
-Repositories implement data access; no grading, skill mapping or FSRS in SQL.
-Preserve one authoritative Assessment per Attempt and one application per Assessment.
-Mastery/skills/ReviewState/Event/application effects commit together with version checks.
-Retry conflicts by reloading/recomputing with bounded attempts.
-Never replace atomic RPCs with a sequence of REST writes during boundary extraction.
-Keep LLM/source calls outside transactions; revalidate snapshots before commit.
-Distinguish a successful write, a failed write and an unknown-outcome write.
-Attempt submission requires a durable UUID and exact original raw response. Only retry/reconcile that original keyed POST; never regenerate a key after an unknown outcome. The service-only invoker RPC is the sole writer. 6B-1C is deployed and DB/Android-native verified ONLY on authorized development sqlcckgdfxyrepqawahn; do not infer deployment elsewhere. A02 and Android 6A-8 are closed. 6B-1C-R closed A10 with real React same-profile whole-browser process-death reconciliation, strict IndexedDB write-before-network and principal isolation on that development project. See the dated live evidence and [6B-0B toolchain audit](../docs/architecture/AGENT_TOOLCHAIN.md); 6B-2 has not begun.
-Keep global content separate from learner-owned associations and cleanup.
-New migrations are forward-only; baseline/history repair needs an explicit plan.
-No live migration, grant change or destructive smoke without environment authorization.
-
-## AI integration
-
-Use LLMProvider, strict structured contracts and consuming-module prompt versions.
-Select provider/model/base URL/key only in backend configuration/composition.
-Keep extra fields forbidden, bounded score/confidence, existing verdict enum,
-confidence threshold, trusted source grounding, leakage and injection defenses.
-No prose scraping, silent fallback or threshold changes to accommodate a provider.
-Provider output cannot author learner identity, mastery, skills, FSRS or completion.
-OpenCode is unsupported as a runtime provider; free models are development-only.
-Qualify each production workload/model separately; configuration eligibility is not proof.
-
-## Jobs and reliability
-
-Content owns ingestion/preparation task intent; Celery/Redis are infrastructure.
-PostgreSQL owns persistent status; task return values are not product truth.
-Use durable IDs, conditional claims, bounded retries and safe failure categories.
-Current DB-to-broker gap and stranded processing are 6B-2 debt, not solved guarantees.
-Do not claim exactly-once delivery or add distributed module messaging for purity.
-Lease/outbox/reconciliation changes need their own authorized reliability task.
-Do not log secrets, learner responses, hidden answers or raw provider error bodies.
-
-## Verification
-
-Run focused tests for rules, authorization, strict providers and persistence touched.
-Production changes require full `venv/Scripts/python.exe -m pytest test -q`.
-Unit tests use injected fakes, not live Supabase/Redis/LLM quotas.
-RPC/security changes require authorized real database rollback/concurrency tests.
-Jobs require a real broker/process proof when deployment reliability is claimed.
-Client contracts require Flutter/Web adapter checks proportional to the change.
-Document skips/warnings and retain behavior-preservation evidence per migration slice.
-For docs-only work verify links, ownership coverage and absence of runtime/schema diff.
+- Do not log secrets, learner responses or raw provider error bodies.

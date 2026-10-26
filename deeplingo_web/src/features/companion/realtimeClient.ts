@@ -1,0 +1,202 @@
+// Realtime voice companion client (ADR-022). The learner's audio goes to our backend, never to a
+// provider: the backend authenticates the first message, builds the context, checks every companion
+// turn and the hints/corrections it shows. The client only plays audio and renders validated events.
+
+import type { CompanionEntry } from "./companionModels";
+import { parsePlanItem, type PlanItem } from "../plan/planModels";
+
+export interface RealtimeHint {
+  question: string | null;
+  frame: string | null;
+  frame_reason: string | null;
+  model_sentence: string | null;
+  items: { id: string; text: string; meaning: string | null }[];
+}
+
+export interface RealtimeCorrection {
+  quote: string;
+  suggestion: string;
+  note: string;
+}
+
+export interface RealtimeLookup {
+  word: string;
+  entries: {
+    headword: string;
+    senses: { text: string; part_of_speech: string | null }[];
+    source_name: string | null;
+    source_license: string | null;
+    source_url: string | null;
+  }[];
+}
+
+export type RealtimeEvent =
+  | { type: "ready"; max_seconds: number; topic: string; language_code: string }
+  | { type: "audio_format"; sample_rate: number }
+  | { type: "transcript"; role: "learner" | "companion"; text: string }
+  | { type: "turn_complete" }
+  | { type: "interrupted" }
+  | { type: "hint"; hint: RealtimeHint }
+  | { type: "correction"; correction: RealtimeCorrection }
+  | { type: "looked_up"; lookup: RealtimeLookup }
+  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[] }
+  | { type: "error"; code: string; message: string };
+
+const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
+const HTTPS = /^https:\/\/[^\s"'<>]+$/;
+
+/** Server JSON -> a typed event, or null for anything malformed or unknown (ignored, never rendered). */
+export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
+  let message: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    message = value as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  switch (message.type) {
+    case "ready":
+      return typeof message.max_seconds === "number" && str(message.topic) && str(message.language_code)
+        ? { type: "ready", max_seconds: message.max_seconds, topic: message.topic as string,
+            language_code: message.language_code as string }
+        : null;
+    case "audio_format":
+      return typeof message.sample_rate === "number" && message.sample_rate >= 8000 && message.sample_rate <= 48000
+        ? { type: "audio_format", sample_rate: message.sample_rate } : null;
+    case "transcript":
+      return (message.role === "learner" || message.role === "companion") && typeof message.text === "string"
+        ? { type: "transcript", role: message.role, text: message.text } : null;
+    case "turn_complete":
+    case "interrupted":
+      return { type: message.type };
+    case "hint": {
+      const items = Array.isArray(message.items) ? message.items : [];
+      return {
+        type: "hint",
+        hint: {
+          question: str(message.question), frame: str(message.frame), frame_reason: str(message.frame_reason),
+          model_sentence: str(message.model_sentence),
+          items: items.flatMap((item) => {
+            const row = item as Record<string, unknown>;
+            const id = str(row?.id);
+            const text = str(row?.text);
+            return id && text ? [{ id, text, meaning: str(row.meaning) }] : [];
+          }),
+        },
+      };
+    }
+    case "correction": {
+      const quote = str(message.quote);
+      const suggestion = str(message.suggestion);
+      const note = str(message.note);
+      return quote && suggestion && note ? { type: "correction", correction: { quote, suggestion, note } } : null;
+    }
+    case "looked_up": {
+      const word = str(message.word);
+      if (!word || !Array.isArray(message.entries)) return null;
+      const entries = message.entries.flatMap((entry) => {
+        const row = entry as Record<string, unknown>;
+        const headword = str(row?.headword);
+        const senses = Array.isArray(row?.senses) ? row.senses.flatMap((sense) => {
+          const s = sense as Record<string, unknown>;
+          const text = str(s?.text);
+          return text ? [{ text, part_of_speech: str(s.part_of_speech) }] : [];
+        }) : [];
+        const url = str(row?.source_url);
+        return headword && senses.length > 0 ? [{
+          headword, senses, source_name: str(row.source_name), source_license: str(row.source_license),
+          source_url: url && HTTPS.test(url) ? url : null,
+        }] : [];
+      });
+      return entries.length > 0 ? { type: "looked_up", lookup: { word, entries } } : null;
+    }
+    case "ended": {
+      let followUps: PlanItem[] = [];
+      try {
+        followUps = Array.isArray(message.follow_ups) ? message.follow_ups.map(parsePlanItem) : [];
+      } catch {
+        followUps = [];
+      }
+      return { type: "ended", reason: str(message.reason) ?? "ended", remembered: message.remembered === true,
+               follow_ups: followUps };
+    }
+    case "error":
+      return { type: "error", code: str(message.code) ?? "realtime_error",
+               message: str(message.message) ?? "Something went wrong." };
+    default:
+      return null;
+  }
+}
+
+export function realtimeUrl(apiBaseUrl: string): string {
+  const url = new URL(`${apiBaseUrl.replace(/\/+$/, "")}/learner/me/companion/realtime`);
+  url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
+  return url.toString();
+}
+
+export interface RealtimeHandlers {
+  onEvent(event: RealtimeEvent): void;
+  onAudio(samples: Int16Array): void;
+  onClosed(code: number): void;
+}
+
+const MAX_FRAME_SAMPLES = 16_000; // the server accepts at most one second per frame
+
+export class RealtimeSession {
+  private socket: WebSocket | null = null;
+
+  constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
+
+  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string }): void {
+    const socket = new WebSocket(this.url);
+    socket.binaryType = "arraybuffer";
+    this.socket = socket;
+    socket.onopen = () => {
+      // The token goes in the first message, never in the URL (URLs reach logs).
+      socket.send(JSON.stringify({ type: "auth", token }));
+      socket.send(JSON.stringify({ type: "start", entry: start.entry, day: start.day,
+        ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}) }));
+    };
+    socket.onmessage = (message: MessageEvent) => {
+      if (message.data instanceof ArrayBuffer) {
+        if (message.data.byteLength % 2 === 0) this.handlers.onAudio(new Int16Array(message.data));
+        return;
+      }
+      if (typeof message.data === "string") {
+        const event = parseRealtimeEvent(message.data);
+        if (event) this.handlers.onEvent(event);
+      }
+    };
+    socket.onclose = (event: CloseEvent) => {
+      this.socket = null;
+      this.handlers.onClosed(event.code);
+    };
+  }
+
+  sendAudio(samples: Int16Array): void {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    for (let offset = 0; offset < samples.length; offset += MAX_FRAME_SAMPLES) {
+      const frame = samples.slice(offset, offset + MAX_FRAME_SAMPLES);
+      socket.send(frame.buffer);
+    }
+  }
+
+  help(): void {
+    this.sendControl("help");
+  }
+
+  end(): void {
+    this.sendControl("end");
+  }
+
+  close(): void {
+    this.socket?.close(1000);
+    this.socket = null;
+  }
+
+  private sendControl(type: "help" | "end"): void {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type }));
+  }
+}

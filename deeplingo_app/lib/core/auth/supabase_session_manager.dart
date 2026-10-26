@@ -34,6 +34,41 @@ class SupabaseSessionManager extends SessionManager {
 
   @override
   Future<void> restore() async => _update(_client.auth.currentSession);
+
+  /// Access tokens live about an hour. After the app was in the background or
+  /// closed, the stored token may already be expired before Supabase's own
+  /// refresh runs, so refresh before use instead of letting the API reject it.
+  static const _refreshMargin = Duration(seconds: 60);
+  Future<bool>? _refreshing;
+
+  @override
+  Future<String?> freshAccessToken() async {
+    final session = _client.auth.currentSession;
+    if (session == null) return null;
+    final expiresAt = session.expiresAt;
+    final expiresSoon =
+        expiresAt == null ||
+        DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000)
+            .isBefore(DateTime.now().add(_refreshMargin));
+    if (expiresSoon) await _refresh();
+    return _client.auth.currentSession?.accessToken;
+  }
+
+  @override
+  Future<bool> refreshAfterRejection() => _refresh();
+
+  // One refresh at a time; concurrent requests share it.
+  Future<bool> _refresh() => _refreshing ??= () async {
+    try {
+      final response = await _client.auth.refreshSession();
+      return response.session != null;
+    } catch (_) {
+      // Offline or revoked: callers keep the old token or sign out on 401.
+      return false;
+    } finally {
+      _refreshing = null;
+    }
+  }();
   @override
   Future<void> signIn({required String email, required String password}) async {
     try {

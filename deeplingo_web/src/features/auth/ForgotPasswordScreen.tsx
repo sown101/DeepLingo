@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
+import { AuthLayout } from "./AuthLayout";
 
 // Requests a Supabase Auth password-reset email. The UI never reveals
 // whether an account exists (neutral confirmation copy).
@@ -33,8 +34,8 @@ export function ForgotPasswordScreen() {
 
   if (submitted) {
     return (
-      <div className="page-center">
-        <form className="card auth-card" onSubmit={(e) => e.preventDefault()}>
+      <AuthLayout>
+        <form className="auth-card" onSubmit={(e) => e.preventDefault()}>
           <h1>Check your email</h1>
           <p className="notice" role="status">
             If an account exists for this email, a reset link has been sent.
@@ -46,13 +47,13 @@ export function ForgotPasswordScreen() {
             Back to Sign in
           </Link>
         </form>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="page-center">
-      <form className="card auth-card" onSubmit={submit}>
+    <AuthLayout>
+      <form className="auth-card" onSubmit={submit}>
         <h1>Reset password</h1>
         <p className="muted">Enter your email to receive a password-reset link.</p>
         <label htmlFor="reset-email">Email</label>
@@ -76,6 +77,6 @@ export function ForgotPasswordScreen() {
           Back to Sign in
         </Link>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

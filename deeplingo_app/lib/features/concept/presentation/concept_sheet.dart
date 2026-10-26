@@ -12,6 +12,8 @@ import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
 import '../../video/domain/video_models.dart';
 import '../../video/presentation/occurrence_text.dart';
+import '../../words/domain/words.dart' show SaveFromOccurrence, SaveWordRequest;
+import '../../words/presentation/word_actions.dart';
 import '../application/concept_cubit.dart';
 import '../domain/concept_detail.dart';
 import '../domain/concept_repository.dart';
@@ -21,12 +23,16 @@ class ConceptSheet extends StatelessWidget {
     required this.libraryItemId,
     required this.learningObjectId,
     required this.wasPlayingOnOpen,
+    this.onKnownCheck,
     super.key,
   });
 
   final String libraryItemId;
   final String learningObjectId;
   final bool wasPlayingOnOpen;
+
+  /// Opens the ADR-020 "I know this" check for this occurrence.
+  final VoidCallback? onKnownCheck;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
@@ -35,13 +41,26 @@ class ConceptSheet extends StatelessWidget {
       libraryItemId: libraryItemId,
       learningObjectId: learningObjectId,
     )..load(),
-    child: _ConceptSheetBody(wasPlayingOnOpen: wasPlayingOnOpen),
+    child: _ConceptSheetBody(
+      wasPlayingOnOpen: wasPlayingOnOpen,
+      save: SaveFromOccurrence(
+        libraryItemId: libraryItemId,
+        learningObjectId: learningObjectId,
+      ),
+      onKnownCheck: onKnownCheck,
+    ),
   );
 }
 
 class _ConceptSheetBody extends StatelessWidget {
-  const _ConceptSheetBody({required this.wasPlayingOnOpen});
+  const _ConceptSheetBody({
+    required this.wasPlayingOnOpen,
+    required this.save,
+    this.onKnownCheck,
+  });
   final bool wasPlayingOnOpen;
+  final SaveWordRequest save;
+  final VoidCallback? onKnownCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -100,9 +119,19 @@ class _ConceptSheetBody extends StatelessWidget {
                         padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
                         child: AppLoading(message: 'Loading explanation…'),
                       ),
-                      ConceptStatus.loaded => _LoadedConcept(
-                        detail: state.detail!,
-                        wasPlayingOnOpen: wasPlayingOnOpen,
+                      ConceptStatus.loaded => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _LoadedConcept(
+                            detail: state.detail!,
+                            wasPlayingOnOpen: wasPlayingOnOpen,
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          WordActions(
+                            request: save,
+                            onKnownCheck: onKnownCheck,
+                          ),
+                        ],
                       ),
                       ConceptStatus.error => _ConceptError(error: state.error),
                     },
@@ -150,6 +179,22 @@ class _LoadedConcept extends StatelessWidget {
           detail.contextualMeaning,
           style: AppTypography.titleMedium.copyWith(color: theme.textPrimary),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          detail.meaningProvenance == MeaningProvenance.dictionary
+              ? 'From the dictionary'
+              : 'AI explanation, not checked against a dictionary',
+          key: const Key('concept-meaning-provenance'),
+          style: AppTypography.caption.copyWith(
+            color: detail.meaningProvenance == MeaningProvenance.dictionary
+                ? theme.success
+                : theme.textTertiary,
+          ),
+        ),
+        if (detail.dictionarySense case final sense?) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _DictionarySenseBlock(sense: sense),
+        ],
         const SizedBox(height: AppSpacing.lg),
         Container(
           width: double.infinity,
@@ -206,6 +251,53 @@ class _LoadedConcept extends StatelessWidget {
             style: AppTypography.caption.copyWith(color: theme.textTertiary),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The dictionary sense the meaning was translated from, with the source and
+/// licence credit CC BY-SA requires (ADR-017 decision 6).
+class _DictionarySenseBlock extends StatelessWidget {
+  const _DictionarySenseBlock({required this.sense});
+  final DictionarySense sense;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final label = [
+      sense.headword,
+      if (sense.reading case final reading?) '[$reading]',
+      if (sense.partOfSpeech case final pos?) '($pos)',
+    ].join(' ');
+    return Column(
+      key: const Key('concept-dictionary-sense'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'DICTIONARY',
+          style: AppTypography.labelSmall.copyWith(color: theme.textTertiary),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          label,
+          style: AppTypography.bodyMedium.copyWith(
+            color: theme.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          sense.definition,
+          style: AppTypography.bodyMedium.copyWith(color: theme.textSecondary),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SelectableText(
+          'Source: ${sense.sourceName} (${sense.sourceUrl}), '
+          '${sense.licenseName} (${sense.licenseUrl})',
+          key: const Key('concept-dictionary-credit'),
+          style: AppTypography.caption.copyWith(color: theme.textTertiary),
+        ),
       ],
     );
   }

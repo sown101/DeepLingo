@@ -1,3 +1,4 @@
+import 'package:deeplingo_app/features/auth/presentation/widgets/auth_header.dart';
 import 'package:deeplingo_app/app/router.dart';
 import 'package:deeplingo_app/core/auth/session_manager.dart';
 import 'package:deeplingo_app/core/errors/app_failure.dart';
@@ -21,6 +22,9 @@ import '../features/library/fakes.dart';
 class RouterProgressRepository implements ProgressRepository {
   @override
   Future<List<LearnerSkillState>> loadSkills() async => [];
+
+  @override
+  List<LearnerSkillState>? get cachedSkills => null;
 }
 
 class RouterSession extends SessionManager {
@@ -110,6 +114,9 @@ class RouterReviewRepository implements ReviewRepository {
     String sessionActivityId,
     ReviewAnswer answer,
   ) => throw UnimplementedError();
+
+  @override
+  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
 }
 
 void main() {
@@ -185,7 +192,7 @@ void main() {
       expect(find.text('Restoring session'), findsOneWidget);
       await session.restore();
       await pumpNavigation(tester);
-      expect(find.text('Authentication · F1'), findsOneWidget);
+      expect(find.byType(AuthHeader), findsOneWidget);
       await disposeRouterApp(tester, app);
     },
   );
@@ -244,7 +251,7 @@ void main() {
     final session = RouterSession(current: SessionStatus.unauthenticated);
     final app = await pumpRouter(tester, session);
     await pumpNavigation(tester);
-    expect(find.text('Authentication · F1'), findsOneWidget);
+    expect(find.byType(AuthHeader), findsOneWidget);
     app.authBloc.add(
       const AuthSignInRequested(
         email: 'learner@example.com',
@@ -292,7 +299,7 @@ void main() {
     await pumpNavigation(tester);
     await tester.tap(find.text('Sign out'));
     await pumpNavigation(tester);
-    expect(find.text('Authentication · F1'), findsOneWidget);
+    expect(find.byType(AuthHeader), findsOneWidget);
     await disposeRouterApp(tester, app);
   });
 

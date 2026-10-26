@@ -1,8 +1,11 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import type { ReviewForecast, ReviewModeName } from "./reviewModels";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import { initialReviewState, reviewReducer } from "./reviewReducer";
+import { REVIEW_COUNT_CAP, reviewCountText } from "./reviewCount";
 import {
   McqRenderer,
   ClozeRenderer,
@@ -15,6 +18,12 @@ import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activi
 
 export function ReviewScreen() {
   const { review } = useContainer();
+  // Read-only schedule overview; never drives the review session itself.
+  const forecastQuery = useQuery({
+    queryKey: ["review", "forecast"],
+    queryFn: () => review.loadForecast(7),
+    retry: false,
+  });
   const [state, dispatch] = useReducer(reviewReducer, initialReviewState);
   const inFlight = useRef(false);
   // Presentation-only distinction between the available/start card and the
@@ -27,7 +36,7 @@ export function ReviewScreen() {
     inFlight.current = true;
     Promise.resolve().then(async () => {
       if (await recoverAndAssess()) return null;
-      return review.previewQueue(1);
+      return review.previewQueue(REVIEW_COUNT_CAP);
     })
       .then((preview) => {
         if (!preview) return;
@@ -186,8 +195,23 @@ export function ReviewScreen() {
     <section className="stack session-screen">
       <div className="page-head">
         <h1>Review</h1>
+        <Link className="btn ghost small" to="/companion?entry=review">
+          Talk through your review words
+        </Link>
       </div>
-      {progressLabel ? <p className="muted">{progressLabel}</p> : null}
+      {progressLabel && state.progress ? (
+        <div className="session-progress">
+          <span className="session-progress-label">Review progress</span>
+          <strong className="session-progress-count">{progressLabel}</strong>
+          <span className="session-progress-bar" aria-hidden="true">
+            <span
+              style={{
+                width: `${state.progress.total > 0 ? Math.min(100, (state.progress.completed / state.progress.total) * 100) : 0}%`,
+              }}
+            />
+          </span>
+        </div>
+      ) : null}
 
       {state.phase === "checking" ? <p role="status">Checking review availability…</p> : null}
       {state.phase === "nothingDue" ? (
@@ -204,21 +228,37 @@ export function ReviewScreen() {
       ) : null}
 
       {state.phase === "starting" && state.queuePreview ? (
-        <div className="card">
-          <h2>{startPending ? "Starting review" : "Review is available"}</h2>
-          {startPending ? (
-            <p role="status">Starting review…</p>
-          ) : (
-            <p className="muted">Start a review session when you are ready.</p>
-          )}
-          <button type="button" className="btn primary" disabled={startPending} onClick={() => void startSession()}>
-            {startPending ? "Starting…" : "Start review"}
-          </button>
+        <div className="review-hero">
+          <div className="review-deck" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className="review-hero-body">
+            <h2>{startPending ? "Starting review" : "Review is available"}</h2>
+            {state.queuePreview.available_count > 0 ? (
+              <p className="review-hero-count">
+                {reviewCountText(state.queuePreview.available_count, "item")} ready
+              </p>
+            ) : null}
+            {startPending ? (
+              <p role="status">Starting review…</p>
+            ) : (
+              <p className="review-hero-text">Start a review session when you are ready.</p>
+            )}
+            <button type="button" className="btn home-hero-cta" disabled={startPending} onClick={() => void startSession()}>
+              {startPending ? "Starting…" : "Start review"}
+            </button>
+          </div>
         </div>
       ) : null}
 
+      {(state.phase === "starting" || state.phase === "nothingDue") && forecastQuery.data ? (
+        <ForecastPanel forecast={forecastQuery.data} />
+      ) : null}
+
       {state.phase === "ready" && state.activity ? (
-        <div className="card">
+        <div className="card activity-card">
           <ReviewSwitch
             activity={state.activity}
             busy={isBusy}
@@ -242,7 +282,7 @@ export function ReviewScreen() {
       {state.phase === "assessing" ? <p role="status">Checking your answer…</p> : null}
 
       {state.phase === "feedback" && state.feedback ? (
-        <div className="card feedback-card">
+        <div className="card feedback-card" data-outcome={state.feedback.outcome}>
           <h2>{feedbackHeadline(state.feedback.outcome)}</h2>
           {state.feedback.feedbackText ? <p className="muted">{state.feedback.feedbackText}</p> : null}
           <button type="button" className="btn primary" onClick={() => void continueNext()}>
@@ -340,4 +380,53 @@ function feedbackHeadline(outcome: string): string {
     default:
       return "Unable to assess confidently — try again.";
   }
+}
+
+const MODE_LABELS: Record<ReviewModeName, [string, string]> = {
+  concept_to_meaning: ["Meaning", "See the word, recall its meaning"],
+  meaning_to_concept: ["Recall", "See the meaning, recall the word"],
+  audio_to_text: ["Listening", "Hear it, recognise it"],
+  text_to_meaning: ["Reading", "Read it in context"],
+  production_prompt: ["Production", "Use it in your own words"],
+  shadowing_prompt: ["Shadowing", "Say it after the audio"],
+};
+
+function ForecastPanel({ forecast }: { forecast: ReviewForecast }) {
+  const peak = Math.max(1, ...forecast.days.map((day) => day.due));
+  return (
+    <div className="forecast">
+      <section className="card forecast-week" aria-labelledby="forecast-week">
+        <h2 id="forecast-week">Coming up this week</h2>
+        <ol className="forecast-bars">
+          {forecast.days.map((day, index) => {
+            const label = index === 0 ? "Today" : new Date(`${day.date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
+            return (
+              <li key={day.date} aria-label={`${label}: ${day.due} due`}>
+                <span className="forecast-count">{day.due}</span>
+                <span
+                  className={index === 0 ? "forecast-bar today" : "forecast-bar"}
+                  style={{ height: `${Math.max(4, (day.due / peak) * 100)}%`, animationDelay: `${index * 60}ms` }}
+                />
+                <span className="forecast-day">{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      {forecast.due_now_by_mode.length > 0 ? (
+        <section className="forecast-modes" aria-label="Due now by review type">
+          {forecast.due_now_by_mode.map((item) => (
+            <div key={item.review_mode} className={`forecast-mode ${item.review_mode}`}>
+              <span className="forecast-mode-icon" aria-hidden="true" />
+              <span className="forecast-mode-text">
+                <strong>{MODE_LABELS[item.review_mode][0]}</strong>
+                <span>{MODE_LABELS[item.review_mode][1]}</span>
+              </span>
+              <span className="forecast-mode-count">{item.due}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+    </div>
+  );
 }

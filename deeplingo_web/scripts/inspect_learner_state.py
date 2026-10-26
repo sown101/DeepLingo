@@ -20,8 +20,8 @@ for candidate in (ROOT, BACKEND):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from app.core.config import settings  # noqa: E402
-from app.db.supabase import supabase_service  # noqa: E402
+from app.platform.config import settings  # noqa: E402
+from app.platform.supabase import supabase_service  # noqa: E402
 
 
 def guard() -> None:

@@ -6,7 +6,13 @@ import '../core/auth/session_manager.dart';
 import '../features/auth/presentation/screens/auth_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/auth/application/auth_bloc.dart';
+import '../features/companion/domain/companion_models.dart';
+import '../features/companion/presentation/companion_memory_screen.dart';
+import '../features/companion/presentation/companion_screen.dart';
+import '../features/companion/presentation/realtime_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
+import '../features/privacy/presentation/privacy_screen.dart';
+import '../features/privacy/presentation/profile_screen.dart';
 import '../features/library/presentation/screens/library_screen.dart';
 import '../features/library/presentation/screens/video_detail_screen.dart';
 import '../features/learning_session/presentation/learning_session_screen.dart';
@@ -14,6 +20,8 @@ import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/progress/presentation/progress_screen.dart';
 import '../features/review/presentation/screens/review_screen.dart';
+import '../features/speaking/presentation/jam_screen.dart';
+import '../features/words/presentation/my_words_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
 import 'app_shell.dart';
 
@@ -30,14 +38,40 @@ abstract final class AppRoutes {
   static const libraryVideoDetail = '/library/videos/:libraryItemId';
   static const libraryVideoWatch = '/library/videos/:libraryItemId/watch';
   static const libraryVideoPractice = '/library/videos/:libraryItemId/practice';
+  static const knownCheck =
+      '/library/videos/:libraryItemId/known-check/:learningObjectId';
+  static const myWords = '/words';
+  static const examplePractice = '/words/:conceptId/practice';
+  static const speakingJam = '/speaking/jam';
+  static const companion = '/companion';
+  static const companionMemory = '/companion/memory';
+  static const companionRealtime = '/companion/realtime';
+  static const privacy = '/privacy';
   static const profile = '/profile';
 
   static String libraryVideoPath(String libraryItemId) =>
       '/library/videos/${Uri.encodeComponent(libraryItemId)}';
-  static String libraryWatchPath(String libraryItemId) =>
-      '${libraryVideoPath(libraryItemId)}/watch';
+  static String libraryWatchPath(String libraryItemId, {String? mode}) =>
+      '${libraryVideoPath(libraryItemId)}/watch${mode == null ? '' : '?mode=$mode'}';
+  static String knownCheckPath(String libraryItemId, String learningObjectId) =>
+      '${libraryVideoPath(libraryItemId)}/known-check/${Uri.encodeComponent(learningObjectId)}';
+  static String examplePracticePath(String conceptId) =>
+      '/words/${Uri.encodeComponent(conceptId)}/practice';
   static String libraryPracticePath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/practice';
+  static String companionPath(
+    CompanionEntry entry, {
+    String? libraryItemId,
+    bool realtime = false,
+  }) =>
+      Uri(
+        path: realtime ? companionRealtime : companion,
+        queryParameters: {
+          'entry': entry.name,
+          if (entry == CompanionEntry.video && libraryItemId != null)
+            'item': libraryItemId,
+        },
+      ).toString();
 }
 
 GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
@@ -79,7 +113,61 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           path: AppRoutes.libraryVideoWatch,
           builder: (context, state) => VideoPlayerScreen(
             libraryItemId: state.pathParameters['libraryItemId']!,
+            initialMode: WatchMode.parse(state.uri.queryParameters['mode']),
           ),
+        ),
+        GoRoute(
+          path: AppRoutes.speakingJam,
+          builder: (context, state) => const JamScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.privacy,
+          builder: (context, state) => const PrivacyScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.companionMemory,
+          builder: (context, state) => const CompanionMemoryScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.companionRealtime,
+          builder: (context, state) {
+            final (entry, item) = _companionEntry(state.uri.queryParameters);
+            return RealtimeScreen(entry: entry, libraryItemId: item);
+          },
+        ),
+        GoRoute(
+          path: AppRoutes.companion,
+          builder: (context, state) {
+            final query = state.uri.queryParameters;
+            final entry = CompanionEntry.values.firstWhere(
+              (value) => value.name == query['entry'],
+              orElse: () => CompanionEntry.home,
+            );
+            final item = query['item'];
+            return CompanionScreen(
+              entry: entry == CompanionEntry.video && item == null
+                  ? CompanionEntry.home
+                  : entry,
+              libraryItemId: entry == CompanionEntry.video ? item : null,
+            );
+          },
+        ),
+        GoRoute(
+          path: AppRoutes.knownCheck,
+          builder: (context, state) => KnownCheckScreen(
+            libraryItemId: state.pathParameters['libraryItemId']!,
+            learningObjectId: state.pathParameters['learningObjectId']!,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.examplePractice,
+          builder: (context, state) => ExamplePracticeScreen(
+            conceptId: state.pathParameters['conceptId']!,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.myWords,
+          builder: (context, state) => const MyWordsScreen(),
         ),
         GoRoute(
           path: AppRoutes.libraryVideoPractice,
@@ -87,50 +175,86 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
             libraryItemId: state.pathParameters['libraryItemId']!,
           ),
         ),
-        ShellRoute(
-          builder: (context, state, child) => AppShell(child: child),
-          routes: [
-            GoRoute(
-              path: AppRoutes.home,
-              builder: (context, state) => const HomeScreen(),
+        StatefulShellRoute.indexedStack(
+          // Tabs keep their screens (and loaded data) alive across switches.
+          builder: (context, state, navigationShell) =>
+              AppShell(navigationShell: navigationShell),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.home,
+                  builder: (context, state) => const HomeScreen(),
+                ),
+                GoRoute(
+                  path: AppRoutes.video,
+                  builder: (context, state) =>
+                      const StructuralPage('Video · later'),
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.progress,
-              builder: (context, state) => const ProgressScreen(),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.review,
+                  builder: (context, state) => const ReviewScreen(),
+                ),
+                GoRoute(
+                  path: AppRoutes.reviewSession,
+                  builder: (context, state) => const ReviewScreen(),
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.review,
-              builder: (context, state) => const ReviewScreen(),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.library,
+                  builder: (context, state) => const LibraryScreen(),
+                  routes: [
+                    // Nested so returning from a video keeps the Library list.
+                    GoRoute(
+                      path: 'videos/:libraryItemId',
+                      builder: (context, state) => VideoDetailScreen(
+                        libraryItemId: state.pathParameters['libraryItemId']!,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.reviewSession,
-              builder: (context, state) => const ReviewScreen(),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.progress,
+                  builder: (context, state) => const ProgressScreen(),
+                ),
+              ],
             ),
-            GoRoute(
-              path: AppRoutes.video,
-              builder: (context, state) =>
-                  const StructuralPage('Video · later'),
-            ),
-            GoRoute(
-              path: AppRoutes.library,
-              builder: (context, state) => const LibraryScreen(),
-            ),
-            GoRoute(
-              path: AppRoutes.libraryVideoDetail,
-              builder: (context, state) => VideoDetailScreen(
-                libraryItemId: state.pathParameters['libraryItemId']!,
-              ),
-            ),
-            GoRoute(
-              path: AppRoutes.profile,
-              builder: (context, state) => StructuralPage(
-                'Profile · later',
-                actionLabel: 'Sign out',
-                onAction: () =>
-                    context.read<AuthBloc>().add(const AuthSignOutRequested()),
-              ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: AppRoutes.profile,
+                  builder: (context, state) => ProfileScreen(
+                    onSignOut: () => context.read<AuthBloc>().add(
+                      const AuthSignOutRequested(),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ],
     );
+
+(CompanionEntry, String?) _companionEntry(Map<String, String> query) {
+  final entry = CompanionEntry.values.firstWhere(
+    (value) => value.name == query['entry'],
+    orElse: () => CompanionEntry.home,
+  );
+  final item = query['item'];
+  if (entry == CompanionEntry.video && item == null) {
+    return (CompanionEntry.home, null);
+  }
+  return (entry, entry == CompanionEntry.video ? item : null);
+}

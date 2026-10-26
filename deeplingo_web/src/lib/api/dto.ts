@@ -95,6 +95,20 @@ export interface VideoTranscriptView {
   segments: TranscriptSegmentView[];
 }
 
+// ADR-017: "dictionary" only when the meaning was translated from a credited dictionary sense.
+export type MeaningProvenance = "dictionary" | "unverified";
+
+export interface DictionarySenseView {
+  headword: string;
+  reading: string | null;
+  part_of_speech: string | null;
+  definition: string;
+  source_name: string;
+  source_url: string;
+  license_name: string;
+  license_url: string;
+}
+
 export interface ConceptInteractionView {
   library_item_id: string;
   learning_object_id: string;
@@ -107,6 +121,8 @@ export interface ConceptInteractionView {
   support_language_code: string;
   contextual_meaning: string;
   explanation: string | null;
+  meaning_provenance: MeaningProvenance;
+  dictionary_sense: DictionarySenseView | null;
 }
 
 export type ActivityType =
@@ -132,9 +148,15 @@ export interface AudioExecutionPayload {
   watch_url: string | null;
 }
 
+// M1 S7d: where a Quick review sentence can be seen again ("Xem ngữ cảnh"); never the answer.
+export type McqContext =
+  | { kind: "video"; library_item_id: string; start_ms: number }
+  | { kind: "example"; source_kind: string };
+
 export interface McqExecution {
   question: string;
   options: string[];
+  context?: McqContext | null;
 }
 
 export interface ClozeExecution {
@@ -192,6 +214,8 @@ export interface VideoLearningSessionNext {
   activity_count: number;
   completed_count: number;
   current_activity: ActivityExecutionResult | null;
+  // Known checks only (ADR-020): whether the finished check marked the word known.
+  known?: boolean | null;
 }
 
 export interface AttemptRecord {
@@ -286,4 +310,35 @@ export interface LearnerLanguageProfile {
   learning_language: string | null;
   support_language: string | null;
   is_complete: boolean;
+}
+
+// POST /learner/me/library/videos/{id}/lookup — meaning of any selected span (read-only).
+export type LookupProvenance = "translated_from_sense" | "ai_unverified" | "dictionary_only" | "unavailable";
+
+export interface LookupSourceView {
+  name: string;
+  license_name: string;
+  license_url: string;
+  entry_url: string;
+}
+
+export interface WordLookupView {
+  segment_id: string;
+  selection_start: number;
+  selection_end: number;
+  unit_start: number;
+  unit_end: number;
+  unit_text: string;
+  unit_kind: "word" | "phrase";
+  selection_is_part: boolean;
+  headword: string | null;
+  reading: string | null;
+  part_of_speech: string | null;
+  dictionary_gloss: string | null;
+  sense_id: string | null;
+  meaning: string | null;
+  note: string | null;
+  meaning_provenance: LookupProvenance;
+  level: string | null;
+  source: LookupSourceView | null;
 }

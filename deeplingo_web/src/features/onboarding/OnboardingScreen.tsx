@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { useAuth } from "../../app/AuthProvider";
 import type { Language } from "../../lib/api/dto";
+import { AuthLayout } from "../auth/AuthLayout";
 
 export function OnboardingScreen() {
   const { onboarding } = useContainer();
@@ -71,32 +72,25 @@ export function OnboardingScreen() {
   }
 
   return (
-    <div className="page-center">
-      <form className="card auth-card" onSubmit={submit}>
+    <AuthLayout wide>
+      <form className="auth-card" onSubmit={submit}>
+        <p className="eyebrow">Set up · 1 minute</p>
         <h1>Choose your languages</h1>
         <p className="muted">What do you want to learn, and in which language?</p>
-        <label htmlFor="learning">Learning language</label>
-        <select id="learning" required value={learning} onChange={(e) => setLearning(e.target.value)}>
-          <option value="" disabled>
-            Select a language
-          </option>
-          {languages.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.name_en}
-            </option>
-          ))}
-        </select>
-        <label htmlFor="support">Support language</label>
-        <select id="support" required value={support} onChange={(e) => setSupport(e.target.value)}>
-          <option value="" disabled>
-            Select a language
-          </option>
-          {languages.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.name_en}
-            </option>
-          ))}
-        </select>
+        <LanguageChoice
+          name="learning"
+          legend="Learning language"
+          languages={languages}
+          value={learning}
+          onChange={setLearning}
+        />
+        <LanguageChoice
+          name="support"
+          legend="Support language"
+          languages={languages}
+          value={support}
+          onChange={setSupport}
+        />
         {error ? (
           <p className="error" role="alert">
             {error}
@@ -106,6 +100,45 @@ export function OnboardingScreen() {
           {busy ? "Saving…" : "Start learning"}
         </button>
       </form>
-    </div>
+    </AuthLayout>
+  );
+}
+
+function LanguageChoice({
+  name,
+  legend,
+  languages,
+  value,
+  onChange,
+}: {
+  name: string;
+  legend: string;
+  languages: { code: string; name_en: string }[];
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  return (
+    <fieldset className="choice-group">
+      <legend>{legend}</legend>
+      <div className="choice-grid">
+        {languages.map((l) => (
+          <label key={l.code} className={value === l.code ? "choice-card selected" : "choice-card"}>
+            <input
+              type="radio"
+              name={name}
+              value={l.code}
+              required
+              checked={value === l.code}
+              onChange={() => onChange(l.code)}
+            />
+            <span className="choice-badge" aria-hidden="true">
+              {l.code.slice(0, 2).toUpperCase()}
+            </span>
+            <span className="choice-label">{l.name_en}</span>
+            <span className="choice-tick" aria-hidden="true" />
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
