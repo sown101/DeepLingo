@@ -1,5 +1,7 @@
 # F3 Review Session Production Integration
 
+> Obsolete: the review session endpoints were removed in B3 (2026-10-26). Kept for history; see docs/product/STATUS.md.
+
 The Flutter client uses only learner-facing `/api/v1/v3` routes. It stores the
 server session ID, safe progress, current learner-visible execution, completion
 status, and safe assessment feedback. It does not decode or retain candidates,

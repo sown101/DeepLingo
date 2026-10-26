@@ -2,7 +2,7 @@
 
 DeepLingo turns trusted real content (YouTube videos with transcripts) into an
 adaptive language-learning loop: content -> learning objects -> practice ->
-assessment -> mastery -> review -> next session. The backend owns all pedagogy;
+assessment -> review -> next session. The backend owns all pedagogy;
 clients present it.
 
 ## Repository
@@ -10,7 +10,7 @@ clients present it.
 | Path | What it is |
 |---|---|
 | `backend/` | FastAPI modular monolith, PostgreSQL/Supabase, Celery content worker, AI integration |
-| `deeplingo_app/` | Flutter mobile client (active) |
+| `deeplingo_app/` | Flutter mobile client (not yet updated to the new answer API; see STATUS) |
 | `deeplingo_web/` | React/TypeScript web client (active) |
 | `docs/architecture/` | Backend module boundaries, database schema/ERD, diagrams |
 | `docs/runbooks/` | Operational procedures (content worker, qualification harness, Supabase, GCP deployment) |
