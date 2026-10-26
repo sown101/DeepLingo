@@ -1,4 +1,4 @@
-"""Public surface of the content module (ADR-015)."""
+"""Public surface of the content module."""
 from app.modules.content.domain.knowledge import Concept, ConceptType, DictionaryEntry, LearningObject
 from app.modules.content.domain.example_sentences import ExampleSentence, ExampleSourceKind
 from app.modules.content.domain.catalog import (

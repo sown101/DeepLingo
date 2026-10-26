@@ -1,4 +1,4 @@
-"""Voice companion, phase 1: turn-based conversation for beginners (ADR-018).
+"""Voice companion, phase 1: turn-based conversation for beginners.
 
 Flow: start (entry point + selectors -> server-built context, opening turn, signed ticket)
 -> turn (WAV + ticket -> transcript, validated model turn, synthesised reply, new ticket).
@@ -98,7 +98,7 @@ from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
 logger = logging.getLogger(__name__)
 
 MODEL_ATTEMPTS = 2
-MAX_KNOWN_NOTES = 8  # stored notes shown to the end-of-session memory call (ADR-021 G3)
+MAX_KNOWN_NOTES = 8  # stored notes shown to the end-of-session memory call
 EXCERPT_SEGMENTS = 6
 _UNAVAILABLE = ("unavailable", "companion_unavailable", "The companion is temporarily unavailable.")
 _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has ended. Start a new one.")
@@ -106,7 +106,7 @@ _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has
 
 @dataclass(frozen=True)
 class PreparedConversation:
-    """A new conversation's context before any model call (ADR-018 decision 4)."""
+    """A new conversation's context before any model call."""
 
     ticket: CompanionTicket
     memory_status: str
@@ -169,8 +169,8 @@ class CompanionService:
     # --- Start -----------------------------------------------------------------
 
     def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> PreparedConversation:
-        """Server-built context for a new conversation (ADR-018 decision 4), shared by the turn-based and
-        the realtime mode (ADR-022): languages, topic, offered items and consented memory notes."""
+        """Server-built context for a new conversation, shared by the turn-based and
+        the realtime mode: languages, topic, offered items and consented memory notes."""
         language, support = self._languages(user)
         topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support)
         memory_status = self.memory.status(user.id) if self.memory is not None else "off"
@@ -203,7 +203,7 @@ class CompanionService:
 
     def end_conversation(self, user, prepared: PreparedConversation, history: list[CompanionMessage],
                          day: date | None) -> CompanionFinishView:
-        """ADR-022: a conversation held outside the ticket flow (realtime) ended. Memory and follow-ups
+        """A conversation held outside the ticket flow (realtime) ended. Memory and follow-ups
         follow the same rules as the turn-based mode; the history is the server's own transcripts."""
         ticket = prepared.ticket
         if ticket.user_id != user.id:
@@ -304,7 +304,7 @@ class CompanionService:
             logger.warning("companion turn not recorded error=%s", type(exc).__name__)
 
     def _follow_ups(self, user, ticket: CompanionTicket, history: list[CompanionMessage], day: date | None) -> list:
-        """ADR-021 G4: only after the learner spoke; any failure means none."""
+        """Only after the learner spoke; any failure means none."""
         if self.follow_ups is None or day is None or not any(message.role == "learner" for message in history):
             return []
         try:
@@ -334,7 +334,7 @@ class CompanionService:
 
     def _agent_step(self, prompt: str, ticket: CompanionTicket, learner_said: str,
                     trace: CompanionTrace) -> tuple[CompanionTurnOutput, _Lookup | None] | None:
-        """ADR-021 G2: the model either answers or asks for one dictionary lookup.
+        """The model either answers or asks for one dictionary lookup.
 
         Any invalid step falls back to the plain turn (None); a lookup is followed by a plain turn
         that sees the entry as delimited data. The model never chooses who, what language or what
@@ -465,7 +465,7 @@ class CompanionService:
         return CompanionAudioView(mime_type=speech.mime_type,
                                   base64=base64.b64encode(speech.audio).decode("ascii")), "ready"
 
-    # --- Memory (ADR-018 phase 2) -------------------------------------------------------
+    # --- Memory -------------------------------------------------------
 
     @_spent_on_video
     def _remember(self, ticket: CompanionTicket, history: list[CompanionMessage], used: tuple[str, ...]) -> bool:

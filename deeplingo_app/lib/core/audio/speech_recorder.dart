@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:record/record.dart';
 
-/// The backend accepts only 16 kHz, 16-bit, mono PCM WAV (ADR-014).
+/// The backend accepts only 16 kHz, 16-bit, mono PCM WAV.
 const int speechSampleRate = 16000;
 
 enum MicrophoneFailure { denied, unavailable }

@@ -1,4 +1,4 @@
-"""Realtime voice companion relay (ADR-022): learner <-> server <-> Gemini Live.
+"""Realtime voice companion relay: learner <-> server <-> Gemini Live.
 
 The learner's client opens a WebSocket to the backend and authenticates with its first message. The
 server checks the owner-only switch and the limits, builds the conversation context exactly like the

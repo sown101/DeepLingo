@@ -1,4 +1,4 @@
-"""Learner speaking practice (ADR-014): shadowing and JAM; voice companion (ADR-018).
+"""Learner speaking practice: shadowing and JAM; voice companion.
 
 Learners submit only selectors and raw audio. The backend chooses references,
 calls speech providers and returns non-evidential practice feedback.

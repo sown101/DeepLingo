@@ -19,7 +19,7 @@ import '../application/speaking_messages.dart';
 import 'speaking_feedback.dart';
 
 /// Shadowing under the watch screen's video: listen to one sentence on the shared player,
-/// record it and get the pronunciation assessment (ADR-014: non-evidential practice).
+/// record it and get the pronunciation assessment (non-evidential practice).
 /// Reads the [ShadowingCubit] provided by the watch screen.
 class ShadowingPanel extends StatefulWidget {
   const ShadowingPanel({required this.player, super.key});

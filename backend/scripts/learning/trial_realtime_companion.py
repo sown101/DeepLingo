@@ -1,4 +1,4 @@
-"""ADR-022 G6.1: technical trial of Gemini Live (native audio) on Vertex AI, outside the app.
+"""Technical trial of Gemini Live (native audio) on Vertex AI, outside the app.
 
 Synthetic learner speech (Azure TTS, the same helper as the turn-based qualification) is streamed in
 real time to a Live session; the script measures the time from the end of the learner's speech to the

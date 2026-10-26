@@ -18,7 +18,7 @@ import '../domain/words.dart';
 
 enum _Filter { all, saved, known }
 
-/// ADR-020 My words: saved words (practised first) and words proved known in a quick
+/// My words: saved words (practised first) and words proved known in a quick
 /// check (left out of new practice). Adding by hand picks one dictionary sense; the
 /// server resolves the Concept. Removing a known word offers it in practice again.
 class MyWordsScreen extends StatefulWidget {
@@ -481,7 +481,7 @@ class _AddWordState extends State<_AddWord> {
   }
 }
 
-/// ADR-020 section 4: the dictionary's example when it has one, otherwise a sentence the
+/// The dictionary's example when it has one, otherwise a sentence the
 /// server has AI write and check. The learner sends no content; AI sentences are labelled.
 class _WordExamples extends StatefulWidget {
   const _WordExamples({required this.word});

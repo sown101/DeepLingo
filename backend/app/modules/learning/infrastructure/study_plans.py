@@ -1,4 +1,4 @@
-"""Persistence for daily study plans (ADR-021 G1). Service-role access with an explicit learner
+"""Persistence for daily study plans. Service-role access with an explicit learner
 filter on every query; RLS additionally limits direct reads to the owner. A plan and its
 proposals are created together by `v3.create_companion_plan`."""
 from __future__ import annotations

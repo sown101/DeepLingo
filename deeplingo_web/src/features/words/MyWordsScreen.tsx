@@ -260,7 +260,7 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
   );
 }
 
-// ADR-020 section 4: the dictionary's example when it has one, otherwise a sentence the server
+// The dictionary's example when it has one, otherwise a sentence the server
 // has AI write and check. The learner sends no content; AI sentences are always labelled.
 function WordExamples({ word }: { word: MyWord }) {
   const { words } = useContainer();

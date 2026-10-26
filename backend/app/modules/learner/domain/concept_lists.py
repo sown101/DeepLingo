@@ -1,4 +1,4 @@
-"""The learner's "My words" (ADR-020).
+"""The learner's "My words".
 
 A saved word is a learner request: it raises practice priority and nothing else. A known
 word is written only by the database after a fully correct known check, never from client

@@ -1,4 +1,4 @@
-"""Validate a curriculum file and load it into v3 (ADR-019).
+"""Validate a curriculum file and load it into v3.
 
 Dry run by default: validates the file against the dictionary and prints a summary and any
 warnings, writing nothing. Writing requires --apply and --confirm-project matching the

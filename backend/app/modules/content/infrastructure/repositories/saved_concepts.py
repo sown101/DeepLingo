@@ -1,4 +1,4 @@
-"""The learner's own Concept saves and targets (`saved_concepts`, ADR-020 My words, L1a). Service-role
+"""The learner's own Concept saves and targets (`saved_concepts`, My words, L1a). Service-role
 writes with an explicit learner filter; a save is a priority request, never learner state.
 
 Since L1a the same row is the learner's target: `status` (backlog, active, suspended), `priority`,

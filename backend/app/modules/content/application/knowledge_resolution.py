@@ -96,7 +96,7 @@ class DictionaryEntryResolver:
         )
 
     def _lemma_of(self, language_code: str, entry: DictionaryEntry) -> DictionaryEntry | None:
-        """An entry whose every sense is an inflection ("went": past of go) resolves to its lemma (ADR-017)."""
+        """An entry whose every sense is an inflection ("went": past of go) resolves to its lemma."""
         senses = [item for item in entry.definitions if isinstance(item, dict)]
         if not senses or not all(item.get("form_of") for item in senses):
             return None
@@ -144,7 +144,7 @@ class ConceptResolver:
         return concept, "created"
 
     def _resolve_grammar(self, *, language_code: str, candidate: Candidate) -> tuple[Concept, str]:
-        """A catalogue grammar point is one Concept identified by its key in every video (ADR-019)."""
+        """A catalogue grammar point is one Concept identified by its key in every video."""
         key = candidate.grammar_key
         existing = self.concepts.find_by_identity(
             language_code=language_code, concept_type=ConceptType.GRAMMAR.value,

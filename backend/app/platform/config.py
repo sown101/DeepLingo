@@ -12,7 +12,7 @@ ProviderDeploymentClass = Literal["development_only", "production_eligible"]
 
 
 _RELEASE_ENVIRONMENTS = {"staging", "production"}
-# ADR-016: languages whose Gemini transcription passed the benchmark. Add a language only
+# Languages whose Gemini transcription passed the benchmark. Add a language only
 # together with its benchmark evidence in the ADR (Japanese and Korean are next).
 GEMINI_TRANSCRIPTION_QUALIFIED_LANGUAGES = frozenset({"en", "zh"})
 _VERTEX_PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
@@ -89,35 +89,35 @@ class Settings(BaseSettings):
     VERTEX_PROJECT_ID: str = ""
     VERTEX_LOCATION: str = ""
 
-    # Content transcript source (ADR-016). Exactly one source per deployment, no fallback.
+    # Content transcript source. Exactly one source per deployment, no fallback.
     CONTENT_TRANSCRIPT_SOURCE: Literal["caption_track", "gemini_youtube"] = "caption_track"
     AI_TRANSCRIPTION_MODEL: str = ""
     YOUTUBE_DATA_API_KEY: str = ""
     CONTENT_TRANSCRIPTION_LANGUAGES: str = "en"
-    # ADR-016 (amended 2026-10-20 and 2026-10-21, M2): 20 minutes by default (owner decision on benchmark
+    # M2: 20 minutes by default since 2026-10-21 (owner decision on benchmark
     # phases A, B and C-local; accuracy measured in English only). Up to 60 minutes only where configured to
     # benchmark; 60 minutes has not passed the accuracy gate. A live environment keeps 900 until C-dev passes.
     CONTENT_MAX_VIDEO_SECONDS: int = Field(default=1200, ge=60, le=3600)
     AI_TRANSCRIPTION_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0, le=300)
     AI_TRANSCRIPTION_DEADLINE_SECONDS: float = Field(default=900.0, gt=0, le=1200)
-    # Empty keeps the model's default thinking; a level must be benchmarked first (ADR-016).
+    # Empty keeps the model's default thinking; a level must be benchmarked first.
     AI_TRANSCRIPTION_THINKING_LEVEL: Literal["", "minimal", "low", "medium", "high"] = ""
 
-    # Speaking practice (ADR-014). Speech credentials stay server-side.
+    # Speaking practice. Speech credentials stay server-side.
     AZURE_SPEECH_KEY: str = ""
     AZURE_SPEECH_REGION: str = ""
     SPEAKING_TRANSCRIPTION_MODEL: str = ""
     SPEAKING_COACH_MODEL: str = ""
     SPEAKING_TICKET_SECRET: str = ""
 
-    # Voice companion (ADR-018). Speech synthesis is replaceable by configuration; "azure"
+    # Voice companion. Speech synthesis is replaceable by configuration; "azure"
     # reuses the Azure Speech key above, empty disables reply audio (text only).
     COMPANION_MODEL: str = ""
     COMPANION_TTS_PROVIDER: Literal["", "azure"] = "azure"
     COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
-    # ADR-021 G2: one read-only dictionary lookup per turn (`lookup_word`). Off by default.
+    # One read-only dictionary lookup per turn (`lookup_word`). Off by default.
     COMPANION_AGENT_TOOLS: bool = False
-    # ADR-022: realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
+    # Realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
     # listed learner IDs (comma-separated UUIDs). Refused outside development and test.
     COMPANION_REALTIME_ENABLED: bool = False
     COMPANION_REALTIME_ALLOWED_USERS: str = ""

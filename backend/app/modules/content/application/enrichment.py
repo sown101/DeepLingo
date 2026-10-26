@@ -31,7 +31,7 @@ class LearningObjectEnrichmentError(ValueError):
 
 
 class DictionarySenseMismatch(LearningObjectEnrichmentError):
-    """The dictionary has the headword but no offered sense fits (ADR-017 decision 4).
+    """The dictionary has the headword but no offered sense fits.
 
     The occurrence is excluded from practice and recorded for review; it is not a provider failure.
     """

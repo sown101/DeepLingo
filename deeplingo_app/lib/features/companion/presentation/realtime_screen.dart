@@ -19,7 +19,7 @@ import '../data/realtime_channel.dart';
 import '../domain/companion_models.dart';
 import '../domain/realtime_models.dart';
 
-/// Reflex practice: realtime voice with the companion (ADR-022, trial).
+/// Reflex practice: realtime voice with the companion (trial).
 class RealtimeScreen extends StatelessWidget {
   const RealtimeScreen({
     required this.entry,

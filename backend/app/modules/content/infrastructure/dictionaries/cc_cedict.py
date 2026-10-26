@@ -1,4 +1,4 @@
-"""CC-CEDICT parser producing `v3.dictionary_entries` rows (ADR-017).
+"""CC-CEDICT parser producing `v3.dictionary_entries` rows.
 
 One row per simplified headword with `part_of_speech=""`, which is how
 `DictionaryEntryResolver` looks entries up. Traditional forms are kept per sense; a

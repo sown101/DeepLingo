@@ -1,6 +1,6 @@
 import 'plan_models.dart';
 
-/// Learners send only their local date and a choice per proposal (ADR-021 G1).
+/// Learners send only their local date and a choice per proposal.
 abstract interface class StudyPlanRepository {
   Future<StudyPlan> today(String day);
 

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// One realtime companion connection (ADR-022). Messages are `String` (JSON
+/// One realtime companion connection. Messages are `String` (JSON
 /// events) or `Uint8List` (16-bit PCM of the companion's speech).
 abstract interface class RealtimeChannel {
   Stream<Object> get messages;

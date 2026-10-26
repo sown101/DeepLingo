@@ -1,7 +1,7 @@
 """Look up any word or phrase a learner taps or selects in an owned video's transcript.
 
 Read-only: nothing is written and no learner state changes. The server derives the text from
-the trusted segment and the learner's span. Meanings follow ADR-017: the dictionary entry
+the trusted segment and the learner's span. Meanings come from the dictionary: the entry
 of the longest dictionary unit containing the selection supplies the senses, the model only
 chooses one offered `sense_id` and renders it in the support language. Without an entry the
 meaning is marked `ai_unverified`; when the model is unavailable the dictionary gloss is
@@ -155,7 +155,7 @@ class WordLookupService:
             headword=entry.headword if entry else None,
             reading=(shown or {}).get("reading") if unspaced else None,
             part_of_speech=(shown or {}).get("pos"),
-            # Dictionary text is shown only with its licence credit (ADR-017 decision 6).
+            # Dictionary text is shown only with its licence credit.
             dictionary_gloss=(shown or {}).get("text") if source else None,
             sense_id=chosen["sense_id"] if chosen else None,
             meaning=output.meaning if output else None,

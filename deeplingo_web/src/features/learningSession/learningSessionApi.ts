@@ -22,7 +22,7 @@ export class LearningSessionApi {
     this.attempts = new ActivityAttemptApi(client);
   }
 
-  // ADR-020 "I know this": a short check on one occurrence, run like video practice.
+  // "I know this": a short check on one occurrence, run like video practice.
   async startKnownCheck(libraryItemId: string, learningObjectId: string): Promise<VideoLearningSessionStart> {
     this.attempts.setContext("known:" + learningObjectId);
     const raw = await this.client.post<unknown>(
@@ -34,7 +34,7 @@ export class LearningSessionApi {
     return result;
   }
 
-  // ADR-020 section 7: one "choose the meaning" question on a saved word's example sentence.
+  // One "choose the meaning" question on a saved word's example sentence.
   // The learner sends no content; the server picks the example and the options.
   // M1 S5: resume the open Quick review batch, or let the server build one.
   async startQuickReview(): Promise<VideoLearningSessionStart> {

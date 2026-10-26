@@ -5,7 +5,7 @@ import { localDay, parsePlanItem, planItemPath } from "./planModels";
 const ITEM = "11111111-1111-1111-1111-111111111111";
 const id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
 
-// Mirrors backend StudyPlanItemView (ADR-021 G1); companion follow-ups carry the same items.
+// Mirrors backend StudyPlanItemView; companion follow-ups carry the same items.
 const rawItems = [
   { id: id(1), kind: "review", status: "open", minutes: 2, reason: "Ôn 4 mục để nhớ lâu hơn.", item_count: 4,
     library_item_id: null, video_title: null, companion_entry: null },

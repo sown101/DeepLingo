@@ -119,7 +119,7 @@ def test_polysemy_returns_distinct_contextual_meanings_without_internal_authorit
             "learning_language_code", "support_language_code", "contextual_meaning", "explanation",
             "meaning_provenance", "dictionary_sense",
         }
-        # Items prepared before ADR-017 prompt v2 carry no dictionary sense.
+        # Items prepared before prompt v2 carry no dictionary sense.
         assert response.json()["meaning_provenance"] == "unverified"
         assert response.json()["dictionary_sense"] is None
         for hidden in ("concept_id", "sense_key", "raw_ai_diagnostics", "rubric", "provider", "model",

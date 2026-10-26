@@ -1,6 +1,6 @@
-"""Concepts for words a learner saves (ADR-020).
+"""Concepts for words a learner saves.
 
-A saved word is always one dictionary sense (ADR-017), resolved on the server:
+A saved word is always one dictionary sense, resolved on the server:
 
 - from a lookup, the server re-grounds the learner's span in the trusted segment and accepts
   only a sense the dictionary offers for that unit. When this video already teaches the same
@@ -72,7 +72,7 @@ class DictionarySenseView(BaseModel):
     reading: str | None
     example: str | None
     # The dictionary's own text is English; this is the same sense in the learner's support
-    # language (ADR-017: the model only renders an offered sense, it never adds one).
+    # language (the model only renders an offered sense, it never adds one).
     meaning: str | None = None
 
 

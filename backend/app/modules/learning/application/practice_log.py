@@ -118,7 +118,7 @@ class PracticeLogService:
                          segment_id: UUID) -> None:
         """Called by Shadowing after the server assessed an attempt; never fails that response.
 
-        Only the fact of the attempt is kept: no score, band, audio or transcript (ADR-014).
+        Only the fact of the attempt is kept: no score, band, audio or transcript.
         """
         try:
             self.events.record(PracticeEvent(

@@ -1,4 +1,4 @@
-"""Composition of the daily study plan (ADR-021 G1).
+"""Composition of the daily study plan.
 
 The plan reads review readiness (review module), saved words (learner module) and companion
 memory (learner module) through learning-owned ports; adapters below bridge the services.

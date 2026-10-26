@@ -28,7 +28,7 @@ export interface TargetSettings {
 }
 
 // Learners send selectors only (a lookup span, a dictionary sense or an occurrence);
-// the server resolves the Concept. Nothing here can mark a word known (ADR-020).
+// the server resolves the Concept. Nothing here can mark a word known.
 export class WordsApi {
   constructor(private readonly client: ApiClient) {}
 

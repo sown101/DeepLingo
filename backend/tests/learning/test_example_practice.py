@@ -1,4 +1,4 @@
-"""ADR-020 section 7: practise a saved word from an example sentence ("choose the meaning")."""
+"""Practise a saved word from an example sentence ("choose the meaning")."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock

@@ -1,4 +1,4 @@
-"""ADR-021 G0: the companion trace records timings, counts and outcome codes, never content."""
+"""The companion trace records timings, counts and outcome codes, never content."""
 import logging
 
 from app.modules.learning.application.companion_trace import CompanionTrace

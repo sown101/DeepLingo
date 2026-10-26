@@ -1,6 +1,6 @@
-# DRAFT (2026-10-15): drafted by the AI, awaiting the owner's review (ADR-019).
+# DRAFT (2026-10-15): drafted by the AI, awaiting the owner's review.
 # Grammar items come from the CEFR-J Grammar Profile 20180315 (Tono Laboratory, TUFS; used with
-# citation); explanations and examples are written by DeepLingo. Word senses are ADR-017 senses.
+# citation); explanations and examples are written by DeepLingo. Word senses come from the dictionary data.
 format = "deeplingo-curriculum-v1"
 language = "en"
 framework = "CEFR"

@@ -161,7 +161,7 @@ def search_dictionary(
     service: WordConceptService = Depends(get_word_concept_service),
     limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
 ):
-    """Dictionary senses for adding a word by hand (ADR-020). Read-only reference data."""
+    """Dictionary senses for adding a word by hand. Read-only reference data."""
     if not limiter.allow(str(user.id), "lookup"):
         raise HTTPException(429, {"code": "lookup_rate_limited",
                                   "message": "Too many lookups. Please wait a moment."})
@@ -185,7 +185,7 @@ def list_word_examples(
     user: CurrentUser = Depends(require_authenticated_user),
     service: ExampleSentenceService = Depends(get_example_sentence_service),
 ):
-    """Examples already stored for one of the learner's saved words (ADR-020)."""
+    """Examples already stored for one of the learner's saved words."""
     return _example_call(service.list, user, concept_id)
 
 

@@ -14,7 +14,7 @@ import '../../words/presentation/word_actions.dart';
 import '../domain/word_lookup.dart';
 
 /// Meaning of a tapped word. Read-only; says when the tap was only part of a word or
-/// phrase and credits the dictionary text it shows (ADR-017 decision 6).
+/// phrase and credits the dictionary text it shows.
 class WordLookupSheet extends StatefulWidget {
   const WordLookupSheet({
     required this.selected,
@@ -27,7 +27,7 @@ class WordLookupSheet extends StatefulWidget {
   final String selected;
   final Future<WordLookup> Function() load;
 
-  /// How to save the looked-up sense to My words (ADR-020); null hides the button.
+  /// How to save the looked-up sense to My words; null hides the button.
   final SaveWordRequest Function(WordLookup lookup)? saveRequest;
 
   @override

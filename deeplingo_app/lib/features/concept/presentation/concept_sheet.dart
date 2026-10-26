@@ -31,7 +31,7 @@ class ConceptSheet extends StatelessWidget {
   final String learningObjectId;
   final bool wasPlayingOnOpen;
 
-  /// Opens the ADR-020 "I know this" check for this occurrence.
+  /// Opens the "I know this" check for this occurrence.
   final VoidCallback? onKnownCheck;
 
   @override
@@ -257,7 +257,7 @@ class _LoadedConcept extends StatelessWidget {
 }
 
 /// The dictionary sense the meaning was translated from, with the source and
-/// licence credit CC BY-SA requires (ADR-017 decision 6).
+/// licence credit CC BY-SA requires.
 class _DictionarySenseBlock extends StatelessWidget {
   const _DictionarySenseBlock({required this.sense});
   final DictionarySense sense;

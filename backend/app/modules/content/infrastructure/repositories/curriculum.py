@@ -5,7 +5,7 @@ from app.platform.persistence import V3Repository
 
 
 class CurriculumRepository(V3Repository):
-    """Curriculum levels (ADR-019); a level is replaced only through the atomic load RPC."""
+    """Curriculum levels; a level is replaced only through the atomic load RPC."""
 
     table_name = "curriculum_levels"
 
@@ -27,7 +27,7 @@ class CurriculumRepository(V3Repository):
 
 
 class GrammarPointRepository(V3Repository):
-    """Grammar catalogue offered to extraction (ADR-019): every loaded point of the language."""
+    """Grammar catalogue offered to extraction: every loaded point of the language."""
 
     table_name = "grammar_points"
 

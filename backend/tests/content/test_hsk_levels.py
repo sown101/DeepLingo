@@ -1,4 +1,4 @@
-"""ADR-019: HSK 3.0 (GF 0025-2021) word levels recorded on CC-CEDICT entries."""
+"""HSK 3.0 (GF 0025-2021) word levels recorded on CC-CEDICT entries."""
 from types import SimpleNamespace
 
 from app.modules.content.infrastructure.dictionaries import hsk30

@@ -12,7 +12,7 @@ import 'package:deeplingo_app/features/plan/presentation/study_plan_card.dart';
 const _item = '11111111-1111-1111-1111-111111111111';
 String _id(int n) => '00000000-0000-0000-0000-00000000000$n';
 
-// Mirrors backend StudyPlanView (ADR-021 G1).
+// Mirrors backend StudyPlanView.
 Map<String, Object?> _rawPlan() => {
   'plan_id': _id(9),
   'day': '2026-10-17',

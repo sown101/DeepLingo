@@ -1,6 +1,6 @@
 import { ApiError } from "../../lib/api/errors";
 
-// ADR-020 My words. The server resolves every Concept and alone decides "known";
+// My words. The server resolves every Concept and alone decides "known";
 // the client only shows these views and sends selectors.
 export type WordList = "saved" | "known";
 // L1a: where a word is in the learner's plan. `known` is decided by the server's known check only.
@@ -191,7 +191,7 @@ export function parseDictionarySearch(raw: unknown): DictionaryEntryResult[] {
   });
 }
 
-// ADR-020 section 4: examples for a saved word. A dictionary example carries its source and
+// Examples for a saved word. A dictionary example carries its source and
 // licence; an AI-written one is always labelled as such.
 export interface ExampleSentence {
   id: string;

@@ -2,7 +2,7 @@
 
 Flow: start (topic + hints + signed ticket) -> live chunks (verbatim transcript,
 used/suggested hints) -> report (metrics, grounded feedback, pronunciation).
-All of it is non-evidential practice (ADR-014); nothing is persisted.
+All of it is non-evidential practice; nothing is persisted.
 """
 from __future__ import annotations
 

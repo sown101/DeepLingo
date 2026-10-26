@@ -1,4 +1,4 @@
-"""Versioned system instruction for the realtime voice companion (ADR-022, `companion-realtime-v1`).
+"""Versioned system instruction for the realtime voice companion (`companion-realtime-v1`).
 
 The realtime model's speech cannot be validated before it is heard, so the instruction is narrow and
 the server checks every companion transcript after the turn (domain/realtime.py).

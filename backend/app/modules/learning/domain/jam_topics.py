@@ -1,4 +1,4 @@
-"""Curated "Just A Minute" speaking topics (ADR-014).
+"""Curated "Just A Minute" speaking topics.
 
 Topics are trusted product content. The learner chooses an ID; the backend
 resolves the text, so no client-supplied topic text ever reaches a prompt.

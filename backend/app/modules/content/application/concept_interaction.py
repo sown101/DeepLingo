@@ -100,7 +100,7 @@ class ConceptInteractionService:
 
 
 def meaning_source(enrichment: dict) -> dict:
-    """Learner-facing provenance of a prepared meaning (ADR-017).
+    """Learner-facing provenance of a prepared meaning.
 
     Only a meaning translated from a sense of a registered, credited dictionary is shown as
     "dictionary"; anything else, including items prepared before prompt v2, is "unverified".

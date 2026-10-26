@@ -1,6 +1,6 @@
 import { ApiError } from "../../lib/api/errors";
 
-// Plan items (ADR-021 G1) as the companion's follow-up proposals. The backend chooses them; the client
+// Plan items as the companion's follow-up proposals. The backend chooses them; the client
 // shows them and opens the existing screen for a chosen one. The web shows no daily plan (M1 Q1).
 
 export type PlanItemKind = "review" | "conversation" | "video_practice" | "my_words" | "add_video";

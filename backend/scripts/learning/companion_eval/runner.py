@@ -1,4 +1,4 @@
-"""Plays scripted learners through the real CompanionService and measures each call (ADR-021 G0).
+"""Plays scripted learners through the real CompanionService and measures each call.
 
 Latency comes from the content-free ``companion_trace`` line and tokens from the provider's
 ``llm_usage`` line, both captured in process and matched to the call that produced them. The

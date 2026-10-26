@@ -1,4 +1,4 @@
-// Realtime voice companion client (ADR-022). The learner's audio goes to our backend, never to a
+// Realtime voice companion client. The learner's audio goes to our backend, never to a
 // provider: the backend authenticates the first message, builds the context, checks every companion
 // turn and the hints/corrections it shows. The client only plays audio and renders validated events.
 

@@ -1,4 +1,4 @@
-"""ADR-020 phase 1 debt: manual-search glosses are rendered in the learner's support language."""
+"""Debt: manual-search glosses are rendered in the learner's support language."""
 from types import SimpleNamespace
 from uuid import uuid4
 

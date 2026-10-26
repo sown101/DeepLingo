@@ -1,4 +1,4 @@
-"""Composition of speaking-practice services (ADR-014) and the voice companion (ADR-018).
+"""Composition of speaking-practice services and the voice companion.
 
 Routers reference these factories; tests override the same function objects.
 Provider construction failures leave the capability unavailable (fail closed)
@@ -251,7 +251,7 @@ def _speech_synthesizer() -> AzureSpeechSynthesizer | None:
 
 
 class _DictionaryLookup:
-    """ADR-021 G2 adapter: the content module's dictionary search (no translation call)."""
+    """Adapter: the content module's dictionary search (no translation call)."""
 
     def __init__(self, words):
         self.words = words
@@ -277,7 +277,7 @@ class _CompanionLookups:
 
 
 class _DueInLanguage:
-    """ADR-021 G4: review items due now whose Concept is in the learning language (two reads)."""
+    """Review items due now whose Concept is in the learning language (two reads)."""
 
     def __init__(self, states: ReviewStateRepository, concepts: ConceptRepository):
         self.states = states

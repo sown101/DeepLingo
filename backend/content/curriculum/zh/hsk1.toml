@@ -1,7 +1,7 @@
-# DRAFT (2026-10-15): drafted by the AI, awaiting the owner's review (ADR-019).
+# DRAFT (2026-10-15): drafted by the AI, awaiting the owner's review.
 # Grammar items come from the HSK 3.0 grammar syllabus, GF 0025-2021 (Ministry of Education of
 # the PRC; item numbers via ivankra/hsk30); explanations and examples are written by DeepLingo.
-# Word senses are CC-CEDICT senses (ADR-017); word levels are GF 0025-2021.
+# Word senses are CC-CEDICT senses; word levels are GF 0025-2021.
 format = "deeplingo-curriculum-v1"
 language = "zh"
 framework = "HSK"

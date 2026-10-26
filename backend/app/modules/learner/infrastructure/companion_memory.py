@@ -1,4 +1,4 @@
-"""Persistence for companion memory and consent (ADR-018). Service-role writes with explicit
+"""Persistence for companion memory and consent. Service-role writes with explicit
 learner filters on every query; RLS additionally limits direct reads to the owner."""
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ class CompanionMemoryRepository(V3Repository):
                 }).execute()
 
     def prune(self, user_id: UUID, *, language_code: str) -> None:
-        """Drop expired notes and keep the newest MAX_NOTES_PER_LANGUAGE (ADR-018 decision 11)."""
+        """Drop expired notes and keep the newest MAX_NOTES_PER_LANGUAGE."""
         self.table().delete().eq("user_id", str(user_id)).lte("expires_at", _now().isoformat()).execute()
         rows = (
             self.table().select("id").eq("user_id", str(user_id)).eq("language_code", language_code)

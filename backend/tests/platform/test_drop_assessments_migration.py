@@ -81,6 +81,6 @@ def test_no_active_python_code_reads_the_assessment_tables() -> None:
 
 
 def test_the_shadowing_route_keeps_its_name_and_is_not_the_table() -> None:
-    """`/shadowing/assessments` is the speaking route (ADR-014), unrelated to the dropped table."""
+    """`/shadowing/assessments` is the speaking route, unrelated to the dropped table."""
     routes = (APP / "modules" / "learning" / "api" / "speaking.py").read_text(encoding="utf-8")
     assert "/shadowing/assessments" in routes

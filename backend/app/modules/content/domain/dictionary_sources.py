@@ -1,6 +1,6 @@
 """Open dictionaries loaded into `v3.dictionary_entries` and how learners must see them credited.
 
-CC BY-SA requires attribution wherever dictionary-derived text is shown (ADR-017 decision 6).
+CC BY-SA requires attribution wherever dictionary-derived text is shown.
 A provider missing from this registry is never presented as a dictionary source.
 """
 from dataclasses import dataclass

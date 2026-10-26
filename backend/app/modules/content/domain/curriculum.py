@@ -1,8 +1,8 @@
-"""Curriculum file contract (ADR-019, `deeplingo-curriculum-v1`).
+"""Curriculum file contract (`deeplingo-curriculum-v1`).
 
 A curriculum level is authored as a reviewed TOML file in the repository: DeepLingo-written
 grammar points and an ordered list of units, each with Vietnamese can-do statements and
-target items. Vocabulary targets name one dictionary sense by `sense_id` (ADR-017); the
+target items. Vocabulary targets name one dictionary sense by `sense_id`; the
 `gloss` is the start of that sense's text, kept so a reviewer can read the file and so a
 stale sense is detected at load. Grammar targets name a grammar point of the same file.
 """
@@ -17,7 +17,7 @@ FRAMEWORK_LEVELS = {
     ("en", "CEFR"): ("A1", "A2", "B1", "B2", "C1", "C2"),
     ("zh", "HSK"): tuple(f"HSK{number}" for number in range(1, 10)),
 }
-# Grammar inventories by language (ADR-019): what is taught comes from the inventory; the
+# Grammar inventories by language: what is taught comes from the inventory; the
 # explanation and examples are DeepLingo's. "deeplingo" marks a point no inventory lists.
 GRAMMAR_INVENTORIES = {"zh": "gf0025-2021", "en": "cefrj-grammar-profile-20180315"}
 DEEPLINGO_GRAMMAR = "deeplingo"

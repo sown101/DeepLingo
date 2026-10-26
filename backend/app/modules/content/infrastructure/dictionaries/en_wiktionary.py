@@ -1,4 +1,4 @@
-"""English Wiktionary (kaikki.org wiktextract JSONL) to `v3.dictionary_entries` rows (ADR-017).
+"""English Wiktionary (kaikki.org wiktextract JSONL) to `v3.dictionary_entries` rows.
 
 The full English dump is ~3 GB, so only learner-relevant headwords are kept:
 

@@ -1,4 +1,4 @@
-"""Daily study plan (ADR-021 G1): composed on the first open of the day, then read as stored.
+"""Daily study plan: composed on the first open of the day, then read as stored.
 
 The server picks the proposals from signals it already trusts; a model may only rewrite their
 wording, and any failure falls back to fixed Vietnamese templates. Accepting a proposal records
@@ -95,7 +95,7 @@ class StudyPlanStore(Protocol):
     def get_item(self, user_id: UUID, item_id: UUID) -> StoredPlanItem | None: ...
 
     def append_items(self, user_id: UUID, plan_id: UUID, items: list[PlanItemDraft]) -> list[UUID]:
-        """ADR-021 G4: add proposals to an existing plan; items it already holds are skipped."""
+        """Add proposals to an existing plan; items it already holds are skipped."""
         ...
 
     def decide(self, user_id: UUID, item_id: UUID, *, status: PlanItemStatus) -> bool:
@@ -263,7 +263,7 @@ class StudyPlanService:
 
 
 class ConversationFollowUpService:
-    """ADR-021 G4: next steps added to the learner's plan for a day when a conversation ends.
+    """Next steps added to the learner's plan for a day when a conversation ends.
 
     Best effort and cheap: it needs the day's plan to exist already (it never composes one, so no
     model call), counts review items due now in the learning language, and uses the conversation's

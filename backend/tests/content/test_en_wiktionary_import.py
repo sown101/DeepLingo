@@ -1,4 +1,4 @@
-"""ADR-017 English Wiktionary import: learner subset, form_of rows, sense filtering, stable IDs."""
+"""English Wiktionary import: learner subset, form_of rows, sense filtering, stable IDs."""
 import gzip
 import json
 from uuid import uuid4

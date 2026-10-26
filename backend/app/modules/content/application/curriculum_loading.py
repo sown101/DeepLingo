@@ -1,7 +1,7 @@
-"""Load a reviewed curriculum file into global content (ADR-019 phase 1).
+"""Load a reviewed curriculum file into global content.
 
 Parsing and validation never write. Every vocabulary target must resolve to an existing
-dictionary entry whose `sense_id` and gloss match (ADR-017), otherwise the whole file is
+dictionary entry whose `sense_id` and gloss match, otherwise the whole file is
 rejected with every problem listed. Writing replaces the level atomically through the
 curriculum store; an unchanged file (same content hash) is skipped.
 """

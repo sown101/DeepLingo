@@ -1,4 +1,4 @@
-"""Tap-or-select word lookup: spans, dictionary units, ADR-017 sense choice and ownership."""
+"""Tap-or-select word lookup: spans, dictionary units, sense choice and ownership."""
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -96,7 +96,7 @@ def test_windows_contain_the_selection_longest_first():
     assert {"起床", "床"} <= {window.text for window in chinese} and all("。" not in w.text for w in chinese)
 
 
-# --- Dictionary units and ADR-017 sense choice --------------------------------------------------
+# --- Dictionary units and sense choice --------------------------------------------------
 
 def test_part_of_a_phrasal_verb_finds_the_phrase_through_the_lemma():
     built, segment = service("I never gave up.", GIVE_UP, GAVE, GIVE,

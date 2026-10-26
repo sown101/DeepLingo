@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import type { MemoryKind, MemoryNote } from "./companionModels";
 
-// What the companion remembers (ADR-018 phase 2). Learner-owned: view, correct (ADR-021 G3), delete, turn off.
+// What the companion remembers. Learner-owned: view, correct, delete, turn off.
 const KIND_LABEL: Record<MemoryKind, string> = {
   interest: "Bạn thích",
   recurring_error: "Lỗi hay gặp",

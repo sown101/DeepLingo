@@ -1,4 +1,4 @@
-"""ADR-021 G4: next steps added to today's plan when a conversation ends."""
+"""Next steps added to today's plan when a conversation ends."""
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock

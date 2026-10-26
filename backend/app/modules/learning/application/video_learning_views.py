@@ -30,5 +30,5 @@ class VideoLearningSessionNext(BaseModel):
     activity_count: int = Field(ge=1)
     completed_count: int = Field(ge=0)
     current_activity: ActivityExecutionResult | None = None
-    # Known checks only (ADR-020): whether the finished check marked the word known.
+    # Known checks only: whether the finished check marked the word known.
     known: bool | None = None
