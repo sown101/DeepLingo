@@ -123,7 +123,7 @@ class ActivityGenerationService(ActivityContextService):
             request=request,
             generated_activity=None,
             status="not_generated",
-            messages=["Planner activity generation can inspect trusted context without persisting generated content."],
+            messages=["Activity generation can inspect trusted context without persisting generated content."],
             metadata={
                 "round": "5G-3",
                 "generation_contract_version": GENERATION_CONTRACT_VERSION,

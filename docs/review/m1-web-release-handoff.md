@@ -9,8 +9,7 @@ Owner: `deeplingo_web`, its E2E scripts and this page. Backend, enforcement and 
 
 ## 1. Product flow coverage
 
-The live harness is `scripts/m1_runtime_helpers.mjs` (entry points `e2e_product_v1.mjs`,
-`e2e_review_leg.mjs`). The deterministic browser suite (`e2e/deterministic/app.spec.ts`) drives **the same
+The live harness is `scripts/m1_runtime_helpers.mjs` (entry point `e2e_product_v1.mjs`). The deterministic browser suite (`e2e/deterministic/app.spec.ts`) drives **the same
 helper functions** (`signIn`, `workspace`, `quickReview`) against fixtures, so the code a live run uses is
 the code the offline gate exercises.
 

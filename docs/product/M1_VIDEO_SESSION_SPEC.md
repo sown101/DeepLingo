@@ -66,9 +66,9 @@ nào cũng có thể bỏ qua.
 - **Quy tắc lượt ôn:** câu hỏi chỉ được cấp như một lượt ôn khi thẻ đang đến hạn, hoặc chưa tồn tại (thẻ mới). Lúc cấp, câu hỏi ghi lại `source_review_state_version`; trường này đã có trong materialization của review. Một Attempt chỉ cập nhật FSRS khi phiên bản ReviewState lúc áp dụng **bằng đúng** phiên bản đó. Với thẻ mới, điều kiện là thẻ vẫn chưa tồn tại. Nếu sau khi retry CAS và đọc lại mà phiên bản đã khác, Attempt chỉ được tính là luyện thêm. Tuyệt đối không áp dụng lên phiên bản mới. Hiện tại đường áp dụng dùng `state.version` vừa đọc lại ([evidence_application.py:438](../../backend/app/modules/assessment/application/evidence_application.py)), nên quy tắc này là thay đổi bắt buộc. Muốn ôn tiếp thì phải được cấp một câu hỏi mới.
 - Còn một việc phải chốt ở bước thiết kế đầu của lát S5: dùng một session trộn thẻ đến hạn và thẻ mới, hay hai loại session. Ràng buộc hiện tại: RPC tạo thẻ mới yêu cầu `review_origin = false`.
 - Các chỗ đang đọc mastery và cách xử lý:
-  - `learner/domain/relevance.py`: bộ chọn của M1 không dùng.
+  - `learner/domain/relevance.py`: bộ chọn của M1 không dùng (đã xóa).
   - `my_words` (`mastery_overall`): web ẩn.
-  - `mastery_summary` (màn hình tiến bộ): web ẩn.
+  - `mastery_summary` (màn hình tiến bộ): web ẩn (đã xóa).
   - `planner` và `candidate_scoring`: đã gỡ ở B3 (2026-10-26).
   - `study_plan` và prompt companion: prompt M1 không đưa mastery vào.
   - Danh sách này được rà lại bằng grep ở lát S5.
