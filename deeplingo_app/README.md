@@ -32,11 +32,6 @@ router enter Home. Complete returning learners go directly to Home.
 MCQ, CLOZE, DICTATION or unknown execution can be rendered without coupling
 review orchestration to any activity-specific widget.
 
-Ownership: Codex owns `core/**`, `app/` infrastructure, `features/*/{data,domain,application}/**`
-and integration tests. Antigravity owns `design_system/**`,
-`features/*/presentation/**`, visual assets and motion. Structural pages in
-`app/app_shell.dart` and `app/router.dart` are replaceable at that boundary.
-
 Support language now means the language used for explanations and semantic
 learner responses; it is not necessarily the UI locale. The Flutter domain
 stores canonical codes only, while display labels and icons remain presentation
