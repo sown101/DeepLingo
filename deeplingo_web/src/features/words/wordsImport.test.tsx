@@ -1,0 +1,52 @@
+import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { ContainerProvider, type AppContainer } from "../../app/container";
+import type { ApiClient } from "../../lib/api/apiClient";
+import { ApiError } from "../../lib/api/errors";
+import { MyWordsScreen } from "./MyWordsScreen";
+import { WordsApi } from "./wordsApi";
+import { parseMyWordsView } from "./wordsModels";
+
+const importedWord = {
+  concept_id: "33333333-3333-3333-3333-333333333333", language_code: "en",
+  text: "airport", kind: "word", gloss: "A place where aircraft land.",
+  list: "saved", saved: true, save_source: "import", status: "backlog", rung: 0,
+};
+
+describe("words imported from a named list", () => {
+  it("renders the real API source in My words instead of a load error", async () => {
+    const get = vi.fn(async () => ({ words: [importedWord], summary: null }));
+    const words = new WordsApi({ get } as unknown as ApiClient);
+    const container = {
+      words,
+      onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
+      learningSession: { listQuickReviewSkips: async () => ({ conceptIds: [], words: [] }) },
+    } as unknown as AppContainer;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <ContainerProvider container={container}><MyWordsScreen /></ContainerProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("airport")).toBeInTheDocument();
+    expect(screen.getByText("Waiting", { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText("Your words could not be loaded.")).not.toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/learner/me/words?language_code=en");
+  });
+
+  it("keeps the import source when an imported word is activated", async () => {
+    const put = vi.fn(async () => ({ ...importedWord, status: "active" }));
+    const words = new WordsApi({ put } as unknown as ApiClient);
+    await expect(words.setStatus(importedWord.concept_id, "active"))
+      .resolves.toMatchObject({ saveSource: "import", status: "active" });
+  });
+
+  it("still rejects unsupported save sources", () => {
+    expect(() => parseMyWordsView({ words: [{ ...importedWord, save_source: "unsupported" }] }))
+      .toThrow(ApiError);
+  });
+});

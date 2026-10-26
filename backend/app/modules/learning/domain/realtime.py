@@ -84,7 +84,8 @@ def transcript_breach(reply: str, language_code: str) -> str | None:
     if not reply_in_learning_script(text):
         return "support_language"
     is_chinese = primary_language(language_code) == "zh"
-    if is_chinese and not _CJK.search(text):
+    # A tool-response turn can transcribe only punctuation or numbers, with no language to check.
+    if is_chinese and not _CJK.search(text) and any(character.isalpha() for character in text):
         return "wrong_language"
     if not is_chinese and _CJK.search(text):
         return "wrong_language"

@@ -58,6 +58,7 @@ from app.modules.learning.application.companion_views import (
     CompanionWordView,
 )
 from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
+from app.modules.learning.application.selected_targets import SelectedTargetCatalog
 from app.modules.learning.application.shadowing import provider_failure_error
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
@@ -142,6 +143,7 @@ class CompanionService:
         word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
         lookups: LookupRecorder | None = None,
         regions: StudyRegionReader | None = None, practice=None,
+        target_catalog: SelectedTargetCatalog | None = None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -162,6 +164,7 @@ class CompanionService:
         # M1 S4: recent practice-log facts of this video (observed events only); M1 S7: it also
         # records that a turn about this video happened (the fact only).
         self.practice = practice
+        self.target_catalog = target_catalog
 
     # --- Start -----------------------------------------------------------------
 
@@ -181,6 +184,22 @@ class CompanionService:
             excerpt=excerpt, region_lines=region_lines,
         )
         return PreparedConversation(ticket=ticket, memory_status=memory_status, notes=tuple(notes))
+
+    def prepare_selected(self, user, entry: CompanionEntry, library_item_id: UUID | None,
+                         concept_ids: list[UUID]) -> PreparedConversation:
+        """L2: explicit owned targets, including backlog; no activation, memory or provider call."""
+        language, support = self._languages(user)
+        if self.target_catalog is None:
+            raise SpeakingPracticeError(*_UNAVAILABLE)
+        selected = self.target_catalog.select(user.id, concept_ids, language_code=language,
+                                              support_language_code=support)
+        topic, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
+                                                    selected_items=selected)
+        ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
+                                 entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
+                                 topic=topic, items=tuple(items), history=(), turn=0, excerpt=excerpt,
+                                 region_lines=lines)
+        return PreparedConversation(ticket=ticket, memory_status="off", notes=())
 
     def end_conversation(self, user, prepared: PreparedConversation, history: list[CompanionMessage],
                          day: date | None) -> CompanionFinishView:
@@ -517,7 +536,8 @@ class CompanionService:
     # --- Context -------------------------------------------------------------------
 
     def _context(self, user, entry: CompanionEntry, library_item_id: UUID | None, language: str,
-                 support: str) -> tuple[str, str | None, list[CompanionItem], tuple[RegionLine, ...]]:
+                 support: str, *, selected_items: list[LearnedItem] | None = None
+                 ) -> tuple[str, str | None, list[CompanionItem], tuple[RegionLine, ...]]:
         if entry == CompanionEntry.VIDEO:
             if library_item_id is None:
                 raise SpeakingPracticeError("invalid_input", "companion_video_required", "Choose a video first.")
@@ -536,19 +556,21 @@ class CompanionService:
                 excerpt, lines = render_region_excerpt(region)
                 if lines:
                     segment_ids = {UUID(line.segment_id) for line in lines}
-                    learned = self.catalog.for_learner(
+                    learned = selected_items if selected_items is not None else self.catalog.for_learner(
                         user.id, language_code=language, support_language_code=support, owned_videos=[video],
                         segment_ids=segment_ids,
                     ) or self.catalog.for_learner(
                         user.id, language_code=language, support_language_code=support, owned_videos=[video],
                     )
-                    return video.title, excerpt, self._offered(learned), lines
-            learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support,
-                                               owned_videos=[video])
-            return video.title, self._excerpt(video), self._offered(learned), ()
+                    return video.title, excerpt, self._offered(learned, preserve_senses=selected_items is not None), lines
+            learned = selected_items if selected_items is not None else self.catalog.for_learner(
+                user.id, language_code=language, support_language_code=support, owned_videos=[video])
+            return video.title, self._excerpt(video), self._offered(learned, preserve_senses=selected_items is not None), ()
         if library_item_id is not None:
             raise SpeakingPracticeError("invalid_input", "companion_selector_unexpected",
                                         "A video can only be chosen for a video conversation.")
+        if selected_items is not None:
+            return "Words you chose to practise", None, self._offered(selected_items, preserve_senses=True), ()
         learned = self.catalog.for_learner(user.id, language_code=language, support_language_code=support)
         if entry == CompanionEntry.REVIEW:
             due = set(self.due.due_concept_ids(user.id, limit=50)) if self.due is not None else set()
@@ -558,11 +580,11 @@ class CompanionService:
             topic = "Everyday life and the videos you watched recently"
         return topic, None, self._offered(learned), ()
 
-    def _offered(self, learned: list[LearnedItem]) -> list[CompanionItem]:
+    def _offered(self, learned: list[LearnedItem], *, preserve_senses: bool = False) -> list[CompanionItem]:
         # One item per surface text: two senses of the same word would only confuse a beginner.
         unique: dict[str, LearnedItem] = {}
         for item in learned:
-            unique.setdefault(normalize_for_matching(item.text), item)
+            unique.setdefault(item.concept_id if preserve_senses else normalize_for_matching(item.text), item)
         items = [CompanionItem(item_id=item.concept_id, text=item.text,
                                meaning=(item.meaning or None) and clip_message(item.meaning)[:120],
                                forms=item.forms, practiced=item.source == "practiced")

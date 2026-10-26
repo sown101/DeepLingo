@@ -122,6 +122,13 @@ export function VideoDetailScreen() {
               </span>
             </Link>
             {ready ? (
+              <Link className="action-card" to={`/companion/speak?entry=video&item=${libraryItemId}`}>
+                <span className="action-icon talk" aria-hidden="true" />
+                <span className="action-text"><strong>Speak with chosen words</strong>
+                  <span>Choose your words and discuss this video with your companion</span></span>
+              </Link>
+            ) : null}
+            {ready ? (
               <Link className="action-card" aria-describedby={`${libraryItemId}-talk-desc`} to={`/companion?entry=video&item=${libraryItemId}`}>
                 <span className="action-icon talk" aria-hidden="true" />
                 <span className="action-text">

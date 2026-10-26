@@ -42,6 +42,13 @@ export function realtimeErrorMessage(code: string): string {
       return "Sign in again to start.";
     case "companion_no_items":
       return "Watch and prepare a video first, then come back to practise.";
+    case "companion_targets_invalid":
+    case "companion_targets_unavailable":
+      return "Some selected words are unavailable. Choose your words again.";
+    case "companion_video_not_found":
+      return "This video is no longer in your Library.";
+    case "companion_video_not_ready":
+      return "This video is not ready for conversation yet.";
     case "language_profile_required":
       return "Choose your learning language first.";
     default:
@@ -57,7 +64,7 @@ const END_REASON: Record<string, string> = {
   invalid_audio: "The microphone sent audio we could not use.",
 };
 
-function entryFrom(params: URLSearchParams): { entry: CompanionEntry; item: string | null } | null {
+export function entryFrom(params: URLSearchParams): { entry: CompanionEntry; item: string | null } | null {
   const entry = params.get("entry") ?? "home";
   if (entry === "video") {
     const item = params.get("item") ?? "";
@@ -75,7 +82,7 @@ function appendLine(lines: Line[], role: Line["role"], text: string): Line[] {
   return [...lines, { role, text: text.trimStart() }];
 }
 
-export function RealtimeScreen() {
+export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string[] }) {
   const [params] = useSearchParams();
   const selected = entryFrom(params);
   const { config, gateway } = useContainer();
@@ -191,7 +198,8 @@ export function RealtimeScreen() {
         },
       });
       session.current = live;
-      live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay() });
+      live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
+        ...(targetConceptIds ? { target_concept_ids: targetConceptIds } : {}) });
     } catch (cause) {
       stopMedia();
       setError(cause instanceof MicrophoneError
@@ -217,7 +225,7 @@ export function RealtimeScreen() {
   return (
     <div className="stack">
       <div className="row between">
-        <h1>Reflex practice (trial)</h1>
+        <h1>{targetConceptIds ? "Speak with your companion" : "Reflex practice (trial)"}</h1>
         {live && remaining !== null ? (
           <span className="muted small" aria-label="Time left">
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
@@ -228,7 +236,7 @@ export function RealtimeScreen() {
       <p className="muted small">
         Speak freely and the companion answers right away. Practice only: nothing here changes your scores or
         reviews. Use headphones so the companion does not hear itself.{" "}
-        <Link to="/companion">Regular conversation</Link>
+        <Link to={targetConceptIds ? "/words" : "/companion"}>{targetConceptIds ? "My words" : "Regular conversation"}</Link>
       </p>
 
       {error ? <p className="error" role="alert">{error}</p> : null}
