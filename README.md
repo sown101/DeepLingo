@@ -13,7 +13,7 @@ clients present it.
 | `deeplingo_app/` | Flutter mobile client (not yet updated to the new answer API; see STATUS) |
 | `deeplingo_web/` | React/TypeScript web client (active) |
 | `docs/architecture/` | Backend module boundaries, database schema/ERD, diagrams |
-| `docs/runbooks/` | Operational procedures (content worker, qualification harness, Supabase, GCP deployment) |
+| `docs/runbooks/` | Operational procedures (content worker, Supabase, GCP deployment) |
 | `docs/product/` | Current status (`STATUS.md`), privacy notice, M1 spec |
 
 Start with [AGENTS.md](AGENTS.md) (working rules) and [STATUS](docs/product/STATUS.md). The old ADRs,
