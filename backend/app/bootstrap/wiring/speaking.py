@@ -342,10 +342,24 @@ class _DueConcepts:
 
 
 def get_companion_service() -> CompanionService:
+    from app.modules.learning.application.selected_targets import SelectedTargetCatalog
+    from app.modules.content.application.library_occurrences import LibraryOccurrenceService
+    from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
+    from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
+    from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     client = _require_database()
     audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
     return CompanionService(
         preferences=UserLanguagePreferenceRepository(client),
+        target_catalog=SelectedTargetCatalog(
+            targets=SavedConceptRepository(client), known=KnownConceptRepository(client),
+            concepts=ConceptRepository(client), meanings=SenseTranslationRepository(client),
+            occurrences=LibraryOccurrenceService(
+                library=LearnerVideoRepository(client), videos=VideoRepository(client),
+                transcripts=VideoTranscriptRepository(client), objects=LearningObjectRepository(client),
+                segments=TranscriptSegmentRepository(client),
+            ),
+        ),
         catalog=LearnedItemCatalog(
             library=LearnerVideoRepository(client),
             videos=VideoRepository(client),

@@ -54,27 +54,294 @@ PRs #1 (`refactor/modular-architecture`), #2 (`feat/l1-targets`) and #3 (`chore/
 - B4.2: `POST /learner/me/session-activities/{id}/answer` replaces `/attempts` and `/attempts/{id}/assess`. The first
   graded answer closes the activity. The web answers in one step.
 
-## Migrations written, NOT applied (file order = apply order)
+## Migrations applied to development learning-app (2026-10-26)
 
-| File | What it does |
-|---|---|
-| `20261027110000_graded_attempt_b4_2.sql` | Additive: grading columns on `attempts`, RPC `submit_graded_attempt`, backfill of every binary assessment (one attempt per activity), `mark_concept_known` and the Quick review snapshot read graded attempts (with a legacy branch) |
-| `20261027120000_drop_ai_cost_ledger_b1.sql` | Drops the AI cost ledger, including the 8-argument `reserve_ai_budget` overload |
-| `20261027130000_drop_mastery_review_session_b3.sql` | Replaces `apply_assessment_application` without mastery or skills; drops mastery, skill states, review materializations and the old review session |
-| `20261027140000_drop_assessments_b4_3.sql` | Counts what it removes (RAISE NOTICE); readers on graded attempts only; drops the two old RPCs, the `assessment_id` columns, `assessment_applications`, `assessments` and the enum |
+Applied after the owner's approval in chat, to Supabase `learning-app` (`sqlcckgdfxyrepqawahn`). Source filenames
+retain their planned versions; the database ledger records the actual execution versions below.
 
-Deploy order (each step needs the owner's approval for its environment): read-only count on `learning-app` (D4 and the
-residual assessments) → trial of B4.2 in a rolled-back transaction → apply B4.2 → deploy the code of `main` → apply B1,
-then B3 → apply B4.3 only when no instance of the pre-B4.2 code is serving. Residual assessments are deleted with the
-table, not archived (owner decision). The learner export no longer has an assessment section or feedback text.
-None of these migrations has been executed anywhere.
+| Source file | Database version | Result |
+|---|---|---|
+| `20261027110000_graded_attempt_b4_2.sql` | `20261026114217` | Applied; 12 binary assessments backfilled to graded attempts, with zero mismatches |
+| `20261027120000_drop_ai_cost_ledger_b1.sql` | `20261026114404` | Applied; removed 2 cost calls and 1 budget scope; the learner import limit remains |
+| `20261027130000_drop_mastery_review_session_b3.sql` | `20261026114447` | Applied; removed 7 mastery rows, 42 skill states and 5 materializations; FSRS tables remain |
+| `20261027140000_drop_assessments_b4_3.sql` | `20261026115215` | Applied; removed 12 assessments and 12 applications after verifying all grades were backfilled |
+
+Both B4.2 alone and the entire four-migration chain passed a real-database transaction trial followed by rollback.
+Before the committed cutover, the old VM API/worker were drained and stopped (no active, reserved, scheduled or queued
+jobs). B4.2 was applied first, the new API/worker started and were checked, then B1, B3 and B4.3 were applied. After the
+last migration, 12 graded attempts and 12 review events remain; the attempts immutability trigger is enabled and
+`submit_graded_attempt` is service-role-only. Replaying an existing submission returned its stored grade without a new
+row, both before and after B4.3. There was no existing Quick review session for a real-session snapshot check.
+
+VM `deeplingo-vm` (`asia-southeast1-c`) now runs API and worker from commit `dab9141` plus the one-line lockfile fix
+`tenacity==9.2.1` (required by pyiceberg; the first build failed `pip check` without it). Image:
+`sha256:361b0db6ba6761adeb3c0869e9072f03e322aba2b27a996f880d979cded5597d`.
+The existing Compose project/network, Redis and Caddy route were retained. The worker now consumes the canonical
+`celery` queue. The release override is `/home/Lenovo/deeplingo-release-dab9141-p7cuq1e0/b4.override.yaml`; use it together
+with the existing acceptance compose and `run.env` for subsequent service commands. It pins the new image and checks
+API `/health`, a zero-row database SELECT and Redis PING (the old `/ready` endpoint is not in this source tree).
+No pre-B4.2 image remains running. The old image is retained for evidence; it cannot be used as a schema rollback.
+
+Tested locally: full backend `python -m pytest -q` on a Git export with LF and a synthetic test-only `.env`:
+1989 passed, 4 skipped. The raw Windows worktree had one CRLF checksum failure and two missing-config failures;
+no test or historical migration was changed. Docker build and `pip check` passed on the VM.
+Verified in a real environment after the migrations: HTTPS `/health` and OpenAPI return 200, the new `/answer` route
+returns 401 without authentication, `/assess` is absent, API dependency health is healthy, and the new worker responds
+on `celery`. No AI/provider call was run during the cutover; authenticated L1 acceptance is recorded below.
+Web/Flutter hosting deployment was not part of this migration cutover. Database and runtime verification receipts
+contain no learner responses or credentials.
+
+## L1 runtime acceptance (2026-10-26)
+
+Code written: fixed the web My words parser to accept `save_source: "import"`, which the L1 list-import API already
+returns. Previously a successful HTTP 200 with imported words became a client parse error and the screen could not
+load. Added three regression tests in `deeplingo_web/src/features/words/wordsImport.test.tsx`; the display and status
+update cases failed before the fix and passed after it. Unknown sources are still rejected. No backend or migration
+change was needed.
+
+Tested locally on the updated web: `npm test` 385 passed in 47 files; the production release build (including TypeScript)
+passed, inputs `80aada12a876`, dist `11ce7ced67b6`. `npm run audit:build` passed; `npm run check:bundle` passed at
+112.5/115 KiB initial gzip. `npm run lint` returned zero errors and the same three existing React Hooks warnings.
+`npm run test:e2e:deterministic -- --workers=2` passed all 49 browser tests without changing their assertions or timeouts.
+An earlier 8-worker run after the fix had 48 passes and one 60-second timeout in the fake-microphone all-tools helper;
+this remains a test-stability concern, not a clean default-parallel gate result.
+
+Verified in a real environment: the local production web build used a same-origin local proxy to the deployed HTTPS
+VM API and development Supabase learning-app. Two disposable learners, English/Vietnamese and Chinese/Vietnamese,
+completed real sign-in/onboarding, changed the default daily limit from 10 to 1, persisted A1/HSK1 declared levels,
+created private named lists, imported three cached dictionary words plus one repeated and one unresolved line,
+resolved ambiguous meanings, dismissed the unresolved line and reloaded the lists. Both completed one-question
+Quick review batches; each answer's real server receipt was deliberately lost, and reloading resent the identical
+submission and recovered the stored result. Pause/resume persisted, the other learner's private list returned 404,
+and deleting each list retained its three targets.
+
+Read-only SQL after both flows confirmed, per learner: three saved words (one active, two backlog), one graded attempt,
+one submission, one review state at version 1, one review event and one target event. No grade or learner schedule
+was seeded. The browser sent no AI-capable request and no response was fabricated. Normal import created shared
+Concepts/support links from existing dictionary data; those were retained. The disposable Auth users and their private
+rows were removed using identity-checked cleanup. SQL readback confirmed zero remaining Auth/profile/target/attempt/
+review-state/target-event/list-item/import rows for those identities and the original 12 graded attempts retained.
+
+### Video, playback and coverage follow-up (2026-10-26)
+
+No further product-code changes were needed. The same production build was used; a fresh fingerprint check confirmed
+its source inputs and dist still match the release record (`80aada12a876` / `11ce7ced67b6`). `npm run audit:build`
+passed again. Focused local checks in this follow-up:
+
+- Backend: `python -m pytest -q tests/learner/test_video_coverage.py tests/learner/test_word_targets.py
+  tests/learner/test_word_targets_api.py tests/learner/test_my_words.py tests/content/test_lexical_profile.py
+  tests/content/test_concept_interaction.py tests/learning/test_quick_review_targets_gate.py tests/architecture`
+  — 200 passed, with synthetic AI keys only; no live AI credentials or requests.
+- Web: `npm test -- src/features/coverage/coverage.test.tsx src/features/video/videoModels.test.ts
+  src/features/words/words.test.tsx src/features/words/wordsImport.test.tsx` — 61 passed in four files.
+  These are focused checks; the full-suite results above belong to the earlier list-import fix.
+
+Verified in a real environment, with two further disposable English/Vietnamese and Chinese/Vietnamese learners:
+imported existing ready videos `0W6PymVdXVw` and `MYQrQvbR8Vk` through the real Library UI, opened the trusted transcript
+and prepared Concept sheets, then saved three occurrences per learner into My words. Their cached lexical profiles
+already had current version 3. Every API response came from the deployed VM/development database; no response or
+YouTube player message was fabricated, no learner grade/schedule was seeded and no AI model request was sent.
+
+Coverage was independently checked against stored lexical token counts and the declared A1/HSK1 level. Saving words
+left every target at rung 0/backlog and coverage unchanged. Starting Quick review activated only one target and left
+two in the backlog. Correctly answering its question using the meaning previously shown in its Concept sheet raised
+coverage by exactly that recognised word's occurrences: English 684/803 to 686/803 (0.852 to 0.854), Chinese 1015/1396 to
+1016/1396 (0.727 to 0.728). The recognised target reached rung 1; there were still zero fully-known marks. The question's
+context link referred to the learner's own video. Coverage and target statuses persisted after reload, and reopening
+Quick review did not activate the remaining backlog that day.
+
+The second learner could not read the first learner's detail, playback, transcript, workspace, Concept or coverage,
+or write its watch position/save one of its occurrences: each attempt returned 404 and created no target. Actual
+YouTube playback was confirmed for both videos by increasing video time and decoded frame counts inside the real
+nocookie iframe. Pausing saved a positive watch position through a real HTTP 200; reloading displayed the resume
+notice for the saved position. The browser harness was adjusted for YouTube's Vietnamese controls and automatically hidden
+player toolbar; no player implementation was changed.
+
+Read-only SQL before cleanup confirmed per learner: one Library association, three occurrence-sourced targets (one
+active, two backlog), one recognised target, one graded attempt, one review state at version 1, one review event and
+zero fully-known marks. Sessions were revoked before identity-checked disposable-user cleanup. SQL afterward confirmed
+zero remaining Auth users/sessions, profiles, Library associations, workspaces, targets, attempts, review states,
+target events or known marks for those identities. Both shared videos remain ready, their Concepts were retained,
+and the original 12 graded attempts remain.
+
+### Web deployment and owner pilot (2026-10-26)
+
+Published the corrected web to the existing Firebase Hosting development site
+`https://project-c9cce631-2bba-4b32-a76.web.app` (project/site `project-c9cce631-2bba-4b32-a76`), as requested by the owner.
+Hosting version `48a9e697b61fabd9`, release `1793027590596000`, published at 22:13:10 Asia/Saigon. The previous release
+version was `9576a3eeab969719`; its metadata was retained. No API/worker image, database, CORS origin or tester-IP
+allowlist was changed. No commit or push was made; the import-source fix remains uncommitted locally but is deployed.
+
+The Firebase artifact was rebuilt with `VITE_API_BASE_URL=https://34-143-205-183.sslip.io/api/v1/v3` and the existing
+learning-app Supabase URL/anon key. The earlier relative-API build depended on a local proxy and was not uploaded.
+Source candidate remains `web-80aada12a876`; published dist is `1b5be253c8c5`. Only the three approved public VITE values
+were passed to the build. Deployment used an explicit project/site, a snapshot of dist and `--only hosting`; the
+tracked Firebase config was retained. The Firebase session was refreshed with a temporary, pinned CLI 15.34.1.
+
+Tested locally for this release: the six evidence-producing gates all passed against current inputs: typecheck,
+unit (385 tests), node_helpers (29 tests), e2e_deterministic (49 tests with `--workers=2`), bundle (112.5/115 KiB initial
+gzip), and strict release audit. Lint returned zero errors and the same three existing Hooks warnings. The release
+manifest reports `ready_for_staging`; its separate full-AI live-qualification status stays `blocked` because no paid-path
+budget/qualification evidence was supplied. This deployment does not claim AI qualification or alter those checks.
+
+Verified in a real environment after deployment: fetched all 28 published files over HTTPS and matched every byte
+hash to the snapshot. Seven SPA routes returned the expected index with no-cache and the required framing/MIME
+headers. Real cross-origin API preflights accepted the hosting origin. A browser then used the actual Firebase site,
+VM API and development Supabase directly, without a localhost proxy or fabricated response: both English/Vietnamese
+and Chinese/Vietnamese disposable learners passed sign-in/onboarding, settings/reload, named-list import and sense
+choice, duplicate/unresolved handling, My words, one-question Quick review, lost-response reload/replay, pause/resume,
+private-list isolation and list deletion without removing targets. Both also imported an already-ready video and
+opened its transcript/player and coverage on the hosted web. The separate playback/position evidence above remains
+from the video follow-up. The hosted smoke sent no AI-capable request, reported zero unexpected requests and zero
+page errors; its six dictionary Concepts already existed and were preflighted before creating learners.
+
+Database readback before cleanup confirmed per learner: three targets (one active, two backlog), one graded attempt,
+one submission, one review event, review version 1, one Library association and zero lists after UI deletion. Each
+browser had sent the same answer twice but stored one grade. The two disposable accounts were identity-checked,
+signed out globally and removed; readback showed their private rows absent and shared Concepts/videos retained.
+The original 12 graded attempts remain.
+
+The owner chose to try the first pilot personally. The site is deployed and smoke-tested; the owner's pilot feedback
+has not yet been collected. The API still restricts access to the existing tester IP allowlist. No additional tester,
+invitation, IP grant or provider budget was created. The owner subsequently requested L2 implementation before
+completing the personal pilot; the implementation and its current verification are recorded below.
+
+Not verified by these acceptances: Flutter, manual/free-text dictionary lookup, generated examples, fresh video
+processing or voice/AI behavior. Dictionary search and arbitrary transcript lookup currently request AI work, so they
+were excluded without a provider budget. This evidence covers the listed prepared-content L1 paths; L2 is not accepted.
+
+## L2 voice companion (deployed to development; EN/ZH voice smoke verified)
+
+Owner decisions in this chat: use Gemini Live; only process audio during the session, without saving recordings;
+let the learner explicitly choose waiting/backlog words as well as active L1 targets. CEFR calibration remains deferred.
+
+Code written: `/companion/speak` offers owned active/backlog words in the current learning language, up to twelve,
+and requires session consent before offering the microphone Start action. It is reachable from My words and a ready
+video's detail page. A learner can discuss the selected video or practise selected words without a video. Paused,
+fully-known and other-language words are excluded. Changing words or video closes the connection, disposes the mic
+and resets consent. DeepLingo does not add audio storage or persist this L2 session's transcripts.
+
+The WebSocket start message now optionally carries `target_concept_ids`. The backend resolves every selector under
+the authenticated learner, rejects missing/foreign/paused/known/wrong-language targets before opening the provider,
+and reads cached meanings or owned prepared occurrences without an AI lookup. Explicit sense identities are preserved.
+Video ownership, language and readiness still pass through the existing context checks. L2 selection does not activate
+a backlog target, change review scheduling, mark a word known or promote its rung. This explicit mode ends without the
+legacy memory/follow-up writer or another model call. Existing unselected conversation modes retain their contracts.
+
+The realtime instruction is version 3: no assumed Vietnamese identity or A2 proficiency; support language comes from
+the learner profile. The companion invites meaningful use of one selected word at a time, asks one follow-up question,
+and shows validated hints/corrections. It does not assess CEFR. The client also supports relative API bases for WSS.
+
+Tested locally:
+
+- Full backend `python -m pytest -q`: 2018 passed, 4 skipped, including the architecture/import-linter checks. It ran
+  on a source export of tracked plus modified/new files with a synthetic test-only `.env`; no live AI credentials/quota.
+  Twenty-nine new backend cases cover real service composition, prompt regressions, explicit backlog,
+  ownership/state/language, cached meanings and the Chinese Hint correction below,
+  video context/senses, no memory/follow-up writes and refusal before provider open. The two prompt cases failed
+  against the old instruction before the fix. A final pre-deploy check found the selected-target catalog wired into
+  JAM instead of Companion. A new real-factory regression failed before correction and passed after moving the catalog;
+  the complete backend suite was rerun successfully against that corrected source.
+- Full web `npm test`: 393 passed in 48 files, including eight new L2 cases. Typecheck passed. Lint returned zero
+  errors and the same three existing Hooks warnings.
+- `npm run test:e2e:deterministic -- --workers=2`: 51 passed, including English desktop and Chinese 390px L2 flows.
+  They use Chromium fake microphone capture/real browser PCM plumbing with synthetic Auth/API/WebSocket responses;
+  all external services are blocked. Consent, selected backlog selectors, binary frames, playback delivery, end/cleanup
+  and consent reset are checked. Desktop/mobile screenshots were inspected; the consent layout was corrected and
+  the complete browser gate passed again on the final source.
+- Node helper suite: 29 passed. Production build, strict release audit and bundle budget passed (112.6/115 KiB initial
+  gzip). All six evidence-producing release gates passed on final inputs. Candidate `web-65d190ccc7c5`, dist
+  `37988a1d805e`; build uses the existing VM HTTPS API and learning-app public Supabase config only. Backend archive
+  excludes the synthetic `.env`; backend and web artifacts are prepared locally for review/deployment.
+
+Owner approved deployment to development `deeplingo-vm` and the existing Firebase site, plus at most two Gemini Live
+sessions of at most 60 seconds each, using disposable accounts and no audio recordings. That approval was used for
+exactly two sessions; it does not authorize further paid voice use.
+
+Verified in a real environment, initial L2 deployment: API and canonical Celery worker used image
+`sha256:ee6135dc25f3c7dfaef188150c88f8fd142493134ecc1d127bce3dbe078f72e5`, from corrected backend archive
+`9266f8d329b5b38c0c832c2802c48c1ff3f30b065c3a5d4cba9699b27bdc6838`. Queue was empty before cutover and the API's
+HTTP/database/broker healthcheck passed. No migration was added/applied. Firebase now serves version
+`df4fba4b69b5d219`, candidate `web-65d190ccc7c5`, dist `37988a1d805e`; all 29 published files matched the build's bytes.
+Nine SPA routes, security/no-cache headers and the hosting-origin API CORS preflight passed. Tester-IP restrictions,
+Celery/Redis and the existing public origins remain in place. No commit or push was made.
+
+The hosted browser used real Firebase, VM, Supabase and Gemini Live (`gemini-3.8-live` on Vertex) without fabricated
+API/provider responses. Only two test learners were allowlisted, session limit 60 seconds, daily limit 60 per learner,
+one concurrent session. Results:
+
+- English/home: provider ready in about 2.8 seconds, audio output and input transcription received, selected backlog
+  word used by the companion, normal learner end after about 19 seconds. Speech input was generated offline with
+  Windows speech synthesis in memory; this was not a human-voice quality trial. The browser received 44 audio frames.
+- Chinese/video on 390px: provider ready in about 2.8 seconds, Chinese-script output/transcription received (27 audio
+  frames), then a policy stop after Hint, about 10 seconds into the browser attempt. The selected word was not observed
+  in that short output. This is a partial result, not a passed Chinese conversation acceptance. No spoken Chinese
+  learner input was supplied. Only the broad end code `policy` was retained; the specific breach condition was not
+  captured in that initial attempt. The separately approved diagnosis and correction are recorded below.
+
+Both attempts sent the selected Concept ID, enforced consent, stopped audio/microphone tracks and reset consent on
+changing words; zero unexpected requests/page errors in the actual voice attempts. Earlier Chinese preflight failures
+opened no WebSocket/provider session: Home's existing L1 daily activation had made the selected test word active. The
+test learner's word was returned to backlog through its own status API, daily limit set to one, and a new baseline
+captured before the sole Chinese provider session. This setup issue is separate from the later policy stop.
+
+Before/after readback matched all eight scoped data sets for each voice attempt: saved targets, review states,
+attempts, target events, known marks, companion memory, plans and proposals. Neither session wrote memory/follow-ups.
+Both disposable accounts were identity-checked, signed out globally and deleted; private-row readback was empty and
+shared dictionary Concepts/videos were retained. No audio recording or session transcript was saved.
+
+### Chinese Hint correction and bounded verification (2026-10-27)
+
+The owner separately approved at most two additional ZH sessions of at most 60 seconds each for diagnosis and
+verification. Exactly two were used, about 10 and 30 seconds of browser elapsed time. No audio or transcript was
+saved. Each used one new disposable learner, current ready Chinese video, daily new-word limit one and a baseline
+captured after L1 activation; only that learner was allowlisted, one concurrent session and 60-second session/daily cap.
+
+The diagnostic session reproduced `wrong_language` after one accepted Hint. Existing server trace was captured before
+container replacement. In-memory character flags showed the offending nonempty turn had no CJK or Latin letters,
+no other non-ASCII letters and no grading pattern. The guard required CJK in every nonempty Chinese turn, so a turn
+containing only non-letter characters was falsely classified as a different language. Exact transcript characters were
+not retained. Synthetic punctuation/number cases reproduce that condition without recording learner content.
+
+Code written: the Chinese CJK-presence check now applies when the turn contains letters. Grading and forbidden-script
+checks still run first; meaningful English-only replies in Chinese mode, Vietnamese, romanization and grading claims
+remain rejected. In selected-word L2, Help now names the selected words as JSON data and asks for an exact selected
+word in the hint's words/frame/model answer. Existing unselected Help is retained. No schema or web change was needed.
+
+Tested locally: six nonverbal regression cases failed with `wrong_language` before the fix; the selected-word Help
+assertion also failed before the cue change. All 13 new cases then passed, including a relay that survives the Chinese
+hint/control turn and ends normally, plus unchanged language/grading rejections. Related relay/L2 suite: 55 passed.
+The complete backend suite reported above was rerun, including architecture/import-linter, using synthetic credentials.
+No existing test was edited or skipped. `git diff --check` passed. The web gates above are from the initial L2 build;
+they were not rerun for this backend-only correction.
+
+Verified in a real environment after correction: API and canonical worker now use image
+`sha256:c1448afc9cb444c7eeafd3f445d296a241a6f61c82ff80db10dceb95d4f096b1`, archive
+`7d3df3fa9852e342682e35831d34267973b2dd64e7021391cda5e15ed856eeaa`. Queue was empty at cutover and API health passed.
+The real Firebase/VM/Vertex ZH video session on a 390px browser became ready in about 3.0 seconds, received 60 audio
+frames, displayed a Hint containing the selected backlog word and used that word in the companion transcript.
+It remained live after Hint and ended normally via End at about 30 seconds. Server trace: `end=learner_ended`,
+`breach=None`, one valid Hint, zero rejected calls, 28.3 session seconds and 9.8 output-audio seconds. No unexpected
+browser request/page error occurred. Microphone tracks/audio stopped and changing words reset consent. No human or
+synthetic spoken Chinese input was supplied; this verifies the selected-word/Hint relay, not Chinese speech recognition.
+Firebase remains the initial L2 version above; it was not republished for this backend correction.
+
+Both additional learners had all eight baseline data sets unchanged after their respective sessions. Sessions were
+revoked globally before scoped cleanup; all their private rows were absent afterward and shared Concepts/videos
+were preserved. Neither session wrote memory or follow-ups. Realtime was disabled again, API remains healthy on the
+corrected image, and both approved additional sessions are spent. No commit/push or migration was made.
+
+The site's selection flow is deployed. Further voice use needs a new budget/approval and account allowlist. The
+separate full-AI live qualification remains blocked: the bounded EN/ZH smoke results do not qualify every AI feature
+or prove human-voice quality, mobile microphone behavior or sustained latency. Provider controls remain process-local;
+no durable spend ledger was added. Next: collect the owner's human-voice pilot feedback under an agreed budget before
+broadening access. The previously observed ZH Hint interruption has a tested and deployed correction.
 
 ## Open decisions (owner)
 
 - Plan "B" (owner decided 2026-10-26): B1, B3, B4.1, B4.2 and B4.3 are done in code. B2 (drop Celery/Redis/Beat) is NOT
   done: Celery stays.
-- Applying B4.2, B1, B3 and B4.3 to `learning-app`: needs an approval per migration and the counts above first.
 - Folding modules 6 -> 3, after B4.3.
 - What the Flutter progress screen shows once mastery is gone (the Flutter app still calls removed routes).
-- UI technology for web plus app; who rates calibration samples; audio storage and consent; voice budget.
+- UI technology for web plus app; who rates calibration samples; future recording/storage/retention; voice budget.
 - Chinese compound levels and whether to show coverage labels for Chinese.

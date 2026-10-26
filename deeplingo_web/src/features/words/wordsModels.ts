@@ -17,7 +17,7 @@ export interface MyWord {
   gloss: string | null;
   list: WordList;
   saved: boolean;
-  saveSource: "lookup" | "manual" | "occurrence" | null;
+  saveSource: "lookup" | "manual" | "occurrence" | "import" | null;
   addedAt: string | null;
   nextReviewAt: string | null;
   status: WordStatus;
@@ -87,7 +87,7 @@ export function parseMyWord(raw: unknown): MyWord {
   const list = r.list;
   if (list !== "saved" && list !== "known") fail();
   const source = r.save_source;
-  if (source !== null && source !== undefined && source !== "lookup" && source !== "manual" && source !== "occurrence") fail();
+  if (source !== null && source !== undefined && source !== "lookup" && source !== "manual" && source !== "occurrence" && source !== "import") fail();
   if (typeof r.saved !== "boolean") fail();
   const status = r.status === undefined ? "active" : r.status;
   if (status !== "backlog" && status !== "active" && status !== "suspended" && status !== "known") fail();

@@ -130,7 +130,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
 }
 
 export function realtimeUrl(apiBaseUrl: string): string {
-  const url = new URL(`${apiBaseUrl.replace(/\/+$/, "")}/learner/me/companion/realtime`);
+  const url = new URL(`${apiBaseUrl.replace(/\/+$/, "")}/learner/me/companion/realtime`, window.location.origin);
   url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
   return url.toString();
 }
@@ -148,7 +148,7 @@ export class RealtimeSession {
 
   constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
 
-  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string }): void {
+  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; target_concept_ids?: string[] }): void {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -156,7 +156,8 @@ export class RealtimeSession {
       // The token goes in the first message, never in the URL (URLs reach logs).
       socket.send(JSON.stringify({ type: "auth", token }));
       socket.send(JSON.stringify({ type: "start", entry: start.entry, day: start.day,
-        ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}) }));
+        ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
+        ...(start.target_concept_ids ? { target_concept_ids: start.target_concept_ids } : {}) }));
     };
     socket.onmessage = (message: MessageEvent) => {
       if (message.data instanceof ArrayBuffer) {

@@ -46,6 +46,9 @@ const JamScreen = lazy(() =>
 const CompanionScreen = lazy(() =>
   import("./features/companion/CompanionScreen").then((m) => ({ default: m.CompanionScreen })),
 );
+const SpeakingPracticeScreen = lazy(() =>
+  import("./features/companion/SpeakingPracticeScreen").then((m) => ({ default: m.SpeakingPracticeScreen })),
+);
 const RealtimeScreen = lazy(() =>
   import("./features/companion/RealtimeScreen").then((m) => ({ default: m.RealtimeScreen })),
 );
@@ -134,6 +137,7 @@ function AppRoutesWithContainer() {
                 <Route path="/companion" element={<CompanionScreen />} />
                 <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
                 <Route path="/companion/realtime" element={<RealtimeScreen />} />
+                <Route path="/companion/speak" element={<SpeakingPracticeScreen />} />
                 {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
                 <Route path="/progress" element={<Navigate to="/home" replace />} />
                 <Route path="/account" element={<AccountScreen />} />

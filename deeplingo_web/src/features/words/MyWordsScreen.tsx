@@ -76,7 +76,10 @@ export function MyWordsScreen() {
     <section className="stack my-words">
       <div className="row between">
         <h1>My words</h1>
-        <Link className="btn secondary small" to="/words/lists">My lists</Link>
+        <div className="row">
+          <Link className="btn secondary small" to="/companion/speak?entry=home">Speak with these words</Link>
+          <Link className="btn secondary small" to="/words/lists">My lists</Link>
+        </div>
       </div>
       <p className="muted">
         New words wait here and start a few at a time, so review stays manageable. Words you proved you know in a

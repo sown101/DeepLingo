@@ -20,12 +20,13 @@ from datetime import UTC, date, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.learning.application.companion import CompanionService, PreparedConversation
+from app.modules.learning.application.companion_views import CompanionFinishView
 from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
-from app.modules.learning.domain.companion import CompanionEntry, CompanionMessage, clip_message
+from app.modules.learning.domain.companion import MAX_ITEMS, CompanionEntry, CompanionMessage, clip_message
 from app.modules.learning.domain.companion import lookup_word_allowed
 from app.modules.learning.domain.realtime import (
     INPUT_SAMPLE_RATE,
@@ -165,6 +166,7 @@ class _Start(BaseModel):
     entry: CompanionEntry
     library_item_id: UUID | None = None
     day: date | None = None
+    target_concept_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=MAX_ITEMS)
 
 
 @dataclass
@@ -173,6 +175,7 @@ class _Session:
     prepared: PreparedConversation
     day: date | None
     started: float
+    transient: bool = False
     history: list[CompanionMessage] = field(default_factory=list)
     learner_turn: list[str] = field(default_factory=list)
     companion_turn: list[str] = field(default_factory=list)
@@ -239,11 +242,16 @@ class RealtimeCompanionService:
         session = None
         try:
             try:
-                prepared = await asyncio.to_thread(self.companion.prepare, user, start.entry, start.library_item_id)
+                if start.target_concept_ids is not None:
+                    prepared = await asyncio.to_thread(self.companion.prepare_selected, user, start.entry,
+                                                       start.library_item_id, start.target_concept_ids)
+                else:
+                    prepared = await asyncio.to_thread(self.companion.prepare, user, start.entry, start.library_item_id)
             except SpeakingPracticeError as exc:
                 await self._refuse(channel, 4400, exc.code, str(exc))
                 return
-            session = _Session(user=user, prepared=prepared, day=start.day, started=time.monotonic())
+            session = _Session(user=user, prepared=prepared, day=start.day, started=time.monotonic(),
+                               transient=start.target_concept_ids is not None)
             await self._converse(channel, session, budget)
         finally:
             self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
@@ -326,7 +334,12 @@ class RealtimeCompanionService:
                     return
                 if action == "help" and session.help_requests < 20:
                     session.help_requests += 1
-                    await connection.send_text(HELP_CUE)
+                    cue = HELP_CUE
+                    if session.transient:
+                        words = json.dumps([item.text for item in session.prepared.ticket.items], ensure_ascii=False)
+                        cue += (" For this hint, help the learner use one of the selected words (data): " + words
+                                + ". Put that exact word in show_hint.words and use it in the frame and model answer.")
+                    await connection.send_text(cue)
                 continue  # other control text is ignored
             if not valid_audio_frame(data):
                 session.end_reason = "invalid_audio"
@@ -434,6 +447,8 @@ class RealtimeCompanionService:
         session.learner_turn, session.companion_turn = [], []
 
     async def _finish(self, session: _Session):
+        if session.transient:
+            return CompanionFinishView(remembered=False)
         try:
             return await asyncio.to_thread(self.companion.end_conversation, session.user, session.prepared,
                                            list(session.history), session.day)
