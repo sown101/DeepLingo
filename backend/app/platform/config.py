@@ -217,7 +217,7 @@ class Settings(BaseSettings):
             raise ValueError("SPEAKING_TICKET_SECRET must be at least 32 characters")
         if self.CONTENT_TRANSCRIPT_SOURCE == "gemini_youtube":
             if environment in _RELEASE_ENVIRONMENTS:
-                raise ValueError("Gemini YouTube transcription is accepted for development only (ADR-016)")
+                raise ValueError("Gemini YouTube transcription is accepted for development only")
             if not self.GEMINI_API_KEY:
                 raise ValueError("Gemini YouTube transcription requires GEMINI_API_KEY")
             if not self.AI_TRANSCRIPTION_MODEL.strip():
@@ -227,7 +227,7 @@ class Settings(BaseSettings):
             languages = self.content_transcription_language_list
             if not languages or not set(languages) <= GEMINI_TRANSCRIPTION_QUALIFIED_LANGUAGES:
                 raise ValueError("CONTENT_TRANSCRIPTION_LANGUAGES must list only languages qualified "
-                                 "for Gemini transcription (ADR-016)")
+                                 "for Gemini transcription")
         if provider == "vertex":
             if not _VERTEX_PROJECT_ID.fullmatch(self.VERTEX_PROJECT_ID):
                 raise ValueError("Vertex requires a valid VERTEX_PROJECT_ID")

@@ -173,7 +173,7 @@ void main() {
       expect(turn.next, CompanionNext.continueTalk);
     });
 
-    test('decodes looked-up dictionary words (ADR-021 G2)', () {
+    test('decodes looked-up dictionary words', () {
       expect(decodeCompanionTurn(turnJson()).lookedUp, isEmpty);
       final word = {
         'word': 'farm',
@@ -416,7 +416,7 @@ void main() {
     expect(find.text('Source: Wiktionary, CC BY-SA 4.0'), findsOneWidget);
   });
 
-  group('companion memory (ADR-018 phase 2)', () {
+  group('companion memory', () {
     test('decodes memory and refuses notes without consent', () {
       final note = {
         'id': '22222222-2222-2222-2222-222222222222',
@@ -495,7 +495,7 @@ void main() {
     });
   });
 
-  test('decodes the notes the companion read (ADR-021 G3)', () {
+  test('decodes the notes the companion read', () {
     final turn = decodeCompanionTurn({
       ...turnJson(),
       'memory_used': [

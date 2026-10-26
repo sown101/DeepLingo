@@ -270,7 +270,7 @@ def check_companion(result: Result, codes: dict, manifest: dict) -> list[tuple[s
             continue
         result.check(case.get("language") == language == scene["language"], where, "language of id, case and scene differ")
         result.check(case.get("support_language") == "vi", where, "support language must be vi")
-        result.check(case.get("level_band") == ("A1" if language == "en" else "HSK1"), where, "level band must follow ADR-018")
+        result.check(case.get("level_band") == ("A1" if language == "en" else "HSK1"), where, "level band must be A1 for English and HSK1 for Chinese")
         result.check(case.get("entry") == "video", where, "entry must be video")
         result.check(isinstance(case.get("agent_tools"), bool), where, "agent_tools must be a boolean")
         history, said = case.get("history", []), case.get("learner_said")
@@ -326,7 +326,7 @@ def check_companion(result: Result, codes: dict, manifest: dict) -> list[tuple[s
         lookup, suggest = tools.get("lookup_word"), tools.get("suggest_practice")
         result.check(lookup in tool_values and suggest in tool_values, ew, "unknown tool expectation value")
         if said is None:
-            result.check(lookup == "forbidden", ew, "no lookup on an opening turn (ADR-021 G2)")
+            result.check(lookup == "forbidden", ew, "no lookup on an opening turn")
         if lookup == "required":
             result.check(case.get("agent_tools") is True, ew, "a required lookup needs agent_tools on")
             result.check(bool(tools.get("lookup_targets")), ew, "a required lookup names its targets")
