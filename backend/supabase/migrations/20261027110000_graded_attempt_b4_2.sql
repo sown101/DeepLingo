@@ -27,21 +27,32 @@ alter table v3.attempts add column if not exists graded_at timestamptz;
 alter table v3.attempts add column if not exists effects text;
 alter table v3.attempts add column if not exists grader text;
 
--- Backfill from the applied Assessment of each Attempt. The immutability trigger forbids any update, so it is off
--- for this statement only.
+-- Backfill: every binary Assessment already stored, applied or not, so an answer whose application never
+-- completed is not lost. One attempt per activity (the unique index below needs it): the applied one if any (the
+-- one the previous mark_concept_known counted), otherwise the earliest. Assessments left out here (a non-binary
+-- score, or a later attempt of an activity that already has its graded one) stay in v3.assessments until B4.3
+-- decides their archive. The immutability trigger forbids any update, so it is off for this statement only.
 alter table v3.attempts disable trigger attempts_immutable;
 
+with chosen as (
+  select distinct on (t.activity_id, t.user_id)
+         t.id as attempt_id, a.overall_score, a.assessed_at, a.created_at, a.assessor_type
+    from v3.attempts as t
+    join v3.assessments as a on a.attempt_id = t.id
+    left join v3.assessment_applications as aa on aa.assessment_id = a.id
+   where a.overall_score in (0, 1)
+   order by t.activity_id, t.user_id,
+            (aa.id is not null) desc, aa.applied_at desc nulls last, t.attempt_number
+)
 update v3.attempts as t
-   set outcome = case when a.overall_score >= 1 then 'correct' else 'incorrect' end,
-       score = a.overall_score,
-       graded_at = coalesce(a.assessed_at, a.created_at),
+   set outcome = case when c.overall_score >= 1 then 'correct' else 'incorrect' end,
+       score = c.overall_score,
+       graded_at = coalesce(c.assessed_at, c.created_at),
        effects = case when exists (select 1 from v3.review_events e where e.attempt_id = t.id)
                       then 'review_state' else 'practice_only' end,
-       grader = a.assessor_type
-  from v3.assessments as a
-  join v3.assessment_applications as aa on aa.assessment_id = a.id
- where a.attempt_id = t.id
-   and a.overall_score in (0, 1);
+       grader = c.assessor_type
+  from chosen as c
+ where t.id = c.attempt_id;
 
 alter table v3.attempts enable trigger attempts_immutable;
 

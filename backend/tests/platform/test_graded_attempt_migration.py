@@ -36,7 +36,19 @@ def test_the_backfill_runs_with_the_immutability_trigger_off_and_back_on() -> No
     update = sql.index("update v3.attempts as t")
     on = sql.index("alter table v3.attempts enable trigger attempts_immutable;")
     assert off < update < on
-    assert "join v3.assessment_applications" in sql[update:on]  # only applied Assessments were ever graded answers
+
+
+def test_the_backfill_takes_unapplied_assessments_and_one_attempt_per_activity() -> None:
+    """An answer whose application never completed is still a graded answer; the unique index needs one per activity."""
+    sql = _sql()
+    chosen = sql[sql.index("with chosen as ("):sql.index("update v3.attempts as t")]
+    assert "distinct on (t.activity_id, t.user_id)" in chosen
+    assert "left join v3.assessment_applications" in chosen  # applied first, but not required
+    assert "where a.overall_score in (0, 1)" in chosen
+    assert "(aa.id is not null) desc" in chosen and "t.attempt_number" in chosen
+    update = sql[sql.index("update v3.attempts as t"):sql.index("alter table v3.attempts enable trigger attempts_immutable;")]
+    assert "from chosen as c" in update and "where t.id = c.attempt_id" in update
+    assert sql.index("with chosen as (") < sql.index("create unique index if not exists attempts_one_graded_per_activity_idx")
 
 
 def test_the_first_graded_answer_closes_the_activity() -> None:
