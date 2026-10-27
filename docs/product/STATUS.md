@@ -27,7 +27,7 @@ word lists and bulk import; `c516484` video word profile and personal lexical co
   two tests that need `.env`), import-linter, web typecheck, unit tests, lint, build.
 - Verified on the real database: building and caching word profiles for two English videos and one Chinese video.
 
-## Transcript profile freshness (2026-10-27, code written and tested locally)
+## Transcript profile freshness (2026-10-27, development deployed)
 
 L2 post-session events (`238c027`) were merged through PR #11 into `main` as `30361a5`.
 GitHub quality and deterministic browser checks passed; no outstanding review threads or requested changes.
@@ -54,23 +54,23 @@ After rebasing onto the merged L2 code, the complete backend suite was rerun in 
 **2031 passed, 1 skipped** (49.67s), including architecture/import-linter. Backend source archive
 `aec7044250e44da02a4159ee549f5b7b89bbef9b53b8fd6290eb289c1d89c3d8` was prepared from code commit `f507d4f`.
 
-Not verified in a real environment: new column/constraint and PostgREST write/readback, request latency
-with long transcripts or large libraries. The new forward-only migration
-`20261027041257_video_profile_source_hash.sql` is written but **not applied**. It adds one nullable hash
-column, leaving existing rows for lazy rebuilding. Apply it before deploying this backend. The change is
-merged through PR #12 as `196870d`; it is not deployed.
-No AI/provider calls or development environment writes were made for this fix.
+Merged through PR #12 as `196870d` and deployed with L3 after the owner's approval. Verified in a real
+environment: nullable column/constraint and PostgREST persistence, with rollback trial before applying
+`20261027041257_video_profile_source_hash.sql` as database version `20261027075441`
+(`video_profile_source_hash`). Three existing profiles (two EN, one ZH) rebuilt their legacy cache and
+matched the current source hash; repeat reads made zero dictionary calls. First build/read durations
+were 1.2–3.6 seconds and repeat reads 85–104 ms in this bounded VM check. This is not a load benchmark.
+Current runtime/artifact identities and the no-AI development verification are recorded under L3 below.
 
 Cache hits now read the current segments in pages to validate freshness; dictionary lookups are still
 avoided. This fixes transcript freshness, not semantic segmentation accuracy or Chinese level calibration.
-Dictionary changes still use the existing profile-version invalidation mechanism. Next: review this fix
-and approve its migration/deployment separately on development `learning-app` and `deeplingo-vm`.
-The prepared backend includes PR #11. Realtime stays off, with no new voice or AI budget requested.
+Dictionary changes still use the existing profile-version invalidation mechanism. Long transcripts and
+large libraries remain unverified. Realtime stays off; no voice or AI call was needed for this rollout.
 
 ## Not verified
 
-- The learner-facing routes and PostgREST repository code have not run against a real learner account.
-- Coverage numbers assume the declared level and an empty known set; no real learners yet.
+- Human-learner outcomes and calibration remain unverified; the disposable runtime checks below are bounded.
+- Coverage depends on declared level and learner-known words; no human-learning study has been run.
 - Chinese coverage is not trustworthy yet (an HSK 1-2 video scores 88% for an HSK2 learner).
 - Word-list licences (CEFR-J, NGSL, HSK 3.0) and the legal review of sharing YouTube transcripts.
 - The Flutter app may break against the changed contracts (accepted by the owner).
@@ -448,19 +448,21 @@ Both disposable accounts were identity-checked, signed out globally and deleted.
 speaking sessions/target events, are empty; shared Concepts and videos were preserved. No audio or session
 transcript was written to artifacts, logs or durable database rows. No commit or push was made.
 
-The owner subsequently deferred the human pilot. The L2 change is being submitted for review on
-`codex/l2-session-events`; Realtime remains disabled.
+The owner subsequently deferred the human pilot. L2 was merged through PR #11 as `30361a5`;
+Realtime remains disabled. The current API/worker override is recorded under L3 below.
 
 Not verified: real human speech, positive Chinese word-use evidence, independent-use/R4 in a real session, and
 longer learning outcomes/model calibration. The separate full-AI live qualification remains blocked; these bounded
 trials do not qualify every AI feature. Next: owner human-voice pilot under a new agreed budget/account allowlist,
-then review/commit/PR when requested. The approved two Live sessions and two analysis calls are spent.
+when the owner resumes the pilot. The approved two Live sessions and two analysis calls are spent.
 
-## L3 video learning loop (2026-10-27, code written and tested locally)
+## L3 video learning loop (2026-10-27, development deployed)
 
 Owner decision in chat: L3 connects choosing a video, saving words, speaking with them and viewing progress.
-The human-voice pilot remains deferred. Code is on the new branch `codex/l3-video-learning-loop`, based on
-`origin/main` `196870d` (merged L2 PR #11 and cache-freshness PR #12).
+The human-voice pilot remains deferred. Code written on `codex/l3-video-learning-loop`, based on
+`origin/main` `196870d`, was committed as `d91eb02` and merged through PR #14 as `fdc95a6`.
+GitHub quality and deterministic browser checks passed; no unresolved review thread or requested change.
+This includes merged L2 PR #11 and cache-freshness PR #12.
 
 - New lazy-loaded `/library/videos/:libraryItemId/learn` shows a Watch action, words/phrases from prepared
   transcript occurrences, meaning/save actions, video-scoped speaking and current stages of the saved words.
@@ -495,16 +497,43 @@ server rung -> reload, with no extra saves/sockets or unexpected requests/page e
 Visual inspection of the generated mobile screenshot passed. Manifest: `web-e012cde6d7de`, `ready_for_staging`,
 dist `cb4afbdb8762` (32 files). Separate live qualification remains blocked.
 
-Not verified in a real environment for this addition: new table/RLS/FKs, save/retry and scoped readback, hosted
-L3 navigation and cache latency. Cache migration `20261027041257_video_profile_source_hash.sql` and L3 migration
-`20261027070826_video_learning_words_l3.sql` are written but **not applied**. Both must precede the new backend:
-its exporter reads the L3 table and video saves write links. Deploy backend/worker before the new web client.
-No new deployment, migration, learner account or AI/provider call was made for L3. The owner approved PR finalization and the bounded development rollout; it is now being submitted.
+Verified in a real environment after the owner's explicit development approval:
 
-Next: obtain approval to submit/merge the L3 PR and roll out both migrations on development `learning-app`,
-API/worker on `deeplingo-vm` and the existing Firebase site. Proposed verification uses at most two disposable
-learners, three existing video caches, no AI/Live calls and keeps Realtime off. Positive Chinese semantic use,
-human-voice quality, calibration and large-account/long-video performance still need separate verification.
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): both migrations passed transaction rollback trials before
+  application. Cache hash is ledger `20261027075441`; L3
+  `20261027070826_video_learning_words_l3.sql` is ledger `20261027081152` (`video_learning_words_l3`).
+  The L3 trial checked idempotency, rejection of foreign video/word ownership, owner/peer RLS, denied client
+  writes/anonymous reads and both private-link cascades while preserving shared Concepts. One connector trial
+  request returned an expired request-state error; absence of the table was confirmed before retrying successfully.
+- `deeplingo-vm`: schema preceded API/worker cutover, with zero queued/active/reserved/scheduled jobs.
+  Both run image `sha256:4a2bc2585a84e0e1ae68ec4c86ecaf61d45f22a1b6662d1ce7bd3e090cf5ffa0`
+  from the exact tested archive above. Docker build and runtime `pip check` passed. Current override:
+  `/home/Lenovo/l3-release-9vj5dhgm/runtime.override.json`, together with the existing acceptance compose/run.env.
+  Existing Caddy, tester-IP restrictions, broker and volatile speaking-text Redis were retained; Beat stays off.
+  Final API health/worker ping passed, queue/job counts and temporary-text key count were zero. Realtime is false
+  and allowed-user count is zero. Public HTTPS health/OpenAPI returned 200 and expose the optional video selector.
+- Firebase development serves version `70ace315fe12c12a`, candidate `web-e012cde6d7de`, dist `cb4afbdb8762`.
+  All 32 hosted files matched the candidate bytes; 11 SPA routes, security/no-cache headers and CORS passed.
+- Exactly two disposable learners (EN desktop, ZH 390px) reused existing prepared video/transcript data; no new
+  ingestion or preparation task was started. Real Auth/API/hosting browser checks passed Library -> detail ->
+  learning -> prepared meaning -> save -> R0 progress -> reload -> video-scoped word choice -> fresh consent ->
+  Start screen. They stopped before Start, with zero WebSockets and no AI/Live calls. Changing words reset consent;
+  both pages had no overflow, unexpected request or page error. The first probe blocked the expected per-video
+  coverage GET because its request guard was incomplete; after correcting the probe, both complete checks passed.
+- Real API readback checked owner 200, foreign/missing item 404, unauthenticated 401 and malformed UUID 422.
+  A repeated selector-only save kept exactly one owned link and one backlog word at R0, without activation.
+  Direct authenticated PostgREST saw only the owner's link, peer-filtered reads were empty and client insert was 403.
+  Each owned export included its link. Review states, attempts, target events, known marks, memory, plans and
+  proposals matched their baselines; no speaking session was created. Both identities were checked, signed out
+  globally and deleted; all private readbacks including video links were empty and shared videos/Concepts retained.
+  Both OS-temp credential states were removed. Three cached profiles were checked as described above.
+
+Not verified in this L3 rollout: a real speaking/analysis session through the new return-to-video link, positive
+Chinese semantic use, human-voice quality, calibration or large-account/long-video performance. The full speaking
+return/progress flow passed mocked local browser tests; earlier bounded real L2 tests are recorded separately.
+No audio or session transcript was collected for L3. The human pilot remains deferred; Realtime stays off.
+Next: review the deployed video-learning flow; resume the human-voice pilot only when the owner chooses its scope
+and budget. The approved L3 development rollout is complete.
 
 ## Open decisions (owner)
 
