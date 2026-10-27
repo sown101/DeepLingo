@@ -615,6 +615,57 @@ Not verified: human speech/microphone quality, positive Chinese semantic use, in
 learning outcomes/calibration. Offline Chinese speech was unavailable. These three synthetic EN cases do not
 qualify every AI feature. The approved budget is spent; Realtime remains off and the human pilot remains deferred.
 
+### L4 learning progress (2026-10-27, local implementation complete)
+
+code written on `codex/l4-learning-progress`, based on `origin/main` `a35d264`:
+web `/learning-progress` displays existing language-wide R0-R5 word stages, existing scheduled-review
+counts, saved active/waiting words below independent use, and cursor-paginated speaking history.
+History can be filtered by language and owned video; selected targets and derived supported/independent
+use are shown with pending/completed/failed/expired states. Completed empty results do not claim the
+conversation was incorrect. Pending completion refreshes authoritative server word stages; history
+never computes or writes a rung. Filters survive reload, changing language clears the video filter,
+and failed refreshes retain loaded history with a stale-data alert. Links connect Words, speaking
+results and owned L3 videos. The retired `/progress` route still redirects Home.
+
+The owner approved read-only `GET /learner/me/speaking-sessions` in both architecture route contracts.
+It uses authenticated identity, a bounded page, stable descending timestamp/UUID cursors, canonical
+cursor inputs, owned-video checks and `Cache-Control: no-store`. Only metadata, selected words and
+derived events are returned; no audio, transcript, quotes, model diagnostics or provider calls.
+The history dependency is independent of Realtime, extraction, Redis and AI enablement. No migration,
+learning-rule change or Flutter change. The two approved browser assertions now require the Progress
+link to `/learning-progress`; all existing privacy, retired-route and no-mastery assertions remain.
+
+tested locally in this session:
+
+- Backend `python -m pytest -q`: **2070 passed, 1 skipped**, including architecture/import-linter.
+  Run from an isolated export with synthetic settings and unchanged Git SQL blobs. The six changed
+  backend files match that tested export as text. The first full export failed the historical migration
+  byte-hash check because Windows Git archive smudged SQL line endings; restoring original Git blobs
+  in the temporary export resolved it without changing any migration or assertion.
+- Web `npm test`: **448 passed**, including 25 new L4 unit cases; Node helper tests: **29 passed**.
+  Initial fixtures needed a syntactically valid dummy JWT and the expected language-catalog response;
+  the new refresh-error test also needed to await the asynchronous React render. Final checks passed.
+- `npm run test:e2e:deterministic -- --workers=2`: **60 passed**. New EN desktop/ZH 390px cases
+  cover navigation, pagination, filters/reload, pending completion/server rung refresh, negative results,
+  read-only requests and overflow. A same-SPA A -> sign-out -> B case releases a delayed A response and
+  confirms B history/word stages remain isolated. Browser Auth/API are synthetic and external requests
+  are blocked. Mobile screenshot inspected. Typecheck, build, strict audit and 115 KiB bundle gate passed.
+  `npm run lint`: zero errors, three existing Hook warnings. `git diff --check` passed.
+- All six final release gates bind to the same final inputs. Candidate `web-5296036dd574` is
+  `ready_for_staging`, dist `5a843106554d4a5e47330c3864e483e75c419dbed240a32064f88ca746ff8eb4`
+  (33 files). This is a dirty-worktree candidate for review, not a committed or deployed release.
+
+verified in a real environment: **not performed for L4**. Real PostgREST cursor execution/RLS,
+real Auth with this endpoint, hosted UI and large-account performance remain unverified. Existing word
+and library list loading is reused; no new scale claim is made. No live database changes, deployment
+or AI call was made. The human pilot remains deferred. The owner subsequently requested commit/push/PR
+finalization of this implementation; development rollout remains pending explicit approval.
+
+Next: submit the L4 PR and check GitHub CI, then obtain explicit approval for development API deployment
+on `deeplingo-vm`, web deployment on Firebase and bounded real Auth/API read checks against `learning-app`.
+Deploy the API before the web because this screen requires the new collection endpoint; no migration
+or AI session is needed for those read checks.
+
 ## Open decisions (owner)
 
 - Plan "B" (owner decided 2026-10-26): B1, B3, B4.1, B4.2 and B4.3 are done in code. B2 (drop Celery/Redis/Beat) is NOT

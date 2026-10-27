@@ -4096,3 +4096,14 @@ input[type="radio"] {
   margin: 0;
   padding: 0;
 }
+
+
+/* L4: word-use progress and derived speaking history. */
+.learning-progress { min-width: 0; }
+.learning-progress select { width: 100%; max-width: 100%; }
+.learning-progress .card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+.learning-progress .card-grid > .card { padding: 14px; }
+.learning-progress dd { margin: 6px 0 0; }
+.learning-progress .word-list > li,
+.learning-progress .word-list span,
+.learning-progress h3 { min-width: 0; overflow-wrap: anywhere; }

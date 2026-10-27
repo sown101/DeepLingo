@@ -8,16 +8,42 @@ and JSON events: transcript, turn_complete, interrupted, ended, error.
 """
 import json
 from uuid import UUID
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, WebSocket
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
-from app.bootstrap.wiring.session_events import get_session_events_service
+from app.bootstrap.wiring.session_events import get_session_events_service, get_speaking_history_service
+from app.modules.learning.application.speaking_history import (
+    HistoryVideoNotFound, InvalidHistoryCursor, SpeakingHistoryPage, SpeakingHistoryService,
+)
 
 from app.bootstrap.wiring.realtime import get_realtime_companion_service
 from app.modules.learning.application.realtime import RealtimeCompanionService
 
 router = APIRouter()
+
+
+@router.get("/learner/me/speaking-sessions", response_model=SpeakingHistoryPage)
+def speaking_history(
+    response: Response,
+    language_code: Literal["en", "zh"] | None = None,
+    library_item_id: UUID | None = None,
+    cursor: str | None = Query(default=None, max_length=512),
+    limit: int = Query(default=20, ge=1, le=50),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: SpeakingHistoryService = Depends(get_speaking_history_service),
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return service.list(user.id, language_code=language_code, library_item_id=library_item_id,
+                            cursor=cursor, limit=limit)
+    except InvalidHistoryCursor as exc:
+        raise HTTPException(422, detail={"code": "invalid_speaking_history_cursor"}) from exc
+    except HistoryVideoNotFound as exc:
+        raise HTTPException(404, detail={"code": "library_item_not_found"}) from exc
+    except Exception as exc:
+        raise HTTPException(503, detail={"code": "speaking_history_unavailable"}) from exc
 
 
 @router.get("/learner/me/speaking-sessions/{session_id}")

@@ -284,10 +284,10 @@ test.describe("deterministic browser gate — signed in", () => {
     // M1 D1: Quick review is the review on web; no entry to the old Review session.
     await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
-    // M1 Q1: no study-plan card, skill scores or Progress link on web.
+    // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Progress" })).toHaveAttribute("href", "/learning-progress");
   });
 
   test("live harness Quick review helper follows the current Home and server completion", async ({ page }) => {
