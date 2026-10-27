@@ -528,10 +528,10 @@ Verified in a real environment after the owner's explicit development approval:
   globally and deleted; all private readbacks including video links were empty and shared videos/Concepts retained.
   Both OS-temp credential states were removed. Three cached profiles were checked as described above.
 
-Not verified in this L3 rollout: a real speaking/analysis session through the new return-to-video link, positive
-Chinese semantic use, human-voice quality, calibration or large-account/long-video performance. The full speaking
-return/progress flow passed mocked local browser tests; earlier bounded real L2 tests are recorded separately.
-No audio or session transcript was collected for L3. The human pilot remains deferred; Realtime stays off.
+At the initial L3 cutover, speaking/analysis through the return-to-video link had mocked browser coverage only;
+the subsequent real EN proof is recorded below. Positive Chinese semantic use, human-voice quality, calibration
+and large-account/long-video performance remain unverified; earlier bounded real L2 tests are recorded separately.
+The initial L3 cutover collected no audio or session transcript. The human pilot remains deferred; Realtime stays off.
 Next: review the deployed video-learning flow; resume the human-voice pilot only when the owner chooses its scope
 and budget. The approved L3 development rollout is complete.
 
@@ -570,6 +570,50 @@ Read-only VM inspection confirmed the existing L3 image healthy, Realtime false 
 Backend/database/Flutter were unchanged and their suites were not rerun. Browser proof does not establish real
 human microphone behavior or voice quality. The human pilot remains deferred. Next: review the updated video
 learning UI; voice pilot scope and budget remain an owner decision.
+
+### L3 real speaking loop verification (2026-10-27, development EN verified)
+
+The owner approved at most three EN Live sessions of 60 seconds, three text analyses of at most 2000 output
+tokens, three disposable users and one existing cached video on development `learning-app` / `deeplingo-vm`.
+The human pilot remains deferred. Work is on `codex/l3-live-loop-verification`, based on `origin/main` `5dd259f`.
+code written: operational probes were prepared locally; no product/API/schema change or new deployment.
+
+tested locally during preparation: both existing full-loop EN/ZH mocked browser specs passed (10.1s). Two EN
+speech fixtures were synthesized in memory and the new JavaScript/Python probe syntax checks passed. No voice
+recording was saved. Backend/Flutter code was unchanged and their suites were not rerun for this verification.
+
+verified in a real environment: the existing Firebase web, real Auth/API/worker and Gemini completed all three
+video-scoped journeys: Library -> prepared meaning -> save R0 -> explicit word/analysis consent -> speak -> End ->
+return to video -> derived result -> reload. Each case had a separate disposable baseline and one allowlisted user.
+
+- Correct sense-grounded EN speech from offline Windows synthesis followed a real Hint and produced one correct
+  `framed_use`: R0 -> R3. The word remained in backlog, with no activation spent. The browser observed queued,
+  processing and completed analysis; the derived supported-use result and R3 persisted after returning/reloading.
+- Wrong-meaning synthetic speech contained the target word and the intended contradictory meaning. Analysis
+  completed with zero events; the page showed no reliable use and R0 remained after returning/reloading.
+- The companion's own displayed Hint model sentence was synthesized in memory and sent back as microphone input.
+  Its ASR matched previously shown support. Analysis completed with zero events and the page retained R0 after
+  returning/reloading. This checks copied model-answer rejection; it is not spontaneous learner speech.
+
+All sessions ended via `learner_ended`, with no policy breach; server durations were 30.8, 30.5 and 21.1 seconds
+(`gemini-3.8-live`). Exactly three structured analyses used `gemini-3.5-flash-lite`: 133, 9 and 111 completion
+tokens, each below the cap. Reprocessing the three completed IDs returned `not_claimed`, with no extra model call.
+Microphone/input audio stopped after End; no unexpected browser request or page error occurred. No response was
+fabricated and no raw audio, ASR or session transcript was written to evidence artifacts.
+
+Real readback confirmed the expected event counts/rungs and one private video-word link per user. Owner result
+APIs returned 200, peer access 404 and unauthenticated access 401; exports included owned links/derived sessions
+without raw text/audio/quotes. Review states, attempts, known marks, memory, plans and proposals matched baselines.
+Realtime was turned off after every case. Final API health passed, the original API/worker image remained in use,
+the queue and transient-text Redis were empty, allowed-user count was zero and the trial watchdog was cancelled.
+All three identities were checked, signed out globally and deleted; private readbacks were empty, both OS-temp
+credential files per user were removed and shared Concepts/videos retained. Public health and the unchanged
+Firebase index passed readback. This verification made no migration or product deployment. The owner subsequently
+requested commit/push/PR finalization of this status-only record.
+
+Not verified: human speech/microphone quality, positive Chinese semantic use, independent-use/R4 and longer
+learning outcomes/calibration. Offline Chinese speech was unavailable. These three synthetic EN cases do not
+qualify every AI feature. The approved budget is spent; Realtime remains off and the human pilot remains deferred.
 
 ## Open decisions (owner)
 
