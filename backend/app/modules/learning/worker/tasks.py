@@ -29,3 +29,21 @@ def purge_expired_learner_data():
     logger.info("Learner data purge practice_events=%s companion_memory=%s looked_up=%s",
                 totals["practice_events"], totals["companion_memory"], totals["looked_up"])
     return totals
+
+
+@celery_app.task(name="deeplingo.extract_speaking_events", bind=True, ignore_result=True,
+                 soft_time_limit=45, time_limit=60, max_retries=2,
+                 acks_late=True, reject_on_worker_lost=True)
+def extract_speaking_events(self, session_id):
+    from uuid import UUID
+    from app.bootstrap.wiring.session_events import get_session_events_service
+    service = get_session_events_service()
+    if service is None:
+        return {"status": "disabled"}
+    result = service.process(UUID(session_id))
+    if result["status"] == "projection_pending":
+        if self.request.retries < self.max_retries:
+            raise self.retry(countdown=5)
+        service.fail_projection(UUID(session_id))
+        return {"status": "failed"}
+    return result

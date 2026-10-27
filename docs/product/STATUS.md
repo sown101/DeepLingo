@@ -337,6 +337,85 @@ or prove human-voice quality, mobile microphone behavior or sustained latency. P
 no durable spend ledger was added. Next: collect the owner's human-voice pilot feedback under an agreed budget before
 broadening access. The previously observed ZH Hint interruption has a tested and deployed correction.
 
+## L2 post-session word-use events (2026-10-27, development deployed)
+
+Code written on `codex/l2-session-events`, a new worktree based on `origin/main` `a382ce8`.
+The owner approved correct, sense-grounded speaking evidence updating the existing R0–R5 usage ladder,
+including words still in backlog, and temporary text in Redis for at most 15 minutes. No audio is stored.
+The web asks for explicit per-session consent; older clients do not opt in implicitly.
+
+- After selected-word speaking, an ID-only Celery task checks structured semantic evidence against the learner's
+  actual turn and the selected Concept's sense/forms. Server-observed prior help/model answers determine
+  `framed_use` versus `spontaneous_use`; copied, truncated, ambiguous or incorrect speech earns no event.
+  Observed speech time is retained for the existing durable-use rules. Backlog status and daily activation stay
+  unchanged; this creates no graded attempts, official scores, memory or follow-ups.
+- A new forward-only migration `20261026200927_l2_session_events.sql` stores session metadata/derived events,
+  owner-read RLS and a service-role-only invoker RPC. Evidence/result commit atomically and idempotently.
+  Rung projection can retry twice using committed events without another model call. Owner-only export includes
+  derived session data. The owner approved exactly one architecture allowlist addition for
+  `GET /learner/me/speaking-sessions/{session_id}`; all existing assertions remain.
+- Text has an absolute 900-second Redis TTL and is deleted before evidence commit. The optional
+  `speaking-analysis` Compose profile adds a separate Redis with no snapshots/AOF/replicas or disk volume.
+  The application refuses persistent/replicated Redis. Only UUIDs enter the existing durable broker.
+  Web polling shows the derived result after projection and refreshes My words/coverage; End releases the
+  microphone immediately. The feature defaults off.
+
+Tested locally in this session: full backend `python -m pytest -q`: **2017 passed, 1 skipped** (46.76s),
+including architecture/import-linter, using a Git export with LF and synthetic test-only configuration.
+Historical migration bytes and tests were preserved; the only existing test edit is the approved route entry.
+The initial sandboxed test run stalled and was stopped without a result; the final elevated local run above passed.
+Web: `npm run typecheck`, **405 unit tests**, **29 Node helper tests**, **53 deterministic browser tests**
+(including EN desktop and ZH 390px analysis/microphone cases), bundle budget and strict release audit all passed.
+`npm run lint`: zero errors, three existing React Hook warnings in container/useSessionRunner.
+`npm run manifest:release`: `web-f06503c7e8f9`, `ready_for_staging`, dist `adab326451c9`.
+`git diff --check` passed. Local tests used no live AI calls or quota.
+
+Verified in a real environment after the owner's separate approval:
+
+- Supabase development `learning-app`: the migration's DDL/permissions/missing-session path passed inside a
+  transaction followed by rollback, then was applied as ledger version `20261027033945` (`l2_session_events`).
+  A second rollback trial on the two disposable accounts executed an eligible use, replayed it without duplication,
+  checked `projecting` status and absence of a raw quote, checked real owner/foreign RLS and denied client RPC access.
+- VM `deeplingo-vm`: Docker build/pip check passed; API and canonical worker run image
+  `sha256:d2a370a8b6c6de6a58abe0141ddf1b00a4051aa679bf259112e0bee6cbacf2a9`, archive
+  `30bc71773de5e60ee61c18f12cb7730f995c8626e9a8d64de7ed0484726d42db`.
+  Queue, active, reserved and scheduled job counts were zero before replacement. The existing persistent broker,
+  Compose project, Caddy/tester-IP restrictions and queue were retained; Beat was not enabled. The new Redis has
+  AOF/snapshots off, no replicas, only tmpfs mounts and no exposed host port; the application verified this config.
+  Use `/home/Lenovo/l2-session-events-p09b79qy/runtime.override.json` with the original acceptance compose/run.env
+  for subsequent service commands. Migration must precede this API because learner export reads its new table.
+- Firebase now serves version `50c91fe491df8842`, candidate `web-f06503c7e8f9`, dist `adab326451c9`:
+  all 29 asset bytes, nine SPA routes, security/no-cache headers and the hosting-origin CORS preflight passed.
+- Exactly two real Gemini Live sessions (`gemini-3.8-live`) and two structured analysis calls
+  (`gemini-3.5-flash-lite`, 121 and 9 completion tokens, each below the approved 2000-token cap) were used.
+  EN/home ended normally at about 35 browser seconds (30.4 server seconds), ZH/video at 390px at about 33 browser
+  seconds (27.9 server seconds); no policy breach or unexpected request/page error. Both sent explicit analysis
+  consent, received ASR and completed analysis, stopped microphone/audio and reset consent when changing words.
+- EN used offline Windows speech synthesis in memory, after a Hint, with an original sentence for the selected
+  dictionary sense. The worker committed one correct `framed_use`, projected R0 -> R3 and displayed the supported
+  use on the hosted page. The word stayed in backlog; no new-word activation was spent by that event.
+- ZH replayed the companion's own first reply from memory as microphone input. ASR/analysis completed, and it
+  produced no event/R0 stayed unchanged. This is a copied-speech negative case, not a positive Chinese usage test.
+  The hosted probe checked the empty-result message immediately after a separate API poll and did not observe it;
+  that UI observation is inconclusive (the empty-result branch passed local unit/E2E tests).
+- Both owner result APIs returned 200, the other test account got 404, and unauthenticated access got 401.
+  Owned exports included derived sessions without raw text/audio/quotes. Review states, attempts, known marks,
+  memory, plans and proposals matched their baselines. Reprocessing both completed IDs returned `not_claimed`,
+  without another model call/event. Redis had zero raw-text keys after processing and after trial shutdown.
+
+Realtime is disabled again, allowed-user count zero, API healthy (including public HTTPS health/OpenAPI readback).
+Both disposable accounts were identity-checked, signed out globally and deleted. All scoped readbacks, including
+speaking sessions/target events, are empty; shared Concepts and videos were preserved. No audio or session
+transcript was written to artifacts, logs or durable database rows. No commit or push was made.
+
+The owner subsequently deferred the human pilot. The L2 change is being submitted for review on
+`codex/l2-session-events`; Realtime remains disabled.
+
+Not verified: real human speech, positive Chinese word-use evidence, independent-use/R4 in a real session, and
+longer learning outcomes/model calibration. The separate full-AI live qualification remains blocked; these bounded
+trials do not qualify every AI feature. Next: owner human-voice pilot under a new agreed budget/account allowlist,
+then review/commit/PR when requested. The approved two Live sessions and two analysis calls are spent.
+
 ## Open decisions (owner)
 
 - Plan "B" (owner decided 2026-10-26): B1, B3, B4.1, B4.2 and B4.3 are done in code. B2 (drop Celery/Redis/Beat) is NOT

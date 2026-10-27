@@ -34,6 +34,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # Only enabled for L2 analysis. Raw text must never enter the persistent broker above.
+  speaking-text:
+    image: redis:7-alpine
+    profiles: ["speaking-analysis"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    tmpfs: ["/data"]
 
   api:
     <<: *backend

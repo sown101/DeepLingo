@@ -75,10 +75,10 @@ function SpeakingPractice() {
             ))}
           </fieldset>
           <p role="status" className="small muted">{selected.length} of {MAX_WORDS} selected</p>
-          <p className="small">Your microphone audio is sent to DeepLingo and Gemini Live during the session. DeepLingo does not save an audio recording.</p>
+          <p className="small">Your microphone audio is sent to DeepLingo and Gemini Live during the session. DeepLingo does not save an audio recording. After speaking, a temporary text transcript can be analyzed to update word-use progress; the text is deleted within 15 minutes.</p>
           <label className="row">
             <input type="checkbox" style={{ width: "auto" }} checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-            <span style={{ flex: 1, minWidth: 0 }}>I agree to stream my microphone audio for this session.</span>
+            <span style={{ flex: 1, minWidth: 0 }}>I agree to stream my microphone audio and have a temporary text transcript analyzed for this session.</span>
           </label>
           <button type="submit" className="btn primary" disabled={!consent || selected.length === 0}>Continue to speaking</button>
         </form>

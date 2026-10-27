@@ -60,7 +60,9 @@ def _realtime_voice() -> GeminiLiveVoice | None:
 
 
 def get_realtime_companion_service() -> RealtimeCompanionService:
+    from app.bootstrap.wiring.session_events import get_session_events_service
     return RealtimeCompanionService(
+        session_events=get_session_events_service(),
         companion=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=realtime_policy(),
     )

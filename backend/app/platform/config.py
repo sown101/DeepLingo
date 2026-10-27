@@ -119,6 +119,10 @@ class Settings(BaseSettings):
     COMPANION_AGENT_TOOLS: bool = False
     # Realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
     # listed learner IDs (comma-separated UUIDs). Refused outside development and test.
+    # L2 extraction needs the forward migration and a separate non-persistent Redis instance.
+    COMPANION_SESSION_EVENTS_ENABLED: bool = False
+    COMPANION_SESSION_TEXT_REDIS_URL: str = ""
+    COMPANION_SESSION_EVENTS_MODEL: str = ""
     COMPANION_REALTIME_ENABLED: bool = False
     COMPANION_REALTIME_ALLOWED_USERS: str = ""
     COMPANION_REALTIME_PROJECT: str = ""

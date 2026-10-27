@@ -3,9 +3,9 @@
 The learner's client opens a WebSocket to the backend and authenticates with its first message. The
 server checks the owner-only switch and the limits, builds the conversation context exactly like the
 turn-based mode, opens the provider session and relays audio both ways. After each companion turn the
-transcript is checked and a breach ends the session. When the session ends, memory and follow-ups run
-as in the turn-based mode. Nothing here creates Attempts or Evidence or changes learner state; no
-audio or transcript is logged.
+transcript is checked and a breach ends the session. Selected-word sessions can queue consented text
+analysis for word-use events and their usage ladder. Other modes retain memory/follow-ups. No audio
+or transcript is logged.
 """
 from __future__ import annotations
 
@@ -18,12 +18,15 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.learning.application.companion import CompanionService, PreparedConversation
 from app.modules.learning.application.companion_views import CompanionFinishView
+from app.modules.learning.application.session_events import (
+    LearnerTurn, SelectedWord, SessionEventsService, SessionText, contains_form,
+)
 from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 from app.modules.learning.domain.companion import MAX_ITEMS, CompanionEntry, CompanionMessage, clip_message
@@ -167,6 +170,7 @@ class _Start(BaseModel):
     library_item_id: UUID | None = None
     day: date | None = None
     target_concept_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=MAX_ITEMS)
+    analyze_session: bool = Field(default=False, strict=True)
 
 
 @dataclass
@@ -176,6 +180,17 @@ class _Session:
     day: date | None
     started: float
     transient: bool = False
+    analyze_session: bool = False
+    id: UUID = field(default_factory=uuid4)
+    analysis_turns: list[LearnerTurn] = field(default_factory=list)
+    assisted_ids: set[UUID] = field(default_factory=set)
+    examples: list[str] = field(default_factory=list)
+    turn_assistance: list[UUID] = field(default_factory=list)
+    turn_examples_seen: int = 0
+    turn_occurred_at: datetime | None = None
+    support_truncated: bool = False
+    turn_support_truncated: bool = False
+    analysis: dict | None = None
     history: list[CompanionMessage] = field(default_factory=list)
     learner_turn: list[str] = field(default_factory=list)
     companion_turn: list[str] = field(default_factory=list)
@@ -216,12 +231,14 @@ def _last_learner(session: _Session) -> str:
 
 class RealtimeCompanionService:
     def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
-                 verifier: TokenVerifier, policy: RealtimePolicy):
+                 verifier: TokenVerifier, policy: RealtimePolicy,
+                 session_events: SessionEventsService | None = None):
         self.companion = companion
         self.voice = voice
         self.gate = gate
         self.verifier = verifier
         self.policy = policy
+        self.session_events = session_events
 
     async def run(self, channel: ClientChannel) -> None:
         user = await self._authenticate(channel)
@@ -251,7 +268,7 @@ class RealtimeCompanionService:
                 await self._refuse(channel, 4400, exc.code, str(exc))
                 return
             session = _Session(user=user, prepared=prepared, day=start.day, started=time.monotonic(),
-                               transient=start.target_concept_ids is not None)
+                               transient=start.target_concept_ids is not None, analyze_session=start.analyze_session)
             await self._converse(channel, session, budget)
         finally:
             self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
@@ -317,7 +334,8 @@ class RealtimeCompanionService:
         await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
                                             "remembered": finished.remembered if finished else False,
                                             "follow_ups": [item.model_dump(mode="json")
-                                                           for item in (finished.follow_ups if finished else [])]}))
+                                                           for item in (finished.follow_ups if finished else [])],
+                                            **({"analysis": session.analysis} if session.analysis else {})}))
         await self._safe(channel.close(1000))
         self._trace(session)
 
@@ -361,12 +379,21 @@ class RealtimeCompanionService:
                     await channel.send_bytes(event.pcm)
                 elif isinstance(event, TranscriptPiece):
                     text = clean_transcript(event.text) if event.role == "companion" else event.text
+                    if event.role == "learner" and not session.learner_turn:
+                        # Barge-in can arrive before the companion's turn-complete event.
+                        self._note_support(session, "".join(session.companion_turn))
+                        session.turn_occurred_at = datetime.now(UTC)
+                        session.turn_assistance = list(session.assisted_ids)
+                        session.turn_examples_seen = len(session.examples)
+                        session.turn_support_truncated = session.support_truncated
                     (session.learner_turn if event.role == "learner" else session.companion_turn).append(text)
                     if text:
                         await channel.send_json({"type": "transcript", "role": event.role, "text": text})
                 elif isinstance(event, ToolCall):
                     await self._tool_call(channel, connection, session, event)
                 elif isinstance(event, Interrupted):
+                    if session.transient:
+                        self._flush_turn(session)
                     await channel.send_json({"type": "interrupted"})
                 elif isinstance(event, TurnComplete):
                     breach = transcript_breach("".join(session.companion_turn), language)
@@ -396,12 +423,17 @@ class RealtimeCompanionService:
                 await channel.send_json({"type": "hint", **fields, "items": [
                     {"id": item.item_id, "text": item.text, "meaning": item.meaning} for item in items]})
                 response, session.hints = {"shown": True, "words_shown": [item.text for item in items]}, session.hints + 1
+                if session.transient:
+                    session.assisted_ids.update(UUID(item.item_id) for item in items)
+                for text in fields.values():
+                    self._note_support(session, text)
         elif call.name == "show_correction":
             quote, suggestion, note = (_text(args.get(key)) or "" for key in ("quote", "suggestion", "note"))
             if valid_correction(quote=quote, suggestion=suggestion, note=note, learner_said=learner_said):
                 await channel.send_json({"type": "correction", "quote": quote, "suggestion": suggestion,
                                          "note": note})
                 response, session.corrections = {"shown": True}, session.corrections + 1
+                self._note_support(session, suggestion)
         elif call.name == "lookup_word":
             response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
         else:
@@ -439,15 +471,58 @@ class RealtimeCompanionService:
         said = " ".join("".join(session.learner_turn).split())
         reply = " ".join("".join(session.companion_turn).split())
         if said:
+            if session.transient and len(session.analysis_turns) < 40:
+                session.analysis_turns.append(LearnerTurn(
+                    text=clip_message(said), assisted_ids=session.turn_assistance,
+                    occurred_at=session.turn_occurred_at,
+                    examples_seen=session.turn_examples_seen,
+                    truncated=len(said) > 300 or session.turn_support_truncated,
+                ))
             session.history.append(CompanionMessage(role="learner", text=clip_message(said)))
         if reply:
+            self._note_support(session, reply)
             session.history.append(CompanionMessage(role="companion", text=clip_message(reply)))
             session.turns += 1
         session.history = session.history[-MAX_HISTORY_MESSAGES:]
         session.learner_turn, session.companion_turn = [], []
 
+    def _note_support(self, session: _Session, text: str | None) -> None:
+        if not session.transient or not text:
+            return
+        if len(text) > 300 or len(session.examples) >= 80:
+            session.support_truncated = True
+        if len(session.examples) < 80:
+            session.examples.append(clip_message(text))
+        ticket = session.prepared.ticket
+        for item in ticket.items:
+            if any(contains_form(text, form, ticket.language_code) for form in item.forms):
+                session.assisted_ids.add(UUID(item.item_id))
+
     async def _finish(self, session: _Session):
         if session.transient:
+            if session.analyze_session and self.session_events is not None and session.analysis_turns and session.end_reason not in {"policy", "invalid_audio"}:
+                try:
+                    ticket = session.prepared.ticket
+                    data = SessionText(
+                        id=session.id, user_id=session.user.id, language_code=ticket.language_code,
+                        library_item_id=ticket.library_item_id,
+                        context_key=("video:" + str(ticket.library_item_id) if ticket.library_item_id
+                                     else "home:" + ticket.topic[:100].casefold()),
+                        ended_at=datetime.now(UTC),
+                        targets=[SelectedWord(concept_id=UUID(item.item_id), text=item.text, meaning=item.meaning,
+                                              forms=list(item.forms)) for item in ticket.items],
+                        turns=session.analysis_turns, examples=session.examples,
+                    )
+                    try:
+                        session.analysis = await asyncio.wait_for(
+                            asyncio.to_thread(self.session_events.submit, data), timeout=5,
+                        )
+                    except asyncio.TimeoutError:
+                        # The thread may still complete. Poll this ID rather than claim failure or enqueue again.
+                        session.analysis = {"session_id": str(session.id), "status": "queued"}
+                except Exception:
+                    logger.warning("speaking analysis context could not be submitted")
+                    session.analysis = {"session_id": str(session.id), "status": "unavailable"}
             return CompanionFinishView(remembered=False)
         try:
             return await asyncio.to_thread(self.companion.end_conversation, session.user, session.prepared,

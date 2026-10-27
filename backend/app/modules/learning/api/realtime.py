@@ -7,13 +7,26 @@ cannot set headers on a WebSocket, and a token in the URL would reach logs), the
 and JSON events: transcript, turn_complete, interrupted, ended, error.
 """
 import json
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, WebSocket
+from fastapi import APIRouter, Depends, HTTPException, WebSocket
+from app.modules.identity.api.dependencies import require_authenticated_user
+from app.modules.identity.contracts import CurrentUser
+from app.bootstrap.wiring.session_events import get_session_events_service
 
 from app.bootstrap.wiring.realtime import get_realtime_companion_service
 from app.modules.learning.application.realtime import RealtimeCompanionService
 
 router = APIRouter()
+
+
+@router.get("/learner/me/speaking-sessions/{session_id}")
+def speaking_session_result(session_id: UUID, user: CurrentUser = Depends(require_authenticated_user),
+                            service=Depends(get_session_events_service)):
+    result = service.result(user.id, session_id) if service is not None else None
+    if result is None:
+        raise HTTPException(404, detail={"code": "speaking_session_not_found"})
+    return result
 
 
 class _WebSocketChannel:

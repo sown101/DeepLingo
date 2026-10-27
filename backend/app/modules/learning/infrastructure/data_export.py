@@ -37,6 +37,9 @@ class LearningDataSection:
                                           filters={"user_id": str(user_id)}))
         skips = select_rows(self.client, "learner_quick_review_skips", "concept_id,created_at",
                             filters={"user_id": str(user_id)})
-        return {"sessions": sessions, "activities": activities, "study_plans": plans,
+        speaking = select_rows(self.client, "speaking_sessions",
+                               "id,language_code,library_item_id,status,targets,events,occurred_at,created_at",
+                               filters={"user_id": str(user_id)})
+        return {"speaking_sessions": speaking, "sessions": sessions, "activities": activities, "study_plans": plans,
                 "study_plan_proposals": proposals, "practice_events": practice,
                 "looked_up_words": looked_up, "quick_review_skips": skips}

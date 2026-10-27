@@ -64,6 +64,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/speaking/jam/live"),
     ("POST", "/learner/me/speaking/jam/report"),
     # Non-evidential voice companion (raw audio + signed session ticket only).
+    ("GET", "/learner/me/speaking-sessions/{session_id}"),
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
