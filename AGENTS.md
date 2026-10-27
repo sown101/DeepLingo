@@ -5,11 +5,11 @@ guided by a companion. The code is `backend/` (FastAPI, PostgreSQL/Supabase, Cel
 `deeplingo_app/` (Flutter) and `deeplingo_web/` (React/TypeScript); these facts come from the
 code, not from legacy docs.
 
-The owner is redesigning the project (decided 2026-10-25): learning method, architecture,
-domain model, data and component rules are not yet re-decided. Everything written before that
-date is **legacy**: the old ADRs, architecture docs and product plans were deleted on 2026-10-26
-and stay in git history (commit `2b67a0a`); the former AGENTS.md files are in
-`docs/archive/legacy-rules/`. Legacy records what was tried and why. It is evidence, not authority.
+The owner is redesigning the project: learning method, architecture, domain model, data and
+component rules are not yet re-decided. Everything written before the redesign is **legacy**:
+the old ADRs, architecture docs and product plans were deleted and stay in git history
+(commit `2b67a0a`); the former AGENTS.md files are in `docs/archive/legacy-rules/`. Legacy
+records what was tried and why. It is evidence, not authority.
 
 ## Whose instruction wins
 
@@ -39,7 +39,10 @@ conflicts with a rule, state the conflict and ask.
 
 ## How to work
 
-- Before editing a file, read it and the tests that cover it.
+- Before editing a file, read it and the tests that cover it. For a trivial change (a typo, a
+  one-line fix) use judgment and keep the process short.
+- When a request can be read more than one way, state the reading you chose or ask; do not
+  pick one silently.
 - Change only the files and lines the task needs. Keep the surrounding code's naming,
   formatting and structure. Put unrelated problems in your report instead of fixing them.
 - Write the minimum that solves the task: no speculative features, abstractions or
@@ -64,8 +67,7 @@ conflicts with a rule, state the conflict and ask.
 
 ## Documents
 
-- One place per fact. Progress belongs in one status file, `docs/product/STATUS.md`
-  (rewritten 2026-10-26).
+- One place per fact. Progress belongs in one status file, `docs/product/STATUS.md`.
 - Do not create per-round or per-task documents. Put evidence of a round in the commit message
   or PR description.
 - Create a new `.md` file only when the task asks for it; otherwise update the existing one.

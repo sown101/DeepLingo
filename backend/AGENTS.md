@@ -5,11 +5,11 @@ Inherits the root [rules](../AGENTS.md). Former backend rules are archived in
 
 ## Commands
 
-Run from `backend/`.
+Run from `backend/` with the project virtualenv (`venv/`) active.
 
-- All tests: `venv/Scripts/python.exe -m pytest -q` (`pytest.ini` points at `tests/`).
-- Boundary checks: `venv/Scripts/python.exe -m pytest -q tests/architecture` (import-linter
-  contracts in `.importlinter`). Keep green.
+- All tests: `python -m pytest -q` (`pytest.ini` points at `tests/`).
+- Boundary checks: `python -m pytest -q tests/architecture` (import-linter contracts in
+  `.importlinter`). Keep green.
 - Worker: `celery -A app.bootstrap.worker`.
 - Migrations: `supabase/migrations/`. Never edit a migration that was already applied. Applying
   one to any environment needs the owner's approval for that environment.
