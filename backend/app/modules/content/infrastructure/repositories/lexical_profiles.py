@@ -54,7 +54,8 @@ class LexicalProfileRepository(V3Repository):
             return None
         row = rows[0]
         return StoredProfile(UUID(str(row["transcript_id"])), row["language_code"], int(row["profile_version"]),
-                             int(row["token_count"]), int(row["proper_noun_count"]), int(row["speech_ms"]))
+                             int(row["token_count"]), int(row["proper_noun_count"]), int(row["speech_ms"]),
+                             row.get("source_hash"))
 
     def lexemes(self, transcript_id: UUID) -> list[Lexeme]:
         return self._lexemes.list_for_transcript(transcript_id)
@@ -65,6 +66,7 @@ class LexicalProfileRepository(V3Repository):
             "transcript_id": str(profile.transcript_id), "language_code": profile.language_code,
             "profile_version": profile.version, "token_count": profile.token_count,
             "proper_noun_count": profile.proper_noun_count, "speech_ms": profile.speech_ms,
+            "source_hash": profile.source_hash,
         }, on_conflict="transcript_id").execute()
 
 
