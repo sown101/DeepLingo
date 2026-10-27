@@ -29,11 +29,12 @@ word lists and bulk import; `c516484` video word profile and personal lexical co
 
 ## Transcript profile freshness (2026-10-27, code written and tested locally)
 
-L2 post-session events were committed as `238c027` and submitted separately in PR #11
-(`codex/l2-session-events` -> `main`). GitHub quality and deterministic browser checks both passed;
-the PR is open and mergeable, not merged. The owner deferred the human-voice pilot.
+L2 post-session events (`238c027`) were merged through PR #11 into `main` as `30361a5`.
+GitHub quality and deterministic browser checks passed; no outstanding review threads or requested changes.
+The owner deferred the human-voice pilot.
 
-Code written on the separate branch `codex/video-profile-freshness`, based on `origin/main` `a382ce8`:
+Code written on the separate branch `codex/video-profile-freshness`, initially based on `a382ce8`
+and rebased onto `origin/main` `30361a5` after PR #11 merged (preserving the L2 code):
 lexical profile caches previously checked only the algorithm version. Replacing, adding or removing
 segments, changing their timestamps, or correcting a track's language could keep serving old words,
 speech rate and personal coverage. A SHA-256 of the ordered text/timing snapshot now identifies the source;
@@ -49,18 +50,22 @@ full run had nine environment-isolation failures from injecting synthetic settin
 and one CRLF artifact-hash failure; the runner/export was corrected without editing any existing test or
 historical migration. Regression coverage includes English/Chinese replacements, empty text, timing,
 language, legacy caches, the recommendation budget and actual personal-coverage service integration.
+After rebasing onto the merged L2 code, the complete backend suite was rerun in this session:
+**2031 passed, 1 skipped** (49.67s), including architecture/import-linter. Backend source archive
+`aec7044250e44da02a4159ee549f5b7b89bbef9b53b8fd6290eb289c1d89c3d8` was prepared from code commit `f507d4f`.
 
 Not verified in a real environment: new column/constraint and PostgREST write/readback, request latency
 with long transcripts or large libraries. The new forward-only migration
 `20261027041257_video_profile_source_hash.sql` is written but **not applied**. It adds one nullable hash
 column, leaving existing rows for lazy rebuilding. Apply it before deploying this backend. The change is
-not committed/pushed or deployed yet; no AI/provider calls or environment writes were made for it.
+committed on `codex/video-profile-freshness` and is being submitted for review; it is not deployed.
+No AI/provider calls or development environment writes were made for this fix.
 
 Cache hits now read the current segments in pages to validate freshness; dictionary lookups are still
 avoided. This fixes transcript freshness, not semantic segmentation accuracy or Chinese level calibration.
 Dictionary changes still use the existing profile-version invalidation mechanism. Next: review this fix
-and approve its migration/deployment separately. Any release must retain the L2 code from PR #11;
-deploying this branch's older base alone would omit L2 session events.
+and approve its migration/deployment separately on development `learning-app` and `deeplingo-vm`.
+The prepared backend includes PR #11. Realtime stays off, with no new voice or AI budget requested.
 
 ## Not verified
 
