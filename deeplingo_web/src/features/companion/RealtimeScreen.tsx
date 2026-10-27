@@ -101,6 +101,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
   const sampleRate = useRef(24_000);
   const timers = useRef<number[]>([]);
   const deadline = useRef(0);
+  const attempt = useRef(0);
 
   function stopMedia() {
     timers.current.forEach((id) => window.clearInterval(id));
@@ -112,6 +113,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
   }
 
   useEffect(() => () => {
+    attempt.current += 1;
     session.current?.close();
     session.current = null;
     stopMedia();
@@ -169,6 +171,11 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
 
   async function start() {
     if (!selected) return;
+    const currentAttempt = ++attempt.current;
+    const isCurrent = () => attempt.current === currentAttempt;
+    session.current?.close();
+    session.current = null;
+    stopMedia();
     setError(null);
     setLines([]);
     setCards([]);
@@ -176,6 +183,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
     setPhase("connecting");
     try {
       const auth = await gateway.currentSession();
+      if (!isCurrent()) return;
       if (!auth) {
         setError(realtimeErrorMessage("authentication_required"));
         setPhase("failed");
@@ -183,11 +191,18 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       }
       // Start the player inside the click so the browser allows playback.
       player.current = createPcmPlayer();
-      recorder.current = await startPcmRecorder();
+      const capture = await startPcmRecorder();
+      // Permission may resolve after leaving the page or choosing different words.
+      if (!isCurrent()) {
+        capture.dispose();
+        return;
+      }
+      recorder.current = capture;
       const live = new RealtimeSession(realtimeUrl(config.apiBaseUrl), {
-        onEvent,
-        onAudio: (samples) => player.current?.enqueue(samples, sampleRate.current),
+        onEvent: (event) => { if (isCurrent()) onEvent(event); },
+        onAudio: (samples) => { if (isCurrent()) player.current?.enqueue(samples, sampleRate.current); },
         onClosed: () => {
+          if (!isCurrent()) return;
           session.current = null;
           stopMedia();
           setPhase((current) => {
@@ -203,6 +218,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
         ...(targetConceptIds ? { target_concept_ids: targetConceptIds, analyze_session: true } : {}) });
     } catch (cause) {
+      if (!isCurrent()) return;
       stopMedia();
       setError(cause instanceof MicrophoneError
         ? cause.kind === "denied"

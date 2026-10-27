@@ -535,6 +535,29 @@ No audio or session transcript was collected for L3. The human pilot remains def
 Next: review the deployed video-learning flow; resume the human-voice pilot only when the owner chooses its scope
 and budget. The approved L3 development rollout is complete.
 
+### Speaking startup cancellation (2026-10-27, local correction)
+
+code written on `codex/l3-speaking-cancellation`, based on `origin/main` `11a4a40`: leaving the screen,
+changing words or changing video while authentication/microphone permission was pending could let startup
+continue after consent was reset, opening a socket and retaining late microphone capture. A new attempt identity
+invalidates pending startup on unmount/restart, disposes late capture and ignores obsolete socket callbacks.
+Restart closes the previous socket before creating another. No API, database or learning-rule change.
+
+tested locally: seven new unit cases, five failing before the fix and all passing after; the other two are controls.
+The related L2/L3 suite passed 34 tests. Final full `npm test`: **423 passed** in 51 files;
+`npm run test:e2e:deterministic -- --workers=2`: **57 passed** (1.4m). Two new browser cases use actual Chromium
+fake-microphone tracks with a delayed permission result (EN desktop/ZH 390px); navigating away or changing words
+before granting permission stops every returned track, opens zero companion sockets and preserves fresh consent.
+All Auth/API responses in these browser tests are synthetic; external requests are blocked. The initial browser
+probe counted Vite's development socket; its matcher was corrected to the companion endpoint before the final run.
+TypeScript, lint (zero errors, three existing Hook warnings), production Vite build, 115 KiB bundle budget
+(112.5 KiB initial JS gzip), strict build audit and `git diff --check` passed. Existing tests were not edited.
+
+verified in a real environment: **not performed for this correction yet**. The owner requested the next step:
+commit/push/PR and update the existing Firebase development web. This correction is being submitted; the hosted
+release check will use synthetic Auth/API and Chromium fake microphone, without a real learner or provider call.
+Backend/Flutter are unchanged and their suites were not rerun. The human-voice pilot remains deferred.
+
 ## Open decisions (owner)
 
 - Plan "B" (owner decided 2026-10-26): B1, B3, B4.1, B4.2 and B4.3 are done in code. B2 (drop Celery/Redis/Beat) is NOT
