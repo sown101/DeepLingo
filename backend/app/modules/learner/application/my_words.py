@@ -118,10 +118,17 @@ class NextReviewReader(Protocol):
     def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, datetime]: ...
 
 
+class VideoWordLinks(Protocol):
+    def for_video(self, user_id: UUID, library_item_id: UUID) -> set[UUID] | None: ...
+    def add(self, user_id: UUID, library_item_id: UUID, concept_id: UUID) -> None: ...
+
+
 class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, reviews: NextReviewReader,
-                 preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None):
+                 preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None,
+                 video_words: VideoWordLinks | None = None):
+        self.video_words = video_words
         self.targets = targets
         self.saved = saved
         self.known = known
@@ -132,7 +139,10 @@ class MyWordsService:
 
     def save(self, user: CurrentUser, request: SaveFromLookup | SaveFromDictionary | SaveFromOccurrence) -> MyWordView:
         try:
-            return self._save(user, request)
+            result = self._save(user, request)
+            if self.video_words is not None and isinstance(request, (SaveFromLookup, SaveFromOccurrence)):
+                self.video_words.add(user.id, request.library_item_id, result.concept_id)
+            return result
         except MyWordsError:
             raise
         except ValueError as exc:
@@ -204,11 +214,21 @@ class MyWordsService:
             raise MyWordsError("Word status is not available.", status_code=503, code="targets_unavailable")
         return self.targets.activate_for_today(user, language_code)
 
-    def list(self, user: CurrentUser, language_code: str | None = None) -> MyWordsView:
+    def list(self, user: CurrentUser, language_code: str | None = None,
+             library_item_id: UUID | None = None) -> MyWordsView:
+        linked = None
+        if library_item_id is not None:
+            if self.video_words is None:
+                raise MyWordsError("Video words are unavailable.", status_code=503, code="video_words_unavailable")
+            linked = self.video_words.for_video(user.id, library_item_id)
+            if linked is None:
+                raise MyWordsError("Video not found in your Library.", status_code=404, code="library_item_not_found")
         language = language_code.strip().casefold() if language_code else None
         saved = [SavedWord(**row) for row in self.saved.list_for_user(user.id)]
         known = self.known.list_for_user(user.id)
         ids = list(dict.fromkeys([item.concept_id for item in saved] + [item.concept_id for item in known]))
+        if linked is not None:
+            ids = [concept_id for concept_id in ids if concept_id in linked]
         concepts = {item.id: item for item in (self.concepts.list_by_ids(ids) if ids else [])
                     if language is None or item.language_code == language}
         views = self._views(saved, known, concepts, user, known_ids={item.concept_id for item in known})

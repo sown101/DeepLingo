@@ -16,14 +16,17 @@ export function SpeakingPracticeScreen() {
 function SpeakingPractice() {
   const [params] = useSearchParams();
   const selectedEntry = entryFrom(params);
+  const fromVideo = params.get("scope") === "video" && selectedEntry?.entry === "video";
   const { words, onboarding } = useContainer();
   const [selected, setSelected] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
   const [confirmed, setConfirmed] = useState<MyWord[] | null>(null);
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile(), retry: false });
   const language = profile.data?.learning_language;
-  const targets = useQuery({ queryKey: ["my-words", language], queryFn: () => words.list(language ?? undefined),
-                             enabled: Boolean(language), retry: false });
+  const targets = useQuery({
+    queryKey: fromVideo ? ["my-words", language, "video", selectedEntry?.item] : ["my-words", language],
+    queryFn: () => fromVideo ? words.list(language ?? undefined, selectedEntry?.item ?? undefined) : words.list(language ?? undefined),
+    enabled: Boolean(language), retry: false });
   const eligible = (targets.data?.words ?? []).filter((word) => word.saved && word.languageCode === language
     && (word.status === "active" || word.status === "backlog"));
 
@@ -47,6 +50,7 @@ function SpeakingPractice() {
   );
   return (
     <section className="stack">
+      {fromVideo ? <Link to={`/library/videos/${selectedEntry.item}/learn`}>Back to video learning</Link> : null}
       <h1>Choose words to speak with</h1>
       <p>Discuss {selectedEntry.entry === "video" ? "this video" : "a topic"} with your companion using words you choose.</p>
       <p className="muted small">Choose up to {MAX_WORDS} words. Waiting words stay waiting in My words; this conversation does not mark them known.</p>
@@ -58,7 +62,8 @@ function SpeakingPractice() {
       ) : profile.isPending || (language && targets.isPending) ? <p role="status">Loading your words…</p> : !language ? (
         <Link to="/onboarding">Choose your learning language first</Link>
       ) : eligible.length === 0 ? (
-        <p>No words to choose yet. <Link to="/words">Add words to My words</Link> or save them from a video.</p>
+        fromVideo ? <p>No saved words to practise yet. <Link to={`/library/videos/${selectedEntry.item}/learn`}>Save words from this video</Link></p>
+          : <p>No words to choose yet. <Link to="/words">Add words to My words</Link> or save them from a video.</p>
       ) : (
         <form className="stack" onSubmit={confirm}>
           <fieldset className="stack">

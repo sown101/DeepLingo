@@ -186,13 +186,14 @@ def get_my_words_service():
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
+    from app.modules.learner.infrastructure.video_words import VideoWordRepository
     client = service_client()
     return MyWordsService(
         saved=SavedConceptRepository(client), known=KnownConceptRepository(client),
         resolver=get_word_concept_service(),
         concepts=ConceptRepository(client),
         reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
-        targets=get_word_targets_service(),
+        targets=get_word_targets_service(), video_words=VideoWordRepository(client),
     )
 
 

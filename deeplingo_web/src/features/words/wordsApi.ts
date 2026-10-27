@@ -32,8 +32,11 @@ export interface TargetSettings {
 export class WordsApi {
   constructor(private readonly client: ApiClient) {}
 
-  async list(languageCode?: string): Promise<MyWordsView> {
-    const query = languageCode ? `?language_code=${encodeURIComponent(languageCode)}` : "";
+  async list(languageCode?: string, libraryItemId?: string): Promise<MyWordsView> {
+    const params = new URLSearchParams();
+    if (languageCode) params.set("language_code", languageCode);
+    if (libraryItemId) params.set("library_item_id", libraryItemId);
+    const query = params.size ? `?${params.toString()}` : "";
     return parseMyWordsView(await this.client.get<unknown>(`/learner/me/words${query}`));
   }
 

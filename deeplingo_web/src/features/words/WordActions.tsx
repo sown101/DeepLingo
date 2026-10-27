@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useInRouterContext, useLocation } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { SaveWordRequest } from "./wordsApi";
@@ -16,6 +16,7 @@ export function WordActions({
   save: SaveWordRequest;
   knownCheckPath?: string;
 }) {
+  const inRouter = useInRouterContext();
   const { words } = useContainer();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<AboveLevelNotice | null>(null);
@@ -28,6 +29,7 @@ export function WordActions({
     onError: (error) => setNotice(aboveLevelNotice(error)),
   });
   const saved = mutation.data;
+  const videoPath = save.source !== "dictionary" ? `/library/videos/${save.library_item_id}/learn` : null;
 
   return (
     <div className="word-actions stack">
@@ -46,6 +48,7 @@ export function WordActions({
           </Link>
         ) : null}
       </div>
+      {saved && videoPath && inRouter ? <SavedVideoLink to={videoPath} /> : null}
       {knownCheckPath ? (
         <p className="small muted">“I know this” starts a short check. Get every answer right and the word leaves new practice.</p>
       ) : null}
@@ -67,6 +70,11 @@ export function WordActions({
       {mutation.isError && !notice ? <p className="error" role="alert">{saveError(mutation.error)}</p> : null}
     </div>
   );
+}
+
+function SavedVideoLink({ to }: { to: string }) {
+  const location = useLocation();
+  return location.pathname === to ? null : <Link className="btn secondary" to={to}>Learn and speak with this video's words</Link>;
 }
 
 function saveError(error: unknown): string {

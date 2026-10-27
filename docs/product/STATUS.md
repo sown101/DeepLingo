@@ -58,7 +58,7 @@ Not verified in a real environment: new column/constraint and PostgREST write/re
 with long transcripts or large libraries. The new forward-only migration
 `20261027041257_video_profile_source_hash.sql` is written but **not applied**. It adds one nullable hash
 column, leaving existing rows for lazy rebuilding. Apply it before deploying this backend. The change is
-committed on `codex/video-profile-freshness` and is being submitted for review; it is not deployed.
+merged through PR #12 as `196870d`; it is not deployed.
 No AI/provider calls or development environment writes were made for this fix.
 
 Cache hits now read the current segments in pages to validate freshness; dictionary lookups are still
@@ -455,6 +455,56 @@ Not verified: real human speech, positive Chinese word-use evidence, independent
 longer learning outcomes/model calibration. The separate full-AI live qualification remains blocked; these bounded
 trials do not qualify every AI feature. Next: owner human-voice pilot under a new agreed budget/account allowlist,
 then review/commit/PR when requested. The approved two Live sessions and two analysis calls are spent.
+
+## L3 video learning loop (2026-10-27, code written and tested locally)
+
+Owner decision in chat: L3 connects choosing a video, saving words, speaking with them and viewing progress.
+The human-voice pilot remains deferred. Code is on the new branch `codex/l3-video-learning-loop`, based on
+`origin/main` `196870d` (merged L2 PR #11 and cache-freshness PR #12).
+
+- New lazy-loaded `/library/videos/:libraryItemId/learn` shows a Watch action, words/phrases from prepared
+  transcript occurrences, meaning/save actions, video-scoped speaking and current stages of the saved words.
+  Chinese selectors use Unicode codepoints. Context meanings and Concept identity are resolved by the server.
+- Saving an occurrence/lookup now links the resolved saved Concept to that owned Library item. The additive
+  `learner_video_words` table uses composite foreign keys to both the owned Library video and owned saved word,
+  owner-read RLS and service-role writes. Removing a saved word or Library item cascades its private links;
+  shared content is retained. Global dictionary saves do not invent a video source.
+- Existing `GET /learner/me/words` accepts optional UUID `library_item_id`, checks ownership before reading words
+  and loads Concept details only for linked IDs. Global reads and daily activation rules stay as implemented.
+  No backend route/architecture allowlist or existing automated test was changed. Owned exports include links.
+- Speaking from L3 lists saved active/backlog words of this video, requires fresh word choice and audio/text
+  consent and uses the existing L2 relay. The legacy unscoped L2 links still work. Returning to the video carries
+  only a derived session reference in browser history; pending owned analysis can finish and refresh server rungs.
+  Reloading reads progress from the server. Watching/saving gives no new word-use credit; progress labels describe
+  the word's current stage across practice, not a score for finishing this video. A different learning language
+  requires an explicit profile change before speaking. No new audio/transcript storage was added.
+
+Tested locally in this session: backend full `python -m pytest -q` on an LF export with synthetic `.env` and exact
+historical SQL blobs: **2044 passed, 1 skipped** (61.79s), including architecture/import-linter. Related learner,
+export and architecture tests: **130 passed**. A scoped-read regression failed before filtering the Concept read
+to linked IDs and passed after. Final source archive:
+`da770cefc2186a20b27fae6a23ad047ec4c051d9d5dcb602046a2400da25287c`.
+
+Web six release gates passed: typecheck, **416 unit tests**, **29 Node helper tests**, **55 deterministic browser
+tests**, bundle budget and strict release audit. Initial full unit runs caught two old LookupSheet failures from
+an unconditional Router hook introduced in the new save navigation. A new routerless regression also failed before
+the fix; only the context-dependent link was extracted, and all old tests were preserved. Final lint: zero errors,
+three existing Hook warnings. EN desktop and ZH 390px full journeys use mocked Auth/API/Live plus Chromium's fake
+microphone: Library -> meaning -> one selector-only save -> explicit speech consent -> pending result -> refreshed
+server rung -> reload, with no extra saves/sockets or unexpected requests/page errors. Mobile has no overflow.
+Visual inspection of the generated mobile screenshot passed. Manifest: `web-e012cde6d7de`, `ready_for_staging`,
+dist `cb4afbdb8762` (32 files). Separate live qualification remains blocked.
+
+Not verified in a real environment for this addition: new table/RLS/FKs, save/retry and scoped readback, hosted
+L3 navigation and cache latency. Cache migration `20261027041257_video_profile_source_hash.sql` and L3 migration
+`20261027070826_video_learning_words_l3.sql` are written but **not applied**. Both must precede the new backend:
+its exporter reads the L3 table and video saves write links. Deploy backend/worker before the new web client.
+No new deployment, migration, learner account or AI/provider call was made for L3. The owner approved PR finalization and the bounded development rollout; it is now being submitted.
+
+Next: obtain approval to submit/merge the L3 PR and roll out both migrations on development `learning-app`,
+API/worker on `deeplingo-vm` and the existing Firebase site. Proposed verification uses at most two disposable
+learners, three existing video caches, no AI/Live calls and keeps Realtime off. Positive Chinese semantic use,
+human-voice quality, calibration and large-account/long-video performance still need separate verification.
 
 ## Open decisions (owner)
 
