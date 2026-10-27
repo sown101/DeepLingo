@@ -6,6 +6,8 @@ is the same for every learner; a learner's own coverage is computed elsewhere fr
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections import defaultdict
 from dataclasses import dataclass
@@ -52,6 +54,7 @@ class StoredProfile:
     token_count: int
     proper_noun_count: int
     speech_ms: int
+    source_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,7 +87,10 @@ class LexicalProfileService:
 
     def cached(self, transcript_id: UUID) -> LexicalProfile | None:
         stored = self.store.get(transcript_id)
-        if stored is None or stored.version != PROFILE_VERSION:
+        if stored is None or stored.version != PROFILE_VERSION or stored.source_hash is None:
+            return None
+        rows = self.segments.spans_and_texts(transcript_id)
+        if stored.source_hash != _source_hash(rows):
             return None
         return LexicalProfile(stored, self.store.lexemes(transcript_id))
 
@@ -94,7 +100,7 @@ class LexicalProfileService:
         if language not in SUPPORTED_LANGUAGES:
             return None
         found = self.cached(transcript_id)
-        if found is not None:
+        if found is not None and found.profile.language_code == language:
             return found
         built = self.build(transcript_id, language)
         if built is not None:
@@ -115,7 +121,7 @@ class LexicalProfileService:
         if not lexemes:
             return None
         profile = StoredProfile(transcript_id, language, PROFILE_VERSION, sum(item.occurrences for item in lexemes),
-                                proper, speech_ms)
+                                proper, speech_ms, _source_hash(rows))
         return LexicalProfile(profile, lexemes)
 
     # --- English-like text -------------------------------------------------------
@@ -197,6 +203,12 @@ class LexicalProfileService:
         return grouped
 
 
+def _source_hash(rows: list[tuple[int, int, str]]) -> str:
+    """Exact text, segment order and timings; no raw transcript is added to the cache row."""
+    source = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(source).hexdigest()
+
+
 def _base_forms(entry: DictionaryEntry) -> list[str]:
     return [word for sense in entry.definitions if isinstance(sense, dict)
             for word in sense.get("form_of") or [] if isinstance(word, str)]
@@ -246,6 +258,8 @@ class LibraryLexicalProfiles:
             if track.language_code.casefold().split("-")[0] not in SUPPORTED_LANGUAGES:
                 continue
             profile = self.profiles.cached(track.id)
+            if profile is not None and profile.profile.language_code != track.language_code.casefold().split("-")[0]:
+                profile = None
             if profile is None and budget > 0:
                 budget -= 1
                 try:

@@ -27,6 +27,41 @@ word lists and bulk import; `c516484` video word profile and personal lexical co
   two tests that need `.env`), import-linter, web typecheck, unit tests, lint, build.
 - Verified on the real database: building and caching word profiles for two English videos and one Chinese video.
 
+## Transcript profile freshness (2026-10-27, code written and tested locally)
+
+L2 post-session events were committed as `238c027` and submitted separately in PR #11
+(`codex/l2-session-events` -> `main`). GitHub quality and deterministic browser checks both passed;
+the PR is open and mergeable, not merged. The owner deferred the human-voice pilot.
+
+Code written on the separate branch `codex/video-profile-freshness`, based on `origin/main` `a382ce8`:
+lexical profile caches previously checked only the algorithm version. Replacing, adding or removing
+segments, changing their timestamps, or correcting a track's language could keep serving old words,
+speech rate and personal coverage. A SHA-256 of the ordered text/timing snapshot now identifies the source;
+stale or legacy caches rebuild on demand, within the existing recommendation build budget. Unchanged
+transcripts reuse the dictionary result. Chinese segmentation, HSK/derived-level rules and learner-known
+rules were not changed. No raw transcript is added to the profile row.
+
+Tested locally: ten new regression cases failed before the fix (one unchanged-cache control passed).
+After the fix and three additional integration cases, the related profile/coverage/architecture suite
+reported **157 passed**. Full backend `python -m pytest -q` on a Git export with synthetic `.env` and exact
+historical SQL blobs: **1990 passed, 1 skipped** (29.24s), including architecture/import-linter. The initial
+full run had nine environment-isolation failures from injecting synthetic settings into process variables
+and one CRLF artifact-hash failure; the runner/export was corrected without editing any existing test or
+historical migration. Regression coverage includes English/Chinese replacements, empty text, timing,
+language, legacy caches, the recommendation budget and actual personal-coverage service integration.
+
+Not verified in a real environment: new column/constraint and PostgREST write/readback, request latency
+with long transcripts or large libraries. The new forward-only migration
+`20261027041257_video_profile_source_hash.sql` is written but **not applied**. It adds one nullable hash
+column, leaving existing rows for lazy rebuilding. Apply it before deploying this backend. The change is
+not committed/pushed or deployed yet; no AI/provider calls or environment writes were made for it.
+
+Cache hits now read the current segments in pages to validate freshness; dictionary lookups are still
+avoided. This fixes transcript freshness, not semantic segmentation accuracy or Chinese level calibration.
+Dictionary changes still use the existing profile-version invalidation mechanism. Next: review this fix
+and approve its migration/deployment separately. Any release must retain the L2 code from PR #11;
+deploying this branch's older base alone would omit L2 session events.
+
 ## Not verified
 
 - The learner-facing routes and PostgREST repository code have not run against a real learner account.
