@@ -535,7 +535,7 @@ No audio or session transcript was collected for L3. The human pilot remains def
 Next: review the deployed video-learning flow; resume the human-voice pilot only when the owner chooses its scope
 and budget. The approved L3 development rollout is complete.
 
-### Speaking startup cancellation (2026-10-27, local correction)
+### Speaking startup cancellation (2026-10-27, development web deployed)
 
 code written on `codex/l3-speaking-cancellation`, based on `origin/main` `11a4a40`: leaving the screen,
 changing words or changing video while authentication/microphone permission was pending could let startup
@@ -553,10 +553,23 @@ probe counted Vite's development socket; its matcher was corrected to the compan
 TypeScript, lint (zero errors, three existing Hook warnings), production Vite build, 115 KiB bundle budget
 (112.5 KiB initial JS gzip), strict build audit and `git diff --check` passed. Existing tests were not edited.
 
-verified in a real environment: **not performed for this correction yet**. The owner requested the next step:
-commit/push/PR and update the existing Firebase development web. This correction is being submitted; the hosted
-release check will use synthetic Auth/API and Chromium fake microphone, without a real learner or provider call.
-Backend/Flutter are unchanged and their suites were not rerun. The human-voice pilot remains deferred.
+The owner authorized PR finalization and the existing Firebase development update. Code commit
+`7282492` was merged through PR #16 as `691fd97` after both GitHub quality and
+deterministic browser checks passed, with no unresolved review thread or requested change. All six exact-candidate
+release gates passed again: typecheck, 423 unit tests, 29 Node helpers, 57 deterministic browser tests, bundle and
+strict audit. Candidate `web-365945f806c3`, dist `d0f5a58a919419ce028a38465eacd7fbdd4a4d1a357510279150695704c7b144`.
+
+verified in a real environment: Firebase development `project-c9cce631-2bba-4b32-a76` serves version
+`5b03cb020aa95ac3` (previous `70ace315fe12c12a`). All 32 hosted file bytes matched the tested candidate;
+11 SPA routes, security/no-cache headers and hosting-origin CORS passed. The same EN desktop/ZH 390px
+delayed-microphone browser probes reproduced both unwanted companion sockets on the previous hosted bundle, then
+passed on this release: every returned fake-microphone track ended and no companion socket opened after leaving
+or changing words. These use the real hosted frontend bundle with synthetic Auth/API, not real learner/backend or
+Gemini traffic; all other external requests were blocked. No learner was created and no AI/Live call was made.
+Read-only VM inspection confirmed the existing L3 image healthy, Realtime false and allowed-user count zero.
+Backend/database/Flutter were unchanged and their suites were not rerun. Browser proof does not establish real
+human microphone behavior or voice quality. The human pilot remains deferred. Next: review the updated video
+learning UI; voice pilot scope and budget remain an owner decision.
 
 ## Open decisions (owner)
 
