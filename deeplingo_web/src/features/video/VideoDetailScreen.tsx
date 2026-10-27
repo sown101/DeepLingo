@@ -97,6 +97,10 @@ export function VideoDetailScreen() {
           </p>
 
           <div className="action-list">
+            <Link className="action-card" to={`/library/videos/${libraryItemId}/learn`}>
+              <span className="action-text"><strong>Learn from this video</strong>
+                <span>Choose words, practise speaking and see your word progress</span></span>
+            </Link>
             <Link className="action-card primary" aria-describedby={`${libraryItemId}-watch-desc`} to={`/library/videos/${libraryItemId}/watch`}>
               <span className="action-icon watch" aria-hidden="true" />
               <span className="action-text">
