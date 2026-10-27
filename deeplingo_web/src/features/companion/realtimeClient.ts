@@ -3,6 +3,7 @@
 // turn and the hints/corrections it shows. The client only plays audio and renders validated events.
 
 import type { CompanionEntry } from "./companionModels";
+import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
 
 export interface RealtimeHint {
@@ -39,7 +40,7 @@ export type RealtimeEvent =
   | { type: "hint"; hint: RealtimeHint }
   | { type: "correction"; correction: RealtimeCorrection }
   | { type: "looked_up"; lookup: RealtimeLookup }
-  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[] }
+  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[]; analysis?: AnalysisReference }
   | { type: "error"; code: string; message: string };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
@@ -119,7 +120,8 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         followUps = [];
       }
       return { type: "ended", reason: str(message.reason) ?? "ended", remembered: message.remembered === true,
-               follow_ups: followUps };
+               follow_ups: followUps,
+               ...(parseAnalysisReference(message.analysis) ? { analysis: parseAnalysisReference(message.analysis)! } : {}) };
     }
     case "error":
       return { type: "error", code: str(message.code) ?? "realtime_error",
@@ -148,7 +150,7 @@ export class RealtimeSession {
 
   constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
 
-  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; target_concept_ids?: string[] }): void {
+  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; target_concept_ids?: string[]; analyze_session?: boolean }): void {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -157,7 +159,8 @@ export class RealtimeSession {
       socket.send(JSON.stringify({ type: "auth", token }));
       socket.send(JSON.stringify({ type: "start", entry: start.entry, day: start.day,
         ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
-        ...(start.target_concept_ids ? { target_concept_ids: start.target_concept_ids } : {}) }));
+        ...(start.target_concept_ids ? { target_concept_ids: start.target_concept_ids } : {}),
+        ...(start.analyze_session === true ? { analyze_session: true } : {}) }));
     };
     socket.onmessage = (message: MessageEvent) => {
       if (message.data instanceof ArrayBuffer) {

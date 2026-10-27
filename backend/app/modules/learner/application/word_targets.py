@@ -222,12 +222,14 @@ class WordTargetsService:
         self.targets.set_rung(user_id, concept_id=concept_id, rung=rung)
         return rung
 
-    def refresh_rung(self, user_id: UUID, concept_id: UUID) -> None:
+    def refresh_rung(self, user_id: UUID, concept_id: UUID, *, strict: bool = False) -> None:
         """Recomputes the stored rung from the Concept's events (the Quick review `recognition` event was stored
-        with the graded answer). Best effort: never raises, the projection can be recomputed any time."""
+        with the graded answer). Defaults to best effort; strict mode lets L2 retry only the projection."""
         try:
             self._refresh_rung(user_id, concept_id)
         except Exception:  # noqa: BLE001 - the answer and its event are already committed
+            if strict:
+                raise
             logger.warning("target rung not refreshed concept_id=%s", concept_id, exc_info=True)
 
     def _timezone_name(self, user_id: UUID) -> str | None:

@@ -4,6 +4,8 @@ import { useContainer } from "../../app/container";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { createPcmPlayer, type PcmPlayer } from "../../lib/audio/pcmPlayer";
 import { FollowUpList } from "../plan/FollowUpList";
+import { SessionAnalysis } from "./SessionAnalysis";
+import type { AnalysisReference } from "./sessionAnalysisModels";
 import { localDay, type PlanItem } from "../plan/planModels";
 import type { CompanionEntry } from "./companionModels";
 import {
@@ -92,7 +94,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
   const [lines, setLines] = useState<Line[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [ended, setEnded] = useState<{ reason: string; remembered: boolean; followUps: PlanItem[] } | null>(null);
+  const [ended, setEnded] = useState<{ reason: string; remembered: boolean; followUps: PlanItem[]; analysis?: AnalysisReference } | null>(null);
   const session = useRef<RealtimeSession | null>(null);
   const recorder = useRef<PcmRecorder | null>(null);
   const player = useRef<PcmPlayer | null>(null);
@@ -153,7 +155,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         setCards((current) => [...current, { kind: "lookup", lookup: event.lookup }]);
         break;
       case "ended":
-        setEnded({ reason: event.reason, remembered: event.remembered, followUps: event.follow_ups });
+        setEnded({ reason: event.reason, remembered: event.remembered, followUps: event.follow_ups, analysis: event.analysis });
         setPhase("ended");
         stopMedia();
         break;
@@ -199,7 +201,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       });
       session.current = live;
       live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
-        ...(targetConceptIds ? { target_concept_ids: targetConceptIds } : {}) });
+        ...(targetConceptIds ? { target_concept_ids: targetConceptIds, analyze_session: true } : {}) });
     } catch (cause) {
       stopMedia();
       setError(cause instanceof MicrophoneError
@@ -234,8 +236,9 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       </div>
       {topic ? <p className="muted">Topic: {topic}</p> : null}
       <p className="muted small">
-        Speak freely and the companion answers right away. Practice only: nothing here changes your scores or
-        reviews. Use headphones so the companion does not hear itself.{" "}
+        {targetConceptIds ? "After this session, confirmed word use can update your word-use progress. "
+          : "Speak freely and the companion answers right away. Practice only: nothing here changes your scores or reviews. "}
+        Use headphones so the companion does not hear itself.{" "}
         <Link to={targetConceptIds ? "/words" : "/companion"}>{targetConceptIds ? "My words" : "Regular conversation"}</Link>
       </p>
 
@@ -245,7 +248,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         {live ? (
           <>
             <button type="button" className="btn secondary" onClick={() => session.current?.help()}>Hint</button>
-            <button type="button" className="btn" onClick={() => session.current?.end()}>End</button>
+            <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}>End</button>
           </>
         ) : (
           <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
@@ -275,6 +278,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
           <p>{END_REASON[ended.reason] ?? "The conversation has ended."}</p>
           {ended.remembered ? <p className="muted small">Your companion noted something to remember.</p> : null}
           <FollowUpList items={ended.followUps} />
+          {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
         </section>
       ) : null}
     </div>
