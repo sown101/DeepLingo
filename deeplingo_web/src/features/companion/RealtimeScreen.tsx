@@ -295,6 +295,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
           {ended.remembered ? <p className="muted small">Your companion noted something to remember.</p> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
+          <Link to="/learning-progress">View all learning progress</Link>
           {selected.entry === "video" && params.get("scope") === "video" ?
             <Link className="btn secondary" to={`/library/videos/${selected.item}/learn#word-progress`}
                   state={{ videoId: selected.item, speakingAnalysis: ended.analysis }}>View progress for this video</Link> : null}

@@ -9,7 +9,8 @@ const NAV_ITEMS = [
   { to: "/library", label: "Library", icon: "M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM10 9.5v5l4.5-2.5z" },
   { to: "/words", label: "Words", icon: "M5 4.5h11A2.5 2.5 0 0 1 18.5 7v12.5H7.5A2.5 2.5 0 0 1 5 17zM5 17a2.5 2.5 0 0 1 2.5-2.5h11M9 8.5h6" },
   { to: "/speaking", label: "Speaking", icon: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" },
-  // M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept.
+  { to: "/learning-progress", label: "Progress", icon: "M4 20h16M6 16v-5M12 16V7M18 16V3" },
+  // The former mastery-based /progress route remains retired.
   // M1 D1: no Review entry; Quick review (Home) is the review, an open old Review session resumes at /review.
 ] as const;
 

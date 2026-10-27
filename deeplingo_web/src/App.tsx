@@ -64,6 +64,9 @@ const WordListScreen = lazy(() =>
 const MyWordsScreen = lazy(() =>
   import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
 );
+const LearningProgressScreen = lazy(() =>
+  import("./features/progress/LearningProgressScreen").then((m) => ({ default: m.LearningProgressScreen })),
+);
 const PrivacyScreen = lazy(() =>
   import("./features/privacy/PrivacyScreen").then((m) => ({ default: m.PrivacyScreen })),
 );
@@ -131,6 +134,7 @@ function AppRoutesWithContainer() {
                   path="/library/videos/:libraryItemId/known-check/:learningObjectId"
                   element={<LearningSessionScreen knownCheck />}
                 />
+                <Route path="/learning-progress" element={<LearningProgressScreen />} />
                 <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/words/lists" element={<WordListsScreen />} />
                 <Route path="/words/lists/:listId" element={<WordListScreen />} />

@@ -65,6 +65,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/speaking/jam/report"),
     # Non-evidential voice companion (raw audio + signed session ticket only).
     ("GET", "/learner/me/speaking-sessions/{session_id}"),
+    ("GET", "/learner/me/speaking-sessions"),
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
@@ -113,6 +114,7 @@ LEARNER_ROUTE_ALLOWLIST = {
 # Backend calls made by the active clients' API adapters
 # (deeplingo_web/src/features/**/*Api.ts, deeplingo_app/lib/features/**/data/api_*.dart).
 CLIENT_CONTRACT = {
+    ("GET", "/learner/me/speaking-sessions"),
     ("GET", "/languages"),
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),

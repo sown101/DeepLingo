@@ -93,7 +93,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await expect(nav(page,"Review")).toHaveCount(0); // M1 D1: an open old Review session resumes by URL
   await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
-  await expect(nav(page,"Progress")).toHaveCount(0);
+  await expect(nav(page,"Progress")).toHaveAttribute("href","/learning-progress");
   await nav(page,"Library").click();
   await expect(page.getByText("A private video")).toBeVisible();
   await page.getByRole("link",{name:"Open",exact:true}).click();
