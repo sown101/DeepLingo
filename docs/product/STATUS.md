@@ -615,7 +615,7 @@ Not verified: human speech/microphone quality, positive Chinese semantic use, in
 learning outcomes/calibration. Offline Chinese speech was unavailable. These three synthetic EN cases do not
 qualify every AI feature. The approved budget is spent; Realtime remains off and the human pilot remains deferred.
 
-### L4 learning progress (2026-10-27, local implementation complete)
+### L4 learning progress (2026-10-28, development deployed)
 
 code written on `codex/l4-learning-progress`, based on `origin/main` `a35d264`:
 web `/learning-progress` displays existing language-wide R0-R5 word stages, existing scheduled-review
@@ -635,7 +635,7 @@ The history dependency is independent of Realtime, extraction, Redis and AI enab
 learning-rule change or Flutter change. The two approved browser assertions now require the Progress
 link to `/learning-progress`; all existing privacy, retired-route and no-mastery assertions remain.
 
-tested locally in this session:
+tested locally during implementation (2026-10-27; full suites not rerun for rollout):
 
 - Backend `python -m pytest -q`: **2070 passed, 1 skipped**, including architecture/import-linter.
   Run from an isolated export with synthetic settings and unchanged Git SQL blobs. The six changed
@@ -653,18 +653,77 @@ tested locally in this session:
   `npm run lint`: zero errors, three existing Hook warnings. `git diff --check` passed.
 - All six final release gates bind to the same final inputs. Candidate `web-5296036dd574` is
   `ready_for_staging`, dist `5a843106554d4a5e47330c3864e483e75c419dbed240a32064f88ca746ff8eb4`
-  (33 files). This is a dirty-worktree candidate for review, not a committed or deployed release.
+  (33 files). Rebuilding from clean code commit `74eb364` preserved both input and dist hashes;
+  its manifest remained `ready_for_staging` and bound to all six passing gates.
 
-verified in a real environment: **not performed for L4**. Real PostgREST cursor execution/RLS,
-real Auth with this endpoint, hosted UI and large-account performance remain unverified. Existing word
-and library list loading is reused; no new scale claim is made. No live database changes, deployment
-or AI call was made. The human pilot remains deferred. The owner subsequently requested commit/push/PR
-finalization of this implementation; development rollout remains pending explicit approval.
+Code commit `74eb364` was pushed and merged through PR #19 as `e1f3d3d` after both GitHub
+quality and deterministic-browser jobs passed, with no unresolved review or requested change. The remote
+feature branch was deleted; its local branch/worktree were retained. Rollout evidence is recorded on
+`codex/l4-development-rollout`, created from that merged main; no product change during deployment.
 
-Next: submit the L4 PR and check GitHub CI, then obtain explicit approval for development API deployment
-on `deeplingo-vm`, web deployment on Firebase and bounded real Auth/API read checks against `learning-app`.
-Deploy the API before the web because this screen requires the new collection endpoint; no migration
-or AI session is needed for those read checks.
+verified in a real environment after the owner's explicit development approval (2026-10-27/28):
+
+- `deeplingo-vm`: built from code `74eb364`, identical in backend/web to merged `e1f3d3d`, archive
+  `fc5a2c8671586c857f205c723efaf46d780bcfede934d0e76d299b1cea6f7aad`.
+  API and worker now run `sha256:486f02546821cd452ebf9c987772298aebb98800511ce2b2dd4cd83bd67d24b5`.
+  The existing L3 compose/environment was retained, with API/worker image overrides in
+  `/home/Lenovo/l4-release-8f0r4s/runtime.override.json`; the old image/config remain available for rollback.
+  Health, runtime `pip check`, worker ping and public HTTPS health/OpenAPI passed. Broker queue,
+  active/reserved/scheduled jobs and volatile speaking-text Redis were zero before and after.
+  Realtime remains false and allowed-user count zero. API cutover preceded the web deployment.
+- Firebase development `project-c9cce631-2bba-4b32-a76` serves version `755ae30fb9d810df`
+  (previous `5b03cb020aa95ac3`), candidate/dist above. All 33 file bytes matched; 14 SPA routes,
+  security/no-cache headers and hosting-origin CORS for the new collection GET passed.
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): exactly two disposable EN/ZH users reused two
+  existing prepared videos. Four explicitly synthetic speaking-history metadata rows were inserted,
+  with tied timestamps, selected targets, empty derived events and completed/expired-in-view cases.
+  No audio, raw text, model output, target event, grading RPC or migration was created/applied.
+  Real API pagination at limit 1 kept descending timestamp/UUID order without duplicates; owned-video
+  and language filters, foreign/missing video 404, unauthenticated 401, invalid input 422, ignored
+  identity spoofing, `no-store` and metadata-only fields passed. Authenticated PostgREST showed only
+  owned rows, peer-filtered reads were empty and client insert was 403. View expiry did not write status.
+- Hosted EN desktop and ZH 390px journeys used the real bundle, Auth and API against those synthetic
+  records. Library -> Progress, word stages, completed-empty/expired states, video filter/reload,
+  language change/reset, L3 return links and same-SPA A -> sign-out -> B isolation passed. Browser
+  requests were restricted to expected real reads/Auth; no product writes, sockets, page errors,
+  unexpected requests or horizontal overflow occurred in the final run. Both screenshots inspected.
+  The first ZH probe failed an assertion during video-filter/reload with no captured assertion detail;
+  its cause is unknown. A complete repeat using the same accounts and unchanged assertions/timeouts
+  passed both languages; only safe diagnostics/per-case receipts were added to the operational probe.
+- Post-browser readback confirmed all saved-word/review/attempt/target-event/known/memory/plan/proposal
+  baselines unchanged; both saved words stayed backlog at R0 without activation. Both identities were
+  verified, globally signed out and deleted. All owned readbacks, including the four history rows and
+  private video-word links, were empty; shared Concepts/videos remained. Four OS-temp credential
+  files were removed. Final public health, history 401, CORS and hosted index bytes passed again.
+
+Not verified: real-human speech, new AI-derived history/semantic quality, actual pending-to-completed
+worker projection in L4, large-account performance or real-browser pagination beyond 20 rows. Only
+four synthetic history rows were approved; actual cursor execution was checked through the API and
+the UI Load older/pending-rung paths retain deterministic local coverage. The exact original ZH assertion
+was not captured; its historical cause cannot be proved. This rollout made zero AI/Live calls, no schema
+migration and no human pilot.
+
+Follow-up on 2026-10-28: code written adds two EN/ZH browser regression cases and corrects only the
+ignored operational probe's reload synchronization; product/runtime code and existing tests are unchanged.
+The deployed 33-file bundle was served locally with synthetic Auth/API and all external requests blocked.
+Holding the video-list response reproduced the old selector assertion failing at its unchanged 5000 ms:
+the native select temporarily returned an empty value, while the URL video selector and actual history
+query remained correctly filtered. Releasing metadata made the same assertion pass. The operational
+probe now awaits the successful video-list response before checking the select, retaining all assertions
+and timeouts. This is a confirmed probe-readiness failure mode consistent with the original stage,
+not proof of the exact historical failure. The two permanent cases explicitly hold/release metadata,
+assert filtering while it is held, then verify the selection and owned-video link after it arrives.
+
+tested locally for this follow-up: five focused L4 cases and all **62 deterministic browser tests passed**;
+typecheck and lint passed (zero errors, three existing Hook warnings), as did probe syntax and
+`git diff --check`. The original assertion failure above is an expected controlled negative observation.
+Earlier deployment-receipt hashes and the stored hosted-bundle bytes were rechecked locally. Backend,
+unit suites and live development tests were not rerun; no new account, AI call, database write or deploy.
+
+verified in a real environment remains the earlier bounded rollout above; the delayed-metadata diagnosis
+is local reproduction, not another hosted verification. The owner requested commit/push/PR finalization
+of this status record and the follow-up. Next: the owner can try `/learning-progress` on development;
+the human pilot remains deferred and further product direction remains an owner decision.
 
 ## Open decisions (owner)
 
