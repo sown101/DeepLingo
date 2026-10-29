@@ -96,7 +96,7 @@ Chưa đặt mục tiêu phần trăm. Mọi ngưỡng cần dữ liệu thật 
 2. **Bằng chứng giải thích được.** Mọi thay đổi bậc từ có sự kiện dẫn xuất kèm lý do; chỉ nhắc tên từ, dùng sai nghĩa hay lặp lại câu mẫu của companion không tính.
 3. **Ước tính, không phải điểm.** Độ phủ từ vựng của video và bậc từ là ước tính; hệ thống không tuyên bố điểm IELTS/HSK/CEFR hay trình độ tổng thể.
 4. **Máy chủ là nguồn sự thật.** Client chỉ gửi lựa chọn của người học; không bao giờ tự ghi điểm, bậc hay đáp án chuẩn.
-5. **Riêng tư theo mặc định.** Không lưu audio và nội dung cuộc nói; chỉ lưu kết quả và các tín hiệu cá nhân hóa có cấu trúc, người học xem và xóa được (Đã chốt hướng; danh sách tín hiệu chờ duyệt).
+5. **Riêng tư theo mặc định.** Không lưu audio và nội dung cuộc nói; chỉ lưu kết quả và các tín hiệu cá nhân hóa có cấu trúc, người học xem và xóa được (Đã chốt).
 6. **Người học kiểm soát.** Từ vượt trình độ chỉ cảnh báo, không chặn; không có giới hạn số từ mới mỗi ngày (Đã chốt).
 7. **Agent là trung tâm, chỉ một agent.** Có một màn hội thoại toàn màn; ở các màn khác (Home, xem video, ôn tập, sổ tay) agent hiện bằng biểu tượng và khung nhỏ không che nội dung. Agent *đề xuất*, người học chọn, server quyết định (Đã chốt).
 8. **Lật để xem, làm bài để tính.** Chỉ câu trả lời server chấm được (chọn, điền) hoặc việc tự dùng từ khi nói với agent mới đổi lịch ôn và bậc từ; lật thẻ thì không (Đã chốt).
@@ -148,9 +148,9 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Đã chốt, chưa làm |
 | FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt |
 | FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: đã chốt hướng, chưa làm |
-| FR-3.4 | Đồng ý và quyền riêng tư | Theo phiên: Dev; một lần: đề xuất |
+| FR-3.4 | Đồng ý và quyền riêng tư | Theo phiên: Dev; một lần có thể thu hồi: đã chốt, chưa làm |
 | FR-3.5 | Cập nhật bậc từ từ mọi cuộc nói | Dev cho từ chọn trước; mọi từ: đã chốt, chưa làm |
-| FR-3.6 | Tín hiệu cá nhân hóa | Đề xuất |
+| FR-3.6 | Tín hiệu cá nhân hóa | Đã chốt, chưa làm |
 | FR-3.7 | Kết quả và lịch sử nói | Dev |
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | Dữ liệu hiện có; agent dẫn: đã chốt hướng, chưa làm |
@@ -375,7 +375,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi.** Nhiều agent hay nhiều nhân vật khác nhau.
 
-**Trạng thái.** **Đã chốt, chưa làm** (cần gộp các màn hiện có và chuyển chức năng). **Cần chốt.** Q14; Q15 (còn: số từ trọng tâm tối đa, cách bố trí khung trò chuyện).
+**Trạng thái.** **Đã chốt, chưa làm** (cần gộp các màn hiện có và chuyển chức năng). **Cần chốt.** Q15 (còn: số từ trọng tâm tối đa, cách bố trí khung trò chuyện).
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
@@ -425,11 +425,13 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Người học đánh dấu đồng ý xử lý micro và văn bản tạm **cho từng phiên**; chọn lại từ, đổi video hoặc rời màn hình thì mất đồng ý cũ.
 - Văn bản cần cho phân tích được giữ tạm **tối đa 15 phút** trong kho Redis riêng, không lưu bền, rồi xóa; hàng đợi chỉ nhận ID phiên.
 
-**Đề xuất (chưa chốt).** Đồng ý **một lần, có thể thu hồi** trong cài đặt của agent: người học đồng ý khi bắt đầu dùng, mọi cuộc nói sau đó dùng quyền này cho đến khi họ tắt. Giao diện vẫn hiện biểu tượng micro khi đang nói và trình duyệt vẫn hỏi quyền micro riêng. Lý do: nội dung vốn không giữ lâu, nên hỏi lại mỗi lần làm hỏng trải nghiệm (nhất là khi nói ngay lúc xem video) mà không tăng bảo vệ bao nhiêu.
+**Đã chốt (2026-10-29).** Đồng ý **một lần, có thể thu hồi**: người học đồng ý khi bắt đầu dùng agent hoặc trong cài đặt của agent; mọi cuộc nói sau đó dùng quyền này cho đến khi họ tắt. Giao diện vẫn hiện biểu tượng micro khi đang nói và trình duyệt vẫn hỏi quyền micro riêng. Lý do: nội dung vốn không giữ lâu, nên hỏi lại mỗi lần (nhất là khi agent là biểu tượng ở mọi màn) làm hỏng trải nghiệm mà không tăng bảo vệ bao nhiêu.
+
+**Việc cần làm.** Thay ô đồng ý theo từng phiên bằng một cài đặt đồng ý của người học; thêm cách xem và thu hồi; khi thu hồi thì agent không xử lý giọng nói và không phân tích. Phần pháp lý của kiểu đồng ý này (theo yêu cầu quyền riêng tư nơi phát hành) **chưa được rà**.
 
 **Quy tắc.** Đồng ý xử lý tạm không đồng nghĩa cho lưu bản ghi để nghe lại, làm tập hiệu chuẩn hay xuất transcript ra log. Điều khoản lưu giữ của nhà cung cấp AI cần được rà riêng.
 
-**Trạng thái.** Theo phiên: Dev. Một lần có thể thu hồi: **Đề xuất**. **Cần chốt.** Q14.
+**Trạng thái.** Theo phiên: Dev. Một lần có thể thu hồi: **Đã chốt, chưa làm**. **Cần chốt.** Rà pháp lý về đồng ý (Q8).
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
@@ -460,12 +462,13 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Hiện có.** Bộ nhớ companion lưu các ghi chú dạng văn bản (theo hằng số trong code, có cả trích dẫn tối đa 200 ký tự), cần đồng ý riêng. Cách này **trái** với hướng đã chốt.
 
-**Đề xuất (chờ bạn duyệt).**
+**Đã chốt (2026-10-29).**
 - *Được phép lưu*, dạng có cấu trúc: chủ đề quan tâm (theo nhóm, ví dụ du lịch, công nghệ); mục tiêu học đã nói; loại lỗi lặp lại (ví dụ chia thì quá khứ), không kèm câu gốc; tín hiệu mức độ trôi chảy (tốc độ nói, độ dài lượt nói); ngôn ngữ hỗ trợ ưa thích.
 - *Cấm lưu*: tên người, địa điểm, nơi làm việc, quan hệ, sức khỏe, trích dẫn, văn bản gốc.
 - Người học **xem và xóa** được các tín hiệu này (phần cài đặt của agent).
+- Bộ nhớ companion hiện có (ghi chú dạng văn bản) sẽ bị thay bằng các tín hiệu này.
 
-**Trạng thái.** **Đề xuất** (hướng đã chốt; danh sách chờ duyệt). **Cần chốt.** Q13.
+**Trạng thái.** **Đã chốt, chưa làm.** **Cần chốt.** Không (nếu sau này muốn thêm loại tín hiệu thì phải duyệt lại danh sách).
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
@@ -713,7 +716,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Gộp nhiều màn agent thành một agent và bỏ trang Learn from this video | Mất chức năng cũ (JAM, bộ nhớ) hoặc hồi quy khi chuyển | Lập kế hoạch chuyển từng chức năng và test trước khi bỏ màn cũ |
 | Mọi cuộc nói đều tính vào bậc từ | Nhận nhầm từ, chi phí phân tích tăng | Giữ quy tắc loại trừ (chép câu mẫu, chỉ nhắc tên); lọc trước bằng khớp dạng từ; đối chiếu mẫu với người chấm |
 | Nói khi video đang phát | Dội tiếng, mô hình hiểu sai | Tự dừng video khi nói, khuyến nghị tai nghe; chưa thử, cần thử |
-| Tín hiệu cá nhân hóa thiết kế lỏng có thể chứa thông tin nhạy cảm | Rủi ro riêng tư | Danh sách được phép/cấm chặt, dạng có cấu trúc, người học xem và xóa được (Q13) |
+| Tín hiệu cá nhân hóa thiết kế lỏng có thể chứa thông tin nhạy cảm | Rủi ro riêng tư | Danh sách được phép/cấm chặt, dạng có cấu trúc, người học xem và xóa được (FR-3.6, đã chốt) |
 | App Flutter lệch với backend | Hai client không đồng bộ | Cập nhật theo từng tính năng đã hoàn thiện, không sửa lẻ |
 
 ## 14. Quyết định cần chủ dự án duyệt
@@ -723,7 +726,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q1 | Hiển thị nhãn trình độ (CEFR/HSK) thế nào khi chưa hiệu chuẩn: mức tự khai và nhãn cấp độ của từ (độ phủ tiếng Trung đã chốt: gắn cảnh báo, xem FR-1.4) | Hồ sơ, My words, độ phủ |
 | Q2 | Giữ hay đổi các ngưỡng R5 và hạ bậc; nguồn sự kiện `recall` | Mô hình đánh giá |
 | Q3 | **Đã chốt (2026-10-29):** bỏ giới hạn từ mới mỗi ngày; mọi từ lưu vào FSRS ngay. Còn lại: giữ trạng thái tạm dừng không; mức ưu tiên có còn dùng sắp thẻ mới không | Sổ tay, FSRS |
-| Q4 | Đồng ý xử lý giọng nói: theo từng phiên hay một lần có thể thu hồi (đề xuất: một lần; xem Q14). Bộ nhớ companion được thay bằng tín hiệu cá nhân hóa (Q13) | Quyền riêng tư |
+| Q4 | **Đã chốt (2026-10-29):** đồng ý xử lý giọng nói một lần, có thể thu hồi (FR-3.4); bộ nhớ companion được thay bằng tín hiệu cá nhân hóa có cấu trúc (FR-3.6). Còn lại: phạm vi và lưu giữ dữ liệu xuất, chính sách xóa dữ liệu, rà pháp lý về đồng ý | Quyền riêng tư |
 | Q5 | Phạm vi ngữ pháp, IELTS/HSK và nối ôn từ video (FR-5.2): ưu tiên và tiêu chí chấm | Vòng phát triển tiếp theo |
 | Q6 | Khi nào và với phạm vi nào đưa web sang app; có giữ công nghệ giao diện hiện tại không | Kế hoạch Flutter |
 | Q7 | Điều kiện mở pilot, ai chấm mẫu hiệu chuẩn, ngân sách dịch vụ | Bật Realtime, nghiên cứu chất lượng |
@@ -732,8 +735,8 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q10 | Giữ Celery/Redis (hiện giữ) và có gộp 6 module backend thành 3 không | Kiến trúc |
 | Q11 | Chuỗi ngày luyện ở Home có nên tính cả buổi nói không, và có giữ khái niệm chuỗi không (FR-4.2) | Home, động lực người học |
 | Q12 | Thống nhất ngôn ngữ giao diện (hiện chủ yếu tiếng Anh, một số màn tiếng Việt) (FR-6.1) | Toàn bộ giao diện |
-| Q13 | Danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm (đề xuất ở FR-3.6) | Quyền riêng tư, cá nhân hóa agent |
-| Q14 | Đồng ý giọng nói một lần có thể thu hồi (đề xuất) hay theo từng phiên (hiện có) (FR-3.4) | Trải nghiệm khi nói lúc xem video |
+| Q13 | **Đã chốt (2026-10-29):** danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm như ở FR-3.6 | Quyền riêng tư, cá nhân hóa agent |
+| Q14 | **Đã chốt (2026-10-29):** đồng ý giọng nói một lần có thể thu hồi (FR-3.4) | Trải nghiệm khi nói lúc xem video |
 | Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); có một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế cho danh sách từ gợi ý và tiến bộ theo video; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn. **Còn lại:** số từ trọng tâm tối đa mỗi phiên (đề xuất: agent tự quyết, trần tạm 12); cách bố trí khung trò chuyện trên từng màn | Trải nghiệm agent |
 
 ## 15. Phụ lục
