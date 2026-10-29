@@ -1,0 +1,137 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { ContainerProvider, type AppContainer } from "../../app/container";
+import { parsePlanItem, parseStudyPlan, planItemPath, type PlanItem } from "../plan/planModels";
+import { HomeScreen } from "./HomeScreen";
+
+const LIB = "11111111-1111-4111-8111-111111111111";
+const item = (id: string, over: Partial<PlanItem> & Pick<PlanItem, "kind">): PlanItem => ({
+  id, status: "open", minutes: 5, reason: "Lý do.", item_count: null, library_item_id: null, video_title: null,
+  companion_entry: null, ...over,
+});
+const REVIEW = item("aaaaaaaa-0000-4000-8000-000000000001", { kind: "review", item_count: 7, minutes: 4,
+  reason: "7 mục đã đến lúc ôn." });
+const WATCH = item("aaaaaaaa-0000-4000-8000-000000000002", { kind: "video_practice", library_item_id: LIB,
+  video_title: "Me at the zoo", reason: "Tiếp tục xem video “Me at the zoo” từ chỗ bạn đã dừng." });
+const TOPIC = item("aaaaaaaa-0000-4000-8000-000000000003", { kind: "conversation", companion_entry: "home",
+  reason: "Chọn một chủ đề rồi nói chuyện với mình." });
+const ADD = item("aaaaaaaa-0000-4000-8000-000000000004", { kind: "add_video", minutes: 3, reason: "Thêm một video." });
+
+function Where() {
+  return <p data-testid="where">{useLocation().pathname + useLocation().search}</p>;
+}
+
+function mount({ items = [REVIEW, WATCH, TOPIC], plan, calendar }: {
+  items?: PlanItem[]; plan?: () => Promise<unknown>; calendar?: () => Promise<unknown>;
+} = {}) {
+  const planApi = {
+    today: vi.fn(plan ?? (async () => ({ plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào bạn!", items }))),
+    accept: vi.fn(async (id: string) => ({ ...items.find((entry) => entry.id === id)!, status: "accepted" })),
+    dismiss: vi.fn(async (id: string) => ({ ...items.find((entry) => entry.id === id)!, status: "dismissed" })),
+  };
+  const progress = {
+    loadActivityCalendar: vi.fn(calendar ?? (async () => ({ days: [], active_days: 3, current_streak_days: 3, utc_offset_minutes: 0 }))),
+  };
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ContainerProvider container={{ plan: planApi, progress } as unknown as AppContainer}>
+        <MemoryRouter initialEntries={["/home"]}>
+          <Routes>
+            <Route path="/home" element={<HomeScreen />} />
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </ContainerProvider>
+    </QueryClientProvider>,
+  );
+  return { planApi, progress };
+}
+
+describe("Home led by the agent (FR-4.2)", () => {
+  it("greets, offers at most the server's three suggestions and a small streak, and nothing else", async () => {
+    mount();
+    expect(await screen.findByText("Chào bạn!")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("Review")).toBeInTheDocument();
+    expect(screen.getByText("Watch a video")).toBeInTheDocument();
+    expect(screen.getByText("Talk about a topic")).toBeInTheDocument();
+    expect(screen.getByText(/7 mục đã đến lúc ôn/)).toBeInTheDocument();
+    expect(await screen.findByText("3-day streak")).toBeInTheDocument();
+    for (const gone of ["Continue learning", "Quick review", "Continue watching", "Talk with your companion"]) {
+      expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    }
+  });
+
+  it("never moves the learner on its own: it records the choice and opens the screen only on Start", async () => {
+    const { planApi } = mount();
+    await screen.findByText("Chào bạn!");
+    expect(screen.queryByTestId("where")).not.toBeInTheDocument();
+    expect(planApi.accept).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Start: Watch a video" }));
+    expect(planApi.accept).toHaveBeenCalledWith(WATCH.id);
+    expect(await screen.findByTestId("where")).toHaveTextContent(`/library/videos/${LIB}/watch`);
+  });
+
+  it("opens a topic conversation and still goes on if the choice cannot be recorded", async () => {
+    const { planApi } = mount();
+    planApi.accept.mockRejectedValueOnce(new Error("down"));
+    await userEvent.click(await screen.findByRole("button", { name: "Start: Talk about a topic" }));
+    expect(await screen.findByTestId("where")).toHaveTextContent("/companion?entry=home");
+  });
+
+  it("hides a suggestion the learner puts off", async () => {
+    const { planApi } = mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Not today: Review" }));
+    expect(planApi.dismiss).toHaveBeenCalledWith(REVIEW.id);
+    await waitFor(() => expect(screen.queryByText("Review")).not.toBeInTheDocument());
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("only shows suggestions still open", async () => {
+    mount({ items: [{ ...REVIEW, status: "accepted" }, TOPIC] });
+    await screen.findByText("Chào bạn!");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("falls back to a plain greeting with a retry when the plan cannot load, and the streak still shows", async () => {
+    const { planApi } = mount({ plan: async () => { throw new Error("private detail"); } });
+    expect(await screen.findByText("Your suggestions could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("private detail")).not.toBeInTheDocument();
+    expect(screen.getByText(/Good (morning|afternoon|evening)/)).toBeInTheDocument();
+    expect(await screen.findByText("3-day streak")).toBeInTheDocument();
+    planApi.today.mockResolvedValueOnce({ plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào lại!", items: [TOPIC] });
+    await userEvent.click(screen.getByRole("button", { name: "Retry suggestions" }));
+    expect(await screen.findByText("Chào lại!")).toBeInTheDocument();
+  });
+
+  it("keeps the suggestions when the streak cannot load", async () => {
+    mount({ calendar: async () => { throw new Error("down"); } });
+    expect(await screen.findByText("Chào bạn!")).toBeInTheDocument();
+    expect(screen.queryByText(/-day streak/)).not.toBeInTheDocument();
+  });
+
+  it("says so when everything is decided for today", async () => {
+    mount({ items: [] });
+    expect(await screen.findByText("You are all set for today.")).toBeInTheDocument();
+  });
+});
+
+describe("plan models for Home", () => {
+  it("opens a video suggestion on Watch, where the old practice page no longer exists", () => {
+    expect(planItemPath(WATCH)).toBe(`/library/videos/${LIB}/watch`);
+    expect(planItemPath(ADD)).toBe("/library");
+    expect(planItemPath(TOPIC)).toBe("/companion?entry=home");
+  });
+
+  it("parses a plan and rejects one with a malformed item", () => {
+    const raw = { plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào!", items: [
+      { ...REVIEW }, { ...TOPIC }] };
+    expect(parseStudyPlan(raw).items.map((entry) => entry.kind)).toEqual(["review", "conversation"]);
+    expect(() => parseStudyPlan({ ...raw, items: [{ ...REVIEW, kind: "surprise" }] })).toThrow();
+    expect(() => parseStudyPlan({ ...raw, intro: "" })).toThrow();
+    expect(parsePlanItem({ ...TOPIC }).companion_entry).toBe("home");
+  });
+});

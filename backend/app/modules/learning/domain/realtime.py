@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from app.modules.learner.contracts import ERROR_TYPE_CODES
 from app.modules.learning.domain.companion import CompanionItem, reply_in_learning_script
 from app.modules.learning.domain.speaking import is_grounded_quote, normalize_for_matching, primary_language
 
@@ -95,3 +96,54 @@ def transcript_breach(reply: str, language_code: str) -> str | None:
 def valid_audio_frame(frame: bytes) -> bool:
     """16-bit little-endian mono PCM: whole samples, bounded size."""
     return 0 < len(frame) <= MAX_FRAME_BYTES and len(frame) % 2 == 0
+
+
+# --- Help ladder (PRD FR-3.2): one step per tap; the server drops whatever the step does not allow.
+
+HINT_LEVELS = (1, 2, 3)  # question and words; plus a sentence frame; plus one model answer
+MAX_SUGGESTIONS = 3
+_HINT_FIELDS_BY_LEVEL = {1: ("question",), 2: ("question", "frame", "frame_reason"),
+                         3: ("question", "frame", "frame_reason", "model_sentence")}
+
+
+def hint_fields_for_level(level: int, fields: dict) -> dict:
+    allowed = _HINT_FIELDS_BY_LEVEL[min(max(level, 1), 3)]
+    return {key: (value if key in allowed else None) for key, value in fields.items()}
+
+
+def valid_suggestions(raw, language_code: str) -> list[dict]:
+    """At most three sayable sentences, each with a short explanation; anything else is dropped."""
+    if not isinstance(raw, list):
+        return []
+    chosen: list[dict] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        sentence, explanation = (" ".join(entry.get(key).split()) if isinstance(entry.get(key), str) else ""
+                                 for key in ("sentence", "explanation"))
+        if (0 < len(sentence) <= 300 and 0 < len(explanation) <= 300
+                and transcript_breach(sentence, language_code) is None):
+            chosen.append({"sentence": sentence, "explanation": explanation})
+    return chosen[:MAX_SUGGESTIONS]
+
+
+# --- Grammar teaching (PRD FR-8.1) -------------------------------------------------------------
+
+MAX_EXPLANATION_CHARS = 600
+
+
+def valid_error_type(value) -> str | None:
+    """The kind of mistake a correction names, only if it is one of the closed codes the agent may remember."""
+    return value if isinstance(value, str) and value in ERROR_TYPE_CODES else None
+
+
+def valid_grammar_explanation(explanation, example, language_code: str) -> tuple[str, str | None] | None:
+    """A short explanation in the support language and, optionally, an example in the learning language."""
+    text = " ".join(explanation.split()) if isinstance(explanation, str) else ""
+    sample = " ".join(example.split()) if isinstance(example, str) else None
+    if not 0 < len(text) <= MAX_EXPLANATION_CHARS:
+        return None
+    if sample:
+        if len(sample) > 300 or transcript_breach(sample, language_code) is not None:
+            return None
+    return text, sample or None

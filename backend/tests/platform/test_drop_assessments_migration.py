@@ -18,12 +18,13 @@ def _function(sql: str, name: str) -> str:
     return sql[start:sql.index("$$;", sql.index("$$", sql.index("as $$", start) + 5)) + 3]
 
 
-def test_b43_is_the_last_file_of_the_chain() -> None:
+def test_b43_is_the_last_file_of_the_cleanup_chain() -> None:
     names = sorted(path.name for path in MIGRATIONS.glob("*.sql"))
     assert names.index("20261027110000_graded_attempt_b4_2.sql") < names.index(
         "20261027120000_drop_ai_cost_ledger_b1.sql") < names.index(
         "20261027130000_drop_mastery_review_session_b3.sql") < names.index(B43)
-    assert names[-1] == B43
+    # Later migrations may follow it; the four cleanup files stay consecutive.
+    assert names[names.index(B43) - 1] == "20261027130000_drop_mastery_review_session_b3.sql"
 
 
 def test_it_is_forward_only_and_never_cascades() -> None:

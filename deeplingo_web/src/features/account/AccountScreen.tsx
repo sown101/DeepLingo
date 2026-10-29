@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
+import { AgentPrivacyCard } from "./AgentPrivacyCard";
 import { YourDataCard } from "../privacy/YourDataCard";
 import { DECLARED_LEVELS } from "../words/wordsModels";
 
@@ -40,6 +41,8 @@ export function AccountScreen() {
           ) : null}
         </div>
       </div>
+
+      <AgentPrivacyCard />
 
       <nav className="account-group" aria-label="Privacy and data">
         <p className="account-group-title">Privacy and data</p>

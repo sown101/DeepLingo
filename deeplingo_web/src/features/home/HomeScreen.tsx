@@ -1,156 +1,110 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ActivityHeatmap } from "../progress/ActivityHeatmap";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
-import { QuickReviewCard } from "../learningSession/QuickReviewCard";
-import { ContinueLearningCard } from "./ContinueLearningCard";
-import type { LibraryVideoSummary } from "../../lib/api/dto";
+import { localDay, planItemPath, type PlanItem } from "../plan/planModels";
 
-// M1 Q1: Home shows no study-plan card and no skill scores (LearnerSkillState); that data is kept
-// on the server and Flutter still uses it. M1 D1: Quick review is the review on web; the old Review
-// session has no entry here (an open one still resumes at /review).
+// FR-4.2: Home is led by the agent. It greets, offers the few suggestions the server chose for
+// today and shows the streak small. It never opens a screen until the learner presses Start.
 export function HomeScreen() {
-  const { library, progress } = useContainer();
-
-  const libraryQuery = useQuery({
-    queryKey: ["home", "library"],
-    queryFn: () => library.listVideos(),
-  });
-  // Secondary panel: its failure never blocks the rest of Home.
+  const { plan, progress } = useContainer();
+  const day = localDay();
+  const planQuery = useQuery({ queryKey: ["home", "plan", day], queryFn: () => plan.today(day), retry: false });
+  // Secondary: its failure never blocks the suggestions.
   const calendarQuery = useQuery({
     queryKey: ["home", "activity-calendar"],
     queryFn: () => progress.loadActivityCalendar(35),
+    retry: false,
   });
-  const calendar = calendarQuery.data;
-  const loading = libraryQuery.isLoading;
-  const failed = libraryQuery.isError;
-  const videos = (libraryQuery.data as LibraryVideoSummary[] | undefined) ?? [];
-
-  function refresh() {
-    libraryQuery.refetch();
-  }
-
-  const readyVideos = videos
-    .filter((v) => v.processing_status === "ready")
-    .slice(0, 3);
-  const now = new Date();
-  const hour = now.getHours();
+  const streak = calendarQuery.data?.current_streak_days;
+  const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
     <section className="stack home-screen">
       <div className="page-head home-head">
         <div className="stack tight">
-          <p className="home-date">
-            {now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
-          </p>
           <h1>Home</h1>
-          <p className="home-greeting">{greeting} — ready for a few minutes?</p>
-        </div>
-      </div>
-
-      {loading ? <p role="status">Loading your dashboard…</p> : null}
-      {failed && !loading ? (
-        <ErrorCard
-          message="Some of your dashboard could not be loaded."
-          onRetry={refresh}
-        />
-      ) : null}
-
-      <ContinueLearningCard />
-
-      <QuickReviewCard />
-
-      <section className="streak-card" aria-labelledby="home-streak">
-        <div className="streak-head">
-          <h2 id="home-streak">Your streak</h2>
-          {calendar ? (
-            <span className="streak-value">
-              {calendar.current_streak_days} day{calendar.current_streak_days === 1 ? "" : "s"}
-            </span>
+          <p className="home-greeting" lang={planQuery.data ? "vi" : undefined}>
+            {planQuery.data ? planQuery.data.intro : `${greeting} — ready for a few minutes?`}
+          </p>
+          {streak !== undefined ? (
+            <span className="muted small">{streak}-day streak</span>
           ) : null}
         </div>
-        {calendar ? (
-          <>
-            <ActivityHeatmap days={calendar.days} label="Practice in the last 5 weeks" />
-            <span className="muted small">Last 5 weeks · darker means more practice</span>
-          </>
-        ) : calendarQuery.isError ? (
-          <p className="muted small">Your practice calendar is unavailable right now.</p>
-        ) : (
-          <p className="muted small" role="status">Loading your practice days…</p>
-        )}
-      </section>
-
-      <section className="home-section" aria-labelledby="home-continue">
-        <div className="home-section-head">
-          <h2 id="home-continue">Continue watching</h2>
-          <Link className="home-section-link" to="/library">
-            {videos.length === 0 ? "Open Library" : "Continue in Library"}
-          </Link>
-        </div>
-        {readyVideos.length === 0 ? (
-          <p className="muted">
-            {videos.length === 0
-              ? "Add a video to your Library to begin."
-              : "Pick up from your Library. Your videos are ready whenever you are."}
-          </p>
-        ) : (
-          <div className="home-videos">
-            {readyVideos.map((video) => (
-              <Link key={video.library_item_id} className="home-video" to={`/library/videos/${video.library_item_id}`}>
-                <span className="home-video-thumb">
-                  {video.thumbnail_url ? <img src={video.thumbnail_url} alt="" loading="lazy" /> : null}
-                </span>
-                <span className="home-video-body">
-                  <strong>{video.title}</strong>
-                  <span className="muted small">
-                    {formatDuration(video.duration_ms)}
-                    {video.learning_status === "ready"
-                      ? ` · ${video.learning_object_count} learning item${video.learning_object_count === 1 ? "" : "s"}`
-                      : ""}
-                  </span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className="home-practice">
-        <Link className="home-tile-link accent" to="/companion?entry=home">
-          <span className="home-tile-icon companion" aria-hidden="true" />
-          <span className="home-tile-text">
-            <strong>Talk with your companion</strong>
-            <span>A short voice chat using words from your videos.</span>
-          </span>
-        </Link>
-        <Link className="home-tile-link soft" to="/speaking/jam">
-          <span className="home-tile-icon speaking" aria-hidden="true" />
-          <span className="home-tile-text">
-            <strong>Speak for one minute</strong>
-            <span>Hints pop up with words you already know.</span>
-          </span>
-        </Link>
       </div>
 
+      {planQuery.isPending ? <p role="status">Preparing your suggestions…</p> : null}
+      {planQuery.isError ? (
+        <div className="card error-card" role="alert">
+          <p>Your suggestions could not be loaded.</p>
+          <button type="button" className="btn secondary" onClick={() => void planQuery.refetch()}>Retry suggestions</button>
+        </div>
+      ) : null}
+      {planQuery.data ? <Suggestions items={planQuery.data.items} /> : null}
     </section>
   );
 }
 
-function formatDuration(durationMs: number | null): string {
-  if (durationMs === null || durationMs <= 0) return "Video";
-  const totalSeconds = Math.floor(durationMs / 1000);
-  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+function labelOf(item: PlanItem): string {
+  switch (item.kind) {
+    case "review": return "Review";
+    case "conversation": return item.companion_entry === "home" ? "Talk about a topic" : "Talk with your companion";
+    case "video_practice": return "Watch a video";
+    case "my_words": return "My words";
+    case "add_video": return "Add a video";
+  }
 }
 
-function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
+function Suggestions({ items }: { items: PlanItem[] }) {
+  const { plan } = useContainer();
+  const navigate = useNavigate();
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const visible = items.filter((item) => item.status === "open" && !hidden.has(item.id));
+  if (visible.length === 0) return <p className="muted">You are all set for today.</p>;
+
+  async function start(item: PlanItem) {
+    setBusy(true);
+    try {
+      await plan.accept(item.id);
+    } catch {
+      // Recording the choice is secondary: the learner goes on either way.
+    }
+    navigate(planItemPath(item));
+  }
+
+  async function later(item: PlanItem) {
+    setBusy(true);
+    try {
+      await plan.dismiss(item.id);
+      setHidden((current) => new Set(current).add(item.id));
+    } catch {
+      // Keep it on screen; the learner can try again.
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="card error-card" role="alert">
-      <p>{message}</p>
-      <button type="button" className="btn secondary" onClick={onRetry}>
-        Retry
-      </button>
-    </div>
+    <ul className="plan-items" aria-label="Suggestions for today">
+      {visible.map((item) => (
+        <li key={item.id} className="plan-item card">
+          <div className="plan-item-body">
+            <strong>{labelOf(item)}</strong>
+            <span className="muted small">
+              About {item.minutes} min{item.video_title ? ` · ${item.video_title}` : ""}
+            </span>
+            <span className="plan-reason" lang="vi">{item.reason}</span>
+          </div>
+          <div className="plan-item-actions">
+            <button type="button" className="btn small" disabled={busy} aria-label={`Start: ${labelOf(item)}`}
+              onClick={() => void start(item)}>Start</button>
+            <button type="button" className="btn ghost small" disabled={busy} aria-label={`Not today: ${labelOf(item)}`}
+              onClick={() => void later(item)}>Not today</button>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

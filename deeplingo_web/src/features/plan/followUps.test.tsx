@@ -83,7 +83,7 @@ describe("FollowUpList", () => {
     expect(screen.getByText("Gợi ý tiếp theo")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Start" })[1]);
     expect(plan.accept).toHaveBeenCalledWith(practice.id);
-    expect(await screen.findByTestId("where")).toHaveTextContent(`/library/videos/${ITEM}/practice`);
+    expect(await screen.findByTestId("where")).toHaveTextContent(`/library/videos/${ITEM}/watch`);
   });
 
   it("hides a dismissed follow-up", async () => {

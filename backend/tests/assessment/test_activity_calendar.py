@@ -120,3 +120,35 @@ def test_route_returns_the_learners_calendar_and_validates_queries():
         )
     finally:
         app.dependency_overrides.clear()
+
+
+class _Spoken:
+    def __init__(self, stamps):
+        self.stamps, self.calls = stamps, []
+
+    def list_submitted_at_since(self, *, user_id, since):
+        self.calls.append(user_id)
+        return self.stamps
+
+
+def test_a_recorded_speaking_session_keeps_the_streak_alive_without_any_answer():
+    spoken = _Spoken([_at(0), _at(1)])
+    service = ActivityCalendarService(attempts=_NoAttempts(), speaking=spoken, clock=lambda: NOW)
+    view = service.calendar(CurrentUser(id=USER_A), days=7, utc_offset_minutes=0)
+    assert view.current_streak_days == 2 and view.days[-1].attempts == 1
+    assert spoken.calls == [USER_A]
+
+
+def test_answers_and_speaking_on_the_same_day_are_both_counted():
+    service = ActivityCalendarService(attempts=_Attempts(), speaking=_Spoken([_at(0)]), clock=lambda: NOW)
+    assert service.calendar(CurrentUser(id=USER_A), days=7, utc_offset_minutes=0).days[-1].attempts == 2
+
+
+def test_without_a_speaking_reader_only_answers_count():
+    service = ActivityCalendarService(attempts=_Attempts(), clock=lambda: NOW)
+    assert service.calendar(CurrentUser(id=USER_A), days=7, utc_offset_minutes=0).days[-1].attempts == 1
+
+
+class _NoAttempts:
+    def list_submitted_at_since(self, *, user_id, since):
+        return []

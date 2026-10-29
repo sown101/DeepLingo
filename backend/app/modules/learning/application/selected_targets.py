@@ -26,6 +26,21 @@ class SelectedTargetCatalog:
                     if concept.language_code == language_code}
         if set(concepts) != set(concept_ids):
             raise self._unavailable()
+        return self._items(user_id, concept_ids, concepts, support_language_code)
+
+    def saved_items(self, user_id: UUID, *, language_code: str, support_language_code: str) -> list[LearnedItem]:
+        """Every word the learner saved in this language (same eligibility as ``select``), read-only."""
+        owned = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(
+            user_id, language_code=language_code) if row.get("status") in {"active", "backlog"}}
+        owned -= self.known.concept_ids_for(user_id, list(owned))
+        if not owned:
+            return []
+        concepts = {concept.id: concept for concept in self.concepts.list_by_ids(list(owned))
+                    if concept.language_code == language_code}
+        return self._items(user_id, [concept_id for concept_id in sorted(owned, key=str) if concept_id in concepts], concepts,
+                           support_language_code)
+
+    def _items(self, user_id: UUID, concept_ids: list[UUID], concepts: dict, support_language_code: str):
         senses = {}
         for concept_id, concept in concepts.items():
             data = concept.metadata or {}

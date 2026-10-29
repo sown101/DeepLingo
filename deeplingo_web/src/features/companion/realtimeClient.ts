@@ -7,11 +7,37 @@ import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysi
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
 
 export interface RealtimeHint {
+  /** The server's help step: 1 question and words, 2 adds a frame, 3 adds a model answer. */
+  level: 1 | 2 | 3;
   question: string | null;
   frame: string | null;
   frame_reason: string | null;
   model_sentence: string | null;
   items: { id: string; text: string; meaning: string | null }[];
+}
+
+export interface RealtimeSuggestion {
+  sentence: string;
+  explanation: string;
+}
+
+/** An AI-written explanation of the rule behind the learner's sentence; never from a checked grammar entry. */
+export interface GrammarExplanation {
+  explanation: string;
+  example: string | null;
+}
+
+/** Counts and word names only: no speech, no score. */
+export interface SessionSummary {
+  spoken_turns: number;
+  corrections: number;
+  hints: number;
+  suggestions: number;
+  words_to_reuse: string[];
+  /** Words that sounded wrong in the conversation: practice feedback only, no scores. */
+  weak_words?: string[];
+  /** The kinds of grammar mistake made (codes like verb_tense), never the sentences. */
+  error_types?: string[];
 }
 
 export interface RealtimeCorrection {
@@ -38,12 +64,18 @@ export type RealtimeEvent =
   | { type: "turn_complete" }
   | { type: "interrupted" }
   | { type: "hint"; hint: RealtimeHint }
+  | { type: "suggestions"; items: RealtimeSuggestion[] }
+  | { type: "natural"; items: RealtimeSuggestion[] }
+  | { type: "grammar"; grammar: GrammarExplanation }
   | { type: "correction"; correction: RealtimeCorrection }
   | { type: "looked_up"; lookup: RealtimeLookup }
-  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[]; analysis?: AnalysisReference }
+  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[]; analysis?: AnalysisReference;
+      summary?: SessionSummary }
   | { type: "error"; code: string; message: string };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
+const count = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1000 ? value : null;
 const HTTPS = /^https:\/\/[^\s"'<>]+$/;
 
 /** Server JSON -> a typed event, or null for anything malformed or unknown (ignored, never rendered). */
@@ -76,6 +108,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
       return {
         type: "hint",
         hint: {
+          level: message.level === 2 || message.level === 3 ? message.level : 1,
           question: str(message.question), frame: str(message.frame), frame_reason: str(message.frame_reason),
           model_sentence: str(message.model_sentence),
           items: items.flatMap((item) => {
@@ -86,6 +119,22 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
           }),
         },
       };
+    }
+    case "suggestions":
+    case "natural": {
+      const items = (Array.isArray(message.items) ? message.items : []).flatMap((item) => {
+        const row = item as Record<string, unknown>;
+        const sentence = str(row?.sentence);
+        const explanation = str(row?.explanation);
+        return sentence && explanation ? [{ sentence, explanation }] : [];
+      }).slice(0, 3);
+      return items.length > 0 ? { type: message.type, items } : null;
+    }
+    case "grammar": {
+      const explanation = str(message.explanation);
+      const example = str(message.example);
+      return explanation && explanation.length <= 600 && (example === null || example.length <= 300)
+        ? { type: "grammar", grammar: { explanation, example } } : null;
     }
     case "correction": {
       const quote = str(message.quote);
@@ -119,8 +168,9 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
       } catch {
         followUps = [];
       }
+      const summary = parseSummary(message.summary);
       return { type: "ended", reason: str(message.reason) ?? "ended", remembered: message.remembered === true,
-               follow_ups: followUps,
+               follow_ups: followUps, ...(summary ? { summary } : {}),
                ...(parseAnalysisReference(message.analysis) ? { analysis: parseAnalysisReference(message.analysis)! } : {}) };
     }
     case "error":
@@ -129,6 +179,22 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
     default:
       return null;
   }
+}
+
+function parseSummary(raw: unknown): SessionSummary | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const [spoken, corrections, hints, suggestions] = ["spoken_turns", "corrections", "hints", "suggestions"]
+    .map((key) => count(row[key]));
+  const words = Array.isArray(row.words_to_reuse) ? row.words_to_reuse : null;
+  if (spoken === null || corrections === null || hints === null || suggestions === null || !words) return null;
+  const names = (list: unknown[]) =>
+    list.flatMap((word) => (typeof word === "string" && word.trim() && word.length <= 60 ? [word] : []));
+  const weak = Array.isArray(row.weak_words) ? names(row.weak_words).slice(0, 6) : [];
+  const kinds = Array.isArray(row.error_types)
+    ? row.error_types.filter((kind): kind is string => typeof kind === "string" && /^[a-z_]{1,32}$/.test(kind)).slice(0, 6) : [];
+  return { spoken_turns: spoken, corrections, hints, suggestions, words_to_reuse: names(words).slice(0, 6),
+           ...(weak.length > 0 ? { weak_words: weak } : {}), ...(kinds.length > 0 ? { error_types: kinds } : {}) };
 }
 
 export function realtimeUrl(apiBaseUrl: string): string {
@@ -150,7 +216,7 @@ export class RealtimeSession {
 
   constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
 
-  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; target_concept_ids?: string[]; analyze_session?: boolean }): void {
+  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; target_concept_ids?: string[]; analyze_session?: boolean; segment_id?: string }): void {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -160,6 +226,7 @@ export class RealtimeSession {
       socket.send(JSON.stringify({ type: "start", entry: start.entry, day: start.day,
         ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
         ...(start.target_concept_ids ? { target_concept_ids: start.target_concept_ids } : {}),
+        ...(start.segment_id ? { segment_id: start.segment_id } : {}),
         ...(start.analyze_session === true ? { analyze_session: true } : {}) }));
     };
     socket.onmessage = (message: MessageEvent) => {
@@ -191,6 +258,21 @@ export class RealtimeSession {
     this.sendControl("help");
   }
 
+  /** The learner asked why: the rule behind their last sentence. */
+  explain(): void {
+    this.sendControl("explain");
+  }
+
+  /** The learner asked for more natural ways to say their last sentence. */
+  natural(): void {
+    this.sendControl("natural");
+  }
+
+  /** The learner asked for ideas of what to say. */
+  suggest(): void {
+    this.sendControl("suggest");
+  }
+
   end(): void {
     this.sendControl("end");
   }
@@ -200,7 +282,7 @@ export class RealtimeSession {
     this.socket = null;
   }
 
-  private sendControl(type: "help" | "end"): void {
+  private sendControl(type: "help" | "suggest" | "explain" | "natural" | "end"): void {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type }));
   }
 }

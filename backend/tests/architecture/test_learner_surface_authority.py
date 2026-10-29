@@ -74,6 +74,12 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/companion/memory/{note_id}"),
     ("PATCH", "/learner/me/companion/memory/{note_id}"),
     ("DELETE", "/learner/me/companion/memory"),
+    # Agent voice consent and personalization signals (closed codes only; no text from the client).
+    ("GET", "/learner/me/agent/consent"),
+    ("PUT", "/learner/me/agent/consent"),
+    ("GET", "/learner/me/agent/signals"),
+    ("DELETE", "/learner/me/agent/signals/{signal_id}"),
+    ("DELETE", "/learner/me/agent/signals"),
     ("GET", "/learner/me/export"),
     # Daily study plan (local date and a choice per proposal only).
     ("GET", "/learner/me/plan"),

@@ -72,7 +72,7 @@ export async function signIn(page, base, learner) {
     await page.getByRole("button", { name: "Start learning" }).click();
   }
   await page.waitForURL("**/home");
-  await page.getByRole("heading", { name: "Quick review", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
   if (await page.getByRole("link", { name: "Open Review", exact: true }).count())
     throw new Error("Home is running the retired Review entry");
 }
@@ -91,13 +91,10 @@ async function waitForQuestion(page, body) {
 }
 
 export async function quickReview(page, { strict = false, onStep = () => {} } = {}) {
-  await page.getByRole("link", { name: "Home", exact: true }).first().click();
-  await page.waitForURL("**/home");
-  const card = page.locator(".quick-review-card");
-  await card.getByRole("link", { name: "Start", exact: true }).waitFor();
+  // Home no longer carries a Quick review card (FR-4.2): the Review entry in the navigation opens it.
   const started = performance.now();
   const firstResponse = page.waitForResponse((r) => /\/quick-review\/sessions\/[^/]+\/next$/.test(new URL(r.url()).pathname));
-  await card.getByRole("link", { name: "Start", exact: true }).click();
+  await page.getByRole("link", { name: "Review", exact: true }).first().click();
   const first = await firstResponse;
   if (!first.ok()) throw new Error("Quick review first next failed");
   const firstBody = await first.json();

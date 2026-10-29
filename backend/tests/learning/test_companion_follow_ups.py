@@ -88,8 +88,8 @@ def test_follow_ups_join_todays_plan_once():
     assert added[0].item_count == 3 and added[1].library_item_id == ITEM_ID
     assert service.after_conversation(USER, TODAY, library_item_id=ITEM_ID) == []  # already in the plan
     plan = store.get_plan(OWNER, language_code="en", plan_day=TODAY)
-    assert [item.kind for item in plan.items] == [PlanItemKind.ADD_VIDEO, PlanItemKind.REVIEW,
-                                                  PlanItemKind.VIDEO_PRACTICE]
+    assert [item.kind for item in plan.items] == [PlanItemKind.ADD_VIDEO, PlanItemKind.CONVERSATION,
+                                                  PlanItemKind.REVIEW, PlanItemKind.VIDEO_PRACTICE]
 
 
 def test_no_plan_no_day_or_a_far_day_means_no_follow_ups():
@@ -99,7 +99,7 @@ def test_no_plan_no_day_or_a_far_day_means_no_follow_ups():
     plan_today(store)
     assert service.after_conversation(USER, None, library_item_id=ITEM_ID) == []
     assert service.after_conversation(USER, date(2026, 10, 25), library_item_id=ITEM_ID) == []
-    assert len(store.get_plan(OWNER, language_code="en", plan_day=TODAY).items) == 1
+    assert len(store.get_plan(OWNER, language_code="en", plan_day=TODAY).items) == 2
 
 
 def test_only_an_owned_ready_video_is_proposed():

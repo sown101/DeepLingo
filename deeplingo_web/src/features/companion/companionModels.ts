@@ -267,3 +267,32 @@ export function parseCompanionMemory(raw: unknown): CompanionMemory {
   if (status !== "on" && notes.length > 0) fail("Memory notes without consent");
   return { status, notes };
 }
+
+export type AgentConsent = { status: "ask" | "granted" | "revoked"; decided_at: string | null };
+export type AgentSignalKind = "topic" | "goal" | "error_type" | "pace" | "turn_length";
+export type AgentSignal = { id: string; language_code: string; kind: AgentSignalKind; code: string; usage_count: number };
+
+export function parseAgentConsent(raw: unknown): AgentConsent {
+  const r = obj(raw, "agent consent");
+  return {
+    status: oneOf(r.status, ["ask", "granted", "revoked"] as const, "consent status"),
+    decided_at: nullableText(r.decided_at, "consent time"),
+  };
+}
+
+export function parseAgentSignals(raw: unknown): AgentSignal[] {
+  const r = obj(raw, "agent signals");
+  if (!Array.isArray(r.signals)) fail("Invalid agent signals");
+  return r.signals.map((entry) => {
+    const s = obj(entry, "agent signal");
+    const id = text(s.id, "signal id");
+    if (!UUID_RE.test(id)) fail("Invalid signal id");
+    return {
+      id,
+      language_code: text(s.language_code, "signal language"),
+      kind: oneOf(s.kind, ["topic", "goal", "error_type", "pace", "turn_length"] as const, "signal kind"),
+      code: text(s.code, "signal code"),
+      usage_count: int(s.usage_count, "signal count"),
+    };
+  });
+}

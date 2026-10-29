@@ -1,0 +1,67 @@
+"""Persistence for the agent's voice consent and personalization signals. Service-role writes
+with an explicit learner filter on every query; RLS additionally limits direct reads to the owner."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from app.modules.learner.domain.agent_signals import AgentConsent, PersonalizationSignal, SignalKind
+from app.platform.persistence import V3Repository
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class AgentConsentRepository(V3Repository):
+    table_name = "learner_agent_consent"
+
+    def get(self, user_id: UUID) -> AgentConsent | None:
+        rows = self.table().select("*").eq("user_id", str(user_id)).limit(1).execute().data or []
+        return AgentConsent(**rows[0]) if rows else None
+
+    def set(self, user_id: UUID, granted: bool) -> AgentConsent:
+        now = _now().isoformat()
+        result = self.table().upsert(
+            {"user_id": str(user_id), "voice_consent": granted, "decided_at": now, "updated_at": now},
+            on_conflict="user_id",
+        ).execute()
+        return AgentConsent(**result.data[0])
+
+
+class PersonalizationSignalRepository(V3Repository):
+    table_name = "learner_personalization_signals"
+
+    def list_all(self, user_id: UUID) -> list[PersonalizationSignal]:
+        result = (
+            self.table().select("*").eq("user_id", str(user_id))
+            .order("updated_at", desc=True).limit(500).execute()
+        )
+        return [PersonalizationSignal(**row) for row in (result.data or [])]
+
+    def record(self, user_id: UUID, *, language_code: str, kind: SignalKind, code: str,
+               replace_kind: bool) -> None:
+        """Count one more sighting of the code, or (``replace_kind``) make it the only value of its kind."""
+        now = _now().isoformat()
+        if replace_kind:
+            (self.table().delete().eq("user_id", str(user_id)).eq("language_code", language_code)
+             .eq("kind", kind.value).neq("code", code).execute())
+        rows = (
+            self.table().select("id,usage_count").eq("user_id", str(user_id))
+            .eq("language_code", language_code).eq("kind", kind.value).eq("code", code).limit(1)
+            .execute().data or []
+        )
+        if rows:
+            self.table().update({"usage_count": int(rows[0]["usage_count"]) + 1, "updated_at": now}) \
+                .eq("id", rows[0]["id"]).eq("user_id", str(user_id)).execute()
+        else:
+            self.table().insert({
+                "user_id": str(user_id), "language_code": language_code, "kind": kind.value, "code": code,
+            }).execute()
+
+    def delete_one(self, user_id: UUID, signal_id: UUID) -> bool:
+        result = self.table().delete().eq("user_id", str(user_id)).eq("id", str(signal_id)).execute()
+        return bool(result.data)
+
+    def delete_all(self, user_id: UUID) -> None:
+        self.table().delete().eq("user_id", str(user_id)).execute()

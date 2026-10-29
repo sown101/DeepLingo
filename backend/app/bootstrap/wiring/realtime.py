@@ -59,10 +59,36 @@ def _realtime_voice() -> GeminiLiveVoice | None:
                            model=settings.COMPANION_REALTIME_MODEL)
 
 
+class ErrorTypeSignals:
+    """Bridges the conversation to the learner's stored signals: the kinds of grammar mistake they often make.
+    Nothing is read or stored unless the learner's voice consent is granted; only closed codes pass."""
+
+    MIN_SIGHTINGS = 2  # seen in at least two sessions before the agent pays extra attention
+
+    def __init__(self, signals):
+        self.signals = signals
+
+    def record(self, user_id, *, language_code: str, codes) -> None:
+        from app.modules.learner.domain.agent_signals import SignalKind
+        for code in codes:
+            self.signals.record(user_id, language_code=language_code, kind=SignalKind.ERROR_TYPE, code=code)
+
+    def recurring(self, user_id, *, language_code: str) -> list[str]:
+        if not self.signals.has_consent(user_id):
+            return []
+        rows = [row for row in self.signals.signals(user_id).signals
+                if row.kind.value == "error_type" and row.language_code == language_code
+                and row.usage_count >= self.MIN_SIGHTINGS]
+        return [row.code for row in sorted(rows, key=lambda row: -row.usage_count)][:3]
+
+
 def get_realtime_companion_service() -> RealtimeCompanionService:
     from app.bootstrap.wiring.session_events import get_session_events_service
+    from app.bootstrap.wiring.learner import get_agent_signals_service
+    from app.bootstrap.wiring.speaking import _pronunciation_assessor
     return RealtimeCompanionService(
-        session_events=get_session_events_service(),
+        session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
+        error_types=ErrorTypeSignals(get_agent_signals_service()),
         companion=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=realtime_policy(),
     )

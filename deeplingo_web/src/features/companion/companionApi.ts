@@ -1,8 +1,12 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { encodeWav } from "../../lib/audio/wav";
 import {
+  parseAgentConsent,
+  parseAgentSignals,
   parseCompanionMemory,
   parseCompanionTurn,
+  type AgentConsent,
+  type AgentSignal,
   type CompanionEntry,
   type CompanionMemory,
   type CompanionTurn,
@@ -65,5 +69,26 @@ export class CompanionApi {
 
   async deleteAllMemory(): Promise<void> {
     await this.client.request<unknown>("DELETE", "/learner/me/companion/memory");
+  }
+
+  async getAgentConsent(): Promise<AgentConsent> {
+    return parseAgentConsent(await this.client.get<unknown>("/learner/me/agent/consent"));
+  }
+
+  /** One consent for every voice conversation; the learner can revoke it at any time. */
+  async setAgentConsent(granted: boolean): Promise<AgentConsent> {
+    return parseAgentConsent(await this.client.put<unknown>("/learner/me/agent/consent", { granted }));
+  }
+
+  async getAgentSignals(): Promise<AgentSignal[]> {
+    return parseAgentSignals(await this.client.get<unknown>("/learner/me/agent/signals"));
+  }
+
+  async deleteAgentSignal(signalId: string): Promise<void> {
+    await this.client.request<unknown>("DELETE", `/learner/me/agent/signals/${encodeURIComponent(signalId)}`);
+  }
+
+  async deleteAllAgentSignals(): Promise<void> {
+    await this.client.request<unknown>("DELETE", "/learner/me/agent/signals");
   }
 }

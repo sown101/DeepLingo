@@ -24,6 +24,7 @@ from app.modules.learning.application.realtime import (
     TranscriptPiece,
     TurnComplete,
 )
+from app.modules.learner.contracts import ERROR_TYPE_CODES
 from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
 
 SETUP_TIMEOUT_S = 15
@@ -52,8 +53,23 @@ TOOLS = [{"functionDeclarations": [
      "parameters": {"type": "OBJECT", "properties": {
          "quote": _string("The learner's words, copied exactly from what they just said."),
          "suggestion": _string("The corrected form."),
-         "note": _string("A short note in the support language inviting them to try again.")},
+         "note": _string("A short note in the support language inviting them to try again."),
+         "error_type": {"type": "STRING", "description": "The kind of grammar mistake, when it is one of these.",
+                        "enum": sorted(ERROR_TYPE_CODES)}},
          "required": ["quote", "suggestion", "note"]}},
+    {"name": "explain_grammar", "description": "Explain the grammar of the learner's last sentence, when they asked.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "explanation": _string("The rule in a few short sentences, in the support language."),
+         "example": _string("One short example sentence in the learning language.")},
+         "required": ["explanation"]}},
+    {"name": "show_natural", "description": "Show more natural ways to say the learner's last sentence, when they asked.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "options": {"type": "ARRAY", "description": "Up to three more natural ways to say it.", "items": {
+             "type": "OBJECT", "properties": {
+                 "sentence": _string("One natural sentence in the learning language."),
+                 "explanation": _string("A short explanation in the support language.")},
+             "required": ["sentence", "explanation"]}}},
+         "required": ["options"]}},
     {"name": "show_hint", "description": "Show the learner a hint for answering your last question.",
      "parameters": {"type": "OBJECT", "properties": {
          "question": _string("A guiding question in the support language."),
@@ -62,6 +78,14 @@ TOOLS = [{"functionDeclarations": [
          "frame": _string("A sentence frame in the learning language with ___ for the learner's words."),
          "frame_reason": _string("Why the frame works, in the support language."),
          "model_sentence": _string("One model answer in the learning language.")}}},
+    {"name": "show_suggestions", "description": "Show the learner a few things they could say, when they asked for ideas.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "suggestions": {"type": "ARRAY", "description": "Up to three different things they could say.", "items": {
+             "type": "OBJECT", "properties": {
+                 "sentence": _string("One short sentence in the learning language."),
+                 "explanation": _string("A short explanation in the support language.")},
+             "required": ["sentence", "explanation"]}}},
+         "required": ["suggestions"]}},
     {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
      "parameters": {"type": "OBJECT", "properties": {
          "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},

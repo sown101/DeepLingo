@@ -120,6 +120,24 @@ async function mockBackend(page: Page): Promise<string[]> {
         quickReviewAnswered = true;
         return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Đúng rồi." });
       }
+      // FR-4.2: Home is led by the agent: the server's plan holds the suggestions.
+      if (url.pathname === `${API}/learner/me/plan` && route.request().method() === "GET") {
+        return json(route, { plan_id: "cccccccc-0000-4000-8000-000000000001", day: url.searchParams.get("day"),
+          language_code: "en", intro: "Chào bạn! Hôm nay mình có vài gợi ý nhỏ.", items: [
+            { id: "cccccccc-0000-4000-8000-000000000002", kind: "review", status: "open", minutes: 2, item_count: 3,
+              library_item_id: null, video_title: null, companion_entry: null, reason: "3 mục đã đến lúc ôn." },
+            { id: "cccccccc-0000-4000-8000-000000000003", kind: "video_practice", status: "open", minutes: 5,
+              item_count: null, library_item_id: LIB_ID, video_title: "Me at the zoo", companion_entry: null,
+              reason: "Tiếp tục xem video “Me at the zoo” từ chỗ bạn đã dừng." },
+            { id: "cccccccc-0000-4000-8000-000000000004", kind: "conversation", status: "open", minutes: 5,
+              item_count: null, library_item_id: null, video_title: null, companion_entry: "home",
+              reason: "Chọn một chủ đề rồi nói chuyện với mình." },
+          ] });
+      }
+      if (url.pathname.startsWith(`${API}/learner/me/plan/items/`) && route.request().method() === "POST") {
+        return json(route, { id: url.pathname.split("/").at(-2), kind: "review", status: "accepted", minutes: 2,
+          item_count: 3, library_item_id: null, video_title: null, companion_entry: null, reason: "x" });
+      }
       // M2.2: the server picks what Home resumes; Watch then reads the same saved place.
       if (url.pathname === `${API}/learner/me/continue-learning`) {
         return json(route, { item: { library_item_id: LIB_ID, title: "Me at the zoo", thumbnail_url: null,
@@ -274,17 +292,25 @@ test.describe("deterministic browser gate — signed in", () => {
     await mockBackend(page);
   });
 
-  test("Home renders server projections without owning planning", async ({ page }) => {
+  test("Home is led by the agent: a greeting, the server's suggestions and a small streak", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick review" })).toBeVisible();
-    await expect(page.getByText("1 due · 2 new")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
-    await expect(page.getByRole("link", { name: "Continue in Library" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Continue learning" })).toBeVisible();
-    await expect(page.getByText("Stopped at 00:08")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Resume Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}/watch`);
-    // Review links to Quick review's two modes; the old Review session stays retired.
+    await expect(page.getByText("Chào bạn! Hôm nay mình có vài gợi ý nhỏ.")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Suggestions for today" }).getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByText("3-day streak")).toBeVisible();
+    // The old cards are gone: the suggestions already cover them.
+    await expect(page.getByRole("heading", { name: "Quick review" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Continue learning" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Continue watching" })).toHaveCount(0);
+    // Nothing opens until the learner chooses; Start opens the existing Watch screen.
+    await expect(page).toHaveURL(/\/home$/);
+    await page.getByRole("button", { name: "Start: Watch a video" }).click();
+    await expect(page).toHaveURL(new RegExp(`/library/videos/${LIB_ID}/watch$`));
+  });
+
+  test("Review is reached from the navigation, which links to Quick review's two modes", async ({ page }) => {
+    await page.goto("/home");
+    // The old Review session stays retired.
     await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveAttribute("href", "/review/quick");
     // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
@@ -614,7 +640,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: "Start dictation" })).toBeVisible();
   });
 
-  test("Quick review empty state on Home disables Start and direct route completes cleanly", async ({ page }) => {
+  test("Quick review with nothing due completes cleanly on the direct route", async ({ page }) => {
     let completedBatch = false;
     await page.route("**/quick-review/sessions", route => completedBatch
       ? json(route, { detail: { code: "quick_review_empty" } }, 409)
@@ -627,10 +653,6 @@ test.describe("deterministic browser gate — signed in", () => {
       completedBatch = true;
       return json(route, { session_id: QR_SESSION, status: "completed", activity_count: 10, completed_count: 10, current_activity: null });
     });
-
-    await page.goto("/home");
-    await expect(page.getByText("Nothing to review right now")).toBeVisible();
-    await expect(page.locator(".quick-review-card").getByRole("link", { name: "Start" })).toHaveCount(0);
 
     // Direct navigation when no items due completes cleanly without crashing
     await page.goto("/review/quick");
@@ -940,8 +962,7 @@ test.describe("deterministic browser gate — signed in", () => {
 
   test("learner statistics render from read-only server projections", async ({ page }) => {
     await page.goto("/home");
-    await expect(page.getByRole("heading", { name: "Your streak" })).toBeVisible();
-    await expect(page.getByText("3 days")).toBeVisible();
+    await expect(page.getByText("3-day streak")).toBeVisible();
   });
 
   test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
