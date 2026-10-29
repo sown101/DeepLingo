@@ -341,11 +341,11 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Sau khi bỏ.** Trang chi tiết video còn: Watch (chính), Dictation, Shadowing, thẻ độ phủ (FR-1.4) và trạng thái chuẩn bị. Việc nói với agent về video diễn ra ngay trên màn xem (FR-3.3).
 
-**Phải xử lý khi bỏ.**
-- Năm chỗ đang dẫn tới trang Learn: thẻ ở trang chi tiết video; liên kết trong Learning progress; liên kết sau khi lưu từ trong My words; nút quay lại từ màn chọn từ để nói; liên kết xem kết quả sau buổi nói. Tất cả phải trỏ sang màn xem video hoặc agent.
-- Hai thứ chỉ có ở trang này cần chỗ mới (**Đề xuất**, chưa chốt): (1) danh sách từ gợi ý để duyệt không cần phát video; (2) tiến bộ các từ đã lưu từ video này, kèm kết quả buổi nói vừa xong. Đề xuất đặt ở màn xem video (ngăn "Từ trong video"). Màn xem đã có bốn tab nên cần thiết kế để không chật.
+**Tối giản (đã chốt 2026-10-29).** Không làm chỗ thay thế cho hai thứ chỉ có ở trang này: danh sách từ gợi ý để duyệt không cần phát video, và tiến bộ riêng theo từng video. Lý do: người học đã chạm vào chữ để lưu từ ngay trên màn xem, và đã có đánh giá tổng thể ở Learning progress. Các liên kết tới trang Learn bị bỏ cùng trang; nơi nào cần dẫn tới video thì trỏ về màn xem video.
 
-**Trạng thái.** **Đã chốt: bỏ** (chưa làm). **Cần chốt.** Nơi đặt hai thứ nêu trên.
+**Dữ liệu liên quan.** Bảng liên kết từ-video của người học (`learner_video_words`) và việc lọc từ theo video, theo những gì tôi thấy, chỉ được dùng ở trang Learn và màn chọn từ để nói theo video (cả hai bị bỏ hoặc gộp). Sau khi bỏ chúng có thể thừa; chưa xóa gì.
+
+**Trạng thái.** **Đã chốt: bỏ** (chưa làm). **Cần chốt.** Có giữ bảng liên kết từ-video không (có thể còn dùng cho ngữ cảnh ôn từ video, FR-5.2).
 
 **Bạn duyệt (2026-10-29):** ☑ Bỏ
 
@@ -730,7 +730,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q12 | Thống nhất ngôn ngữ giao diện (hiện chủ yếu tiếng Anh, một số màn tiếng Việt) (FR-6.1) | Toàn bộ giao diện |
 | Q13 | Danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm (đề xuất ở FR-3.6) | Quyền riêng tư, cá nhân hóa agent |
 | Q14 | Đồng ý giọng nói một lần có thể thu hồi (đề xuất) hay theo từng phiên (hiện có) (FR-3.4) | Trải nghiệm khi nói lúc xem video |
-| Q15 | Chi tiết agent: kích thước phiên thực hành từ (10–20, hiện code 12); video tự phát tiếp hay chờ người học sau khi agent trả lời (đề xuất: chờ); có một màn hội thoại toàn màn riêng cho nói tự do hay agent chỉ hiện trong các màn khác; nơi đặt danh sách từ gợi ý và tiến bộ theo video khi bỏ trang Learn (FR-2.4, FR-3.1, FR-3.3). **Đã chốt (2026-10-29):** bỏ trang Learn, thẻ Speak with words và Talk | Gộp màn, trải nghiệm xem video |
+| Q15 | Chi tiết agent: kích thước phiên thực hành từ (10–20, hiện code 12); video tự phát tiếp hay chờ người học sau khi agent trả lời (đề xuất: chờ); có một màn hội thoại toàn màn riêng cho nói tự do hay agent chỉ hiện trong các màn khác (FR-3.1, FR-3.3). **Đã chốt (2026-10-29):** bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế cho danh sách từ gợi ý và tiến bộ theo video | Gộp màn, trải nghiệm xem video |
 
 ## 15. Phụ lục
 
