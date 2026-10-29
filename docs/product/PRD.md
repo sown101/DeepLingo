@@ -125,6 +125,8 @@ Mỗi chức năng dưới đây có cùng một khung: **Mục đích** (user s
 Các con số nêu ở đây là giá trị mặc định đang có trong code (có thể đổi bằng cấu hình môi trường); khi code đổi thì con số trong code là đúng.
 Trạng thái: *Dev* = đã chạy trên môi trường development với tài khoản dùng một lần, chưa có người học thật (xem mục 10); *Hiện có* = còn trong code, chưa được duyệt lại; *Đề xuất* = chưa làm; *Hoãn* = đã quyết định để sau.
 
+**Tiến độ duyệt:** nhóm 8.1 (FR-1.1 đến FR-1.5) đã duyệt ngày 2026-10-29. Các nhóm còn lại chưa duyệt. Dòng "Bạn duyệt" có ☑ nghĩa chủ dự án đã giữ nguyên; ☐ nghĩa chưa duyệt.
+
 ### 8.0. Danh mục
 
 | ID | Chức năng | Trạng thái |
@@ -175,9 +177,9 @@ Trạng thái: *Dev* = đã chạy trên môi trường development với tài k
 
 **Ngoài phạm vi.** Tải tệp lên, nguồn ngoài YouTube, sửa transcript thủ công.
 
-**Trạng thái.** Dev. **Cần chốt.** Hạn mức 5 video/ngày; chính sách nguồn nội dung và giấy phép (Q8).
+**Trạng thái.** Dev. **Đã chốt (2026-10-29):** giữ hạn mức 5 video mới/24 giờ. **Cần chốt.** Chính sách nguồn nội dung và giấy phép (Q8).
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-1.2 Xem video, vùng học và tiếp tục xem
 **Mục đích.** Là người học, tôi muốn xem video cùng transcript và lần sau tiếp tục đúng chỗ.
@@ -199,7 +201,7 @@ Trạng thái: *Dev* = đã chạy trên môi trường development với tài k
 
 **Trạng thái.** Dev (đã kiểm tra phát video thật và lưu vị trí khi thử L1). **Cần chốt.** Không.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-1.3 Tra nghĩa từ/cụm từ trong transcript
 **Mục đích.** Là người học, tôi muốn chạm vào một từ hoặc cụm từ trong câu và hiểu nghĩa của nó *trong câu đó*.
@@ -220,9 +222,9 @@ Trạng thái: *Dev* = đã chạy trên môi trường development với tài k
 
 **Ngoài phạm vi.** Dịch cả câu, giải thích ngữ pháp.
 
-**Trạng thái.** Dev. **Cần chốt.** Hiển thị nhãn `ai_unverified` cho người học thế nào (Q1 liên quan độ tin cậy nhãn).
+**Trạng thái.** Dev. **Đã chốt (2026-10-29):** nghĩa do AI tự giải thích (không có trong từ điển) được hiện kèm nhãn "chưa kiểm chứng". Giao diện hiện đã làm vậy ("AI explanation, not checked against a dictionary"), không cần việc mới.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-1.4 Độ phủ từ vựng và gợi ý video
 **Mục đích.** Là người học, tôi muốn biết một video *dễ hay khó* với tôi để chọn video vừa sức.
@@ -242,9 +244,9 @@ Trạng thái: *Dev* = đã chạy trên môi trường development với tài k
 **Ngoài phạm vi.** Dự đoán điểm hiểu, xếp hạng người học.
 
 **Trạng thái.** Dev cho tiếng Anh. **Tiếng Trung chưa đáng tin:** một video HSK 1–2 được 88% cho người học HSK 2; việc tách từ và suy cấp độ tiếng Trung chưa được hiệu chuẩn.
-**Cần chốt.** Khi nào ẩn hoặc gắn cảnh báo cho tiếng Trung (Q1).
+**Đã chốt (2026-10-29):** giữ hiển thị nhãn độ phủ tiếng Trung nhưng gắn cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn". **Chưa làm:** màn độ phủ hiện chưa có cảnh báo riêng cho tiếng Trung, đây là việc mới cần giao.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-1.5 Làm mới hồ sơ từ vựng khi transcript đổi
 **Mục đích.** Là người học, tôi muốn độ phủ và danh sách từ luôn khớp với transcript hiện tại.
@@ -255,7 +257,7 @@ Trạng thái: *Dev* = đã chạy trên môi trường development với tài k
 
 **Trạng thái.** Dev. **Cần chốt.** Không.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 ---
 
@@ -648,7 +650,7 @@ Thứ tự trên là gợi ý, không phải cam kết thời gian.
 |---|---|---|
 | Chưa có người học thật; giả định rằng vòng học này giúp dùng được từ | Có thể xây đúng kỹ thuật nhưng sai nhu cầu | Làm pilot nhỏ, đo các chỉ số ở mục 5 |
 | Phân tích giọng nói dùng AI nên có thể sai | Bậc từ lệch, mất niềm tin | Chỉ ghi khi có bằng chứng đủ; đối chiếu mẫu với người chấm |
-| Độ phủ tiếng Trung chưa đáng tin | Gợi ý video sai | Ẩn hoặc gắn cảnh báo cho tiếng Trung đến khi hiệu chuẩn (Q1) |
+| Độ phủ tiếng Trung chưa đáng tin | Gợi ý video sai | Gắn cảnh báo cho tiếng Trung đến khi hiệu chuẩn (đã chốt, FR-1.4; chưa làm) |
 | Chi phí giọng nói chưa có sổ bền | Chi phí vượt dự kiến khi mở rộng | Ngân sách và danh sách tài khoản trước khi bật Realtime |
 | Phụ thuộc YouTube và nhà cung cấp AI (Gemini) | Chính sách hoặc giá đổi; YouTube chặn IP máy chủ | Giữ pipeline hiện có; theo dõi điều khoản |
 | Giấy phép dữ liệu từ vựng và transcript chưa rà | Rủi ro pháp lý khi dùng rộng | Rà soát chuyên môn trước khi mở rộng (Q8) |
@@ -658,7 +660,7 @@ Thứ tự trên là gợi ý, không phải cam kết thời gian.
 
 | Mã | Câu hỏi | Ảnh hưởng |
 |---|---|---|
-| Q1 | Hiển thị nhãn trình độ (CEFR/HSK) thế nào khi chưa hiệu chuẩn: mức tự khai, nhãn cấp độ của từ và độ phủ tiếng Trung | Hồ sơ, My words, độ phủ |
+| Q1 | Hiển thị nhãn trình độ (CEFR/HSK) thế nào khi chưa hiệu chuẩn: mức tự khai và nhãn cấp độ của từ (độ phủ tiếng Trung đã chốt: gắn cảnh báo, xem FR-1.4) | Hồ sơ, My words, độ phủ |
 | Q2 | Giữ hay đổi các ngưỡng R5 và hạ bậc; nguồn sự kiện `recall` | Mô hình đánh giá |
 | Q3 | "Từ mới mỗi ngày" chỉ giới hạn kích hoạt tự động hay cả thủ công | Kế hoạch học, giao diện |
 | Q4 | Companion memory lưu loại thông tin nào, đồng ý và lưu giữ ra sao | Quyền riêng tư |
