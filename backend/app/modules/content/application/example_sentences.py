@@ -130,11 +130,11 @@ class ExampleSentenceService:
         self.preferences = preferences
         self.provider = provider
 
-    def list(self, user, concept_id: UUID) -> ExampleSentencesView:
-        """Stored examples; a dictionary example is added the first time it is asked for."""
+    def list(self, user, concept_id: UUID, *, read_only: bool = False) -> ExampleSentencesView:
+        """Stored examples; read_only also prevents seeding the dictionary example."""
         concept = self._saved_concept(user, concept_id)
         stored = self.examples.list_for_concept(concept_id)
-        if not any(item.source_kind == ExampleSourceKind.DICTIONARY for item in stored):
+        if not read_only and not any(item.source_kind == ExampleSourceKind.DICTIONARY for item in stored):
             added = self._dictionary_example(concept)
             if added is not None:
                 stored = self.examples.list_for_concept(concept_id)

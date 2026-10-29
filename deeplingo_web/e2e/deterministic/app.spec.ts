@@ -93,11 +93,14 @@ async function mockBackend(page: Page): Promise<string[]> {
       if (url.pathname === `${API}/learner/me/language-profile`) {
         return json(route, { learning_language: "en", support_language: "vi", is_complete: true });
       }
+      if (url.pathname === `${API}/learner/me/lists` && route.request().method() === "GET") return json(route, []);
+      if (url.pathname === `${API}/learner/me/quick-review/skips`) return json(route, { concept_ids: [], words: [] });
       if (url.pathname === `${API}/learner/me/quick-review`) {
         return json(route, { language_code: "en", due_count: 1, new_count: 2 });
       }
       // M1 Quick review: one stored meaning question, served by Quick review's own next.
       if (url.pathname === `${API}/learner/me/quick-review/sessions` && route.request().method() === "POST") {
+        if (quickReviewAnswered) return json(route, { detail: { code: "quick_review_empty" } }, 409);
         // A default server batch is 10 questions (the web once rejected anything above 3).
         return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
           activity_count: 10, next_session_activity_id: QR_ACTIVITY });
@@ -281,9 +284,9 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Continue learning" })).toBeVisible();
     await expect(page.getByText("Stopped at 00:08")).toBeVisible();
     await expect(page.getByRole("link", { name: "Resume Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}/watch`);
-    // M1 D1: Quick review is the review on web; no entry to the old Review session.
+    // Review links to Quick review's two modes; the old Review session stays retired.
     await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveAttribute("href", "/review/quick");
     // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
@@ -378,6 +381,107 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.screenshot({ path: info.outputPath("notebooks-mobile.png"), fullPage: true, animations: "disabled" });
   });
 
+  for (const width of [1280, 390]) {
+    test(`Familiarize flips stored cards without any writes at ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      const writes: string[] = [];
+      page.on("request", request => {
+        if (new URL(request.url()).pathname.startsWith(API) && request.method() !== "GET") writes.push(request.method());
+      });
+      const row = (id: string, text: string, added: string, due: string | null) => ({ concept_id: id, language_code: "en",
+        text, kind: "vocabulary", gloss: `Meaning of ${text}.`, list: "saved", saved: true, explicit: true,
+        save_source: "manual", status: "active", added_at: added, next_review_at: due });
+      await page.route(`**${API}/learner/me/words**`, route => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith("/examples")) {
+          expect(url.searchParams.get("read_only")).toBe("true");
+          return json(route, { concept_id: CONCEPT_ID, examples: [{ id: LO_ID, text: "We put off the trip.",
+            source_kind: "corpus", ai_generated: false, source_name: "Sentence collection", license_name: "CC BY",
+            author: "A contributor", translation: null }] });
+        }
+        expect(url.searchParams.get("recognition_only")).toBe("true");
+        return json(route, { words: [row(CONCEPT_ID, "put off", "2020-01-01", "2000-01-01"),
+          row(LO_ID, "newest", "2026-01-01", null)], summary: null });
+      });
+      await page.goto("/review/quick?mode=familiarize");
+      const card = page.getByRole("button", { name: "Flip card" });
+      await expect(card).toContainText("put off");
+      const nextCard = page.getByRole("button", { name: "Next card" });
+      await nextCard.scrollIntoViewIfNeeded();
+      expect(await nextCard.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })).toBe(true);
+      await page.screenshot({ path: info.outputPath("familiarize-front.png"), fullPage: true, animations: "disabled" });
+      await card.click();
+      await expect(card).toContainText("Meaning of put off.");
+      await expect(card).toContainText("We put off the trip.");
+      await expect(page.getByText(/CC BY/)).toBeVisible();
+      await page.screenshot({ path: info.outputPath("familiarize-back.png"), fullPage: true, animations: "disabled" });
+      await page.getByRole("button", { name: "Meaning first" }).click();
+      await expect(card).toContainText("Meaning of put off.");
+      await card.press("Space");
+      await expect(card).toContainText("put off");
+      await page.getByRole("button", { name: "Next card" }).click();
+      await expect(card).toContainText("Meaning of newest.");
+      expect(writes).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  }
+
+  test("Review grades 22 answers through two batches with the notebook selector intact", async ({ page }, info) => {
+    test.setTimeout(60000);
+    // This case checks batching and commands; the other browser cases retain the normal animations.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const groupId = "55555555-5555-5555-5555-555555555555";
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    let answered = 0;
+    const starts: string[] = [], submissions = new Set<string>();
+    await page.route("**/quick-review/sessions**", route => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "POST") {
+        starts.push(url.searchParams.get("group_id") ?? "missing");
+        expect(route.request().postDataJSON()).toEqual({});
+        if (answered >= 22) return json(route, { detail: { code: "quick_review_empty" } }, 409);
+        return json(route, { session_id: id(answered < 20 ? 101 : 102), session_type: "practice", status: "active",
+          created: true, activity_count: answered < 20 ? 20 : 2, next_session_activity_id: id(answered + 1) });
+      }
+      const first = url.pathname.includes(id(101));
+      const count = first ? 20 : 2, done = first ? Math.min(answered, 20) : answered - 20;
+      return json(route, { session_id: id(first ? 101 : 102), status: done === count ? "completed" : "active",
+        activity_count: count, completed_count: done, current_activity: done === count ? null : {
+          status: "ready", metadata: {}, activity: { session_activity_id: id(answered + 1), activity_type: "mcq",
+            language_code: "en", learning_object_id: null,
+            execution: { question: `Card ${answered + 1}`, options: ["The meaning", "Other", "Another", "Không nhớ"] } } } });
+    });
+    await page.route("**/session-activities/*/answer", route => {
+      const body = route.request().postDataJSON();
+      expect(Object.keys(body).sort()).toEqual(["raw_response", "submission_id"]);
+      expect(body.raw_response).toEqual({ selected_option: 0 });
+      submissions.add(body.submission_id);
+      answered += 1;
+      return json(route, { outcome: "correct", correct: true, score: 1, feedback_text: "Correct." });
+    });
+    await page.goto(`/review/quick?group_id=${groupId}`);
+    for (let index = 0; index < 22; index += 1) {
+      await expect(page.getByRole("heading", { name: `Card ${index + 1}`, exact: true })).toBeVisible();
+      if (index === 20) {
+        await page.locator(".activity-card").evaluate(async element => {
+          await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished));
+        });
+        await page.screenshot({ path: info.outputPath("review-next-batch.png"), fullPage: true, animations: "disabled" });
+      }
+      await page.getByRole("radio", { name: "The meaning", exact: true }).click();
+      await page.getByRole("button", { name: "Check", exact: true }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+    }
+    await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
+    await expect(page.getByText("22 cards completed", { exact: true })).toBeVisible();
+    expect(submissions.size).toBe(22);
+    expect(starts.length).toBeGreaterThanOrEqual(3);
+    expect(starts.every(value => value === groupId)).toBe(true);
+  });
+
   test("live harness Quick review helper follows the current Home and server completion", async ({ page }) => {
     await page.goto("/home");
     const result = await quickReview(page);
@@ -434,6 +538,10 @@ test.describe("deterministic browser gate — signed in", () => {
   test("live latency helper waits for the next question to render", async ({ page }) => {
     let answered = 0;
     const second = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    await page.route("**/quick-review/sessions", route => answered === 2
+      ? json(route, { detail: { code: "quick_review_empty" } }, 409)
+      : json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
+        activity_count: 2, next_session_activity_id: QR_ACTIVITY }));
     await page.route("**/quick-review/sessions/" + QR_SESSION + "/next", (route) => {
       return json(route, { session_id: QR_SESSION, status: answered === 2 ? "completed" : "active",
         activity_count: 2, completed_count: answered,
@@ -507,10 +615,16 @@ test.describe("deterministic browser gate — signed in", () => {
   });
 
   test("Quick review empty state on Home disables Start and direct route completes cleanly", async ({ page }) => {
+    let completedBatch = false;
+    await page.route("**/quick-review/sessions", route => completedBatch
+      ? json(route, { detail: { code: "quick_review_empty" } }, 409)
+      : json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: false,
+        activity_count: 10, next_session_activity_id: QR_ACTIVITY }));
     await page.route("**" + API + "/learner/me/quick-review", (route) => {
       return json(route, { language_code: "en", due_count: 0, new_count: 0 });
     });
     await page.route("**/quick-review/sessions/*/next", (route) => {
+      completedBatch = true;
       return json(route, { session_id: QR_SESSION, status: "completed", activity_count: 10, completed_count: 10, current_activity: null });
     });
 
@@ -1153,6 +1267,7 @@ test.describe("Quick review smoke entry", () => {
         } } });
       await page.route("**/quick-review/sessions", (route) => {
         expect(route.request().postDataJSON()).toEqual({});
+        if (answered === count) return json(route, { detail: { code: "quick_review_empty" } }, 409);
         return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
           activity_count: count, next_session_activity_id: QR_ACTIVITY });
       });

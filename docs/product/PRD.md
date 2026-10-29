@@ -34,7 +34,7 @@ Từ người học lưu vào **sổ tay** và vào lịch ôn FSRS ngay; **Quic
 Hệ thống ghi nhận bằng chứng người học thực sự dùng từ (có hỗ trợ hay độc lập), lưu kết quả, xóa nội dung cuộc nói, và cho người học thấy tiến bộ.
 
 - **Hiện có:** vòng *video → từ → nói → bằng chứng → tiến bộ* đã chạy trên môi trường development, trên web, cho tiếng Anh và tiếng Trung (L1–L4), nhưng agent còn rải ở nhiều màn và người học phải thao tác nhiều.
-- **Hướng đã chốt (2026-10-29), chưa làm:** một agent duy nhất (một màn hội thoại riêng và biểu tượng ở các màn khác); bỏ trang Learn from this video; Home do agent dẫn; agent trên màn xem video; sổ tay theo chủ đề với mọi từ vào FSRS ngay và không giới hạn từ mới; Quick review kiểu Quizlet (lật thẻ không đổi lịch); mọi cuộc nói đều tính vào bậc từ; lưu kết quả, xóa nội dung.
+- **Hướng đã chốt (2026-10-29), giai đoạn 1 code written, tested locally; các phần còn lại chưa làm:** một agent duy nhất (một màn hội thoại riêng và biểu tượng ở các màn khác); bỏ trang Learn from this video; Home do agent dẫn; agent trên màn xem video; sổ tay theo chủ đề với mọi từ vào FSRS ngay và không giới hạn từ mới; Quick review kiểu Quizlet (lật thẻ không đổi lịch); mọi cuộc nói đều tính vào bậc từ; lưu kết quả, xóa nội dung.
 - **Chưa kiểm chứng:** chưa có người học thật dùng; giọng nói mới thử bằng giọng tổng hợp; chưa đo hiệu quả học tập; chưa tính chi phí AI (hoãn có chủ đích).
 - **Cần người thực hiện:** rà pháp lý (giấy phép dữ liệu, xóa dữ liệu, đồng ý giọng nói) và người duyệt nội dung ngữ pháp. Các câu hỏi ở mục 14 đã được chốt.
 
@@ -141,11 +141,11 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-1.3 | Tra nghĩa từ/cụm từ trong transcript | Dev (đã duyệt) |
 | FR-1.4 | Độ phủ từ vựng và gợi ý video | Dev; cảnh báo tiếng Trung: đã chốt, chưa làm |
 | FR-1.5 | Làm mới hồ sơ từ vựng khi transcript đổi | Dev (đã duyệt) |
-| FR-2.1 | Lưu từ vào sổ tay và lịch ôn | Dev; mọi từ vào FSRS ngay: đã chốt, chưa làm |
-| FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Dev; bỏ giới hạn ngày: đã chốt, chưa làm |
+| FR-2.1 | Lưu từ vào sổ tay và lịch ôn | Mọi từ lưu có chủ ý vào FSRS ngay, bỏ chờ/giới hạn: code written, tested locally |
+| FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Bỏ giới hạn ngày, trình độ ở Profile: code written, tested locally |
 | FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Sổ tay và ôn theo sổ tay: code written, tested locally; agent gom chủ đề: đã chốt, chưa làm |
-| FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | Đã chốt: bỏ (chưa làm) |
-| FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Đã chốt, chưa làm |
+| FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | code written, tested locally; giữ backend L3 |
+| FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Cấu trúc/định tuyến: code written, tested locally; thay đổi hành vi: chưa làm |
 | FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt |
 | FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: đã chốt hướng, chưa làm |
 | FR-3.4 | Đồng ý và quyền riêng tư | Theo phiên: Dev; một lần có thể thu hồi: đã chốt, chưa làm |
@@ -157,12 +157,12 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.10 | Tổng kết cuối phiên | Đã chốt, chưa làm |
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | Dữ liệu hiện có; agent dẫn: đã chốt hướng, chưa làm |
-| FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Chọn đáp án: hiện có; kiểu thẻ, hai chế độ, không giới hạn: đã chốt, chưa làm |
+| FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
 | FR-5.3 | Câu điền | Đã chốt, để sau |
-| FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Dev |
+| FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ và onboarding tùy chọn: code written, tested locally; phần còn lại: chưa làm |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
-| FR-7.1 | Web | Dev |
+| FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
 | FR-7.2 | App Flutter | Hoãn |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | Đã chốt, chưa làm |
@@ -623,7 +623,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi (để sau).** Các kiểu khác của Quizlet như ghép cặp, học tuần tự, kiểm tra: mỗi kiểu là một mục riêng.
 
-**Trạng thái.** Hiện có (chọn đáp án). Đổi sang kiểu thẻ, hai chế độ, không giới hạn: **Đã chốt, chưa làm**. **Cần chốt.** Từ mới có nên được gợi ý đi từ Làm quen sang Ôn tập không (không bắt buộc).
+**Trạng thái.** Kiểu thẻ, Làm quen chỉ đọc, đổi chiều, lọc sổ tay và Ôn tập tự nối các bộ: **code written, tested locally**; chưa **verified in a real environment**. **Cần chốt.** Từ mới có nên được gợi ý đi từ Làm quen sang Ôn tập không (không bắt buộc).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -696,7 +696,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Các màn hiện có.** `/onboarding`, `/home`, `/library`, `/library/videos/:id` (chi tiết), `.../watch`, `.../learn` (sẽ bỏ, FR-2.4), `/words`, `/words/lists`, `/companion/speak` (sẽ gộp vào agent), `/review/quick`, `/learning-progress`, `/account`, cùng các màn còn trong code ở mục 8.8.
 
-**Trạng thái.** Dev; điều hướng mới: **Đã chốt, chưa làm**. Mọi thay đổi bề mặt API phải đối chiếu danh sách cho phép trong `backend/tests/architecture`.
+**Trạng thái.** Dev; điều hướng Review và agent: **code written, tested locally**. Mọi thay đổi bề mặt API phải đối chiếu danh sách cho phép trong `backend/tests/architecture`.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

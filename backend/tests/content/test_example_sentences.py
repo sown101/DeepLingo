@@ -141,6 +141,49 @@ def test_the_dictionary_example_is_stored_with_its_credit_and_no_model_call():
 
 # --- Generated examples ---------------------------------------------------------------------
 
+def test_read_only_examples_never_seed_content_or_call_a_provider():
+    word = concept()
+    service, store, provider = build(word)
+    assert service.list(user(), word.id, read_only=True).examples == []
+    assert store.rows == [] and provider.prompts == []
+    seeded = service.list(user(), word.id).examples[0]
+    snapshot = list(store.rows)
+    assert service.list(user(), word.id, read_only=True).examples[0].id == seeded.id
+    assert store.rows == snapshot and provider.prompts == []
+
+
+def test_read_only_examples_still_check_ownership():
+    word = concept()
+    service, store, provider = build(word)
+    with pytest.raises(ExampleSentenceError) as error:
+        service.list(user(OTHER), word.id, read_only=True)
+    assert (error.value.status_code, error.value.code) == (404, "word_not_found")
+    assert store.rows == [] and provider.prompts == []
+
+
+def test_existing_examples_api_passes_read_only_without_seeding_or_exposing_foreign_words():
+    from fastapi.testclient import TestClient
+    from app.bootstrap.wiring.content import get_example_sentence_service
+    from app.bootstrap.wiring.identity import get_jwt_verifier
+    from app.main import app
+    from app.modules.identity.contracts import CurrentUser
+    word = concept()
+    service, store, provider = build(word)
+    app.dependency_overrides[get_jwt_verifier] = lambda: SimpleNamespace(verify=lambda token: CurrentUser(id=OWNER))
+    app.dependency_overrides[get_example_sentence_service] = lambda: service
+    try:
+        client = TestClient(app)
+        headers = {"Authorization": "Bearer owner.test.jwt"}
+        path = f"/api/v1/v3/learner/me/words/{word.id}/examples"
+        response = client.get(path + "?read_only=true", headers=headers)
+        assert response.status_code == 200 and response.json()["examples"] == []
+        assert store.rows == [] and provider.prompts == []
+        assert client.get(path + "?read_only=invalid", headers=headers).status_code == 422
+        assert client.get(f"/api/v1/v3/learner/me/words/{uuid4()}/examples?read_only=true", headers=headers).status_code == 404
+        assert client.get(path, headers=headers).status_code == 200 and len(store.rows) == 1
+    finally:
+        app.dependency_overrides.clear()
+
 def test_a_word_without_a_dictionary_example_gets_checked_ai_sentences():
     word = concept("walk", BARE, "enwikt:walk1", "To go on foot.")
     outputs = {"sentences": [{"text": "We walk to school together.", "translation": "Chúng tôi đi bộ."},

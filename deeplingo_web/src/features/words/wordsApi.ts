@@ -23,10 +23,11 @@ export type SaveWordRequest =
 export class WordsApi {
   constructor(private readonly client: ApiClient) {}
 
-  async list(languageCode?: string, libraryItemId?: string): Promise<MyWordsView> {
+  async list(languageCode?: string, libraryItemId?: string, recognitionOnly = false): Promise<MyWordsView> {
     const params = new URLSearchParams();
     if (languageCode) params.set("language_code", languageCode);
     if (libraryItemId) params.set("library_item_id", libraryItemId);
+    if (recognitionOnly) params.set("recognition_only", "true");
     const query = params.size ? `?${params.toString()}` : "";
     return parseMyWordsView(await this.client.get<unknown>(`/learner/me/words${query}`));
   }
@@ -49,9 +50,10 @@ export class WordsApi {
     return parseDictionarySearch(await this.client.get<unknown>(`/learner/me/dictionary/search?${params}`));
   }
 
-  // Stored examples for one saved word; the server adds the dictionary example on first read.
-  async examples(conceptId: string): Promise<ExampleSentence[]> {
-    return parseExamples(await this.client.get<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/examples`));
+  // Normal reads seed a dictionary example; readOnly also prevents that shared-content write.
+  async examples(conceptId: string, readOnly = false): Promise<ExampleSentence[]> {
+    const query = readOnly ? "?read_only=true" : "";
+    return parseExamples(await this.client.get<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/examples${query}`));
   }
 
   // Asks the server to write an example for a word that has none. No content is sent.

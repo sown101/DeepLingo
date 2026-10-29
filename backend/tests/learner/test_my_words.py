@@ -162,3 +162,15 @@ def test_clients_cannot_claim_known_or_choose_the_concept(api, forged):
     response = api.client.post("/api/v1/v3/learner/me/words", json=body, headers=api.headers)
     assert response.status_code == 422
     assert not api.words.saved.rows
+
+
+def test_familiarization_can_read_only_the_recognition_schedule_on_existing_words_api(api):
+    api.words.saved.save(USER, concept_id=api.concept.id, save_source="manual")
+    api.words.reviews = Mock()
+    due = datetime(2026, 10, 20, tzinfo=UTC)
+    api.words.reviews.next_due_by_concept.return_value = {api.concept.id: due}
+    response = api.client.get("/api/v1/v3/learner/me/words?language_code=en&recognition_only=true", headers=api.headers)
+    assert response.status_code == 200 and response.json()["words"][0]["next_review_at"].startswith("2026-10-20")
+    api.words.reviews.next_due_by_concept.assert_called_once_with(
+        user_id=USER, concept_ids=[api.concept.id], recognition_only=True)
+    assert api.client.get("/api/v1/v3/learner/me/words?recognition_only=invalid", headers=api.headers).status_code == 422

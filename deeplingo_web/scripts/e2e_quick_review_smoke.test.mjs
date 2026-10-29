@@ -16,6 +16,12 @@ test("Quick review permits its exact stored MCQ path and rejects all paid action
     assert.equal(allowedQuickReviewRequest("POST", p), false, p);
 });
 
+test("the notebook selector may read lists while list mutations stay blocked", () => {
+  assert.equal(allowedQuickReviewRequest("GET", "/learner/me/lists"), true);
+  assert.equal(allowedQuickReviewRequest("POST", "/learner/me/lists"), false);
+  assert.equal(allowedQuickReviewRequest("DELETE", "/learner/me/lists/a"), false);
+});
+
 test("write-once receipts retain the original evidence", () => {
   const dir = mkdtempSync(join(tmpdir(), "qr-receipt-"));
   const p = join(dir, "run.json");

@@ -189,9 +189,9 @@ def export_learner_data(
 
 
 
-def _words_call(operation, *args):
+def _words_call(operation, *args, **kwargs):
     try:
-        return operation(*args)
+        return operation(*args, **kwargs)
     except MyWordsError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc), **exc.extra}) from exc
 
@@ -200,10 +200,13 @@ def _words_call(operation, *args):
 def list_my_words(
     language_code: str | None = Query(default=None, min_length=2, max_length=16),
     library_item_id: UUID | None = Query(default=None),
+    recognition_only: bool = False,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordsView:
     """The learner's saved and known words, optionally scoped to an owned Library video."""
+    if recognition_only:
+        return _words_call(service.list, current_user, language_code, library_item_id, recognition_only=True)
     if library_item_id is not None:
         return _words_call(service.list, current_user, language_code, library_item_id)
     return _words_call(service.list, current_user, language_code)

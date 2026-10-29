@@ -115,7 +115,8 @@ class KnownConceptStore(Protocol):
 
 
 class NextReviewReader(Protocol):
-    def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, datetime]: ...
+    def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID],
+                            recognition_only: bool = False) -> dict[UUID, datetime]: ...
 
 
 class VideoWordLinks(Protocol):
@@ -210,7 +211,7 @@ class MyWordsService:
         return self._views([SavedWord(**row)], [], {concept_id: concept}, user, known_ids=set())[0]
 
     def list(self, user: CurrentUser, language_code: str | None = None,
-             library_item_id: UUID | None = None) -> MyWordsView:
+             library_item_id: UUID | None = None, *, recognition_only: bool = False) -> MyWordsView:
         linked = None
         if library_item_id is not None:
             if self.video_words is None:
@@ -226,7 +227,8 @@ class MyWordsService:
             ids = [concept_id for concept_id in ids if concept_id in linked]
         concepts = {item.id: item for item in (self.concepts.list_by_ids(ids) if ids else [])
                     if language is None or item.language_code == language}
-        views = self._views(saved, known, concepts, user, known_ids={item.concept_id for item in known})
+        views = self._views(saved, known, concepts, user, known_ids={item.concept_id for item in known},
+                            recognition_only=recognition_only)
         summary = None
         if self.targets is not None and language:
             summary = self.targets.summary(
@@ -235,12 +237,13 @@ class MyWordsService:
         return MyWordsView(words=views, summary=summary)
 
     def _views(self, saved: list[SavedWord], known: list[KnownWord], concepts: dict, user: CurrentUser, *,
-               known_ids: set[UUID]) -> list[MyWordView]:
+               known_ids: set[UUID], recognition_only: bool = False) -> list[MyWordView]:
         saved_by_id = {item.concept_id: item for item in saved}
         known_by_id = {item.concept_id: item for item in known}
         order = list(dict.fromkeys([item.concept_id for item in saved] + [item.concept_id for item in known]))
         ids = [concept_id for concept_id in order if concept_id in concepts]
-        due = self.reviews.next_due_by_concept(user_id=user.id, concept_ids=ids) if ids else {}
+        due = self.reviews.next_due_by_concept(user_id=user.id, concept_ids=ids,
+                                               **({"recognition_only": True} if recognition_only else {})) if ids else {}
         views = []
         declared: dict[str, str | None] = {}
         for concept_id in ids:

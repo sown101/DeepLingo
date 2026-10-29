@@ -30,15 +30,18 @@ class ReviewStateRepository(V3Repository):
         rows = result.data or []
         return ReviewState(**rows[0]) if rows else None
 
-    def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID]) -> dict[UUID, datetime]:
-        """The earliest due time over every review mode, per Concept (My words)."""
+    def next_due_by_concept(self, *, user_id: UUID, concept_ids: list[UUID],
+                            recognition_only: bool = False) -> dict[UUID, datetime]:
+        """Earliest due per Concept; Familiarize can select the same mode as graded Quick review."""
         if not concept_ids:
             return {}
-        rows = (
+        query = (
             self.table().select("concept_id,due_at").eq("user_id", str(user_id))
             .in_("concept_id", [str(item) for item in dict.fromkeys(concept_ids)])
-            .execute().data or []
         )
+        if recognition_only:
+            query = query.eq("review_mode", ReviewMode.CONCEPT_TO_MEANING.value)
+        rows = query.execute().data or []
         due: dict[UUID, datetime] = {}
         for row in rows:
             if not row.get("due_at"):

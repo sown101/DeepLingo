@@ -9,14 +9,20 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 What the product is, its requirements and the owner's decisions are in [PRD.md](PRD.md). This file records only where things stand.
 
-## Where the product stands (all merged into `main`)
+## Where the product stands
+
+Phase 1 is **code written**, **tested locally** on web/backend. It has not been **verified in a real environment**;
+the development deployment below is unchanged. Agent behaviour beyond routing, Flutter and grammar remain outside this stage.
 
 | Step | What it does | PRs |
 |---|---|---|
-| L1 | Learner targets and daily gate, usage ladder (R0-R5), named word lists and bulk import, per-video word profile and personal coverage (labelled Comfortable / Challenging / Hard, always an estimate) | #2 |
-| L2 | Voice companion on Gemini Live: the learner picks active or waiting words, consents per session, speaks; no audio is stored. After the session an ID-only worker task checks the learner's actual speech against the selected sense and updates the usage ladder (optional, off by default; temporary text lives in a non-persistent Redis for at most 15 minutes) | #7, #11 |
+| L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
+| Profile | Change learning/support language and declared level in Profile; optional level in onboarding. My words keeps Pause/Resume and only reminds about an unset level | #29 |
+| Review | Read-only Familiarize cards with direction switching and stored examples; server-graded MCQ Review automatically continues across batches. Due cards first, then newest saves; optional notebook filter | #30; phase 1 flashcard PR |
+| Agent | One /agent entry for existing text, voice and word-selection modes; floating launcher, Ctrl/Cmd+L and a panel beside/below the current page. Existing consent, word selection, JAM and memory stay. Watch Companion tab remains for its study-region/tool integration | #28 |
+| L2 | Voice companion on Gemini Live: the learner picks saved words, consents per session, speaks; no audio is stored. After the session an ID-only worker task checks the learner's actual speech against the selected sense and updates the usage ladder (optional, off by default; temporary text lives in a non-persistent Redis for at most 15 minutes) | #7, #11 |
 | Freshness | Cached video word profiles carry a SHA-256 of the transcript text and timing and rebuild when it changes | #12 |
-| L3 | `/library/videos/:id/learn`: words from the video's transcript, save, speak with them, see their stages; saved words link to the owned Library video (`learner_video_words`) | #14, #16 |
+| L3 | Web Learn page/cards/links retired; links to video context use Watch. Backend L3 and learner_video_words remain for existing video-scoped selection | #14, #16, #27 |
 | L4 | `/learning-progress`: word stages, scheduled-review counts and cursor-paginated speaking history (metadata and derived events only) | #19, #20 |
 | Cleanup | Plan "B": B1 (AI cost ledger), B3 (mastery, skills, old review session, planner), B4.1-B4.3 (AI free-text grader; one-step `POST .../session-activities/{id}/answer`; assessment tables) are removed from code and database. The per-learner limit on new video imports stays | #1, #3 |
 
@@ -39,13 +45,14 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 
 ## Tests (tested locally)
 
-Run again on `main` at `2208706` on 2026-10-29: backend `python -m pytest -q` **2070 passed, 1 skipped**
-(includes `tests/architecture` and import-linter); web `npm run typecheck` clean and `npm test` **448 passed** in 52 files.
-Recorded by earlier rounds, not rerun on that date: 29 Node helper tests, 62 deterministic browser tests
-(`npm run test:e2e:deterministic -- --workers=2`), the 115 KiB initial-bundle budget, the strict build audit and
-`npm run lint` (zero errors, three existing React Hooks warnings). Earlier git worktrees showed a few backend failures
-that were environmental (a migration byte-hash test when Git converts SQL line endings, and tests that need
-`backend/.env`); the 2026-10-29 run above had none.
+Phase 1 final candidate, based on `origin/main` at `f194314`, tested on 2026-10-29 in an isolated worktree:
+backend `python -m pytest -q` **2091 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**
+(including import-linter). The checkout preserves Git's SQL bytes; the process uses fake AI/ticket settings, no live keys.
+Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**113.9 / 115 KiB** initial gzip JS);
+`npm test` **467 passed** in 56 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
+`npm run test:e2e:deterministic -- --workers=2` **75 passed**, with every external service mocked;
+the four Node helper suites **30 passed**. New behaviour was tested failing before the change and passing after it.
+The strict release audit was not rerun for this stage. Full commands, test-change reasons and earlier evidence are in the PRs.
 
 GitHub runs the workflows "Web Quality" and "Web Full Product E2E". No workflow runs the backend tests (seen on the
 Actions page, 2026-10-29), so a backend regression is only caught by running them by hand.
@@ -70,7 +77,7 @@ Actions page, 2026-10-29), so a backend regression is only caught by running the
 - Chinese coverage is not trustworthy yet (an HSK 1-2 video scored 88% for an HSK2 learner).
 - Full-AI live qualification stays blocked; the bounded smokes do not qualify every AI feature. Voice provider controls are
   process-local and there is no durable spend ledger.
-- Large accounts, long transcripts and pagination beyond 20 history rows.
+- Large accounts (including existing saved-word/candidate read caps), long transcripts and pagination beyond 20 history rows.
 - Word-list licences (CEFR-J, NGSL, HSK 3.0) and the legal review of sharing YouTube transcripts.
 - The Flutter app still calls routes removed in B3 and B4.2 (review-queue, review-sessions, skills, mastery-summary,
   attempts/{id}/assess). The owner decided to leave it until web L3/L4 are done, then update it per finished feature.

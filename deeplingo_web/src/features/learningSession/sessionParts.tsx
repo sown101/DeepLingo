@@ -161,6 +161,8 @@ const START_MESSAGES: Record<string, string> = {
   example_unavailable: "This word has no example to practise yet. Open its examples first.",
   word_not_found: "This word is no longer in your words.",
   quick_review_empty: "Nothing to review right now. Save words while you watch to practise them here.",
+  quick_review_notebook_not_found: "This notebook is unavailable for your learning language.",
+  quick_review_scope_changed: "Your review selection changed. Restart to continue.",
   language_profile_required: "Choose your learning language first.",
 };
 
@@ -192,6 +194,10 @@ export function startError(error: unknown) {
 
 export function nextError(error: unknown) {
   const api = error instanceof ApiError ? error : null;
+  if (api?.detail.code === "quick_review_scope_changed") {
+    return { scope: "start" as const, message: START_MESSAGES.quick_review_scope_changed,
+      retryable: true, code: api.detail.code };
+  }
   if (api?.detail.code === "practice_temporarily_unavailable") {
     return { scope: "next" as const, message: "Practice is temporarily unavailable. Please retry.", retryable: true };
   }

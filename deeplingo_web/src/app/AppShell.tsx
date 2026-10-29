@@ -10,9 +10,9 @@ const NAV_ITEMS = [
   { to: "/home", label: "Home", icon: "M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z" },
   { to: "/library", label: "Library", icon: "M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM10 9.5v5l4.5-2.5z" },
   { to: "/words", label: "Words", icon: "M5 4.5h11A2.5 2.5 0 0 1 18.5 7v12.5H7.5A2.5 2.5 0 0 1 5 17zM5 17a2.5 2.5 0 0 1 2.5-2.5h11M9 8.5h6" },
+  { to: "/review/quick", label: "Review", icon: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h3" },
   { to: "/learning-progress", label: "Progress", icon: "M4 20h16M6 16v-5M12 16V7M18 16V3" },
   // The former mastery-based /progress route remains retired.
-  // M1 D1: no Review entry; Quick review (Home) is the review, an open old Review session resumes at /review.
 ] as const;
 
 export function AppShell() {

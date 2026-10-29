@@ -38,9 +38,14 @@ function mountSession(api: object, path = "/review/quick") {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/review/quick" element={
-          <ContainerProvider container={{ learningSession: api } as unknown as AppContainer}>
-            <QuickReviewScreen />
-          </ContainerProvider>
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <ContainerProvider container={{ learningSession: api,
+              onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
+              lists: { list: async () => [] },
+            } as unknown as AppContainer}>
+              <QuickReviewScreen />
+            </ContainerProvider>
+          </QueryClientProvider>
         } />
       </Routes>
     </MemoryRouter>,
@@ -61,10 +66,9 @@ describe("Quick review (M1 S5)", () => {
     expect(api.startQuickReview).toHaveBeenCalledWith(groupId);
     expect(screen.getByRole("link", { name: "Back to notebook" })).toHaveAttribute("href", `/words/lists/${groupId}`);
   });
-  it("starts the server batch, sends only the chosen option and ends on server completion", async () => {
+  it("starts the server batch, sends only the chosen option and ends when no next batch remains", async () => {
     const api = {
-      startQuickReview: vi.fn(async () => ({ session_id: ids.session, session_type: "practice", status: "active",
-                                             activity_count: 1, created: true, next_session_activity_id: ids.sessionActivity })),
+      startQuickReview: startOnce(),
       startOrResume: vi.fn(),
       next: vi.fn(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
@@ -81,7 +85,7 @@ describe("Quick review (M1 S5)", () => {
     if (check) await userEvent.click(check);
     await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
     expect(await screen.findByText("Quick review done")).toBeInTheDocument();
-    expect(api.startQuickReview).toHaveBeenCalledTimes(1);
+    expect(api.startQuickReview).toHaveBeenCalledTimes(2);
     expect(api.startOrResume).not.toHaveBeenCalled();
     // Quick review's own next serves stored questions; the practice next (which may generate) is never used.
     expect(api.nextQuickReview).toHaveBeenCalledWith(ids.session);
@@ -133,6 +137,13 @@ describe("Quick review (M1 S5)", () => {
   });
 });
 
+function startOnce() {
+  // One available batch, then the server reports exhaustion when the client asks for another.
+  return vi.fn().mockResolvedValueOnce({ session_id: ids.session, session_type: "practice", status: "active",
+    activity_count: 1, created: true, next_session_activity_id: ids.sessionActivity })
+    .mockRejectedValue(new ApiError("conflict", 409, { code: "quick_review_empty" }));
+}
+
 describe("Quick review completion (M1 S7d)", () => {
   const ITEM = "dddddddd-2222-3333-4444-555555555555";
   const withContext = (context: unknown) => ({
@@ -140,12 +151,10 @@ describe("Quick review completion (M1 S7d)", () => {
     current_activity: { ...mcq.current_activity, activity: { ...mcq.current_activity.activity,
       execution: { ...mcq.current_activity.activity.execution, context } } },
   });
-  const start = vi.fn(async () => ({ session_id: ids.session, session_type: "practice", status: "active",
-                                     activity_count: 1, created: true, next_session_activity_id: ids.sessionActivity }));
 
   it("“Bỏ mục này” sends only selectors, is not an answer, and moves on", async () => {
     const api = {
-      startQuickReview: start,
+      startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       skipQuickReviewItem: vi.fn(async () => ({ conceptId: "c", questionClosed: true })),
@@ -160,7 +169,7 @@ describe("Quick review completion (M1 S7d)", () => {
 
   it("an answer to a question closed by a skip elsewhere moves on with no error (A25)", async () => {
     const api = {
-      startQuickReview: start,
+      startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       attempts: {
@@ -179,7 +188,7 @@ describe("Quick review completion (M1 S7d)", () => {
 
   it("an answer to a question that is already answered elsewhere moves on with no error (B4.2)", async () => {
     const api = {
-      startQuickReview: start,
+      startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
         .mockResolvedValueOnce(decoded({ ...raw, status: "completed", completed_count: 1 })),
       attempts: {
@@ -198,7 +207,7 @@ describe("Quick review completion (M1 S7d)", () => {
 
   it("a pending answer to a question closed meanwhile is settled on start and the batch goes on (A25)", async () => {
     const api = {
-      startQuickReview: start,
+      startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq)),
       attempts: {
         recoverPending: vi.fn(async () => { throw new ApiError("conflict", 409, { message: "activity_closed" }); }),
@@ -214,7 +223,7 @@ describe("Quick review completion (M1 S7d)", () => {
 
   it("“Xem ngữ cảnh” opens the learner's video at that sentence; an example names its source", async () => {
     const api = {
-      startQuickReview: start,
+      startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(withContext({ kind: "video", library_item_id: ITEM, start_ms: 42000 }))),
       attempts: { submitAnswer: vi.fn() },
     };
