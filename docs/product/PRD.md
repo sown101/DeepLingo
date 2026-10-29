@@ -34,7 +34,7 @@ Từ người học lưu vào **sổ tay** và vào lịch ôn FSRS ngay; **Quic
 Hệ thống ghi nhận bằng chứng người học thực sự dùng từ (có hỗ trợ hay độc lập), lưu kết quả, xóa nội dung cuộc nói, và cho người học thấy tiến bộ.
 
 - **Hiện có:** vòng *video → từ → nói → bằng chứng → tiến bộ* đã chạy trên môi trường development, trên web, cho tiếng Anh và tiếng Trung (L1–L4), nhưng agent còn rải ở nhiều màn và người học phải thao tác nhiều.
-- **Hướng đã chốt (2026-10-29), chưa làm:** một agent duy nhất (không có các trang agent riêng); bỏ trang Learn from this video; Home do agent dẫn; agent trên màn xem video; sổ tay theo chủ đề với mọi từ vào FSRS ngay và không giới hạn từ mới; Quick review kiểu Quizlet (lật thẻ không đổi lịch); mọi cuộc nói đều tính vào bậc từ; lưu kết quả, xóa nội dung.
+- **Hướng đã chốt (2026-10-29), chưa làm:** một agent duy nhất (một màn hội thoại riêng và biểu tượng ở các màn khác); bỏ trang Learn from this video; Home do agent dẫn; agent trên màn xem video; sổ tay theo chủ đề với mọi từ vào FSRS ngay và không giới hạn từ mới; Quick review kiểu Quizlet (lật thẻ không đổi lịch); mọi cuộc nói đều tính vào bậc từ; lưu kết quả, xóa nội dung.
 - **Chưa kiểm chứng:** chưa có người học thật dùng; giọng nói mới thử bằng giọng tổng hợp; chưa đo hiệu quả học tập; chưa tính chi phí AI (hoãn có chủ đích).
 - **Cần bạn quyết:** các câu hỏi ở mục 14.
 
@@ -98,7 +98,7 @@ Chưa đặt mục tiêu phần trăm. Mọi ngưỡng cần dữ liệu thật 
 4. **Máy chủ là nguồn sự thật.** Client chỉ gửi lựa chọn của người học; không bao giờ tự ghi điểm, bậc hay đáp án chuẩn.
 5. **Riêng tư theo mặc định.** Không lưu audio và nội dung cuộc nói; chỉ lưu kết quả và các tín hiệu cá nhân hóa có cấu trúc, người học xem và xóa được (Đã chốt hướng; danh sách tín hiệu chờ duyệt).
 6. **Người học kiểm soát.** Từ vượt trình độ chỉ cảnh báo, không chặn; không có giới hạn số từ mới mỗi ngày (Đã chốt).
-7. **Agent là trung tâm, chỉ một agent.** Không có trang agent riêng cho từng cách bắt đầu; agent hiện ra ở mỗi màn (Home, xem video, ôn tập, sổ tay) với biểu hiện phù hợp. Agent *đề xuất*, người học chọn, server quyết định (Đã chốt).
+7. **Agent là trung tâm, chỉ một agent.** Có một màn hội thoại toàn màn; ở các màn khác (Home, xem video, ôn tập, sổ tay) agent hiện bằng biểu tượng và khung nhỏ không che nội dung. Agent *đề xuất*, người học chọn, server quyết định (Đã chốt).
 8. **Lật để xem, làm bài để tính.** Chỉ câu trả lời server chấm được (chọn, điền) hoặc việc tự dùng từ khi nói với agent mới đổi lịch ôn và bậc từ; lật thẻ thì không (Đã chốt).
 
 ## 7. Hành trình người học
@@ -145,7 +145,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Dev; bỏ giới hạn ngày: đã chốt, chưa làm |
 | FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Dev; agent gom chủ đề: đã chốt, chưa làm |
 | FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | Đã chốt: bỏ (chưa làm) |
-| FR-3.1 | Một agent, nhiều biểu hiện | Đã chốt, chưa làm |
+| FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Đã chốt, chưa làm |
 | FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt |
 | FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: đã chốt hướng, chưa làm |
 | FR-3.4 | Đồng ý và quyền riêng tư | Theo phiên: Dev; một lần: đề xuất |
@@ -323,7 +323,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Đã chốt, chưa làm.**
 - Danh sách trở thành **sổ tay theo chủ đề**. Người học tự tạo sổ tay; **agent cũng có thể gom từ theo chủ đề**.
-- Đề xuất cách làm cho phần agent gom: agent *đề xuất* nhóm chủ đề, người học xác nhận bằng một chạm (không tự đổi sổ tay của người học).
+- Đề xuất cách làm cho phần agent gom: agent *đề xuất* nhóm chủ đề, người học xác nhận bằng một chạm (không tự đổi sổ tay của người học). Chủ đề này cũng là cách agent chọn từ trọng tâm khi thực hành (FR-3.1).
 - Từ nhập từ danh sách vào lịch ôn ngay như mọi từ lưu (FR-2.1).
 
 **Ngoài phạm vi.** Danh sách dùng chung giữa người học; nhập CSV; danh sách "dự đoán đề IELTS" của bên thứ ba (không chính thức; đề xuất tự soạn bộ chủ đề và cho người học tự nhập riêng tư).
@@ -351,27 +351,31 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 ---
 
-### 8.3. Agent (một agent, nhiều biểu hiện)
+### 8.3. Agent (một màn hội thoại và biểu tượng ở các màn khác)
 
-**Đã chốt (2026-10-29): chỉ có một agent**, không có các trang agent riêng cho từng cách bắt đầu. Agent **biểu hiện khác nhau ở từng màn** (Home, xem video, ôn tập, sổ tay) nhưng vẫn là cùng một agent, cùng hồ sơ cá nhân hóa, cùng cài đặt đồng ý và cùng quy tắc ghi bằng chứng.
+**Đã chốt (2026-10-29): chỉ có một agent.** Có **một màn hội thoại toàn màn riêng**; ở các màn khác agent hiện bằng **biểu tượng**, bấm vào mở khung trò chuyện nhỏ không che nội dung. Không có các trang agent riêng cho từng cách bắt đầu. Cùng một agent ở mọi nơi: cùng hồ sơ cá nhân hóa, cùng cài đặt đồng ý, cùng quy tắc ghi bằng chứng.
 
 **Hiện có (sẽ gộp):** các trang riêng `/companion`, `/companion/realtime`, `/companion/speak` (chọn từ để nói), `/speaking` (JAM, "Speak for one minute"), `/companion/memory`; tab Companion trên màn xem video; hai thẻ "Speak with words" và "Talk" ở trang chi tiết video (sẽ bỏ, FR-2.4). Shadowing, Dictation và Questions là **công cụ trên màn xem video**, không phải màn agent.
 
-#### FR-3.1 Một agent, nhiều biểu hiện
-**Mục đích.** Là người học, tôi muốn gặp cùng một agent dù ở màn nào, và agent tự hiện ra phù hợp với việc tôi đang làm.
+#### FR-3.1 Một agent: một màn hội thoại và biểu tượng ở các màn khác
+**Mục đích.** Là người học, tôi muốn gặp cùng một agent dù ở màn nào, có một nơi để nói chuyện thoải mái, và không bị che mất nội dung đang xem.
 
-**Luồng.** Agent có mặt trên các màn: Home (chào, gợi ý: FR-4.2), màn xem video (hỏi đáp và nói về đoạn đang xem: FR-3.3), ôn tập (thực hành từ với agent: FR-5.1), sổ tay (đề xuất gom từ theo chủ đề: FR-2.3). Người học chọn một đề xuất hoặc tự hỏi; hội thoại bằng giọng nói hoặc chữ.
+**Hình thức (Đã chốt 2026-10-29).**
+- **Một màn hội thoại toàn màn riêng:** nơi nói chuyện tự do không gắn video (ví dụ nói về một chủ đề) và nơi thực hành từ vựng với agent.
+- **Ở các màn khác** (Home, xem video, ôn tập, sổ tay), agent hiện bằng **một biểu tượng**. Bấm vào mở khung trò chuyện nhỏ **in lời agent nói và lời người học nói**, nhưng **không che nội dung** của màn đó. Cách bố trí (cạnh bên, phía dưới, kích thước) do thiết kế quyết định.
+- Cùng một agent ở mọi nơi: chung hồ sơ cá nhân hóa (FR-3.6), chung cài đặt đồng ý (FR-3.4), chung quy tắc ghi bằng chứng (FR-3.5).
+
+**Luồng.** Agent có mặt ở Home (chào, gợi ý: FR-4.2), màn xem video (hỏi đáp và nói về đoạn đang xem: FR-3.3), ôn tập (FR-5.1) và sổ tay (đề xuất gom từ theo chủ đề: FR-2.3). Người học chọn một đề xuất hoặc tự hỏi, bằng giọng nói hoặc chữ. Khi cần trò chuyện dài thì mở màn hội thoại toàn màn.
 
 **Quy tắc.**
-- **Đã chốt:** không có trang agent riêng cho từng cách bắt đầu. Các thẻ/trang "Speak with words" (chọn từ để nói) và "Talk" bị bỏ khỏi trang chi tiết video; JAM trở thành **chủ đề hoặc cách bắt đầu** trong chính agent.
-- "Biểu hiện" khác nhau theo màn nhưng là **cùng một agent**: chung hồ sơ cá nhân hóa (FR-3.6), chung cài đặt đồng ý (FR-3.4), chung quy tắc ghi bằng chứng (FR-3.5).
-- **Cần chốt (Q15):** có một màn hội thoại toàn màn riêng cho nói tự do (không gắn video) hay agent chỉ hiện trong các màn khác.
-- Hồ sơ cá nhân hóa và quyền kiểm soát dữ liệu của agent nằm ở phần cài đặt của agent (FR-3.4, FR-3.6).
-- **Kích thước phiên thực hành từ với agent:** hướng đã chốt là agent có kích thước phiên riêng (cách tôi hiểu: 10–20 mục mỗi phiên), khác Quick review vốn không giới hạn (FR-5.1). Hiện code giới hạn 12 từ mỗi phiên nói.
+- Không có trang agent riêng cho từng cách bắt đầu: bỏ thẻ/trang "Speak with words" (chọn từ để nói) và "Talk"; JAM trở thành **chủ đề hoặc cách bắt đầu** trong agent.
+- **Thực hành từ vựng với agent (Đã chốt hướng):** agent chọn **từ trọng tâm theo chủ đề**, lấy trong các **từ đã đến lịch ôn**, vì học theo chủ đề dễ hơn. Chủ đề lấy từ sổ tay theo chủ đề (FR-2.3); từ chưa thuộc sổ tay nào thì agent gom tạm theo chủ đề khi chọn (Đề xuất). Người học có thể đổi chủ đề. Việc thực hành này ảnh hưởng lịch ôn và bậc từ (FR-3.5, FR-5.1).
+- **Số từ trọng tâm mỗi phiên:** chưa chốt con số. Đề xuất: agent tự quyết theo độ dài cuộc trò chuyện (khoảng một từ mỗi một hai phút), trần kỹ thuật tạm giữ **12** như hiện có. Quick review không giới hạn (FR-5.1). Mọi từ đã lưu mà người học tự dùng đúng vẫn được tính (FR-3.5), không chỉ từ trọng tâm.
+- Hồ sơ cá nhân hóa và kiểm soát dữ liệu của agent nằm ở phần cài đặt của agent (FR-3.4, FR-3.6).
 
 **Ngoài phạm vi.** Nhiều agent hay nhiều nhân vật khác nhau.
 
-**Trạng thái.** **Đã chốt, chưa làm** (cần gộp các màn hiện có và chuyển chức năng). **Cần chốt.** Q14, Q15.
+**Trạng thái.** **Đã chốt, chưa làm** (cần gộp các màn hiện có và chuyển chức năng). **Cần chốt.** Q14; Q15 (còn: số từ trọng tâm tối đa, cách bố trí khung trò chuyện).
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
@@ -402,15 +406,15 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 **Luồng (hướng đã nêu, chưa làm cho giọng nói).**
 1. Trên màn xem, người học bấm nói hoặc gõ câu hỏi.
 2. Video **tự dừng** khi bắt đầu nói; agent trả lời dựa trên đoạn đang xem.
-3. Sau đó người học chọn phát tiếp hoặc tiếp tục trò chuyện (video có thể tự phát tiếp, **Cần chốt**).
+3. Sau khi agent trả lời, video **chờ người học**: người học bấm **"Phát tiếp"** hoặc tiếp tục trò chuyện (**Đã chốt 2026-10-29**).
 
-**Hiện có.** Tab Companion bằng chữ nhận ngữ cảnh vùng học; điều khiển player (dừng, tua, phát) đã dùng cho Dictation và Shadowing.
+**Hiện có.** Tab Companion bằng chữ nhận ngữ cảnh vùng học (sẽ được thay bằng biểu tượng agent và khung nhỏ, FR-3.1); điều khiển player (dừng, tua, phát) đã dùng cho Dictation và Shadowing.
 **Chưa có.** Giọng nói ngay trên màn xem; agent biết **đoạn đang xem**: cần thêm vị trí hoặc đoạn hiện tại vào tin nhắn bắt đầu, server kiểm tra lại quyền sở hữu như các ID khác.
 
 **Quy tắc đề xuất.** Dừng video khi bắt đầu nói (tránh dội tiếng; khuyến nghị tai nghe; chưa thử hiện tượng này); mở micro khi bấm nói, không mở liên tục. Hỏi agent về ngữ pháp của câu đang xem là được. **Ngữ pháp bấm chọn trên transcript** chưa có trên màn xem (chỉ thấy ngữ pháp ở JAM và phần giáo trình): **Đề xuất**, cần dữ liệu ngữ pháp theo câu; tiếng Trung dễ sai.
 Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói khác (FR-3.5).
 
-**Trạng thái.** Chữ: Dev. Giọng nói và biết đoạn đang xem: **Đã chốt hướng, chưa làm**. **Cần chốt.** Video tự phát tiếp sau khi agent trả lời hay chờ người học.
+**Trạng thái.** Chữ: Dev. Giọng nói và biết đoạn đang xem: **Đã chốt hướng, chưa làm**. **Đã chốt (2026-10-29):** video chờ người học, có nút Phát tiếp.
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
@@ -540,7 +544,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
   - **Lật thẻ:** chỉ để xem; **không ảnh hưởng lịch ôn và không đổi bậc** (nhìn thì nhớ nhưng chưa chắc).
   - **Chọn đáp án:** server chấm; **ảnh hưởng lịch ôn** và ghi `recognition` (R1) như hiện nay.
   - **Điền:** chưa làm (FR-5.3).
-  - **Thực hành với agent:** ảnh hưởng lịch ôn và bậc qua FR-3.5.
+  - **Thực hành với agent:** ảnh hưởng lịch ôn và bậc qua FR-3.5; agent chọn từ trọng tâm theo chủ đề trong các từ đến hạn ôn (FR-3.1).
 
 **Hiện có.** Bộ câu hỏi dựng sẵn (mặc định 10, tối đa 20) trước khi hiện câu đầu, không gọi mô hình trên đường tương tác; chỉ có câu chọn nghĩa và chọn nghĩa trong câu; thẻ đến hạn trước, rồi từ **đang học** và từ vừa tra nghĩa. Câu ngữ cảnh lấy từ lần xuất hiện thật hoặc từ câu ví dụ có nhãn nguồn; đáp án nhiễu lấy từ nghĩa của từ khác cùng ngôn ngữ, ưu tiên cùng từ loại, loại các nghĩa khác của chính từ đó; không đủ phương án tốt thì bỏ câu, không bịa. Mở lại bộ đang dở thì tiếp tục đúng bộ đó. Trả lời một bước, gửi lại không chấm hai lần. Có thể bỏ một mục khỏi Quick review (có danh sách bỏ để khôi phục), không đánh dấu đã biết.
 
@@ -730,7 +734,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q12 | Thống nhất ngôn ngữ giao diện (hiện chủ yếu tiếng Anh, một số màn tiếng Việt) (FR-6.1) | Toàn bộ giao diện |
 | Q13 | Danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm (đề xuất ở FR-3.6) | Quyền riêng tư, cá nhân hóa agent |
 | Q14 | Đồng ý giọng nói một lần có thể thu hồi (đề xuất) hay theo từng phiên (hiện có) (FR-3.4) | Trải nghiệm khi nói lúc xem video |
-| Q15 | Chi tiết agent: kích thước phiên thực hành từ (10–20, hiện code 12); video tự phát tiếp hay chờ người học sau khi agent trả lời (đề xuất: chờ); có một màn hội thoại toàn màn riêng cho nói tự do hay agent chỉ hiện trong các màn khác (FR-3.1, FR-3.3). **Đã chốt (2026-10-29):** bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế cho danh sách từ gợi ý và tiến bộ theo video | Gộp màn, trải nghiệm xem video |
+| Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); có một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế cho danh sách từ gợi ý và tiến bộ theo video; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn. **Còn lại:** số từ trọng tâm tối đa mỗi phiên (đề xuất: agent tự quyết, trần tạm 12); cách bố trí khung trò chuyện trên từng màn | Trải nghiệm agent |
 
 ## 15. Phụ lục
 
