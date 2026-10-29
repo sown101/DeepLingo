@@ -69,6 +69,11 @@ export function useWatchPlayer() {
     send("pauseVideo");
   }, [send]);
 
+  const play = useCallback(() => {
+    clipRef.current = null;
+    send("playVideo");
+  }, [send]);
+
   const seek = useCallback((ms: number) => {
     clipRef.current = null;
     whenReady(() => send("seekTo", [ms / 1000, true]));
@@ -87,5 +92,5 @@ export function useWatchPlayer() {
     whenReady(() => send("setPlaybackRate", [rate]));
   }, [send, whenReady]);
 
-  return { iframeRef, onLoad, positionMs, setPositionMs, playing, pause, seek, playClip, setRate };
+  return { iframeRef, onLoad, positionMs, setPositionMs, playing, pause, play, seek, playClip, setRate };
 }

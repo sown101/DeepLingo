@@ -114,11 +114,12 @@ describe("realtime session", () => {
   });
 });
 
-function renderAt(path: string) {
+function renderAt(path: string, companion?: unknown) {
   const container = {
     config: { apiBaseUrl: "https://api.example.com" },
     gateway: { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) },
     plan: {},
+    ...(companion ? { companion } : {}),
   } as unknown as AppContainer;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -195,4 +196,169 @@ describe("RealtimeScreen", () => {
     renderAt("/companion/realtime?entry=video&item=nope");
     expect(screen.getByRole("alert")).toHaveTextContent("not valid");
   });
+
+  it.each([
+    ["granted", () => Promise.resolve({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }), true],
+    ["not decided", () => Promise.resolve({ status: "ask", decided_at: null }), false],
+    ["revoked", () => Promise.resolve({ status: "revoked", decided_at: "2026-10-29T10:00:00Z" }), false],
+    ["unreadable", () => Promise.reject(new Error("down")), false],
+  ])("asks for analysis of a free conversation only under a granted voice consent (%s)", async (_name, consent, analysed) => {
+    renderAt("/companion/realtime?entry=home", { getAgentConsent: vi.fn(consent) });
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const socket = FakeSocket.last!;
+    act(() => socket.open());
+    const start = socket.json().find((message) => (message as { type?: string }).type === "start") as Record<string, unknown>;
+    expect(start.analyze_session === true).toBe(analysed);
+  });
+
+  async function startLive() {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const socket = FakeSocket.last!;
+    act(() => { socket.open(); socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" }); });
+    return socket;
+  }
+
+  it("steps the Hint button through the server's help ladder and starts over when the learner speaks", async () => {
+    const socket = await startLive();
+    expect(screen.getByRole("button", { name: "Hint" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hint" }));
+    expect(socket.json().filter((message) => (message as { type?: string }).type === "help")).toHaveLength(1);
+    act(() => socket.receive({ type: "hint", level: 1, question: "Bạn làm gì?", frame: null, frame_reason: null,
+      model_sentence: null, items: [{ id: "c1", text: "farm", meaning: "nông trại" }] }));
+    expect(screen.getByRole("button", { name: "More help" })).toBeInTheDocument();
+    expect(screen.queryByText(/Example:/)).not.toBeInTheDocument();
+    act(() => socket.receive({ type: "hint", level: 2, question: "Bạn làm gì?", frame: "I worked at ___.",
+      frame_reason: "Dùng quá khứ.", model_sentence: null, items: [] }));
+    expect(screen.getByRole("button", { name: "Show a full example" })).toBeInTheDocument();
+    act(() => socket.receive({ type: "transcript", role: "learner", text: "I worked on a farm." }));
+    expect(screen.getByRole("button", { name: "Hint" })).toBeInTheDocument();
+  });
+
+  it("asks for ideas on request and shows the suggested sentences with their explanations", async () => {
+    const socket = await startLive();
+    await userEvent.click(screen.getByRole("button", { name: "Ideas" }));
+    expect(socket.json()).toContainEqual({ type: "suggest" });
+    act(() => socket.receive({ type: "suggestions", items: [
+      { sentence: "I like flying.", explanation: "Nói bạn thích đi máy bay." },
+      { sentence: "I want to visit Japan.", explanation: "Nói nơi bạn muốn đến." }] }));
+    expect(screen.getByText("I like flying.")).toBeInTheDocument();
+    expect(screen.getByText("Nói nơi bạn muốn đến.")).toBeInTheDocument();
+  });
+
+  it("ends with a plain summary: counts and words only, never a score", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [],
+      summary: { spoken_turns: 3, corrections: 1, hints: 2, suggestions: 1, words_to_reuse: ["farm", "harvest"] } }));
+    const summary = screen.getByRole("region", { name: "Session summary" });
+    expect(summary).toHaveTextContent("You spoke 3 times.");
+    expect(summary).toHaveTextContent("1 correction");
+    expect(summary).toHaveTextContent("Words to try again: farm, harvest");
+    expect(summary).not.toHaveTextContent(/score|level|grade/i);
+  });
+
+  it("lists the words to practise saying, as words only", async () => {
+    const socket = await startLive();
+    act(() => socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [],
+      summary: { spoken_turns: 2, corrections: 0, hints: 0, suggestions: 0, words_to_reuse: [],
+        weak_words: ["travel", "train"] } }));
+    const summary = screen.getByRole("region", { name: "Session summary" });
+    expect(summary).toHaveTextContent("Words to practise saying: travel, train");
+    expect(summary).not.toHaveTextContent(/\d+\s*(%|\/)/);
+  });
 });
+
+describe("help ladder and summary parsing", () => {
+  it("reads the hint step and keeps it within 1 to 3", () => {
+    const step = (level: unknown) => {
+      const event = parseRealtimeEvent(JSON.stringify({ type: "hint", level, question: "Q?", items: [] }));
+      return event?.type === "hint" ? event.hint.level : null;
+    };
+    expect([step(1), step(2), step(3), step(9), step("x"), step(undefined)]).toEqual([1, 2, 3, 1, 1, 1]);
+  });
+
+  it("keeps at most three well-formed suggestions", () => {
+    const event = parseRealtimeEvent(JSON.stringify({ type: "suggestions", items: [
+      { sentence: "A.", explanation: "a" }, { sentence: "", explanation: "b" }, { sentence: "C.", explanation: "c" },
+      { sentence: "D.", explanation: "d" }, { sentence: "E.", explanation: "e" }] }));
+    expect(event?.type === "suggestions" && event.items.map((item) => item.sentence)).toEqual(["A.", "C.", "D."]);
+    expect(parseRealtimeEvent(JSON.stringify({ type: "suggestions", items: [] }))).toBeNull();
+  });
+
+  it("accepts only whole-number counts and short word names in a summary", () => {
+    const ended = (summary: unknown) => parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", remembered: false,
+      follow_ups: [], summary }));
+    const good = ended({ spoken_turns: 2, corrections: 0, hints: 1, suggestions: 0, words_to_reuse: ["farm"] });
+    expect(good?.type === "ended" && good.summary).toEqual({ spoken_turns: 2, corrections: 0, hints: 1, suggestions: 0,
+      words_to_reuse: ["farm"] });
+    const withWeak = ended({ spoken_turns: 1, corrections: 0, hints: 0, suggestions: 0, words_to_reuse: [],
+      weak_words: ["travel", "", "x".repeat(80), 7, "train"] });
+    expect(withWeak?.type === "ended" && withWeak.summary?.weak_words).toEqual(["travel", "train"]);
+    expect(good?.type === "ended" && good.summary?.weak_words).toBeUndefined();
+    const bad = ended({ spoken_turns: "2", corrections: 0, hints: 1, suggestions: 0, words_to_reuse: [] });
+    expect(bad?.type === "ended" && bad.summary).toBeUndefined();
+  });
+});
+
+describe("grammar teaching in the conversation (FR-8.1)", () => {
+  async function live() {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const socket = FakeSocket.last!;
+    act(() => { socket.open(); socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" }); });
+    return socket;
+  }
+
+  it("asks for a fuller explanation on request and labels it as not yet verified", async () => {
+    const socket = await live();
+    await userEvent.click(screen.getByRole("button", { name: "Explain" }));
+    expect(socket.json()).toContainEqual({ type: "explain" });
+    act(() => socket.receive({ type: "grammar", explanation: "Có yesterday nên dùng quá khứ.", example: "I went there.",
+      unverified: true }));
+    const card = screen.getByRole("region", { name: "Grammar explanation" });
+    expect(card).toHaveTextContent("Có yesterday nên dùng quá khứ.");
+    expect(card).toHaveTextContent("I went there.");
+    expect(card).toHaveTextContent("AI explanation, not yet checked");
+  });
+
+  it("asks for more natural ways to say it and shows them with their explanations", async () => {
+    const socket = await live();
+    await userEvent.click(screen.getByRole("button", { name: "Sound natural" }));
+    expect(socket.json()).toContainEqual({ type: "natural" });
+    act(() => socket.receive({ type: "natural", items: [
+      { sentence: "I went to the market yesterday.", explanation: "Cách nói thông thường." }] }));
+    expect(screen.getByText("More natural ways to say it")).toBeInTheDocument();
+    expect(screen.getByText("I went to the market yesterday.")).toBeInTheDocument();
+  });
+
+  it("lists the kinds of mistake in the summary by name, never a sentence", async () => {
+    const socket = await live();
+    act(() => socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [],
+      summary: { spoken_turns: 2, corrections: 2, hints: 0, suggestions: 0, words_to_reuse: [],
+        error_types: ["verb_tense", "subject_verb_agreement"] } }));
+    expect(screen.getByRole("region", { name: "Session summary" })).toHaveTextContent(
+      "Grammar to review: verb tense, subject verb agreement");
+  });
+});
+
+describe("grammar event parsing", () => {
+  it("accepts a bounded explanation and drops malformed grammar and natural events", () => {
+    const grammar = parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "Quy tắc.", example: null, unverified: true }));
+    expect(grammar?.type === "grammar" && grammar.grammar).toEqual({ explanation: "Quy tắc.", example: null });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "" }))).toBeNull();
+    expect(parseRealtimeEvent(JSON.stringify({ type: "grammar", explanation: "x".repeat(700) }))).toBeNull();
+    expect(parseRealtimeEvent(JSON.stringify({ type: "natural", items: [] }))).toBeNull();
+    const natural = parseRealtimeEvent(JSON.stringify({ type: "natural", items: [
+      { sentence: "A.", explanation: "a" }, { sentence: "B.", explanation: "b" }, { sentence: "C.", explanation: "c" },
+      { sentence: "D.", explanation: "d" }] }));
+    expect(natural?.type === "natural" && natural.items).toHaveLength(3);
+  });
+
+  it("keeps only identifier-like error kinds in a summary", () => {
+    const ended = parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", remembered: false, follow_ups: [],
+      summary: { spoken_turns: 1, corrections: 1, hints: 0, suggestions: 0, words_to_reuse: [],
+        error_types: ["verb_tense", "He like football", 3, "ARTICLES"] } }));
+    expect(ended?.type === "ended" && ended.summary?.error_types).toEqual(["verb_tense"]);
+  });
+});
+

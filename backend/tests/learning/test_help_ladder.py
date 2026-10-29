@@ -1,0 +1,160 @@
+"""FR-3.2 / FR-3.9 / FR-3.10: stepwise Help, learner-asked answer suggestions, end-of-session summary.
+
+The server owns the ladder: whatever the model sends beyond the current step never reaches the learner.
+No live AI: the provider connection is a fake.
+"""
+import asyncio
+
+import pytest
+
+from app.modules.learning.domain.realtime import hint_fields_for_level, valid_suggestions
+from tests.learning.test_realtime_companion import (
+    FakeChannel, FakeVoice, ToolCall, TranscriptPiece, TurnComplete, auth, service, start,
+)
+
+FULL = {"words": ["fly", "airport"], "question": "Bạn thích gì?", "frame": "I like ___.",
+        "frame_reason": "Dùng like.", "model_sentence": "I like flying."}
+
+
+def fields(**extra):
+    return {"question": "Q?", "frame": "I like ___.", "frame_reason": "Why", "model_sentence": "I like flying.", **extra}
+
+
+def test_each_step_of_the_ladder_reveals_a_little_more():
+    assert hint_fields_for_level(1, fields()) == {"question": "Q?", "frame": None, "frame_reason": None,
+                                                  "model_sentence": None}
+    assert hint_fields_for_level(2, fields()) == {"question": "Q?", "frame": "I like ___.", "frame_reason": "Why",
+                                                  "model_sentence": None}
+    assert hint_fields_for_level(3, fields()) == fields()
+
+
+def test_suggestions_are_at_most_three_short_sentences_with_an_explanation():
+    ok = [{"sentence": "I like flying.", "explanation": "Nói sở thích."}]
+    assert valid_suggestions(ok, "en") == ok
+    many = [{"sentence": f"I like {n}.", "explanation": "x"} for n in range(5)]
+    assert len(valid_suggestions(many, "en")) == 3
+    assert valid_suggestions([{"sentence": "", "explanation": "x"}], "en") == []
+    assert valid_suggestions([{"sentence": "I like it.", "explanation": ""}], "en") == []
+    assert valid_suggestions([{"sentence": "x" * 301, "explanation": "x"}], "en") == []
+    assert valid_suggestions([{"sentence": "你好", "explanation": "x"}], "en") == []
+    assert valid_suggestions("not a list", "en") == []
+
+
+def run_session(script, *, analyze=False):
+    """``script``: ("help"|"suggest"|"end"|event, ...) in order; returns (voice, channel, relay)."""
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start(**({"analyze_session": True} if analyze else {}))])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for step in script:
+            if step in ("help", "suggest"):
+                await channel.inbound.put(("text", '{"type": "%s"}' % step))
+            else:
+                await voice.connection.events_queue.put(step)
+            await asyncio.sleep(0.03)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(scenario())
+    return voice, channel, relay
+
+
+def hints(channel):
+    return [message for message in channel.json if message["type"] == "hint"]
+
+
+def test_the_first_tap_shows_only_a_question_and_words_even_if_the_model_sends_everything():
+    _, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL)])
+    [hint] = hints(channel)
+    assert hint["level"] == 1 and hint["question"] == "Bạn thích gì?"
+    assert [item["text"] for item in hint["items"]] == ["fly", "airport"]
+    assert hint["frame"] is None and hint["model_sentence"] is None
+
+
+def test_the_second_tap_adds_a_frame_and_the_third_the_full_sentence():
+    _, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL), "help", ToolCall("2", "show_hint", FULL),
+                                 "help", ToolCall("3", "show_hint", FULL)])
+    first, second, third = hints(channel)
+    assert (first["level"], second["level"], third["level"]) == (1, 2, 3)
+    assert second["frame"] == "I like ___." and second["model_sentence"] is None
+    assert third["model_sentence"] == "I like flying."
+
+
+def test_the_cue_tells_the_model_which_step_it_is_on():
+    voice, _, _ = run_session(["help", "help", "help"])
+    first, second, third = voice.connection.texts
+    assert "ONLY a guiding question" in first
+    assert "sentence frame" in second and "no model answer" in second
+    assert "model answer" in third and "no model answer" not in third and "ONLY" not in third
+
+
+def test_a_new_question_starts_the_ladder_again():
+    _, channel, _ = run_session(["help", ToolCall("1", "show_hint", FULL), "help", ToolCall("2", "show_hint", FULL),
+                                 TranscriptPiece("learner", "I like to fly."), TurnComplete(),
+                                 "help", ToolCall("3", "show_hint", FULL)])
+    assert [hint["level"] for hint in hints(channel)] == [1, 2, 1]
+
+
+def test_a_hint_the_model_offers_without_a_tap_never_goes_past_the_first_step():
+    _, channel, _ = run_session([ToolCall("1", "show_hint", FULL)])
+    [hint] = hints(channel)
+    assert hint["level"] == 1 and hint["frame"] is None and hint["model_sentence"] is None
+
+
+def test_a_hint_without_a_question_at_the_first_step_is_not_shown():
+    voice, channel, _ = run_session(["help", ToolCall("1", "show_hint", {"words": ["fly"], "frame": "I like ___.",
+                                                                          "frame_reason": "x"})])
+    assert hints(channel) == []
+    assert voice.connection.tool_responses[0][2] == {"shown": False}
+
+
+SUGGESTIONS = {"suggestions": [
+    {"sentence": "I like flying.", "explanation": "Nói bạn thích đi máy bay."},
+    {"sentence": "I want to visit Japan.", "explanation": "Nói nơi bạn muốn đến."},
+    {"sentence": "I am afraid of heights.", "explanation": "Nói bạn sợ độ cao."},
+    {"sentence": "A fourth one is dropped.", "explanation": "Thừa."},
+]}
+
+
+def test_a_suggest_tap_asks_the_model_and_shows_at_most_three_sentences():
+    voice, channel, _ = run_session(["suggest", ToolCall("1", "show_suggestions", SUGGESTIONS)])
+    assert len(voice.connection.texts) == 1 and "show_suggestions" in voice.connection.texts[0]
+    [card] = [message for message in channel.json if message["type"] == "suggestions"]
+    assert [item["sentence"] for item in card["items"]] == [
+        "I like flying.", "I want to visit Japan.", "I am afraid of heights."]
+    assert voice.connection.tool_responses[0][2] == {"shown": True}
+
+
+def test_suggestions_the_learner_did_not_ask_for_are_not_shown():
+    voice, channel, _ = run_session([ToolCall("1", "show_suggestions", SUGGESTIONS)])
+    assert not [message for message in channel.json if message["type"] == "suggestions"]
+    assert voice.connection.tool_responses[0][2] == {"shown": False}
+
+
+def test_a_spoken_wrong_language_suggestion_is_rejected():
+    bad = {"suggestions": [{"sentence": "我喜欢飞。", "explanation": "x"}]}
+    voice, channel, _ = run_session(["suggest", ToolCall("1", "show_suggestions", bad)])
+    assert not [message for message in channel.json if message["type"] == "suggestions"]
+    assert voice.connection.tool_responses[0][2] == {"shown": False}
+
+
+def test_the_end_of_a_session_carries_a_plain_summary_without_content_or_scores():
+    _, channel, _ = run_session([
+        TranscriptPiece("learner", "I go to the market."), TurnComplete(),
+        ToolCall("1", "show_correction", {"quote": "I go", "suggestion": "I went", "note": "Thử nhé."}),
+        "help", ToolCall("2", "show_hint", FULL),
+        "suggest", ToolCall("3", "show_suggestions", SUGGESTIONS),
+    ])
+    summary = channel.json[-1]["summary"]
+    assert summary == {"spoken_turns": 1, "corrections": 1, "hints": 1, "suggestions": 1,
+                       "words_to_reuse": ["fly", "airport"]}
+    assert "market" not in str(channel.json[-1])
+    assert not {"score", "level", "grade"} & set(summary)
+
+
+def test_a_session_where_the_learner_never_spoke_has_no_summary():
+    _, channel, _ = run_session([])
+    assert "summary" not in channel.json[-1]

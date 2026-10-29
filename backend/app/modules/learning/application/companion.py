@@ -168,11 +168,13 @@ class CompanionService:
 
     # --- Start -----------------------------------------------------------------
 
-    def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> PreparedConversation:
+    def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None,
+                segment_id: UUID | None = None) -> PreparedConversation:
         """Server-built context for a new conversation, shared by the turn-based and
         the realtime mode: languages, topic, offered items and consented memory notes."""
         language, support = self._languages(user)
-        topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support)
+        topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support,
+                                                           segment_id=segment_id)
         memory_status = self.memory.status(user.id) if self.memory is not None else "off"
         notes = (self.memory.notes_for_session(user.id, language_code=language)
                  if self.memory is not None and memory_status == "on" else [])
@@ -186,7 +188,7 @@ class CompanionService:
         return PreparedConversation(ticket=ticket, memory_status=memory_status, notes=tuple(notes))
 
     def prepare_selected(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                         concept_ids: list[UUID]) -> PreparedConversation:
+                         concept_ids: list[UUID], segment_id: UUID | None = None) -> PreparedConversation:
         """L2: explicit owned targets, including backlog; no activation, memory or provider call."""
         language, support = self._languages(user)
         if self.target_catalog is None:
@@ -194,7 +196,7 @@ class CompanionService:
         selected = self.target_catalog.select(user.id, concept_ids, language_code=language,
                                               support_language_code=support)
         topic, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
-                                                    selected_items=selected)
+                                                    selected_items=selected, segment_id=segment_id)
         ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
                                  entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
                                  topic=topic, items=tuple(items), history=(), turn=0, excerpt=excerpt,
@@ -536,12 +538,14 @@ class CompanionService:
     # --- Context -------------------------------------------------------------------
 
     def _context(self, user, entry: CompanionEntry, library_item_id: UUID | None, language: str,
-                 support: str, *, selected_items: list[LearnedItem] | None = None
+                 support: str, *, selected_items: list[LearnedItem] | None = None,
+                 segment_id: UUID | None = None
                  ) -> tuple[str, str | None, list[CompanionItem], tuple[RegionLine, ...]]:
         if entry == CompanionEntry.VIDEO:
             if library_item_id is None:
                 raise SpeakingPracticeError("invalid_input", "companion_video_required", "Choose a video first.")
             video = self._owned_video(user, library_item_id)
+            watching, watching_ids = self._watching(video, segment_id) if segment_id else (None, set())
             # M1 S7b: video conversations never read ConceptMastery (M1 flows, and Flutter's video
             # entry too: only the order of offered words changes). With a study part, readiness is
             # the part's: its words, else the video's prepared words.
@@ -562,11 +566,19 @@ class CompanionService:
                     ) or self.catalog.for_learner(
                         user.id, language_code=language, support_language_code=support, owned_videos=[video],
                     )
-                    return video.title, excerpt, self._offered(learned, preserve_senses=selected_items is not None), lines
-            learned = selected_items if selected_items is not None else self.catalog.for_learner(
-                user.id, language_code=language, support_language_code=support, owned_videos=[video])
-            return video.title, self._excerpt(video), self._offered(learned, preserve_senses=selected_items is not None), ()
-        if library_item_id is not None:
+                    return (video.title, _with_watching(watching, excerpt),
+                            self._offered(learned, preserve_senses=selected_items is not None), lines)
+            learned = selected_items
+            if learned is None and watching_ids:
+                learned = self.catalog.for_learner(
+                    user.id, language_code=language, support_language_code=support, owned_videos=[video],
+                    segment_ids=watching_ids) or None
+            if learned is None:
+                learned = self.catalog.for_learner(
+                    user.id, language_code=language, support_language_code=support, owned_videos=[video])
+            return (video.title, _with_watching(watching, self._excerpt(video)),
+                    self._offered(learned, preserve_senses=selected_items is not None), ())
+        if library_item_id is not None or segment_id is not None:
             raise SpeakingPracticeError("invalid_input", "companion_selector_unexpected",
                                         "A video can only be chosen for a video conversation.")
         if selected_items is not None:
@@ -636,6 +648,25 @@ class CompanionService:
         lines = [practice_line(event, refs.get(str(event.segment_id))) for event in events]
         return [line for line in lines if line]
 
+    def _watching(self, video, segment_id: UUID) -> tuple[str, set[UUID]]:
+        """The part being watched with its neighbours. The segment must belong to the original transcript
+        of this learner's own video: Library item, video, transcript and segment are checked as a chain."""
+        transcript = next((row for row in self.transcripts.list_for_video(video.id)
+                           if row.is_original and row.language_code == video.original_language_code), None)
+        current = self.segments.get_by_id(segment_id) if transcript is not None and transcript.id else None
+        if current is None or current.transcript_id != transcript.id:
+            raise SpeakingPracticeError("not_found", "companion_segment_not_found", "That part of the video was not found.")
+        neighbours = [self.segments.get_neighbor(transcript_id=transcript.id, sequence_number=current.sequence_number,
+                                                 offset=offset) for offset in (-1, 1)]
+        seconds = max(0, current.start_ms) // 1000
+        pieces = [f"Playing now ({seconds // 60:02d}:{seconds % 60:02d}): {_one_line(current.text)}"]
+        if neighbours[0] is not None:
+            pieces.insert(0, _one_line(neighbours[0].text))
+        if neighbours[1] is not None:
+            pieces.append(_one_line(neighbours[1].text))
+        ids = {part.id for part in (current, *neighbours) if part is not None and part.id is not None}
+        return " ".join(pieces), ids
+
     def _excerpt(self, video) -> str | None:
         transcript = next((row for row in self.transcripts.list_for_video(video.id)
                            if row.is_original and row.language_code == video.original_language_code), None)
@@ -663,6 +694,17 @@ class CompanionService:
         if ticket.user_id != user.id:
             raise SpeakingPracticeError(*_EXPIRED)
         return ticket
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())[:300]
+
+
+def _with_watching(watching: str | None, excerpt: str | None) -> str | None:
+    """What the learner is watching right now comes first; the rest of the excerpt follows."""
+    if not watching:
+        return excerpt
+    return f"{watching}\n{excerpt}" if excerpt else watching
 
 
 def _validate(output: CompanionTurnOutput, ticket: CompanionTicket, learner_said: str | None) -> None:

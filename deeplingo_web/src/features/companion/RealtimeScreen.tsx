@@ -14,6 +14,9 @@ import {
   type RealtimeCorrection,
   type RealtimeEvent,
   type RealtimeHint,
+  type GrammarExplanation,
+  type RealtimeSuggestion,
+  type SessionSummary,
   type RealtimeLookup,
 } from "./realtimeClient";
 
@@ -26,6 +29,9 @@ interface Line {
 
 type Card =
   | { kind: "hint"; hint: RealtimeHint }
+  | { kind: "suggestions"; items: RealtimeSuggestion[] }
+  | { kind: "natural"; items: RealtimeSuggestion[] }
+  | { kind: "grammar"; grammar: GrammarExplanation }
   | { kind: "correction"; correction: RealtimeCorrection }
   | { kind: "lookup"; lookup: RealtimeLookup };
 
@@ -84,17 +90,27 @@ function appendLine(lines: Line[], role: Line["role"], text: string): Line[] {
   return [...lines, { role, text: text.trimStart() }];
 }
 
-export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string[] }) {
+/** The agent on the watch screen: it talks about the part being watched, and the video waits for the learner. */
+export interface WatchingVideo {
+  item: string;
+  /** The transcript part playing when the learner presses talk. */
+  segmentId: () => string | null;
+  /** Pressing talk pauses the video; it is not resumed until the learner says so. */
+  onTalk: () => void;
+}
+
+export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptIds?: string[]; watching?: WatchingVideo }) {
   const [params] = useSearchParams();
-  const selected = entryFrom(params);
-  const { config, gateway } = useContainer();
+  const selected = watching ? { entry: "video" as const, item: watching.item } : entryFrom(params);
+  const { config, gateway, companion } = useContainer();
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [topic, setTopic] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [ended, setEnded] = useState<{ reason: string; remembered: boolean; followUps: PlanItem[]; analysis?: AnalysisReference } | null>(null);
+  const [ended, setEnded] = useState<{ reason: string; remembered: boolean; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary } | null>(null);
+  const [helpStep, setHelpStep] = useState(0);
   const session = useRef<RealtimeSession | null>(null);
   const recorder = useRef<PcmRecorder | null>(null);
   const player = useRef<PcmPlayer | null>(null);
@@ -138,6 +154,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         sampleRate.current = event.sample_rate;
         break;
       case "transcript":
+        if (event.role === "learner") setHelpStep(0); // a new question starts the ladder again
         setLines((current) => appendLine(current, event.role, event.text));
         break;
       case "turn_complete":
@@ -149,6 +166,16 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         break;
       case "hint":
         setCards((current) => [...current, { kind: "hint", hint: event.hint }]);
+        setHelpStep(event.hint.level);
+        break;
+      case "suggestions":
+        setCards((current) => [...current, { kind: "suggestions", items: event.items }]);
+        break;
+      case "natural":
+        setCards((current) => [...current, { kind: "natural", items: event.items }]);
+        break;
+      case "grammar":
+        setCards((current) => [...current, { kind: "grammar", grammar: event.grammar }]);
         break;
       case "correction":
         setCards((current) => [...current, { kind: "correction", correction: event.correction }]);
@@ -157,7 +184,8 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         setCards((current) => [...current, { kind: "lookup", lookup: event.lookup }]);
         break;
       case "ended":
-        setEnded({ reason: event.reason, remembered: event.remembered, followUps: event.follow_ups, analysis: event.analysis });
+        setEnded({ reason: event.reason, remembered: event.remembered, followUps: event.follow_ups, analysis: event.analysis,
+          summary: event.summary });
         setPhase("ended");
         stopMedia();
         break;
@@ -173,12 +201,15 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
     if (!selected) return;
     const currentAttempt = ++attempt.current;
     const isCurrent = () => attempt.current === currentAttempt;
+    const segmentId = watching?.segmentId() ?? null;
+    watching?.onTalk();
     session.current?.close();
     session.current = null;
     stopMedia();
     setError(null);
     setLines([]);
     setCards([]);
+    setHelpStep(0);
     setEnded(null);
     setPhase("connecting");
     try {
@@ -198,6 +229,16 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         return;
       }
       recorder.current = capture;
+      // Selected words carry their own consent; any other conversation is analysed only under the
+      // learner's single voice consent, and an unreadable setting means no analysis.
+      let analyze = Boolean(targetConceptIds);
+      if (!analyze) {
+        try { analyze = (await companion.getAgentConsent()).status === "granted"; } catch { analyze = false; }
+        if (!isCurrent()) {
+          capture.dispose();
+          return;
+        }
+      }
       const live = new RealtimeSession(realtimeUrl(config.apiBaseUrl), {
         onEvent: (event) => { if (isCurrent()) onEvent(event); },
         onAudio: (samples) => { if (isCurrent()) player.current?.enqueue(samples, sampleRate.current); },
@@ -216,7 +257,8 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       });
       session.current = live;
       live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
-        ...(targetConceptIds ? { target_concept_ids: targetConceptIds, analyze_session: true } : {}) });
+        ...(targetConceptIds ? { target_concept_ids: targetConceptIds } : {}), ...(analyze ? { analyze_session: true } : {}),
+        ...(segmentId ? { segment_id: segmentId } : {}) });
     } catch (cause) {
       if (!isCurrent()) return;
       stopMedia();
@@ -243,7 +285,8 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
   return (
     <div className="stack">
       <div className="row between">
-        <h1>{targetConceptIds ? "Speak with your companion" : "Reflex practice (trial)"}</h1>
+        {watching ? <h2>Talk about this part</h2>
+          : <h1>{targetConceptIds ? "Speak with your companion" : "Reflex practice (trial)"}</h1>}
         {live && remaining !== null ? (
           <span className="muted small" aria-label="Time left">
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
@@ -253,7 +296,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       {topic ? <p className="muted">Topic: {topic}</p> : null}
       <p className="muted small">
         {targetConceptIds ? "After this session, confirmed word use can update your word-use progress. "
-          : "Speak freely and the companion answers right away. Practice only: nothing here changes your scores or reviews. "}
+          : "Speak freely and the companion answers right away. If voice processing is on in Profile, saved words you use correctly can update your word progress; nothing else here changes your scores. "}
         Use headphones so the companion does not hear itself.{" "}
         <Link to={targetConceptIds ? "/words" : "/companion"}>{targetConceptIds ? "My words" : "Regular conversation"}</Link>
       </p>
@@ -263,12 +306,16 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
       <div className="row">
         {live ? (
           <>
-            <button type="button" className="btn secondary" onClick={() => session.current?.help()}>Hint</button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.help()}>
+              {helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example"}</button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.suggest()}>Ideas</button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.explain()}>Explain</button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.natural()}>Sound natural</button>
             <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}>End</button>
           </>
         ) : (
           <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
-            {phase === "connecting" ? "Connecting…" : phase === "idle" ? "Start" : "Start again"}
+            {phase === "connecting" ? "Connecting…" : watching ? "Talk about this part" : phase === "idle" ? "Start" : "Start again"}
           </button>
         )}
       </div>
@@ -293,6 +340,7 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
         <section className="stack">
           <p>{END_REASON[ended.reason] ?? "The conversation has ended."}</p>
           {ended.remembered ? <p className="muted small">Your companion noted something to remember.</p> : null}
+          {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
           <Link to="/learning-progress">View all learning progress</Link>
@@ -305,7 +353,42 @@ export function RealtimeScreen({ targetConceptIds }: { targetConceptIds?: string
   );
 }
 
+function SummaryCard({ summary }: { summary: SessionSummary }) {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return (
+    <section className="card stack" aria-label="Session summary">
+      <strong>Session summary</strong>
+      <p>You spoke {plural(summary.spoken_turns, "time")}.</p>
+      <p className="small muted">
+        {plural(summary.corrections, "correction")} · {plural(summary.hints, "hint")} · {plural(summary.suggestions, "idea request")}
+      </p>
+      {summary.words_to_reuse.length > 0 ? <p>Words to try again: {summary.words_to_reuse.join(", ")}</p> : null}
+      {summary.weak_words ? <p>Words to practise saying: {summary.weak_words.join(", ")}</p> : null}
+      {summary.error_types ? <p>Grammar to review: {summary.error_types.map((kind) => kind.replace(/_/g, " ")).join(", ")}</p> : null}
+    </section>
+  );
+}
+
 function HelpCard({ card }: { card: Card }) {
+  if (card.kind === "grammar") {
+    return (
+      <section className="card stack" aria-label="Grammar explanation">
+        <strong>Why</strong>
+        <p>{card.grammar.explanation}</p>
+        {card.grammar.example ? <p className="muted">{card.grammar.example}</p> : null}
+        <p className="muted small">AI explanation, not yet checked.</p>
+      </section>
+    );
+  }
+  if (card.kind === "suggestions" || card.kind === "natural") {
+    return (
+      <div className="card stack">
+        <strong>{card.kind === "natural" ? "More natural ways to say it" : "Things you could say"}</strong>
+        <ul>{card.items.map((item) => <li key={item.sentence}><span>{item.sentence}</span><br />
+          <span className="muted small">{item.explanation}</span></li>)}</ul>
+      </div>
+    );
+  }
   if (card.kind === "correction") {
     const { quote, suggestion, note } = card.correction;
     return (

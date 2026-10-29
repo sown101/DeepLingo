@@ -87,8 +87,8 @@ def parse_wav(data: bytes, *, max_duration_ms: int, min_duration_ms: int = 300) 
     return audio
 
 
-def voice_activity(audio: SpeechAudio, *, long_pause_ms: int = 2000) -> VoiceActivity:
-    """Energy-based speech/pause estimate; a coarse fluency signal, not ASR."""
+def _voiced_frames(audio: SpeechAudio) -> list[bool]:
+    """One flag per 30 ms frame: is it louder than the background (energy only)?"""
     frame_bytes = audio.sample_rate * _FRAME_MS // 1000 * BYTES_PER_SAMPLE
     levels = []
     for start in range(0, len(audio.pcm) - frame_bytes + 1, frame_bytes):
@@ -96,11 +96,31 @@ def voice_activity(audio: SpeechAudio, *, long_pause_ms: int = 2000) -> VoiceAct
         samples = struct.unpack(f"<{len(frame) // 2}h", frame)
         levels.append(math.sqrt(sum(sample * sample for sample in samples) / len(samples)))
     if not levels:
-        return VoiceActivity(0, 0, 0, 0)
+        return []
     ordered = sorted(levels)
     loud = ordered[int(len(ordered) * 0.95) - 1] if len(ordered) > 1 else ordered[0]
     threshold = max(400.0, loud * 0.12)
-    voiced = [level >= threshold for level in levels]
+    return [level >= threshold for level in levels]
+
+
+def trim_to_speech(audio: SpeechAudio, *, pad_ms: int = 200) -> SpeechAudio | None:
+    """The first to the last voiced frame with a little margin, or None when there is no speech."""
+    voiced = _voiced_frames(audio)
+    if sum(voiced) * _FRAME_MS < 300:
+        return None
+    frame_bytes = audio.sample_rate * _FRAME_MS // 1000 * BYTES_PER_SAMPLE
+    pad = audio.sample_rate * pad_ms // 1000 * BYTES_PER_SAMPLE
+    first = voiced.index(True)
+    last = len(voiced) - 1 - voiced[::-1].index(True)
+    return SpeechAudio(pcm=audio.pcm[max(0, first * frame_bytes - pad):min(len(audio.pcm), (last + 1) * frame_bytes + pad)],
+                       sample_rate=audio.sample_rate)
+
+
+def voice_activity(audio: SpeechAudio, *, long_pause_ms: int = 2000) -> VoiceActivity:
+    """Energy-based speech/pause estimate; a coarse fluency signal, not ASR."""
+    voiced = _voiced_frames(audio)
+    if not voiced:
+        return VoiceActivity(0, 0, 0, 0)
     first = next((index for index, flag in enumerate(voiced) if flag), None)
     if first is None:
         return VoiceActivity(0, 0, 0, 0)

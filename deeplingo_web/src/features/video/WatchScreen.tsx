@@ -15,6 +15,7 @@ import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel, type DictationCheck } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
 import { CompanionConversation } from "../companion/CompanionConversation";
+import { RealtimeScreen } from "../companion/RealtimeScreen";
 import { QuestionsPanel } from "./questions/QuestionsPanel";
 import type { PracticeSuggestion } from "../companion/companionModels";
 import {
@@ -106,6 +107,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   const player = useWatchPlayer();
   const { positionMs, pause, seek } = player;
+  // The agent paused the video for the learner; it stays paused until they resume it.
+  const [agentHold, setAgentHold] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = tabOf(searchParams.get("mode"));
   // M1 S7d: "Xem ngữ cảnh" from Quick review opens the video at that sentence (?at=ms).
@@ -160,6 +163,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }, [tab, heldMs, workspaceSettled, video, workspace, positionMs]);
 
   const activeSegment = resolver?.resolve(positionMs) ?? null;
+  const activeSegmentId = useRef<string | null>(null);
+  activeSegmentId.current = activeSegment?.segment_id ?? null;
+  const watching = useMemo(() => ({
+    item: libraryItemId,
+    segmentId: () => activeSegmentId.current,
+    onTalk: () => { pause(); setAgentHold(true); },
+  }), [libraryItemId, pause]);
 
   // Auto-follow scroll when active segment changes and follow is enabled.
   // Reduced-motion preference receives instant, non-animated scrolling.
@@ -608,6 +618,12 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               M1 S7b: a different study part is a new conversation; the old one is finished (and its
               memory kept) when it unmounts, so the companion never talks about the previous part. */}
           <div hidden={tab !== "companion"}>
+            <section className="stack" aria-label="Talk with the agent">
+              {agentHold && !player.playing ? (
+                <button type="button" className="btn" onClick={() => { player.play(); setAgentHold(false); }}>Resume video</button>
+              ) : null}
+              <RealtimeScreen watching={watching} />
+            </section>
             <CompanionConversation
               key={region ? `${region.start_segment_id}-${region.end_segment_id}` : "no-part"}
               embedded
