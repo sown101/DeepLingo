@@ -1,9 +1,7 @@
-"""The learner's targets (L1a): what is waiting, what is being learned today, and how far each word got.
+"""Intentional learner targets, level warnings and the usage ladder.
 
-New targets wait in the backlog. `activate_for_today` is the daily gate: it moves at most the learner's
-daily limit of backlog targets to `active` per local day, highest priority first, and also queues the
-words the learner looked up (so a lookup is never lost, but never floods review either). The ladder
-rung of a target is a projection of its events; `record_event` stores an event and recomputes it.
+All saved targets are immediately eligible for review. Daily-limit fields remain
+in the API for compatibility while the web is updated.
 """
 from __future__ import annotations
 
@@ -12,15 +10,13 @@ from datetime import UTC, datetime
 from typing import Callable
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from app.modules.content.contracts import Concept
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.ports import (
-    ConceptListReader,
     KnownIdsReader,
     LanguagePreferenceStore,
-    LookedUpReader,
     ProfileStore,
     TargetEventStore,
     TargetStore,
@@ -29,19 +25,12 @@ from app.modules.learner.domain.ladder import EventKind, Outcome, TargetEvent, r
 from app.modules.learner.domain.levels import is_above_level, normalize_level
 from app.modules.learner.domain.word_targets import (
     DEFAULT_DAILY_NEW_LIMIT,
-    PRIORITY_LOOKUP,
-    BacklogCandidate,
     TargetStatus,
     local_day_start,
-    plan_activation,
     resolve_timezone,
-    validate_daily_new_limit,
 )
 
 logger = logging.getLogger(__name__)
-
-BACKLOG_SCAN = 500
-LOOKUP_SCAN = 200
 
 
 class WordTargetsError(ValueError):
@@ -59,13 +48,6 @@ class TargetSettings(BaseModel):
     daily_new_limit: int = DEFAULT_DAILY_NEW_LIMIT
 
 
-class ActivationResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    activated: list[UUID] = Field(default_factory=list)
-    remaining_backlog: int = 0
-
-
 class TargetSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -80,15 +62,13 @@ class TargetSummary(BaseModel):
 
 class WordTargetsService:
     def __init__(self, *, targets: TargetStore, events: TargetEventStore, known: KnownIdsReader,
-                 concepts: ConceptListReader, preferences: LanguagePreferenceStore, profiles: ProfileStore,
-                 looked_up: LookedUpReader | None = None, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+                 preferences: LanguagePreferenceStore, profiles: ProfileStore,
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.targets = targets
         self.events = events
         self.known = known
-        self.concepts = concepts
         self.preferences = preferences
         self.profiles = profiles
-        self.looked_up = looked_up
         self.clock = clock
 
     # --- Settings and levels ---------------------------------------------------------------
@@ -134,54 +114,14 @@ class WordTargetsService:
         )
 
     def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> dict:
-        """The learner's own choice: learn it now (beyond the daily gate), pause it, or send it back."""
+        """Pause or resume a target; legacy backlog requests mean active."""
         if self.known.concept_ids_for(user.id, [concept_id]):
             raise WordTargetsError("This word is already known.", status_code=409, code="word_known")
-        row = self.targets.set_status(user.id, concept_id=concept_id, status=status.value, now=self.clock())
+        effective = TargetStatus.ACTIVE if status == TargetStatus.BACKLOG else status
+        row = self.targets.set_status(user.id, concept_id=concept_id, status=effective.value, now=self.clock())
         if row is None:
             raise WordTargetsError("Word not found.", status_code=404, code="word_not_found")
         return row
-
-    # --- The daily gate --------------------------------------------------------------------
-
-    def activate_for_today(self, user: CurrentUser, language_code: str) -> ActivationResult:
-        language = language_code.strip().casefold()
-        self._queue_lookups(user.id, language)
-        settings = self.settings(user.id, language)
-        now = self.clock()
-        since = local_day_start(now, self._timezone_name(user.id))
-        activated_today = self.targets.count_activated_since(user.id, language_code=language, since=since)
-        rows = self.targets.list_backlog(user.id, language_code=language, limit=BACKLOG_SCAN)
-        known = self.known.concept_ids_for(user.id, [UUID(str(row["concept_id"])) for row in rows])
-        candidates = [
-            BacklogCandidate(concept_id=UUID(str(row["concept_id"])), priority=int(row.get("priority") or 0),
-                             created_at=_parse_time(row.get("created_at")))
-            for row in rows if UUID(str(row["concept_id"])) not in known
-        ]
-        activated: list[UUID] = []
-        for item in plan_activation(candidates, activated_today=activated_today, daily_limit=settings.daily_new_limit):
-            moved = self.targets.set_status(user.id, concept_id=item.concept_id, status=TargetStatus.ACTIVE.value,
-                                            now=now, only_from=TargetStatus.BACKLOG.value)
-            if moved is not None:
-                activated.append(item.concept_id)
-        return ActivationResult(activated=activated, remaining_backlog=len(candidates) - len(activated))
-
-    def _queue_lookups(self, user_id: UUID, language: str) -> None:
-        """Words looked up while watching become backlog targets (priority below an explicit save)."""
-        if self.looked_up is None:
-            return
-        ids = list(dict.fromkeys(self.looked_up.concept_ids_for_user(user_id)))[:LOOKUP_SCAN]
-        if not ids:
-            return
-        skip = self.targets.concept_ids_for(user_id, ids) | self.known.concept_ids_for(user_id, ids)
-        fresh = [concept_id for concept_id in ids if concept_id not in skip]
-        for concept in self.concepts.list_by_ids(fresh) if fresh else []:
-            if concept.id is None or concept.language_code != language:
-                continue
-            self.targets.save(
-                user_id, concept_id=concept.id, save_source="lookup", language_code=concept.language_code,
-                level_label=self.level_of(concept), priority=PRIORITY_LOOKUP, explicit=False,
-            )
 
     # --- Summary ---------------------------------------------------------------------------
 
@@ -190,7 +130,8 @@ class WordTargetsService:
         since = local_day_start(self.clock(), self._timezone_name(user_id))
         counts = {status.value: 0 for status in TargetStatus}
         for status in statuses:
-            counts[status] = counts.get(status, 0) + 1
+            effective = "active" if status == "backlog" else status
+            counts[effective] = counts.get(effective, 0) + 1
         return TargetSummary(
             backlog=counts["backlog"], active=counts["active"], suspended=counts["suspended"], known=known_count,
             activated_today=self.targets.count_activated_since(user_id, language_code=language_code, since=since),

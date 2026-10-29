@@ -1,4 +1,4 @@
-"""L1a: My words with target status, the daily gate and the level warning, through the HTTP API."""
+"""L1a: My words with target status, immediate eligibility and the level warning, through the HTTP API."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -49,15 +49,15 @@ def api():
         app.dependency_overrides.clear()
 
 
-def test_a_saved_word_starts_in_the_backlog_and_lists_with_its_target_fields(api):
+def test_a_saved_word_starts_active_and_lists_with_its_target_fields(api):
     saved = api.client.post(URL, json=occurrence_body(), headers=api.headers)
     assert saved.status_code == 200
     body = saved.json()
     assert (body["status"], body["saved"], body["explicit"], body["rung"], body["priority"], body["above_level"],
-            body["level_label"]) == ("backlog", True, True, 0, 100, False, "A2")
+            body["level_label"]) == ("active", True, True, 0, 100, False, "A2")
     listed = api.client.get(f"{URL}?language_code=en", headers=api.headers).json()
-    assert [row["status"] for row in listed["words"]] == ["backlog"]
-    assert listed["summary"]["backlog"] == 1 and listed["summary"]["daily_new_limit"] == 10
+    assert [row["status"] for row in listed["words"]] == ["active"]
+    assert listed["summary"]["backlog"] == 0 and listed["summary"]["active"] == 1 and listed["summary"]["daily_new_limit"] == 10
     assert listed["summary"]["declared_level"] == "A2"
 
 
@@ -83,7 +83,7 @@ def test_the_learner_can_activate_pause_and_return_a_word(api):
     concept_id = api.resolved["concept"].id
     for status in ("active", "suspended", "backlog"):
         response = api.client.put(f"{URL}/{concept_id}/status", json={"status": status}, headers=api.headers)
-        assert response.status_code == 200 and response.json()["status"] == status
+        assert response.status_code == 200 and response.json()["status"] == ("active" if status == "backlog" else status)
     assert api.client.put(f"{URL}/{concept_id}/status", json={"status": "known"}, headers=api.headers).status_code == 422
     assert api.client.put(f"{URL}/{concept_id}/status", json={"status": "active", "x": 1},
                           headers=api.headers).status_code == 422
@@ -99,16 +99,22 @@ def test_known_and_unlisted_words_refuse_status_changes(api):
     assert missing.status_code == 404
 
 
-def test_activating_today_runs_the_gate_and_is_idempotent(api):
+def test_the_daily_activation_route_is_removed(api):
+    assert api.client.post(f"{URL}/activate-today?language_code=en", headers=api.headers).status_code == 405
+    paths = app.openapi()["paths"]
+    assert "/api/v1/v3/learner/me/words/activate-today" not in paths
+
+
+def test_legacy_backlog_is_reported_as_active_without_rewriting_storage(api):
     api.client.post(URL, json=occurrence_body(), headers=api.headers)
-    first = api.client.post(f"{URL}/activate-today?language_code=en", headers=api.headers)
-    assert first.status_code == 200 and first.json()["activated"] == [str(api.resolved["concept"].id)]
-    second = api.client.post(f"{URL}/activate-today?language_code=en", headers=api.headers)
-    assert second.json() == {"activated": [], "remaining_backlog": 0}
-    assert api.client.post(f"{URL}/activate-today", headers=api.headers).status_code == 422
+    row = api.env.targets.rows[api.resolved["concept"].id]
+    row["status"], row["activated_at"] = "backlog", None
+    listed = api.client.get(f"{URL}?language_code=en", headers=api.headers).json()
+    assert listed["words"][0]["status"] == "active"
+    assert listed["summary"]["backlog"] == 0 and listed["summary"]["active"] == 1
+    assert row["status"] == "backlog" and row["activated_at"] is None
 
 
 def test_the_new_routes_need_a_signed_in_learner(api):
     concept_id = uuid4()
     assert api.client.put(f"{URL}/{concept_id}/status", json={"status": "active"}).status_code == 401
-    assert api.client.post(f"{URL}/activate-today?language_code=en").status_code == 401

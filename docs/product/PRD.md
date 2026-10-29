@@ -298,7 +298,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi.** Tự gán "đã biết"; gộp các nghĩa khác nhau của cùng mặt chữ.
 
-**Trạng thái.** Hành vi hiện có: Dev. Thay đổi (bỏ chờ/kích hoạt, mọi từ vào FSRS ngay): **Đã chốt, chưa làm** (cần sửa luồng kích hoạt, trạng thái và dữ liệu hiện có).
+**Trạng thái.** Hành vi hiện có: Dev. Thay đổi (bỏ chờ/kích hoạt, mọi từ vào FSRS ngay): **code written, tested locally** ở backend (chỉ từ lưu có chủ ý; đọc `backlog` cũ như `active`, không migration); giao diện bỏ giới hạn/chờ: **Đã chốt, chưa làm**.
 **Đã chốt (2026-10-29):** giữ trạng thái **tạm dừng**; **bỏ mức ưu tiên** (thẻ mới đã sắp theo lưu gần nhất, FR-5.2). **Cần chốt.** Không.
 **Rủi ro đã biết.** Anki và Mochi đặt giới hạn thẻ mới mỗi ngày vì lưu nhiều từ cùng lúc làm thẻ đến hạn dồn thành núi ở các ngày sau. Quyết định là bỏ giới hạn và đo sau (xem mục 13).
 

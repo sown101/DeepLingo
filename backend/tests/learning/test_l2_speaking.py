@@ -44,7 +44,6 @@ def test_backlog_is_allowed_only_as_an_explicit_owned_selection_and_keeps_its_or
     reader.targets.list_for_user.assert_called_once_with(OWNER, language_code="en")
     reader.targets.save.assert_not_called()
     reader.targets.set_status.assert_not_called()
-    reader.targets.activate_for_today.assert_not_called()
 
 
 @pytest.mark.parametrize("ids", [[], [FIRST, FIRST], [uuid4() for _ in range(13)]])

@@ -1,49 +1,81 @@
-"""L1a: Quick review builds its new words from the learner's active targets after the daily gate."""
+"""Every intentional save is reviewable, without a daily activation gate."""
 from unittest.mock import Mock
 from uuid import uuid4
 
+import pytest
+
 from app.bootstrap.wiring.learning import _ActiveTargets
+from app.modules.learning.application.quick_review import DueReviewCard
 from tests.learning.test_quick_review import USER, batch, concept, make_service
 
 
-def test_the_gate_runs_before_each_batch_with_the_learners_language():
+@pytest.mark.parametrize("preview", [False, True])
+def test_building_a_batch_never_activates_targets(preview):
     word = concept("rely on", "To trust.")
     service, sessions = make_service(saved=[word], concepts=[word])
-    service.activation = Mock()
-    service.start(USER)
-    service.activation.activate_for_today.assert_called_once_with(USER, "en")
-    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(word.id)]
+    activation = service.activation = Mock()
+    if preview:
+        assert service.preview(USER).new_count == 1
+        sessions.start_or_resume_quick_review_session.assert_not_called()
+    else:
+        service.start(USER)
+        assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(word.id)]
+    activation.activate_for_today.assert_not_called()
 
 
-def test_a_failing_gate_never_stops_the_review_of_what_is_already_there():
-    word = concept("rely on", "To trust.")
-    service, sessions = make_service(saved=[word], concepts=[word])
-    service.activation = Mock()
-    service.activation.activate_for_today.side_effect = RuntimeError("database unavailable")
-    service.start(USER)
-    assert len(batch(sessions)["items"]) == 1
+def target(word, *, status="active", explicit=True, day=1, priority=100):
+    return {"concept_id": str(word.id), "status": status, "explicit": explicit,
+            "created_at": f"2026-10-{day:02d}T00:00:00+00:00", "priority": priority}
 
 
-def test_the_preview_also_runs_the_gate_once():
-    word = concept("rely on", "To trust.")
-    service, _ = make_service(saved=[word], concepts=[word])
-    service.activation = Mock()
-    service.preview(USER)
-    service.activation.activate_for_today.assert_called_once()
-
-
-def test_new_words_are_the_active_targets_highest_priority_then_oldest_activation_first():
-    low, high, tie_a, tie_b = (uuid4() for _ in range(4))
-    rows = [
-        {"concept_id": str(low), "priority": 50, "activated_at": "2026-10-02T01:00:00+00:00"},
-        {"concept_id": str(tie_b), "priority": 100, "activated_at": "2026-10-02T03:00:00+00:00"},
-        {"concept_id": str(high), "priority": 100, "activated_at": "2026-10-02T02:00:00+00:00"},
-        {"concept_id": str(tie_a), "priority": 100, "activated_at": "2026-10-02T03:00:00+00:00"},
-    ]
+def test_every_intentional_save_including_legacy_backlog_is_newest_first():
+    words = [concept(f"word{i}", f"Meaning {i}.") for i in range(12)]
     targets = Mock()
-    targets.list_for_user.return_value = rows
-    ordered = _ActiveTargets(targets).list_for_user(uuid4())
-    targets.list_for_user.assert_called_once()
-    assert targets.list_for_user.call_args.kwargs == {"status": "active"}
-    expected_tie = sorted([str(tie_a), str(tie_b)])
-    assert [row["concept_id"] for row in ordered] == [str(high), *expected_tie, str(low)]
+    targets.list_for_user.return_value = [
+        target(word, day=i + 1, priority=1000 - i, status="backlog" if i % 2 else "active")
+        for i, word in enumerate(words)]
+    service, sessions = make_service(concepts=words)
+    service.saved = _ActiveTargets(targets)
+    service.start(USER, size=20)
+    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(word.id) for word in reversed(words)]
+    targets.list_for_user.assert_called_once_with(USER.id)
+
+
+@pytest.mark.parametrize("due", [False, True])
+def test_lookup_only_suspended_known_and_other_language_words_are_excluded(due):
+    keep = concept("rely on", "To trust.")
+    lookup = concept("give in", "To surrender.")
+    paused = concept("go on", "To continue.")
+    known = concept("put off", "To delay.")
+    chinese = concept("依靠", "To rely on.", language="zh")
+    words = [keep, lookup, paused, known, chinese]
+    targets = Mock()
+    targets.list_for_user.return_value = [target(keep, status="backlog"), target(lookup, explicit=False),
+                                          target(paused, status="suspended"), target(known), target(chinese)]
+    cards = [DueReviewCard(uuid4(), word.id, 1) for word in words] if due else []
+    service, sessions = make_service(concepts=words, known=[known.id], due=cards)
+    service.saved = _ActiveTargets(targets)
+    service.start(USER)
+    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(keep.id)]
+
+
+def test_due_cards_stay_before_the_most_recent_new_save():
+    due = concept("put off", "To delay.")
+    new = concept("rely on", "To trust.")
+    targets = Mock()
+    targets.list_for_user.return_value = [target(due, status="backlog"), target(new, day=2)]
+    card = DueReviewCard(uuid4(), due.id, 3)
+    service, sessions = make_service(concepts=[due, new], due=[card], scheduled=[due.id])
+    service.saved = _ActiveTargets(targets)
+    service.start(USER)
+    items = batch(sessions)["items"]
+    assert [item["concept_id"] for item in items] == [str(due.id), str(new.id)]
+    assert items[0]["review_state_id"] == str(card.review_state_id)
+
+
+def test_an_unsaved_due_lookup_is_excluded():
+    word = concept("rely on", "To trust.")
+    service, sessions = make_service(concepts=[word], due=[DueReviewCard(uuid4(), word.id, 1)])
+    service.saved.list_for_user.return_value = []
+    service.start(USER)
+    assert batch(sessions)["items"] == []

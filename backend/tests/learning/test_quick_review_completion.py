@@ -115,7 +115,7 @@ def test_the_same_part_of_speech_comes_first():
 
 # --- Looked-up words and "Bỏ mục này" --------------------------------------------------------
 
-def test_looked_up_words_are_new_items_after_saved_ones_and_skipped_words_are_left_out():
+def test_lookup_only_words_and_skipped_words_are_left_out():
     saved, s1 = with_sense(concept("put off", "To postpone."))
     looked, s2 = with_sense(concept("give in", "To surrender."))
     skipped, s3 = with_sense(concept("go on", "To continue."))
@@ -124,7 +124,7 @@ def test_looked_up_words_are_new_items_after_saved_ones_and_skipped_words_are_le
     service, sessions = vi_service(saved=[saved, skipped], concepts=[saved, looked, skipped], translated=translated,
                                    looked_up=[looked.id, saved.id], skipped=[skipped.id])
     service.start(USER)
-    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(saved.id), str(looked.id)]
+    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(saved.id)]
 
 
 def test_skipping_closes_the_question_and_another_learners_question_is_not_found():

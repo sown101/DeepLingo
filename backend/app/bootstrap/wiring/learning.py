@@ -173,21 +173,20 @@ class _RecognitionSchedule:
 
 
 class _ActiveTargets:
-    """L1a: Quick review's new words are the learner's active targets, highest priority first."""
+    """Intentional saves, including legacy backlog rows, newest first."""
 
     def __init__(self, targets):
         self.targets = targets
 
     def list_for_user(self, user_id):
-        rows = self.targets.list_for_user(user_id, status="active")
-        return sorted(rows, key=lambda row: (-int(row.get("priority") or 0), str(row.get("activated_at") or ""),
-                                              str(row["concept_id"])))
+        rows = self.targets.list_for_user(user_id)
+        return sorted((row for row in rows if row.get("explicit") is True and row.get("status") != "suspended"),
+                      key=lambda row: str(row.get("created_at") or ""), reverse=True)
 
 
 def get_quick_review_service():
     """M1 S5: a ready-made batch of deterministic meaning questions (policy quick_review_v1), served
     without generation or a model."""
-    from app.bootstrap.wiring.learner import get_word_targets_service
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.example_sentences import ExampleSentenceRepository
     from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
@@ -209,10 +208,8 @@ def get_quick_review_service():
             objects=LearningObjectRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
         ),
         meanings=_SupportMeanings(SenseTranslationRepository(supabase_service)),
-        looked_up=None,  # lookups reach review through the targets gate (L1a)
         skips=QuickReviewSkipRepository(supabase_service),
         execution=get_activity_execution_service(),
-        activation=get_word_targets_service(),
     )
 
 

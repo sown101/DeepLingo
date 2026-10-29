@@ -197,7 +197,7 @@ class MyWordsService:
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
 
     def set_status(self, user: CurrentUser, concept_id: UUID, status: TargetStatus) -> MyWordView:
-        """Learn it now (beyond the daily gate), pause it, or send it back to the backlog."""
+        """Pause a word or resume it; legacy backlog requests mean active."""
         if self.targets is None:
             raise MyWordsError("Word status is not available.", status_code=503, code="targets_unavailable")
         try:
@@ -208,11 +208,6 @@ class MyWordsService:
         if concept is None:
             raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
         return self._views([SavedWord(**row)], [], {concept_id: concept}, user, known_ids=set())[0]
-
-    def activate_today(self, user: CurrentUser, language_code: str):
-        if self.targets is None:
-            raise MyWordsError("Word status is not available.", status_code=503, code="targets_unavailable")
-        return self.targets.activate_for_today(user, language_code)
 
     def list(self, user: CurrentUser, language_code: str | None = None,
              library_item_id: UUID | None = None) -> MyWordsView:
@@ -263,7 +258,8 @@ class MyWordsService:
                 saved=entry is not None and entry.explicit, save_source=entry.save_source if entry else None,
                 added_at=entry.created_at if entry else (known_entry.created_at if known_entry else None),
                 next_review_at=due.get(concept_id),
-                status="known" if concept_id in known_ids else (entry.status if entry else "active"),
+                status="known" if concept_id in known_ids else (
+                    "active" if entry is None or entry.status == "backlog" else entry.status),
                 explicit=entry.explicit if entry else False, priority=entry.priority if entry else 0,
                 level_label=entry.level_label if entry else None, rung=entry.rung if entry else 0,
                 above_level=bool(entry and is_above_level(concept.language_code, entry.level_label,
