@@ -5,18 +5,9 @@ deployment receipts) lives in the commit message and PR description, and the lon
 in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs, architecture and product plans:
 `git show 2b67a0a:<old path>`.
 
-## Direction (owner decisions, 2026-10-26)
+## Direction
 
-- Learn a language from real content (YouTube first, later IELTS/HSK practice) so that learners can USE what they learn.
-  A speaking-first voice companion guides practice. Web first, then the app per finished feature. English and Chinese,
-  learners already at a basic level.
-- CEFR is the main scale for learner level and content difficulty; Chinese words stay on HSK and are never converted
-  to CEFR. IELTS and HSK are practice modes only, never official-looking scores.
-- Keep Gemini Live for voice and keep the existing video pipeline and Gemini-based transcript fetching.
-- CEFR calibration (and any CEFR label shown to learners) is deferred until a calibration study passes.
-- Learning targets: 10 new words a day by default (the learner can change it); out-of-level words only warn;
-  named lists and bulk import are in scope; per-video coverage recommends suitable videos.
-- Only `main` is the trunk: one branch per task from `origin/main`, a PR into `main`, delete the branch after merge.
+What the product is, its requirements and the owner's decisions are in [PRD.md](PRD.md). This file records only where things stand.
 
 ## Where the product stands (all merged into `main`)
 

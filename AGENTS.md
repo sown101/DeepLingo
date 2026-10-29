@@ -54,6 +54,8 @@ conflicts with a rule, state the conflict and ask.
   fix and passes after it.
 - Normal tests must not need live AI credentials or quota.
 - Commit messages follow `type(scope): subject`, as in `git log`.
+- Only `main` is the trunk: one branch per task from `origin/main`, a PR into `main`, delete the
+  branch after merge.
 
 ## Reporting to the owner
 
@@ -68,6 +70,9 @@ conflicts with a rule, state the conflict and ask.
 ## Documents
 
 - One place per fact. Progress belongs in one status file, `docs/product/STATUS.md`.
+- What the product is, its requirements and the owner's decisions are in `docs/product/PRD.md`.
+  Read it before a task that changes product behaviour and update it in the same PR. An item
+  labelled "Đề xuất" or "Cần chốt" is not a decision: ask the owner.
 - Do not create per-round or per-task documents. Put evidence of a round in the commit message
   or PR description.
 - Create a new `.md` file only when the task asks for it; otherwise update the existing one.
