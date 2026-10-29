@@ -154,7 +154,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.7 | Kết quả và lịch sử nói | Dev |
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | Dữ liệu hiện có; agent dẫn: đã chốt hướng, chưa làm |
-| FR-5.1 | Quick review kiểu thẻ | Chọn đáp án: hiện có; kiểu thẻ, không giới hạn: đã chốt, chưa làm |
+| FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Chọn đáp án: hiện có; kiểu thẻ, hai chế độ, không giới hạn: đã chốt, chưa làm |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Hiện có; mọi từ vào lịch: đã chốt, chưa làm |
 | FR-5.3 | Câu điền | Đã chốt, để sau |
 | FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Dev |
@@ -538,24 +538,27 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 **Hướng đã chốt (2026-10-29):** Quick review giúp quen mặt chữ với **số từ lớn**; nói chuyện với agent giúp hiểu sâu với số từ ít hơn. Hai thứ bổ sung nhau: Quick review dẫn tới bậc R1, agent dẫn tới R3 và R4.
 
 #### FR-5.1 Quick review kiểu thẻ
-**Mục đích.** Là người học, tôi muốn ôn nhanh nhiều từ, với giao diện quen thuộc như Quizlet.
+**Mục đích.** Là người học, tôi muốn ôn nhanh nhiều từ với giao diện quen thuộc như Quizlet, và tách rõ việc *làm quen mặt chữ* với việc *được tính vào trí nhớ*.
 
-**Đã chốt, chưa làm.**
-- Giao diện giống Quizlet (ít nhất về mặt giao diện): thẻ, lật thẻ, thanh tiến độ.
-- **Không giới hạn số thẻ** mỗi lần ôn. (Kích thước phiên 10–20 chỉ áp cho agent, xem FR-3.1.) Người học học liên tục các thẻ đến hạn và dừng khi muốn.
-- Các kiểu trong một lần ôn:
-  - **Lật thẻ:** chỉ để xem; **không ảnh hưởng lịch ôn và không đổi bậc** (nhìn thì nhớ nhưng chưa chắc).
-  - **Chọn đáp án:** server chấm; **ảnh hưởng lịch ôn** và ghi `recognition` (R1) như hiện nay.
-  - **Điền:** chưa làm (FR-5.3).
-  - **Thực hành với agent:** ảnh hưởng lịch ôn và bậc qua FR-3.5; agent chọn từ trọng tâm theo chủ đề trong các từ đến hạn ôn (FR-3.1).
+**Đã chốt (2026-10-29).**
+- Giao diện giống Quizlet (ít nhất về giao diện): thẻ, lật thẻ, thanh tiến độ.
+- **Hai chế độ:**
+  - **Làm quen:** lật thẻ để xem. **Không ảnh hưởng lịch ôn và không đổi bậc** (nhìn thì nhớ nhưng chưa chắc). Dùng để quen mặt chữ, nhất là với từ mới.
+  - **Ôn tập:** người học trả lời câu **chọn đáp án** do server chấm; **đổi lịch ôn** và ghi `recognition` (R1) như hiện nay. Kiểu **điền** sẽ thêm sau (FR-5.3).
+  - **Thực hành với agent:** đổi lịch ôn và bậc qua FR-3.5; agent chọn từ trọng tâm theo chủ đề trong các từ đến hạn ôn (FR-3.1).
+- **Mặt thẻ:** mặt trước là **từ**, mặt sau là **nghĩa kèm câu ví dụ**; người học được **đổi chiều** (nghĩa trước, từ sau). (Cách tôi hiểu câu trả lời của bạn là "cho đổi chiều"; nếu không đúng, báo để sửa.)
+- **Không giới hạn số thẻ** mỗi lần ôn; người học dừng lúc nào cũng được. (Giới hạn theo kích thước phiên chỉ có ở agent, FR-3.1.)
+- **Thứ tự:** thẻ **đến hạn trước**, rồi **thẻ mới theo thứ tự lưu gần nhất trước**. Người học cũng có thể ôn **theo chủ đề** (chọn một sổ tay, FR-2.3).
+
+**Quy tắc.** Lật thẻ không làm thẻ hết hạn: một thẻ đến hạn chỉ hết hạn khi người học trả lời ở chế độ Ôn tập (chọn, sau này là điền) hoặc thực hành với agent.
 
 **Hiện có.** Bộ câu hỏi dựng sẵn (mặc định 10, tối đa 20) trước khi hiện câu đầu, không gọi mô hình trên đường tương tác; chỉ có câu chọn nghĩa và chọn nghĩa trong câu; thẻ đến hạn trước, rồi từ **đang học** và từ vừa tra nghĩa. Câu ngữ cảnh lấy từ lần xuất hiện thật hoặc từ câu ví dụ có nhãn nguồn; đáp án nhiễu lấy từ nghĩa của từ khác cùng ngôn ngữ, ưu tiên cùng từ loại, loại các nghĩa khác của chính từ đó; không đủ phương án tốt thì bỏ câu, không bịa. Mở lại bộ đang dở thì tiếp tục đúng bộ đó. Trả lời một bước, gửi lại không chấm hai lần. Có thể bỏ một mục khỏi Quick review (có danh sách bỏ để khôi phục), không đánh dấu đã biết.
 
-**Cần đổi.** Bỏ trần 10–20 và bỏ điều kiện chỉ lấy từ đang học (mọi từ đã lưu có thẻ, FR-2.1); thêm kiểu lật thẻ không tính; giao diện mới.
+**Cần đổi.** Bỏ trần 10–20 và điều kiện chỉ lấy từ đang học (mọi từ đã lưu có thẻ, FR-2.1); thêm chế độ Làm quen và lật thẻ; thêm ôn theo chủ đề; đổi chiều thẻ; giao diện mới.
 
 **Ngoài phạm vi (để sau).** Các kiểu khác của Quizlet như ghép cặp, học tuần tự, kiểm tra: mỗi kiểu là một mục riêng.
 
-**Trạng thái.** Hiện có (chọn đáp án). Đổi sang kiểu thẻ, không giới hạn: **Đã chốt, chưa làm**. **Cần chốt.** Thẻ lật có ghi lại việc "đã xem" để phục vụ thống kê hay không.
+**Trạng thái.** Hiện có (chọn đáp án). Đổi sang kiểu thẻ, hai chế độ, không giới hạn: **Đã chốt, chưa làm**. **Cần chốt.** Từ mới có nên được gợi ý đi từ Làm quen sang Ôn tập không (không bắt buộc).
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
@@ -563,12 +566,12 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 **Mục đích.** Là người học, tôi muốn hệ thống tự quyết định khi nào ôn từ nào, như Anki.
 
 **Quy tắc.**
-- Mọi từ đã lưu có thẻ ôn FSRS (FR-2.1). Thứ tự: thẻ đến hạn trước, rồi thẻ mới.
-- Lịch chỉ đổi bởi câu trả lời server chấm được (chọn, điền) hoặc dùng từ khi nói với agent. **Lật thẻ không đổi lịch.**
+- Mọi từ đã lưu có thẻ ôn FSRS (FR-2.1). Thứ tự mỗi lần ôn: thẻ đến hạn trước, rồi thẻ mới theo thứ tự **lưu gần nhất trước** (**Đã chốt 2026-10-29**); có thể lọc theo chủ đề.
+- Lịch chỉ đổi bởi câu trả lời server chấm được (chọn, điền) hoặc việc dùng từ khi nói với agent. **Lật thẻ không đổi lịch.**
 - Câu ngữ cảnh ưu tiên lấy từ lần xuất hiện thật trong video thư viện của người học. Việc "nối ôn từ video với Quick review" (từng gọi là L5) coi như nằm trong chức năng này; trước khi làm phải **kiểm kê** phần Quick review theo ngữ cảnh video đã có, không dựng engine ôn thứ hai.
 - Trả lời lặp lại an toàn (mã nộp), không chấm hai lần vì mất mạng.
 
-**Trạng thái.** Lịch FSRS: hiện có. Mọi từ vào lịch và nối ngữ cảnh video: **Đã chốt hướng, chưa làm**. **Cần chốt.** Q5 (phạm vi, nếu còn).
+**Trạng thái.** Lịch FSRS: hiện có. Mọi từ vào lịch, thứ tự thẻ mới, lọc theo chủ đề và nối ngữ cảnh video: **Đã chốt hướng, chưa làm**. **Cần chốt.** Q5 (phạm vi, nếu còn).
 
 **Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
 
