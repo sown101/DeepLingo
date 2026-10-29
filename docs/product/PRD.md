@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | Bản nháp v0.3 để chủ dự án duyệt. Chưa phải tài liệu đã được phê duyệt. |
+| **Trạng thái** | Bản nháp v0.4. Chủ dự án đã duyệt nội dung từng nhóm chức năng ngày 2026-10-29; còn các quyết định mở ở mục 14 và chưa kiểm chứng với người học thật. |
 | **Chủ sở hữu sản phẩm** | Chủ dự án (owner) |
 | **Cập nhật** | 2026-10-29 |
 | **Đối chiếu với code** | nhánh `main` tại `ceb5646`, sau L1–L4 |
@@ -130,7 +130,7 @@ Mỗi chức năng dưới đây có cùng một khung: **Mục đích** (user s
 Các con số nêu ở đây là giá trị mặc định đang có trong code (có thể đổi bằng cấu hình môi trường); khi code đổi thì con số trong code là đúng.
 Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định hướng, code chưa có; *Dev* = đã chạy trên môi trường development với tài khoản dùng một lần, chưa có người học thật (xem mục 10); *Hiện có* = còn trong code, chưa được duyệt lại; *Đề xuất* = chưa làm; *Hoãn* = đã quyết định để sau.
 
-**Tiến độ duyệt:** nhóm 8.1 (video), 8.2 (sổ tay), 8.3 (agent), 8.4 (tiến bộ và Home) và 8.5 (ôn tập) đã duyệt ngày 2026-10-29. Nhóm 8.6 (tài khoản, web, app) và 8.7 (ngữ pháp, mới thêm) chưa duyệt từng dòng. Dòng "Bạn duyệt" có ☑ nghĩa chủ dự án đã giữ nguyên; ☐ nghĩa chưa duyệt.
+**Tiến độ duyệt:** chủ dự án đã duyệt **tất cả các nhóm chức năng** (8.1 đến 8.7) ngày 2026-10-29. Dòng "Bạn duyệt" có ☑ nghĩa đã giữ nguyên hoặc đã sửa theo quyết định. Còn lại: các quyết định mở ở mục 14 (xem Q1, Q5 đến Q10), và nội dung này chưa được kiểm chứng với người học thật.
 
 ### 8.0. Danh mục
 
@@ -610,29 +610,47 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Hồ sơ chưa hoàn tất thì luôn đi qua luồng onboarding.
 - Ngôn ngữ giải thích khác ngôn ngữ đang học.
 
-**Ngoài phạm vi.** Đăng nhập xã hội. Xóa tài khoản tự phục vụ: tôi không thấy chức năng này trong code (**Cần chốt** cùng Q4).
+**Hiện có.** Màn Profile chỉ để xem: hiện ngôn ngữ học và ngôn ngữ hỗ trợ, nút "Download my data", liên kết "Companion memory" và "Privacy". Không có nút đổi ngôn ngữ, đổi trình độ hay xóa dữ liệu hoặc tài khoản.
 
-**Trạng thái.** Dev. **Cần chốt.** Ngôn ngữ giao diện: nhãn hiện **chủ yếu bằng tiếng Anh, một số màn có tiếng Việt**; có thống nhất ngôn ngữ giao diện hay không (**Q12**).
+**Đã chốt (2026-10-29).**
+- **Onboarding** thêm một bước hỏi **trình độ tự khai** (có thể bỏ qua); độ phủ video và cảnh báo vượt trình độ dựa vào nó.
+- **Profile** gồm: đổi ngôn ngữ học và ngôn ngữ hỗ trợ; trình độ tự khai; bật hoặc tắt **đồng ý giọng nói** (FR-3.4); xem và xóa **những gì agent biết về bạn** (thay liên kết "Companion memory", FR-3.6); tải dữ liệu; quyền riêng tư.
+- **Xóa dữ liệu và tài khoản tự phục vụ:** xóa tín hiệu cá nhân hóa ngay; xóa toàn bộ tài khoản qua một yêu cầu có xác nhận. Phần pháp lý của việc xóa **chưa được rà**.
+- **Ngôn ngữ giao diện:** Việt hóa toàn bộ, mặc định tiếng Việt theo ngôn ngữ hỗ trợ; **làm sau** khi giao diện đã ổn định (đang đổi nhiều màn nên dịch bây giờ sẽ phải dịch lại).
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Ngoài phạm vi.** Đăng nhập xã hội.
+
+**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Các thay đổi trên (bước trình độ, Profile đầy đủ, xóa dữ liệu và tài khoản, Việt hóa): **Đã chốt, chưa làm**. **Cần chốt.** Rà pháp lý về xóa dữ liệu (Q4, Q8).
+
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-6.2 Xuất dữ liệu riêng
 **Mục đích.** Là người học, tôi muốn lấy ra dữ liệu của chính mình.
 
-**Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó.
+**Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó. **Đã chốt (2026-10-29):** tệp xuất thêm **tín hiệu cá nhân hóa** (FR-3.6) và **bản ghi đồng ý**; vẫn không có văn bản thô hay audio.
 
-**Trạng thái.** Hiện có. **Cần chốt.** Q4 (phạm vi và lưu giữ), chính sách xóa dữ liệu.
+**Trạng thái.** Hiện có; thêm tín hiệu cá nhân hóa và bản ghi đồng ý: **Đã chốt, chưa làm**. **Cần chốt.** Chính sách xóa dữ liệu (xem FR-6.1).
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-7.1 Web
-**Mô tả.** Client chính: React + TypeScript. Các màn chính: `/onboarding`, `/home`, `/library`, `/library/videos/:id` (chi tiết), `.../watch`, `.../learn` (sẽ bỏ, FR-2.4), `/words`, `/words/lists`, `/companion/speak` (sẽ gộp vào agent), `/review/quick`, `/learning-progress`, `/account`, cùng các màn còn trong code ở mục 8.7.
-**Trạng thái.** Dev. Mọi thay đổi bề mặt API phải đối chiếu danh sách cho phép trong `backend/tests/architecture`.
+**Mô tả.** Client chính: React + TypeScript.
+
+**Điều hướng đã chốt (2026-10-29).** Thanh điều hướng: **Home**, **Library**, **Sổ tay** (Words), **Ôn tập** (Quick review và ôn ngữ pháp), **Progress**, cộng chip **Profile**. Agent là **biểu tượng nổi** ở mọi màn (mở khung nhỏ hoặc màn hội thoại toàn màn, FR-3.1). Mục "Speaking" trong thanh hiện nay bị bỏ vì chỉ còn một agent; mục "Ôn tập" là lối vào mới của Quick review vì Home tối giản không còn thẻ Quick review (FR-4.2).
+
+**Các màn hiện có.** `/onboarding`, `/home`, `/library`, `/library/videos/:id` (chi tiết), `.../watch`, `.../learn` (sẽ bỏ, FR-2.4), `/words`, `/words/lists`, `/companion/speak` (sẽ gộp vào agent), `/review/quick`, `/learning-progress`, `/account`, cùng các màn còn trong code ở mục 8.8.
+
+**Trạng thái.** Dev; điều hướng mới: **Đã chốt, chưa làm**. Mọi thay đổi bề mặt API phải đối chiếu danh sách cho phép trong `backend/tests/architecture`.
+
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-7.2 App Flutter
 **Mô tả.** App còn gọi các route đã gỡ (review-queue, review-sessions, skills, mastery-summary, assess) nên đã lệch hợp đồng.
 **Quyết định (Đã chốt):** để sau; khi web hoàn thiện một tính năng thì cập nhật app theo từng tính năng, không sửa lẻ tẻ.
+**Lưu ý.** Agent giọng nói là trung tâm nên chất lượng micro trên điện thoại (web di động và app) là rủi ro chưa kiểm chứng.
 **Trạng thái.** Hoãn. **Cần chốt.** Q6.
+
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 ---
 
@@ -655,9 +673,11 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Lỗi ngữ pháp **không** hạ bậc từ vựng; hai thứ độc lập. Agent không tuyên bố điểm hay trình độ ngữ pháp tổng thể.
 - Giải thích do AI mà không dựa trên mục ngữ pháp soạn sẵn thì gắn nhãn "AI giải thích, chưa kiểm chứng" như nghĩa từ ở FR-1.3.
 
-**Trạng thái.** Hướng **đã chốt**; sửa lỗi nhẹ: hiện có; giảng giải đầy đủ và lưu loại lỗi: **chưa làm**. **Cần chốt.** Agent sửa ngay khi sai hay gom lại sửa ở cuối lượt (đề xuất: sửa nhẹ ngay, giảng giải kỹ khi người học muốn).
+**Đã chốt (2026-10-29):** agent sửa nhẹ ngay một câu ngắn, giảng kỹ khi người học muốn hoặc ở cuối phiên.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Trạng thái.** Hướng **đã chốt**; sửa lỗi nhẹ: hiện có; giảng giải đầy đủ và lưu loại lỗi: **chưa làm**. **Cần chốt.** Không.
+
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-8.2 Giải thích ngữ pháp trên transcript
 **Mục đích.** Là người học, tôi muốn bấm chọn một cấu trúc trong transcript và hiểu cách dùng nó.
@@ -673,9 +693,11 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Server tự lấy câu từ transcript tin cậy theo vị trí chọn (như tra nghĩa); client chỉ gửi vị trí. Không ghi trạng thái học.
 - Tiếng Trung dễ sai vì không có dấu cách; cần đánh giá độ chính xác trước khi dùng rộng.
 
-**Trạng thái.** **Đã chốt, chưa làm.** **Cần chốt.** Chọn theo cấu trúc (khoảng chữ như tra từ) hay có thêm "phân tích cả câu" (đề xuất: có cả hai).
+**Đã chốt (2026-10-29):** chọn theo khoảng chữ như tra từ, kèm nút "Phân tích cả câu".
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Trạng thái.** **Đã chốt, chưa làm.** **Cần chốt.** Không.
+
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-8.3 Ôn tập ngữ pháp (trắc nghiệm soạn sẵn)
 **Mục đích.** Là người học, tôi muốn có một mục riêng để luyện ngữ pháp bằng bài trắc nghiệm đã được thiết kế sẵn, bao phủ đầy đủ ngữ pháp.
@@ -691,9 +713,15 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Rủi ro.** "Đầy đủ ngữ pháp" là khối lượng nội dung lớn: hiện chỉ có dữ liệu giáo trình cho tiếng Anh A1 và tiếng Trung HSK1. Cần nguồn danh mục ngữ pháp cho các cấp còn lại và **rà giấy phép** nguồn (không chép giáo trình thương mại), cùng người duyệt chất lượng câu hỏi.
 
-**Trạng thái.** **Đã chốt, chưa làm** (chưa có ngân hàng bài tập ngữ pháp). **Cần chốt.** Q16: nguồn danh mục ngữ pháp, giấy phép, người duyệt; có lưu kết quả theo điểm ngữ pháp không (đề xuất: có); cấp độ làm trước.
+**Đã chốt (2026-10-29).**
+- Lưu kết quả đúng/sai **riêng tư theo điểm ngữ pháp** (để người học thấy điểm yếu và để agent ưu tiên); không dùng làm bậc hay điểm trình độ.
+- Chọn bài **theo cấp độ** và **theo nhóm chủ đề ngữ pháp** (thì, câu điều kiện…).
+- Làm trước **tiếng Anh A1 và tiếng Trung HSK1**, vì đã có dữ liệu giáo trình; mở rộng cấp độ sau.
+- Nội dung (Q16): giai đoạn đầu tự soạn ngân hàng câu bằng AI, qua bộ kiểm tra tự động, rồi **chủ dự án duyệt mẫu** (cách tôi hiểu "tôi duyệt"; nếu muốn người khác duyệt thì chỉ định). Chưa dùng danh mục ngữ pháp bên ngoài cho tới khi rà giấy phép.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Trạng thái.** **Đã chốt, chưa làm** (chưa có ngân hàng bài tập ngữ pháp). **Cần chốt.** Giấy phép nếu dùng nguồn danh mục bên ngoài (Q16); người duyệt thực tế.
+
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 ---
 
@@ -809,11 +837,11 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q9 | Thêm test backend vào CI hay giữ quy trình chạy tay | Chất lượng kỹ thuật |
 | Q10 | Giữ Celery/Redis (hiện giữ) và có gộp 6 module backend thành 3 không | Kiến trúc |
 | Q11 | **Đã chốt (2026-10-29):** giữ chuỗi ngày; tính buổi nói được ghi nhận và Quick review chế độ Ôn tập, không tính Làm quen (FR-4.2) | Home, động lực người học |
-| Q12 | Thống nhất ngôn ngữ giao diện (hiện chủ yếu tiếng Anh, một số màn tiếng Việt) (FR-6.1) | Toàn bộ giao diện |
+| Q12 | **Đã chốt (2026-10-29):** Việt hóa toàn bộ giao diện, mặc định tiếng Việt theo ngôn ngữ hỗ trợ, làm sau khi giao diện ổn định (FR-6.1) | Toàn bộ giao diện |
 | Q13 | **Đã chốt (2026-10-29):** danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm như ở FR-3.6 | Quyền riêng tư, cá nhân hóa agent |
 | Q14 | **Đã chốt (2026-10-29):** đồng ý giọng nói một lần có thể thu hồi (FR-3.4) | Trải nghiệm khi nói lúc xem video |
 | Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn; giữ trần 12 từ trọng tâm. **Còn lại:** cách bố trí khung trò chuyện trên từng màn (việc của thiết kế) | Trải nghiệm agent |
-| Q16 | Ngữ pháp (FR-8.3): nguồn danh mục ngữ pháp các cấp, giấy phép sử dụng, ai duyệt ngân hàng bài tập; có lưu kết quả theo điểm ngữ pháp không (đề xuất: có); làm cấp độ nào trước | Nội dung ngữ pháp |
+| Q16 | **Đã chốt (2026-10-29):** giai đoạn đầu tự soạn ngân hàng câu ngữ pháp bằng AI, kiểm tra tự động, chủ dự án duyệt mẫu; làm trước tiếng Anh A1 và tiếng Trung HSK1; lưu kết quả riêng tư theo điểm ngữ pháp (FR-8.3). **Còn lại:** giấy phép nếu dùng danh mục ngữ pháp bên ngoài; người duyệt thực tế | Nội dung ngữ pháp |
 
 ## 15. Phụ lục
 
