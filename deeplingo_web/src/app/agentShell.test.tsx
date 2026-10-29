@@ -23,6 +23,7 @@ describe("Agent in the app shell", () => {
     mount();
     const launcher = screen.getByRole("button", { name: "Open agent" });
     expect(screen.queryByRole("link", { name: "Speaking" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/review/quick");
     await userEvent.click(launcher);
     const panel = await screen.findByRole("complementary", { name: "Agent conversation" });
     expect(within(panel).getByText("Agent reply")).toBeVisible();

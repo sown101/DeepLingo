@@ -168,9 +168,9 @@ def search_dictionary(
     return service.search(language_code=language_code.strip().casefold(), query=q, user=user)
 
 
-def _example_call(operation, user, concept_id):
+def _example_call(operation, user, concept_id, **kwargs):
     try:
-        return operation(user, concept_id)
+        return operation(user, concept_id, **kwargs)
     except LearnerLibraryError as exc:
         raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
     except Exception as exc:
@@ -182,11 +182,12 @@ def _example_call(operation, user, concept_id):
 @router.get("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)
 def list_word_examples(
     concept_id: UUID,
+    read_only: bool = False,
     user: CurrentUser = Depends(require_authenticated_user),
     service: ExampleSentenceService = Depends(get_example_sentence_service),
 ):
     """Examples already stored for one of the learner's saved words."""
-    return _example_call(service.list, user, concept_id)
+    return _example_call(service.list, user, concept_id, **({"read_only": True} if read_only else {}))
 
 
 @router.post("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)

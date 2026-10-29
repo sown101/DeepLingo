@@ -285,6 +285,17 @@ def test_due_query_filters_notebook_members_before_the_limit():
     assert empty.query is None
 
 
+def test_next_due_can_read_just_recognition_without_mixing_other_modes():
+    due = datetime(2026, 10, 20, tzinfo=UTC)
+    client = FakeSupabaseClient([{"concept_id": str(CONCEPT_ID), "due_at": due.isoformat()}])
+    repo = ReviewStateRepository(client)
+    assert repo.next_due_by_concept(user_id=USER_A, concept_ids=[CONCEPT_ID], recognition_only=True) == {CONCEPT_ID: due}
+    assert ("eq", "user_id", str(USER_A)) in client.query.calls
+    assert ("eq", "review_mode", "concept_to_meaning") in client.query.calls
+    repo.next_due_by_concept(user_id=USER_A, concept_ids=[CONCEPT_ID])
+    assert not any(call[:2] == ("eq", "review_mode") for call in client.query.calls)
+
+
 def test_review_event_repository_only_appends_and_lists():
     row = {
         "id": str(uuid4()),

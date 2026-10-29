@@ -91,7 +91,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await page.goto("/signin");
   await login(page,"A");
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
-  await expect(nav(page,"Review")).toHaveCount(0); // M1 D1: an open old Review session resumes by URL
+  await expect(nav(page,"Review")).toHaveAttribute("href","/review/quick"); // Quick review is the current review entry.
   await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
   await expect(nav(page,"Progress")).toHaveAttribute("href","/learning-progress");
   await nav(page,"Library").click();

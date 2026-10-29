@@ -1,8 +1,12 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
+import { ApiError } from "../../lib/api/errors";
 import { McqRenderer } from "../shared/activities/ActivityRenderers";
 import type { ParsedActivity } from "../shared/activities/activityModels";
 import { useSessionRunner } from "./useSessionRunner";
+import { FamiliarizationCards } from "./FamiliarizationCards";
 import {
   FeedbackCard,
   SessionErrorCard,
@@ -11,33 +15,79 @@ import {
   UnknownActivityCard,
 } from "./sessionParts";
 
-// M1 S5/S7d Quick review: a server-built batch of meaning questions (MCQ only). The server picks the
-// words, serves the stored questions through its own next and applies answers to the review schedule.
+// Familiarize reads existing words/examples. Review uses the server's stored MCQs and answer pipeline;
+// only the server chooses questions, grades answers and changes the review schedule.
 export function QuickReviewScreen() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const { onboarding, lists } = useContainer();
   const groupId = params.get("group_id") || undefined;
-  return <QuickReviewSession key={groupId ?? "all"} groupId={groupId} />;
+  const mode = params.get("mode") === "familiarize" ? "familiarize" : "review";
+  const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
+  const language = profile.data?.learning_language ?? undefined;
+  const notebooks = useQuery({ queryKey: ["word-lists", language], queryFn: () => lists.list(language), enabled: !!language });
+  function select(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value); else next.delete(key);
+    setParams(next);
+  }
+  return <section className="stack session-screen review-screen">
+    <div className="page-head"><h1>Quick review</h1><Link className="btn ghost" to="/home">Leave practice</Link></div>
+    <div className="review-controls">
+      <div className="mode-tabs" role="tablist" aria-label="Review mode">
+        {(["familiarize", "review"] as const).map(value => <button key={value} type="button" role="tab"
+          id={`review-tab-${value}`} aria-selected={mode === value} aria-controls="review-panel"
+          className={mode === value ? "mode-tab active" : "mode-tab"} onClick={() => select("mode", value)}>
+          {value === "familiarize" ? "Familiarize" : "Review"}
+        </button>)}
+      </div>
+      <label className="stack tight" htmlFor="review-notebook">Notebook
+        <select id="review-notebook" value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
+          <option value="">All saved words</option>
+          {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
+          {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>Current notebook</option> : null}
+        </select>
+      </label>
+    </div>
+    {profile.isError || notebooks.isError ? <div role="alert" className="row">
+      <p>Notebooks could not be loaded.</p>
+      <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}>Retry notebooks</button>
+    </div> : null}
+    {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
+    <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
+      {mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
+        <QuickReviewSession key={groupId ?? "all"} groupId={groupId} />}
+    </div>
+  </section>;
 }
 
 function QuickReviewSession({ groupId }: { groupId?: string }) {
   const { learningSession } = useContainer();
+  const [completed, setCompleted] = useState(0);
+  const lastCompleted = useRef<string | null>(null);
   const runner = useSessionRunner({
     key: `quick-review:${groupId ?? "all"}`,
-    start: () => learningSession.startQuickReview(groupId),
+    start: async () => {
+      const started = await learningSession.startQuickReview(groupId);
+      if (started.session_id === lastCompleted.current) {
+        throw new ApiError("parse", null, { message: "The server repeated a completed review batch." });
+      }
+      return started;
+    },
     next: (sessionId) => learningSession.nextQuickReview(sessionId),
   });
-  const { state, busy } = runner;
+  const { state, busy, dispatch } = runner;
+  useEffect(() => {
+    if (state.phase !== "completed" || !state.sessionId || lastCompleted.current === state.sessionId) return;
+    lastCompleted.current = state.sessionId;
+    setCompleted(count => count + state.completedCount);
+    dispatch({ type: "START" });
+  }, [state.phase, state.sessionId, state.completedCount, dispatch]);
+  const exhausted = completed > 0 && state.phase === "failure" && state.error?.code === "quick_review_empty";
   const activity = state.phase === "ready" ? state.activity : null;
 
   return (
-    <section className="stack session-screen">
-      <div className="page-head">
-        <h1>Quick review</h1>
-        <Link className="btn ghost" to="/home">
-          Leave practice
-        </Link>
-      </div>
-      {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
+    <div className="stack review-session">
+      <p className="small muted" role="status">{completed + state.completedCount} cards completed</p>
       <SessionProgress state={state} />
       <SessionStatus state={state} />
 
@@ -62,7 +112,7 @@ function QuickReviewSession({ groupId }: { groupId?: string }) {
         <FeedbackCard feedback={state.feedback} onContinue={() => void runner.continueNext()} busy={busy} />
       ) : null}
 
-      {state.phase === "completed" ? (
+      {exhausted ? (
         <div className="card complete-card" aria-live="polite">
           <h2>Quick review done</h2>
           <p>
@@ -79,14 +129,14 @@ function QuickReviewSession({ groupId }: { groupId?: string }) {
         </div>
       ) : null}
 
-      <SessionErrorCard
+      {!exhausted ? <SessionErrorCard
         state={state}
         exit={{ to: "/home", label: "Home" }}
         onRestart={() => runner.dispatch({ type: "START" })}
         onContinue={() => void runner.continueNext()}
         onRetrySubmission={() => void runner.retrySubmission()}
-      />
-    </section>
+      /> : null}
+    </div>
   );
 }
 

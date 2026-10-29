@@ -4144,3 +4144,30 @@ input[type="radio"] {
   .agent-layout.with-agent { grid-template-columns: minmax(0, 1fr); }
   .agent-panel { position: static; max-height: none; margin: 0 16px 88px; }
 }
+
+.review-screen { width: 100%; max-width: 840px; margin-inline: auto; }
+.review-controls { display: flex; flex-wrap: wrap; gap: 20px; align-items: end; }
+.review-controls .mode-tabs { flex: 1 1 260px; margin: 0; }
+.review-controls label { flex: 1 1 220px; min-width: 0; }
+.review-controls select { width: 100%; }
+.review-progress { width: 100%; height: 8px; accent-color: var(--primary); }
+.review-flashcard {
+  width: 100%; min-height: 340px; padding: clamp(24px, 5vw, 48px);
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 24px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: 24px; box-shadow: var(--shadow-md); font: inherit; text-align: center;
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.review-flashcard:hover { border-color: var(--primary); }
+.review-card-label, .review-card-hint { font-size: .8rem; color: var(--muted); }
+.review-card-word { font-size: clamp(2rem, 6vw, 3.5rem); font-weight: 700; line-height: 1.2; }
+.review-card-meaning { font-size: clamp(1.2rem, 3vw, 1.7rem); line-height: 1.5; }
+.review-card-example { padding-top: 20px; border-top: 1px solid var(--border); font-size: 1.1rem; line-height: 1.6; }
+.review-session .session-progress { width: 100%; }
+@media (max-width: 520px) {
+  .review-flashcard { min-height: 300px; }
+  .review-controls { gap: 12px; }
+  .familiarization-navigation { padding-right: 76px; align-items: stretch; }
+  .familiarization-navigation .btn { flex: 1; min-width: 0; white-space: normal; padding-inline: 10px; }
+  .familiarization-cards .dictionary-credit { padding-right: 76px; }
+}
