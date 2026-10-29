@@ -3,12 +3,10 @@ import { encodeWav } from "../../lib/audio/wav";
 import {
   parseAgentConsent,
   parseAgentSignals,
-  parseCompanionMemory,
   parseCompanionTurn,
   type AgentConsent,
   type AgentSignal,
   type CompanionEntry,
-  type CompanionMemory,
   type CompanionTurn,
 } from "./companionModels";
 import { localDay } from "../plan/planModels";
@@ -45,30 +43,6 @@ export class CompanionApi {
     form.append("session_ticket", sessionTicket);
     form.append("day", localDay());
     await this.client.postForm<unknown>("/learner/me/companion/finish", form, { timeoutMs: TURN_TIMEOUT_MS });
-  }
-
-  async getMemory(): Promise<CompanionMemory> {
-    return parseCompanionMemory(await this.client.get<unknown>("/learner/me/companion/memory"));
-  }
-
-  /** Turning memory off deletes every note on the server. */
-  async setMemoryEnabled(enabled: boolean): Promise<CompanionMemory> {
-    return parseCompanionMemory(await this.client.put<unknown>("/learner/me/companion/memory/settings", { enabled }));
-  }
-
-  /** The learner corrects a note; the server cleans and bounds the text. */
-  async editMemoryNote(noteId: string, text: string): Promise<void> {
-    await this.client.request<unknown>("PATCH", `/learner/me/companion/memory/${encodeURIComponent(noteId)}`, {
-      body: { text },
-    });
-  }
-
-  async deleteMemoryNote(noteId: string): Promise<void> {
-    await this.client.request<unknown>("DELETE", `/learner/me/companion/memory/${encodeURIComponent(noteId)}`);
-  }
-
-  async deleteAllMemory(): Promise<void> {
-    await this.client.request<unknown>("DELETE", "/learner/me/companion/memory");
   }
 
   async getAgentConsent(): Promise<AgentConsent> {

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
 import { AgentPrivacyCard } from "./AgentPrivacyCard";
+import { DeleteAccountCard } from "./DeleteAccountCard";
 import { YourDataCard } from "../privacy/YourDataCard";
 import { DECLARED_LEVELS } from "../words/wordsModels";
 
@@ -46,10 +47,6 @@ export function AccountScreen() {
 
       <nav className="account-group" aria-label="Privacy and data">
         <p className="account-group-title">Privacy and data</p>
-        <Link className="account-row" to="/companion/memory">
-          <span className="account-row-icon memory" aria-hidden="true" />
-          <span>Companion memory</span>
-        </Link>
         <Link className="account-row" to="/privacy">
           <span className="account-row-icon privacy" aria-hidden="true" />
           <span>Privacy notice</span>
@@ -57,6 +54,8 @@ export function AccountScreen() {
       </nav>
 
       <YourDataCard />
+
+      <DeleteAccountCard />
     </section>
   );
 }

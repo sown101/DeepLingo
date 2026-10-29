@@ -1,12 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import type { LearnerLanguageProfile } from "../../lib/api/dto";
 import { parseAgentSignals, type AgentConsent, type AgentSignal } from "../companion/companionModels";
 import { AccountScreen } from "./AccountScreen";
+
+const signOut = vi.fn(async () => undefined);
+vi.mock("../../app/AuthProvider", () => ({ useAuth: () => ({ signOut }) }));
 
 function agentApi(consent: AgentConsent["status"] = "ask", signals: AgentSignal[] = []) {
   const state = { consent, signals: [...signals] };
@@ -24,7 +27,7 @@ function agentApi(consent: AgentConsent["status"] = "ask", signals: AgentSignal[
 const TRAVEL: AgentSignal = { id: "11111111-1111-4111-8111-111111111111", language_code: "en", kind: "topic", code: "travel", usage_count: 1 };
 const TENSE: AgentSignal = { id: "22222222-2222-4222-8222-222222222222", language_code: "en", kind: "error_type", code: "verb_tense", usage_count: 3 };
 
-function mount(failed = false, companion = agentApi()) {
+function mount(failed = false, companion = agentApi(), client: unknown = { post: vi.fn(async () => undefined) }) {
   let profile: LearnerLanguageProfile = { learning_language: "en", support_language: "vi", is_complete: true, declared_level: "A2" };
   const saveProfile = vi.fn(async (selection: { learningLanguageCode: string; supportLanguageCode: string; declaredLevel?: string }) => {
     if (failed) throw Error("private provider detail");
@@ -39,10 +42,13 @@ function mount(failed = false, companion = agentApi()) {
     ] };
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   query.setQueryData(["my-words", "en"], { words: [] });
-  render(<MemoryRouter><QueryClientProvider client={query}><ContainerProvider container={{ onboarding, companion } as unknown as AppContainer}>
-    <AccountScreen />
+  render(<MemoryRouter initialEntries={["/account"]}><QueryClientProvider client={query}><ContainerProvider container={{ onboarding, companion, client } as unknown as AppContainer}>
+    <Routes>
+      <Route path="/account" element={<AccountScreen />} />
+      <Route path="/signin" element={<p>Signed out</p>} />
+    </Routes>
   </ContainerProvider></QueryClientProvider></MemoryRouter>);
-  return { saveProfile, query, companion };
+  return { saveProfile, query, companion, client: client as { post: ReturnType<typeof vi.fn> } };
 }
 
 describe("Profile language settings", () => {
@@ -144,3 +150,49 @@ describe("agent signal parsing", () => {
     expect(() => parseAgentSignals({ signals: [{ ...row, id: "not-a-uuid" }] })).toThrow();
   });
 });
+
+describe("delete my account (FR-6.1)", () => {
+  beforeEach(() => signOut.mockClear());
+
+  it("asks for a typed confirmation and deletes nothing until it is exact", async () => {
+    const api = mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete my account" }));
+    const confirm = screen.getByRole("button", { name: "Delete my account and data" });
+    expect(confirm).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Type DELETE to confirm"), "delete");
+    expect(confirm).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText("Type DELETE to confirm"));
+    await userEvent.type(screen.getByLabelText("Type DELETE to confirm"), "DELETE");
+    expect(confirm).toBeEnabled();
+    expect(api.client.post).not.toHaveBeenCalled();
+  });
+
+  it("deletes through the server, signs out and leaves", async () => {
+    const api = mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete my account" }));
+    await userEvent.type(screen.getByLabelText("Type DELETE to confirm"), "DELETE");
+    await userEvent.click(screen.getByRole("button", { name: "Delete my account and data" }));
+    expect(api.client.post).toHaveBeenCalledWith("/learner/me/account/delete", { confirm: "DELETE" });
+    expect(await screen.findByText("Signed out")).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failure without signing the learner out or claiming it is done", async () => {
+    const api = mount(false, agentApi(), { post: vi.fn().mockRejectedValue(new Error("private detail")) });
+    await userEvent.click(await screen.findByRole("button", { name: "Delete my account" }));
+    await userEvent.type(screen.getByLabelText("Type DELETE to confirm"), "DELETE");
+    await userEvent.click(screen.getByRole("button", { name: "Delete my account and data" }));
+    expect(await screen.findByText("Your account could not be deleted. Nothing was removed. Please try again.")).toBeInTheDocument();
+    expect(screen.queryByText("private detail")).not.toBeInTheDocument();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(api.client.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be cancelled", async () => {
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Delete my account" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Type DELETE to confirm")).not.toBeInTheDocument();
+  });
+});
+

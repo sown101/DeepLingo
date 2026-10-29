@@ -20,7 +20,6 @@ from app.platform.rate_limit import SlidingWindowLimiter
 from app.platform.config import settings
 from app.platform.supabase import supabase_service
 from app.bootstrap.wiring.content import get_looked_up_word_recorder, get_word_concept_service
-from app.bootstrap.wiring.learner import get_companion_memory_service
 from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
 from app.modules.learning.domain.companion import RegionLine, StudyRegionContext
 from app.modules.content.domain.workspace import MAX_REGION_SEGMENTS
@@ -50,6 +49,7 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
 )
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
+from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
 )
@@ -204,6 +204,7 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         segments=TranscriptSegmentRepository(client),
         assessor=_pronunciation_assessor(),
         practice_log=_practice_log(client),
+        activity=SpeakingActivityRepository(client),
     )
 
 
@@ -222,6 +223,7 @@ def get_jam_practice_service() -> JamPracticeService:
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         assessor=_pronunciation_assessor(),
         tickets=_ticket_codec(),
+        activity=SpeakingActivityRepository(client),
     )
 
 
@@ -347,18 +349,26 @@ def get_companion_service() -> CompanionService:
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
     from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
+    from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository, WordGroupRepository
+    from app.modules.learning.application.focus_words import FocusWordChooser
     client = _require_database()
     audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
+    target_catalog = SelectedTargetCatalog(
+        targets=SavedConceptRepository(client), known=KnownConceptRepository(client),
+        concepts=ConceptRepository(client), meanings=SenseTranslationRepository(client),
+        occurrences=LibraryOccurrenceService(
+            library=LearnerVideoRepository(client), videos=VideoRepository(client),
+            transcripts=VideoTranscriptRepository(client), objects=LearningObjectRepository(client),
+            segments=TranscriptSegmentRepository(client),
+        ),
+    )
     return CompanionService(
         preferences=UserLanguagePreferenceRepository(client),
-        target_catalog=SelectedTargetCatalog(
-            targets=SavedConceptRepository(client), known=KnownConceptRepository(client),
-            concepts=ConceptRepository(client), meanings=SenseTranslationRepository(client),
-            occurrences=LibraryOccurrenceService(
-                library=LearnerVideoRepository(client), videos=VideoRepository(client),
-                transcripts=VideoTranscriptRepository(client), objects=LearningObjectRepository(client),
-                segments=TranscriptSegmentRepository(client),
-            ),
+        target_catalog=target_catalog,
+        focus=FocusWordChooser(
+            due=_DueConcepts(ReviewStateRepository(client)), groups=WordGroupRepository(client),
+            group_items=WordGroupItemRepository(client), targets=SavedConceptRepository(client),
+            catalog=target_catalog,
         ),
         catalog=LearnedItemCatalog(
             library=LearnerVideoRepository(client),
@@ -375,7 +385,6 @@ def get_companion_service() -> CompanionService:
         transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
         synthesizer=_speech_synthesizer(),
         tickets=_companion_ticket_codec(),
-        memory=get_companion_memory_service(),
         word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
         lookups=_CompanionLookups(get_looked_up_word_recorder()) if settings.COMPANION_AGENT_TOOLS else None,
         follow_ups=ConversationFollowUpService(

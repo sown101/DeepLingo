@@ -58,9 +58,6 @@ const LearningProgressScreen = lazy(() =>
 const PrivacyScreen = lazy(() =>
   import("./features/privacy/PrivacyScreen").then((m) => ({ default: m.PrivacyScreen })),
 );
-const CompanionMemoryScreen = lazy(() =>
-  import("./features/companion/CompanionMemoryScreen").then((m) => ({ default: m.CompanionMemoryScreen })),
-);
 const AccountScreen = lazy(() =>
   import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
 );
@@ -141,9 +138,8 @@ function AppRoutesWithContainer() {
                 <Route path="/speaking/jam" element={<JamScreen />} />
                 <Route path="/speaking" element={<AgentRedirect mode="conversation" />} />
                 <Route path="/companion" element={<AgentRedirect mode="conversation" />} />
-                <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
                 <Route path="/companion/realtime" element={<AgentRedirect mode="voice" />} />
-                <Route path="/companion/speak" element={<AgentRedirect mode="words" />} />
+                <Route path="/companion/speak" element={<AgentRedirect mode="voice" />} />
                 {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
                 <Route path="/progress" element={<Navigate to="/home" replace />} />
                 <Route path="/account" element={<AccountScreen />} />

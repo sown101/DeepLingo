@@ -163,11 +163,18 @@ class FakeVerifier:
 _DEFAULT = object()
 
 
+class GrantedConsent:
+    """The learner's stored voice consent, granted (the server checks it before any voice session)."""
+
+    def has_consent(self, user_id):
+        return True
+
+
 def service(*, voice=_DEFAULT, enabled=True, allowed=(OWNER,), limits=None):
     limits = limits or RealtimeLimits()
     return RealtimeCompanionService(
         companion=make_service(), voice=FakeVoice() if voice is _DEFAULT else voice,
-        gate=RealtimeGate(limits), verifier=FakeVerifier(),
+        gate=RealtimeGate(limits), verifier=FakeVerifier(), consent=GrantedConsent(),
         policy=RealtimePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=limits))
 
 

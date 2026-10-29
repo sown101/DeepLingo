@@ -74,7 +74,6 @@ export interface CompanionConversationProps {
 export function CompanionConversation({ entry, item, embedded = false, onPractice, onLeave }: CompanionConversationProps) {
   const { companion } = useContainer();
   const [phase, setPhase] = useState<Phase>(embedded ? "ready" : "starting");
-  const [consent, setConsent] = useState<"hidden" | "saving" | "decided">("hidden");
   const [turns, setTurns] = useState<CompanionTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
@@ -105,7 +104,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setPhase("starting");
     setError(null);
     setTurns([]);
-    setConsent("hidden");
     try {
       const turn = await companion.start(entry, item);
       if (generation === generationRef.current) accept(turn);
@@ -151,17 +149,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setTurns([]);
     setError(null);
     setPhase("ready");
-  }
-
-  async function decideMemory(enabled: boolean) {
-    setConsent("saving");
-    try {
-      await companion.setMemoryEnabled(enabled);
-      setConsent("decided");
-    } catch {
-      setConsent("hidden");
-      setError("We could not save your choice. Please try again.");
-    }
   }
 
   async function startRecording() {
@@ -228,8 +215,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       </div>
       {latest ? <p className="muted">Topic: {latest.topic}</p> : null}
       <p className="muted small">
-        Practice only: nothing here changes your scores or reviews.{" "}
-        <Link to="/companion/memory">What your companion remembers</Link>
+        Practice only: nothing here changes your scores or reviews.
         {embedded ? null : (
           <>
             {" · "}
@@ -249,40 +235,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
 
       <div className="companion-layout">
         <div className="companion-thread">
-          {turns[0]?.memory_status === "ask" && consent !== "decided" ? (
-            <section className="card companion-consent" aria-label="Companion memory">
-              <h2>Cho phép bạn đồng hành ghi nhớ?</h2>
-              <p className="small">
-                Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò chuyện: chủ đề bạn thích, lỗi
-                bạn hay gặp, từ bạn đã dùng và cách bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò
-                chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.{" "}
-                <Link to="/privacy">Chính sách quyền riêng tư</Link>
-              </p>
-              <div className="row">
-                <button type="button" className="btn primary small" disabled={consent === "saving"}
-                  onClick={() => void decideMemory(true)}>
-                  Cho phép
-                </button>
-                <button type="button" className="btn ghost small" disabled={consent === "saving"}
-                  onClick={() => void decideMemory(false)}>
-                  Không, cảm ơn
-                </button>
-              </div>
-            </section>
-          ) : null}
-
-          {turns[0] && turns[0].memory_used.length > 0 ? (
-            <details className="card companion-remembers">
-              <summary>
-                Bạn đồng hành đang nhớ {turns[0].memory_used.length} điều về bạn
-              </summary>
-              <ul className="small">
-                {turns[0].memory_used.map((note) => <li key={note.id}>{note.text}</li>)}
-              </ul>
-              <Link to="/companion/memory" className="small">Xem hoặc sửa ghi nhớ</Link>
-            </details>
-          ) : null}
-
           <ol className="companion-log" aria-live="polite">
             {turns.map((turn, index) => (
               <li key={index} className="companion-turn">

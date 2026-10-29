@@ -79,7 +79,7 @@ describe("Home led by the agent (FR-4.2)", () => {
     const { planApi } = mount();
     planApi.accept.mockRejectedValueOnce(new Error("down"));
     await userEvent.click(await screen.findByRole("button", { name: "Start: Talk about a topic" }));
-    expect(await screen.findByTestId("where")).toHaveTextContent("/companion?entry=home");
+    expect(await screen.findByTestId("where")).toHaveTextContent("/agent?mode=voice&entry=home");
   });
 
   it("hides a suggestion the learner puts off", async () => {
@@ -123,7 +123,7 @@ describe("plan models for Home", () => {
   it("opens a video suggestion on Watch, where the old practice page no longer exists", () => {
     expect(planItemPath(WATCH)).toBe(`/library/videos/${LIB}/watch`);
     expect(planItemPath(ADD)).toBe("/library");
-    expect(planItemPath(TOPIC)).toBe("/companion?entry=home");
+    expect(planItemPath(TOPIC)).toBe("/agent?mode=voice&entry=home");
   });
 
   it("parses a plan and rejects one with a malformed item", () => {

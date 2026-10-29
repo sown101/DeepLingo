@@ -40,6 +40,11 @@ class LearningDataSection:
         speaking = select_rows(self.client, "speaking_sessions",
                                "id,language_code,library_item_id,status,targets,events,occurred_at,created_at",
                                filters={"user_id": str(user_id)})
-        return {"speaking_sessions": speaking, "sessions": sessions, "activities": activities, "study_plans": plans,
+        try:
+            activity = select_rows(self.client, "learner_speaking_activity", "language_code,source,seconds,occurred_at",
+                                   filters={"user_id": str(user_id)})
+        except Exception:
+            activity = []  # the table may not exist yet in this environment
+        return {"speaking_sessions": speaking, "speaking_activity": activity, "sessions": sessions, "activities": activities, "study_plans": plans,
                 "study_plan_proposals": proposals, "practice_events": practice,
                 "looked_up_words": looked_up, "quick_review_skips": skips}

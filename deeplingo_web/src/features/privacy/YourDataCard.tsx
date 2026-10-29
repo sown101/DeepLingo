@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 
-// Learner-owned data: download everything stored about you, manage companion memory,
+// Learner-owned data: download everything stored about you, manage what the agent knows about you,
 // read the privacy notice.
 export function YourDataCard() {
   const { client } = useContainer();
@@ -27,12 +27,12 @@ export function YourDataCard() {
   return (
     <div className="card">
       <h2>Your data</h2>
-      <p className="muted">Download everything DeepLingo stores about you, or manage what your companion remembers.</p>
+      <p className="muted">Download everything DeepLingo stores about you, or manage what the agent knows about you in Profile.</p>
       <div className="row">
         <button type="button" className="btn secondary" disabled={state === "loading"} onClick={() => void download()}>
           {state === "loading" ? "Preparing…" : "Download my data"}
         </button>
-        <Link className="btn ghost" to="/companion/memory">Companion memory</Link>
+        <Link className="btn ghost" to="/account">Profile</Link>
         <Link className="btn ghost" to="/privacy">Privacy</Link>
       </div>
       {state === "failed" ? <p className="error" role="alert">The download failed. Please try again.</p> : null}

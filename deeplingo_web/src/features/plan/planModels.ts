@@ -83,7 +83,7 @@ export function planItemPath(item: PlanItem): string {
     case "conversation":
       return item.companion_entry === "video" && item.library_item_id
         ? `/companion?entry=video&item=${item.library_item_id}`
-        : `/companion?entry=${item.companion_entry ?? "home"}`;
+        : item.companion_entry === "home" ? "/agent?mode=voice&entry=home" : `/companion?entry=${item.companion_entry ?? "home"}`;
     case "video_practice":
       return `/library/videos/${item.library_item_id}/watch`; // the old practice page is gone; Watch has the tools
     case "my_words":

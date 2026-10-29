@@ -86,7 +86,7 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
             <span>{RUNG_LABELS[word.rung]} · {word.status === "backlog" ? "Waiting" : "Learning"}</span>
           </li>)}</ul>
           {summary.toPractise.length > shown ? <button className="btn ghost" onClick={() => setShown(n => n + 8)}>Show more practice words</button> : null}
-          <Link className="btn secondary" to="/companion/speak?entry=home">Choose words and speak</Link>
+          <Link className="btn secondary" to="/agent?mode=voice&entry=home">Practise with your agent</Link>
         </> : <p>No saved active or waiting words below that stage.</p>}
       </> : <p className="muted">Practice suggestions appear when your word stages are available.</p>}
       <Link to="/words">Manage my words</Link>

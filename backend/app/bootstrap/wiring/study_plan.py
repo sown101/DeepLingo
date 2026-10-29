@@ -9,7 +9,7 @@ from fastapi import Depends
 
 from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.content import get_video_workspace_service
-from app.bootstrap.wiring.learner import get_companion_memory_service, get_my_words_service
+from app.bootstrap.wiring.learner import get_my_words_service
 from app.bootstrap.wiring.review import get_review_forecast_service
 from app.bootstrap.wiring.speaking import _language_model
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
@@ -61,7 +61,6 @@ def get_study_plan_service(forecast=Depends(get_review_forecast_service)) -> Stu
         videos=VideoRepository(client),
         reviews=_ReviewReadiness(forecast),
         saved_words=_SavedWordCount(get_my_words_service()),
-        memory=get_companion_memory_service(),
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
         store=StudyPlanRepository(client),
         resume=_ResumeVideo(get_video_workspace_service()),

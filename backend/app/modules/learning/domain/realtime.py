@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from app.modules.learner.contracts import ERROR_TYPE_CODES
+from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
 from app.modules.learning.domain.companion import CompanionItem, reply_in_learning_script
 from app.modules.learning.domain.speaking import is_grounded_quote, normalize_for_matching, primary_language
 
@@ -132,6 +132,13 @@ def valid_suggestions(raw, language_code: str) -> list[dict]:
 MAX_EXPLANATION_CHARS = 600
 
 
+def valid_signal(kind, code) -> tuple[str, str] | None:
+    """A personalization signal the model noted: only a closed code of its kind, nothing the learner said."""
+    if isinstance(kind, str) and isinstance(code, str) and code in SIGNAL_CODES.get(kind, ()):
+        return kind, code
+    return None
+
+
 def valid_error_type(value) -> str | None:
     """The kind of mistake a correction names, only if it is one of the closed codes the agent may remember."""
     return value if isinstance(value, str) and value in ERROR_TYPE_CODES else None
@@ -147,3 +154,18 @@ def valid_grammar_explanation(explanation, example, language_code: str) -> tuple
         if len(sample) > 300 or transcript_breach(sample, language_code) is not None:
             return None
     return text, sample or None
+
+
+# --- "I don't know": the learner may say plainly that they are stuck (PRD FR-3.2) --------------
+
+_STUCK = {
+    "en": ("i don't know", "i do not know", "dont know", "no idea", "i'm stuck", "im stuck", "i am stuck",
+           "i can't think", "i cant think", "not sure what to say", "nothing to say"),
+    "zh": ("不知道", "不会说", "我不会", "想不出", "说不出", "不知该"),
+}
+
+
+def says_stuck(text: str, language_code: str) -> bool:
+    """True when the learner plainly says they do not know what to say; then a hint may go straight to the example."""
+    lowered = " ".join(text.casefold().replace("\u2019", "'").split())
+    return any(phrase in lowered for phrase in _STUCK.get(primary_language(language_code), ()))

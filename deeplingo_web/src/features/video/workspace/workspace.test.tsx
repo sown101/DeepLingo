@@ -95,7 +95,7 @@ function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ContainerProvider container={{ playback, companion } as unknown as AppContainer}>
+      <ContainerProvider container={{ playback, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }), ...companion } } as unknown as AppContainer}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path={WATCH} element={<WatchScreen />} />

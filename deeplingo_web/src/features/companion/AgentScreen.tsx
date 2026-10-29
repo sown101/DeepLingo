@@ -4,7 +4,6 @@ import { RouteContentLoading } from "../../app/RouteSuspense";
 
 const CompanionScreen = lazy(() => import("./CompanionScreen").then(module => ({ default: module.CompanionScreen })));
 const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ default: module.RealtimeScreen })));
-const SpeakingPracticeScreen = lazy(() => import("./SpeakingPracticeScreen").then(module => ({ default: module.SpeakingPracticeScreen })));
 
 export function AgentScreen() {
   const [params] = useSearchParams();
@@ -17,12 +16,12 @@ export function AgentScreen() {
   return <section className="stack agent-screen">
     <h1>Agent</h1>
     <nav className="row" aria-label="Agent modes">
-      {[["conversation", "Conversation"], ["voice", "Live voice"], ["words", "Choose words"]].map(([value, label]) =>
+      {[["conversation", "Conversation"], ["voice", "Live voice"]].map(([value, label]) =>
         <Link key={value} className="btn secondary" aria-current={mode === value ? "page" : undefined} to={path(value)}>{label}</Link>)}
     </nav>
     <Suspense fallback={<RouteContentLoading />}>
-      {mode === "words" ? <SpeakingPracticeScreen /> : mode === "voice" ? <RealtimeScreen key={params.toString()} /> : <CompanionScreen />}
+      {mode === "voice" ? <RealtimeScreen key={params.toString()} /> : <CompanionScreen />}
     </Suspense>
-    <div className="row"><Link to="/speaking/jam">Speak for one minute</Link><Link to="/companion/memory">Companion memory</Link></div>
+    <div className="row"><Link to="/speaking/jam">Speak for one minute</Link><Link to="/account">What the agent knows about you</Link></div>
   </section>;
 }

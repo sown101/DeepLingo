@@ -35,8 +35,8 @@ def test_chinese_hint_control_turn_does_not_end_selected_word_conversation():
         relay = service()
         prepared = relay.companion.prepare(USER, CompanionEntry.VIDEO, ITEM_ID)
         prepared = replace(prepared, ticket=replace(prepared.ticket, language_code="zh"))
-        relay.companion.prepare_selected = Mock(return_value=prepared)
-        channel = FakeChannel([auth(), start(target_concept_ids=[prepared.ticket.items[0].item_id])])
+        relay.companion.prepare = Mock(return_value=replace(prepared, focused=True))
+        channel = FakeChannel([auth(), start()])
         task = asyncio.create_task(relay.run(channel))
         try:
             for _ in range(100):

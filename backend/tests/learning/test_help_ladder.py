@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from app.modules.learning.domain.realtime import hint_fields_for_level, valid_suggestions
+from app.modules.learning.domain.realtime import hint_fields_for_level, says_stuck, valid_suggestions
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, ToolCall, TranscriptPiece, TurnComplete, auth, service, start,
 )
@@ -40,11 +40,11 @@ def test_suggestions_are_at_most_three_short_sentences_with_an_explanation():
     assert valid_suggestions("not a list", "en") == []
 
 
-def run_session(script, *, analyze=False):
+def run_session(script):
     """``script``: ("help"|"suggest"|"end"|event, ...) in order; returns (voice, channel, relay)."""
     voice = FakeVoice()
     relay = service(voice=voice)
-    channel = FakeChannel([auth(), start(**({"analyze_session": True} if analyze else {}))])
+    channel = FakeChannel([auth(), start()])
 
     async def scenario():
         task = asyncio.create_task(relay.run(channel))
@@ -158,3 +158,24 @@ def test_the_end_of_a_session_carries_a_plain_summary_without_content_or_scores(
 def test_a_session_where_the_learner_never_spoke_has_no_summary():
     _, channel, _ = run_session([])
     assert "summary" not in channel.json[-1]
+
+
+@pytest.mark.parametrize("text, language, stuck", [
+    ("I don't know what to say.", "en", True), ("I don\u2019t know", "en", True), ("Um, no idea.", "en", True),
+    ("I'm stuck", "en", True), ("I know the answer.", "en", False), ("Nobody knows the idea", "en", False),
+    ("我不知道说什么", "zh", True), ("我不会说", "zh", True), ("我知道", "zh", False),
+])
+def test_the_learner_can_say_plainly_that_they_do_not_know(text, language, stuck):
+    assert says_stuck(text, language) is stuck
+
+
+def test_a_learner_who_says_they_do_not_know_gets_the_full_example_without_pressing_help():
+    _, channel, _ = run_session([TranscriptPiece("learner", "I don't know what to say."), ToolCall("1", "show_hint", FULL)])
+    [hint] = hints(channel)
+    assert hint["level"] == 3 and hint["model_sentence"] == "I like flying."
+
+
+def test_an_ordinary_answer_leaves_a_hint_the_model_offers_at_the_first_step():
+    _, channel, _ = run_session([TranscriptPiece("learner", "I like flying."), ToolCall("1", "show_hint", FULL)])
+    [hint] = hints(channel)
+    assert hint["level"] == 1 and hint["model_sentence"] is None

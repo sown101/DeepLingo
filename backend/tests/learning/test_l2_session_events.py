@@ -252,14 +252,15 @@ def test_http_analysis_result_never_exposes_another_learners_session():
         app.dependency_overrides.pop(require_authenticated_user,None)
 
 
-@pytest.mark.parametrize("consented", [False,True])
-def test_realtime_queues_analysis_only_after_explicit_text_consent_and_tracks_prior_support(consented):
+def test_realtime_queues_analysis_for_a_consented_conversation_and_tracks_prior_support():
     async def scenario():
         relay=relay_service();processor=Mock();processor.submit.return_value={"session_id":str(uuid4()),"status":"queued"}
         relay.session_events=processor
         relay.companion.target_catalog=Mock()
-        relay.companion.target_catalog.select.return_value=[LearnedItem(str(WORD),"travel","vocabulary","to journey","selected",("travel",))]
-        channel=FakeChannel([auth(),start(target_concept_ids=[str(WORD)],analyze_session=consented)])
+        words=[LearnedItem(str(WORD),"travel","vocabulary","to journey","selected",("travel",))]
+        relay.companion.target_catalog.select.return_value=words
+        relay.companion.focus=Mock();relay.companion.focus.choose.return_value=SimpleNamespace(title="Travel",topic_id=None,items=words)
+        channel=FakeChannel([auth(),("text",'{"type":"start","entry":"home"}')])
         task=asyncio.create_task(relay.run(channel))
         try:
             for _ in range(100):
@@ -274,11 +275,9 @@ def test_realtime_queues_analysis_only_after_explicit_text_consent_and_tracks_pr
                 await asyncio.sleep(.01)
             await channel.inbound.put(("text",'{"type":"end"}'))
             await asyncio.wait_for(task,2)
-            if consented:
-                data=processor.submit.call_args.args[0]
-                assert data.turns[0].assisted_ids==[] and data.turns[1].assisted_ids==[WORD]
-                assert channel.json[-1]["analysis"]["status"]=="queued"
-            else:processor.submit.assert_not_called()
+            data=processor.submit.call_args.args[0]
+            assert data.turns[0].assisted_ids==[] and data.turns[1].assisted_ids==[WORD]
+            assert channel.json[-1]["analysis"]["status"]=="queued"
         finally:
             if not task.done():
                 task.cancel();await asyncio.gather(task,return_exceptions=True)

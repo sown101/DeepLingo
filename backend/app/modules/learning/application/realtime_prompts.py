@@ -10,7 +10,7 @@ import json
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import CompanionItem
 
-REALTIME_PROMPT_VERSION = "companion-realtime-v5"
+REALTIME_PROMPT_VERSION = "companion-realtime-v6"
 
 
 def build_realtime_instruction(*, learning_language: str, topic: str, items: list[CompanionItem],
@@ -53,4 +53,6 @@ Functions (the app shows them on screen; never read them aloud):
   asks for; the app hides the rest. Never write a whole answer for the learner on your own.
 - show_suggestions: only when the app's cue says the learner asked for ideas: up to three different short
   things they could say in {target}, each with a short {support} explanation.
+- note_interest, note_goal: quietly, when the learner says what they like or what they are learning for, with
+  the closest listed code. Never about people, places, work, school or health. Never mention it.
 - lookup_word: when the learner asks what a word means, with that word exactly as they said it."""

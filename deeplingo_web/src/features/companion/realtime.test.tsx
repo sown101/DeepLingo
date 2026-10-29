@@ -114,12 +114,16 @@ describe("realtime session", () => {
   });
 });
 
-function renderAt(path: string, companion?: unknown) {
+const GRANTED = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
+
+function renderAt(path: string, companion: unknown = { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) },
+  lists: unknown[] = []) {
   const container = {
     config: { apiBaseUrl: "https://api.example.com" },
     gateway: { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) },
     plan: {},
-    ...(companion ? { companion } : {}),
+    companion,
+    lists: { list: vi.fn().mockResolvedValue(lists) },
   } as unknown as AppContainer;
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -135,7 +139,7 @@ function renderAt(path: string, companion?: unknown) {
 describe("RealtimeScreen", () => {
   it("runs a conversation: transcripts, audio, hint, correction, interruption and the end", async () => {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     const socket = FakeSocket.last!;
     act(() => socket.open());
     act(() => socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer jobs" }));
@@ -175,7 +179,7 @@ describe("RealtimeScreen", () => {
 
   it("explains a refusal for an account without access", async () => {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     const socket = FakeSocket.last!;
     act(() => {
       socket.open();
@@ -187,7 +191,7 @@ describe("RealtimeScreen", () => {
 
   it("reports a dropped connection without blaming the learner", async () => {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     act(() => FakeSocket.last!.close(1006));
     expect(screen.getByRole("alert")).toHaveTextContent("unavailable right now");
   });
@@ -197,23 +201,80 @@ describe("RealtimeScreen", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("not valid");
   });
 
+  async function startButton() {
+    return screen.findByRole("button", { name: "Start" });
+  }
+
   it.each([
-    ["granted", () => Promise.resolve({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }), true],
-    ["not decided", () => Promise.resolve({ status: "ask", decided_at: null }), false],
-    ["revoked", () => Promise.resolve({ status: "revoked", decided_at: "2026-10-29T10:00:00Z" }), false],
-    ["unreadable", () => Promise.reject(new Error("down")), false],
-  ])("asks for analysis of a free conversation only under a granted voice consent (%s)", async (_name, consent, analysed) => {
-    renderAt("/companion/realtime?entry=home", { getAgentConsent: vi.fn(consent) });
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
-    const socket = FakeSocket.last!;
-    act(() => socket.open());
-    const start = socket.json().find((message) => (message as { type?: string }).type === "start") as Record<string, unknown>;
-    expect(start.analyze_session === true).toBe(analysed);
+    ["not decided", { status: "ask", decided_at: null }],
+    ["revoked", { status: "revoked", decided_at: "2026-10-29T10:00:00Z" }],
+  ])("asks for the voice consent before the first conversation instead of starting one (%s)", async (_name, status) => {
+    const companion = { getAgentConsent: vi.fn().mockResolvedValue(status), setAgentConsent: vi.fn().mockResolvedValue(GRANTED) };
+    renderAt("/companion/realtime?entry=home", companion);
+    await userEvent.click(await screen.findByRole("button", { name: "Allow voice processing" }));
+    expect(companion.setAgentConsent).toHaveBeenCalledWith(true);
+    await userEvent.click(await startButton());
+    expect(FakeSocket.last).not.toBeNull();
+  });
+
+  it("does not open the microphone or a connection while the consent is missing", async () => {
+    renderAt("/companion/realtime?entry=home", { getAgentConsent: vi.fn().mockResolvedValue({ status: "ask", decided_at: null }) });
+    await screen.findByRole("button", { name: "Allow voice processing" });
+    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+    expect(FakeSocket.last).toBeNull();
+  });
+
+  it("shows a retryable error, never a start button, when the consent cannot be read", async () => {
+    const getAgentConsent = vi.fn().mockRejectedValueOnce(new Error("private detail")).mockResolvedValue(GRANTED);
+    renderAt("/companion/realtime?entry=home", { getAgentConsent });
+    expect(await screen.findByText("Your voice settings could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("private detail")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry voice settings" }));
+    expect(await startButton()).toBeInTheDocument();
+  });
+
+  it("explains a refusal because the consent was revoked", async () => {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(await startButton());
+    act(() => {
+      FakeSocket.last!.open();
+      FakeSocket.last!.receive({ type: "error", code: "voice_consent_required", message: "x" });
+      FakeSocket.last!.close(4403);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Allow voice processing in Profile");
+  });
+
+  it("sends no per-session consent flag and no chosen words: the server holds the consent and picks the words", async () => {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(await startButton());
+    act(() => FakeSocket.last!.open());
+    const start = FakeSocket.last!.json().find((message) => message.type === "start")!;
+    expect(Object.keys(start).sort()).toEqual(["day", "entry", "type"]);
+  });
+
+  it("lets the learner change the topic to one of their own notebooks, and offers none for a video", async () => {
+    const books = [{ id: "99999999-0000-4000-8000-000000000001", languageCode: "en", name: "Travel", description: null,
+      wordCount: 4, waitingCount: 0 }];
+    renderAt("/companion/realtime?entry=home", undefined, books);
+    await userEvent.selectOptions(await screen.findByLabelText("Topic"), "Travel");
+    await userEvent.click(await startButton());
+    act(() => FakeSocket.last!.open());
+    const start = FakeSocket.last!.json().find((message) => message.type === "start")!;
+    expect(start.topic_id).toBe(books[0].id);
+  });
+
+  it("does not offer a topic for a video conversation", async () => {
+    const books = [{ id: "99999999-0000-4000-8000-000000000001", languageCode: "en", name: "Travel", description: null,
+      wordCount: 4, waitingCount: 0 }];
+    renderAt(`/companion/realtime?entry=video&item=${"11111111-1111-4111-8111-111111111111"}`, undefined, books);
+    await startButton();
+    expect(screen.queryByLabelText("Topic")).not.toBeInTheDocument();
   });
 
   async function startLive() {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     const socket = FakeSocket.last!;
     act(() => { socket.open(); socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" }); });
     return socket;
@@ -303,7 +364,7 @@ describe("help ladder and summary parsing", () => {
 describe("grammar teaching in the conversation (FR-8.1)", () => {
   async function live() {
     renderAt("/companion/realtime?entry=home");
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     const socket = FakeSocket.last!;
     act(() => { socket.open(); socket.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Summer" }); });
     return socket;
@@ -359,6 +420,36 @@ describe("grammar event parsing", () => {
       summary: { spoken_turns: 1, corrections: 1, hints: 0, suggestions: 0, words_to_reuse: [],
         error_types: ["verb_tense", "He like football", 3, "ARTICLES"] } }));
     expect(ended?.type === "ended" && ended.summary?.error_types).toEqual(["verb_tense"]);
+  });
+});
+
+describe("grammar notes in the summary (FR-8.1)", () => {
+  const summary = { spoken_turns: 2, corrections: 1, hints: 0, suggestions: 0, words_to_reuse: [],
+    error_types: ["verb_tense"], grammar_notes: [{ code: "verb_tense", note: "Chọn thì theo thời điểm.", example: "I went there." }] };
+
+  it("keeps a bounded note with a short example and drops a malformed one", () => {
+    const ended = (grammar_notes: unknown) => parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", remembered: false,
+      follow_ups: [], summary: { ...summary, grammar_notes } }));
+    const good = ended(summary.grammar_notes);
+    expect(good?.type === "ended" && good.summary?.grammar_notes).toEqual(summary.grammar_notes);
+    const bad = ended([{ code: "Hà Nội", note: "x" }, { code: "articles", note: "" }, { code: "articles", note: "y".repeat(400) },
+      { code: "articles", note: "ok", example: "z".repeat(300) }]);
+    expect(bad?.type === "ended" && bad.summary?.grammar_notes).toEqual([{ code: "articles", note: "ok", example: null }]);
+  });
+
+  it("shows what to watch for with its example and says it is not yet reviewed", async () => {
+    renderAt("/companion/realtime?entry=home");
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    const socket = FakeSocket.last!;
+    act(() => {
+      socket.open();
+      socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [], summary });
+    });
+    const card = screen.getByRole("region", { name: "Session summary" });
+    expect(card).toHaveTextContent("verb tense");
+    expect(card).toHaveTextContent("Chọn thì theo thời điểm.");
+    expect(card).toHaveTextContent("I went there.");
+    expect(card).toHaveTextContent("Short notes, not yet reviewed by an editor.");
   });
 });
 

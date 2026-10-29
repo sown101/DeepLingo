@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
@@ -50,9 +51,10 @@ export function realtimeErrorMessage(code: string): string {
       return "Sign in again to start.";
     case "companion_no_items":
       return "Watch and prepare a video first, then come back to practise.";
-    case "companion_targets_invalid":
-    case "companion_targets_unavailable":
-      return "Some selected words are unavailable. Choose your words again.";
+    case "voice_consent_required":
+      return "Allow voice processing in Profile to talk with the agent.";
+    case "companion_topic_not_found":
+      return "That topic is no longer in your notebooks. Choose another.";
     case "companion_video_not_found":
       return "This video is no longer in your Library.";
     case "companion_video_not_ready":
@@ -99,10 +101,22 @@ export interface WatchingVideo {
   onTalk: () => void;
 }
 
-export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptIds?: string[]; watching?: WatchingVideo }) {
+export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : entryFrom(params);
-  const { config, gateway, companion } = useContainer();
+  const { config, gateway, companion, lists } = useContainer();
+  const queryClient = useQueryClient();
+  // The learner's one voice consent is read before any conversation; the server enforces it as well.
+  const consentQuery = useQuery({ queryKey: ["agent-consent"], queryFn: () => companion.getAgentConsent(), retry: false });
+  const allow = useMutation({
+    mutationFn: () => companion.setAgentConsent(true),
+    onSuccess: (consent) => queryClient.setQueryData(["agent-consent"], consent),
+  });
+  const granted = consentQuery.data?.status === "granted";
+  // Free conversation only: the agent picks the words, the learner may change the topic.
+  const [topicId, setTopicId] = useState("");
+  const wantsTopic = !watching && selected?.entry === "home";
+  const notebooks = useQuery({ queryKey: ["agent-topics"], queryFn: () => lists.list(), retry: false, enabled: wantsTopic });
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [topic, setTopic] = useState<string | null>(null);
@@ -154,7 +168,10 @@ export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptId
         sampleRate.current = event.sample_rate;
         break;
       case "transcript":
-        if (event.role === "learner") setHelpStep(0); // a new question starts the ladder again
+        if (event.role === "learner") {
+          setHelpStep(0); // a new question starts the ladder again
+          watching?.onTalk(); // the video waits while the learner speaks, even if it was started again
+        }
         setLines((current) => appendLine(current, event.role, event.text));
         break;
       case "turn_complete":
@@ -229,16 +246,6 @@ export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptId
         return;
       }
       recorder.current = capture;
-      // Selected words carry their own consent; any other conversation is analysed only under the
-      // learner's single voice consent, and an unreadable setting means no analysis.
-      let analyze = Boolean(targetConceptIds);
-      if (!analyze) {
-        try { analyze = (await companion.getAgentConsent()).status === "granted"; } catch { analyze = false; }
-        if (!isCurrent()) {
-          capture.dispose();
-          return;
-        }
-      }
       const live = new RealtimeSession(realtimeUrl(config.apiBaseUrl), {
         onEvent: (event) => { if (isCurrent()) onEvent(event); },
         onAudio: (samples) => { if (isCurrent()) player.current?.enqueue(samples, sampleRate.current); },
@@ -257,8 +264,7 @@ export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptId
       });
       session.current = live;
       live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
-        ...(targetConceptIds ? { target_concept_ids: targetConceptIds } : {}), ...(analyze ? { analyze_session: true } : {}),
-        ...(segmentId ? { segment_id: segmentId } : {}) });
+        ...(topicId && wantsTopic ? { topic_id: topicId } : {}), ...(segmentId ? { segment_id: segmentId } : {}) });
     } catch (cause) {
       if (!isCurrent()) return;
       stopMedia();
@@ -286,7 +292,7 @@ export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptId
     <div className="stack">
       <div className="row between">
         {watching ? <h2>Talk about this part</h2>
-          : <h1>{targetConceptIds ? "Speak with your companion" : "Reflex practice (trial)"}</h1>}
+          : <h1>Talk with your agent</h1>}
         {live && remaining !== null ? (
           <span className="muted small" aria-label="Time left">
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
@@ -295,13 +301,38 @@ export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptId
       </div>
       {topic ? <p className="muted">Topic: {topic}</p> : null}
       <p className="muted small">
-        {targetConceptIds ? "After this session, confirmed word use can update your word-use progress. "
-          : "Speak freely and the companion answers right away. If voice processing is on in Profile, saved words you use correctly can update your word progress; nothing else here changes your scores. "}
-        Use headphones so the companion does not hear itself.{" "}
-        <Link to={targetConceptIds ? "/words" : "/companion"}>{targetConceptIds ? "My words" : "Regular conversation"}</Link>
+        Speak freely and the agent answers right away. Saved words you use correctly can update your word progress;
+        nothing else here changes your scores. Use headphones so the agent does not hear itself.{" "}
+        <Link to="/companion">Regular conversation</Link>
       </p>
 
       {error ? <p className="error" role="alert">{error}</p> : null}
+
+      {consentQuery.isError ? (
+        <div role="alert">
+          <p>Your voice settings could not be loaded.</p>
+          <button type="button" className="btn secondary small" onClick={() => void consentQuery.refetch()}>Retry voice settings</button>
+        </div>
+      ) : null}
+      {!live && !granted && consentQuery.data ? (
+        <div className="card stack">
+          <p>
+            Voice conversations need your permission once. The agent processes your speech briefly, including
+            sending audio to a speech service to score pronunciation, and does not store audio. You can switch
+            this off any time in Profile.
+          </p>
+          <button type="button" className="btn primary" disabled={allow.isPending} onClick={() => allow.mutate()}>Allow voice processing</button>
+          {allow.isError ? <p className="error small" role="alert">That could not be saved. Please try again.</p> : null}
+        </div>
+      ) : null}
+      {wantsTopic && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
+        <label className="stack tight">Topic
+          <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
+            <option value="">Chosen for you</option>
+            {notebooks.data.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
+          </select>
+        </label>
+      ) : null}
 
       <div className="row">
         {live ? (
@@ -314,9 +345,11 @@ export function RealtimeScreen({ targetConceptIds, watching }: { targetConceptId
             <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}>End</button>
           </>
         ) : (
-          <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
-            {phase === "connecting" ? "Connecting…" : watching ? "Talk about this part" : phase === "idle" ? "Start" : "Start again"}
-          </button>
+          granted ? (
+            <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
+              {phase === "connecting" ? "Connecting…" : watching ? "Talk about this part" : phase === "idle" ? "Start" : "Start again"}
+            </button>
+          ) : null
         )}
       </div>
 
@@ -365,6 +398,16 @@ function SummaryCard({ summary }: { summary: SessionSummary }) {
       {summary.words_to_reuse.length > 0 ? <p>Words to try again: {summary.words_to_reuse.join(", ")}</p> : null}
       {summary.weak_words ? <p>Words to practise saying: {summary.weak_words.join(", ")}</p> : null}
       {summary.error_types ? <p>Grammar to review: {summary.error_types.map((kind) => kind.replace(/_/g, " ")).join(", ")}</p> : null}
+      {summary.grammar_notes ? (
+        <>
+          <ul className="stack tight">
+            {summary.grammar_notes.map((entry) => (
+              <li key={entry.code}>{entry.note}{entry.example ? <><br /><span className="muted">{entry.example}</span></> : null}</li>
+            ))}
+          </ul>
+          <p className="muted small">Short notes, not yet reviewed by an editor.</p>
+        </>
+      ) : null}
     </section>
   );
 }

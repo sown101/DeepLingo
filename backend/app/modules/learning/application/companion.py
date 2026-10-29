@@ -111,6 +111,8 @@ class PreparedConversation:
     ticket: CompanionTicket
     memory_status: str
     notes: tuple[CompanionMemoryNote, ...]
+    # The words to practise were chosen by the agent (due words of one topic), not taken from a video.
+    focused: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,7 @@ class CompanionService:
         word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
         lookups: LookupRecorder | None = None,
         regions: StudyRegionReader | None = None, practice=None,
-        target_catalog: SelectedTargetCatalog | None = None,
+        target_catalog: SelectedTargetCatalog | None = None, focus=None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -165,14 +167,20 @@ class CompanionService:
         # records that a turn about this video happened (the fact only).
         self.practice = practice
         self.target_catalog = target_catalog
+        self.focus = focus
 
     # --- Start -----------------------------------------------------------------
 
     def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                segment_id: UUID | None = None) -> PreparedConversation:
+                segment_id: UUID | None = None, topic_id: UUID | None = None) -> PreparedConversation:
         """Server-built context for a new conversation, shared by the turn-based and
         the realtime mode: languages, topic, offered items and consented memory notes."""
         language, support = self._languages(user)
+        if entry == CompanionEntry.HOME and library_item_id is None and segment_id is None and self.focus is not None:
+            choice = self.focus.choose(user.id, language_code=language, support_language_code=support, topic_id=topic_id)
+            if choice is not None and choice.items:
+                return self.prepare_selected(user, entry, None, [UUID(item.concept_id) for item in choice.items],
+                                             topic=choice.title)
         topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support,
                                                            segment_id=segment_id)
         memory_status = self.memory.status(user.id) if self.memory is not None else "off"
@@ -188,20 +196,21 @@ class CompanionService:
         return PreparedConversation(ticket=ticket, memory_status=memory_status, notes=tuple(notes))
 
     def prepare_selected(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                         concept_ids: list[UUID], segment_id: UUID | None = None) -> PreparedConversation:
+                         concept_ids: list[UUID], segment_id: UUID | None = None,
+                         topic: str | None = None) -> PreparedConversation:
         """L2: explicit owned targets, including backlog; no activation, memory or provider call."""
         language, support = self._languages(user)
         if self.target_catalog is None:
             raise SpeakingPracticeError(*_UNAVAILABLE)
         selected = self.target_catalog.select(user.id, concept_ids, language_code=language,
                                               support_language_code=support)
-        topic, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
-                                                    selected_items=selected, segment_id=segment_id)
+        context_topic, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
+                                                             selected_items=selected, segment_id=segment_id)
         ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
                                  entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-                                 topic=topic, items=tuple(items), history=(), turn=0, excerpt=excerpt,
-                                 region_lines=lines)
-        return PreparedConversation(ticket=ticket, memory_status="off", notes=())
+                                 topic=topic or context_topic, items=tuple(items), history=(), turn=0,
+                                 excerpt=excerpt, region_lines=lines)
+        return PreparedConversation(ticket=ticket, memory_status="off", notes=(), focused=True)
 
     def end_conversation(self, user, prepared: PreparedConversation, history: list[CompanionMessage],
                          day: date | None) -> CompanionFinishView:
