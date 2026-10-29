@@ -86,6 +86,12 @@ class StoredPlan:
     items: tuple[StoredPlanItem, ...]
 
 
+class ResumeReader(Protocol):
+    """The video the learner last stopped in (content module data), or None."""
+
+    def latest(self, user) -> object | None: ...
+
+
 class StudyPlanStore(Protocol):
     def get_plan(self, user_id: UUID, *, language_code: str, plan_day: date) -> StoredPlan | None: ...
 
@@ -142,6 +148,7 @@ def _item_view(item: StoredPlanItem) -> StudyPlanItemView:
 class StudyPlanService:
     def __init__(self, *, preferences, library, videos, reviews: ReviewReadiness, saved_words: SavedWordCount,
                  memory: CompanionMemory | None, model: StructuredTextModel | None, store: StudyPlanStore,
+                 resume: ResumeReader | None = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.preferences = preferences
         self.library = library
@@ -151,6 +158,7 @@ class StudyPlanService:
         self.memory = memory
         self.model = model
         self.store = store
+        self.resume = resume
         self.clock = clock
 
     def today(self, user, day: date) -> StudyPlanView:
@@ -208,7 +216,8 @@ class StudyPlanService:
         saved = self.saved_words.saved_to_practise(user, language_code=language)
         notes = self._error_notes(user, language)
         return PlanSignals(reviews_ready=reviews_ready, latest_video=self._latest_video(user, language),
-                           saved_words=saved, has_recurring_error=bool(notes)), notes
+                           saved_words=saved, has_recurring_error=bool(notes),
+                           resume_video=self._resume_video(user, language)), notes
 
     def _latest_video(self, user, language: str) -> PlanVideo | None:
         associations = self.library.list_for_user(user.id, limit=50)
@@ -219,6 +228,23 @@ class StudyPlanService:
                     and video.learning_status == "ready" and (video.title or "").strip()):
                 return PlanVideo(library_item_id=association.id, title=" ".join(video.title.split())[:300])
         return None
+
+    def _resume_video(self, user, language: str) -> PlanVideo | None:
+        """The video the learner stopped in, only while it is still in their Library, ready, and in this
+        language. It is a convenience: any problem here leaves the plan without it."""
+        if self.resume is None:
+            return None
+        try:
+            item = self.resume.latest(user)
+            association = self.library.get_for_user(library_item_id=item.library_item_id, user_id=user.id) if item else None
+            video = self.videos.get_many_by_ids([association.video_id]).get(association.video_id) if association else None
+        except Exception as exc:
+            logger.warning("study plan resume video unavailable error=%s", type(exc).__name__)
+            return None
+        if (video is None or video.original_language_code != language or video.learning_status != "ready"
+                or not (video.title or "").strip()):
+            return None
+        return PlanVideo(library_item_id=item.library_item_id, title=" ".join(video.title.split())[:300])
 
     def _error_notes(self, user, language: str) -> list[str]:
         """Consented recurring-error notes only; memory problems never block the plan."""

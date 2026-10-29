@@ -8,6 +8,7 @@ from __future__ import annotations
 from fastapi import Depends
 
 from app.bootstrap.wiring.clients import service_client
+from app.bootstrap.wiring.content import get_video_workspace_service
 from app.bootstrap.wiring.learner import get_companion_memory_service, get_my_words_service
 from app.bootstrap.wiring.review import get_review_forecast_service
 from app.bootstrap.wiring.speaking import _language_model
@@ -42,6 +43,16 @@ class _SavedWordCount:
         return sum(1 for word in words if word.list == ConceptList.SAVED)
 
 
+class _ResumeVideo:
+    """The learner's latest video with a saved position or study part (content module data)."""
+
+    def __init__(self, workspace):
+        self.workspace = workspace
+
+    def latest(self, user):
+        return self.workspace.continue_learning(user).item
+
+
 def get_study_plan_service(forecast=Depends(get_review_forecast_service)) -> StudyPlanService:
     client = service_client()
     return StudyPlanService(
@@ -53,4 +64,5 @@ def get_study_plan_service(forecast=Depends(get_review_forecast_service)) -> Stu
         memory=get_companion_memory_service(),
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
         store=StudyPlanRepository(client),
+        resume=_ResumeVideo(get_video_workspace_service()),
     )

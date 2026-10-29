@@ -85,9 +85,12 @@ class ActivityCalendarService:
         self,
         *,
         attempts: AttemptActivityReader,
+        speaking: AttemptActivityReader | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ):
         self.attempts = attempts
+        # Recorded speaking sessions count as practice days too (they are not Attempts).
+        self.speaking = speaking
         self.clock = clock
 
     def calendar(self, current_user: CurrentUser, *, days: int, utc_offset_minutes: int) -> ActivityCalendarView:
@@ -98,5 +101,7 @@ class ActivityCalendarService:
         now = self.clock()
         # One extra day covers every local offset at the window's oldest edge.
         since = _as_utc(now) - timedelta(days=days + 1)
-        timestamps = self.attempts.list_submitted_at_since(user_id=current_user.id, since=since)
+        timestamps = list(self.attempts.list_submitted_at_since(user_id=current_user.id, since=since))
+        if self.speaking is not None:
+            timestamps += self.speaking.list_submitted_at_since(user_id=current_user.id, since=since)
         return build_activity_calendar(timestamps, now=now, days=days, utc_offset_minutes=utc_offset_minutes)

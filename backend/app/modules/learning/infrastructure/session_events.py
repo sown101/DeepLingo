@@ -1,5 +1,5 @@
 """Durable derived events and a separate, non-persistent Redis store for transient text."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from app.modules.learning.application.session_events import SessionText, TEXT_TTL_SECONDS
@@ -30,6 +30,12 @@ class SpeakingSessionRepository(V3Repository):
         rows = self.client.schema(self.schema).table("learner_videos").select("id") \
             .eq("user_id", str(user_id)).eq("id", str(library_item_id)).limit(1).execute().data
         return bool(rows)
+
+    def list_submitted_at_since(self, *, user_id: UUID, since) -> list:
+        """When the learner's recorded speaking sessions happened (the practice calendar's speaking days)."""
+        rows = (self.table().select("occurred_at").eq("user_id", str(user_id))
+                .gte("occurred_at", since.isoformat()).limit(2000).execute().data or [])
+        return [datetime.fromisoformat(str(row["occurred_at"]).replace("Z", "+00:00")) for row in rows]
 
     def history(self, user_id: UUID, *, language_code, library_item_id, before, limit) -> list[dict]:
         query = self.table().select("id,language_code,library_item_id,occurred_at,status,expires_at,targets,events") \

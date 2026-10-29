@@ -34,4 +34,6 @@ def get_activity_answer_service(
 def get_activity_calendar_service():
     """Read-only practice calendar over the learner's own submitted Attempts."""
     from app.modules.assessment.application.activity_calendar import ActivityCalendarService
-    return ActivityCalendarService(attempts=AttemptRepository(service_client()))
+    from app.modules.learning.infrastructure.session_events import SpeakingSessionRepository
+    client = service_client()
+    return ActivityCalendarService(attempts=AttemptRepository(client), speaking=SpeakingSessionRepository(client))

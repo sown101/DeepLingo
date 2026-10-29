@@ -48,6 +48,8 @@ class PlanSignals:
     latest_video: PlanVideo | None
     saved_words: int
     has_recurring_error: bool = False
+    # A video the learner stopped in (a saved position or study part); proposed before the newest one.
+    resume_video: PlanVideo | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,20 @@ def compose_plan(signals: PlanSignals) -> list[PlanItemDraft]:
         candidates.append(PlanItemDraft(
             kind=PlanItemKind.REVIEW, minutes=min(10, max(2, math.ceil(count / 2))), item_count=count,
             reason=f"{count} mục đã đến lúc ôn. Ôn đúng lúc giúp bạn nhớ lâu hơn."))
+    if signals.resume_video is not None:
+        resume = signals.resume_video
+        candidates.append(PlanItemDraft(
+            kind=PlanItemKind.VIDEO_PRACTICE, minutes=5, library_item_id=resume.library_item_id,
+            video_title=resume.title,
+            reason=f"Tiếp tục xem video “{_short(resume.title)}” từ chỗ bạn đã dừng."))
+    elif video is not None:
+        candidates.append(PlanItemDraft(
+            kind=PlanItemKind.VIDEO_PRACTICE, minutes=5, library_item_id=video.library_item_id,
+            video_title=video.title,
+            reason=f"Xem video “{_short(video.title)}” và nói về nó với mình."))
+    candidates.append(PlanItemDraft(
+        kind=PlanItemKind.CONVERSATION, minutes=5, companion_entry="home",
+        reason="Chọn một chủ đề bạn quan tâm rồi nói chuyện với mình, bằng giọng nói hoặc chữ."))
     if video is not None:
         reason = f"Nói chuyện về video “{_short(video.title)}” để dùng những từ bạn vừa gặp."
         if signals.has_recurring_error:
@@ -81,10 +97,6 @@ def compose_plan(signals: PlanSignals) -> list[PlanItemDraft]:
         candidates.append(PlanItemDraft(
             kind=PlanItemKind.CONVERSATION, minutes=5, companion_entry="video",
             library_item_id=video.library_item_id, video_title=video.title, reason=reason))
-        candidates.append(PlanItemDraft(
-            kind=PlanItemKind.VIDEO_PRACTICE, minutes=5, library_item_id=video.library_item_id,
-            video_title=video.title,
-            reason=f"Làm bài tập ngắn với các từ trong video “{_short(video.title)}”."))
     if signals.saved_words > 0:
         candidates.append(PlanItemDraft(
             kind=PlanItemKind.MY_WORDS, minutes=3, item_count=signals.saved_words,

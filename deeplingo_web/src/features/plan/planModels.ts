@@ -85,12 +85,33 @@ export function planItemPath(item: PlanItem): string {
         ? `/companion?entry=video&item=${item.library_item_id}`
         : `/companion?entry=${item.companion_entry ?? "home"}`;
     case "video_practice":
-      return `/library/videos/${item.library_item_id}/practice`;
+      return `/library/videos/${item.library_item_id}/watch`; // the old practice page is gone; Watch has the tools
     case "my_words":
       return "/words";
     case "add_video":
       return "/library";
   }
+}
+
+export interface StudyPlan {
+  plan_id: string;
+  day: string;
+  language_code: string;
+  intro: string;
+  items: PlanItem[];
+}
+
+/** Today's plan as the server stored it: a short greeting and up to three suggestions. */
+export function parseStudyPlan(raw: unknown): StudyPlan {
+  const r = obj(raw, "study plan");
+  if (!Array.isArray(r.items)) fail("Invalid plan items");
+  return {
+    plan_id: text(r.plan_id, "plan id"),
+    day: text(r.day, "plan day"),
+    language_code: text(r.language_code, "plan language"),
+    intro: text(r.intro, "plan intro"),
+    items: r.items.map(parsePlanItem),
+  };
 }
 
 /** The learner's local calendar date, which names today's plan. */

@@ -47,33 +47,36 @@ def kinds(items):
 
 def test_a_new_learner_is_asked_to_add_a_video_first():
     items = compose_plan(PlanSignals(reviews_ready=0, latest_video=None, saved_words=0))
-    assert kinds(items) == [PlanItemKind.ADD_VIDEO]
+    assert kinds(items) == [PlanItemKind.ADD_VIDEO, PlanItemKind.CONVERSATION]
 
 
-def test_review_comes_first_then_talking_then_practice_within_the_budget():
+def test_review_comes_first_then_the_video_then_a_topic_within_the_budget():
     items = compose_plan(PlanSignals(reviews_ready=4, latest_video=VIDEO_SIGNAL, saved_words=6))
-    assert kinds(items) == [PlanItemKind.REVIEW, PlanItemKind.CONVERSATION, PlanItemKind.VIDEO_PRACTICE]
+    assert kinds(items) == [PlanItemKind.REVIEW, PlanItemKind.VIDEO_PRACTICE, PlanItemKind.CONVERSATION]
     assert items[0].item_count == 4 and items[0].minutes == 2
-    assert items[1].companion_entry == "video" and items[1].library_item_id == ITEM
+    assert items[1].library_item_id == ITEM
+    assert items[2].companion_entry == "home" and items[2].library_item_id is None
     assert len(items) <= MAX_PROPOSALS and sum(item.minutes for item in items) <= DAILY_MINUTES
 
 
 def test_a_long_review_leaves_room_only_for_what_fits():
     items = compose_plan(PlanSignals(reviews_ready=20, latest_video=VIDEO_SIGNAL, saved_words=2))
-    assert kinds(items) == [PlanItemKind.REVIEW, PlanItemKind.CONVERSATION]  # 10 + 5 minutes
+    assert kinds(items) == [PlanItemKind.REVIEW, PlanItemKind.VIDEO_PRACTICE]  # 10 + 5 minutes
     assert sum(item.minutes for item in items) <= DAILY_MINUTES
 
 
-def test_saved_words_fill_the_plan_when_there_is_no_review():
+def test_the_video_conversation_and_saved_words_fill_the_plan_when_there_is_no_review():
     items = compose_plan(PlanSignals(reviews_ready=0, latest_video=VIDEO_SIGNAL, saved_words=3))
-    assert kinds(items) == [PlanItemKind.CONVERSATION, PlanItemKind.VIDEO_PRACTICE, PlanItemKind.MY_WORDS]
-    assert "3 từ" in items[2].reason
+    assert kinds(items) == [PlanItemKind.VIDEO_PRACTICE, PlanItemKind.CONVERSATION, PlanItemKind.CONVERSATION]
+    assert [item.companion_entry for item in items[1:]] == ["home", "video"]
 
 
 def test_a_recurring_error_is_mentioned_on_the_conversation_only():
     items = compose_plan(PlanSignals(reviews_ready=0, latest_video=VIDEO_SIGNAL, saved_words=0,
                                      has_recurring_error=True))
-    assert "lỗi hay gặp" in items[0].reason and "lỗi" not in items[1].reason
+    video_talk = next(item for item in items if item.companion_entry == "video")
+    assert "lỗi hay gặp" in video_talk.reason
+    assert all("lỗi" not in item.reason for item in items if item is not video_talk)
 
 
 @pytest.mark.parametrize("text, ok", [
@@ -182,8 +185,8 @@ def test_first_open_composes_and_stores_template_plan_then_reads_it_back():
     service = make_service()
     plan = service.today(USER, TODAY)
 
-    assert [item.kind for item in plan.items] == [PlanItemKind.REVIEW, PlanItemKind.CONVERSATION,
-                                                  PlanItemKind.VIDEO_PRACTICE]
+    assert [item.kind for item in plan.items] == [PlanItemKind.REVIEW, PlanItemKind.VIDEO_PRACTICE,
+                                                  PlanItemKind.CONVERSATION]
     assert plan.intro == TEMPLATE_INTRO and plan.language_code == "en" and plan.day == TODAY
     assert service.store.created[0]["text_source"] == "template" and service.store.created[0]["model"] is None
     service.reviews.ready_count.reset_mock()
@@ -196,7 +199,7 @@ def test_model_wording_replaces_reasons_but_never_the_choice_or_order():
     output = {"intro": "Chào bạn! Hôm nay mình có ba gợi ý nhỏ.",
               "reasons": [{"index": 0, "reason": "Ôn 4 mục này để nhớ lâu hơn."},
                           {"index": 1, "reason": "Kể cho mình nghe về công việc mùa hè của Neil nhé."},
-                          {"index": 2, "reason": "Làm vài bài ngắn với từ trong video."}]}
+                          {"index": 2, "reason": "Chọn một chủ đề rồi nói với mình nhé."}]}
     model = FakeModel(output)
     service = make_service(model=model)
     plan = service.today(USER, TODAY)
@@ -265,7 +268,7 @@ def test_plans_are_per_learner():
     store = FakeStore()
     make_service(store=store).today(USER, TODAY)
     other = make_service(store=store, videos=False, reviews=0).today(CurrentUser(id=OTHER), TODAY)
-    assert [item.kind for item in other.items] == [PlanItemKind.ADD_VIDEO]
+    assert [item.kind for item in other.items] == [PlanItemKind.ADD_VIDEO, PlanItemKind.CONVERSATION]
 
 
 # --- Choices ---------------------------------------------------------------------------------
@@ -292,7 +295,7 @@ def test_another_learner_cannot_see_or_decide_a_proposal():
 
 def test_a_video_removed_from_the_library_cannot_be_accepted():
     service = make_service()
-    practice = service.today(USER, TODAY).items[2]
+    practice = service.today(USER, TODAY).items[1]
     service.library.get_for_user.side_effect = lambda library_item_id, user_id: None
     assert error_of(lambda: service.decide(USER, practice.id, PlanItemStatus.ACCEPTED)) == (
         "not_found", "plan_item_unavailable")
@@ -318,8 +321,9 @@ def test_repository_creates_plan_and_items_in_one_rpc():
     name, payload = client.schema.return_value.rpc.call_args.args
     assert name == "create_companion_plan" and payload["p_user_id"] == str(OWNER)
     assert payload["p_plan_day"] == "2026-10-17"
-    assert [item["kind"] for item in payload["p_items"]] == ["review", "conversation", "video_practice"]
+    assert [item["kind"] for item in payload["p_items"]] == ["review", "video_practice", "conversation"]
     assert payload["p_items"][1]["library_item_id"] == str(ITEM)
+    assert payload["p_items"][2]["companion_entry"] == "home" and payload["p_items"][2]["library_item_id"] is None
 
 
 # --- HTTP surface ----------------------------------------------------------------------------
@@ -350,7 +354,7 @@ def test_plan_routes_require_authentication():
 def test_plan_round_trip_over_http(api):
     url = "/api/v1/v3/learner/me/plan"
     body = api.client.get(url, params={"day": "2026-10-17"}, headers=api.headers).json()
-    assert [item["kind"] for item in body["items"]] == ["review", "conversation", "video_practice"]
+    assert [item["kind"] for item in body["items"]] == ["review", "video_practice", "conversation"]
     assert set(body) == {"plan_id", "day", "language_code", "intro", "items"}
     item_id = body["items"][1]["id"]
     accepted = api.client.post(f"{url}/items/{item_id}/accept", headers=api.headers)
@@ -360,3 +364,52 @@ def test_plan_round_trip_over_http(api):
     assert api.client.get(url, params={"day": "2026-11-30"}, headers=api.headers).status_code == 422
     assert api.client.get(url, headers=api.headers).status_code == 422  # day is required
     assert api.client.post(f"{url}/items/{uuid4()}/accept", headers=api.headers).status_code == 404
+
+
+# --- Home suggestions (FR-4.2) ------------------------------------------------------------
+
+RESUME_SIGNAL = PlanVideo(library_item_id=uuid4(), title="A half-watched talk")
+
+
+def test_a_half_watched_video_is_proposed_before_the_newest_one():
+    items = compose_plan(PlanSignals(reviews_ready=0, latest_video=VIDEO_SIGNAL, saved_words=0,
+                                     resume_video=RESUME_SIGNAL))
+    assert items[0].kind == PlanItemKind.VIDEO_PRACTICE and items[0].library_item_id == RESUME_SIGNAL.library_item_id
+    assert "Tiếp tục" in items[0].reason and "A half-watched talk" in items[0].reason
+
+
+def test_a_topic_to_talk_about_needs_no_video_and_names_no_video():
+    items = compose_plan(PlanSignals(reviews_ready=0, latest_video=None, saved_words=0))
+    topic = next(item for item in items if item.kind == PlanItemKind.CONVERSATION)
+    assert topic.companion_entry == "home" and topic.library_item_id is None and topic.video_title is None
+    assert kinds(items) == [PlanItemKind.ADD_VIDEO, PlanItemKind.CONVERSATION]
+
+
+def test_home_never_gets_more_than_three_suggestions():
+    items = compose_plan(PlanSignals(reviews_ready=2, latest_video=VIDEO_SIGNAL, saved_words=9,
+                                     resume_video=RESUME_SIGNAL, has_recurring_error=True))
+    assert len(items) == MAX_PROPOSALS == 3
+
+
+def make_resume_service(*, resume):
+    service = make_service(reviews=0)
+    service.resume = Mock()
+    service.resume.latest.return_value = resume
+    return service
+
+
+def test_the_service_proposes_the_video_the_learner_stopped_in_when_it_is_still_theirs():
+    service = make_resume_service(resume=SimpleNamespace(library_item_id=ITEM, title="Neil's difficult summer job"))
+    plan = service.today(USER, TODAY)
+    assert plan.items[0].kind == PlanItemKind.VIDEO_PRACTICE and "Tiếp tục" in plan.items[0].reason
+
+
+def test_a_resume_video_that_left_the_library_is_ignored():
+    gone = make_resume_service(resume=SimpleNamespace(library_item_id=uuid4(), title="Gone"))
+    assert all("Tiếp tục" not in item.reason for item in gone.today(USER, TODAY).items)
+
+
+def test_a_failing_resume_read_never_blocks_the_plan():
+    service = make_resume_service(resume=None)
+    service.resume.latest.side_effect = RuntimeError("database")
+    assert service.today(USER, TODAY).items
