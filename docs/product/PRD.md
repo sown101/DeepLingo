@@ -60,7 +60,7 @@ bằng chứng dùng từ có thể được rút ra và kiểm tra thay vì ch�
 ### 3.2. Ngoài phạm vi hiện tại
 - Điểm hoặc nhãn trình độ chính thức (CEFR, IELTS, HSK) cho người học: **hoãn** đến khi có nghiên cứu hiệu chuẩn (Đã chốt).
 - Luyện đề IELTS/HSK hoàn chỉnh: hướng dài hạn, chưa có đặc tả nội dung hay chấm điểm.
-- Hệ đánh giá ngữ pháp riêng: chưa có.
+- Hệ đánh giá ngữ pháp kiểu bậc từ vựng (R0–R5, FSRS): không làm; ngữ pháp học theo FR-8.1 đến FR-8.3 (Đã chốt).
 - Các nguồn nội dung ngoài YouTube: chưa có đặc tả.
 - Ngôn ngữ ngoài tiếng Anh và tiếng Trung.
 
@@ -130,7 +130,7 @@ Mỗi chức năng dưới đây có cùng một khung: **Mục đích** (user s
 Các con số nêu ở đây là giá trị mặc định đang có trong code (có thể đổi bằng cấu hình môi trường); khi code đổi thì con số trong code là đúng.
 Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định hướng, code chưa có; *Dev* = đã chạy trên môi trường development với tài khoản dùng một lần, chưa có người học thật (xem mục 10); *Hiện có* = còn trong code, chưa được duyệt lại; *Đề xuất* = chưa làm; *Hoãn* = đã quyết định để sau.
 
-**Tiến độ duyệt:** nhóm 8.1 (video), 8.2 (sổ tay) và 8.3 (agent, trừ FR-3.3 còn chờ xác nhận về ngữ pháp) đã duyệt ngày 2026-10-29. Nhóm 8.4 đến 8.6 chưa duyệt từng dòng. Dòng "Bạn duyệt" có ☑ nghĩa chủ dự án đã giữ nguyên; ☐ nghĩa chưa duyệt.
+**Tiến độ duyệt:** nhóm 8.1 (video), 8.2 (sổ tay), 8.3 (agent), 8.4 (tiến bộ và Home) và 8.5 (ôn tập) đã duyệt ngày 2026-10-29. Nhóm 8.6 (tài khoản, web, app) và 8.7 (ngữ pháp, mới thêm) chưa duyệt từng dòng. Dòng "Bạn duyệt" có ☑ nghĩa chủ dự án đã giữ nguyên; ☐ nghĩa chưa duyệt.
 
 ### 8.0. Danh mục
 
@@ -161,6 +161,9 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev |
 | FR-7.2 | App Flutter | Hoãn |
+| FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
+| FR-8.2 | Giải thích ngữ pháp trên transcript | Đã chốt, chưa làm |
+| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt, chưa làm |
 
 ---
 
@@ -413,12 +416,12 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Quy tắc đề xuất.** Dừng video khi bắt đầu nói (tránh dội tiếng; khuyến nghị tai nghe; chưa thử hiện tượng này); mở micro khi bấm nói, không mở liên tục. Hỏi agent về ngữ pháp của câu đang xem là được.
 
-**Ngữ pháp bấm chọn trên transcript (Đã chốt 2026-10-29):** giai đoạn đầu **chỉ hỏi agent về ngữ pháp**; bấm chọn làm sau. Hiện trạng: khi chuẩn bị video, backend có một bước chọn **điểm ngữ pháp theo giáo trình** cho từng câu (`grammar_selection.py`, đọc dữ liệu giáo trình ở `backend/content/curriculum/`), nhưng giáo trình hiện chỉ có **tiếng Anh A1 và tiếng Trung HSK1**; tôi không thấy giao diện web nào cho bấm chọn ngữ pháp (chưa chạy thử để chắc chắn). Muốn làm bấm chọn cần kiểm tra bước này còn chạy và dữ liệu ngữ pháp có đủ cho cấp độ cao hơn không.
+**Ngữ pháp (Đã chốt 2026-10-29):** học theo cách riêng, không theo cách của từ vựng. Giải thích ngữ pháp khi bấm chọn trên transcript là FR-8.2; agent giảng lại khi người học nói sai và trả lời câu hỏi ngữ pháp là FR-8.1; ôn tập ngữ pháp là FR-8.3.
 Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói khác (FR-3.5).
 
 **Trạng thái.** Chữ: Dev. Giọng nói và biết đoạn đang xem: **Đã chốt hướng, chưa làm**. **Đã chốt (2026-10-29):** video chờ người học, có nút Phát tiếp.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-3.4 Đồng ý và quyền riêng tư
 **Đã chốt (hướng).** Kết quả của việc nói được lưu; **nội dung bị xóa**; không lưu audio.
@@ -499,7 +502,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 **Luồng.** Trang `/learning-progress` có ba khối:
 1. **Your word stages:** số từ ở mỗi bậc R0–R5 của ngôn ngữ đang xem.
 2. **What to practise next:** các từ đã lưu (hiện là từ chờ hoặc đang học; sau thay đổi ở FR-2.1 là mọi từ đã lưu) chưa tới bậc dùng độc lập (dưới R4), kèm liên kết để luyện; số thẻ đến hạn và liên kết tới Quick review.
-3. **Speaking history:** lịch sử nói (FR-3.7) có bộ lọc ngôn ngữ/video và nút tải trang cũ.
+3. **Speaking history:** lịch sử nói (FR-3.7) có bộ lọc ngôn ngữ/video và nút tải trang cũ. **Đã chốt (2026-10-29):** vì mọi cuộc nói đều tính vào bậc từ (FR-3.5), mỗi mục hiện **các từ được ghi nhận dùng đúng** (có hỗ trợ hay độc lập), không còn hiện "từ đã chọn trước".
 
 **Quy tắc.**
 - Bộ lọc video **chỉ lọc lịch sử**; khối bậc từ phía trên luôn là toàn ngôn ngữ.
@@ -511,9 +514,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi.** Điểm tổng thể hay nhãn trình độ (mục 9).
 
-**Trạng thái.** Dev. **Cần chốt.** Không.
+**Trạng thái.** Dev. **Cần chốt.** Có thêm khối kết quả ôn ngữ pháp (FR-8.3) vào trang này không. Ngữ pháp không có bậc nên chưa có khối tiến bộ ngữ pháp kiểu bậc từ.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-4.2 Home do agent dẫn
 **Mục đích.** Là người học, tôi muốn mở ứng dụng là được chào và biết ngay nên làm gì tiếp, rồi chuyển thẳng tới việc đó.
@@ -527,13 +530,17 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - API `/learner/me/plan` soạn tối đa 3 đề xuất mỗi ngày (ôn tập, trò chuyện, luyện video, từ của tôi, thêm video) theo ngân sách 15 phút; thứ tự do server quyết định, mô hình chỉ viết lại lời giải thích; người học chấp nhận hoặc bỏ qua từng đề xuất.
 - Home hiện **ẩn** thẻ kế hoạch này (theo quyết định cũ) và hiển thị: thẻ Continue learning, thẻ Quick review, chuỗi ngày luyện (tính từ câu trả lời đã nộp, **không tính buổi nói**) và danh sách Continue watching. Mỗi khối có trạng thái lỗi và thử lại riêng.
 
+**Đã chốt (2026-10-29).**
+- **Home tối giản:** chỉ có lời chào, **tối đa 3 đề xuất** và chuỗi ngày luyện (hiển thị nhỏ). Bỏ thẻ Continue learning, thẻ Quick review và danh sách Continue watching, vì các đề xuất đã gồm việc đó.
+- **Chuỗi ngày luyện (Q11):** giữ khái niệm chuỗi. Một ngày được tính khi người học có **buổi nói được ghi nhận** hoặc làm **Quick review ở chế độ Ôn tập**. **Không tính** chế độ Làm quen (nhất quán với "lật thẻ không tính").
+
 **Quy tắc đề xuất.** Lời chào dùng mẫu hoặc câu đã lưu, chỉ gọi mô hình khi cần; giọng nói chỉ bật khi người học bấm. Chuyển màn bằng nút bấm không cần mô hình. Cần thêm loại đề xuất "nói về một chủ đề" (hiện chưa có trong kế hoạch).
 
 **Ngoài phạm vi.** Huy hiệu, điểm kinh nghiệm hay xếp hạng.
 
-**Trạng thái.** Dữ liệu và API: hiện có. Agent chào và dẫn: **Đã chốt hướng, chưa làm**. **Cần chốt.** Q11 (chuỗi ngày có tính buổi nói không, có giữ chuỗi không).
+**Trạng thái.** Dữ liệu và API: hiện có. Agent chào, Home tối giản và chuỗi ngày tính cả buổi nói: **Đã chốt, chưa làm**. **Cần chốt.** Không.
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 ---
 
@@ -564,7 +571,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Trạng thái.** Hiện có (chọn đáp án). Đổi sang kiểu thẻ, hai chế độ, không giới hạn: **Đã chốt, chưa làm**. **Cần chốt.** Từ mới có nên được gợi ý đi từ Làm quen sang Ôn tập không (không bắt buộc).
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-5.2 Lịch ôn FSRS và nguồn thẻ
 **Mục đích.** Là người học, tôi muốn hệ thống tự quyết định khi nào ôn từ nào, như Anki.
@@ -577,7 +584,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Trạng thái.** Lịch FSRS: hiện có. Mọi từ vào lịch, thứ tự thẻ mới, lọc theo chủ đề và nối ngữ cảnh video: **Đã chốt hướng, chưa làm**. **Cần chốt.** Q5 (phạm vi, nếu còn).
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-5.3 Câu điền (để sau)
 **Đã chốt:** sẽ có, **chưa cần làm lúc này**.
@@ -586,7 +593,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Trạng thái.** **Đã chốt, để sau.**
 
-**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+**Bạn duyệt (2026-10-29):** ☑ Giữ
 
 ---
 
@@ -629,7 +636,68 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 ---
 
-### 8.7. Còn trong code, chưa được duyệt lại
+### 8.7. Ngữ pháp
+
+**Đã chốt (2026-10-29):** ngữ pháp **không** học kiểu từ vựng: không sổ tay ngữ pháp, không lịch FSRS, không bậc R0–R5. Ngữ pháp có ba phần: (1) agent giảng giải khi người học nói sai; (2) giải thích ngữ pháp khi bấm chọn trên transcript; (3) một mục ôn tập ngữ pháp bằng bài trắc nghiệm soạn sẵn, đầy đủ ngữ pháp.
+
+**Khác từ vựng ở đâu.** Đơn vị là một **cấu trúc** (không có mục từ điển, nghĩa nằm ở chức năng); nhận ra người học dùng đúng cấu trúc khó hơn nhiều so với khớp dạng từ (nhất là tiếng Trung không có dấu cách); có thứ tự theo trình độ; học hiệu quả nhờ hiểu quy tắc và được sửa lỗi của chính mình, không nhờ gặp lại một câu nhiều lần.
+
+#### FR-8.1 Agent giảng ngữ pháp khi người học nói sai
+**Mục đích.** Là người học, tôi muốn được chỉ ra và giảng giải khi tôi nói sai ngữ pháp, và có thể hỏi agent về ngữ pháp của một câu.
+
+**Luồng.**
+1. Trong cuộc trò chuyện, nếu người học nói sai ngữ pháp, agent chỉ ra lỗi, giảng giải ngắn (quy tắc và ví dụ) bằng ngôn ngữ hỗ trợ, rồi để người học thử nói lại.
+2. Người học cũng có thể hỏi "câu này dùng ngữ pháp gì?", kể cả khi đang xem video (agent biết đoạn đang xem, FR-3.3).
+
+**Quy tắc.**
+- **Hiện có:** agent đã đưa gợi ý và sửa lỗi nhẹ đã được kiểm tra, trong đó có loại sửa "ngữ pháp". Giảng giải đầy đủ và lưu loại lỗi: chưa làm.
+- Loại lỗi lặp lại được lưu như tín hiệu cá nhân hóa (FR-3.6), **không kèm câu gốc**, để agent chú ý hơn tới đúng lỗi của người đó.
+- Lỗi ngữ pháp **không** hạ bậc từ vựng; hai thứ độc lập. Agent không tuyên bố điểm hay trình độ ngữ pháp tổng thể.
+- Giải thích do AI mà không dựa trên mục ngữ pháp soạn sẵn thì gắn nhãn "AI giải thích, chưa kiểm chứng" như nghĩa từ ở FR-1.3.
+
+**Trạng thái.** Hướng **đã chốt**; sửa lỗi nhẹ: hiện có; giảng giải đầy đủ và lưu loại lỗi: **chưa làm**. **Cần chốt.** Agent sửa ngay khi sai hay gom lại sửa ở cuối lượt (đề xuất: sửa nhẹ ngay, giảng giải kỹ khi người học muốn).
+
+**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+
+#### FR-8.2 Giải thích ngữ pháp trên transcript
+**Mục đích.** Là người học, tôi muốn bấm chọn một cấu trúc trong transcript và hiểu cách dùng nó.
+
+**Luồng.** Người học bấm chọn một khoảng chữ hoặc cả câu trong transcript; hiện giải thích: cấu trúc là gì, cách dùng, vì sao câu này dùng như vậy và một hai ví dụ khác, bằng ngôn ngữ hỗ trợ.
+
+**Hiện có.**
+- Khi chuẩn bị video, backend có một bước chọn **điểm ngữ pháp theo giáo trình** cho từng câu (`grammar_selection.py`, dữ liệu ở `backend/content/curriculum/`), nhưng giáo trình hiện chỉ có **tiếng Anh A1 và tiếng Trung HSK1**.
+- Web chưa có giao diện bấm chọn ngữ pháp (chưa chạy thử để chắc chắn). Đường trả transcript hiện chỉ giữ các mục có "nghĩa đã chuẩn bị", nên nhiều khả năng mục ngữ pháp chưa tới được màn xem (chưa xác nhận).
+
+**Quy tắc đề xuất.**
+- Có điểm ngữ pháp soạn sẵn cho đoạn đó thì dùng (nội dung đáng tin). Chưa có thì giải thích bằng AI khi người học yêu cầu, **lưu cache dùng chung** theo đoạn và ngôn ngữ hỗ trợ, gắn nhãn "AI giải thích, chưa kiểm chứng".
+- Server tự lấy câu từ transcript tin cậy theo vị trí chọn (như tra nghĩa); client chỉ gửi vị trí. Không ghi trạng thái học.
+- Tiếng Trung dễ sai vì không có dấu cách; cần đánh giá độ chính xác trước khi dùng rộng.
+
+**Trạng thái.** **Đã chốt, chưa làm.** **Cần chốt.** Chọn theo cấu trúc (khoảng chữ như tra từ) hay có thêm "phân tích cả câu" (đề xuất: có cả hai).
+
+**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+
+#### FR-8.3 Ôn tập ngữ pháp (trắc nghiệm soạn sẵn)
+**Mục đích.** Là người học, tôi muốn có một mục riêng để luyện ngữ pháp bằng bài trắc nghiệm đã được thiết kế sẵn, bao phủ đầy đủ ngữ pháp.
+
+**Luồng.** Người học vào mục "Ôn tập ngữ pháp" (riêng, không phải Quick review); chọn trình độ hoặc một điểm ngữ pháp (hoặc theo loại lỗi mình hay mắc, nếu có); làm câu trắc nghiệm; xem đáp án kèm giải thích ngắn.
+
+**Đã chốt.** Bài tập **thiết kế sẵn** và **đầy đủ ngữ pháp**; server chấm theo đáp án đã lưu như Quick review, không gọi mô hình khi người học làm bài; **không** lịch FSRS và **không** bậc R0–R5.
+
+**Quy tắc đề xuất.**
+- Ngân hàng bài tập theo ngôn ngữ, trình độ và điểm ngữ pháp; mỗi điểm có nhiều câu khác nhau; mỗi câu có đáp án đúng, các đáp án nhiễu hợp lý và giải thích ngắn.
+- Soạn bằng AI rồi **kiểm tra trước khi phát hành** (bộ kiểm tra tự động và người duyệt mẫu), giống cách đã làm cho câu hỏi theo đoạn; không tạo lúc người học bấm.
+- Ghi kết quả riêng tư theo điểm ngữ pháp (đúng/sai) để người học thấy điểm yếu và để agent ưu tiên; không dùng làm bậc hay điểm trình độ.
+
+**Rủi ro.** "Đầy đủ ngữ pháp" là khối lượng nội dung lớn: hiện chỉ có dữ liệu giáo trình cho tiếng Anh A1 và tiếng Trung HSK1. Cần nguồn danh mục ngữ pháp cho các cấp còn lại và **rà giấy phép** nguồn (không chép giáo trình thương mại), cùng người duyệt chất lượng câu hỏi.
+
+**Trạng thái.** **Đã chốt, chưa làm** (chưa có ngân hàng bài tập ngữ pháp). **Cần chốt.** Q16: nguồn danh mục ngữ pháp, giấy phép, người duyệt; có lưu kết quả theo điểm ngữ pháp không (đề xuất: có); cấp độ làm trước.
+
+**Bạn duyệt:** ☐ Giữ ☐ Sửa: ____ ☐ Bỏ
+
+---
+
+### 8.8. Còn trong code, chưa được duyệt lại
 
 Không coi chính sách cũ của các phần sau là đã duyệt; làm việc với chúng thì hỏi chủ dự án trước.
 
@@ -679,7 +747,7 @@ IELTS/HSK chỉ là chế độ luyện tập, không bao giờ hiện như đi�
 | L4 | Trang Learning progress và lịch sử nói | Đã triển khai development |
 | Pilot | Người học thật dùng thử | **Hoãn** theo quyết định chủ dự án |
 
-**Hướng đã chốt ngày 2026-10-29, chưa làm:** gộp thành một agent (bỏ các trang agent riêng và trang Learn from this video); Home do agent dẫn; agent trên màn xem video (biết đoạn đang xem, nói bằng giọng, dừng video); bỏ giới hạn từ mới và mọi từ vào FSRS ngay; sổ tay theo chủ đề; Quick review kiểu thẻ không giới hạn; mọi cuộc nói đều tính vào bậc từ; thay bộ nhớ companion bằng tín hiệu cá nhân hóa; câu điền (để sau). Đây là việc mới, chưa phải hiện trạng.
+**Hướng đã chốt ngày 2026-10-29, chưa làm:** gộp thành một agent (bỏ các trang agent riêng và trang Learn from this video); Home do agent dẫn; agent trên màn xem video (biết đoạn đang xem, nói bằng giọng, dừng video); bỏ giới hạn từ mới và mọi từ vào FSRS ngay; sổ tay theo chủ đề; Quick review kiểu thẻ không giới hạn; mọi cuộc nói đều tính vào bậc từ; thay bộ nhớ companion bằng tín hiệu cá nhân hóa; câu điền (để sau); ngữ pháp (agent giảng khi nói sai, giải thích trên transcript, ôn tập trắc nghiệm soạn sẵn). Đây là việc mới, chưa phải hiện trạng.
 
 **Chưa kiểm chứng:** chất lượng giọng người thật và micro trên điện thoại; dùng đúng tiếng Trung ở ca tích cực; bậc R4 trong phiên thật; hiệu quả học tập;
 hiệu chuẩn mọi nhãn trình độ; tài khoản lớn và transcript dài; giấy phép dữ liệu từ vựng (CEFR-J, NGSL, HSK 3.0) và rà soát pháp lý việc chia sẻ transcript YouTube.
@@ -703,10 +771,10 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Giai đoạn | Việc | Vì sao |
 |---|---|---|
 | **1. Nền sổ tay và ôn tập** | Bỏ trạng thái chờ và giới hạn từ mới (mọi từ vào FSRS ngay); sổ tay theo chủ đề; Quick review kiểu thẻ không giới hạn (lật thẻ không đổi lịch, chọn đáp án có tính); gộp các màn agent thành một agent và bỏ trang Learn from this video | Ít phụ thuộc vào giọng nói; giảm thao tác ngay; làm nền cho agent |
-| **2. Agent trong ngữ cảnh** | Home do agent dẫn; agent trên màn xem video biết đoạn đang xem, nói bằng giọng, tự dừng video; bậc từ từ mọi cuộc nói; thay bộ nhớ companion bằng tín hiệu cá nhân hóa; đồng ý một lần có thể thu hồi (nếu duyệt) | Biến agent thành trung tâm |
-| **3. Mở rộng** | Câu điền; ngữ pháp bấm chọn; agent tự gom sổ tay theo chủ đề; các kiểu ôn khác của Quizlet; sau đó đo và tối ưu chi phí | Làm đủ tính năng rồi mới đo |
+| **2. Agent trong ngữ cảnh** | Home do agent dẫn; agent trên màn xem video biết đoạn đang xem, nói bằng giọng, tự dừng video; bậc từ từ mọi cuộc nói; agent giảng ngữ pháp khi người học nói sai (FR-8.1); thay bộ nhớ companion bằng tín hiệu cá nhân hóa; đồng ý một lần có thể thu hồi (nếu duyệt) | Biến agent thành trung tâm |
+| **3. Mở rộng** | Câu điền; giải thích ngữ pháp trên transcript và ôn tập ngữ pháp (FR-8.2, FR-8.3, khi có nội dung); agent tự gom sổ tay theo chủ đề; các kiểu ôn khác của Quizlet; sau đó đo và tối ưu chi phí | Làm đủ tính năng rồi mới đo |
 | **Song song** | Pilot với người học thật (phạm vi, ngân sách, danh sách tài khoản); thêm test backend vào CI; cảnh báo độ phủ tiếng Trung; thiết kế nghiên cứu hiệu chuẩn; cập nhật Flutter theo từng tính năng web đã ổn | Chưa có bằng chứng người thật; lỗi backend hiện chỉ lộ khi chạy tay |
-| **Sau đó** | Chế độ luyện IELTS/HSK; bằng chứng dùng ngữ pháp; nguồn nội dung ngoài YouTube | Mục tiêu dài hạn, cần đặc tả riêng |
+| **Sau đó** | Chế độ luyện IELTS/HSK; nguồn nội dung ngoài YouTube | Mục tiêu dài hạn, cần đặc tả riêng |
 
 ## 13. Rủi ro và giả định
 
@@ -734,17 +802,18 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q2 | **Đã chốt (2026-10-29):** giữ ngưỡng R5 và hạ bậc hiện có cho đến khi có dữ liệu thật. Còn lại: nguồn sự kiện `recall` (sẽ có khi làm câu điền, FR-5.3) | Mô hình đánh giá |
 | Q3 | **Đã chốt (2026-10-29):** bỏ giới hạn từ mới mỗi ngày; mọi từ lưu vào FSRS ngay; giữ trạng thái tạm dừng; bỏ mức ưu tiên | Sổ tay, FSRS |
 | Q4 | **Đã chốt (2026-10-29):** đồng ý xử lý giọng nói một lần, có thể thu hồi (FR-3.4); bộ nhớ companion được thay bằng tín hiệu cá nhân hóa có cấu trúc (FR-3.6). Còn lại: phạm vi và lưu giữ dữ liệu xuất, chính sách xóa dữ liệu, rà pháp lý về đồng ý | Quyền riêng tư |
-| Q5 | Phạm vi ngữ pháp, IELTS/HSK và nối ôn từ video (FR-5.2): ưu tiên và tiêu chí chấm | Vòng phát triển tiếp theo |
+| Q5 | Phạm vi IELTS/HSK và nối ôn từ video (FR-5.2): ưu tiên và tiêu chí chấm. (Ngữ pháp đã chốt, xem FR-8.1 đến FR-8.3.) | Vòng phát triển tiếp theo |
 | Q6 | Khi nào và với phạm vi nào đưa web sang app; có giữ công nghệ giao diện hiện tại không | Kế hoạch Flutter |
 | Q7 | Điều kiện mở pilot, ai chấm mẫu hiệu chuẩn, ngân sách dịch vụ | Bật Realtime, nghiên cứu chất lượng |
 | Q8 | Chính sách nguồn nội dung, giấy phép dữ liệu, thông báo cho người học | Chuẩn bị dùng rộng |
 | Q9 | Thêm test backend vào CI hay giữ quy trình chạy tay | Chất lượng kỹ thuật |
 | Q10 | Giữ Celery/Redis (hiện giữ) và có gộp 6 module backend thành 3 không | Kiến trúc |
-| Q11 | Chuỗi ngày luyện ở Home có nên tính cả buổi nói không, và có giữ khái niệm chuỗi không (FR-4.2) | Home, động lực người học |
+| Q11 | **Đã chốt (2026-10-29):** giữ chuỗi ngày; tính buổi nói được ghi nhận và Quick review chế độ Ôn tập, không tính Làm quen (FR-4.2) | Home, động lực người học |
 | Q12 | Thống nhất ngôn ngữ giao diện (hiện chủ yếu tiếng Anh, một số màn tiếng Việt) (FR-6.1) | Toàn bộ giao diện |
 | Q13 | **Đã chốt (2026-10-29):** danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm như ở FR-3.6 | Quyền riêng tư, cá nhân hóa agent |
 | Q14 | **Đã chốt (2026-10-29):** đồng ý giọng nói một lần có thể thu hồi (FR-3.4) | Trải nghiệm khi nói lúc xem video |
 | Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn; giữ trần 12 từ trọng tâm. **Còn lại:** cách bố trí khung trò chuyện trên từng màn (việc của thiết kế) | Trải nghiệm agent |
+| Q16 | Ngữ pháp (FR-8.3): nguồn danh mục ngữ pháp các cấp, giấy phép sử dụng, ai duyệt ngân hàng bài tập; có lưu kết quả theo điểm ngữ pháp không (đề xuất: có); làm cấp độ nào trước | Nội dung ngữ pháp |
 
 ## 15. Phụ lục
 
