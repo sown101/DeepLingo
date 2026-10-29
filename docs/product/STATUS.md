@@ -54,8 +54,10 @@ Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**113.
 the four Node helper suites **30 passed**. New behaviour was tested failing before the change and passing after it.
 The strict release audit was not rerun for this stage. Full commands, test-change reasons and earlier evidence are in the PRs.
 
-GitHub runs the workflows "Web Quality" and "Web Full Product E2E". No workflow runs the backend tests (seen on the
-Actions page, 2026-10-29), so a backend regression is only caught by running them by hand.
+"Backend Quality" is **code written** on its own branch: Linux, Python 3.13, `requirements.lock`, a fake `.env`,
+and the full `python -m pytest -q` in an isolated network namespace. Checkout preserves the original SQL bytes.
+The workflow needs the owner's separate approval of the GitHub configuration before this task is complete;
+the branch CI result and full workflow are recorded in its PR. "Web Quality" and "Web Full Product E2E" stay as they are.
 
 ## Verified in a real environment (development, disposable learners, then deleted)
 
@@ -85,7 +87,7 @@ Actions page, 2026-10-29), so a backend regression is only caught by running the
 ## Open decisions (owner)
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
-- Folding modules 6 to 3, and whether to add the backend tests to CI.
+- Folding modules 6 to 3. Adding backend tests to CI is decided (Q9); approval of the proposed GitHub workflow is pending.
 - What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
 - Chinese compound levels and whether to show coverage labels for Chinese.
