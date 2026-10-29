@@ -139,7 +139,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-1.1 | Thêm video vào thư viện | Dev (đã duyệt) |
 | FR-1.2 | Xem video, vùng học và tiếp tục xem | Dev (đã duyệt) |
 | FR-1.3 | Tra nghĩa từ/cụm từ trong transcript | Dev (đã duyệt) |
-| FR-1.4 | Độ phủ từ vựng và gợi ý video | Dev; cảnh báo tiếng Trung: đã chốt, chưa làm |
+| FR-1.4 | Độ phủ từ vựng và gợi ý video | Dev; cảnh báo tiếng Trung ở thẻ độ phủ và Library |
 | FR-1.5 | Làm mới hồ sơ từ vựng khi transcript đổi | Dev (đã duyệt) |
 | FR-2.1 | Lưu từ vào sổ tay và lịch ôn | Mọi từ lưu có chủ ý vào FSRS ngay, bỏ chờ/giới hạn: code written, tested locally |
 | FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Bỏ giới hạn ngày, trình độ ở Profile: code written, tested locally |
@@ -253,13 +253,14 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 - Video chưa có hồ sơ từ vựng thì server trả 404 và giao diện nói chưa có ước tính, không trả 0%. Tốc độ nói chỉ hiện khi có từ 30 giây lời nói trở lên.
 - Từ có cấp độ chỉ **suy** từ các chữ cấu thành (tiếng Trung) được đánh dấu "≈" để phân biệt với nhãn lấy trực tiếp từ nguồn; giao diện nêu tỷ lệ từ bị suy.
 - Có từ không có trong từ điển thì không nói được cần học bao nhiêu từ để đạt ngưỡng.
+- Với video tiếng Trung (`zh` theo phản hồi độ phủ của server), giữ nhãn và phần trăm nhưng hiện cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn" ngay cạnh nhãn ở thẻ độ phủ và Library. Không đổi thuật toán, ngưỡng hay cách xếp gợi ý; không hiện cảnh báo khi chưa có ước tính.
 
 **Lỗi và biên.** Người học chưa khai báo trình độ → giao diện nhắc khai báo ở My words để ước tính tốt hơn.
 
 **Ngoài phạm vi.** Dự đoán điểm hiểu, xếp hạng người học.
 
 **Trạng thái.** Dev cho tiếng Anh. **Tiếng Trung chưa đáng tin:** một video HSK 1–2 được 88% cho người học HSK 2; việc tách từ và suy cấp độ tiếng Trung chưa được hiệu chuẩn.
-**Đã chốt (2026-10-29):** giữ hiển thị nhãn độ phủ tiếng Trung nhưng gắn cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn". **Chưa làm:** màn độ phủ hiện chưa có cảnh báo riêng cho tiếng Trung, đây là việc mới cần giao.
+**Đã chốt (2026-10-29):** giữ hiển thị nhãn độ phủ tiếng Trung nhưng gắn cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn" ở thẻ độ phủ và Library.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -876,7 +877,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 |---|---|---|
 | Chưa có người học thật; giả định rằng vòng học này giúp dùng được từ | Có thể xây đúng kỹ thuật nhưng sai nhu cầu | Làm pilot nhỏ, đo các chỉ số ở mục 5 |
 | Phân tích giọng nói dùng AI nên có thể sai | Bậc từ lệch, mất niềm tin | Chỉ ghi khi có bằng chứng đủ; đối chiếu mẫu với người chấm |
-| Độ phủ tiếng Trung chưa đáng tin | Gợi ý video sai | Gắn cảnh báo cho tiếng Trung đến khi hiệu chuẩn (đã chốt, FR-1.4; chưa làm) |
+| Độ phủ tiếng Trung chưa đáng tin | Gợi ý video sai | Giữ cảnh báo cho tiếng Trung đến khi hiệu chuẩn (đã chốt, FR-1.4) |
 | Chi phí giọng nói chưa có sổ bền | Chi phí vượt dự kiến khi mở rộng | Ngân sách và danh sách tài khoản trước khi bật Realtime |
 | Phụ thuộc YouTube và nhà cung cấp AI (Gemini) | Chính sách hoặc giá đổi; YouTube chặn IP máy chủ | Giữ pipeline hiện có; theo dõi điều khoản |
 | Giấy phép dữ liệu từ vựng và transcript chưa rà | Rủi ro pháp lý khi dùng rộng | Rà soát chuyên môn trước khi mở rộng (Q8) |
