@@ -143,7 +143,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-1.5 | Làm mới hồ sơ từ vựng khi transcript đổi | Dev (đã duyệt) |
 | FR-2.1 | Lưu từ vào sổ tay và lịch ôn | Dev; mọi từ vào FSRS ngay: đã chốt, chưa làm |
 | FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Dev; bỏ giới hạn ngày: đã chốt, chưa làm |
-| FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Dev; agent gom chủ đề: đã chốt, chưa làm |
+| FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Sổ tay và ôn theo sổ tay: code written, tested locally; agent gom chủ đề: đã chốt, chưa làm |
 | FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | Đã chốt: bỏ (chưa làm) |
 | FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Đã chốt, chưa làm |
 | FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt |
@@ -158,7 +158,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | Dữ liệu hiện có; agent dẫn: đã chốt hướng, chưa làm |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Chọn đáp án: hiện có; kiểu thẻ, hai chế độ, không giới hạn: đã chốt, chưa làm |
-| FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Hiện có; mọi từ vào lịch: đã chốt, chưa làm |
+| FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
 | FR-5.3 | Câu điền | Đã chốt, để sau |
 | FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Dev |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
@@ -334,7 +334,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi.** Danh sách dùng chung giữa người học; nhập CSV; danh sách "dự đoán đề IELTS" của bên thứ ba (không chính thức; đề xuất tự soạn bộ chủ đề và cho người học tự nhập riêng tư).
 
-**Trạng thái.** Dev; phần agent gom chủ đề: **Đã chốt, chưa làm**. **Đã chốt (2026-10-29):** một từ có thể thuộc nhiều sổ tay (chưa kiểm tra code hiện có cho phép không); agent đề xuất gom chủ đề, người học xác nhận một chạm. **Đã chốt (Q5, 2026-10-29):** chủ đề giống đề IELTS/HSK do ta tự viết, người học tự nhập danh sách riêng. **Cần chốt.** Giấy phép (Q8).
+**Trạng thái.** Sổ tay, một từ thuộc nhiều sổ tay và ôn theo sổ tay: **code written, tested locally**; phần agent gom chủ đề: **Đã chốt, chưa làm**. **Đã chốt (2026-10-29):** một từ có thể thuộc nhiều sổ tay; agent đề xuất gom chủ đề, người học xác nhận một chạm. **Đã chốt (Q5, 2026-10-29):** chủ đề giống đề IELTS/HSK do ta tự viết, người học tự nhập danh sách riêng. **Cần chốt.** Giấy phép (Q8).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -636,7 +636,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Câu ngữ cảnh ưu tiên lấy từ lần xuất hiện thật trong video thư viện của người học. Việc "nối ôn từ video với Quick review" (từng gọi là L5) coi như nằm trong chức năng này; trước khi làm phải **kiểm kê** phần Quick review theo ngữ cảnh video đã có, không dựng engine ôn thứ hai.
 - Trả lời lặp lại an toàn (mã nộp), không chấm hai lần vì mất mạng.
 
-**Trạng thái.** Lịch FSRS: hiện có. Mọi từ vào lịch, thứ tự thẻ mới, lọc theo chủ đề và nối ngữ cảnh video: **Đã chốt hướng, chưa làm**. **Cần chốt.** Không.
+**Trạng thái.** Lịch FSRS và nguồn ngữ cảnh video: hiện có. Mọi từ lưu có chủ ý vào lịch, thứ tự thẻ mới và lọc theo sổ tay: **code written, tested locally**. **Cần chốt.** Không.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

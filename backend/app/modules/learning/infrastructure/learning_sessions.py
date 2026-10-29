@@ -90,6 +90,12 @@ class LearningSessionRepository(V3Repository):
         rows = result.data or []
         return LearningSession(**rows[0]) if rows else None
 
+    def abandon_quick_review_session(self, *, session_id: UUID, user_id: UUID) -> None:
+        """Close only this learner's still-open Quick review; retain its answers and schedule."""
+        (self.table().update({"status": "abandoned"}).eq("id", str(session_id)).eq("user_id", str(user_id))
+         .eq("type", "practice").eq("goal->>origin", "quick_review").in_("status", ["planned", "active"])
+         .execute())
+
     def quick_review_next_snapshot(self, *, user_id: UUID, session_id: UUID) -> QuickReviewSnapshot:
         """The learner's batch, its applied answers and the first open question with its source rows,
         in one round trip (`v3.quick_review_next_snapshot`); the caller rechecks every row."""

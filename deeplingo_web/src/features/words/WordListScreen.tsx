@@ -45,13 +45,13 @@ export function WordListScreen() {
   });
   const removeWord = useMutation({ mutationFn: (conceptId: string) => lists.removeWord(listId, conceptId), onSuccess: refresh });
 
-  if (detail.isLoading) return <p role="status">Loading the list…</p>;
+  if (detail.isLoading) return <p role="status">Loading the notebook…</p>;
   if (detail.isError || !detail.data) {
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <section className="stack" role="alert">
-        <p className="error">{missing ? "This list was not found." : "The list could not be loaded."}</p>
-        <Link className="btn secondary" to="/words/lists">Back to my lists</Link>
+        <p className="error">{missing ? "This notebook was not found." : "The notebook could not be loaded."}</p>
+        <Link className="btn secondary" to="/words/lists">Back to notebooks</Link>
       </section>
     );
   }
@@ -61,11 +61,13 @@ export function WordListScreen() {
     <section className="stack word-list-detail">
       <div className="row between">
         <h1>{list.name}</h1>
-        <Link className="btn ghost small" to="/words/lists">All lists</Link>
+        <Link className="btn ghost small" to="/words/lists">All notebooks</Link>
       </div>
       <p className="muted small">
-        {list.wordCount} {list.wordCount === 1 ? "word" : "words"} · up to {MAX_LIST_ROWS} per list
+        {list.wordCount} {list.wordCount === 1 ? "word" : "words"} · up to {MAX_LIST_ROWS} per notebook
       </p>
+
+      <Link className="btn primary" to={`/review/quick?group_id=${encodeURIComponent(listId)}`}>Review this notebook</Link>
 
       <ImportBox listId={listId} onDone={refresh} />
 
@@ -82,7 +84,7 @@ export function WordListScreen() {
 
       <section className="stack" aria-labelledby="words-heading">
         <h2 id="words-heading">Words</h2>
-        {list.words.length === 0 ? <p className="muted">No words in this list yet.</p> : null}
+        {list.words.length === 0 ? <p className="muted">No words in this notebook yet.</p> : null}
         <ul className="word-list">
           {list.words.map((word) => (
             <li key={word.conceptId} className="card word-row">
@@ -93,7 +95,7 @@ export function WordListScreen() {
                   {word.aboveLevel ? <span className="badge above-level">Above your level</span> : null}
                 </div>
                 <button type="button" className="btn ghost small" disabled={removeWord.isPending}
-                        aria-label={`Remove ${word.text} from this list`}
+                        aria-label={`Remove ${word.text} from this notebook`}
                         onClick={() => removeWord.mutate(word.conceptId)}>
                   Remove
                 </button>
@@ -109,11 +111,11 @@ export function WordListScreen() {
       <div className="stack">
         <button type="button" className="btn ghost small" disabled={removeList.isPending}
                 onClick={() => {
-                  if (window.confirm("Delete this list? Its words stay in My words.")) removeList.mutate();
+                  if (window.confirm("Delete this notebook? Its words stay in My words.")) removeList.mutate();
                 }}>
-          Delete list
+          Delete notebook
         </button>
-        {removeList.isError ? <p className="error" role="alert">The list could not be deleted. Please try again.</p> : null}
+        {removeList.isError ? <p className="error" role="alert">The notebook could not be deleted. Please try again.</p> : null}
       </div>
     </section>
   );
@@ -126,7 +128,7 @@ function ImportBox({ listId, onDone }: { listId: string; onDone: () => void }) {
   const [running, setRunning] = useState(false);
 
   // Sends the paste in batches of at most 50 lines, one after another, and stops at the first
-  // failure. A batch is safe to send again: words already in the list are only counted.
+  // failure. A batch is safe to send again: words already in the notebook are only counted.
   async function run() {
     const batches = splitIntoBatches(text);
     if (batches.length === 0) return;
@@ -173,7 +175,7 @@ function ImportSummary({ progress, running }: { progress: Progress; running: boo
   if (report.matched) parts.push(`${report.matched} added`);
   if (report.ambiguous) parts.push(`${report.ambiguous} need you to choose a meaning`);
   if (report.unresolved) parts.push(`${report.unresolved} not found in the dictionary`);
-  if (report.alreadyInList) parts.push(`${report.alreadyInList} already in the list`);
+  if (report.alreadyInList) parts.push(`${report.alreadyInList} already in the notebook`);
   if (report.duplicates) parts.push(`${report.duplicates} repeated`);
   if (report.tooLong) parts.push(`${report.tooLong} too long`);
   if (report.aboveLevel) parts.push(`${report.aboveLevel} above your level`);
@@ -183,7 +185,7 @@ function ImportSummary({ progress, running }: { progress: Progress; running: boo
       {!running && progress.failedAt === null ? (
         <p className="small">{parts.length > 0 ? parts.join(" · ") : "Nothing new to add."}</p>
       ) : null}
-      {report.listFull ? <p className="error small" role="alert">The list is full. Remove a word to add more.</p> : null}
+      {report.listFull ? <p className="error small" role="alert">The notebook is full. Remove a word to add more.</p> : null}
       {!running && progress.failedAt !== null ? (
         <p className="error small" role="alert">
           Batch {progress.failedAt} of {progress.total} could not be sent. {parts.length > 0 ? `${parts.join(" · ")} so far. ` : ""}
@@ -241,6 +243,6 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
 }
 
 function chooseError(error: unknown): string {
-  if (listErrorCode(error) === "list_full") return "The list is full. Remove a word first.";
+  if (listErrorCode(error) === "list_full") return "The notebook is full. Remove a word first.";
   return "That meaning could not be saved. Please try again.";
 }

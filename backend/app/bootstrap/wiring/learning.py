@@ -160,11 +160,12 @@ class _RecognitionSchedule:
     def __init__(self, states):
         self.states = states
 
-    def due_cards(self, user_id, *, now, limit):
+    def due_cards(self, user_id, *, now, limit, concept_ids=None):
         from app.modules.learning.application.quick_review import DueReviewCard
         from app.modules.review.domain.models import ReviewMode
         rows = self.states.list_due_for_user(user_id=user_id, due_at=now, limit=limit,
-                                             review_mode=ReviewMode.CONCEPT_TO_MEANING)
+                                             review_mode=ReviewMode.CONCEPT_TO_MEANING,
+                                             **({"concept_ids": concept_ids} if concept_ids is not None else {}))
         return [DueReviewCard(review_state_id=row.id, concept_id=row.concept_id, version=row.version)
                 for row in rows if row.id is not None]
 
@@ -184,6 +185,24 @@ class _ActiveTargets:
                       key=lambda row: str(row.get("created_at") or ""), reverse=True)
 
 
+class _ReviewNotebooks:
+    """Resolve membership only after checking the notebook's owner and learning language."""
+
+    def __init__(self, groups, items, targets):
+        self.groups, self.items, self.targets = groups, items, targets
+
+    def concept_ids_for(self, user_id, group_id, *, language_code):
+        from uuid import UUID
+        group = self.groups.get(user_id, group_id)
+        if group is None or group["language_code"] != language_code:
+            return None
+        saved_ids = {str(value) for value in self.items.saved_ids(group_id)}
+        if not saved_ids:
+            return set()
+        return {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(user_id)
+                if str(row.get("id")) in saved_ids}
+
+
 def get_quick_review_service():
     """M1 S5: a ready-made batch of deterministic meaning questions (policy quick_review_v1), served
     without generation or a model."""
@@ -192,6 +211,7 @@ def get_quick_review_service():
     from app.modules.content.infrastructure.repositories.sense_translations import SenseTranslationRepository
     from app.modules.learning.application.quick_review import QuickReviewService
     from app.modules.learning.infrastructure.quick_review_skips import QuickReviewSkipRepository
+    from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository, WordGroupRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
     if supabase_service is None:
         raise HTTPException(status_code=503, detail="Practice service is unavailable")
@@ -210,6 +230,8 @@ def get_quick_review_service():
         meanings=_SupportMeanings(SenseTranslationRepository(supabase_service)),
         skips=QuickReviewSkipRepository(supabase_service),
         execution=get_activity_execution_service(),
+        notebooks=_ReviewNotebooks(WordGroupRepository(supabase_service), WordGroupItemRepository(supabase_service),
+                                   SavedConceptRepository(supabase_service)),
     )
 
 

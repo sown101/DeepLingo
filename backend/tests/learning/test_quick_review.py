@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -101,6 +101,169 @@ def make_service(*, due=(), saved=(), known=(), scheduled=(), concepts=(), examp
 
 def batch(sessions):
     return sessions.start_or_resume_quick_review_session.call_args.kwargs
+
+
+def notebook_service(*, words, due=(), members=None):
+    service, sessions = make_service(saved=words, due=due, concepts=words)
+    service.notebooks = Mock()
+    service.notebooks.concept_ids_for.return_value = set(members if members is not None else [word.id for word in words])
+
+    def store(**kwargs):
+        service.activities.list_for_session.return_value = [
+            SimpleNamespace(id=uuid4(), concept_id=UUID(item["concept_id"]), prompt_payload=item["prompt_payload"])
+            for item in kwargs["items"]
+        ]
+        if not kwargs["items"]:
+            raise RuntimeError("quick_review_conflict: invalid_batch")
+        return SimpleNamespace(id=uuid4(), status="active"), True
+
+    sessions.start_or_resume_quick_review_session.side_effect = store
+    return service, sessions
+
+
+def test_notebook_filters_both_due_and_new_words_without_changing_their_order():
+    outside, newer, due, older = [concept(text, f"Meaning of {text}.") for text in ("outside", "newer", "due", "older")]
+    cards = [DueReviewCard(uuid4(), word.id, 1) for word in (outside, due)]
+    service, sessions = notebook_service(words=[outside, newer, due, older], due=cards,
+                                          members=[newer.id, due.id, older.id])
+    group_id = uuid4()
+    service.start(USER, group_id=group_id)
+    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(due.id), str(newer.id), str(older.id)]
+    assert all(item["prompt_payload"]["_quick_review_group_id"] == str(group_id) for item in batch(sessions)["items"])
+    service.notebooks.concept_ids_for.assert_called_once_with(USER.id, group_id, language_code="en")
+    assert set(service.schedule.due_cards.call_args.kwargs["concept_ids"]) == {newer.id, due.id, older.id}
+    service.sessions.abandon_quick_review_session.assert_not_called()
+
+
+def test_notebook_preview_uses_the_same_filter_and_never_writes():
+    inside, outside = concept("inside", "Inside."), concept("outside", "Outside.")
+    service, sessions = notebook_service(words=[outside, inside], due=[DueReviewCard(uuid4(), inside.id, 1)],
+                                          members=[inside.id])
+    preview = service.preview(USER, group_id=uuid4())
+    assert (preview.due_count, preview.new_count) == (1, 0)
+    sessions.start_or_resume_quick_review_session.assert_not_called()
+    sessions.abandon_quick_review_session.assert_not_called()
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_missing_or_empty_notebooks_never_fall_back_to_all_words(missing):
+    service, sessions = notebook_service(words=[concept("outside", "Outside.")], members=[])
+    if missing:
+        service.notebooks.concept_ids_for.return_value = None
+    with pytest.raises(QuickReviewError) as raised:
+        service.start(USER, group_id=uuid4())
+    assert (raised.value.status_code, raised.value.code) == (
+        (404, "quick_review_notebook_not_found") if missing else (409, "quick_review_empty"))
+    sessions.abandon_quick_review_session.assert_not_called()
+
+
+def test_same_notebook_resumes_but_switching_scope_abandons_the_old_batch():
+    word = concept("inside", "Inside.")
+    service, sessions = notebook_service(words=[word])
+    group_id = uuid4()
+    started = service.start(USER, group_id=group_id)
+    sessions.open_quick_review_session.return_value = SimpleNamespace(id=started.session_id, status="active")
+    sessions.start_or_resume_quick_review_session.reset_mock()
+    service.saved.reset_mock()
+    assert service.start(USER, group_id=group_id).session_id == started.session_id
+    sessions.start_or_resume_quick_review_session.assert_not_called()
+    service.saved.list_for_user.assert_not_called()
+    service.start(USER)
+    sessions.abandon_quick_review_session.assert_called_once_with(session_id=started.session_id, user_id=USER.id)
+    assert "_quick_review_group_id" not in batch(sessions)["items"][0]["prompt_payload"]
+
+
+def test_different_notebooks_with_the_same_word_do_not_resume_each_others_batches():
+    word = concept("inside", "Inside.")
+    service, sessions = notebook_service(words=[word])
+    first, second = uuid4(), uuid4()
+    started = service.start(USER, group_id=first)
+    sessions.open_quick_review_session.return_value = SimpleNamespace(id=started.session_id, status="active")
+    changed = service.start(USER, group_id=second)
+    assert changed.session_id != started.session_id and changed.created is True
+    sessions.abandon_quick_review_session.assert_called_once_with(session_id=started.session_id, user_id=USER.id)
+    assert batch(sessions)["items"][0]["prompt_payload"]["_quick_review_group_id"] == str(second)
+
+
+def test_a_word_removed_from_the_same_notebook_is_not_resumed():
+    first, second = concept("first", "First."), concept("second", "Second.")
+    service, sessions = notebook_service(words=[first, second])
+    group_id = uuid4()
+    started = service.start(USER, group_id=group_id)
+    sessions.open_quick_review_session.return_value = SimpleNamespace(id=started.session_id, status="active")
+    service.notebooks.concept_ids_for.return_value = {second.id}
+    service.start(USER, group_id=group_id)
+    assert [item["concept_id"] for item in batch(sessions)["items"]] == [str(second.id)]
+    sessions.abandon_quick_review_session.assert_called_once_with(session_id=started.session_id, user_id=USER.id)
+
+
+def test_a_concurrent_rpc_resume_of_another_scope_is_rejected():
+    word = concept("inside", "Inside.")
+    service, sessions = notebook_service(words=[word])
+    sessions.start_or_resume_quick_review_session.side_effect = None
+    sessions.start_or_resume_quick_review_session.return_value = (SimpleNamespace(id=uuid4(), status="active"), False)
+    service.activities.list_for_session.return_value = [
+        SimpleNamespace(id=uuid4(), concept_id=word.id, prompt_payload={"_quick_review_group_id": str(uuid4())})]
+    with pytest.raises(QuickReviewError) as raised:
+        service.start(USER, group_id=uuid4())
+    assert (raised.value.status_code, raised.value.code) == (409, "quick_review_scope_changed")
+    sessions.abandon_quick_review_session.assert_not_called()
+
+
+def test_notebook_adapter_checks_owner_and_language_before_reading_members():
+    from app.bootstrap.wiring.learning import _ReviewNotebooks
+    groups, items, targets = Mock(), Mock(), Mock()
+    reader = _ReviewNotebooks(groups, items, targets)
+    group_id, saved_id, concept_id = uuid4(), uuid4(), uuid4()
+    groups.get.return_value = None
+    assert reader.concept_ids_for(USER.id, group_id, language_code="en") is None
+    groups.get.return_value = {"language_code": "zh"}
+    assert reader.concept_ids_for(USER.id, group_id, language_code="en") is None
+    items.saved_ids.assert_not_called()
+    targets.list_for_user.assert_not_called()
+    groups.get.return_value = {"language_code": "en"}
+    items.saved_ids.return_value = [saved_id]
+    targets.list_for_user.return_value = [{"id": str(saved_id), "concept_id": str(concept_id)},
+                                         {"id": str(uuid4()), "concept_id": str(uuid4())}]
+    assert reader.concept_ids_for(USER.id, group_id, language_code="en") == {concept_id}
+    groups.get.assert_called_with(USER.id, group_id)
+
+
+def test_existing_api_passes_only_the_optional_notebook_selector():
+    service, _ = notebook_service(words=[concept("inside", "Inside.")])
+    group_id = uuid4()
+    verifier = Mock()
+    verifier.verify.return_value = USER
+    app.dependency_overrides[get_jwt_verifier] = lambda: verifier
+    app.dependency_overrides[get_quick_review_service] = lambda: service
+    try:
+        client = TestClient(app)
+        headers = {"Authorization": "Bearer owner.test.jwt"}
+        started = client.post(f"/api/v1/v3/learner/me/quick-review/sessions?group_id={group_id}", headers=headers)
+        assert started.status_code == 200
+        assert service.notebooks.concept_ids_for.call_args.args == (USER.id, group_id)
+        preview = client.get(f"/api/v1/v3/learner/me/quick-review?group_id={group_id}", headers=headers)
+        assert preview.status_code == 200 and preview.json()["new_count"] == 1
+        invalid = client.post("/api/v1/v3/learner/me/quick-review/sessions?group_id=bad", headers=headers)
+        assert invalid.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_abandoning_a_batch_only_updates_this_learners_open_quick_review():
+    from app.modules.learning.infrastructure.learning_sessions import LearningSessionRepository
+    client = Mock()
+    query = client.schema.return_value.table.return_value
+    for method in ("update", "eq", "in_"):
+        getattr(query, method).return_value = query
+    query.execute.return_value.data = []
+    session_id = uuid4()
+    LearningSessionRepository(client).abandon_quick_review_session(session_id=session_id, user_id=USER.id)
+    query.update.assert_called_once_with({"status": "abandoned"})
+    assert query.eq.call_args_list == [
+        (("id", str(session_id)),), (("user_id", str(USER.id)),),
+        (("type", "practice"),), (("goal->>origin", "quick_review"),)]
+    query.in_.assert_called_once_with("status", ["planned", "active"])
 
 
 def test_due_cards_come_first_with_their_version_then_saved_words_without_a_card():

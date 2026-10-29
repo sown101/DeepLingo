@@ -190,6 +190,10 @@ class FakeQuery:
         self.calls.append(("lte", field, value))
         return self
 
+    def in_(self, field, values):
+        self.calls.append(("in", field, values))
+        return self
+
     def order(self, field, **kwargs):
         self.calls.append(("order", field, kwargs))
         return self
@@ -264,6 +268,21 @@ def test_due_query_can_ask_for_one_review_mode_before_the_limit():
 
     assert ("eq", "review_mode", "concept_to_meaning") in client.query.calls
     assert ("limit", 10) in client.query.calls
+
+
+def test_due_query_filters_notebook_members_before_the_limit():
+    client = FakeSupabaseClient([])
+    repo = ReviewStateRepository(client)
+    ids = [uuid4(), uuid4()]
+    repo.list_due_for_user(user_id=USER_A, due_at=datetime.now(UTC), limit=10,
+                           review_mode=ReviewMode.CONCEPT_TO_MEANING, concept_ids=ids)
+    calls = client.query.calls
+    assert ("eq", "user_id", str(USER_A)) in calls
+    assert calls.index(("in", "concept_id", [str(value) for value in ids])) < calls.index(("limit", 10))
+    empty = FakeSupabaseClient([])
+    assert ReviewStateRepository(empty).list_due_for_user(
+        user_id=USER_A, due_at=datetime.now(UTC), concept_ids=[]) == []
+    assert empty.query is None
 
 
 def test_review_event_repository_only_appends_and_lists():

@@ -37,11 +37,13 @@ export class LearningSessionApi {
   // One "choose the meaning" question on a saved word's example sentence.
   // The learner sends no content; the server picks the example and the options.
   // M1 S5: resume the open Quick review batch, or let the server build one.
-  async startQuickReview(): Promise<VideoLearningSessionStart> {
-    this.attempts.setContext("quick-review");
-    const raw = await this.client.post<unknown>("/learner/me/quick-review/sessions", {});
+  async startQuickReview(groupId?: string): Promise<VideoLearningSessionStart> {
+    const context = groupId ? `quick-review:${groupId}` : "quick-review";
+    this.attempts.setContext(context);
+    const query = groupId ? `?group_id=${encodeURIComponent(groupId)}` : "";
+    const raw = await this.client.post<unknown>(`/learner/me/quick-review/sessions${query}`, {});
     const result = parseVideoSessionStart(raw, QUICK_REVIEW_MAX_ACTIVITIES);
-    this.attempts.setContext("quick-review", result.session_id);
+    this.attempts.setContext(context, result.session_id);
     return result;
   }
 
@@ -77,8 +79,9 @@ export class LearningSessionApi {
     await this.client.request<unknown>("DELETE", `/learner/me/quick-review/skips/${encodeURIComponent(conceptId)}`);
   }
 
-  async previewQuickReview(): Promise<QuickReviewPreview> {
-    return parseQuickReviewPreview(await this.client.get<unknown>("/learner/me/quick-review"));
+  async previewQuickReview(groupId?: string): Promise<QuickReviewPreview> {
+    const query = groupId ? `?group_id=${encodeURIComponent(groupId)}` : "";
+    return parseQuickReviewPreview(await this.client.get<unknown>(`/learner/me/quick-review${query}`));
   }
 
   async startExamplePractice(conceptId: string): Promise<VideoLearningSessionStart> {

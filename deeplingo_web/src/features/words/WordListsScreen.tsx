@@ -35,33 +35,33 @@ export function WordListsScreen() {
   return (
     <section className="stack word-lists">
       <div className="row between">
-        <h1>My lists</h1>
+        <h1>Notebooks</h1>
         <Link className="btn ghost small" to="/words">Back to my words</Link>
       </div>
       <p className="muted">
-        Group words by topic or exam, then paste many at once. The app finds each word in the dictionary and asks
+        Group words by topic or exam, then paste many at once. A word can belong to more than one notebook. The app finds each word in the dictionary and asks
         you only when a word has more than one meaning.
       </p>
 
       <form className="card row" onSubmit={submit}>
-        <label htmlFor="new-list-name" className="sr-only">List name</label>
-        <input id="new-list-name" type="text" placeholder="New list, e.g. “Travel”" value={name} maxLength={60}
+        <label htmlFor="new-list-name" className="sr-only">Notebook name</label>
+        <input id="new-list-name" type="text" placeholder="New notebook, e.g. “Travel”" value={name} maxLength={60}
                onChange={(event) => setName(event.target.value)} />
         <button type="submit" className="btn secondary" disabled={!name.trim() || !language || create.isPending}>
-          {create.isPending ? "Creating…" : "Create list"}
+          {create.isPending ? "Creating…" : "Create notebook"}
         </button>
       </form>
       {create.isError ? <p className="error" role="alert">{createError(create.error)}</p> : null}
 
-      {listsQuery.isLoading || profileQuery.isLoading ? <p role="status">Loading your lists…</p> : null}
+      {listsQuery.isLoading || profileQuery.isLoading ? <p role="status">Loading your notebooks…</p> : null}
       {listsQuery.isError || profileQuery.isError ? (
         <div role="alert">
-          <p className="error">Your lists could not be loaded.</p>
+          <p className="error">Your notebooks could not be loaded.</p>
           <button type="button" className="btn secondary" onClick={() => void listsQuery.refetch()}>Retry</button>
         </div>
       ) : null}
       {listsQuery.isSuccess && listsQuery.data.length === 0 ? (
-        <p className="muted">No lists yet. Create one above to start adding words.</p>
+        <p className="muted">No notebooks yet. Create one above to start adding words.</p>
       ) : null}
       <ul className="word-list">
         {(listsQuery.data ?? []).map((list) => (
@@ -82,9 +82,9 @@ export function WordListsScreen() {
 
 function createError(error: unknown): string {
   switch (listErrorCode(error)) {
-    case "list_name_taken": return "You already have a list with that name.";
-    case "too_many_lists": return "You have reached the limit of lists. Delete one first.";
+    case "list_name_taken": return "You already have a notebook with that name.";
+    case "too_many_lists": return "You have reached the limit of notebooks. Delete one first.";
     case "language_not_learned": return "Choose the language you are learning first.";
-    default: return "The list could not be created. Please try again.";
+    default: return "The notebook could not be created. Please try again.";
   }
 }
