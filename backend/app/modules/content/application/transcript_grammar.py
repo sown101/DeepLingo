@@ -85,9 +85,14 @@ def _window(rows, request, language):
     text = joiner.join(pieces)
     start = offsets[str(request.segment_id)] + request.start_codepoint
     end = offsets[str(request.segment_id)] + request.end_codepoint
-    stops = [match.start() for match in re.finditer(r"[。！？]|[.!?](?=\s|[\"'”’)]|$)", text)]
+    stops = [match.start() for match in re.finditer(r"[。！？]|[.!?](?=\s|[\"'”’)]|$)", text)
+             if not (language.split("-")[0] == "en" and text[match.start()] == "."
+                     and re.search(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St)\.$",
+                                   text[max(0, match.start() - 5):match.start() + 1], re.IGNORECASE))]
     left = max((stop + 1 for stop in stops if stop < start), default=0)
     right = min((stop + 1 for stop in stops if stop >= end - 1), default=len(text))
+    while 0 < left < right and text[left] in "\"'”’）)]":
+        left += 1
     while left < right and text[left].isspace():
         left += 1
     while right < len(text) and text[right] in "\"'”’）)]":

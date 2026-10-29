@@ -83,6 +83,19 @@ def test_whole_sentence_is_built_from_adjacent_trusted_segments(source):
     assert view.source == "curriculum_draft"
 
 
+@pytest.mark.parametrize("first, second, start, end, expected", [
+    ("I am Mr.", "Smith.", 0, 5, "I am Mr. Smith."),
+    ("“Hello.” I am", "happy.", 0, 5, "I am happy."),
+    ('"I am', 'happy."', 0, 5, '"I am happy."'),
+])
+def test_sentence_boundaries_keep_english_titles_and_exclude_previous_closing_quotes(source, first, second, start, end, expected):
+    f = source
+    f.rows[0]["text"], f.rows[1]["text"] = first, second
+    view = f.service.explain(f.user, f.item, request(f, segment_id=f.rows[1]["id"],
+                                                  start_codepoint=start, end_codepoint=end, scope="sentence"))
+    assert view.source_text == expected
+
+
 def test_missing_grammar_uses_one_ai_explanation_shared_across_learners(source):
     f = source
     f.points.for_keys.return_value = []
