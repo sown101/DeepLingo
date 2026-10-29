@@ -1,4 +1,4 @@
-# Nạp giáo trình (ADR-019)
+# Nạp giáo trình
 
 Giáo trình là dữ liệu tham khảo dùng chung, được viết thành file trong repo và chỉ được nạp vào
 DB qua script dưới đây. Không sửa giáo trình trên dashboard.
@@ -22,7 +22,7 @@ DB qua script dưới đây. Không sửa giáo trình trên dashboard.
   - `[[units]]`: theo thứ tự học. Mỗi bài có `key` (`en.a1.u01-greetings`), `title`,
     `topic`, 1–3 `can_do`, 0–2 `grammar` và 1–12 `words`.
 - Mỗi từ có `headword`, `sense_id` và `gloss`:
-  - `sense_id` là nghĩa trong `v3.dictionary_entries` (ADR-017);
+  - `sense_id` là nghĩa trong `v3.dictionary_entries`;
   - `gloss` là phần đầu của chính nghĩa đó, để người duyệt đọc được và để script phát hiện
     nghĩa đã đổi khi nhập lại từ điển.
 - Không chép giải thích, ví dụ hay thứ tự bài của sách thương mại

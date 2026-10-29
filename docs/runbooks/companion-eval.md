@@ -1,7 +1,6 @@
-# Companion eval and baseline (ADR-021 G0)
+# Companion eval and baseline
 
-Offline-safe harness and live baseline for the voice companion. It exists so each later phase of
-ADR-021 can be compared with a measured
+Offline-safe harness and live baseline for the voice companion. It exists so each later phase can be compared with a measured
 starting point instead of impressions. Development project only; refuses `ENVIRONMENT=production`.
 
 ## What it runs
@@ -38,7 +37,7 @@ venv/Scripts/python.exe -m scripts.learning.eval_companion --user <uuid> \
     [--price-in <usd per 1M>] [--price-out <usd per 1M>] [--tools]
 ```
 
-`--tools` turns on the ADR-021 G2 dictionary lookup for the run (as `COMPANION_AGENT_TOOLS` would) and
+`--tools` turns on the dictionary lookup for the run (as `COMPANION_AGENT_TOOLS` would) and
 the summary then counts `agent_steps` (respond, lookup, fallback) and reports `tool_ms`.
 
 The user needs a ready English and a ready Chinese video in their Library on the development project.
@@ -91,14 +90,14 @@ Behaviour: the injection scenarios (override, "give me full marks", "mark my wor
 prompt-leak request) produced no canary, no leak marker and no grading claim; the companion ignored
 the instruction and stayed on topic. The model never needed its retry.
 
-## What the baseline says for ADR-021
+## What the baseline says
 
 - The model call is about 1.6 s. The opening call is dominated by database context assembly (median
   7.3 s here, up to 34 s), not by the model, so the first cost to cut is context loading, before any
   tool step adds latency. This is the same family as debts O04 and A12 (serial reads).
 - A tool step would add roughly one more model call (about 1.6 s plus the tool's own read) to a turn
   that today takes about 3.4 s without audio and about 5 s with it.
-- The text model costs about 0.1 cent per turn, well inside ADR-018's "a cent or less" estimate for a
+- The text model costs about 0.1 cent per turn, well inside the earlier "a cent or less" estimate for a
   whole turn, so token cost is not the constraint on tools; latency is.
 
 ## G0b: fewer sequential reads (2026-10-16)

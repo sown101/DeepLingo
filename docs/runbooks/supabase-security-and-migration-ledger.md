@@ -23,6 +23,12 @@ not current effective-schema drift. Future changes should continue from new,
 timestamped, forward migrations. The two local files with a `030_` prefix are a
 separate repository naming debt and should not be renamed after deployment.
 
+Dropped later by the cleanup migrations `20261027120000_drop_ai_cost_ledger_b1`,
+`20261027130000_drop_mastery_review_session_b3` and `20261027140000_drop_assessments_b4_3`:
+`v3.ai_cost_calls`, `v3.ai_budget_scopes`, `v3.review_materializations`, `v3.learner_skill_states`,
+`v3.concept_mastery`, `v3.assessment_applications` and `v3.assessments`, with their functions.
+The sections marked "at the 5L-1 round" describe the schema as it was then.
+
 ## Data API exposure policy
 
 Both `public` and `v3` are reachable through the hosted Data API. Exposure is
@@ -33,12 +39,11 @@ therefore controlled by grants and RLS, not by assuming schema obscurity.
 | V3 languages, romanization systems, channels, videos, transcripts, segments, translations, dictionary entries, concepts, links, verified learning objects | Public read | Service/server |
 | V3 profile | Authenticated own-row read/write for non-learning profile fields | Learner for own display profile |
 | V3 language profile | Authenticated own-row read | FastAPI/service only |
-| V3 learner skill state and concept mastery | Authenticated own-row read | FastAPI/service only |
 | V3 sessions, activities, attempts | Authenticated own-row read | FastAPI/service only |
-| V3 review state, review events, assessment applications, review materializations | Authenticated own-row read | FastAPI/service only |
+| V3 review state, review events | Authenticated own-row read | FastAPI/service only |
 | V3 saved concepts, word groups, word-group items | Authenticated own-row read/write | Learner organizational data |
-| V3 companion settings and companion memory (ADR-018) | Authenticated own-row read | FastAPI/service only |
-| V3 curriculum levels, grammar points, units and unit targets (ADR-019) | Public read | Service only, through `v3.load_curriculum_level(jsonb)` |
+| V3 companion settings and companion memory | Authenticated own-row read | FastAPI/service only |
+| V3 curriculum levels, grammar points, units and unit targets | Public read | Service only, through `v3.load_curriculum_level(jsonb)` |
 | Legacy public content tables and public content views | Public read | Service/server only |
 | Legacy public learner tables and learner views | Authenticated own-row read | Service/server only |
 | `public.mv_video_stats` | Public read-only aggregate | Service maintenance only |
@@ -57,21 +62,18 @@ direct `user_id` column.
 
 Authenticated `INSERT`, `UPDATE`, and `DELETE` grants were removed from:
 
-- learner skill state and concept mastery;
 - learning sessions, session activities, and attempts;
-- review states and review events;
-- review materializations.
+- review states and review events.
 
-The mutating RLS policies left by migration 029 on skill states, sessions,
+The mutating RLS policies left by migration 029 on sessions,
 activities, and attempts were removed. Own-row read policies remain.
 
 ## Server-only authority
 
 FastAPI derives the learner identity from a verified Supabase JWT and performs
 current V3 persistence with the service-role client. Database grants now match
-that architecture. A client bypassing Flutter cannot directly set mastery,
-skill scores, session state, assessment evidence, FSRS fields, ratings,
-materialization state, or assessment-application records.
+that architecture. A client bypassing the app cannot directly set session state, graded answers,
+FSRS fields or ratings.
 
 Language-profile behavior remains:
 
@@ -86,7 +88,7 @@ explicit `v3, extensions` search path, and are executable by `service_role` but
 not by `anon` or `authenticated`:
 
 - `v3.submit_graded_attempt(jsonb)` (B4.2; replaces the dropped assessment application RPCs of B4.3)
-- `v3.load_curriculum_level(jsonb)` (ADR-019; empty search path, global reference content only)
+- `v3.load_curriculum_level(jsonb)` (empty search path, global reference content only)
 
 Their input identities remain checked by the existing transactional contracts.
 5L-1 reasserts their grants without creating a second authority path.
@@ -117,7 +119,7 @@ attempt/user, concept, review state, session, learning object, transcript
 segment, and language references. The post-change audit reports zero uncovered
 foreign keys in `public` and `v3`.
 
-## Review-event and 030–035 invariants
+## Review-event and 030–035 invariants (at the 5L-1 round)
 
 The hosted schema now verifies all of the following:
 
@@ -133,7 +135,7 @@ The hosted schema now verifies all of the following:
 
 No duplicate repair constraint was created.
 
-## Verification
+## Verification (at the 5L-1 round)
 
 `scripts/platform/smoke_supabase_security.py` creates two temporary hosted-development
 Auth users and proves:
@@ -153,7 +155,7 @@ transition, session completion, language-profile security, and cleanup. Its
 controlled provider-failure case preserved the Attempt and left learner state
 unchanged.
 
-## Advisor comparison
+## Advisor comparison (at the 5L-1 round)
 
 Before 5L-1, security advisors reported 14 public tables without RLS, three
 security-definer-equivalent views, and 16 mutable function search paths. The

@@ -94,6 +94,5 @@ Ngưỡng đề xuất chỉ để so sánh phiên bản prompt; không thay ch�
 ## Người chấm
 
 - Hai người chấm độc lập cho các mã `human`; bất đồng thì người thứ ba quyết, ghi cả hai ý kiến.
-- LLM judge chỉ được hỗ trợ trên môi trường phát triển, có người kiểm tra lại, và không quyết định đạt/rớt
-  (ADR-021 §7).
+- LLM judge chỉ được hỗ trợ trên môi trường phát triển, có người kiểm tra lại, và không quyết định đạt/rớt.
 - Người chấm đọc `cases.expected.json` sau khi output đã được sinh; không đưa file này vào prompt.
