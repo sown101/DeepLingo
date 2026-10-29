@@ -1,5 +1,5 @@
 ﻿import { lazy, useCallback, useMemo } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./app/AuthProvider";
 import { RequireAuth } from "./app/RequireAuth";
 import { RequireOnboarding } from "./app/RequireOnboarding";
@@ -43,15 +43,6 @@ const ShadowingScreen = lazy(() =>
 const JamScreen = lazy(() =>
   import("./features/speaking/JamScreen").then((m) => ({ default: m.JamScreen })),
 );
-const CompanionScreen = lazy(() =>
-  import("./features/companion/CompanionScreen").then((m) => ({ default: m.CompanionScreen })),
-);
-const SpeakingPracticeScreen = lazy(() =>
-  import("./features/companion/SpeakingPracticeScreen").then((m) => ({ default: m.SpeakingPracticeScreen })),
-);
-const RealtimeScreen = lazy(() =>
-  import("./features/companion/RealtimeScreen").then((m) => ({ default: m.RealtimeScreen })),
-);
 const WordListsScreen = lazy(() =>
   import("./features/words/WordListsScreen").then((m) => ({ default: m.WordListsScreen })),
 );
@@ -73,6 +64,15 @@ const CompanionMemoryScreen = lazy(() =>
 const AccountScreen = lazy(() =>
   import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
 );
+
+const AgentScreen = lazy(() => import("./features/companion/AgentScreen").then(module => ({ default: module.AgentScreen })));
+
+function AgentRedirect({ mode }: { mode: string }) {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  params.set("mode", mode);
+  return <Navigate replace to={{ pathname: "/agent", search: `?${params}`, hash: location.hash }} state={location.state} />;
+}
 
 function ConfigGate({ children }: { children: React.ReactNode }) {
   const config = loadConfig();
@@ -137,11 +137,13 @@ function AppRoutesWithContainer() {
                 <Route path="/words/:conceptId/practice" element={<LearningSessionScreen examplePractice />} />
                 <Route path="/review/quick" element={<QuickReviewScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
-                <Route path="/speaking" element={<JamScreen />} />
-                <Route path="/companion" element={<CompanionScreen />} />
+                <Route path="/agent" element={<AgentScreen />} />
+                <Route path="/speaking/jam" element={<JamScreen />} />
+                <Route path="/speaking" element={<AgentRedirect mode="conversation" />} />
+                <Route path="/companion" element={<AgentRedirect mode="conversation" />} />
                 <Route path="/companion/memory" element={<CompanionMemoryScreen />} />
-                <Route path="/companion/realtime" element={<RealtimeScreen />} />
-                <Route path="/companion/speak" element={<SpeakingPracticeScreen />} />
+                <Route path="/companion/realtime" element={<AgentRedirect mode="voice" />} />
+                <Route path="/companion/speak" element={<AgentRedirect mode="words" />} />
                 {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
                 <Route path="/progress" element={<Navigate to="/home" replace />} />
                 <Route path="/account" element={<AccountScreen />} />

@@ -125,7 +125,7 @@ export function HomeScreen() {
             <span>A short voice chat using words from your videos.</span>
           </span>
         </Link>
-        <Link className="home-tile-link soft" to="/speaking">
+        <Link className="home-tile-link soft" to="/speaking/jam">
           <span className="home-tile-icon speaking" aria-hidden="true" />
           <span className="home-tile-text">
             <strong>Speak for one minute</strong>

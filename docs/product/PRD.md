@@ -381,7 +381,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi (Đã chốt 2026-10-29, Q17).** Người dùng tự tạo agent; nhiều agent, nhiều vai hoặc nhiều nhân vật. **Chỉ có một agent.**
 
-**Trạng thái.** **Đã chốt, chưa làm** (cần gộp các màn hiện có và chuyển chức năng). **Cần chốt.** Q15 (còn: số từ trọng tâm tối đa, cách bố trí khung trò chuyện).
+**Trạng thái.** **code written, tested locally** cho cấu trúc/định tuyến: một màn `/agent`, biểu tượng và khung nhỏ; giữ chọn từ và đồng ý theo phiên, JAM và memory. Những thay đổi hành vi agent ở giai đoạn sau: **Đã chốt, chưa làm**. **Cần chốt.** Q15 (còn: số từ trọng tâm tối đa, cách bố trí khung trò chuyện).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
