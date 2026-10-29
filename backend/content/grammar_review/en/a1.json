@@ -1,0 +1,155 @@
+{
+  "format": "deeplingo-grammar-bank-v1",
+  "catalogue_source": "deeplingo",
+  "authorship": "ai_draft",
+  "language": "en",
+  "level": "A1",
+  "support_language": "vi",
+  "version": 1,
+  "topics": [
+    {"key": "verbs", "title": "Câu với động từ"},
+    {"key": "noun-phrases", "title": "Cụm danh từ"}
+  ],
+  "points": [
+    {
+      "key": "en.a1.be",
+      "title": "To be ở hiện tại: khẳng định, phủ định và câu hỏi",
+      "topic_key": "verbs",
+      "questions": [
+        {
+          "id": "en.a1.be.01",
+          "prompt": "Chọn dạng đúng của be: I ___ a student.",
+          "options": [{"id": "a", "text": "am"}, {"id": "b", "text": "is"}, {"id": "c", "text": "are"}, {"id": "d", "text": "be"}],
+          "correct_option_id": "a",
+          "explanation": "Với chủ ngữ I, dạng hiện tại của be là am: I am a student (Tôi là học sinh)."
+        },
+        {
+          "id": "en.a1.be.02",
+          "prompt": "Chọn dạng đúng của be: They ___ at home.",
+          "options": [{"id": "a", "text": "is"}, {"id": "b", "text": "am"}, {"id": "c", "text": "be"}, {"id": "d", "text": "are"}],
+          "correct_option_id": "d",
+          "explanation": "They đi với are: They are at home (Họ đang ở nhà)."
+        },
+        {
+          "id": "en.a1.be.03",
+          "prompt": "Chọn từ mở đầu câu hỏi: ___ she your teacher?",
+          "options": [{"id": "a", "text": "Am"}, {"id": "b", "text": "Are"}, {"id": "c", "text": "Is"}, {"id": "d", "text": "Be"}],
+          "correct_option_id": "c",
+          "explanation": "She đi với is. Khi hỏi có/không, đưa is lên trước chủ ngữ: Is she your teacher?"
+        },
+        {
+          "id": "en.a1.be.04",
+          "prompt": "Điền dạng phủ định của be: He ___ tired. He feels fine.",
+          "options": [{"id": "a", "text": "aren't"}, {"id": "b", "text": "isn't"}, {"id": "c", "text": "am not"}, {"id": "d", "text": "don't"}],
+          "correct_option_id": "b",
+          "explanation": "He đi với is; dạng phủ định is not thường rút gọn thành isn't. He isn't tired nghĩa là anh ấy không mệt."
+        }
+      ]
+    },
+    {
+      "key": "en.a1.present_simple",
+      "title": "Hiện tại đơn với động từ thường",
+      "topic_key": "verbs",
+      "questions": [
+        {
+          "id": "en.a1.present_simple.01",
+          "prompt": "Chọn dạng hiện tại đơn: She ___ to school every day.",
+          "options": [{"id": "a", "text": "go"}, {"id": "b", "text": "goes"}, {"id": "c", "text": "going"}, {"id": "d", "text": "gone"}],
+          "correct_option_id": "b",
+          "explanation": "Ở hiện tại đơn, chủ ngữ she cần động từ ngôi thứ ba số ít. Go đổi thành goes: She goes to school every day."
+        },
+        {
+          "id": "en.a1.present_simple.02",
+          "prompt": "Chọn dạng phủ định ở hiện tại đơn: We ___ coffee.",
+          "options": [{"id": "a", "text": "doesn't drink"}, {"id": "b", "text": "not drink"}, {"id": "c", "text": "isn't drink"}, {"id": "d", "text": "don't drink"}],
+          "correct_option_id": "d",
+          "explanation": "Với we, dùng do not (don't) rồi đến động từ nguyên thể: We don't drink coffee (Chúng tôi không uống cà phê)."
+        },
+        {
+          "id": "en.a1.present_simple.03",
+          "prompt": "Chọn trợ động từ để hỏi ở hiện tại đơn: ___ he work here?",
+          "options": [{"id": "a", "text": "Do"}, {"id": "b", "text": "Is"}, {"id": "c", "text": "Does"}, {"id": "d", "text": "Are"}],
+          "correct_option_id": "c",
+          "explanation": "He cần trợ động từ does khi hỏi với động từ thường. Sau does, work giữ nguyên: Does he work here?"
+        },
+        {
+          "id": "en.a1.present_simple.04",
+          "prompt": "Chọn dạng hiện tại đơn: I ___ English every evening.",
+          "options": [{"id": "a", "text": "study"}, {"id": "b", "text": "studies"}, {"id": "c", "text": "studying"}, {"id": "d", "text": "to study"}],
+          "correct_option_id": "a",
+          "explanation": "Với I, dùng dạng nguyên thể study ở hiện tại đơn: I study English every evening (Tôi học tiếng Anh mỗi tối)."
+        }
+      ]
+    },
+    {
+      "key": "en.a1.articles",
+      "title": "Mạo từ a, an và the",
+      "topic_key": "noun-phrases",
+      "questions": [
+        {
+          "id": "en.a1.articles.01",
+          "prompt": "Chọn mạo từ bất định để nói “một quả táo”: I eat ___ apple every day.",
+          "options": [{"id": "a", "text": "a"}, {"id": "b", "text": "an"}, {"id": "c", "text": "the"}, {"id": "d", "text": "(không có mạo từ)"}],
+          "correct_option_id": "b",
+          "explanation": "Apple là danh từ đếm được số ít, bắt đầu bằng một âm nguyên âm. Dùng an apple khi nói một quả táo chưa xác định."
+        },
+        {
+          "id": "en.a1.articles.02",
+          "prompt": "Chọn mạo từ bất định khi nói nghề nghiệp: She is ___ engineer.",
+          "options": [{"id": "a", "text": "a"}, {"id": "b", "text": "the"}, {"id": "c", "text": "(không có mạo từ)"}, {"id": "d", "text": "an"}],
+          "correct_option_id": "d",
+          "explanation": "Engineer bắt đầu bằng một âm nguyên âm nên dùng an: She is an engineer (Cô ấy là kỹ sư)."
+        },
+        {
+          "id": "en.a1.articles.03",
+          "prompt": "Chọn mạo từ xác định khi nói về Mặt Trời của chúng ta: ___ sun is bright today.",
+          "options": [{"id": "a", "text": "The"}, {"id": "b", "text": "A"}, {"id": "c", "text": "An"}, {"id": "d", "text": "(không có mạo từ)"}],
+          "correct_option_id": "a",
+          "explanation": "Dùng the khi người nói và người nghe đều xác định được đối tượng. Ở đây đó là Mặt Trời: The sun is bright today."
+        },
+        {
+          "id": "en.a1.articles.04",
+          "prompt": "Chọn mạo từ bất định để giới thiệu một quyển sách chưa nhắc tới: I have ___ book.",
+          "options": [{"id": "a", "text": "an"}, {"id": "b", "text": "the"}, {"id": "c", "text": "a"}, {"id": "d", "text": "(không có mạo từ)"}],
+          "correct_option_id": "c",
+          "explanation": "Book là danh từ đếm được số ít và bắt đầu bằng âm phụ âm. Dùng a book khi giới thiệu một quyển sách chưa xác định."
+        }
+      ]
+    },
+    {
+      "key": "en.a1.possessive_adjectives",
+      "title": "Từ chỉ sở hữu đứng trước danh từ",
+      "topic_key": "noun-phrases",
+      "questions": [
+        {
+          "id": "en.a1.possessive_adjectives.01",
+          "prompt": "Điền từ chỉ sở hữu của chính cô ấy: She has a bag. This is ___ bag.",
+          "options": [{"id": "a", "text": "his"}, {"id": "b", "text": "her"}, {"id": "c", "text": "hers"}, {"id": "d", "text": "she"}],
+          "correct_option_id": "b",
+          "explanation": "Her đứng trước danh từ để nói “của cô ấy”: her bag. Hers dùng thay cho cả cụm danh từ, không đứng ngay trước bag."
+        },
+        {
+          "id": "en.a1.possessive_adjectives.02",
+          "prompt": "Chọn từ đúng: We have a classroom. This is ___ classroom.",
+          "options": [{"id": "a", "text": "ours"}, {"id": "b", "text": "us"}, {"id": "c", "text": "our"}, {"id": "d", "text": "we"}],
+          "correct_option_id": "c",
+          "explanation": "Our đứng trước danh từ để nói “của chúng tôi/chúng ta”: our classroom. Ours không đứng ngay trước danh từ."
+        },
+        {
+          "id": "en.a1.possessive_adjectives.03",
+          "prompt": "Chọn từ đúng: I have a new phone. ___ phone is blue.",
+          "options": [{"id": "a", "text": "My"}, {"id": "b", "text": "Mine"}, {"id": "c", "text": "Me"}, {"id": "d", "text": "I"}],
+          "correct_option_id": "a",
+          "explanation": "My đứng trước phone để nói “điện thoại của tôi”. Mine thay cho cả cụm my phone nên không dùng Mine phone."
+        },
+        {
+          "id": "en.a1.possessive_adjectives.04",
+          "prompt": "Chọn từ đúng: They have two bikes. These are ___ bikes.",
+          "options": [{"id": "a", "text": "theirs"}, {"id": "b", "text": "them"}, {"id": "c", "text": "they"}, {"id": "d", "text": "their"}],
+          "correct_option_id": "d",
+          "explanation": "Their đứng trước danh từ để nói “của họ”: their bikes. Theirs là đại từ sở hữu và không đứng ngay trước bikes."
+        }
+      ]
+    }
+  ]
+}

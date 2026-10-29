@@ -18,6 +18,15 @@ Chinese video coverage keeps its label and percentage with the visible warning "
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
 
+The grammar-bank offline validator and 32 AI draft questions are **code written**, **tested locally** on their own branch,
+not **verified in a real environment**. The bank uses
+DeepLingo's own catalogue (the owner's Q16 decision), with four points and sixteen questions per language, English A1
+and Chinese HSK1, explained in Vietnamese. The owner approved drafting inside this Codex session, with no additional
+provider calls. These are drafts: no owner sample approval, release, review screen, result storage, migration or deploy.
+The validator requires owner sample approval tied to the exact content hash before a bank is eligible for release.
+Automatic checks do not establish linguistic correctness or complete level coverage. The owner stopped this task's
+i18n work because an uncommitted implementation already exists in the original checkout.
+
 | Step | What it does | PRs |
 |---|---|---|
 | L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
@@ -48,6 +57,14 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Grammar-bank candidate, based on `origin/main` at `d0f871f`, checked on 2026-10-30: backend `python -m pytest -q`
+**2210 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
+the new bank suite **31 passed**. Offline CLI validation accepts both drafts and `--for-release` refuses both without
+owner sample approval, including with empty AI credentials. No existing tests were edited. Web typecheck, **506 tests**,
+lint (0 errors, 3 existing warnings), build and bundle budget (**114.3 / 115 KiB**) pass;
+deterministic browser tests **76 passed**, four Node helper suites **30 passed**. All services are mocked.
+No external AI provider, database or deployed application was exercised for this candidate.
 
 Chinese coverage warning: `npm run typecheck`, `npm test` (**506 passed**), `npm run lint` (0 errors, 3 existing Hooks
 warnings), `npm run build` and `npm run check:bundle` (**114.3 / 115 KiB**) pass locally. Regression tests failed before
