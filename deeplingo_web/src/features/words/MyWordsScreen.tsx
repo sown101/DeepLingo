@@ -69,7 +69,7 @@ export function MyWordsScreen() {
         <h1>My words</h1>
         <div className="row">
           <Link className="btn secondary small" to="/companion/speak?entry=home">Speak with these words</Link>
-          <Link className="btn secondary small" to="/words/lists">My lists</Link>
+          <Link className="btn secondary small" to="/words/lists">Notebooks</Link>
           <Link className="btn secondary small" to="/learning-progress">Learning progress</Link>
         </div>
       </div>

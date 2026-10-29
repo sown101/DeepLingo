@@ -96,8 +96,9 @@ describe("My lists screen", () => {
     mount(<WordListsScreen />, c, "/words/lists", "/words/lists");
     expect(await screen.findByText("Travel")).toBeInTheDocument();
     expect(screen.getByText(/1 word · 2 waiting for you/)).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("List name"), "  IELTS ");
-    await userEvent.click(screen.getByRole("button", { name: "Create list" }));
+    expect(screen.getByRole("heading", { name: "Notebooks" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Notebook name"), "  IELTS ");
+    await userEvent.click(screen.getByRole("button", { name: "Create notebook" }));
     await waitFor(() => expect(c.lists.create).toHaveBeenCalledWith("en", "IELTS"));
     expect(await screen.findByText("list page")).toBeInTheDocument();
   });
@@ -106,9 +107,9 @@ describe("My lists screen", () => {
     const taken = new ApiError("conflict", 409, { code: "list_name_taken" });
     const c = container({ create: vi.fn(async () => { throw taken; }) });
     mount(<WordListsScreen />, c, "/words/lists", "/words/lists");
-    await userEvent.type(await screen.findByLabelText("List name"), "Travel");
-    await userEvent.click(screen.getByRole("button", { name: "Create list" }));
-    expect(await screen.findByText("You already have a list with that name.")).toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText("Notebook name"), "Travel");
+    await userEvent.click(screen.getByRole("button", { name: "Create notebook" }));
+    expect(await screen.findByText("You already have a notebook with that name.")).toBeInTheDocument();
   });
 });
 
@@ -135,6 +136,7 @@ describe("One list screen", () => {
     expect(screen.getByText("Waiting for you · 2")).toBeInTheDocument();
     expect(screen.getByText("Where money is kept.")).toBeInTheDocument();
     expect(screen.getByText(/Not found in the dictionary/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review this notebook" })).toHaveAttribute("href", `/review/quick?group_id=${LIST}`);
   });
 
   it("sends a long paste in batches of at most fifty lines and reports the total", async () => {
@@ -170,7 +172,7 @@ describe("One list screen", () => {
     await userEvent.click(await screen.findByLabelText("Paste words, one per line"));
     await userEvent.paste(Array.from({ length: 120 }, (_, n) => `word${n}`).join("\n"));
     await userEvent.click(screen.getByRole("button", { name: "Add words" }));
-    expect(await screen.findByText("The list is full. Remove a word to add more.")).toBeInTheDocument();
+    expect(await screen.findByText("The notebook is full. Remove a word to add more.")).toBeInTheDocument();
     expect(importBatch).toHaveBeenCalledTimes(1);
   });
 
@@ -186,13 +188,13 @@ describe("One list screen", () => {
   it("removes a word from the list only", async () => {
     const c = container();
     open(c);
-    await userEvent.click(await screen.findByRole("button", { name: "Remove airport from this list" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove airport from this notebook" }));
     await waitFor(() => expect(c.lists.removeWord).toHaveBeenCalledWith(LIST, "c1"));
   });
 
   it("says when the list is not found", async () => {
     const detail = vi.fn(async () => { throw new ApiError("not_found", 404, { code: "list_not_found" }); });
     open(container({ detail }));
-    expect(await screen.findByText("This list was not found.")).toBeInTheDocument();
+    expect(await screen.findByText("This notebook was not found.")).toBeInTheDocument();
   });
 });

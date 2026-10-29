@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { McqRenderer } from "../shared/activities/ActivityRenderers";
 import type { ParsedActivity } from "../shared/activities/activityModels";
@@ -14,10 +14,16 @@ import {
 // M1 S5/S7d Quick review: a server-built batch of meaning questions (MCQ only). The server picks the
 // words, serves the stored questions through its own next and applies answers to the review schedule.
 export function QuickReviewScreen() {
+  const [params] = useSearchParams();
+  const groupId = params.get("group_id") || undefined;
+  return <QuickReviewSession key={groupId ?? "all"} groupId={groupId} />;
+}
+
+function QuickReviewSession({ groupId }: { groupId?: string }) {
   const { learningSession } = useContainer();
   const runner = useSessionRunner({
-    key: "quick-review",
-    start: () => learningSession.startQuickReview(),
+    key: `quick-review:${groupId ?? "all"}`,
+    start: () => learningSession.startQuickReview(groupId),
     next: (sessionId) => learningSession.nextQuickReview(sessionId),
   });
   const { state, busy } = runner;
@@ -31,6 +37,7 @@ export function QuickReviewScreen() {
           Leave practice
         </Link>
       </div>
+      {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
       <SessionProgress state={state} />
       <SessionStatus state={state} />
 

@@ -340,6 +340,44 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toBeVisible();
   });
 
+  test("Notebooks share a saved word and keep their own Review selection", async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const groupA = "55555555-5555-5555-5555-555555555555";
+    const groupB = "66666666-6666-6666-6666-666666666666";
+    const notebooks = [groupA, groupB].map((id, index) => ({
+      id, language_code: "en", name: index === 0 ? "Travel" : "Exam", description: null, word_count: 1, waiting_count: 0,
+    }));
+    const scopes: string[] = [];
+    await page.route(`**${API}/learner/me/lists**`, route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === `${API}/learner/me/lists`) return json(route, notebooks);
+      const notebook = notebooks.find(item => path.endsWith(`/${item.id}`));
+      if (!notebook) return route.fallback();
+      return json(route, { ...notebook, waiting: [], words: [{ concept_id: CONCEPT_ID, text: "elephant",
+        gloss: "con voi", status: "active", rung: 0, level_label: "A1", above_level: false }] });
+    });
+    await page.route(`**${API}/learner/me/quick-review/sessions?*`, route => {
+      scopes.push(new URL(route.request().url()).searchParams.get("group_id") ?? "missing");
+      expect(route.request().postDataJSON()).toEqual({});
+      return json(route, { session_id: QR_SESSION, session_type: "practice", status: "active", created: true,
+        activity_count: 10, next_session_activity_id: QR_ACTIVITY });
+    });
+    await page.goto("http://localhost:5173/words/lists");
+    await expect(page.getByRole("heading", { name: "Notebooks" })).toBeVisible();
+    for (const notebook of notebooks) {
+      await page.getByRole("link", { name: notebook.name, exact: true }).click();
+      await expect(page.getByText("elephant", { exact: true })).toBeVisible();
+      await page.getByRole("link", { name: "Review this notebook" }).click();
+      await expect(page).toHaveURL(new RegExp(`group_id=${notebook.id}`));
+      await expect(page.getByText("What does “elephant” mean?", { exact: true })).toBeVisible();
+      await page.getByRole("link", { name: "Back to notebook" }).click();
+      await page.getByRole("link", { name: "All notebooks" }).click();
+    }
+    // StrictMode replays each mount; duplicate start calls have the same selector and are idempotent.
+    expect(scopes.filter((scope, index) => scope !== scopes[index - 1])).toEqual([groupA, groupB]);
+    await page.screenshot({ path: info.outputPath("notebooks-mobile.png"), fullPage: true, animations: "disabled" });
+  });
+
   test("live harness Quick review helper follows the current Home and server completion", async ({ page }) => {
     await page.goto("/home");
     const result = await quickReview(page);

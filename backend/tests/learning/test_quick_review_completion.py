@@ -176,6 +176,16 @@ def test_a_skipped_question_counts_as_done_without_an_answer():
                                                             status="completed")
 
 
+def test_an_abandoned_notebook_batch_cannot_be_continued_or_completed():
+    session = quick_review_session(status="abandoned")
+    service, sessions = serving_service(session, [SimpleNamespace(id=uuid4(), status="active")])
+    with pytest.raises(QuickReviewError) as error:
+        service.next(USER, session.id)
+    assert (error.value.status_code, error.value.code) == (409, "quick_review_scope_changed")
+    service.execution.get_listed_execution.assert_not_called()
+    sessions.update_status_for_user.assert_not_called()
+
+
 def test_next_serves_the_first_open_question_reading_answers_once_for_the_batch():
     session = quick_review_session()
     answered, open_one, later = (SimpleNamespace(id=uuid4(), status="active") for _ in range(3))

@@ -91,11 +91,16 @@ class ReviewStateRepository(V3Repository):
         due_at: datetime,
         limit: int = 50,
         review_mode: ReviewMode | None = None,
+        concept_ids: list[UUID] | None = None,
     ) -> list[ReviewState]:
         """Due cards, earliest first; only one ReviewMode when given (the limit then counts that mode only)."""
+        if concept_ids == []:
+            return []
         query = self.table().select("*").eq("user_id", str(user_id)).lte("due_at", due_at.isoformat())
         if review_mode is not None:
             query = query.eq("review_mode", review_mode.value)
+        if concept_ids is not None:
+            query = query.in_("concept_id", [str(concept_id) for concept_id in concept_ids])
         result = query.order("due_at").limit(limit).execute()
         return [ReviewState(**row) for row in (result.data or [])]
 

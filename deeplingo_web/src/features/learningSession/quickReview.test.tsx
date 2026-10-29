@@ -33,9 +33,9 @@ const decoded = (snapshot: unknown) => {
   return { state, activity: parseActivityResult(state.current_activity) };
 };
 
-function mountSession(api: object) {
+function mountSession(api: object, path = "/review/quick") {
   return render(
-    <MemoryRouter initialEntries={["/review/quick"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/review/quick" element={
           <ContainerProvider container={{ learningSession: api } as unknown as AppContainer}>
@@ -48,6 +48,19 @@ function mountSession(api: object) {
 }
 
 describe("Quick review (M1 S5)", () => {
+  it("keeps the notebook selector when starting and offers a path back to it", async () => {
+    const groupId = "55555555-5555-5555-5555-555555555555";
+    const api = {
+      startQuickReview: vi.fn(async () => ({ session_id: ids.session, status: "active", activity_count: 1,
+                                            created: true, next_session_activity_id: ids.sessionActivity })),
+      nextQuickReview: vi.fn(async () => decoded(mcq)),
+      attempts: { submitAnswer: vi.fn() },
+    };
+    mountSession(api, `/review/quick?group_id=${groupId}`);
+    expect(await screen.findByText(/In this sentence/)).toBeInTheDocument();
+    expect(api.startQuickReview).toHaveBeenCalledWith(groupId);
+    expect(screen.getByRole("link", { name: "Back to notebook" })).toHaveAttribute("href", `/words/lists/${groupId}`);
+  });
   it("starts the server batch, sends only the chosen option and ends on server completion", async () => {
     const api = {
       startQuickReview: vi.fn(async () => ({ session_id: ids.session, session_type: "practice", status: "active",
@@ -243,5 +256,18 @@ describe("Quick review batch size", () => {
     const served = await api.nextQuickReview(started.session_id);
     expect(served.state.activity_count).toBe(10);
     expect(served.activity?.payload.kind).toBe("mcq");
+  });
+
+  it("sends only a notebook selector on the existing start and preview routes", async () => {
+    const groupId = "55555555-5555-5555-5555-555555555555";
+    const client = {
+      post: vi.fn(async () => start(10)),
+      get: vi.fn(async () => ({ language_code: "en", due_count: 1, new_count: 2 })),
+    };
+    const api = new LearningSessionApi(client as unknown as ApiClient);
+    await api.startQuickReview(groupId);
+    await api.previewQuickReview(groupId);
+    expect(client.post).toHaveBeenCalledWith(`/learner/me/quick-review/sessions?group_id=${groupId}`, {});
+    expect(client.get).toHaveBeenCalledWith(`/learner/me/quick-review?group_id=${groupId}`);
   });
 });

@@ -115,25 +115,27 @@ def start_example_practice(
 
 @router.get("/learner/me/quick-review", response_model=QuickReviewPreview)
 def preview_quick_review(
+    group_id: UUID | None = None,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: QuickReviewService = Depends(get_quick_review_service),
 ) -> QuickReviewPreview:
     """M1 S5: how many due and new words Quick review can offer now (counts only)."""
     try:
-        return service.preview(current_user)
+        return service.preview(current_user, group_id=group_id) if group_id is not None else service.preview(current_user)
     except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.post("/learner/me/quick-review/sessions", response_model=VideoLearningSessionStart)
 def start_quick_review(
+    group_id: UUID | None = None,
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: QuickReviewService = Depends(get_quick_review_service),
 ) -> VideoLearningSessionStart:
     """M1 S5: resume the open Quick review batch or build a new one, then run it through
     /quick-review/sessions/{id}/next. The learner sends no content."""
     try:
-        return service.start(current_user)
+        return service.start(current_user, group_id=group_id) if group_id is not None else service.start(current_user)
     except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
     except httpx.TransportError as exc:
