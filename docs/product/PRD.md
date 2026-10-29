@@ -159,7 +159,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-4.2 | Home do agent dẫn | Dữ liệu hiện có; agent dẫn: đã chốt hướng, chưa làm |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
-| FR-5.3 | Câu điền | Đã chốt, để sau |
+| FR-5.3 | Câu điền | code written, tested locally; migration chưa áp dụng |
 | FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ và onboarding tùy chọn: code written, tested locally; phần còn lại: chưa làm |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
@@ -617,7 +617,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Giao diện giống Quizlet (ít nhất về giao diện): thẻ, lật thẻ, thanh tiến độ.
 - **Hai chế độ:**
   - **Làm quen:** lật thẻ để xem. **Không ảnh hưởng lịch ôn và không đổi bậc** (nhìn thì nhớ nhưng chưa chắc). Dùng để quen mặt chữ, nhất là với từ mới.
-  - **Ôn tập:** người học trả lời câu **chọn đáp án** do server chấm; **đổi lịch ôn** và ghi `recognition` (R1) như hiện nay. Kiểu **điền** sẽ thêm sau (FR-5.3).
+  - **Ôn tập:** người học trả lời câu **chọn đáp án** hoặc **điền từ** do server chấm; **đổi lịch ôn**, ghi `recognition` (R1) cho câu chọn hoặc `recall` (R2) cho câu điền (FR-5.3).
   - **Thực hành với agent:** đổi lịch ôn và bậc qua FR-3.5; agent chọn từ trọng tâm theo chủ đề trong các từ đến hạn ôn (FR-3.1).
 - **Mặt thẻ:** mặt trước là **từ**, mặt sau là **nghĩa kèm câu ví dụ**; người học được **đổi chiều** (nghĩa trước, từ sau). (Cách tôi hiểu câu trả lời của bạn là "cho đổi chiều"; nếu không đúng, báo để sửa.)
 - **Không giới hạn số thẻ** mỗi lần ôn; người học dừng lúc nào cũng được. (Giới hạn theo kích thước phiên chỉ có ở agent, FR-3.1.)
@@ -648,12 +648,16 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
-#### FR-5.3 Câu điền (để sau)
-**Đã chốt:** sẽ có, **chưa cần làm lúc này**.
+#### FR-5.3 Câu điền
+**Đã chốt (2026-10-29):** triển khai sau khi giai đoạn 1 và 2 đã merge.
 
-**Đề xuất khi làm.** Server chấm bằng so khớp sau khi chuẩn hóa (bỏ khác biệt hoa thường và khoảng trắng); trả lời đúng ghi sự kiện `recall` (R2), hiện chưa có luồng nào tạo sự kiện này; ảnh hưởng lịch ôn như câu chọn. Với tiếng Trung cần quy định cách nhập (chữ Hán, pinyin hay cả hai): **Cần chốt khi làm**.
+**Cách triển khai.** Người học chọn **Chọn đáp án** hoặc **Điền từ** trong Ôn tập, cùng bộ lọc sổ tay.
 
-**Trạng thái.** **Đã chốt, để sau.**
+Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: NFKC, bỏ khác biệt hoa thường, khoảng trắng đầu/cuối và khoảng trắng lặp; bỏ khoảng trắng cạnh chữ Hán theo bộ chấm hiện có. Giữ phân biệt từ, dấu câu và dấu thanh. Trả lời đúng ghi sự kiện `recall` (R2); đúng/sai đổi lịch FSRS theo chiều nhớ lại `meaning_to_concept` hiện có, cùng cơ chế chấm và lưu nguyên tử như câu chọn. Gửi lại cùng lượt trả lời không tạo thêm sự kiện hay đổi lịch lần nữa.
+
+**Tiếng Trung (chủ dự án chốt trong chat): chỉ nhập chữ Hán; không nhận pinyin.** Câu điền lấy một lần xuất hiện rõ ràng từ transcript trong thư viện riêng hoặc câu ví dụ đã lưu; giữ nguyên dạng chữ ở nguồn làm đáp án. Có gợi ý nghĩa bằng ngôn ngữ hỗ trợ. Từ chưa có nguồn câu hoặc vị trí điền không rõ thì chưa tạo câu hỏi; không gọi AI khi tạo phiên hay làm bài.
+
+**Trạng thái.** **code written**, **tested locally** bằng kiểm thử với dữ liệu giả. Bản migration mới đã được duyệt soạn để review, chưa được duyệt áp dụng vào database; chưa kiểm chứng RPC mới bằng database. Chưa **verified in a real environment**.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -818,7 +822,7 @@ Không suy ra mục 5 từ tổng số từ, trung bình bậc, điểm Quick re
 |---|---|---|
 | R0 | Đã gặp, đang theo dõi | Chưa cần sự kiện |
 | R1 | Nhận ra | `recognition` đúng |
-| R2 | Nhớ lại | `recall` đúng (hiện chưa có luồng nào tạo sự kiện này; sẽ có khi làm câu điền, FR-5.3) |
+| R2 | Nhớ lại | `recall` đúng từ câu điền (FR-5.3) |
 | R3 | Dùng được khi có hỗ trợ | `framed_use` đúng |
 | R4 | Dùng độc lập | `spontaneous_use` đúng |
 | R5 | Dùng bền | Dùng độc lập đúng ở hai ngày cách nhau ít nhất 3 ngày (hai ngữ cảnh khác nhau khi cả hai đã biết) |
@@ -866,7 +870,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 |---|---|---|
 | **1. Nền sổ tay và ôn tập** | Bỏ trạng thái chờ và giới hạn từ mới (mọi từ vào FSRS ngay); sổ tay theo chủ đề; Quick review kiểu thẻ không giới hạn (lật thẻ không đổi lịch, chọn đáp án có tính); gộp các màn agent thành một agent và bỏ trang Learn from this video | Ít phụ thuộc vào giọng nói; giảm thao tác ngay; làm nền cho agent |
 | **2. Agent trong ngữ cảnh** | Home do agent dẫn; agent trên màn xem video biết đoạn đang xem, nói bằng giọng, tự dừng video; bậc từ từ mọi cuộc nói; chấm phát âm trong hội thoại (FR-3.8); agent giảng ngữ pháp khi người học nói sai (FR-8.1); thay bộ nhớ companion bằng tín hiệu cá nhân hóa; đồng ý một lần có thể thu hồi (nếu duyệt) | Biến agent thành trung tâm |
-| **3. Mở rộng** | Câu điền; giải thích ngữ pháp trên transcript và ôn tập ngữ pháp (FR-8.2, FR-8.3, khi có nội dung); agent tự gom sổ tay theo chủ đề; các kiểu ôn khác của Quizlet; sau đó đo và tối ưu chi phí | Làm đủ tính năng rồi mới đo |
+| **3. Mở rộng** | Theo thứ tự: câu điền; giải thích ngữ pháp trên transcript; khung i18n; ngân hàng câu và ôn ngữ pháp; agent đề xuất gom sổ tay, người học xác nhận. Các kiểu ôn khác của Quizlet chỉ làm khi chủ dự án yêu cầu riêng; sau đó đo và tối ưu chi phí | Làm đủ tính năng rồi mới đo |
 | **Song song** | Thêm test backend vào CI (Q9, đã chốt; sửa cấu hình GitHub cần duyệt riêng khi làm); cảnh báo độ phủ tiếng Trung; thiết kế nghiên cứu hiệu chuẩn; cập nhật Flutter theo từng tính năng web đã ổn | Chưa có bằng chứng người thật; lỗi backend hiện chỉ lộ khi chạy tay |
 | **Sau đó** | Pilot với người học thật, chỉ sau khi hoàn thiện sản phẩm và được chủ dự án duyệt (Q7); chế độ luyện IELTS/HSK; nguồn nội dung ngoài YouTube | Mục tiêu dài hạn, cần đặc tả riêng |
 
@@ -894,7 +898,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Mã | Câu hỏi | Ảnh hưởng |
 |---|---|---|
 | Q1 | **Đã chốt (2026-10-29):** hiện nhãn cấp độ của từ và mức người học tự khai; không bao giờ hiện kết luận trình độ do hệ thống đưa ra cho tới khi hiệu chuẩn (FR-1.4, mục 9) | Hồ sơ, My words, độ phủ |
-| Q2 | **Đã chốt (2026-10-29):** giữ ngưỡng R5 và hạ bậc hiện có cho đến khi có dữ liệu thật. Còn lại: nguồn sự kiện `recall` (sẽ có khi làm câu điền, FR-5.3) | Mô hình đánh giá |
+| Q2 | **Đã chốt (2026-10-29):** giữ ngưỡng R5 và hạ bậc hiện có cho đến khi có dữ liệu thật. Nguồn sự kiện `recall`: xem FR-5.3 | Mô hình đánh giá |
 | Q3 | **Đã chốt (2026-10-29):** bỏ giới hạn từ mới mỗi ngày; mọi từ lưu vào FSRS ngay; giữ trạng thái tạm dừng; bỏ mức ưu tiên | Sổ tay, FSRS |
 | Q4 | **Đã chốt (2026-10-29):** đồng ý xử lý giọng nói một lần, có thể thu hồi (FR-3.4); bộ nhớ companion được thay bằng tín hiệu cá nhân hóa có cấu trúc (FR-3.6). Còn lại: phạm vi và lưu giữ dữ liệu xuất, chính sách xóa dữ liệu, rà pháp lý về đồng ý | Quyền riêng tư |
 | Q5 | **Đã chốt (2026-10-29):** IELTS/HSK làm sau khi lõi sản phẩm xong; trong lúc đó agent có chủ đề giống đề do ta tự viết, người học tự nhập danh sách riêng, không bao giờ hiện điểm thi như thật. Nối ôn từ video nằm trong FR-5.2 | Vòng phát triển tiếp theo |

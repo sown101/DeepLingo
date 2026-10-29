@@ -11,14 +11,16 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 ## Where the product stands
 
-Phase 1 is **code written**, **tested locally** on web/backend. It has not been **verified in a real environment**;
-the development deployment below is unchanged. Agent behaviour beyond routing, Flutter and grammar remain outside this stage.
+Phase 1 and Phase 2 are merged: #31 and #32 are ancestors of `origin/main` at `cc541be` (checked in Git on 2026-10-29).
+The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested locally** in `codex/cloze-recall`.
+Its new migration is approved for drafting only and has not been applied to any database in this session;
+the candidate has not been **verified in a real environment**. Transcript grammar, i18n, grammar review and notebook proposals are next.
 
 | Step | What it does | PRs |
 |---|---|---|
 | L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
 | Profile | Change learning/support language and declared level in Profile; optional level in onboarding. My words keeps Pause/Resume and only reminds about an unset level | #29 |
-| Review | Read-only Familiarize cards with direction switching and stored examples; server-graded MCQ Review automatically continues across batches. Due cards first, then newest saves; optional notebook filter | #30, #31 |
+| Review | Read-only Familiarize cards; server-graded Review continues across batches, due before newest saves, with a notebook filter. FR-5.3 local candidate adds stored cloze sentences, a choice/cloze selector, Hanzi-only Chinese answers, recall/R2 and the existing recall FSRS mode; repeated submissions apply once | #30, #31; FR-5.3 local candidate |
 | Agent | One /agent entry for existing text, voice and word-selection modes; floating launcher, Ctrl/Cmd+L and a panel beside/below the current page. Existing consent, word selection, JAM and memory stay. Watch Companion tab remains for its study-region/tool integration | #28 |
 | L2 | Voice companion on Gemini Live: the learner picks saved words, consents per session, speaks; no audio is stored. After the session an ID-only worker task checks the learner's actual speech against the selected sense and updates the usage ladder (optional, off by default; temporary text lives in a non-persistent Redis for at most 15 minutes) | #7, #11 |
 | Freshness | Cached video word profiles carry a SHA-256 of the transcript text and timing and rebuild when it changes | #12 |
@@ -32,7 +34,7 @@ Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
 
-- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): all migrations in `backend/supabase/migrations/` are applied, including
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set was applied, including
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
@@ -45,13 +47,15 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 
 ## Tests (tested locally)
 
-Phase 1 final candidate, based on `origin/main` at `f194314`, tested on 2026-10-29 in an isolated worktree:
-backend `python -m pytest -q` **2091 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**
+FR-5.3 local candidate, based on `origin/main` at `cc541be`, tested on 2026-10-29 in an isolated worktree:
+backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
+`python -m pytest -q tests/architecture` **102 passed**
 (including import-linter). The checkout preserves Git's SQL bytes; the process uses fake AI/ticket settings, no live keys.
-Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**113.9 / 115 KiB** initial gzip JS);
-`npm test` **467 passed** in 56 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
-`npm run test:e2e:deterministic -- --workers=2` **75 passed**, with every external service mocked;
-the four Node helper suites **30 passed**. New behaviour was tested failing before the change and passing after it.
+Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**114.3 / 115 KiB** initial gzip JS);
+`npm test` **503 passed** in 59 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
+`npm run test:e2e:deterministic -- --workers=2` **78 passed**, with every external service mocked;
+the four Node helper suites **30 passed**. Recall-event and Unicode-boundary regressions were observed failing before their fixes and passing after.
+Existing tests were not modified. SQL was reviewed as a draft; its new RPC body was not executed against a database.
 The strict release audit was not rerun for this stage. Full commands, test-change reasons and earlier evidence are in the PRs.
 
 GitHub runs the workflows "Web Quality" and "Web Full Product E2E". No workflow runs the backend tests (seen on the

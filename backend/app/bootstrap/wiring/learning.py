@@ -155,22 +155,24 @@ class _SupportMeanings:
 
 
 class _RecognitionSchedule:
-    """M1 S5: read-only concept_to_meaning ReviewStates for Quick review (review module data)."""
+    """Read-only states in one mode; defaults to concept_to_meaning for existing callers."""
 
-    def __init__(self, states):
+    def __init__(self, states, *, review_mode=None):
+        from app.modules.review.domain.models import ReviewMode
         self.states = states
+        self.review_mode = review_mode or ReviewMode.CONCEPT_TO_MEANING
 
     def due_cards(self, user_id, *, now, limit, concept_ids=None):
         from app.modules.learning.application.quick_review import DueReviewCard
-        from app.modules.review.domain.models import ReviewMode
         rows = self.states.list_due_for_user(user_id=user_id, due_at=now, limit=limit,
-                                             review_mode=ReviewMode.CONCEPT_TO_MEANING,
+                                             review_mode=self.review_mode,
                                              **({"concept_ids": concept_ids} if concept_ids is not None else {}))
         return [DueReviewCard(review_state_id=row.id, concept_id=row.concept_id, version=row.version)
                 for row in rows if row.id is not None]
 
     def scheduled_concept_ids(self, user_id, concept_ids):
-        return {row.concept_id for row in self.states.list_for_user_concepts(user_id=user_id, concept_ids=concept_ids)}
+        return {row.concept_id for row in self.states.list_for_user_concepts(
+            user_id=user_id, concept_ids=concept_ids, review_mode=self.review_mode)}
 
 
 class _ActiveTargets:
@@ -213,12 +215,15 @@ def get_quick_review_service():
     from app.modules.learning.infrastructure.quick_review_skips import QuickReviewSkipRepository
     from app.modules.learner.infrastructure.word_groups import WordGroupItemRepository, WordGroupRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
+    from app.modules.review.domain.models import ReviewMode
     if supabase_service is None:
         raise HTTPException(status_code=503, detail="Practice service is unavailable")
     concepts = ConceptRepository(supabase_service)
     return QuickReviewService(
         profiles=UserLanguagePreferenceRepository(supabase_service),
         schedule=_RecognitionSchedule(ReviewStateRepository(supabase_service)),
+        recall_schedule=_RecognitionSchedule(ReviewStateRepository(supabase_service),
+                                             review_mode=ReviewMode.MEANING_TO_CONCEPT),
         saved=_ActiveTargets(SavedConceptRepository(supabase_service)), known=KnownConceptRepository(supabase_service),
         concepts=concepts, examples=ExampleSentenceRepository(supabase_service), glosses=concepts,
         sessions=LearningSessionRepository(supabase_service), activities=SessionActivityRepository(supabase_service),
