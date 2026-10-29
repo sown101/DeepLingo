@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | Bản nháp v0.4. Chủ dự án đã duyệt nội dung từng nhóm chức năng ngày 2026-10-29; còn các quyết định mở ở mục 14 và chưa kiểm chứng với người học thật. |
+| **Trạng thái** | Bản nháp v0.5. Chủ dự án đã duyệt nội dung từng nhóm chức năng và chốt các quyết định mở ngày 2026-10-29; còn hai việc cần người thực hiện (rà pháp lý, người duyệt nội dung ngữ pháp) và nội dung chưa được kiểm chứng với người học thật. |
 | **Chủ sở hữu sản phẩm** | Chủ dự án (owner) |
 | **Cập nhật** | 2026-10-29 |
 | **Đối chiếu với code** | nhánh `main` tại `ceb5646`, sau L1–L4 |
@@ -36,7 +36,7 @@ Hệ thống ghi nhận bằng chứng người học thực sự dùng từ (c�
 - **Hiện có:** vòng *video → từ → nói → bằng chứng → tiến bộ* đã chạy trên môi trường development, trên web, cho tiếng Anh và tiếng Trung (L1–L4), nhưng agent còn rải ở nhiều màn và người học phải thao tác nhiều.
 - **Hướng đã chốt (2026-10-29), chưa làm:** một agent duy nhất (một màn hội thoại riêng và biểu tượng ở các màn khác); bỏ trang Learn from this video; Home do agent dẫn; agent trên màn xem video; sổ tay theo chủ đề với mọi từ vào FSRS ngay và không giới hạn từ mới; Quick review kiểu Quizlet (lật thẻ không đổi lịch); mọi cuộc nói đều tính vào bậc từ; lưu kết quả, xóa nội dung.
 - **Chưa kiểm chứng:** chưa có người học thật dùng; giọng nói mới thử bằng giọng tổng hợp; chưa đo hiệu quả học tập; chưa tính chi phí AI (hoãn có chủ đích).
-- **Cần bạn quyết:** các câu hỏi ở mục 14.
+- **Cần người thực hiện:** rà pháp lý (giấy phép dữ liệu, xóa dữ liệu, đồng ý giọng nói) và người duyệt nội dung ngữ pháp. Các câu hỏi ở mục 14 đã được chốt.
 
 ## 2. Vấn đề và cơ hội
 
@@ -130,7 +130,7 @@ Mỗi chức năng dưới đây có cùng một khung: **Mục đích** (user s
 Các con số nêu ở đây là giá trị mặc định đang có trong code (có thể đổi bằng cấu hình môi trường); khi code đổi thì con số trong code là đúng.
 Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định hướng, code chưa có; *Dev* = đã chạy trên môi trường development với tài khoản dùng một lần, chưa có người học thật (xem mục 10); *Hiện có* = còn trong code, chưa được duyệt lại; *Đề xuất* = chưa làm; *Hoãn* = đã quyết định để sau.
 
-**Tiến độ duyệt:** chủ dự án đã duyệt **tất cả các nhóm chức năng** (8.1 đến 8.7) ngày 2026-10-29. Dòng "Bạn duyệt" có ☑ nghĩa đã giữ nguyên hoặc đã sửa theo quyết định. Còn lại: các quyết định mở ở mục 14 (xem Q1, Q5 đến Q10), và nội dung này chưa được kiểm chứng với người học thật.
+**Tiến độ duyệt:** chủ dự án đã duyệt **tất cả các nhóm chức năng** (8.1 đến 8.7) ngày 2026-10-29. Dòng "Bạn duyệt" có ☑ nghĩa đã giữ nguyên hoặc đã sửa theo quyết định. Mọi quyết định mở ở mục 14 đã chốt (Q1 đến Q16). Còn lại: việc cần người thực hiện, và nội dung này chưa được kiểm chứng với người học thật.
 
 ### 8.0. Danh mục
 
@@ -331,7 +331,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi.** Danh sách dùng chung giữa người học; nhập CSV; danh sách "dự đoán đề IELTS" của bên thứ ba (không chính thức; đề xuất tự soạn bộ chủ đề và cho người học tự nhập riêng tư).
 
-**Trạng thái.** Dev; phần agent gom chủ đề: **Đã chốt, chưa làm**. **Đã chốt (2026-10-29):** một từ có thể thuộc nhiều sổ tay (chưa kiểm tra code hiện có cho phép không); agent đề xuất gom chủ đề, người học xác nhận một chạm. **Cần chốt.** Nguồn chủ đề IELTS/HSK (Q5, Q8).
+**Trạng thái.** Dev; phần agent gom chủ đề: **Đã chốt, chưa làm**. **Đã chốt (2026-10-29):** một từ có thể thuộc nhiều sổ tay (chưa kiểm tra code hiện có cho phép không); agent đề xuất gom chủ đề, người học xác nhận một chạm. **Đã chốt (Q5, 2026-10-29):** chủ đề giống đề IELTS/HSK do ta tự viết, người học tự nhập danh sách riêng. **Cần chốt.** Giấy phép (Q8).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -582,7 +582,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Câu ngữ cảnh ưu tiên lấy từ lần xuất hiện thật trong video thư viện của người học. Việc "nối ôn từ video với Quick review" (từng gọi là L5) coi như nằm trong chức năng này; trước khi làm phải **kiểm kê** phần Quick review theo ngữ cảnh video đã có, không dựng engine ôn thứ hai.
 - Trả lời lặp lại an toàn (mã nộp), không chấm hai lần vì mất mạng.
 
-**Trạng thái.** Lịch FSRS: hiện có. Mọi từ vào lịch, thứ tự thẻ mới, lọc theo chủ đề và nối ngữ cảnh video: **Đã chốt hướng, chưa làm**. **Cần chốt.** Q5 (phạm vi, nếu còn).
+**Trạng thái.** Lịch FSRS: hiện có. Mọi từ vào lịch, thứ tự thẻ mới, lọc theo chủ đề và nối ngữ cảnh video: **Đã chốt hướng, chưa làm**. **Cần chốt.** Không.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -648,7 +648,8 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 **Mô tả.** App còn gọi các route đã gỡ (review-queue, review-sessions, skills, mastery-summary, assess) nên đã lệch hợp đồng.
 **Quyết định (Đã chốt):** để sau; khi web hoàn thiện một tính năng thì cập nhật app theo từng tính năng, không sửa lẻ tẻ.
 **Lưu ý.** Agent giọng nói là trung tâm nên chất lượng micro trên điện thoại (web di động và app) là rủi ro chưa kiểm chứng.
-**Trạng thái.** Hoãn. **Cần chốt.** Q6.
+**Đã chốt (Q6, 2026-10-29):** giữ hai codebase (React web và Flutter app); cập nhật app theo từng tính năng web đã hoàn thiện.
+**Trạng thái.** Hoãn. **Cần chốt.** Không.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -762,7 +763,7 @@ một lần dùng độc lập sai đưa R5 về R4. Các ngưỡng này là đ�
 Hiện có: một từ có thể đang ở `backlog` mà đã R3, hợp lệ. Khi FR-2.1 được làm thì không còn trạng thái chờ; bậc và lịch ôn vẫn là hai thứ độc lập.
 
 **Thang trình độ (Đã chốt):** CEFR cho tiếng Anh, HSK cho tiếng Trung; code không quy đổi giữa hai thang. Mọi nhãn CEFR hiển thị cho người học hoãn đến khi nghiên cứu hiệu chuẩn đạt.
-IELTS/HSK chỉ là chế độ luyện tập, không bao giờ hiện như điểm thi chính thức. **Cần chốt:** quyết định hoãn áp dụng tới đâu, vì code hiện cho người học tự khai mức và dùng nhãn cấp độ của từ (Q1).
+IELTS/HSK chỉ là chế độ luyện tập, không bao giờ hiện như điểm thi chính thức. **Đã chốt (Q1, 2026-10-29):** hiện nhãn cấp độ của từ (dữ kiện từ danh sách từ vựng) và mức người học tự khai (dữ liệu họ nhập); **không bao giờ** hiện kết luận kiểu "trình độ của bạn là…" do hệ thống đưa ra cho tới khi hiệu chuẩn.
 
 ## 10. Hiện trạng: đã làm đến đâu
 
@@ -773,7 +774,7 @@ IELTS/HSK chỉ là chế độ luyện tập, không bao giờ hiện như đi�
 | L2 | Nói với companion và rút sự kiện sau phiên | Đã triển khai development; Realtime tắt; thử bằng giọng tổng hợp |
 | L3 | Màn "học theo video" nối video, từ, nói và tiến bộ | Đã triển khai development |
 | L4 | Trang Learning progress và lịch sử nói | Đã triển khai development |
-| Pilot | Người học thật dùng thử | **Hoãn** theo quyết định chủ dự án |
+| Pilot | Người học thật dùng thử | **Hoãn.** Chỉ làm sau khi hoàn thiện tất cả tính năng và sản phẩm, và được chủ dự án duyệt (Q7) |
 
 **Hướng đã chốt ngày 2026-10-29, chưa làm:** gộp thành một agent (bỏ các trang agent riêng và trang Learn from this video); Home do agent dẫn; agent trên màn xem video (biết đoạn đang xem, nói bằng giọng, dừng video); bỏ giới hạn từ mới và mọi từ vào FSRS ngay; sổ tay theo chủ đề; Quick review kiểu thẻ không giới hạn; mọi cuộc nói đều tính vào bậc từ; thay bộ nhớ companion bằng tín hiệu cá nhân hóa; câu điền (để sau); ngữ pháp (agent giảng khi nói sai, giải thích trên transcript, ôn tập trắc nghiệm soạn sẵn). Đây là việc mới, chưa phải hiện trạng.
 
@@ -790,7 +791,7 @@ Bằng chứng kỹ thuật chi tiết, môi trường và con số kiểm thử
 - **Độ tin cậy:** tác vụ dài chạy nền, có trạng thái đọc được và giới hạn thời gian; retry không tạo ghi hoặc gọi mô hình trùng; không kẹt ở trạng thái đang tải mãi.
 - **Chi phí:** gọi dịch vụ AI có phí (đặc biệt giọng nói) là hành động cần duyệt riêng về ngân sách và môi trường; hiện chưa có sổ chi phí bền và kiểm soát hạn mức của nhà cung cấp chỉ nằm trong tiến trình.
 - **Quy mô:** chưa có SLO hay benchmark được duyệt cho nhiều video, nhiều người dùng hoặc hội thoại dài; không đưa kết quả vài tài khoản thử thành cam kết tải.
-- **Chất lượng kỹ thuật:** kiểm tra kiến trúc và test phải xanh; quy tắc chi tiết ở [AGENTS.md](../../AGENTS.md). Hiện GitHub chỉ chạy kiểm tra web, chưa chạy test backend (**Cần chốt**).
+- **Chất lượng kỹ thuật:** kiểm tra kiến trúc và test phải xanh; quy tắc chi tiết ở [AGENTS.md](../../AGENTS.md). Hiện GitHub chỉ chạy kiểm tra web, chưa chạy test backend (**Đã chốt (Q9):** sẽ thêm test backend vào CI; việc sửa cấu hình GitHub cần duyệt riêng khi làm).
 
 ## 12. Lộ trình đề xuất
 
@@ -801,8 +802,8 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | **1. Nền sổ tay và ôn tập** | Bỏ trạng thái chờ và giới hạn từ mới (mọi từ vào FSRS ngay); sổ tay theo chủ đề; Quick review kiểu thẻ không giới hạn (lật thẻ không đổi lịch, chọn đáp án có tính); gộp các màn agent thành một agent và bỏ trang Learn from this video | Ít phụ thuộc vào giọng nói; giảm thao tác ngay; làm nền cho agent |
 | **2. Agent trong ngữ cảnh** | Home do agent dẫn; agent trên màn xem video biết đoạn đang xem, nói bằng giọng, tự dừng video; bậc từ từ mọi cuộc nói; agent giảng ngữ pháp khi người học nói sai (FR-8.1); thay bộ nhớ companion bằng tín hiệu cá nhân hóa; đồng ý một lần có thể thu hồi (nếu duyệt) | Biến agent thành trung tâm |
 | **3. Mở rộng** | Câu điền; giải thích ngữ pháp trên transcript và ôn tập ngữ pháp (FR-8.2, FR-8.3, khi có nội dung); agent tự gom sổ tay theo chủ đề; các kiểu ôn khác của Quizlet; sau đó đo và tối ưu chi phí | Làm đủ tính năng rồi mới đo |
-| **Song song** | Pilot với người học thật (phạm vi, ngân sách, danh sách tài khoản); thêm test backend vào CI; cảnh báo độ phủ tiếng Trung; thiết kế nghiên cứu hiệu chuẩn; cập nhật Flutter theo từng tính năng web đã ổn | Chưa có bằng chứng người thật; lỗi backend hiện chỉ lộ khi chạy tay |
-| **Sau đó** | Chế độ luyện IELTS/HSK; nguồn nội dung ngoài YouTube | Mục tiêu dài hạn, cần đặc tả riêng |
+| **Song song** | Thêm test backend vào CI (Q9, đã chốt; sửa cấu hình GitHub cần duyệt riêng khi làm); cảnh báo độ phủ tiếng Trung; thiết kế nghiên cứu hiệu chuẩn; cập nhật Flutter theo từng tính năng web đã ổn | Chưa có bằng chứng người thật; lỗi backend hiện chỉ lộ khi chạy tay |
+| **Sau đó** | Pilot với người học thật, chỉ sau khi hoàn thiện sản phẩm và được chủ dự án duyệt (Q7); chế độ luyện IELTS/HSK; nguồn nội dung ngoài YouTube | Mục tiêu dài hạn, cần đặc tả riêng |
 
 ## 13. Rủi ro và giả định
 
@@ -826,16 +827,16 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 
 | Mã | Câu hỏi | Ảnh hưởng |
 |---|---|---|
-| Q1 | Hiển thị nhãn trình độ (CEFR/HSK) thế nào khi chưa hiệu chuẩn: mức tự khai và nhãn cấp độ của từ (độ phủ tiếng Trung đã chốt: gắn cảnh báo, xem FR-1.4) | Hồ sơ, My words, độ phủ |
+| Q1 | **Đã chốt (2026-10-29):** hiện nhãn cấp độ của từ và mức người học tự khai; không bao giờ hiện kết luận trình độ do hệ thống đưa ra cho tới khi hiệu chuẩn (FR-1.4, mục 9) | Hồ sơ, My words, độ phủ |
 | Q2 | **Đã chốt (2026-10-29):** giữ ngưỡng R5 và hạ bậc hiện có cho đến khi có dữ liệu thật. Còn lại: nguồn sự kiện `recall` (sẽ có khi làm câu điền, FR-5.3) | Mô hình đánh giá |
 | Q3 | **Đã chốt (2026-10-29):** bỏ giới hạn từ mới mỗi ngày; mọi từ lưu vào FSRS ngay; giữ trạng thái tạm dừng; bỏ mức ưu tiên | Sổ tay, FSRS |
 | Q4 | **Đã chốt (2026-10-29):** đồng ý xử lý giọng nói một lần, có thể thu hồi (FR-3.4); bộ nhớ companion được thay bằng tín hiệu cá nhân hóa có cấu trúc (FR-3.6). Còn lại: phạm vi và lưu giữ dữ liệu xuất, chính sách xóa dữ liệu, rà pháp lý về đồng ý | Quyền riêng tư |
-| Q5 | Phạm vi IELTS/HSK và nối ôn từ video (FR-5.2): ưu tiên và tiêu chí chấm. (Ngữ pháp đã chốt, xem FR-8.1 đến FR-8.3.) | Vòng phát triển tiếp theo |
-| Q6 | Khi nào và với phạm vi nào đưa web sang app; có giữ công nghệ giao diện hiện tại không | Kế hoạch Flutter |
-| Q7 | Điều kiện mở pilot, ai chấm mẫu hiệu chuẩn, ngân sách dịch vụ | Bật Realtime, nghiên cứu chất lượng |
-| Q8 | Chính sách nguồn nội dung, giấy phép dữ liệu, thông báo cho người học | Chuẩn bị dùng rộng |
-| Q9 | Thêm test backend vào CI hay giữ quy trình chạy tay | Chất lượng kỹ thuật |
-| Q10 | Giữ Celery/Redis (hiện giữ) và có gộp 6 module backend thành 3 không | Kiến trúc |
+| Q5 | **Đã chốt (2026-10-29):** IELTS/HSK làm sau khi lõi sản phẩm xong; trong lúc đó agent có chủ đề giống đề do ta tự viết, người học tự nhập danh sách riêng, không bao giờ hiện điểm thi như thật. Nối ôn từ video nằm trong FR-5.2 | Vòng phát triển tiếp theo |
+| Q6 | **Đã chốt (2026-10-29):** giữ hai codebase (React web và Flutter app); cập nhật app theo từng tính năng web đã hoàn thiện (FR-7.2) | Kế hoạch Flutter |
+| Q7 | **Đã chốt (2026-10-29):** chưa cần quyết điều kiện pilot, người chấm mẫu hiệu chuẩn và ngân sách cho tới khi hoàn thiện tất cả tính năng và sản phẩm và được chủ dự án duyệt | Bật Realtime, nghiên cứu chất lượng |
+| Q8 | **Đã chốt (2026-10-29):** rà giấy phép dữ liệu (từ vựng, ngữ pháp, từ điển), việc dùng chung transcript YouTube, thông báo quyền riêng tư (giọng nói, AI), xóa dữ liệu và đồng ý giọng nói **trước khi mời bất kỳ người ngoài dùng thử**, do người có chuyên môn thực hiện. **Còn lại:** chưa xác định người thực hiện | Chuẩn bị dùng rộng |
+| Q9 | **Đã chốt (2026-10-29):** thêm test backend vào CI; việc sửa cấu hình GitHub cần duyệt riêng khi làm | Chất lượng kỹ thuật |
+| Q10 | **Đã chốt (2026-10-29):** giữ Celery/Redis; chưa gộp module backend cho tới khi xong giai đoạn 1 và 2 (gộp sau khi ổn định, kèm kiểm tra ranh giới tự động) | Kiến trúc |
 | Q11 | **Đã chốt (2026-10-29):** giữ chuỗi ngày; tính buổi nói được ghi nhận và Quick review chế độ Ôn tập, không tính Làm quen (FR-4.2) | Home, động lực người học |
 | Q12 | **Đã chốt (2026-10-29):** Việt hóa toàn bộ giao diện, mặc định tiếng Việt theo ngôn ngữ hỗ trợ, làm sau khi giao diện ổn định (FR-6.1) | Toàn bộ giao diện |
 | Q13 | **Đã chốt (2026-10-29):** danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm như ở FR-3.6 | Quyền riêng tư, cá nhân hóa agent |
