@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -79,6 +79,26 @@ describe("coverage views", () => {
     await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(failing).toHaveBeenCalled();
   });
+
+  it.each([
+    ["suitable", 0.97, "Comfortable · about 97% known"],
+    ["challenging", 0.94, "Challenging · about 94% known"],
+    ["hard", 0.88, "Hard · about 88% known"],
+  ])("keeps the %s Chinese label beside a visible calibration warning", async (label, coverage, badge) => {
+    const forVideo = vi.fn(async () => parseVideoCoverage({
+      ...rawCoverage, language_code: "zh", declared_level: "HSK2", derived_share: 0, label, coverage,
+    }));
+    mount(<VideoCoverageCard libraryItemId={ITEM} />, { coverage: { forVideo } });
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    expect(screen.getByText("ước tính tiếng Trung chưa được hiệu chuẩn")).toBeVisible();
+  });
+
+  it("does not warn about Chinese calibration for an English video", async () => {
+    const forVideo = vi.fn(async () => parseVideoCoverage(rawCoverage));
+    mount(<VideoCoverageCard libraryItemId={ITEM} />, { coverage: { forVideo } });
+    expect(await screen.findByText("Challenging · about 94% known")).toBeInTheDocument();
+    expect(screen.queryByText("ước tính tiếng Trung chưa được hiệu chuẩn")).not.toBeInTheDocument();
+  });
 });
 
 describe("Library with coverage", () => {
@@ -107,5 +127,32 @@ describe("Library with coverage", () => {
     await vi.waitFor(() => expect(forLibrary).toHaveBeenCalled());
     expect(screen.queryByText(/known$/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("warns beside Chinese coverage in the Library using the estimate's language", async () => {
+    const chinese = { ...item, library_item_id: "33333333-3333-3333-3333-333333333333", title: "Chinese video" };
+    const forLibrary = vi.fn(async () => parseCoverageSummaries([
+      { library_item_id: ITEM, language_code: "en", coverage: 0.97, label: "suitable", speech_rate_wpm: 130, words_to_target: 0 },
+      { library_item_id: chinese.library_item_id, language_code: "zh", coverage: 0.88, label: "hard", speech_rate_wpm: 130, words_to_target: 10 },
+    ]));
+    mount(<LibraryScreen />, { library: { listVideos: vi.fn(async () => [item, chinese]) }, coverage: { forLibrary } });
+    expect(await screen.findByText("Hard · about 88% known")).toBeInTheDocument();
+    const chineseCard = screen.getByRole("heading", { name: "Chinese video" }).closest("li")!;
+    expect(within(chineseCard).getByText("ước tính tiếng Trung chưa được hiệu chuẩn")).toBeVisible();
+    const englishCard = screen.getByRole("heading", { name: "Me at the zoo" }).closest("li")!;
+    expect(within(englishCard).getByText("Comfortable · about 97% known")).toBeInTheDocument();
+    expect(within(englishCard).queryByText("ước tính tiếng Trung chưa được hiệu chuẩn")).not.toBeInTheDocument();
+  });
+
+  it("does not show a coverage warning when a Chinese video has no estimate", async () => {
+    const chinese = { ...item, language_code: "zh" };
+    const forLibrary = vi.fn(async () => parseCoverageSummaries([
+      { library_item_id: ITEM, language_code: "zh", coverage: null, label: null, speech_rate_wpm: null, words_to_target: null },
+    ]));
+    mount(<LibraryScreen />, { library: { listVideos: vi.fn(async () => [chinese]) }, coverage: { forLibrary } });
+    expect(await screen.findByText("Me at the zoo")).toBeInTheDocument();
+    await vi.waitFor(() => expect(forLibrary).toHaveBeenCalled());
+    expect(screen.queryByText(/known$/)).not.toBeInTheDocument();
+    expect(screen.queryByText("ước tính tiếng Trung chưa được hiệu chuẩn")).not.toBeInTheDocument();
   });
 });

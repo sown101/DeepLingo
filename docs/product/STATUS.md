@@ -14,6 +14,10 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 Phase 1 is **code written**, **tested locally** on web/backend. It has not been **verified in a real environment**;
 the development deployment below is unchanged. Agent behaviour beyond routing, Flutter and grammar remain outside this stage.
 
+Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
+beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
+and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
+
 | Step | What it does | PRs |
 |---|---|---|
 | L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
@@ -44,6 +48,10 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Chinese coverage warning: `npm run typecheck`, `npm test` (**506 passed**), `npm run lint` (0 errors, 3 existing Hooks
+warnings), `npm run build` and `npm run check:bundle` (**114.3 / 115 KiB**) pass locally. Regression tests failed before
+the fix and pass after it; services are mocked. The hosted web and real learner behavior were not checked.
 
 Phase 1 final candidate, based on `origin/main` at `f194314`, tested on 2026-10-29 in an isolated worktree:
 backend `python -m pytest -q` **2091 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**
@@ -88,4 +96,4 @@ Actions page, 2026-10-29), so a backend regression is only caught by running the
 - Folding modules 6 to 3, and whether to add the backend tests to CI.
 - What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
-- Chinese compound levels and whether to show coverage labels for Chinese.
+- Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).
