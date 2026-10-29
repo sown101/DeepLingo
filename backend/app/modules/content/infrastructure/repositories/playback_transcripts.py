@@ -15,7 +15,7 @@ class PlaybackTranscriptRepository(V3Repository):
                         "segment_translations(language_code,text),"
                         "segment_romanizations(text,romanization_systems(code,is_active)),"
                         "learning_objects(id,concept_id,start_codepoint,end_codepoint,evidence_text,"
-                        "raw_ai_diagnostics,concepts(id,sense_key,language_code))")
+                        "raw_ai_diagnostics,concepts(id,sense_key,language_code,type,metadata))")
                 .eq("transcript_id", str(transcript_id))
                 .order("sequence_number")
                 .range(offset, offset + 499)

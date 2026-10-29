@@ -114,7 +114,12 @@ function parseOccurrence(raw: unknown, codepointCount: number): LearningObjectOc
     throw new ApiError("parse", null, { message: "Invalid transcript occurrence" });
   }
   if (end > codepointCount) throw new ApiError("parse", null, { message: "Invalid transcript occurrence" });
-  return { learning_object_id: id, start_codepoint: start, end_codepoint: end };
+  const grammarKey = r.grammar_key;
+  if (grammarKey !== undefined && (typeof grammarKey !== "string" || !/^[a-z]{2,3}\.[a-z0-9_.]+$/.test(grammarKey))) {
+    throw new ApiError("parse", null, { message: "Invalid grammar annotation" });
+  }
+  return { learning_object_id: id, start_codepoint: start, end_codepoint: end,
+    ...(grammarKey ? { grammar_key: grammarKey } : {}) };
 }
 
 function compareOccurrences(a: LearningObjectOccurrenceView, b: LearningObjectOccurrenceView): number {
