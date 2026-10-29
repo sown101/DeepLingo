@@ -56,6 +56,8 @@ The strict release audit was not rerun for this stage. Full commands, test-chang
 
 "Backend Quality" is **code written** on its own branch: Linux, Python 3.13, `requirements.lock`, a fake `.env`,
 and the full `python -m pytest -q` in an isolated network namespace. Checkout preserves the original SQL bytes.
+Its configuration and SQL hash are **tested locally**; the full suite has passed in GitHub Actions on the branch.
+This verifies the CI runner, not application behaviour in development/production.
 The workflow needs the owner's separate approval of the GitHub configuration before this task is complete;
 the branch CI result and full workflow are recorded in its PR. "Web Quality" and "Web Full Product E2E" stay as they are.
 

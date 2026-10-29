@@ -69,4 +69,4 @@ jobs:
       # A fresh network namespace has no external connectivity, including for
       # subprocesses. Dependency installation above is the only pip network use.
       - name: Full backend suite without network
-        run: sudo --preserve-env=PATH unshare --net -- python -m pytest -q
+        run: sudo unshare --net -- env "PATH=$PATH" python -m pytest -q
