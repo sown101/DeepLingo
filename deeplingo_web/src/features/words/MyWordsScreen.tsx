@@ -10,34 +10,24 @@ import {
   type DictionaryEntryResult,
   type ExampleSentence,
   type MyWord,
-  type TargetSummary,
   type WordStatus,
 } from "./wordsModels";
 
-type Filter = "all" | WordStatus;
+type Filter = "all" | Exclude<WordStatus, "backlog">;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "active", label: "Learning" },
-  { value: "backlog", label: "Waiting" },
   { value: "suspended", label: "Paused" },
   { value: "known", label: "Known" },
 ];
 
 const STATUS_LABEL: Record<WordStatus, string> = {
-  active: "Learning", backlog: "Waiting", suspended: "Paused", known: "Known",
+  active: "Learning", backlog: "Learning", suspended: "Paused", known: "Known",
 };
 
-// Levels a learner can say they are at. Chinese is compared only with HSK, never converted to CEFR.
-const LEVELS: Record<string, string[]> = {
-  en: ["A1", "A2", "A2+", "B1", "B1+", "B2", "B2+"],
-  zh: ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"],
-};
-
-// L1a My words: every word the learner saved, looked up or added by hand is a target. New words
-// wait in the backlog; the server starts at most the daily limit of them each day (highest
-// priority first), and only started words get review cards. Known words come only from the
-// server's known check; removing one offers it in practice again.
+// Intentional saves are immediately available for review. Known words come only from the
+// server's known check; pausing a saved word keeps it out of review.
 export function MyWordsScreen() {
   const { words, onboarding, learningSession } = useContainer();
   const queryClient = useQueryClient();
@@ -66,8 +56,9 @@ export function MyWordsScreen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["quick-review-skips"] }),
   });
 
-  const all = wordsQuery.data?.words ?? [];
+  const all = (wordsQuery.data?.words ?? []).map(word => word.status === "backlog" ? { ...word, status: "active" as const } : word);
   const summary = wordsQuery.data?.summary ?? null;
+  const declaredLevel = profileQuery.data?.declared_level !== undefined ? profileQuery.data.declared_level : summary?.declaredLevel;
   const shown = filter === "all" ? all : all.filter((word) => word.status === filter);
   const count = (value: Filter) => (value === "all" ? all.length : all.filter((word) => word.status === value).length);
   const busy = remove.isPending || restore.isPending || changeStatus.isPending;
@@ -83,19 +74,13 @@ export function MyWordsScreen() {
         </div>
       </div>
       <p className="muted">
-        New words wait here and start a few at a time, so review stays manageable. Words you proved you know in a
-        quick check are left out of new practice and only come back in spaced reviews.
+        Saved words are ready for review right away. Pause a word when you want a break.
+        A quick check is the only way to mark a word known.
       </p>
 
-      {language && summary ? (
-        <TodayPanel
-          summary={summary}
-          language={language}
-          support={profileQuery.data?.support_language ?? "vi"}
-          dailyLimit={profileQuery.data?.daily_new_limit ?? summary.dailyNewLimit}
-          declaredLevel={profileQuery.data?.declared_level ?? summary.declaredLevel}
-        />
-      ) : null}
+      {language && declaredLevel === null ? <p className="muted small">
+        <Link to="/account">Set your level in Profile</Link> for word-level warnings and video coverage estimates.
+      </p> : null}
 
       {language ? <AddWord languageCode={language} /> : null}
 
@@ -151,58 +136,6 @@ export function MyWordsScreen() {
   );
 }
 
-// Today's gate and the learner's own settings: the level they say they are at (only used to warn
-// about words above it) and how many new words start each day.
-function TodayPanel({ summary, language, support, dailyLimit, declaredLevel }: {
-  summary: TargetSummary; language: string; support: string; dailyLimit: number; declaredLevel: string | null;
-}) {
-  const { words } = useContainer();
-  const queryClient = useQueryClient();
-  const [limit, setLimit] = useState(String(dailyLimit));
-  const [level, setLevel] = useState(declaredLevel ?? "");
-  const levels = LEVELS[language] ?? [];
-  const parsed = Number(limit);
-  const valid = Number.isInteger(parsed) && parsed >= 1 && parsed <= 50;
-  const save = useMutation({
-    mutationFn: () => words.saveSettings({
-      learningLanguage: language, supportLanguage: support,
-      declaredLevel: levels.length > 0 ? level : null, dailyNewLimit: parsed,
-    }),
-    onSuccess: (profile) => {
-      queryClient.setQueryData(["language-profile"], profile);
-      void queryClient.invalidateQueries({ queryKey: ["my-words"] });
-    },
-  });
-  return (
-    <div className="card stack today-panel">
-      <p>
-        <strong>Today:</strong> {summary.activatedToday} of {summary.dailyNewLimit} new words started ·{" "}
-        {summary.backlog} waiting · {summary.active} learning
-      </p>
-      <form className="row" onSubmit={(event) => { event.preventDefault(); if (valid) save.mutate(); }}>
-        <label htmlFor="daily-new-limit">New words per day</label>
-        <input id="daily-new-limit" type="number" min={1} max={50} value={limit}
-               onChange={(event) => setLimit(event.target.value)} aria-invalid={!valid} />
-        {levels.length > 0 ? (
-          <>
-            <label htmlFor="declared-level">My level</label>
-            <select id="declared-level" value={level} onChange={(event) => setLevel(event.target.value)}>
-              <option value="">Not set</option>
-              {levels.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-          </>
-        ) : null}
-        <button type="submit" className="btn secondary small" disabled={!valid || save.isPending}>
-          {save.isPending ? "Saving…" : "Save"}
-        </button>
-      </form>
-      {!valid ? <p className="error small" role="alert">Choose a whole number from 1 to 50.</p> : null}
-      {save.isError ? <p className="error small" role="alert">Your settings could not be saved. Please try again.</p> : null}
-      {save.isSuccess ? <p role="status" className="small muted">Saved.</p> : null}
-    </div>
-  );
-}
-
 function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }: {
   word: MyWord; busy: boolean; onRemove: () => void; onStatus: (status: Exclude<WordStatus, "known">) => void;
   skipped?: boolean; onRestore?: () => void;
@@ -233,10 +166,10 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
       </p>
       {!known ? (
         <p className="row small">
-          {word.status !== "active" ? (
+          {word.status === "suspended" ? (
             <button type="button" className="btn secondary small" disabled={busy} onClick={() => onStatus("active")}
-                    aria-label={`Learn ${word.text} now`}>
-              Learn now
+                    aria-label={`Resume ${word.text}`}>
+              Resume
             </button>
           ) : null}
           {word.status !== "suspended" ? (

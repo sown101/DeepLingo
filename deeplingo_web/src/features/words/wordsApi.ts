@@ -1,6 +1,4 @@
 import type { ApiClient } from "../../lib/api/apiClient";
-import type { LearnerLanguageProfile } from "../../lib/api/dto";
-import { parseLanguageProfile } from "../onboarding/onboardingApi";
 import {
   parseDictionarySearch,
   parseExamples,
@@ -20,13 +18,6 @@ export type SaveWordRequest =
   | { source: "dictionary"; language_code: string; entry_id: string; sense_id: string; acknowledge_above_level?: boolean }
   | { source: "occurrence"; library_item_id: string; learning_object_id: string; acknowledge_above_level?: boolean };
 
-export interface TargetSettings {
-  learningLanguage: string;
-  supportLanguage: string;
-  declaredLevel: string | null; // null leaves it as it is; "" clears it
-  dailyNewLimit: number | null; // null leaves it as it is
-}
-
 // Learners send selectors only (a lookup span, a dictionary sense or an occurrence);
 // the server resolves the Concept. Nothing here can mark a word known.
 export class WordsApi {
@@ -40,20 +31,9 @@ export class WordsApi {
     return parseMyWordsView(await this.client.get<unknown>(`/learner/me/words${query}`));
   }
 
-  // L1a: learn it now (beyond the daily gate), pause it, or send it back to the backlog.
+  // Pause or resume a saved word; status remains server-owned.
   async setStatus(conceptId: string, status: Exclude<WordStatus, "known">): Promise<MyWord> {
     return parseMyWord(await this.client.put<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/status`, { status }));
-  }
-
-  // The learner's own level and daily limit live on the language profile.
-  async saveSettings(settings: TargetSettings): Promise<LearnerLanguageProfile> {
-    const body: Record<string, unknown> = {
-      learning_language: settings.learningLanguage,
-      support_language: settings.supportLanguage,
-    };
-    if (settings.declaredLevel !== null) body.declared_level = settings.declaredLevel;
-    if (settings.dailyNewLimit !== null) body.daily_new_limit = settings.dailyNewLimit;
-    return parseLanguageProfile(await this.client.put<unknown>("/learner/me/language-profile", body));
   }
 
   async save(request: SaveWordRequest): Promise<MyWord> {

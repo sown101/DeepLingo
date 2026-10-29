@@ -7,6 +7,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export interface LanguageSelection {
   learningLanguageCode: string;
   supportLanguageCode: string;
+  declaredLevel?: string;
 }
 
 export function parseLanguages(raw: unknown): Language[] {
@@ -107,6 +108,7 @@ export class OnboardingApi {
       await this.client.put<unknown>("/learner/me/language-profile", {
         learning_language: selection.learningLanguageCode,
         support_language: selection.supportLanguageCode,
+        ...(selection.declaredLevel !== undefined ? { declared_level: selection.declaredLevel } : {}),
       }),
     );
   }

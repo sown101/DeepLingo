@@ -290,6 +290,56 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("link", { name: "Progress" })).toHaveAttribute("href", "/learning-progress");
   });
 
+  test("Profile changes languages and declared level, while My words only reminds when unset", async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    let learning = "en", support = "vi", declared: string | null = null;
+    const writes: unknown[] = [];
+    await page.route(`**${API}/languages`, route => json(route, [
+      { code: "en", name_en: "English", name_native: "English", script: "Latn", is_active: true, display_order: 1 },
+      { code: "zh", name_en: "Chinese", name_native: "中文", script: "Hans", is_active: true, display_order: 2 },
+      { code: "vi", name_en: "Vietnamese", name_native: "Tiếng Việt", script: "Latn", is_active: true, display_order: 3 },
+    ]));
+    await page.route(`**${API}/learner/me/initialize`, route => json(route, { user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", profile_status: "reused" }));
+    await page.route(`**${API}/learner/me/language-profile`, route => {
+      if (route.request().method() === "PUT") {
+        const body = route.request().postDataJSON(); writes.push(body);
+        learning = body.learning_language; support = body.support_language;
+        if (body.declared_level !== undefined) declared = body.declared_level || null;
+      }
+      return json(route, { learning_language: learning, support_language: support, declared_level: declared, is_complete: true });
+    });
+    await page.route(`**${API}/learner/me/words?**`, route => json(route, { words: [], summary: null }));
+    await page.route(`**${API}/learner/me/quick-review/skips`, route => json(route, { concept_ids: [], words: [] }));
+    await page.goto("/words");
+    await page.getByRole("link", { name: "Set your level in Profile", exact: true }).click();
+    await page.getByLabel("My level", { exact: true }).selectOption("B1");
+    await page.getByRole("button", { name: "Save profile", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Profile saved.");
+    expect(writes.at(-1)).toEqual({ learning_language: "en", support_language: "vi", declared_level: "B1" });
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Words", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "My words", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("New words per day", { exact: true })).toHaveCount(0);
+    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    await page.getByLabel("Learning language", { exact: true }).selectOption("zh");
+    await expect(page.getByLabel("My level", { exact: true })).toHaveValue("");
+    await page.getByLabel("Support language", { exact: true }).selectOption("en");
+    await page.getByLabel("My level", { exact: true }).selectOption("HSK3");
+    await page.getByRole("button", { name: "Save profile", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Profile saved.");
+    expect(writes.at(-1)).toEqual({ learning_language: "zh", support_language: "en", declared_level: "HSK3" });
+    await page.reload();
+    await expect(page.getByLabel("My level", { exact: true })).toHaveValue("HSK3");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("profile-settings.png"), fullPage: true });
+    await page.getByLabel("My level", { exact: true }).selectOption("");
+    await page.getByRole("button", { name: "Save profile", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Profile saved.");
+    expect(writes.at(-1)).toEqual({ learning_language: "zh", support_language: "en", declared_level: "" });
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Words", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toBeVisible();
+  });
+
   test("live harness Quick review helper follows the current Home and server completion", async ({ page }) => {
     await page.goto("/home");
     const result = await quickReview(page);

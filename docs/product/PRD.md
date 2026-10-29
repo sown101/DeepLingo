@@ -298,7 +298,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi.** Tự gán "đã biết"; gộp các nghĩa khác nhau của cùng mặt chữ.
 
-**Trạng thái.** Hành vi hiện có: Dev. Thay đổi (bỏ chờ/kích hoạt, mọi từ vào FSRS ngay): **code written, tested locally** ở backend (chỉ từ lưu có chủ ý; đọc `backlog` cũ như `active`, không migration); giao diện bỏ giới hạn/chờ: **Đã chốt, chưa làm**.
+**Trạng thái.** Hành vi hiện có: Dev. Thay đổi (bỏ chờ/kích hoạt, mọi từ vào FSRS ngay): **code written, tested locally** ở backend (chỉ từ lưu có chủ ý; đọc `backlog` cũ như `active`, không migration); giao diện bỏ giới hạn/chờ: **code written, tested locally**.
 **Đã chốt (2026-10-29):** giữ trạng thái **tạm dừng**; **bỏ mức ưu tiên** (thẻ mới đã sắp theo lưu gần nhất, FR-5.2). **Cần chốt.** Không.
 **Rủi ro đã biết.** Anki và Mochi đặt giới hạn thẻ mới mỗi ngày vì lưu nhiều từ cùng lúc làm thẻ đến hạn dồn thành núi ở các ngày sau. Quyết định là bỏ giới hạn và đo sau (xem mục 13).
 
@@ -312,7 +312,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 - **Cảnh báo vượt trình độ** chỉ khi cả hai nhãn đã biết và từ cao hơn trình độ tự khai hơn một bậc nguyên (khai A2: từ B1 chưa cảnh báo, từ B2 thì cảnh báo). Từ chưa phân loại hoặc người học chưa khai báo thì không cảnh báo. Người học xác nhận để tiếp tục. Việc nhập danh sách chỉ **đếm** số từ vượt trình độ, không chặn.
 - **Đã chốt, chưa làm:** bỏ "từ mới mỗi ngày" (giới hạn 1–50, mặc định 10) và bảng "Today" đếm theo ngày trong My words.
 
-**Trạng thái.** Dev; phần bỏ giới hạn ngày: **Đã chốt, chưa làm**. **Cần chốt.** Không.
+**Trạng thái.** Dev; bỏ giới hạn ngày trên web và chuyển trình độ tự khai sang Profile: **code written, tested locally**. **Cần chốt.** Không.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -674,7 +674,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi.** Đăng nhập xã hội.
 
-**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Các thay đổi trên (bước trình độ, Profile đầy đủ, xóa dữ liệu và tài khoản, Việt hóa): **Đã chốt, chưa làm**. **Cần chốt.** Rà pháp lý về xóa dữ liệu (Q4, Q8).
+**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Profile đổi ngôn ngữ/trình độ và câu hỏi trình độ tùy chọn trong onboarding: **code written, tested locally**. Các phần còn lại của Profile, xóa dữ liệu và tài khoản, Việt hóa: **Đã chốt, chưa làm**. **Cần chốt.** Rà pháp lý về xóa dữ liệu (Q4, Q8).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

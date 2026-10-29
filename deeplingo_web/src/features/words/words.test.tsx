@@ -374,50 +374,44 @@ describe("My words targets: screen", () => {
       list: vi.fn(async () => ({ words: [waiting, learning, paused, known], summary })),
       remove: vi.fn(), search: vi.fn(), save: vi.fn(),
       setStatus: vi.fn(async () => waiting),
-      saveSettings: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true })),
     };
   }
 
-  it("shows today's gate, status tabs with counts, the rung and the level warning", async () => {
+  it("shows learning, paused and known words without waiting or a daily gate", async () => {
     mount(<MyWordsScreen />, { words: api(), onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
-    expect(await screen.findByText(/1 of 10 new words started/)).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Waiting · 1" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Learning · 1" })).toBeInTheDocument();
+    await screen.findByText("rely on");
+    expect(screen.queryByText(/new words started|Today:|priority/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Waiting/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Learning · 2" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Paused · 1" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Known · 1" })).toBeInTheDocument();
     expect(screen.getByText("Used on your own")).toBeInTheDocument();
     expect(screen.getByText("Above your level")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /Waiting/ }));
+    expect(screen.queryByRole("link", { name: "Set your level in Profile" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Learning · 2" }));
     expect(screen.getByText("rely on")).toBeInTheDocument();
-    expect(screen.queryByText("give up")).not.toBeInTheDocument();
+    expect(screen.getByText("give up")).toBeInTheDocument();
+    expect(screen.queryByText("look up")).not.toBeInTheDocument();
   });
 
-  it("starts a waiting word now, pauses a learning word, and offers nothing for a known word", async () => {
+  it("resumes paused words, pauses learning words, and offers no status action for known words", async () => {
     const words = api();
     mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
-    await userEvent.click(await screen.findByRole("button", { name: "Learn rely on now" }));
-    expect(words.setStatus).toHaveBeenCalledWith("w1", "active");
+    await userEvent.click(await screen.findByRole("button", { name: "Resume look up" }));
+    expect(words.setStatus).toHaveBeenCalledWith("w3", "active");
     await userEvent.click(screen.getByRole("button", { name: "Pause give up" }));
     expect(words.setStatus).toHaveBeenCalledWith("w2", "suspended");
-    expect(screen.queryByRole("button", { name: "Learn airport now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Learn rely on now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume airport" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pause airport" })).not.toBeInTheDocument();
   });
 
-  it("saves the daily limit and the learner's level, and refuses a limit outside 1 to 50", async () => {
-    const words = api();
-    mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
-    const limit = await screen.findByLabelText("New words per day");
-    await userEvent.clear(limit);
-    await userEvent.type(limit, "60");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-    expect(screen.getByText("Choose a whole number from 1 to 50.")).toBeInTheDocument();
-    await userEvent.clear(limit);
-    await userEvent.type(limit, "5");
-    await userEvent.selectOptions(screen.getByLabelText("My level"), "B1");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(words.saveSettings).toHaveBeenCalledWith({
-      learningLanguage: "en", supportLanguage: "vi", declaredLevel: "B1", dailyNewLimit: 5,
-    }));
+  it("only reminds an undeclared learner to set their level in Profile", async () => {
+    const profile = { ...onboarding, loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true, declared_level: null })) };
+    mount(<MyWordsScreen />, { words: api(), onboarding: profile, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    expect(await screen.findByRole("link", { name: "Set your level in Profile" })).toHaveAttribute("href", "/account");
+    expect(screen.queryByLabelText("My level")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("New words per day")).not.toBeInTheDocument();
   });
 
   it("asks once before adding a word above the learner's level, then adds it", async () => {
