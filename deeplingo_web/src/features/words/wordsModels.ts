@@ -6,6 +6,12 @@ export type WordList = "saved" | "known";
 // L1a: where a word is in the learner's plan. `known` is decided by the server's known check only.
 export type WordStatus = "backlog" | "active" | "suspended" | "known";
 
+// Self-declared scales; English and Chinese are never converted into each other.
+export const DECLARED_LEVELS: Record<string, readonly string[]> = {
+  en: ["A1", "A2", "A2+", "B1", "B1+", "B2", "B2+"],
+  zh: ["HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"],
+};
+
 // The usage ladder R0..R5: how far the learner got with a word.
 export const RUNG_LABELS = ["Seen", "Recognised", "Recalled", "Used with a hint", "Used on your own", "Durable"] as const;
 

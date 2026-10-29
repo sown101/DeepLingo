@@ -33,7 +33,7 @@ describe("words imported from a named list", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("airport")).toBeInTheDocument();
-    expect(screen.getByText("Waiting", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText("Learning", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText("Your words could not be loaded.")).not.toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/learner/me/words?language_code=en");
   });

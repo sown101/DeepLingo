@@ -5,6 +5,7 @@ import { useContainer } from "../../app/container";
 import { useAuth } from "../../app/AuthProvider";
 import type { Language } from "../../lib/api/dto";
 import { AuthLayout } from "../auth/AuthLayout";
+import { DECLARED_LEVELS } from "../words/wordsModels";
 
 export function OnboardingScreen() {
   const { onboarding } = useContainer();
@@ -24,6 +25,7 @@ export function OnboardingScreen() {
 
   const [learning, setLearning] = useState<string>("");
   const [support, setSupport] = useState<string>("");
+  const [level, setLevel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +45,7 @@ export function OnboardingScreen() {
       const profile = await onboarding.saveProfile({
         learningLanguageCode: learning,
         supportLanguageCode: support,
+        ...(level ? { declaredLevel: level } : {}),
       });
       queryClient.setQueryData(["language-profile"], profile);
       navigate("/home", { replace: true });
@@ -82,7 +85,7 @@ export function OnboardingScreen() {
           legend="Learning language"
           languages={languages}
           value={learning}
-          onChange={setLearning}
+          onChange={code => { setLearning(code); setLevel(""); }}
         />
         <LanguageChoice
           name="support"
@@ -91,6 +94,14 @@ export function OnboardingScreen() {
           value={support}
           onChange={setSupport}
         />
+        {(DECLARED_LEVELS[learning]?.length ?? 0) > 0 ? <div className="stack tight">
+          <label htmlFor="onboarding-level">My level (optional)</label>
+          <select id="onboarding-level" value={level} onChange={event => setLevel(event.target.value)}>
+            <option value="">Skip for now</option>
+            {DECLARED_LEVELS[learning].map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <span className="muted small">Your own estimate, not a test score. You can change it in Profile.</span>
+        </div> : null}
         {error ? (
           <p className="error" role="alert">
             {error}
