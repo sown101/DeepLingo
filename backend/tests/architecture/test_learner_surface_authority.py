@@ -90,7 +90,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/words"),
     ("DELETE", "/learner/me/words/{concept_id}"),
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
-    ("POST", "/learner/me/words/activate-today"),  # L1a: runs the daily gate
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
     ("GET", "/learner/me/lists"),
@@ -177,7 +176,6 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/words"),
     ("DELETE", "/learner/me/words/{concept_id}"),
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
-    ("POST", "/learner/me/words/activate-today"),  # L1a: runs the daily gate
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
     ("GET", "/learner/me/lists"),

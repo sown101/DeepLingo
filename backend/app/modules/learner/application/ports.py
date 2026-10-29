@@ -90,10 +90,6 @@ class TargetEventStore(Protocol):
     def list_for_concept(self, user_id: UUID, concept_id: UUID) -> list[dict]: ...
 
 
-class LookedUpReader(Protocol):
-    def concept_ids_for_user(self, user_id: UUID) -> list[UUID]: ...
-
-
 class KnownIdsReader(Protocol):
     def concept_ids_for(self, user_id: UUID, concept_ids: list[UUID]) -> set[UUID]: ...
 

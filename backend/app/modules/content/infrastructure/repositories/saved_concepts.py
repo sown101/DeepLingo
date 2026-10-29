@@ -46,13 +46,14 @@ class SavedConceptRepository(V3Repository):
         """Idempotent: saving a word again keeps the first row (its status and source) but may raise its
         priority and turns an automatic queueing into an explicit save."""
         uid, cid = str(user_id), str(concept_id)
+        now = datetime.now(UTC).isoformat()
         self.table().upsert(
             {
-                "user_id": uid, "concept_id": cid, "save_source": save_source, "status": "backlog",
+                "user_id": uid, "concept_id": cid, "save_source": save_source, "status": "active",
                 "explicit": explicit, "priority": priority, "language_code": language_code,
                 "level_label": level_label,
                 "source_learning_object_id": str(source_learning_object_id) if source_learning_object_id else None,
-                "updated_at": datetime.now(UTC).isoformat(),
+                "activated_at": now, "updated_at": now,
             },
             on_conflict="user_id,concept_id", ignore_duplicates=True,
         ).execute()

@@ -78,7 +78,8 @@ def make_service(*, due=(), saved=(), known=(), scheduled=(), concepts=(), examp
     schedule.due_cards.return_value = list(due)
     schedule.scheduled_concept_ids.return_value = set(scheduled)
     saved_store, known_store, concept_store, example_store, glosses = Mock(), Mock(), Mock(), Mock(), Mock()
-    saved_store.list_for_user.return_value = [{"concept_id": str(item.id)} for item in saved]
+    saved_ids = list(dict.fromkeys([item.id for item in saved] + [item.concept_id for item in due]))
+    saved_store.list_for_user.return_value = [{"concept_id": str(item_id)} for item_id in saved_ids]
     known_store.concept_ids_for.return_value = set(known)
     by_id = {row.id: row for row in concepts}
     concept_store.list_by_ids.side_effect = lambda ids: [by_id[i] for i in ids if i in by_id]
@@ -182,8 +183,8 @@ def test_without_an_open_batch_one_read_comes_before_the_build():
     assert service.start(USER).created is True
     assert [name for name, *_ in sessions.mock_calls] == [
         "open_quick_review_session", "start_or_resume_quick_review_session"]
-    # profile, open batch, skips-free build (due cards, Concepts, gloss pool, example, saved), RPC, questions
-    assert store_calls(service) == 9
+    # profile, open batch, eligibility (saved, known), due cards, Concepts, gloss pool, example, RPC, questions
+    assert store_calls(service) == 10
 
 
 def test_a_learner_without_a_language_profile_is_told_so():

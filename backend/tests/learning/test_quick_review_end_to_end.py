@@ -81,7 +81,7 @@ def build_batch(source: str) -> dict:
     schedule.due_cards.return_value = [DueReviewCard(REVIEW_STATE_ID, CONCEPT_ID, 0)]
     schedule.scheduled_concept_ids.return_value = set()
     saved, known, concepts, examples, glosses, sessions, activities = (Mock() for _ in range(7))
-    saved.list_for_user.return_value = []
+    saved.list_for_user.return_value = [{"concept_id": str(CONCEPT_ID), "explicit": True, "status": "active"}]
     known.concept_ids_for.return_value = set()
     concepts.list_by_ids.side_effect = lambda ids: [WORD] if CONCEPT_ID in ids else []
     example = ExampleSentence(id=uuid4(), concept_id=CONCEPT_ID, language_code="en", text="Don't put off your work.",

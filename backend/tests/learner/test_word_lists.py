@@ -201,7 +201,7 @@ def test_another_learners_list_is_never_visible_or_changeable():
 
 # --- Import ---------------------------------------------------------------------------------------
 
-def test_import_makes_unique_meanings_backlog_words_and_keeps_the_rest_waiting():
+def test_import_makes_unique_meanings_active_words_and_keeps_the_rest_waiting():
     ctx = make()
     group = new_list(ctx)
     ctx.resolver.table = {"airport": [candidate("airport")],
@@ -210,7 +210,7 @@ def test_import_makes_unique_meanings_backlog_words_and_keeps_the_rest_waiting()
     assert (report.matched, report.ambiguous, report.unresolved, report.duplicates) == (1, 1, 1, 1)
     airport = next(iter(ctx.env.targets.rows.values()))
     assert (airport["status"], airport["priority"], airport["save_source"], airport["explicit"]) == (
-        "backlog", PRIORITY_IMPORT, "import", True)
+        "active", PRIORITY_IMPORT, "import", True)
     detail = ctx.service.detail(USER, group.id)
     assert [word.text for word in detail.words] == ["airport"]
     waiting = {line.text: line for line in detail.waiting}
@@ -276,7 +276,7 @@ def test_the_learner_picks_one_of_the_stored_meanings_and_the_line_becomes_a_wor
     ctx.service.import_text(USER, group.id, "bank")
     line = ctx.service.detail(USER, group.id).waiting[0]
     word = ctx.service.choose_meaning(USER, group.id, line.id, entry_id=options[1].entry_id, sense_id="s2")
-    assert word.text == "bank" and word.status == "backlog"
+    assert word.text == "bank" and word.status == "active"
     detail = ctx.service.detail(USER, group.id)
     assert (detail.word_count, detail.waiting_count) == (1, 0)
 

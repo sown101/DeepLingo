@@ -1,11 +1,13 @@
-"""L1a learner targets: the backlog, the daily gate, the out-of-level warning and the ladder events."""
+"""L1a learner targets: immediate review eligibility, the out-of-level warning and the ladder events."""
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
 
 from app.modules.content.domain.knowledge import Concept, ConceptType
+from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.word_targets import WordTargetsError, WordTargetsService
 from app.modules.learner.domain.ladder import EventKind, Outcome
@@ -15,6 +17,30 @@ USER_ID = UUID("11111111-1111-1111-1111-111111111111")
 USER = CurrentUser(id=USER_ID, role="authenticated", claims={})
 # 21:00 UTC on 1 Oct is 04:00 on 2 Oct in Ho Chi Minh City.
 START = datetime(2026, 10, 1, 21, 0, tzinfo=UTC)
+
+
+def test_repository_new_save_is_active_with_an_activation_time():
+    table = Mock()
+    repository = SavedConceptRepository(Mock())
+    repository.table = Mock(return_value=table)
+    repository.get = Mock(return_value={"status": "active"})
+    repository.save(USER_ID, concept_id=uuid4(), save_source="manual")
+    inserted = table.upsert.call_args.args[0]
+    assert inserted["status"] == "active"
+    assert datetime.fromisoformat(inserted["activated_at"]).tzinfo is not None
+    assert inserted["activated_at"] == inserted["updated_at"]
+
+
+@pytest.mark.parametrize("status", ["active", "backlog", "suspended"])
+def test_repository_repeat_save_preserves_the_original_row_and_evidence(status):
+    original = {"status": status, "rung": 4, "activated_at": START.isoformat(), "save_source": "import"}
+    table = Mock()
+    repository = SavedConceptRepository(Mock())
+    repository.table = Mock(return_value=table)
+    repository.get = Mock(return_value=original)
+    assert repository.save(USER_ID, concept_id=uuid4(), save_source="manual") == original
+    assert table.upsert.call_args.kwargs == {"on_conflict": "user_id,concept_id", "ignore_duplicates": True}
+    assert all(set(call.args[0]) <= {"explicit", "priority"} for call in table.update.call_args_list)
 
 
 class FakeTargets:
@@ -41,9 +67,9 @@ class FakeTargets:
         row = self.rows.get(concept_id)
         if row is None:
             self.counter += 1
-            row = {"id": str(uuid4()), "concept_id": str(concept_id), "save_source": save_source, "status": "backlog",
+            row = {"id": str(uuid4()), "concept_id": str(concept_id), "save_source": save_source, "status": "active",
                    "explicit": explicit,
-                   "priority": priority, "level_label": level_label, "rung": 0, "activated_at": None,
+                   "priority": priority, "level_label": level_label, "rung": 0, "activated_at": START.isoformat(),
                    "language_code": language_code, "created_at": (START + timedelta(minutes=self.counter)).isoformat()}
             self.rows[concept_id] = row
         else:
@@ -110,17 +136,14 @@ class Env(SimpleNamespace):
     pass
 
 
-def build(*, declared="A2", limit=10, looked_up=(), concepts=()):
+def build(*, declared="A2", limit=10):
     clock = {"now": START}
     targets, events, known = FakeTargets(), FakeEvents(), FakeKnown()
-    pool = {item.id: item for item in concepts}
     preference = SimpleNamespace(declared_level=declared, daily_new_limit=limit)
     service = WordTargetsService(
         targets=targets, events=events, known=known,
-        concepts=SimpleNamespace(list_by_ids=lambda ids: [pool[i] for i in ids if i in pool]),
         preferences=SimpleNamespace(get_by_language_for_user=lambda **kw: preference if kw["language_code"] in ("en", "zh") else None),
         profiles=SimpleNamespace(get_by_user_id=lambda user_id: SimpleNamespace(timezone="Asia/Ho_Chi_Minh")),
-        looked_up=SimpleNamespace(concept_ids_for_user=lambda user_id: list(looked_up)) if looked_up else None,
         clock=lambda: clock["now"],
     )
     return Env(service=service, targets=targets, events=events, known=known, clock=clock, preference=preference)
@@ -135,12 +158,12 @@ def add_backlog(env, count, *, priority=PRIORITY_EXPLICIT, language="en"):
 
 # --- Registering and the out-of-level warning ---------------------------------------------------
 
-def test_an_explicit_save_enters_the_backlog_with_priority_level_and_language():
+def test_an_explicit_save_is_active_with_priority_level_and_language():
     env = build()
     word = concept("rely on", level="b1")
     row = env.service.register(USER, word, save_source="lookup", explicit=True, priority=PRIORITY_EXPLICIT)
     assert (row["status"], row["priority"], row["level_label"], row["language_code"], row["explicit"]) == (
-        "backlog", PRIORITY_EXPLICIT, "B1", "en", True)
+        "active", PRIORITY_EXPLICIT, "B1", "en", True)
 
 
 def test_a_word_more_than_one_band_above_the_declared_level_needs_one_confirmation_and_is_never_blocked():
@@ -153,9 +176,9 @@ def test_a_word_more_than_one_band_above_the_declared_level_needs_one_confirmati
     assert env.targets.rows == {}
     row = env.service.register(USER, hard, save_source="manual", explicit=True, priority=PRIORITY_EXPLICIT,
                                acknowledge_above_level=True)
-    assert row["status"] == "backlog"
+    assert row["status"] == "active"
     # An existing target is never asked about again.
-    assert env.service.register(USER, hard, save_source="manual", explicit=True, priority=PRIORITY_EXPLICIT)["status"] == "backlog"
+    assert env.service.register(USER, hard, save_source="manual", explicit=True, priority=PRIORITY_EXPLICIT)["status"] == "active"
 
 
 @pytest.mark.parametrize("declared, level", [(None, "C1"), ("A2", None), ("A2", "B1"), ("B2", "A1")])
@@ -179,87 +202,25 @@ def test_saving_a_queued_lookup_explicitly_raises_its_priority_and_marks_it_expl
     assert (row["priority"], row["explicit"]) == (PRIORITY_EXPLICIT, True)
 
 
-# --- The daily gate -----------------------------------------------------------------------------
-
-def test_the_gate_activates_ten_a_day_by_default_then_the_rest_the_next_local_day():
-    env = build()
-    add_backlog(env, 12)
-    first = env.service.activate_for_today(USER, "en")
-    assert len(first.activated) == 10 and first.remaining_backlog == 2
-    assert sum(1 for row in env.targets.rows.values() if row["status"] == "active") == 10
-    again = env.service.activate_for_today(USER, "en")
-    assert again.activated == [] and again.remaining_backlog == 2
-    # 04:00 local on 2 Oct -> advance past local midnight of 3 Oct (17:00 UTC on 2 Oct).
-    env.clock["now"] = datetime(2026, 10, 2, 17, 30, tzinfo=UTC)
-    nextday = env.service.activate_for_today(USER, "en")
-    assert len(nextday.activated) == 2 and nextday.remaining_backlog == 0
+# --- No daily activation gate ------------------------------------------------------------------
 
 
-def test_the_learners_own_daily_limit_is_used_and_explicit_saves_go_before_queued_lookups():
-    env = build(limit=3)
-    queued = [concept(f"look{n}", level="A2") for n in range(3)]
-    for item in queued:
-        env.service.register(USER, item, save_source="lookup", explicit=False, priority=PRIORITY_LOOKUP)
-    saved = add_backlog(env, 2)
-    result = env.service.activate_for_today(USER, "en")
-    assert len(result.activated) == 3
-    assert set(result.activated) >= {item.id for item in saved}
-    assert len(set(result.activated) & {item.id for item in queued}) == 1
-
-
-def test_known_words_are_never_activated_and_other_languages_are_left_alone():
-    env = build()
-    words = add_backlog(env, 3)
-    chinese = add_backlog(env, 2, language="zh")
-    env.known.ids.add(words[0].id)
-    result = env.service.activate_for_today(USER, "en")
-    assert words[0].id not in result.activated and len(result.activated) == 2
-    assert all(env.targets.rows[item.id]["status"] == "backlog" for item in chinese)
-
-
-def test_a_target_taken_by_another_request_is_not_counted_twice():
-    env = build()
-    words = add_backlog(env, 2)
-    original = env.targets.set_status
-
-    def racing(user_id, *, concept_id, status, now, only_from=None):
-        if concept_id == words[0].id and only_from == "backlog":
-            env.targets.rows[concept_id]["status"] = "active"  # another request got there first
-        return original(user_id, concept_id=concept_id, status=status, now=now, only_from=only_from)
-
-    env.targets.set_status = racing
-    result = env.service.activate_for_today(USER, "en")
-    assert words[0].id not in result.activated and words[1].id in result.activated
-
-
-def test_looked_up_words_are_queued_as_backlog_for_their_language_only():
-    english, chinese = concept("rely on", level="A2"), concept("依靠", level="HSK3", language="zh")
-    env = build(looked_up=[english.id, chinese.id], concepts=[english, chinese])
-    result = env.service.activate_for_today(USER, "en")
-    row = env.targets.rows[english.id]
-    assert (row["explicit"], row["priority"], row["save_source"]) == (False, PRIORITY_LOOKUP, "lookup")
-    assert chinese.id not in env.targets.rows
-    assert result.activated == [english.id]  # queued and, with room today, activated in the same pass
-
-
-def test_a_failed_known_check_leaves_a_lookup_in_the_backlog_but_known_lookups_are_not_queued():
-    word = concept("rely on", level="A2")
-    env = build(looked_up=[word.id], concepts=[word])
-    env.known.ids.add(word.id)
-    env.service.activate_for_today(USER, "en")
-    assert word.id not in env.targets.rows
+def test_all_saves_are_active_even_beyond_the_legacy_daily_limit():
+    env = build(limit=1)
+    words = add_backlog(env, 12)
+    assert all(env.targets.rows[word.id]["status"] == "active" for word in words)
+    assert not hasattr(env.service, "activate_for_today")
 
 
 # --- The learner's own status choices ------------------------------------------------------------
 
-def test_learning_now_goes_beyond_the_gate_and_pausing_and_returning_work():
+def test_pausing_resuming_and_legacy_backlog_requests_work():
     env = build(limit=1)
     words = add_backlog(env, 3)
-    env.service.activate_for_today(USER, "en")
     row = env.service.set_status(USER, words[2].id, TargetStatus.ACTIVE)
     assert row["status"] == "active"
     assert env.service.set_status(USER, words[2].id, TargetStatus.SUSPENDED)["status"] == "suspended"
-    assert env.service.set_status(USER, words[2].id, TargetStatus.BACKLOG)["status"] == "backlog"
+    assert env.service.set_status(USER, words[2].id, TargetStatus.BACKLOG)["status"] == "active"
 
 
 def test_setting_the_status_of_a_known_or_unknown_word_is_refused():
@@ -274,12 +235,13 @@ def test_setting_the_status_of_a_known_or_unknown_word_is_refused():
     assert (missing.value.status_code, missing.value.code) == (404, "word_not_found")
 
 
-def test_the_summary_counts_statuses_and_todays_activations():
+def test_the_summary_treats_legacy_backlog_as_active_and_keeps_compatibility_fields():
     env = build(limit=2)
-    add_backlog(env, 4)
-    env.service.activate_for_today(USER, "en")
+    words = add_backlog(env, 4)
+    env.targets.rows[words[0].id]["status"] = "backlog"
+    env.targets.rows[words[0].id]["activated_at"] = None
     summary = env.service.summary(USER_ID, "en", [row["status"] for row in env.targets.rows.values()], known_count=5)
-    assert (summary.backlog, summary.active, summary.known, summary.activated_today, summary.daily_new_limit) == (2, 2, 5, 2, 2)
+    assert (summary.backlog, summary.active, summary.known, summary.activated_today, summary.daily_new_limit) == (0, 4, 5, 3, 2)
     assert summary.declared_level == "A2"
 
 

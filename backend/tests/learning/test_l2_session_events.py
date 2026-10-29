@@ -323,6 +323,7 @@ def test_an_incomplete_support_history_cannot_be_used_to_grant_credit():
 def test_confirmed_session_use_updates_the_existing_l1_ladder_without_activating_backlog(assisted,expected_rung):
     from tests.learner.test_word_targets import build, add_backlog, USER_ID
     env=build();word=add_backlog(env,1)[0]
+    env.targets.rows[word.id].update(status="backlog",activated_at=None)  # a legacy row remains untouched
     data=sample(user_id=USER_ID,targets=[SelectedWord(concept_id=word.id,text="travel",meaning="to journey",forms=["travel"])],
                 turns=[LearnerTurn(text="I travel with my family.",assisted_ids=[word.id] if assisted else [])])
     s,_=harness(data)

@@ -1,7 +1,7 @@
 """M1 S5 Quick review: a ready-made batch of meaning questions (policy quick_review_v1).
 
-Due concept_to_meaning ReviewStates come first, then new words: the learner's active targets (L1a;
-saved and looked-up words reach `active` through the daily gate, `activation`). Words the learner removed
+Due concept_to_meaning ReviewStates come first, then new words: intentional saves, newest first.
+Legacy backlog rows are eligible too; lookup-only, suspended and known words are excluded. Words the learner removed
 with "Bỏ mục này" are left out. Every question is built
 here, without a model, before the first one is shown:
 
@@ -113,19 +113,6 @@ class SupportMeaningSource(Protocol):
     def sample(self, *, language_code: str, support_language_code: str, limit: int) -> list[SupportMeaning]: ...
 
 
-class NewCardActivation(Protocol):
-    """L1a: the daily gate. Runs before a batch is built so new words are limited to the learner's
-    daily limit; a failure must never stop review of the cards that are already due."""
-
-    def activate_for_today(self, user: CurrentUser, language_code: str): ...
-
-
-class LookedUpWords(Protocol):
-    """M1 S7d: Concepts the learner looked up (newest first, unexpired)."""
-
-    def concept_ids_for_user(self, user_id: UUID) -> list[UUID]: ...
-
-
 class QuickReviewSkips(Protocol):
     """M1 S7d: words the learner removed from Quick review."""
 
@@ -179,8 +166,7 @@ class QuickReviewService:
                  known: ConceptMarksReader, concepts: ConceptReader, examples: ExampleSentenceReader,
                  glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
                  occurrences: OwnedOccurrenceReader | None = None, meanings: SupportMeaningSource | None = None,
-                 looked_up: LookedUpWords | None = None, skips: QuickReviewSkips | None = None,
-                 execution: ExecutionDeliveryService | None = None, activation: NewCardActivation | None = None):
+                 skips: QuickReviewSkips | None = None, execution: ExecutionDeliveryService | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -193,10 +179,8 @@ class QuickReviewService:
         self.clock = clock
         self.occurrences = occurrences
         self.meanings = meanings
-        self.looked_up = looked_up
         self.skips = skips
         self.execution = execution
-        self.activation = activation
 
     def preview(self, user: CurrentUser) -> QuickReviewPreview:
         """What the next batch would hold: only questions that can be built (at most one batch)."""
@@ -296,14 +280,14 @@ class QuickReviewService:
 
     def _build(self, user: CurrentUser, language: str, support: str, size: int) -> list[dict]:
         """Up to `size` questions that can be built: due cards first, then new words."""
-        if self.activation is not None:
-            try:
-                self.activation.activate_for_today(user, language)
-            except Exception:  # noqa: BLE001 - due cards must still be reviewable
-                logger.warning("daily activation failed; building the batch without it", exc_info=True)
         items: list[dict] = []
         pool: list[tuple] | None = None
         skipped = self.skips.concept_ids(user.id) if self.skips is not None else set()
+        saved_ids = list(dict.fromkeys(UUID(str(row["concept_id"])) for row in self.saved.list_for_user(user.id)))
+        known = set()
+        for start in range(0, len(saved_ids), CANDIDATE_PAGE):
+            known.update(self.known.concept_ids_for(user.id, saved_ids[start:start + CANDIDATE_PAGE]))
+        eligible = set(saved_ids) - known
 
         def add(candidates: list) -> None:
             nonlocal pool
@@ -326,23 +310,19 @@ class QuickReviewService:
 
         # Skipped words keep their FSRS card; read past them so they never take every due slot.
         cards = self.schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES + len(skipped))
-        due_ids = list(dict.fromkeys(card.concept_id for card in cards))
+        due_ids = list(dict.fromkeys(card.concept_id for card in cards if card.concept_id in eligible))
         card_by_concept = {card.concept_id: card for card in reversed(cards)}  # earliest due wins
         add([(concept, card_by_concept[concept.id]) for concept in self._usable(due_ids, language, support)])
-        # Saved words, then looked-up words, filtered and built page by page until the batch is full,
+        # Intentional saves, filtered and built page by page until the batch is full,
         # so a word without a usable question never hides an older word that has one.
-        new_ids = [UUID(str(row["concept_id"])) for row in self.saved.list_for_user(user.id)]
-        if self.looked_up is not None:
-            new_ids.extend(self.looked_up.concept_ids_for_user(user.id))
-        new_ids = list(dict.fromkeys(new_ids))
+        new_ids = [concept_id for concept_id in saved_ids if concept_id in eligible and concept_id not in card_by_concept]
         for start in range(0, len(new_ids), CANDIDATE_PAGE):
             if len(items) >= size:
                 break
             page = new_ids[start:start + CANDIDATE_PAGE]
             scheduled = self.schedule.scheduled_concept_ids(user.id, page)
-            known = self.known.concept_ids_for(user.id, page)
             add([(concept, None) for concept in self._usable(
-                [concept_id for concept_id in page if concept_id not in scheduled and concept_id not in known],
+                [concept_id for concept_id in page if concept_id not in scheduled],
                 language, support)])
         return items
 

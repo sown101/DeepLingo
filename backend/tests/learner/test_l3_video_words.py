@@ -71,12 +71,14 @@ def test_another_users_links_never_enter_the_current_video_word_list():
     assert len(words.list(me(),"en",ITEM).words)==1
 
 
-def test_progress_is_the_current_server_rung_and_paused_known_state_is_preserved():
+@pytest.mark.parametrize("status", ["active", "backlog", "suspended"])
+def test_progress_is_the_current_server_rung_and_legacy_backlog_is_read_as_active(status):
     words,resolved=service();words.video_words=Links()
     words.save(me(),SaveFromOccurrence(source="occurrence",library_item_id=ITEM,learning_object_id=uuid4()))
-    words.saved.rows[resolved.id].update(rung=3,status="backlog")
+    words.saved.rows[resolved.id].update(rung=3,status=status)
     view=words.list(me(),"en",ITEM).words[0]
-    assert view.rung==3 and view.status=="backlog"
+    assert view.rung==3 and view.status==("active" if status=="backlog" else status)
+    assert words.saved.rows[resolved.id]["status"]==status
     assert words.list(me(),"zh",ITEM).words==[]
 
 

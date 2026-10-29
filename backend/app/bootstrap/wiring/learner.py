@@ -31,8 +31,7 @@ def get_companion_memory_service():
 
 
 def get_word_targets_service():
-    """L1a: the learner's targets, the daily gate and the usage ladder."""
-    from app.modules.content.infrastructure.repositories.looked_up_concepts import LookedUpConceptRepository
+    """L1a: the learner's targets, level warnings and the usage ladder."""
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.application.word_targets import WordTargetsService
     from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
@@ -40,9 +39,8 @@ def get_word_targets_service():
     client = service_client()
     return WordTargetsService(
         targets=SavedConceptRepository(client), events=TargetEventRepository(client),
-        known=KnownConceptRepository(client), concepts=ConceptRepository(client),
+        known=KnownConceptRepository(client),
         preferences=UserLanguagePreferenceRepository(client), profiles=ProfileRepository(client),
-        looked_up=LookedUpConceptRepository(client),
     )
 
 

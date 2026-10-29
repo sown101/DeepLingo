@@ -45,7 +45,6 @@ from app.modules.learner.application.word_lists import (
     WordListError,
     WordListService,
 )
-from app.modules.learner.application.word_targets import ActivationResult
 from app.modules.learner.domain.word_targets import TargetStatus
 from app.modules.learner.application.commands import (
     LearnerInitializationRequest,
@@ -233,19 +232,9 @@ def set_my_word_status(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: MyWordsService = Depends(get_my_words_service),
 ) -> MyWordView:
-    """L1a: learn it now (beyond the daily gate), pause it, or send it back to the backlog. A known word
+    """Pause or resume a word; legacy backlog requests mean active. A known word
     keeps its status; the server alone decides "known"."""
     return _words_call(service.set_status, current_user, concept_id, update.status)
-
-
-@router.post("/learner/me/words/activate-today", response_model=ActivationResult)
-def activate_words_today(
-    language_code: str = Query(min_length=2, max_length=16),
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: MyWordsService = Depends(get_my_words_service),
-) -> ActivationResult:
-    """L1a: runs the daily gate now (it also runs when a Quick review starts). Idempotent per day."""
-    return _words_call(service.activate_today, current_user, language_code)
 
 
 @router.delete("/learner/me/words/{concept_id}", status_code=status.HTTP_204_NO_CONTENT)
