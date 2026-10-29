@@ -50,7 +50,7 @@ function SpeakingPractice() {
   );
   return (
     <section className="stack">
-      {fromVideo ? <Link to={`/library/videos/${selectedEntry.item}/learn`}>Back to video learning</Link> : null}
+      {fromVideo ? <Link to={`/library/videos/${selectedEntry.item}/watch`}>Back to video</Link> : null}
       <h1>Choose words to speak with</h1>
       <p>Discuss {selectedEntry.entry === "video" ? "this video" : "a topic"} with your companion using words you choose.</p>
       <p className="muted small">Choose up to {MAX_WORDS} words. Waiting words stay waiting in My words; this conversation does not mark them known.</p>
@@ -62,7 +62,7 @@ function SpeakingPractice() {
       ) : profile.isPending || (language && targets.isPending) ? <p role="status">Loading your words…</p> : !language ? (
         <Link to="/onboarding">Choose your learning language first</Link>
       ) : eligible.length === 0 ? (
-        fromVideo ? <p>No saved words to practise yet. <Link to={`/library/videos/${selectedEntry.item}/learn`}>Save words from this video</Link></p>
+        fromVideo ? <p>No saved words to practise yet. <Link to={`/library/videos/${selectedEntry.item}/watch`}>Save words from this video</Link></p>
           : <p>No words to choose yet. <Link to="/words">Add words to My words</Link> or save them from a video.</p>
       ) : (
         <form className="stack" onSubmit={confirm}>

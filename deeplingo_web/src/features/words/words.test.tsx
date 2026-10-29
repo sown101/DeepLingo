@@ -11,6 +11,7 @@ import { parseVideoSessionNext } from "../learningSession/learningSessionModels"
 import { ids } from "../../contracts/backendV1Fixtures";
 import { MyWordsScreen } from "./MyWordsScreen";
 import { WordActions } from "./WordActions";
+import { WordsApi } from "./wordsApi";
 import { aboveLevelNotice, parseExamples, parseMyWords, parseMyWordsView, type MyWord } from "./wordsModels";
 
 const CONCEPT = "33333333-3333-3333-3333-333333333333";
@@ -225,6 +226,7 @@ describe("Saving from a lookup", () => {
       start_codepoint: 17, end_codepoint: 19, sense_id: "enwikt:giveup1",
     }));
     expect(await screen.findByRole("button", { name: "Saved to my words" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Watch this video" })).toHaveAttribute("href", `/library/videos/${LIB}/watch`);
   });
 });
 
@@ -466,5 +468,28 @@ describe("Add to my words from a transcript", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add to my words" }));
     await userEvent.click(await screen.findByRole("button", { name: "Add anyway" }));
     await waitFor(() => expect(words.save).toHaveBeenLastCalledWith({ ...request, acknowledge_above_level: true }));
+  });
+});
+
+
+describe("Shared video word actions", () => {
+  it("keeps the shared save action usable without a router", async () => {
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const words = { save: vi.fn(async () => word()) };
+    const view = render(<QueryClientProvider client={query}><ContainerProvider container={{ words } as unknown as AppContainer}>
+      <WordActions save={{ source: "occurrence", library_item_id: LIB, learning_object_id: LO }} />
+    </ContainerProvider></QueryClientProvider>);
+    await userEvent.click(screen.getByRole("button", { name: "Add to my words" }));
+    expect(await screen.findByRole("button", { name: "Saved to my words" })).toBeDisabled();
+    view.unmount(); query.clear();
+  });
+
+  it("serializes only an optional owned-video selector in the existing word-list request", async () => {
+    const get = vi.fn(async (_path: string) => ({ words: [], summary: null }));
+    const api = new WordsApi({ get } as never);
+    await api.list("zh", LIB); await api.list("en"); await api.list();
+    expect(get.mock.calls.map(call => call[0])).toEqual([
+      `/learner/me/words?language_code=zh&library_item_id=${LIB}`, "/learner/me/words?language_code=en", "/learner/me/words",
+    ]);
   });
 });

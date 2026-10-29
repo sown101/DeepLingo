@@ -87,7 +87,7 @@ describe("L4 learning progress screen", () => {
     expect(await screen.findByText(/Used with support/)).toBeVisible();
     expect(api.list).toHaveBeenCalledWith("en"); expect(api.writes).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Choose words and speak" })).toHaveAttribute("href", "/companion/speak?entry=home");
-    expect(screen.getByRole("link", { name: "Learn from this video" })).toHaveAttribute("href", `/library/videos/${ITEM}/learn`);
+    expect(screen.getByRole("link", { name: "Watch this video" })).toHaveAttribute("href", `/library/videos/${ITEM}/watch`);
   });
 
   it("does not call a completed empty result incorrect or upgrade a word from it", async () => {
@@ -133,7 +133,7 @@ describe("L4 learning progress screen", () => {
   it("keeps a missing/deleted video's metadata but offers no unowned video link", async () => {
     mount({ history: async () => parseSpeakingHistory(page([rawSession(3, { library_item_id: ID(99) })])) });
     expect(await screen.findByRole("heading", { name: "Video unavailable" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Learn from this video" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Watch this video" })).not.toBeInTheDocument();
   });
 
   it("keeps word stages available when history fails and retries only reads", async () => {
