@@ -62,12 +62,13 @@ Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**113.
 the four Node helper suites **30 passed**. New behaviour was tested failing before the change and passing after it.
 The strict release audit was not rerun for this stage. Full commands, test-change reasons and earlier evidence are in the PRs.
 
-"Backend Quality" is **code written** on its own branch: Linux, Python 3.13, `requirements.lock`, a fake `.env`,
+"Backend Quality" is **code written** and merged into `main` (PR #34): Linux, Python 3.13, `requirements.lock`, a fake `.env`,
 and the full `python -m pytest -q` in an isolated network namespace. Checkout preserves the original SQL bytes.
-Its configuration and SQL hash are **tested locally**; the full suite has passed in GitHub Actions on the branch.
+Its configuration and SQL hash were **tested locally** during implementation; the full suite has passed in GitHub Actions
+on the branch and on `main`.
 This verifies the CI runner, not application behaviour in development/production.
-The workflow needs the owner's separate approval of the GitHub configuration before this task is complete;
-the branch CI result and full workflow are recorded in its PR. "Web Quality" and "Web Full Product E2E" stay as they are.
+The owner's approval of this configuration is recorded in PRD Q9; full workflow and branch CI evidence are in PR #34.
+"Web Quality" and "Web Full Product E2E" stay as they are.
 
 ## Verified in a real environment (development, disposable learners, then deleted)
 
@@ -97,7 +98,7 @@ the branch CI result and full workflow are recorded in its PR. "Web Quality" and
 ## Open decisions (owner)
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
-- Folding modules 6 to 3. Adding backend tests to CI is decided (Q9); approval of the proposed GitHub workflow is pending.
+- Folding modules 6 to 3.
 - What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
 - Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).
