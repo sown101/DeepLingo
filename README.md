@@ -14,9 +14,9 @@ clients present it.
 | `deeplingo_web/` | React/TypeScript web client (active) |
 | `docs/architecture/` | Backend module boundaries, database schema/ERD, diagrams |
 | `docs/runbooks/` | Operational procedures (content worker, Supabase, GCP deployment) |
-| `docs/product/` | Current status (`STATUS.md`), privacy notice |
+| `docs/product/` | Product requirements (`PRD.md`), current status (`STATUS.md`), privacy notice |
 
-Start with [AGENTS.md](AGENTS.md) (working rules) and [STATUS](docs/product/STATUS.md). The old ADRs,
+Start with [AGENTS.md](AGENTS.md) (working rules), [PRD](docs/product/PRD.md) (what the product is and where it is going) and [STATUS](docs/product/STATUS.md). The old ADRs,
 architecture and product documents were deleted on 2026-10-26; they stay in git history (see STATUS).
 The development cloud deployment is described in the [GCP runbook](docs/runbooks/gcp-staging.md).
 
