@@ -42,7 +42,7 @@ F2 tests cover profile repository and Bloc behavior, backend-owned language
 options, production onboarding wiring, completion-aware routing, session
 restoration, JWT authorization, and the existing auth/design-system regressions.
 Later slices added video Practice, durable answer recovery and non-evidential speaking
-practice (ADR-014). The Flutter review screens still call routes removed in B3 and are not updated yet.
+practice. The Flutter review screens still call routes removed in B3 and are not updated yet.
 
 Live device smokes in `integration_test/` are development-only and not run in CI.
 They use a disposable development learner (never a service-role key) supplied

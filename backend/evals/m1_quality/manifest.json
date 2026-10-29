@@ -15,7 +15,6 @@
       "output_schema": "LLMRegionQuestionSet"
     }
   },
-  "spec": "docs/product/M1_VIDEO_SESSION_SPEC.md section 5",
   "counts": {
     "companion": {
       "total": 40,

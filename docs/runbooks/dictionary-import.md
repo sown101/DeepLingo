@@ -1,7 +1,6 @@
-# Nạp từ điển mở vào `v3.dictionary_entries` (ADR-017)
+# Nạp từ điển mở vào `v3.dictionary_entries`
 
-Ngày soạn: 2026-10-11. Áp dụng cho ADR-017:
-từ điển là nguồn sự thật cho nghĩa của từ, AI chỉ chọn nghĩa theo `sense_id`.
+Nguyên tắc: từ điển là nguồn sự thật cho nghĩa của từ, AI chỉ chọn nghĩa theo `sense_id`.
 
 Script: `backend/scripts/content/import_dictionary.py`. Mặc định là **dry run**
 (chỉ đọc file, in số lượng và mẫu, không ghi gì). Ghi vào database cần `--apply`

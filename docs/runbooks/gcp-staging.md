@@ -219,12 +219,12 @@ Trước khi mở cổng 443 cho mọi IP: tắt đăng ký tự do trong Supaba
 không thể import video làm tốn chi phí AI, và đặt budget alert cho billing của
 Gemini. Chưa có giới hạn số video mới cho mỗi người dùng.
 
-### Nguồn transcript khi chạy trên cloud (ADR-016)
+### Nguồn transcript khi chạy trên cloud
 
 YouTube chặn việc lấy caption từ IP cloud (`RequestBlocked`), nên trên VM dùng nguồn
 Gemini YouTube-URL: Gemini tự lấy video phía Google. Chỉ cho các ngôn ngữ đã qua
 benchmark (hiện là tiếng Anh `en` và tiếng Trung `zh`) và `ENVIRONMENT=development`.
-Mặc định trong code là 20 phút từ 2026-10-21 (ADR-016), nhưng môi trường dùng thật giữ **15 phút** bằng
+Mặc định trong code là 20 phút từ 2026-10-21, nhưng môi trường dùng thật giữ **15 phút** bằng
 `CONTENT_MAX_VIDEO_SECONDS=900` cho tới khi qualification worker trên dev (C-dev) đạt; độ chính xác 20 phút mới đo
 với tiếng Anh. Thêm vào file env backend:
 
@@ -243,7 +243,7 @@ backend nghe thử tối đa 3 đoạn 60 giây đầu để xác định ngôn 
 `GEMINI_API_KEY` đã có được dùng lại. Tạo `YOUTUBE_DATA_API_KEY` trong Google Cloud
 Console: bật **YouTube Data API v3**, tạo API key và giới hạn key chỉ cho API đó.
 Thiếu một trong các biến trên thì backend từ chối khởi động. Đổi model phải chạy lại
-bộ đánh giá trước (ADR-016 quyết định 9). Sau khi đổi env, recreate api, worker và
+bộ đánh giá trước. Sau khi đổi env, recreate api, worker và
 beat theo quy trình ở bước 9.
 
 ## 6. Đưa web lên Firebase Hosting
@@ -342,7 +342,7 @@ Trong phạm vi môi trường non-production và tài khoản thử nghiệm đ
 3. API thiếu/sai token và truy cập tài nguyên của learner khác bị từ chối.
 4. Import một video fixture đã chọn; kiểm tra worker nhận công việc, database
    thể hiện tiến trình và kết quả chuẩn bị. Beat phải tiếp tục reconcile.
-5. Practice: materialize activity, gửi Attempt, thấy assessment/progression.
+5. Practice: materialize activity, gửi câu trả lời, thấy kết quả chấm.
 6. Review/Progress phản ánh state đã commit, không chỉ request trả 200.
 7. Gián đoạn rồi thử lại Attempt phải dùng UUID/raw response ban đầu.
 8. Kiểm tra browser bundle/network không lộ secrets hoặc hidden answers.
@@ -353,8 +353,7 @@ chạy fault injection trên một database chưa được cho phép dùng thử
 
 Các smoke trên không thay thế qualification của môi trường mới. P0/P1/P2,
 worker kill/replacement, recovery, stale/duplicate fencing và finite retry cần
-gate riêng theo [content worker runbook](content-worker.md)
-và ADR-013.
+gate riêng theo [content worker runbook](content-worker.md).
 Provider cũng cần schema, positive/negative và injection gates theo chính sách AI.
 Không tuyên bố production-ready dựa trên qualification development cũ.
 
