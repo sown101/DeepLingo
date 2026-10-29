@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.bootstrap.wiring.learner import (
+    get_agent_signals_service,
     get_companion_memory_service,
     get_learner_data_export_service,
     get_learner_model_service,
@@ -17,6 +18,11 @@ from app.modules.identity.api.dependencies import (
     require_self_scoped_user,
 )
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learner.application.agent_signals import (
+    AgentConsentView,
+    AgentSignalsService,
+    SignalsView,
+)
 from app.modules.learner.application.companion_memory import (
     CompanionMemoryNoteView,
     CompanionMemoryService,
@@ -171,6 +177,56 @@ def delete_all_companion_memory(
 ) -> None:
     service.delete_all(current_user.id)
 
+
+# --- Agent: one revocable voice consent and personalization signals ---------
+
+class AgentConsentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    granted: bool
+
+
+@router.get("/learner/me/agent/consent", response_model=AgentConsentView)
+def read_agent_consent(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: AgentSignalsService = Depends(get_agent_signals_service),
+) -> AgentConsentView:
+    return service.consent(current_user.id)
+
+
+@router.put("/learner/me/agent/consent", response_model=AgentConsentView)
+def update_agent_consent(
+    update: AgentConsentUpdate,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: AgentSignalsService = Depends(get_agent_signals_service),
+) -> AgentConsentView:
+    return service.set_consent(current_user.id, update.granted)
+
+
+@router.get("/learner/me/agent/signals", response_model=SignalsView)
+def read_agent_signals(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: AgentSignalsService = Depends(get_agent_signals_service),
+) -> SignalsView:
+    return service.signals(current_user.id)
+
+
+@router.delete("/learner/me/agent/signals/{signal_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_agent_signal(
+    signal_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: AgentSignalsService = Depends(get_agent_signals_service),
+) -> None:
+    if not service.delete_one(current_user.id, signal_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail={"code": "signal_not_found", "message": "Signal not found."})
+
+
+@router.delete("/learner/me/agent/signals", status_code=status.HTTP_204_NO_CONTENT)
+def delete_all_agent_signals(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: AgentSignalsService = Depends(get_agent_signals_service),
+) -> None:
+    service.delete_all(current_user.id)
 
 
 @router.get("/learner/me/export")

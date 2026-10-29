@@ -30,6 +30,20 @@ def get_companion_memory_service():
     )
 
 
+def get_agent_signals_service():
+    """The learner's voice consent and personalization signals (service-role writes)."""
+    from app.modules.learner.application.agent_signals import AgentSignalsService
+    from app.modules.learner.infrastructure.agent_signals import (
+        AgentConsentRepository,
+        PersonalizationSignalRepository,
+    )
+    supabase_service = service_client()
+    return AgentSignalsService(
+        consents=AgentConsentRepository(supabase_service),
+        signals=PersonalizationSignalRepository(supabase_service),
+    )
+
+
 def get_word_targets_service():
     """L1a: the learner's targets, level warnings and the usage ladder."""
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
