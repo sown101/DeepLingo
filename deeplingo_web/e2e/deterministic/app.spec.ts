@@ -590,6 +590,12 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
   });
 
+  test("retired Learn route no longer opens the video learning page", async ({ page }) => {
+    await page.goto(`/library/videos/${LIB_ID}/learn`);
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByRole("heading", { name: "Learn from this video", exact: true })).toHaveCount(0);
+  });
+
   test("Video Detail shows server learning states and no new video Practice (M1 Q1)", async ({ page }) => {
     await page.goto(`/library/videos/${LIB_ID}`);
     await expect(page.getByRole("heading", { name: "Me at the zoo" })).toBeVisible();

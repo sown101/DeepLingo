@@ -26,9 +26,6 @@ const LibraryScreen = lazy(() =>
 const VideoDetailScreen = lazy(() =>
   import("./features/video/VideoDetailScreen").then((m) => ({ default: m.VideoDetailScreen })),
 );
-const VideoLearningScreen = lazy(() =>
-  import("./features/video/VideoLearningScreen").then((m) => ({ default: m.VideoLearningScreen })),
-);
 const WatchScreen = lazy(() =>
   import("./features/video/WatchScreen").then((m) => ({ default: m.WatchScreen })),
 );
@@ -129,7 +126,6 @@ function AppRoutesWithContainer() {
                 <Route path="/library" element={<LibraryScreen />} />
                 <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
-                <Route path="/library/videos/:libraryItemId/learn" element={<VideoLearningScreen />} />
                 <Route
                   path="/library/videos/:libraryItemId/known-check/:learningObjectId"
                   element={<LearningSessionScreen knownCheck />}

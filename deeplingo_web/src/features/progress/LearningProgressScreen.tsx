@@ -130,6 +130,6 @@ function HistoryCard({ item, title, videoAvailable }: { item: SpeakingHistoryIte
         : <ul>{item.events.map(event => <li key={event.conceptId}><strong>{event.text}</strong> · {event.kind === "framed_use" ? "Used with support" : "Used independently"}</li>)}</ul>
       : <p>This speaking update {item.status === "expired" ? "expired" : "could not be completed"}. You can continue practising.</p>}
     <details><summary>Selected words ({item.targets.length})</summary><ul>{item.targets.map(word => <li key={word.conceptId}>{word.text}</li>)}</ul></details>
-    {videoAvailable ? <Link to={`/library/videos/${item.libraryItemId}/learn`}>Learn from this video</Link> : null}
+    {videoAvailable ? <Link to={`/library/videos/${item.libraryItemId}/watch`}>Watch this video</Link> : null}
   </li>;
 }

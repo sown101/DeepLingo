@@ -63,12 +63,12 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
       expect(new URL(page.url()).searchParams.get("video")).toBe(VIDEO);
       expect(historySelectors).toEqual([VIDEO]);
       await expect(history.getByRole("heading", { name: "Speaking practice", exact: true })).toHaveCount(0);
-      await expect(history.getByRole("link", { name: "Learn from this video", exact: true })).toHaveCount(0);
+      await expect(history.getByRole("link", { name: "Watch this video", exact: true })).toHaveCount(0);
 
       releaseLibrary?.(); await libraryReady;
       await expect(select).toHaveValue(VIDEO);
       await expect(history.getByRole("heading", { name: title, exact: true })).toBeVisible();
-      await expect(history.getByRole("link", { name: "Learn from this video", exact: true })).toHaveAttribute("href", `/library/videos/${VIDEO}/learn`);
+      await expect(history.getByRole("link", { name: "Watch this video", exact: true })).toHaveAttribute("href", `/library/videos/${VIDEO}/watch`);
       await expect(history.getByRole("heading", { name: "Speaking practice", exact: true })).toHaveCount(0);
       expect(new URL(page.url()).searchParams.get("video")).toBe(VIDEO);
       expect(historySelectors).toEqual([VIDEO]);

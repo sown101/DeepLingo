@@ -69,7 +69,7 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
     await page.getByRole("combobox", { name: "History for video" }).selectOption(VIDEO);
     await expect(page.getByText("This speaking update could not be completed. You can continue practising.", { exact: true })).toHaveCount(0);
     expect(historyRequests.at(-1)).toMatchObject({ language: scenario.language, video: VIDEO, cursor: null });
-    await expect(page.getByRole("link", { name: "Learn from this video" }).first()).toHaveAttribute("href", `/library/videos/${VIDEO}/learn`);
+    await expect(page.getByRole("link", { name: "Watch this video" }).first()).toHaveAttribute("href", `/library/videos/${VIDEO}/watch`);
     await expect(page.getByRole("link", { name: "Choose words and speak", exact: true })).toHaveAttribute("href", "/companion/speak?entry=home");
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: info.outputPath("learning-progress.png"), fullPage: true, animations: "disabled" });

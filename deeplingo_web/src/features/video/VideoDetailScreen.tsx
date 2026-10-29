@@ -61,8 +61,6 @@ export function VideoDetailScreen() {
 
   const video = detailQuery.data!;
 
-  const ready = video.learning_status === "ready";
-
   return (
     <section className="stack video-detail">
       <Link className="back-link" to="/library">
@@ -97,10 +95,6 @@ export function VideoDetailScreen() {
           </p>
 
           <div className="action-list">
-            <Link className="action-card" to={`/library/videos/${libraryItemId}/learn`}>
-              <span className="action-text"><strong>Learn from this video</strong>
-                <span>Choose words, practise speaking and see your word progress</span></span>
-            </Link>
             <Link className="action-card primary" aria-describedby={`${libraryItemId}-watch-desc`} to={`/library/videos/${libraryItemId}/watch`}>
               <span className="action-icon watch" aria-hidden="true" />
               <span className="action-text">
@@ -125,22 +119,6 @@ export function VideoDetailScreen() {
                 <span id={`${libraryItemId}-shadowing-desc`} aria-hidden="true">Repeat sentences after the video</span>
               </span>
             </Link>
-            {ready ? (
-              <Link className="action-card" to={`/companion/speak?entry=video&item=${libraryItemId}`}>
-                <span className="action-icon talk" aria-hidden="true" />
-                <span className="action-text"><strong>Speak with chosen words</strong>
-                  <span>Choose your words and discuss this video with your companion</span></span>
-              </Link>
-            ) : null}
-            {ready ? (
-              <Link className="action-card" aria-describedby={`${libraryItemId}-talk-desc`} to={`/companion?entry=video&item=${libraryItemId}`}>
-                <span className="action-icon talk" aria-hidden="true" />
-                <span className="action-text">
-                  <strong>Talk about it</strong>
-                  <span id={`${libraryItemId}-talk-desc`} aria-hidden="true">A short voice chat with your companion</span>
-                </span>
-              </Link>
-            ) : null}
           </div>
         </div>
       </div>

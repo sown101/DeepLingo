@@ -351,7 +351,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Dữ liệu liên quan.** Bảng liên kết từ-video của người học (`learner_video_words`) và việc lọc từ theo video, theo những gì tôi thấy, chỉ được dùng ở trang Learn và màn chọn từ để nói theo video (cả hai bị bỏ hoặc gộp). Sau khi bỏ chúng có thể thừa; chưa xóa gì.
 
-**Trạng thái.** **Đã chốt: bỏ** (chưa làm). **Cần chốt.** Có giữ bảng liên kết từ-video không (có thể còn dùng cho ngữ cảnh ôn từ video, FR-5.2).
+**Trạng thái.** **code written, tested locally**: đã bỏ trang và liên kết Learn trên web; backend L3 giữ nguyên. **Cần chốt.** Có giữ bảng liên kết từ-video không (có thể còn dùng cho ngữ cảnh ôn từ video, FR-5.2).
 
 **Bạn duyệt (2026-10-29):** ☑ Bỏ
 

@@ -29,7 +29,7 @@ export function WordActions({
     onError: (error) => setNotice(aboveLevelNotice(error)),
   });
   const saved = mutation.data;
-  const videoPath = save.source !== "dictionary" ? `/library/videos/${save.library_item_id}/learn` : null;
+  const videoPath = save.source !== "dictionary" ? `/library/videos/${save.library_item_id}/watch` : null;
 
   return (
     <div className="word-actions stack">
@@ -74,7 +74,7 @@ export function WordActions({
 
 function SavedVideoLink({ to }: { to: string }) {
   const location = useLocation();
-  return location.pathname === to ? null : <Link className="btn secondary" to={to}>Learn and speak with this video's words</Link>;
+  return location.pathname === to ? null : <Link className="btn secondary" to={to}>Watch this video</Link>;
 }
 
 function saveError(error: unknown): string {
