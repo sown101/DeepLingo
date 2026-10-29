@@ -16,6 +16,10 @@ The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested 
 Its new migration is approved for drafting only and has not been applied to any database in this session;
 the candidate has not been **verified in a real environment**. Transcript grammar, i18n, grammar review and notebook proposals are next.
 
+Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
+beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
+and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
+
 | Step | What it does | PRs |
 |---|---|---|
 | L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
@@ -47,19 +51,23 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 
 ## Tests (tested locally)
 
-FR-5.3 local candidate, based on `origin/main` at `cc541be`, tested on 2026-10-29 in an isolated worktree:
+FR-5.3 candidate includes `origin/main` at `d0f871f`; checks ran on 2026-10-29/30 in an isolated worktree:
 backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
 `python -m pytest -q tests/architecture` **102 passed**
 (including import-linter). The checkout preserves Git's SQL bytes; the process uses fake AI/ticket settings, no live keys.
 Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**114.3 / 115 KiB** initial gzip JS);
-`npm test` **503 passed** in 59 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
+`npm test` **509 passed** in 59 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
 `npm run test:e2e:deterministic -- --workers=2` **78 passed**, with every external service mocked;
 the four Node helper suites **30 passed**. Recall-event and Unicode-boundary regressions were observed failing before their fixes and passing after.
 Existing tests were not modified. SQL was reviewed as a draft; its new RPC body was not executed against a database.
 The strict release audit was not rerun for this stage. Full commands, test-change reasons and earlier evidence are in the PRs.
 
-GitHub runs the workflows "Web Quality" and "Web Full Product E2E". No workflow runs the backend tests (seen on the
-Actions page, 2026-10-29), so a backend regression is only caught by running them by hand.
+"Backend Quality" is **code written** on its own branch: Linux, Python 3.13, `requirements.lock`, a fake `.env`,
+and the full `python -m pytest -q` in an isolated network namespace. Checkout preserves the original SQL bytes.
+Its configuration and SQL hash are **tested locally**; the full suite has passed in GitHub Actions on the branch.
+This verifies the CI runner, not application behaviour in development/production.
+The workflow needs the owner's separate approval of the GitHub configuration before this task is complete;
+the branch CI result and full workflow are recorded in its PR. "Web Quality" and "Web Full Product E2E" stay as they are.
 
 ## Verified in a real environment (development, disposable learners, then deleted)
 
@@ -89,7 +97,7 @@ Actions page, 2026-10-29), so a backend regression is only caught by running the
 ## Open decisions (owner)
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
-- Folding modules 6 to 3, and whether to add the backend tests to CI.
+- Folding modules 6 to 3. Adding backend tests to CI is decided (Q9); approval of the proposed GitHub workflow is pending.
 - What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
-- Chinese compound levels and whether to show coverage labels for Chinese.
+- Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).

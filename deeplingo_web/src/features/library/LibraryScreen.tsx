@@ -238,7 +238,7 @@ function LibraryCard({
         </p>
         <StatusLine video={video} />
         {ready && coverage?.label && coverage.coverage !== null ? (
-          <p><CoverageBadge label={coverage.label} coverage={coverage.coverage} /></p>
+          <p><CoverageBadge label={coverage.label} coverage={coverage.coverage} languageCode={coverage.languageCode} /></p>
         ) : null}
       </div>
       <div className="library-actions">
