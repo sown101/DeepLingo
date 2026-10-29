@@ -145,22 +145,22 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Bỏ giới hạn ngày, trình độ ở Profile: code written, tested locally |
 | FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Sổ tay và ôn theo sổ tay: code written, tested locally; agent gom chủ đề: đã chốt, chưa làm |
 | FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | code written, tested locally; giữ backend L3 |
-| FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Cấu trúc/định tuyến: code written, tested locally; thay đổi hành vi: chưa làm |
+| FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | code written, tested locally (agent chọn từ trọng tâm theo chủ đề; bỏ bước người học chọn từ) |
 | FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt |
-| FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: đã chốt hướng, chưa làm |
-| FR-3.4 | Đồng ý và quyền riêng tư | Theo phiên: Dev; một lần có thể thu hồi: đã chốt, chưa làm |
-| FR-3.5 | Cập nhật bậc từ từ mọi cuộc nói | Dev cho từ chọn trước; mọi từ: đã chốt, chưa làm |
-| FR-3.6 | Tín hiệu cá nhân hóa | Đã chốt, chưa làm |
+| FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: code written, tested locally |
+| FR-3.4 | Đồng ý và quyền riêng tư | Một lần, có thể thu hồi, server bắt buộc: code written, tested locally |
+| FR-3.5 | Cập nhật bậc từ từ mọi cuộc nói | Từ chọn trước: Dev; mọi từ đã lưu: code written, tested locally |
+| FR-3.6 | Tín hiệu cá nhân hóa | code written, tested locally; migration chưa áp dụng |
 | FR-3.7 | Kết quả và lịch sử nói | Dev |
-| FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: đã chốt, chưa làm |
-| FR-3.9 | Gợi ý câu trả lời khi người học bí | Đã chốt, chưa làm (một phần hiện có: nút Help) |
-| FR-3.10 | Tổng kết cuối phiên | Đã chốt, chưa làm |
+| FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: code written, tested locally (Azure giả) |
+| FR-3.9 | Gợi ý câu trả lời khi người học bí | code written, tested locally |
+| FR-3.10 | Tổng kết cuối phiên | code written, tested locally; "cuối ngày": cần chốt |
 | FR-4.1 | Trang Learning progress | Dev |
-| FR-4.2 | Home do agent dẫn | Dữ liệu hiện có; agent dẫn: đã chốt hướng, chưa làm |
+| FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày chưa áp dụng |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
 | FR-5.3 | Câu điền | Đã chốt, để sau |
-| FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ và onboarding tùy chọn: code written, tested locally; phần còn lại: chưa làm |
+| FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ, đồng ý giọng nói, tín hiệu cá nhân hóa, xóa tài khoản: code written, tested locally; Việt hóa: chưa làm |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
 | FR-7.2 | App Flutter | Hoãn |
@@ -381,7 +381,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Ngoài phạm vi (Đã chốt 2026-10-29, Q17).** Người dùng tự tạo agent; nhiều agent, nhiều vai hoặc nhiều nhân vật. **Chỉ có một agent.**
 
-**Trạng thái.** **code written, tested locally** cho cấu trúc/định tuyến: một màn `/agent`, biểu tượng và khung nhỏ; giữ chọn từ và đồng ý theo phiên, JAM và memory. Những thay đổi hành vi agent ở giai đoạn sau: **Đã chốt, chưa làm**. **Cần chốt.** Q15 (còn: số từ trọng tâm tối đa, cách bố trí khung trò chuyện).
+**Hiện có (code written, tested locally).** Một màn `/agent`, biểu tượng và khung nhỏ. Trong hội thoại tự do (không gắn video) **agent chọn từ trọng tâm**: lấy các từ đã đến lịch ôn của ngôn ngữ đang học, chọn sổ tay có nhiều từ đến hạn nhất, dùng tối đa 12 từ đến hạn của sổ tay đó, từ quá hạn lâu nhất trước; từ tạm dừng hoặc đã đánh dấu biết bị loại. Người học đổi chủ đề bằng ô chọn **Topic** (chỉ sổ tay của chính họ; server kiểm tra). Không có từ nào đến hạn thì hội thoại vẫn bắt đầu từ các video như trước. Màn "Choose words" và việc chọn từ từng cái đã bỏ; liên kết cũ `/companion/speak` chuyển sang hội thoại giọng nói. **Chưa làm:** từ chưa thuộc sổ tay nào được gom tạm theo chủ đề (mục Đề xuất): hiện chúng thành một nhóm chung "Words you are reviewing today". **Cần chốt.** Cách bố trí khung trò chuyện trên từng màn.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -396,7 +396,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 **Quy tắc.**
 - Mặc định trong code: Realtime **tắt**, chỉ cho danh sách người dùng được phép; tối đa **600 giây** mỗi phiên, **1800 giây** mỗi ngày mỗi người, **3 phiên đồng thời**; ngôn ngữ `en`, `zh`. Mô hình gọi hàm đã nối sẵn với một công cụ tra từ điển.
 - Agent mời dùng một từ mỗi lần, hỏi một câu nối tiếp, đưa gợi ý hoặc khung câu khi cần; ngôn ngữ hỗ trợ lấy từ hồ sơ. Gợi ý, sửa lỗi và câu mẫu phải được phân biệt với lời người học thực sự nói. Agent **không** tuyên bố điểm IELTS/HSK/CEFR hay mức thành thạo.
-- **Hỗ trợ theo bậc (Đã chốt 2026-10-29):** agent **không viết sẵn cả câu** cho người học nói nhại. Người học chủ động bấm Help: lần đầu chỉ có câu hỏi gợi mở và các từ có thể dùng; lần sau mới tới khung câu có chỗ trống; **cả câu mẫu chỉ hiện khi người học thực sự không biết nói gì** (bấm thêm hoặc nói rõ là không biết). Dùng khung câu hay câu mẫu thì ghi nhận là có hỗ trợ (FR-3.5). **Hiện có (code written, tested locally):** server giữ thang Help trong hội thoại giọng nói: tap đầu chỉ câu hỏi và từ có thể dùng, tap thứ hai thêm khung câu, tap thứ ba mới có câu mẫu; bậc quay về đầu khi người học nói. Gợi ý do model tự đưa khi chưa ai bấm không vượt bậc đầu. **Chưa làm:** nhận ra người học "nói rõ là không biết" để nhảy thẳng tới câu mẫu; Help của hội thoại chữ vẫn theo thang sẵn có của nó.
+- **Hỗ trợ theo bậc (Đã chốt 2026-10-29):** agent **không viết sẵn cả câu** cho người học nói nhại. Người học chủ động bấm Help: lần đầu chỉ có câu hỏi gợi mở và các từ có thể dùng; lần sau mới tới khung câu có chỗ trống; **cả câu mẫu chỉ hiện khi người học thực sự không biết nói gì** (bấm thêm hoặc nói rõ là không biết). Dùng khung câu hay câu mẫu thì ghi nhận là có hỗ trợ (FR-3.5). **Hiện có (code written, tested locally):** server giữ thang Help trong hội thoại giọng nói: tap đầu chỉ câu hỏi và từ có thể dùng, tap thứ hai thêm khung câu, tap thứ ba mới có câu mẫu; bậc quay về đầu khi người học nói. Gợi ý do model tự đưa khi chưa ai bấm không vượt bậc đầu. Khi người học nói rõ là không biết (cụm như "I don't know", "no idea", "不知道", "我不会说"; danh sách ngắn cố định cho en và zh), gợi ý kế tiếp nhảy thẳng tới câu mẫu. Help của hội thoại chữ vẫn theo thang sẵn có của nó.
 - Không lưu audio. Hủy khi đang xin quyền micro, đổi video hoặc rời màn hình: dừng micro và đóng kết nối; kết quả quyền micro đến muộn không được khởi động lại phiên.
 - Mỗi phiên kết thúc kèm lý do: `learner_ended`, `learner_left`, `time_limit`, `provider_unavailable`, `provider_closed`, `invalid_audio`, hoặc `policy`.
 - **Đã chốt:** chưa tính ngân sách lúc này; làm đủ tính năng rồi mới đo và tối ưu chi phí (rủi ro ghi ở mục 13). Thử gọi dịch vụ AI thật vẫn cần bạn duyệt từng lần theo `AGENTS.md`.
@@ -416,7 +416,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 3. Sau khi agent trả lời, video **chờ người học**: người học bấm **"Phát tiếp"** hoặc tiếp tục trò chuyện (**Đã chốt 2026-10-29**).
 
 **Hiện có.** Tab Companion bằng chữ nhận ngữ cảnh vùng học (sẽ được thay bằng biểu tượng agent và khung nhỏ, FR-3.1); điều khiển player (dừng, tua, phát) đã dùng cho Dictation và Shadowing.
-**Hiện có (code written, tested locally).** Trong tab Companion của màn xem có nút "Talk about this part" (giọng nói). Tin nhắn bắt đầu mang `segment_id` của câu đang phát; server kiểm tra lại chuỗi Library → video → transcript gốc → đoạn trước khi đưa câu đó và hai câu lân cận cho model, và ưu tiên từ của các câu đó. Bấm nói thì mới mở micro và video dừng; sau khi nói video vẫn dừng đến khi người học bấm "Resume video" ("Phát tiếp" khi Việt hóa). Video chỉ dừng khi bấm nói, chưa dừng theo việc phát hiện tiếng nói giữa chừng; hội thoại chữ vẫn là tab cũ và chưa biết đoạn đang xem.
+**Hiện có (code written, tested locally).** Trong tab Companion của màn xem có nút "Talk about this part" (giọng nói). Tin nhắn bắt đầu mang `segment_id` của câu đang phát; server kiểm tra lại chuỗi Library → video → transcript gốc → đoạn trước khi đưa câu đó và hai câu lân cận cho model, và ưu tiên từ của các câu đó. Bấm nói thì mới mở micro và video dừng; sau khi nói video vẫn dừng đến khi người học bấm "Resume video" ("Phát tiếp" khi Việt hóa). Video cũng dừng lại lần nữa khi người học bắt đầu nói (lời đầu tiên của lượt nói đến), kể cả khi họ đã bấm phát. Hội thoại chữ vẫn là tab cũ và chưa biết đoạn đang xem.
 
 **Quy tắc đề xuất.** Dừng video khi bắt đầu nói (tránh dội tiếng; khuyến nghị tai nghe; chưa thử hiện tượng này); mở micro khi bấm nói, không mở liên tục. Hỏi agent về ngữ pháp của câu đang xem là được.
 
@@ -440,7 +440,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Quy tắc.** Đồng ý giọng nói bao gồm việc gửi âm thanh cho Azure khi chấm phát âm ở Shadowing, JAM và hội thoại (FR-3.8). Đồng ý xử lý tạm không đồng nghĩa cho lưu bản ghi để nghe lại, làm tập hiệu chuẩn hay xuất transcript ra log. Điều khoản lưu giữ của nhà cung cấp AI cần được rà riêng.
 
-**Trạng thái.** Theo phiên: Dev. Một lần có thể thu hồi: **Đã chốt, chưa làm**. **Cần chốt.** Rà pháp lý về đồng ý (Q8).
+**Hiện có (code written, tested locally).** Một bản ghi đồng ý của người học (`ask`, `granted`, `revoked`). **Server kiểm tra bản ghi này trước mỗi phiên giọng nói** và từ chối (`voice_consent_required`) khi chưa cho; cờ đồng ý do client gửi đã bỏ. Màn hội thoại hỏi một lần ngay trên màn (nút "Allow voice processing"), Profile có công tắc bật/tắt. Thu hồi giữa phiên thì khi kết thúc phiên không phân tích từ, không chấm phát âm, không ghi tín hiệu, không ghi chuỗi ngày. Thu hồi không xóa tín hiệu đã lưu; người học xóa ở Profile.
+
+**Trạng thái.** Code written, tested locally. **Cần chốt.** Rà pháp lý về đồng ý (Q8).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -464,7 +466,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Cần đổi.** Đối chiếu lời nói với **mọi từ đã lưu** của ngôn ngữ (không chỉ từ chọn trước); giới hạn hiện tại 12 từ và 40 lượt mỗi phân tích phải xem lại. Gợi ý kỹ thuật (chưa chốt): lọc trước bằng khớp dạng từ, rồi mô hình mới kiểm tra nghĩa, để giữ chi phí và tránh nhận nhầm.
 
-**Trạng thái.** Dev (cho từ chọn trước): một ca đúng tiếng Anh (R0 lên R3), một ca chép lại lời agent tiếng Trung không ra sự kiện, ba ca tiếng Anh trong vòng học thật. Chưa thử: ca đúng tiếng Trung; R4 trong phiên thật. Mở rộng cho mọi từ: **Đã chốt, chưa làm**. **Đã chốt (2026-10-29):** giữ ngưỡng bậc hiện có (R5, hạ bậc) cho đến khi có dữ liệu người học thật (Q2).
+**Trạng thái.** Dev (cho từ chọn trước): một ca đúng tiếng Anh (R0 lên R3), một ca chép lại lời agent tiếng Trung không ra sự kiện, ba ca tiếng Anh trong vòng học thật. Chưa thử: ca đúng tiếng Trung; R4 trong phiên thật. Mở rộng cho mọi từ đã lưu: **code written, tested locally** (kể cả từ tạm dừng; từ đã đánh dấu biết thì không). **Đã chốt (2026-10-29):** giữ ngưỡng bậc hiện có (R5, hạ bậc) cho đến khi có dữ liệu người học thật (Q2).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -479,7 +481,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Người học **xem và xóa** được các tín hiệu này (phần cài đặt của agent).
 - Bộ nhớ companion hiện có (ghi chú dạng văn bản) sẽ bị thay bằng các tín hiệu này.
 
-**Trạng thái.** **Đã chốt, chưa làm.** **Cần chốt.** Không (nếu sau này muốn thêm loại tín hiệu thì phải duyệt lại danh sách).
+**Hiện có (code written, tested locally).** Năm loại tín hiệu, mỗi loại là **mã đóng** (không có chỗ cho chữ tự do): chủ đề quan tâm (17 nhóm, không có sức khỏe), mục tiêu học (8), loại lỗi lặp lại (12), tốc độ nói (chậm, vừa, nhanh) và độ dài lượt nói (ngắn, vừa, dài). Chủ đề và mục tiêu do model ghi nhận kín đáo qua hàm `note_interest` và `note_goal` (server chỉ nhận mã trong danh sách); loại lỗi đến từ lần sửa lỗi; tốc độ và độ dài tính bằng đếm từ và thời lượng có tiếng, ngưỡng thô theo ngôn ngữ (cần hiệu chuẩn). Chỉ ghi khi đồng ý đang là đã cho. Ngôn ngữ hỗ trợ ưa thích không tạo tín hiệu riêng vì hồ sơ ngôn ngữ đã lưu nó. Người học xem và xóa ở Profile; tệp xuất có tín hiệu và bản ghi đồng ý. **Bộ nhớ companion cũ đã ngừng dùng:** server không đọc, không ghi, các route `/learner/me/companion/memory*` và màn hình đã bỏ. File migration `20261029130000_drop_companion_memory.sql` xóa hai bảng cũ và sửa hàm dọn dữ liệu, **chưa áp dụng vào môi trường nào**. Giá trị chỉ dẫn agent dùng: loại lỗi đã gặp từ hai phiên trở lên. **Cần chốt.** Không (nếu sau này muốn thêm loại tín hiệu thì phải duyệt lại danh sách).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -546,9 +548,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Dựa trên kết quả đã có (FR-3.5, FR-3.8, FR-8.1) và tín hiệu cá nhân hóa (FR-3.6); **không lưu nội dung cuộc nói** và không tuyên bố điểm hay trình độ.
 - "Cuối ngày": đề xuất thể hiện bằng lời chào ở Home hôm sau (FR-4.2); chi tiết do thiết kế quyết định.
 
-**Hiện có (code written, tested locally).** Cuối phiên giọng nói, màn hình hiện thẻ tóm tắt lập bằng mẫu từ số liệu của server: số lượt nói, số lần sửa, số lần Help và Ideas, các từ đã phải hiện để hỗ trợ. Không gọi mô hình thêm, không lưu, không điểm. **Từ phát âm yếu (FR-3.8) hiện có khi người học đã đồng ý. **Chưa có:** loại lỗi ngữ pháp lặp lại (FR-8.1).
+**Hiện có (code written, tested locally).** Cuối phiên giọng nói, màn hình hiện thẻ tóm tắt lập bằng mẫu từ số liệu của server: số lượt nói, số lần sửa, số lần Help và Ideas, các từ đã phải hiện để hỗ trợ. Không gọi mô hình thêm, không lưu, không điểm. Từ phát âm yếu (FR-3.8) và loại lỗi ngữ pháp kèm một ghi chú ngắn cho mỗi loại (FR-8.1) có khi người học đã đồng ý. **Chưa có:** lời chào "cuối ngày" ở Home hôm sau.
 
-**Trạng thái.** Một phần: xem trên; phần còn lại **Đã chốt, chưa làm**. **Cần chốt.** Hình thức "cuối ngày".
+**Trạng thái.** Code written, tested locally, trừ "cuối ngày". **Cần chốt.** Hình thức "cuối ngày".
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -598,9 +600,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi.** Huy hiệu, điểm kinh nghiệm hay xếp hạng.
 
-**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính cả buổi nói đã ghi nhận (hàng `speaking_sessions`, nên hiện chỉ gồm buổi có phân tích từ đã lưu) cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. **Chưa có:** buổi nói không chạm từ đã lưu, Shadowing và JAM chưa tính vào chuỗi vì chưa có bản ghi; lời chào bằng giọng nói.
+**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` **chưa áp dụng**: đến khi áp dụng, buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). **Chưa có:** lời chào bằng giọng nói.
 
-**Trạng thái.** Dữ liệu và API: hiện có. Home tối giản và chuỗi ngày tính buổi nói: **code written, tested locally**; lời chào bằng giọng nói: **Đã chốt, chưa làm**. **Cần chốt.** Buổi nói nào được tính là "được ghi nhận" cho chuỗi.
+**Trạng thái.** Dữ liệu và API: hiện có. Home tối giản và chuỗi ngày tính mọi buổi nói: **code written, tested locally**; lời chào bằng giọng nói: **Đã chốt, chưa làm**. **Cần chốt.** Không.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -682,7 +684,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi.** Đăng nhập xã hội.
 
-**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Profile đổi ngôn ngữ/trình độ và câu hỏi trình độ tùy chọn trong onboarding: **code written, tested locally**. Các phần còn lại của Profile, xóa dữ liệu và tài khoản, Việt hóa: **Đã chốt, chưa làm**. **Cần chốt.** Rà pháp lý về xóa dữ liệu (Q4, Q8).
+**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Profile đổi ngôn ngữ/trình độ và câu hỏi trình độ tùy chọn trong onboarding: **code written, tested locally**. Bật/tắt đồng ý giọng nói, xem và xóa tín hiệu cá nhân hóa, xóa tài khoản: **code written, tested locally**. **Xóa tài khoản:** thẻ "Delete my account" ở Profile, gõ đúng `DELETE` rồi bấm; server (`POST /learner/me/account/delete`) chỉ xóa tài khoản của người đang đăng nhập (danh tính lấy từ mã xác thực), mọi dữ liệu riêng bị xóa theo (các hàng của họ liên kết xóa dây chuyền với người dùng đăng nhập); video, transcript và từ điển dùng chung không bị đụng. Việt hóa: **Đã chốt, chưa làm**. **Cần chốt.** Chủ dự án đã xác nhận phần pháp lý của việc xóa ổn để làm (2026-10-29); văn bản chính sách chính thức vẫn thuộc Q8.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -691,7 +693,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó. **Đã chốt (2026-10-29):** tệp xuất thêm **tín hiệu cá nhân hóa** (FR-3.6) và **bản ghi đồng ý**; vẫn không có văn bản thô hay audio.
 
-**Trạng thái.** Hiện có; thêm tín hiệu cá nhân hóa và bản ghi đồng ý: **Đã chốt, chưa làm**. **Cần chốt.** Chính sách xóa dữ liệu (xem FR-6.1).
+**Trạng thái.** Hiện có; thêm tín hiệu cá nhân hóa, bản ghi đồng ý và các buổi nói (chỉ thời điểm): **code written, tested locally**. **Cần chốt.** Chính sách lưu giữ dữ liệu xuất.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -734,14 +736,14 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 3. Người học có thể nhờ agent **nói tự nhiên hơn** cho câu vừa nói: vài cách diễn đạt tự nhiên hơn kèm giải thích (**Đã chốt 2026-10-29**); việc này không đổi bậc từ.
 
 **Quy tắc.**
-- **Hiện có (code written, tested locally, chưa thử model thật):** agent sửa nhẹ một dòng khi lỗi rõ ràng, kèm tên loại lỗi nếu thuộc danh sách đóng (thì quá khứ, hòa hợp chủ-vị, mạo từ, giới từ, trật tự từ, số nhiều, đại từ, liên từ, chọn từ, lượng từ, trợ từ thể, bổ ngữ). Người học bấm **Explain** để nghe quy tắc và một ví dụ, bấm **Sound natural** để xem tối đa 3 cách nói tự nhiên hơn; cả hai chỉ hiện khi người học đã bấm, giải thích gắn nhãn "AI explanation, not yet checked". Cuối phiên, loại lỗi (mã, không kèm câu) được lưu thành tín hiệu cá nhân hóa **chỉ khi đồng ý giọng nói đang ở trạng thái đã cho** (server kiểm tra bản ghi đồng ý), mỗi loại một lần mỗi phiên; loại lỗi đã gặp từ hai phiên trở lên được đưa vào chỉ dẫn của agent để chú ý hơn. Thẻ tổng kết liệt kê tên các loại lỗi. **Chưa làm:** giảng kỹ riêng ở cuối phiên (phiên đã đóng nên không còn model; cuối phiên chỉ có danh sách loại lỗi), nhận ra "hãy giải thích" từ lời nói, và thay hẳn bộ nhớ companion cũ bằng tín hiệu (FR-3.6).
+- **Hiện có (code written, tested locally, chưa thử model thật):** agent sửa nhẹ một dòng khi lỗi rõ ràng, kèm tên loại lỗi nếu thuộc danh sách đóng (thì quá khứ, hòa hợp chủ-vị, mạo từ, giới từ, trật tự từ, số nhiều, đại từ, liên từ, chọn từ, lượng từ, trợ từ thể, bổ ngữ). Người học bấm **Explain** để nghe quy tắc và một ví dụ, bấm **Sound natural** để xem tối đa 3 cách nói tự nhiên hơn; cả hai chỉ hiện khi người học đã bấm, giải thích gắn nhãn "AI explanation, not yet checked". Cuối phiên, loại lỗi (mã, không kèm câu) được lưu thành tín hiệu cá nhân hóa **chỉ khi đồng ý giọng nói đang ở trạng thái đã cho** (server kiểm tra bản ghi đồng ý), mỗi loại một lần mỗi phiên; loại lỗi đã gặp từ hai phiên trở lên được đưa vào chỉ dẫn của agent để chú ý hơn. Thẻ tổng kết cuối phiên liệt kê tên các loại lỗi **kèm một ghi chú ngắn cố định** cho mỗi loại (tối đa ba; tiếng Việt hoặc tiếng Anh theo ngôn ngữ hỗ trợ, có ví dụ theo ngôn ngữ đang học), gắn nhãn "chưa được biên tập viên duyệt"; đây là văn bản viết sẵn, không gọi model. **Chưa làm:** nhận ra "hãy giải thích" từ lời nói (chỉ có nút Explain).
 - Loại lỗi lặp lại được lưu như tín hiệu cá nhân hóa (FR-3.6), **không kèm câu gốc**, để agent chú ý hơn tới đúng lỗi của người đó.
 - Lỗi ngữ pháp **không** hạ bậc từ vựng; hai thứ độc lập. Agent không tuyên bố điểm hay trình độ ngữ pháp tổng thể.
 - Giải thích do AI mà không dựa trên mục ngữ pháp soạn sẵn thì gắn nhãn "AI giải thích, chưa kiểm chứng" như nghĩa từ ở FR-1.3.
 
 **Đã chốt (2026-10-29):** agent sửa nhẹ ngay một câu ngắn, giảng kỹ khi người học muốn hoặc ở cuối phiên.
 
-**Trạng thái.** Hướng **đã chốt**; sửa lỗi nhẹ, giảng giải theo yêu cầu, nói tự nhiên hơn và lưu loại lỗi: **code written, tested locally**; giảng cuối phiên bằng model: **chưa làm**. **Cần chốt.** Không.
+**Trạng thái.** Hướng **đã chốt**; sửa lỗi nhẹ, giảng giải theo yêu cầu, nói tự nhiên hơn và lưu loại lỗi: **code written, tested locally**; giảng cuối phiên bằng ghi chú viết sẵn: **code written, tested locally**. **Cần chốt.** Biên tập viên duyệt nội dung các ghi chú ngữ pháp.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

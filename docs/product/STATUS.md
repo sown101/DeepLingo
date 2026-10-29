@@ -28,6 +28,23 @@ the development deployment below is unchanged. Agent behaviour beyond routing, F
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
+Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database; nothing of it is
+**verified in a real environment**, and its three migrations are **not applied** anywhere (below).
+
+| Part | What it does |
+|---|---|
+| Consent and signals | One revocable voice consent, enforced by the server before every voice session; closed-code personalization signals (interest, goal, error kind, pace, turn length) the learner can view and delete in Profile; the old free-text companion memory is no longer read or written |
+| Agent choice of words | In a free conversation the agent picks up to 12 due words of one notebook (topic); the learner may change the topic; the word-selection screen is gone |
+| Every conversation counts | Saved words said in any consented conversation are checked (form match, then model for meaning); assistance is derived from what the agent said before each turn; paused words count |
+| Help and summary | Server-owned Help ladder, Ideas, Explain, Sound natural, "I don't know" detection; end-of-session summary with counts, words to reuse, weak words and fixed grammar notes |
+| Watch and Home | Agent knows the segment being watched (chain re-checked), video pauses when the learner speaks and waits for Resume; Home is a greeting, at most three suggestions and a small streak counting every speaking session |
+| Pronunciation | Per-turn audio held in memory only, scored once by Azure against the learner's own words; weak words only, no score |
+| Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
+
+Migrations written, not applied: `20261029120000_agent_consent_signals.sql`, `20261029130000_drop_companion_memory.sql`
+(run only after the matching code is deployed), `20261029140000_speaking_activity.sql`. Applying any of them needs the
+owner's approval for the environment.
+
 ## Development environment (as last recorded)
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
@@ -44,6 +61,13 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Phase 2 (branch `feat/agent-completion` on top of `feat/agent-consent-signals`), 2026-10-29: backend `python -m pytest -q`
+**2236 passed, 1 skipped**; `tests/architecture` **102 passed**. Web `npm run typecheck` clean; `npm test` **494 passed**;
+`npm run lint` 0 errors (3 existing Hooks warnings); `npm run build` and `npm run check:bundle` **114.3 / 115 KiB**;
+`npm run test:e2e:deterministic -- --workers=2` **76 passed**; the four Node helper suites **30 passed**. Everything mocked.
+
+Phase 1 final candidate:
 
 Phase 1 final candidate, based on `origin/main` at `f194314`, tested on 2026-10-29 in an isolated worktree:
 backend `python -m pytest -q` **2091 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**
@@ -71,6 +95,10 @@ Actions page, 2026-10-29), so a backend regression is only caught by running the
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
+
+- Phase 2 end to end: no live Gemini, Gemini Live or Azure call, no microphone or human voice, no echo test while a video plays,
+  no mobile test; whether Azure scores the audio the app sends (trimmed turns) as expected, and Chinese quality of the two-pass
+  method; whether the model follows the help-ladder cues and calls the note functions only when asked.
 
 - Human speech and microphone quality, positive Chinese word-use evidence, independent use (R4) in a real session, and any
   learning outcome or calibration. No human-learner study has been run.

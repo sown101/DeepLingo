@@ -1,6 +1,6 @@
 # Chính sách quyền riêng tư DeepLingo (bản nháp)
 
-Trạng thái: BẢN NHÁP, 2026-10-12, chưa được rà soát pháp lý. Áp dụng cho bản thử nghiệm
+Trạng thái: BẢN NHÁP, cập nhật 2026-10-29 theo thay đổi của agent, chưa được rà soát pháp lý. Áp dụng cho bản thử nghiệm
 (development). Trước khi mở cho người dùng rộng rãi, cần người am hiểu pháp luật về bảo vệ
 dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP và luật hiện hành) xem lại. Chỗ `[email liên hệ]`
 cần được chủ dự án điền.
@@ -18,16 +18,23 @@ Khi sửa ở đây, cập nhật cả hai nơi.
   kỹ năng, lịch ôn tập.
 - **Từ đã lưu và nhóm từ** do bạn tạo.
 - **Nhật ký luyện của từng video:** câu đã nghe chép (số từ đúng và vài từ bị thiếu, không lưu nguyên câu bạn gõ), câu đã nói theo (không lưu điểm hay ghi âm), từ bạn đã tra, câu hỏi hiểu đoạn video bạn đã trả lời (đúng hay sai), đoạn bạn chọn học, số lượt nói với bạn đồng hành (không lưu lời nói) và bản tóm tắt cuối mỗi buổi. Bạn đồng hành dùng để nối tiếp buổi học.
-- **Trí nhớ của bạn đồng hành** (chỉ khi bạn cho phép): ghi chú ngắn về chủ đề bạn thích,
-  lỗi hay gặp (kèm một câu bạn đã nói), từ đã dùng khi nói, cách bạn muốn được giúp, tóm tắt
-  buổi trò chuyện.
+- **Điều agent biết về bạn** (chỉ khi bạn đồng ý xử lý giọng nói): các **tín hiệu có cấu trúc**, mỗi tín
+  hiệu chỉ là một nhãn trong danh sách cố định: nhóm chủ đề bạn quan tâm (ví dụ du lịch, công nghệ),
+  mục tiêu học bạn đã nói (ví dụ thi cử), loại lỗi ngữ pháp hay gặp (ví dụ chia thì quá khứ),
+  tốc độ nói (chậm, vừa, nhanh) và độ dài lượt nói (ngắn, vừa, dài). **Không lưu** tên người, địa điểm,
+  nơi làm việc, quan hệ, sức khỏe, câu bạn đã nói hay trích dẫn.
+- **Đồng ý xử lý giọng nói:** thời điểm bạn đồng ý hoặc rút lại.
+- **Các buổi nói:** thời điểm, ngôn ngữ, loại (trò chuyện, nói theo, nói 1 phút) và số giây, để tính chuỗi
+  ngày luyện. Không có nội dung.
 
 ## 2. Chúng tôi không lưu gì
 
-- **Không lưu ghi âm giọng nói.** Âm thanh khi bạn luyện nói (shadowing, nói 1 phút, bạn
-  đồng hành) chỉ được xử lý trong bộ nhớ rồi bỏ đi.
-- **Không lưu toàn bộ cuộc trò chuyện** với bạn đồng hành; chỉ các ghi chú ngắn ở trên, và
-  chỉ khi bạn cho phép.
+- **Không lưu ghi âm giọng nói.** Âm thanh khi bạn luyện nói (shadowing, nói 1 phút, trò chuyện
+  với agent) chỉ được giữ trong bộ nhớ trong lúc xử lý (với agent: từng lượt nói, tối đa 30 giây) rồi bỏ đi.
+  Khi bạn trò chuyện với agent, âm thanh từng lượt nói **được gửi cho Microsoft Azure Speech để chấm phát âm**; việc
+  này nằm trong sự đồng ý xử lý giọng nói của bạn.
+- **Không lưu nội dung cuộc trò chuyện** với agent. Lời bạn nói chỉ được giữ tạm trong kho riêng tối đa
+  15 phút để kiểm tra từ bạn đã dùng, rồi xóa; chỉ các tín hiệu ở mục 1 được giữ.
 - Không bán dữ liệu, không dùng cho quảng cáo.
 
 ## 3. Dữ liệu được gửi đến đâu
@@ -46,7 +53,8 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 
 ## 4. Lưu trong bao lâu
 
-- Ghi chú trí nhớ của bạn đồng hành: tự xoá sau **180 ngày**, tối đa 200 ghi chú mỗi ngôn ngữ.
+- Tín hiệu cá nhân hóa: giữ đến khi bạn xoá chúng hoặc xoá tài khoản.
+- Bộ nhớ ghi chú dạng chữ của bạn đồng hành trước đây đã **ngừng dùng**; các ghi chú cũ sẽ bị xoá khi bảng cũ được gỡ.
 - Nhật ký luyện: tự xoá sau **90 ngày**, hoặc khi bạn xoá video khỏi thư viện.
 - Từ bạn đã tra (để đưa vào Ôn nhanh mà không cần lưu): tự xoá sau **90 ngày** kể từ lần tra gần nhất. Từ bạn bấm "Bỏ mục này" được giữ tới khi bạn thêm lại trong Từ của tôi.
 - Dữ liệu khác: giữ đến khi bạn yêu cầu xoá tài khoản.
@@ -55,12 +63,13 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 
 - **Xem và tải dữ liệu:** dùng nút "Tải dữ liệu của tôi" trên web (file JSON), hoặc "Sao chép
   dữ liệu của tôi" trong ứng dụng.
-- **Trí nhớ của bạn đồng hành:** xem, sửa lại cho đúng, xoá từng ghi chú, xoá hết hoặc tắt bất cứ
-  lúc nào tại trang "What your companion remembers"; tắt là xoá toàn bộ ghi chú. Mỗi cuộc trò chuyện
-  cho bạn biết bạn đồng hành đang dựa vào những ghi chú nào.
-- **Rút lại sự đồng ý, sửa hoặc xoá dữ liệu, xoá tài khoản:** gửi yêu cầu tới
-  `[email liên hệ]` từ email bạn dùng để đăng nhập. Chúng tôi phản hồi trong thời hạn pháp luật
-  quy định.
+- **Đồng ý xử lý giọng nói:** đồng ý một lần, bật hoặc tắt bất cứ lúc nào ở trang Profile. Khi tắt, agent
+  không xử lý giọng nói của bạn, không phân tích và không chấm phát âm.
+- **Điều agent biết về bạn:** xem và xoá từng tín hiệu hoặc xoá hết tại trang Profile.
+- **Xoá tài khoản:** thẻ "Delete my account" ở trang Profile (gõ DELETE để xác nhận) xoá tài khoản và mọi dữ
+  liệu riêng của bạn ngay. Video, transcript và từ điển dùng chung không phải dữ liệu riêng nên không bị xoá.
+- **Sửa dữ liệu hoặc rút lại các sự đồng ý khác:** gửi yêu cầu tới `[email liên hệ]` từ email bạn dùng để
+  đăng nhập. Chúng tôi phản hồi trong thời hạn pháp luật quy định.
 
 ## 6. Nguồn dữ liệu từ điển
 
