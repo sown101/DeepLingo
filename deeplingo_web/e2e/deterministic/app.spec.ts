@@ -590,46 +590,6 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
   });
 
-  for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "words"], ["/speaking", "conversation"]]) {
-    test(`legacy agent route ${path} keeps entry and video selectors`, async ({ page }) => {
-      await page.goto(`${path}?entry=video&item=${LIB_ID}&scope=video`);
-      await expect(page).toHaveURL(new RegExp(`/agent\\?.*mode=${mode}`));
-      const params = new URL(page.url()).searchParams;
-      expect(params.get("entry")).toBe("video"); expect(params.get("item")).toBe(LIB_ID); expect(params.get("scope")).toBe("video");
-      await expect(page.getByRole("heading", { name: "Agent", exact: true })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Speaking", exact: true })).toHaveCount(0);
-    });
-  }
-
-  for (const [width, path] of [[1280, "/home"], [390, "/home"], [1280, `/library/videos/${LIB_ID}/watch`], [390, `/library/videos/${LIB_ID}/watch`]] as const) {
-    test(`agent panel stays outside ${path} at ${width}px`, async ({ page }, info) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto(path);
-      await page.getByRole("button", { name: "Open agent", exact: true }).click();
-      const panel = page.getByRole("complementary", { name: "Agent conversation" });
-      await expect(panel.getByRole("button", { name: "Start talking", exact: true })).toBeVisible();
-      const content = await page.getByRole("main").boundingBox(), box = await panel.boundingBox();
-      expect(content).not.toBeNull(); expect(box).not.toBeNull();
-      expect(width > 900 ? content!.x + content!.width <= box!.x : content!.y + content!.height <= box!.y).toBe(true);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath("agent-panel.png"), fullPage: true });
-      await page.keyboard.press("Escape"); await expect(panel).toHaveCount(0);
-    });
-  }
-
-  test("agent keeps JAM and companion memory reachable", async ({ page }) => {
-    await page.route("**/learner/me/speaking/jam/topics", route => json(route, { topics: [] }));
-    await page.route("**/learner/me/companion/memory", route => json(route, { status: "off", notes: [] }));
-    await page.goto("/agent?mode=voice");
-    await page.getByRole("link", { name: "Speak for one minute", exact: true }).click();
-    await expect(page).toHaveURL(/\/speaking\/jam$/);
-    await expect(page.getByRole("heading", { name: "Speak for one minute", exact: true })).toBeVisible();
-    await page.goto("/agent?mode=voice");
-    await page.getByRole("link", { name: "Companion memory", exact: true }).click();
-    await expect(page).toHaveURL(/\/companion\/memory$/);
-    await expect(page.getByRole("heading", { name: "What your companion remembers", exact: true })).toBeVisible();
-  });
-
   test("Video Detail shows server learning states and no new video Practice (M1 Q1)", async ({ page }) => {
     await page.goto(`/library/videos/${LIB_ID}`);
     await expect(page.getByRole("heading", { name: "Me at the zoo" })).toBeVisible();
@@ -782,6 +742,47 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
     await expect(page.getByText("4 samples")).toHaveCount(0);
   });
+  for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "words"], ["/speaking", "conversation"]]) {
+    test(`legacy agent route ${path} keeps entry and video selectors`, async ({ page }) => {
+      await page.goto(`${path}?entry=video&item=${LIB_ID}&scope=video`);
+      await expect(page).toHaveURL(new RegExp(`/agent\\?.*mode=${mode}`));
+      const params = new URL(page.url()).searchParams;
+      expect(params.get("entry")).toBe("video"); expect(params.get("item")).toBe(LIB_ID); expect(params.get("scope")).toBe("video");
+      await expect(page.getByRole("heading", { name: "Agent", exact: true })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Speaking", exact: true })).toHaveCount(0);
+    });
+  }
+
+  for (const [width, path] of [[1280, "/home"], [390, "/home"], [1280, `/library/videos/${LIB_ID}/watch`], [390, `/library/videos/${LIB_ID}/watch`]] as const) {
+    test(`agent panel stays outside ${path} at ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await page.getByRole("button", { name: "Open agent", exact: true }).click();
+      const panel = page.getByRole("complementary", { name: "Agent conversation" });
+      await expect(panel.getByRole("button", { name: "Start talking", exact: true })).toBeVisible();
+      const content = await page.getByRole("main").boundingBox(), box = await panel.boundingBox();
+      expect(content).not.toBeNull(); expect(box).not.toBeNull();
+      expect(width > 900 ? content!.x + content!.width <= box!.x : content!.y + content!.height <= box!.y).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath("agent-panel.png"), fullPage: true });
+      await page.keyboard.press("Escape"); await expect(panel).toHaveCount(0);
+    });
+  }
+
+  test("agent keeps JAM and companion memory reachable", async ({ page }) => {
+    await page.route("**/learner/me/speaking/jam/topics", route => json(route, { topics: [] }));
+    await page.route("**/learner/me/companion/memory", route => json(route, { status: "off", notes: [] }));
+    await page.goto("/agent?mode=voice");
+    await page.getByRole("link", { name: "Speak for one minute", exact: true }).click();
+    await expect(page).toHaveURL(/\/speaking\/jam$/);
+    await expect(page.getByRole("heading", { name: "Speak for one minute", exact: true })).toBeVisible();
+    await page.goto("/agent?mode=voice");
+    await page.getByRole("link", { name: "Companion memory", exact: true }).click();
+    await expect(page).toHaveURL(/\/companion\/memory$/);
+    await expect(page.getByRole("heading", { name: "What your companion remembers", exact: true })).toBeVisible();
+  });
+
+
 });
 
 test.describe("narrow viewport (mobile web)", () => {
