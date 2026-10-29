@@ -35,6 +35,23 @@ Future<void> _waitFor(
   throw TimeoutException('Timed out waiting for product UI: $finder');
 }
 
+Future<void> _waitForHome(WidgetTester tester) async {
+  await _waitFor(tester, find.byKey(const Key('home-plan-intro')));
+  expect(find.text('Continue watching'), findsNothing);
+  expect(find.text('Your progress'), findsNothing);
+}
+
+Future<void> _waitForWordProgress(WidgetTester tester) async {
+  await _waitFor(tester, find.byKey(const Key('word-stage-0')));
+  expect(find.text('Your word stages'), findsOneWidget);
+  expect(find.text('Speaking history'), findsOneWidget);
+  for (var rung = 0; rung < 6; rung++) {
+    final count = tester.widget<Text>(find.byKey(Key('word-stage-$rung'))).data;
+    expect(int.tryParse(count ?? ''), greaterThanOrEqualTo(0));
+  }
+  expect(find.text('Skills from your practice'), findsNothing);
+}
+
 Future<void> _nextPractice(WidgetTester tester, String title) async {
   final deadline = DateTime.now().add(const Duration(seconds: 120));
   var retries = 0;
@@ -68,6 +85,8 @@ Future<void> _feedback(WidgetTester tester) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  // Home and Progress use the current contracts. The untouched Practice/Review
+  // portions remain legacy and this complete live loop has not been rerun.
   testWidgets('new confirmed learner completes Android product loop', (
     tester,
   ) async {
@@ -77,7 +96,7 @@ void main() {
     await bootstrap();
     final initialDeadline = DateTime.now().add(const Duration(seconds: 90));
     while (find.text('Sign In').evaluate().isEmpty &&
-        find.text('Your next step').evaluate().isEmpty &&
+        find.byKey(const Key('home-plan-intro')).evaluate().isEmpty &&
         DateTime.now().isBefore(initialDeadline)) {
       await tester.pump(const Duration(milliseconds: 350));
     }
@@ -97,12 +116,11 @@ void main() {
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
     }
-    await _waitFor(tester, find.text('Your next step'));
+    await _waitForHome(tester);
     if (!_practiceCompleted) {
-      await _waitFor(tester, find.text('No review is available right now.'));
       expect(
-        find.text('Your practice progress will appear here after assessment.'),
-        findsOneWidget,
+        find.text('Practice evidence is available for your skills.'),
+        findsNothing,
       );
 
       await tester.tap(find.text('Library'));
@@ -226,14 +244,11 @@ void main() {
 
       await tester.tap(find.text('Home'));
     }
-    await _waitFor(
-      tester,
-      find.text('Practice evidence is available for your skills.'),
-    );
+    await _waitForHome(tester);
     await tester.tap(find.text('Progress'));
-    await _waitFor(tester, find.text('Skills from your practice'));
+    await _waitForWordProgress(tester);
     expect(find.text('Progress starts with practice'), findsNothing);
-    await tester.tap(find.text('Open Review'));
+    await tester.tap(find.text('Review').last);
     await _waitFor(tester, find.text('Ready to Review'));
     await tester.tap(find.text('Start Review Session'));
     final reviewDeadline = DateTime.now().add(const Duration(minutes: 4));
@@ -290,9 +305,9 @@ void main() {
     expect(completedItems, greaterThan(0));
     expect(find.text('Review complete'), findsOneWidget);
     await tester.tap(find.text('Back to Home'));
-    await _waitFor(tester, find.text('Your next step'));
+    await _waitForHome(tester);
     await tester.tap(find.text('Progress'));
-    await _waitFor(tester, find.text('Skills from your practice'));
+    await _waitForWordProgress(tester);
     await tester.tap(find.text('Library'));
     await _waitFor(tester, find.byType(LibraryVideoCard));
   }, timeout: const Timeout(Duration(minutes: 15)));

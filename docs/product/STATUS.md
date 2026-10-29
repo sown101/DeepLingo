@@ -14,6 +14,12 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 Phase 1 is **code written**, **tested locally** on web/backend. It has not been **verified in a real environment**;
 the development deployment below is unchanged. Agent behaviour beyond routing, Flutter and grammar remain outside this stage.
 
+Flutter Home/Progress is **code written**, **tested locally** on its own branch. Home reads the server greeting and at most three suggestions,
+with the activity-calendar streak secondary. Progress reads word stages/review dates and cursor-paginated derived speaking
+history, with language/video filters, retry, stale-data notices and bounded polling. It does not compute grades or write word
+stages. The old skills/mastery UI and repository have been removed after the owner approved the named files and test changes.
+Review/Practice and the remaining Flutter features have not been migrated. No hosted environment has been changed.
+
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
@@ -48,6 +54,12 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Flutter Home/Progress: static analysis and the full unit/widget suite pass with mocked services; regression cases failed
+against the old screens before implementation. A mocked Android emulator smoke through the real app wiring also passes;
+Home and Progress screenshots were visually checked. This is not **verified in a real environment** for the hosted API.
+The two existing live product-loop tests have updated Home/Progress
+expectations but have not been rerun, and their remaining Review/Practice flow is still legacy. Commands and evidence are in the PR.
 
 Chinese coverage warning: `npm run typecheck`, `npm test` (**506 passed**), `npm run lint` (0 errors, 3 existing Hooks
 warnings), `npm run build` and `npm run check:bundle` (**114.3 / 115 KiB**) pass locally. Regression tests failed before
@@ -91,13 +103,12 @@ the branch CI result and full workflow are recorded in its PR. "Web Quality" and
   process-local and there is no durable spend ledger.
 - Large accounts (including existing saved-word/candidate read caps), long transcripts and pagination beyond 20 history rows.
 - Word-list licences (CEFR-J, NGSL, HSK 3.0) and the legal review of sharing YouTube transcripts.
-- The Flutter app still calls routes removed in B3 and B4.2 (review-queue, review-sessions, skills, mastery-summary,
-  attempts/{id}/assess). The owner decided to leave it until web L3/L4 are done, then update it per finished feature.
+- Flutter Review/Practice still calls removed review-queue/review-sessions, two-step attempts/assess and video learning-session
+  creation routes. Home/Progress is the first feature migration; it does not establish that the whole app works with the current API.
 
 ## Open decisions (owner)
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
 - Folding modules 6 to 3. Adding backend tests to CI is decided (Q9); approval of the proposed GitHub workflow is pending.
-- What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
 - Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).

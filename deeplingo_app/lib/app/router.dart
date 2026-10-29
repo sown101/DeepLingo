@@ -30,7 +30,7 @@ abstract final class AppRoutes {
   static const auth = '/auth';
   static const onboarding = '/onboarding';
   static const home = '/home';
-  static const progress = '/progress';
+  static const progress = '/learning-progress';
   static const review = '/review';
   static const reviewSession = '/review/session/:sessionId';
   static const video = '/video/:videoId';
@@ -97,6 +97,7 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
         return null;
       },
       routes: [
+        GoRoute(path: '/progress', redirect: (_, _) => AppRoutes.home),
         GoRoute(
           path: AppRoutes.splash,
           builder: (context, state) => SplashScreen(sessionManager: session),
@@ -226,7 +227,10 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
               routes: [
                 GoRoute(
                   path: AppRoutes.progress,
-                  builder: (context, state) => const ProgressScreen(),
+                  builder: (context, state) => ProgressScreen(
+                    languageCode: state.uri.queryParameters['language'],
+                    libraryItemId: state.uri.queryParameters['video'],
+                  ),
                 ),
               ],
             ),

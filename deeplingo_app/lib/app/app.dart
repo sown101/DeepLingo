@@ -14,7 +14,7 @@ import '../features/concept/domain/concept_repository.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/onboarding/domain/onboarding_repository.dart';
 import '../features/progress/data/api_learner_stats_repository.dart';
-import '../features/progress/domain/learner_skill.dart';
+import '../features/progress/domain/learning_progress.dart';
 import '../features/progress/domain/learner_stats.dart';
 import '../features/review/domain/review_forecast.dart';
 import '../features/library/domain/library_repository.dart';
@@ -46,7 +46,7 @@ class DeepLingoV2App extends StatelessWidget {
     required this.libraryRepository,
     required this.reviewRepository,
     required this.learningSessionRepository,
-    required this.progressRepository,
+    required this.learningProgressRepository,
     super.key,
   });
 
@@ -60,7 +60,7 @@ class DeepLingoV2App extends StatelessWidget {
   final LibraryRepository libraryRepository;
   final ReviewRepository reviewRepository;
   final LearningSessionRepository learningSessionRepository;
-  final ProgressRepository progressRepository;
+  final LearningProgressRepository learningProgressRepository;
 
   @override
   Widget build(BuildContext context) => MultiProvider(
@@ -77,7 +77,9 @@ class DeepLingoV2App extends StatelessWidget {
       RepositoryProvider<LearningSessionRepository>.value(
         value: learningSessionRepository,
       ),
-      RepositoryProvider<ProgressRepository>.value(value: progressRepository),
+      RepositoryProvider<LearningProgressRepository>.value(
+        value: learningProgressRepository,
+      ),
       RepositoryProvider<ConceptRepository>(
         create: (_) => ApiConceptRepository(api),
       ),

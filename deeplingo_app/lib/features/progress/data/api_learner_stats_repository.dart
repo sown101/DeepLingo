@@ -22,15 +22,6 @@ class ApiLearnerStatsRepository
       );
 
   @override
-  Future<MasterySummary> loadMasterySummary({int strongest = 5}) async =>
-      decodeMasterySummary(
-        await _api.get(
-          '/learner/me/mastery-summary',
-          query: {'strongest': '$strongest'},
-        ),
-      );
-
-  @override
   Future<ReviewForecast> loadForecast({int days = 7}) async =>
       decodeReviewForecast(
         await _api.get(
