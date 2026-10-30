@@ -24,6 +24,7 @@ USER_A = UUID("00000000-0000-0000-0000-00000000000a")
 
 # Canonical Product V1 learner surface (method, path) after Beta-0.
 LEARNER_ROUTE_ALLOWLIST = {
+    ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
     ("GET", "/learner/me/profile"),
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
@@ -115,6 +116,7 @@ LEARNER_ROUTE_ALLOWLIST = {
 # Backend calls made by the active clients' API adapters
 # (deeplingo_web/src/features/**/*Api.ts, deeplingo_app/lib/features/**/data/api_*.dart).
 CLIENT_CONTRACT = {
+    ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
     ("GET", "/learner/me/speaking-sessions"),
     ("GET", "/languages"),
     ("GET", "/learner/me/language-profile"),

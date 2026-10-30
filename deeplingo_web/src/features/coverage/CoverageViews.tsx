@@ -6,12 +6,15 @@ import { T, useT } from "../../i18n/i18n";
 
 // A short mark for the Library list: "Comfortable · about 96% known". Shown only when the server
 // has a number; never blocks the card.
-export function CoverageBadge({ label, coverage }: { label: CoverageLabel; coverage: number }) {
+export function CoverageBadge({ label, coverage, languageCode }: { label: CoverageLabel; coverage: number; languageCode?: string | null }) {
   return (
-    <span className={`badge coverage-${label}`}
-          title="An estimate from the video's transcript, the dictionary and the words you know">
-      <T v1={LABEL_TEXT[label]} v2={percent(coverage)}>{"{v1} · about {v2} known"}</T>
-    </span>
+    <>
+      <span className={`badge coverage-${label}`}
+            title="An estimate from the video's transcript, the dictionary and the words you know">
+        <T v1={LABEL_TEXT[label]} v2={percent(coverage)}>{"{v1} · about {v2} known"}</T>
+      </span>
+      {languageCode === "zh" ? <span className="small"> ước tính tiếng Trung chưa được hiệu chuẩn</span> : null}
+    </>
   );
 }
 
@@ -35,7 +38,7 @@ export function CoverageDetails({ view }: { view: VideoCoverage }) {
   return (
     <div className="card stack video-coverage" aria-label={t("How much of this video you may understand")}>
       <p>
-        <CoverageBadge label={view.label} coverage={view.coverage} />{" "}
+        <CoverageBadge label={view.label} coverage={view.coverage} languageCode={view.languageCode} />{" "}
         <span className="muted small"><T>Estimate</T></span>
       </p>
       <p className="small">

@@ -1,10 +1,10 @@
-"""M1 S5 Quick review questions: "choose the meaning in this sentence", built without a model.
+"""Stored choice and cloze questions for Quick review, built without a model.
 
-The answer key is the word's dictionary sense. The sentence is a real occurrence of the word
+Choice answer keys are dictionary senses; cloze keys are original written occurrences. The sentence is a real occurrence
 in one of the learner's own Library videos (M1 S7b) or, when there is none, one of its ExampleSentences.
 Wrong options are dictionary senses of other words in the language; senses of the same headword are
-never used. Lexical filtering cannot prove that different headwords are not synonyms. The fourth option is "Không nhớ"
-(I don't remember), which is graded like a wrong answer. A question without three distinct, usable
+never used. Lexical filtering cannot prove that different headwords are not synonyms. The fourth choice option is "Không nhớ"
+(I don't remember), which is graded like a wrong answer. A choice question without three distinct, usable
 meanings is not built: a weak question is dropped rather than asked.
 """
 from __future__ import annotations
@@ -22,6 +22,7 @@ QUICK_REVIEW_POLICY_VERSION = "quick_review_v1"
 QUICK_REVIEW_GENERATION_VERSION = "quick-review-meaning-choice-v5"
 MEANING_FORM = "meaning"  # "choose the meaning": the word alone, when it has no usable sentence
 MEANING_IN_SENTENCE_FORM = "meaning_in_sentence"
+CLOZE_IN_SENTENCE_FORM = "cloze_in_sentence"
 # Two meanings sharing this share of their words are too close to be told apart.
 MAX_MEANING_OVERLAP = 0.5
 VIDEO_OCCURRENCE_SOURCE = "video_occurrence"
@@ -40,6 +41,58 @@ class QuickReviewQuestionUnavailable(ValueError):
 class QuickReviewQuestion:
     prompt_payload: dict[str, Any]
     expected_response_payload: dict[str, Any]
+
+
+def build_quick_review_cloze(
+    *, concept_id: UUID, language_code: str, sentence: str | None, target_form: str,
+    correct_meaning: str, example_source_kind: str | None,
+    example_sentence_id: UUID | None = None, learning_object_id: UUID | None = None,
+    transcript_segment_id: UUID | None = None,
+) -> QuickReviewQuestion:
+    """One unambiguous stored occurrence, with its original written form as the private key."""
+    if (not sentence or not sentence.strip() or not target_form.strip() or not correct_meaning.strip()
+            or "______" in sentence
+            or (example_sentence_id is None) == (learning_object_id is None)
+            or (learning_object_id is None) != (transcript_segment_id is None)):
+        raise QuickReviewQuestionUnavailable("incomplete_cloze_source")
+    pattern = re.escape(target_form.strip())
+    if language_code.split("-")[0].casefold() == "en":
+        pattern = rf"(?<!\w){pattern}(?!\w)"
+    matches = list(re.finditer(pattern, sentence, re.IGNORECASE))
+    if len(matches) != 1:
+        raise QuickReviewQuestionUnavailable("ambiguous_cloze_span")
+    match = matches[0]
+    if (unicodedata.combining(sentence[match.start()])
+            or (match.end() < len(sentence) and unicodedata.combining(sentence[match.end()]))):
+        raise QuickReviewQuestionUnavailable("unsafe_cloze_boundary")
+    answer = match.group()
+    if language_code.split("-")[0].casefold() == "zh" and not all(
+        char.isspace() or unicodedata.name(char, "").startswith(
+            ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-")) for char in answer
+    ):
+        raise QuickReviewQuestionUnavailable("cloze_requires_hanzi")
+    masked = sentence[:match.start()] + "______" + sentence[match.end():]
+    if not any(char.isalnum() for char in sentence[:match.start()] + sentence[match.end():]):
+        raise QuickReviewQuestionUnavailable("cloze_missing_context")
+    source = ({"source_example_sentence_id": str(example_sentence_id)} if example_sentence_id else {
+        "source_learning_object_id": str(learning_object_id),
+        "source_transcript_segment_id": str(transcript_segment_id),
+    })
+    return QuickReviewQuestion(
+        prompt_payload={
+            "activity_kind": "cloze", "cloze_text": f"Gợi ý: {correct_meaning.strip()}\n\n{masked}",
+            "_materialization": {
+                "persistence_version": "quick-review-persistence-v1",
+                "validation_version": "quick-review-cloze-validation-v1",
+                "generation_strategy": "deterministic",
+                "generation_version": "quick-review-cloze-v1",
+                "provenance": {**source, "question_form": CLOZE_IN_SENTENCE_FORM,
+                               "source_concept_id": str(concept_id), "language_code": language_code,
+                               "example_source_kind": example_source_kind},
+            },
+        },
+        expected_response_payload={"answer": answer},
+    )
 
 
 def _key(text: str) -> str:

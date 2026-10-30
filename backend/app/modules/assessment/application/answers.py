@@ -196,9 +196,11 @@ class ActivityAnswerService:
         if review_transition:
             payload["review_transition"] = review_transition
         if quick_review:
-            # L1a: one `recognition` event per graded Quick review answer, stored in the same commit.
+            # Choice is recognition; filling the blank is recall. Store evidence with the answer.
             payload["target_event"] = {
-                "concept_id": str(concept_id), "kind": "recognition", "outcome": outcome,
+                "concept_id": str(concept_id),
+                "kind": "recall" if activity.activity_type == ActivityType.CLOZE else "recognition",
+                "outcome": outcome,
                 "event_key": f"quick_review:{attempt.id}",
             }
         stored = self.attempts.submit_graded(payload)

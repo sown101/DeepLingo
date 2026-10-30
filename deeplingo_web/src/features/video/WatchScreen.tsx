@@ -7,6 +7,8 @@ import { partitionText } from "../../lib/unicode/codePoints";
 import { TranscriptText, selectionSpan, type CodePointSpan } from "./TranscriptText";
 import { ConceptSheet } from "../concept/ConceptSheet";
 import { LookupSheet } from "../concept/LookupSheet";
+import { GrammarSheet } from "./grammar/GrammarSheet";
+import type { GrammarScope } from "./grammar/grammarModels";
 import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
 import { youTubeEmbedSrc } from "../../lib/media";
 import { ApiError } from "../../lib/api/errors";
@@ -122,6 +124,10 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [manualScroll, setManualScroll] = useState(false);
   const [conceptFor, setConceptFor] = useState<{ segment: TranscriptSegmentView; learningObjectId: string } | null>(null);
   const [lookupFor, setLookupFor] = useState<{ segment: TranscriptSegmentView; span: CodePointSpan } | null>(null);
+  const [selectionAction, setSelectionAction] = useState<"lookup" | "grammar">("lookup");
+  const [grammarFor, setGrammarFor] = useState<{
+    segment: TranscriptSegmentView; span: CodePointSpan; scope: GrammarScope;
+  } | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [regionSaving, setRegionSaving] = useState(false);
   const [regionError, setRegionError] = useState<string | null>(null);
@@ -333,6 +339,10 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   function handleLookup(segment: TranscriptSegmentView, span: CodePointSpan) {
     if (picking) return;
+    if (selectionAction === "grammar") {
+      handleGrammar(segment, span, "selection");
+      return;
+    }
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor({ segment, span });
@@ -350,6 +360,16 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   function handleOccurrenceTap(segment: TranscriptSegmentView, learningObjectIds: string[]) {
     if (learningObjectIds.length === 0 || picking) return;
+    const occurrences = segment.learning_objects.filter(item => learningObjectIds.includes(item.learning_object_id));
+    const grammar = occurrences.find(item => item.grammar_key);
+    const vocabulary = occurrences.filter(item => !item.grammar_key);
+    if (selectionAction === "grammar" || (grammar && vocabulary.length === 0)) {
+      const selected = grammar ?? occurrences[0];
+      if (selected) handleGrammar(segment, { start: selected.start_codepoint, end: selected.end_codepoint }, "selection");
+      return;
+    }
+    learningObjectIds = vocabulary.map(item => item.learning_object_id);
+    if (!learningObjectIds.length) return;
     pause();
     if (learningObjectIds.length === 1) {
       setConceptFor({ segment, learningObjectId: learningObjectIds[0] });
@@ -359,6 +379,14 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   const tabLabel = TABS.find((item) => item.id === tab)?.label ?? "";
+  function handleGrammar(segment: TranscriptSegmentView, span: CodePointSpan, scope: GrammarScope) {
+    if (picking) return;
+    pause();
+    window.getSelection()?.removeAllRanges();
+    setLookupFor(null);
+    setConceptFor(null);
+    setGrammarFor({ segment, span, scope });
+  }
 
   return (
     <section className="watch-layout">
@@ -525,6 +553,18 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 </button>
               ) : null}
             </div>
+            <div className="row">
+              <label className="stack tight" htmlFor="transcript-selection-action">Khi chọn chữ
+                <select id="transcript-selection-action" value={selectionAction} disabled={picking !== null}
+                  onChange={event => setSelectionAction(event.target.value === "grammar" ? "grammar" : "lookup")}>
+                  <option value="lookup">Tra từ</option>
+                  <option value="grammar">Giải thích ngữ pháp</option>
+                </select>
+              </label>
+              <button type="button" className="btn secondary small" disabled={picking !== null || !activeSegment}
+                onClick={() => { if (activeSegment) handleGrammar(activeSegment,
+                  { start: 0, end: [...activeSegment.text].length }, "sentence"); }}>Phân tích cả câu</button>
+            </div>
             <div
               className={picking ? "transcript-scroll picking" : "transcript-scroll"}
               ref={transcriptScrollRef}
@@ -645,6 +685,12 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
         />
       ) : null}
 
+      {grammarFor ? <GrammarSheet
+        key={`${grammarFor.segment.segment_id}:${grammarFor.span.start}:${grammarFor.span.end}:${grammarFor.scope}`}
+        libraryItemId={libraryItemId} segmentId={grammarFor.segment.segment_id} span={grammarFor.span}
+        initialScope={grammarFor.scope} supportLanguage={transcript?.translation_language_code ?? "vi"}
+        onClose={() => setGrammarFor(null)}
+      /> : null}
       {lookupFor ? (
         <LookupSheet
           libraryItemId={libraryItemId}
