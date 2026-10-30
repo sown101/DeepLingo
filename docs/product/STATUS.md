@@ -13,8 +13,8 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 Phase 1 and Phase 2 are merged: #31 and #32 are ancestors of `origin/main` at `cc541be` (checked in Git on 2026-10-29).
 The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested locally** in `codex/cloze-recall`.
-Its new migration is approved for drafting only and has not been applied to any database in this session;
-the candidate has not been **verified in a real environment**. Transcript grammar, i18n, grammar review and notebook proposals are next.
+Its migration (`quick_review_cloze`) was applied to the development database on 2026-10-30 with the Phase 2 deploy;
+the cloze flow itself has not been **verified in a real environment** (below). Transcript grammar, i18n, grammar review and notebook proposals are next.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
@@ -24,8 +24,8 @@ FR-8.2 transcript grammar is **code written**, **tested locally** on `codex/tran
 Trusted grammar annotations now reach Watch. Learners choose lookup or grammar before selecting text, or analyze the
 whole sentence. Three short sections prefer repo-authored Vietnamese drafts; on-demand AI fallback has a shared
 source/language/version cache and an unverified label. Grammar requests do not record lookups, word state, rungs or FSRS.
-The owner approved the new endpoint, its exact canonical allowlist entries and drafting the cache migration; no database
-application, deploy or live AI call was performed. This is not **verified in a real environment**.
+The owner approved the new endpoint, its exact canonical allowlist entries and the cache migration. The migration and the code
+are on the development environment since 2026-10-30; no live AI call was made, so the explanation itself is not **verified in a real environment**.
 
 | Step | What it does | PRs |
 |---|---|---|
@@ -42,6 +42,40 @@ application, deploy or live AI call was performed. This is not **verified in a r
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
+Agent notebook topic proposals are **code written**, **tested locally** on a separate branch: learners select up to 50 own saved words,
+request up to five proposed topic groups and confirm each group with one click. Viewing/dismissing a proposal never
+writes notebooks. Confirmation creates or reuses an own same-language notebook by name and adds membership through
+the owner-approved draft RPC, preserving existing members, word status, FSRS and rungs. Existing list/row limits remain.
+The two endpoints and exact architecture allowlist additions were approved by the owner. The migration has not been
+applied; no deploy or real AI provider call was performed. Real model quality and PostgreSQL/RLS/concurrency are not
+**verified in a real environment**. Backend pytest: **2197 passed, 1 skipped**; architecture: **102 passed**;
+web typecheck, **509 tests** (two workers), lint (0 errors/3 existing warnings), build/bundle **114.3 / 115 KiB**,
+deterministic browser **78 passed**, Node helpers **30 passed**. Automated checks use fake AI and storage.
+The first unbounded web run timed out in an existing Agent-shell test; it and the full suite passed with two workers,
+without changing that test. The only old test edited is the exact owner-approved endpoint allowlist/contract addition.
+
+Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database, and deployed to the
+development environment on 2026-10-30 (below). After the deploy only checks that need no learner, AI or Azure call ran in the
+development environment: API health, the new routes answer 401 without a token, the new tables are reachable. No learner flow, voice,
+Azure or Gemini path is **verified in a real environment**.
+
+| Part | What it does |
+|---|---|
+| Consent and signals | One revocable voice consent, enforced by the server before every voice session; closed-code personalization signals (interest, goal, error kind, pace, turn length) the learner can view and delete in Profile; the old free-text companion memory is no longer read or written |
+| Agent choice of words | In a free conversation the agent picks up to 12 due words of one notebook (topic); the learner may change the topic; the word-selection screen is gone |
+| Every conversation counts | Saved words said in any consented conversation are checked (form match, then model for meaning); assistance is derived from what the agent said before each turn; paused words count |
+| Help and summary | Server-owned Help ladder, Ideas, Explain, Sound natural, "I don't know" detection; end-of-session summary with counts, words to reuse, weak words and fixed grammar notes |
+| Watch and Home | Agent knows the segment being watched (chain re-checked), video pauses when the learner speaks and waits for Resume; Home is a greeting, at most three suggestions and a small streak counting every speaking session |
+| Pronunciation | Per-turn audio held in memory only, scored once by Azure against the learner's own words; weak words only, no score |
+| Cleanup of the old memory path | The turn-based and realtime companion no longer have any memory code (ports, prompts, ticket fields, `remembered`/`memory_status` messages, quality-eval cases); the end of a conversation only adds follow-ups |
+| Vietnamese UI | The interface follows the support language (Vietnamese catalog loaded as its own chunk); roughly 590 strings translated, some composed sentences and error messages are still English |
+| Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
+
+Migrations applied to the development database on 2026-10-30 (ledger names `agent_consent_signals`, `speaking_activity`,
+`transcript_grammar_cache`, `quick_review_cloze`, `drop_companion_memory`). The last one, applied after the new code was running
+and with the owner's explicit go-ahead, dropped `v3.learner_companion_memory` (4 rows) and `v3.learner_companion_settings` (3 rows)
+and removed the memory table from the retention purge; checked afterwards that both tables are gone.
+
 ## Development environment (as last recorded)
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
@@ -50,14 +84,22 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
-- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker built from code commit `74eb364` (identical in
-  backend and web to `main` at `e1f3d3d`); API `https://34-143-205-183.sslip.io/api/v1/v3`. Redeploy overrides live in
-  `/home/Lenovo/l4-release-8f0r4s/runtime.override.json` together with the existing acceptance compose and `run.env`.
-  The previous image and config are kept for rollback, but an image cannot undo a schema change.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves web candidate `web-5296036dd574` (33 files).
+- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-phase2:bfb01fa` built from `main` at `bfb01fa`
+  (dependencies and environment unchanged); API `https://34-143-205-183.sslip.io/api/v1/v3`. The override is
+  `/home/Lenovo/phase2-release-bfb01fa/runtime.override.json`, used with the existing acceptance compose and `run.env`;
+  the previous override (`/home/Lenovo/l4-release-8f0r4s/runtime.override.json`, image from `74eb364`) is kept for rollback,
+  but an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves the web build of `bfb01fa` (31 files, dist sha256 `b89d1798be3f`).
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Phase 2 completion merged with `origin/main` at `4356a70` (2026-10-30, isolated worktree, fake AI/ticket settings): backend
+`python -m pytest -q` **2305 passed, 1 skipped, 1 failed** (`test_failed_reviewed_artifact_preserved_byte_for_byte`: a Windows checkout turns
+the old migration's LF into CRLF; the Git blob matches the expected hash and Linux CI is the reference). Web `npm run typecheck` clean,
+`npm test` **510 passed** in 59 files, `npm run lint` 0 errors (3 existing Hooks warnings), `npm run build` and `npm run check:bundle`
+**114.5 / 115 KiB**. `npm run test:e2e:deterministic -- --workers=2`: **80 passed** after the owner-approved change to `transcriptGrammar.spec.ts` 
+(it now answers the Watch screen's `GET /learner/me/agent/consent` like the other specs; before it, 2 cases failed on that request). Not verified in a real environment.
 
 FR-5.3 candidate includes `origin/main` at `d0f871f`; checks ran on 2026-10-29/30 in an isolated worktree:
 backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
@@ -77,12 +119,13 @@ FR-8.2 candidate checked on 2026-10-30 in its isolated worktree: `python -m pyte
 The annotation regression failed before the projection fix and passed after it. Only the two owner-approved route
 allowlist entries changed an existing test; other tests were added. The new SQL table has not been tested on PostgreSQL.
 
-"Backend Quality" is **code written** on its own branch: Linux, Python 3.13, `requirements.lock`, a fake `.env`,
+"Backend Quality" is **code written** and merged into `main` (PR #34): Linux, Python 3.13, `requirements.lock`, a fake `.env`,
 and the full `python -m pytest -q` in an isolated network namespace. Checkout preserves the original SQL bytes.
-Its configuration and SQL hash are **tested locally**; the full suite has passed in GitHub Actions on the branch.
+Its configuration and SQL hash were **tested locally** during implementation; the full suite has passed in GitHub Actions
+on the branch and on `main`.
 This verifies the CI runner, not application behaviour in development/production.
-The workflow needs the owner's separate approval of the GitHub configuration before this task is complete;
-the branch CI result and full workflow are recorded in its PR. "Web Quality" and "Web Full Product E2E" stay as they are.
+The owner's approval of this configuration is recorded in PRD Q9; full workflow and branch CI evidence are in PR #34.
+"Web Quality" and "Web Full Product E2E" stay as they are.
 
 The grammar-bank offline validator and 32 AI-authored questions are **code written**, **tested locally** on their own branch,
 not **verified in a real environment**. The bank uses
@@ -127,6 +170,10 @@ No external AI provider, database or deployed application was exercised for this
 
 ## Not verified
 
+- Phase 2 end to end: no live Gemini, Gemini Live or Azure call, no microphone or human voice, no echo test while a video plays,
+  no mobile test; whether Azure scores the audio the app sends (trimmed turns) as expected, and Chinese quality of the two-pass
+  method; whether the model follows the help-ladder cues and calls the note functions only when asked.
+
 - Human speech and microphone quality, positive Chinese word-use evidence, independent use (R4) in a real session, and any
   learning outcome or calibration. No human-learner study has been run.
 - Chinese coverage is not trustworthy yet (an HSK 1-2 video scored 88% for an HSK2 learner).
@@ -140,7 +187,7 @@ No external AI provider, database or deployed application was exercised for this
 ## Open decisions (owner)
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
-- Folding modules 6 to 3. Adding backend tests to CI is decided (Q9); approval of the proposed GitHub workflow is pending.
+- Folding modules 6 to 3.
 - What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
 - Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).

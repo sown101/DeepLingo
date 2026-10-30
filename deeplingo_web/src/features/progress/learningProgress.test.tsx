@@ -86,7 +86,7 @@ describe("L4 learning progress screen", () => {
     expect(within(summary).getByText("Used with a hint").parentElement).toHaveTextContent("0");
     expect(await screen.findByText(/Used with support/)).toBeVisible();
     expect(api.list).toHaveBeenCalledWith("en"); expect(api.writes).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Choose words and speak" })).toHaveAttribute("href", "/companion/speak?entry=home");
+    expect(screen.getByRole("link", { name: "Practise with your agent" })).toHaveAttribute("href", "/agent?mode=voice&entry=home");
     expect(screen.getByRole("link", { name: "Watch this video" })).toHaveAttribute("href", `/library/videos/${ITEM}/watch`);
   });
 

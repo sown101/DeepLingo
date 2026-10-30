@@ -4,6 +4,7 @@ import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { WordActions } from "../words/WordActions";
+import { T, useT } from "../../i18n/i18n";
 
 // Meaning of any word or phrase the learner tapped or selected: the server derives the
 // text from the segment, finds the longest dictionary unit containing the selection and
@@ -19,6 +20,7 @@ export function LookupSheet({
   span: { start: number; end: number };
   onClose: () => void;
 }) {
+  const t = useT();
   const { playback } = useContainer();
   const dialogRef = useModalDialog(onClose);
   const lookupQuery = useQuery({
@@ -42,18 +44,18 @@ export function LookupSheet({
       >
         <div className="row between">
           <h2 id="lookup-sheet-title" className="expression">{data ? data.unit_text : selected}</h2>
-          <button type="button" className="btn ghost" onClick={onClose} aria-label="Close">
-            Close
+          <button type="button" className="btn ghost" onClick={onClose} aria-label={t("Close")}>
+            <T>Close</T>
           </button>
         </div>
 
-        {lookupQuery.isLoading ? <p role="status">Looking up “{selected}”…</p> : null}
+        {lookupQuery.isLoading ? <p role="status"><T selected={selected}>{"Looking up “{selected}”…"}</T></p> : null}
 
         {lookupQuery.isError ? (
           <div>
             <p className="error" role="alert">{lookupError(lookupQuery.error)}</p>
             <button type="button" className="btn secondary" onClick={() => lookupQuery.refetch()}>
-              Retry
+              <T>Retry</T>
             </button>
           </div>
         ) : null}
@@ -62,34 +64,34 @@ export function LookupSheet({
           <>
             {data.selection_is_part ? (
               <p className="lookup-part" role="note">
-                “{[...segment.text].slice(data.selection_start, data.selection_end).join("")}” is part of the{" "}
-                {data.unit_kind === "phrase" ? "phrase" : "word"} <strong>{data.unit_text}</strong>
+                “{[...segment.text].slice(data.selection_start, data.selection_end).join("")}<T>” is part of the</T>{" "}
+                {data.unit_kind === "phrase" ? <T>phrase</T> : <T>word</T>} <strong>{data.unit_text}</strong>
                 {data.headword && data.headword !== data.unit_text ? <> ({data.headword})</> : null}.
               </p>
             ) : null}
             <dl className="concept-details">
               {data.meaning ? (
                 <>
-                  <dt>Meaning here</dt>
+                  <dt><T>Meaning here</T></dt>
                   <dd>
                     {data.meaning}
                     <span className={`meaning-provenance ${data.meaning_provenance === "translated_from_sense" ? "dictionary" : "unverified"}`}>
                       {data.meaning_provenance === "translated_from_sense"
-                        ? "From the dictionary"
-                        : "AI explanation, not checked against a dictionary"}
+                        ? <T>From the dictionary</T>
+                        : <T>AI explanation, not checked against a dictionary</T>}
                     </span>
                   </dd>
                 </>
               ) : null}
               {data.note ? (
                 <>
-                  <dt>How it is used</dt>
+                  <dt><T>How it is used</T></dt>
                   <dd>{data.note}</dd>
                 </>
               ) : null}
               {data.dictionary_gloss && data.source ? (
                 <>
-                  <dt>Dictionary</dt>
+                  <dt><T>Dictionary</T></dt>
                   <dd className="dictionary-sense">
                     {data.headword ? <span className="expression">{data.headword}</span> : null}
                     {data.reading ? <span className="muted"> [{data.reading}]</span> : null}
@@ -97,7 +99,7 @@ export function LookupSheet({
                     {data.level ? <span className="level-badge"> {data.level}</span> : null}
                     <span className="dictionary-definition">{data.dictionary_gloss}</span>
                     <small className="dictionary-credit muted">
-                      Source:{" "}
+                      <T>Source:</T>{" "}
                       <a href={data.source.entry_url} target="_blank" rel="noopener noreferrer">{data.source.name}</a>,{" "}
                       <a href={data.source.license_url} target="_blank" rel="noopener noreferrer">{data.source.license_name}</a>
                     </small>
@@ -105,7 +107,7 @@ export function LookupSheet({
                 </>
               ) : null}
               {data.meaning_provenance === "unavailable" ? (
-                <dd className="muted">No meaning is available for this right now.</dd>
+                <dd className="muted"><T>No meaning is available for this right now.</T></dd>
               ) : null}
             </dl>
             {data.headword ? (

@@ -1,10 +1,10 @@
-"""Learner-module rows for the learner data export (profile, languages, progress, organisation, memory)."""
+"""Learner-module rows for the learner data export (profile, languages, progress, organisation, voice consent, personalization signals)."""
 from __future__ import annotations
 
 from typing import Any
 from uuid import UUID
 
-from app.platform.persistence import select_rows, unexpired
+from app.platform.persistence import select_rows
 
 
 class LearnerOwnDataSection:
@@ -38,8 +38,7 @@ class LearnerOwnDataSection:
             "video_words": rows("learner_video_words", "library_item_id,concept_id,created_at"),
             "word_groups": [{**group, "items": [item for item in group_items if item["group_id"] == group["id"]]}
                             for group in groups],
-            "companion_memory_settings": (rows("learner_companion_settings", "memory_enabled,decided_at") or [None])[0],
-            "companion_memory": unexpired(rows(
-                "learner_companion_memory",
-                "kind,language_code,text,example_quote,concept_id,usage_count,source_entry,created_at,expires_at")),
+            "voice_consent": (rows("learner_agent_consent", "voice_consent,decided_at,updated_at") or [None])[0],
+            "personalization_signals": rows(
+                "learner_personalization_signals", "language_code,kind,code,usage_count,created_at,updated_at"),
         }

@@ -12,6 +12,7 @@ import {
   type MyWord,
   type WordStatus,
 } from "./wordsModels";
+import { T, useT } from "../../i18n/i18n";
 
 type Filter = "all" | Exclude<WordStatus, "backlog">;
 
@@ -29,6 +30,7 @@ const STATUS_LABEL: Record<WordStatus, string> = {
 // Intentional saves are immediately available for review. Known words come only from the
 // server's known check; pausing a saved word keeps it out of review.
 export function MyWordsScreen() {
+  const t = useT();
   const { words, onboarding, learningSession } = useContainer();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
@@ -66,25 +68,24 @@ export function MyWordsScreen() {
   return (
     <section className="stack my-words">
       <div className="row between">
-        <h1>My words</h1>
+        <h1><T>My words</T></h1>
         <div className="row">
-          <Link className="btn secondary small" to="/companion/speak?entry=home">Speak with these words</Link>
-          <Link className="btn secondary small" to="/words/lists">Notebooks</Link>
-          <Link className="btn secondary small" to="/learning-progress">Learning progress</Link>
+          <Link className="btn secondary small" to="/agent?mode=voice&entry=home"><T>Speak with your agent</T></Link>
+          <Link className="btn secondary small" to="/words/lists"><T>Notebooks</T></Link>
+          <Link className="btn secondary small" to="/learning-progress"><T>Learning progress</T></Link>
         </div>
       </div>
       <p className="muted">
-        Saved words are ready for review right away. Pause a word when you want a break.
-        A quick check is the only way to mark a word known.
+        <T>Saved words are ready for review right away. Pause a word when you want a break. A quick check is the only way to mark a word known.</T>
       </p>
 
       {language && declaredLevel === null ? <p className="muted small">
-        <Link to="/account">Set your level in Profile</Link> for word-level warnings and video coverage estimates.
+        <Link to="/account"><T>Set your level in Profile</T></Link> <T>for word-level warnings and video coverage estimates.</T>
       </p> : null}
 
       {language ? <AddWord languageCode={language} /> : null}
 
-      <div className="mode-tabs" role="tablist" aria-label="Filter words">
+      <div className="mode-tabs" role="tablist" aria-label={t("Filter words")}>
         {FILTERS.map(({ value, label }) => (
           <button
             key={value}
@@ -99,20 +100,20 @@ export function MyWordsScreen() {
         ))}
       </div>
 
-      {wordsQuery.isLoading || profileQuery.isLoading ? <p role="status">Loading your words…</p> : null}
+      {wordsQuery.isLoading || profileQuery.isLoading ? <p role="status"><T>Loading your words…</T></p> : null}
       {wordsQuery.isError || profileQuery.isError ? (
         <div role="alert">
-          <p className="error">Your words could not be loaded.</p>
-          <button type="button" className="btn secondary" onClick={() => void wordsQuery.refetch()}>Retry</button>
+          <p className="error"><T>Your words could not be loaded.</T></p>
+          <button type="button" className="btn secondary" onClick={() => void wordsQuery.refetch()}><T>Retry</T></button>
         </div>
       ) : null}
       {wordsQuery.isSuccess && shown.length === 0 ? (
         <p className="muted">
           {filter === "known"
-            ? "No known words yet. Tap a highlighted word while watching and choose “I know this”."
+            ? <T>No known words yet. Tap a highlighted word while watching and choose “I know this”.</T>
             : filter === "all"
-              ? "No words yet. Tap any word in a transcript and choose “Add to my words”, or add one above."
-              : "No words here."}
+              ? <T>No words yet. Tap any word in a transcript and choose “Add to my words”, or add one above.</T>
+              : <T>No words here.</T>}
         </p>
       ) : null}
 
@@ -124,9 +125,9 @@ export function MyWordsScreen() {
                    skipped={skipped.has(word.conceptId)} onRestore={() => restore.mutate(word.conceptId)} />
         ))}
       </ul>
-      {remove.isError ? <p className="error" role="alert">That word could not be removed. Please try again.</p> : null}
-      {changeStatus.isError ? <p className="error" role="alert">That word could not be updated. Please try again.</p> : null}
-      {restore.isError ? <p className="error" role="alert">That word could not be added back. Please try again.</p> : null}
+      {remove.isError ? <p className="error" role="alert"><T>That word could not be removed. Please try again.</T></p> : null}
+      {changeStatus.isError ? <p className="error" role="alert"><T>That word could not be updated. Please try again.</T></p> : null}
+      {restore.isError ? <p className="error" role="alert"><T>That word could not be added back. Please try again.</T></p> : null}
       <OutOfQuickReview
         words={(skipsQuery.data?.words ?? []).filter((word) => !all.some((mine) => mine.conceptId === word.conceptId))}
         busy={restore.isPending}
@@ -140,6 +141,7 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
   word: MyWord; busy: boolean; onRemove: () => void; onStatus: (status: Exclude<WordStatus, "known">) => void;
   skipped?: boolean; onRestore?: () => void;
 }) {
+  const t = useT();
   const known = word.status === "known";
   return (
     <li className="card word-row">
@@ -148,19 +150,19 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
           <span className="expression">{word.text}</span>{" "}
           <span className={`badge status-${word.status}`}>{STATUS_LABEL[word.status]}</span>{" "}
           {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
-          {word.aboveLevel ? <span className="badge above-level">Above your level</span> : null}
+          {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
         </div>
         <button type="button" className="btn ghost small" onClick={onRemove} disabled={busy}
                 aria-label={`Remove ${word.text}`}>
-          Remove
+          <T>Remove</T>
         </button>
       </div>
       {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
       <p className="small muted">
         {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
-        {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : "Not reviewed yet"}
+        {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : <T>Not reviewed yet</T>}
         {" · "}
-        <span className="rung" title="How far you have got with this word">
+        <span className="rung" title={t("How far you have got with this word")}>
           {RUNG_LABELS[word.rung] ?? RUNG_LABELS[0]}
         </span>
       </p>
@@ -169,23 +171,23 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
           {word.status === "suspended" ? (
             <button type="button" className="btn secondary small" disabled={busy} onClick={() => onStatus("active")}
                     aria-label={`Resume ${word.text}`}>
-              Resume
+              <T>Resume</T>
             </button>
           ) : null}
           {word.status !== "suspended" ? (
             <button type="button" className="btn ghost small" disabled={busy} onClick={() => onStatus("suspended")}
                     aria-label={`Pause ${word.text}`}>
-              Pause
+              <T>Pause</T>
             </button>
           ) : null}
         </p>
       ) : null}
       {skipped ? (
         <p className="row small">
-          <span className="muted">Not in Quick review</span>
+          <span className="muted"><T>Not in Quick review</T></span>
           <button type="button" className="btn ghost small" onClick={onRestore} disabled={busy}
                   aria-label={`Add ${word.text} back to Quick review`}>
-            Add back
+            <T>Add back</T>
           </button>
         </p>
       ) : null}
@@ -211,10 +213,10 @@ function WordExamples({ word }: { word: MyWord }) {
     <div className="word-examples">
       <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}
               aria-label={`Examples for ${word.text}`}>
-        {open ? "Hide examples" : "Examples"}
+        {open ? <T>Hide examples</T> : <T>Examples</T>}
       </button>
-      {open && examples.isLoading ? <p role="status" className="small muted">Loading examples…</p> : null}
-      {open && examples.isError ? <p role="alert" className="error small">Examples could not be loaded.</p> : null}
+      {open && examples.isLoading ? <p role="status" className="small muted"><T>Loading examples…</T></p> : null}
+      {open && examples.isError ? <p role="alert" className="error small"><T>Examples could not be loaded.</T></p> : null}
       {open && examples.isSuccess ? (
         <>
           <ul className="example-list">
@@ -222,15 +224,15 @@ function WordExamples({ word }: { word: MyWord }) {
           </ul>
           {items.length > 0 ? (
             <Link className="btn secondary small" to={`/words/${encodeURIComponent(word.conceptId)}/practice`}>
-              Practise this word
+              <T>Practise this word</T>
             </Link>
           ) : null}
           {items.length === 0 ? (
             <div>
-              <p className="small muted">This word has no example yet.</p>
+              <p className="small muted"><T>This word has no example yet.</T></p>
               <button type="button" className="btn secondary small" disabled={write.isPending}
                       onClick={() => write.mutate()}>
-                {write.isPending ? "Looking…" : "Find an example"}
+                {write.isPending ? <T>Looking…</T> : <T>Find an example</T>}
               </button>
               {write.isError ? <p role="alert" className="error small">{writeError(write.error)}</p> : null}
             </div>
@@ -258,10 +260,10 @@ function ExampleItem({ example }: { example: ExampleSentence }) {
       </p>
       {example.translation ? <p className="small muted">{example.translation}</p> : null}
       {example.aiGenerated ? (
-        <small className="muted">Example written by AI</small>
+        <small className="muted"><T>Example written by AI</T></small>
       ) : example.sourceName ? (
         <small className="dictionary-credit muted">
-          Source: {example.sourceUrl ? <a href={example.sourceUrl} target="_blank" rel="noopener noreferrer">{example.sourceName}</a> : example.sourceName}
+          <T>Source:</T> {example.sourceUrl ? <a href={example.sourceUrl} target="_blank" rel="noopener noreferrer">{example.sourceName}</a> : example.sourceName}
           {example.licenseName ? (
             <>, {example.licenseUrl ? <a href={example.licenseUrl} target="_blank" rel="noopener noreferrer">{example.licenseName}</a> : example.licenseName}</>
           ) : null}
@@ -286,6 +288,7 @@ interface Pick {
 }
 
 function AddWord({ languageCode }: { languageCode: string }) {
+  const t = useT();
   const { words } = useContainer();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -326,39 +329,38 @@ function AddWord({ languageCode }: { languageCode: string }) {
   return (
     <div className="card stack add-word">
       <form className="row" onSubmit={submit} role="search">
-        <label htmlFor="add-word-query" className="sr-only">Add a word</label>
+        <label htmlFor="add-word-query" className="sr-only"><T>Add a word</T></label>
         <input
           id="add-word-query"
           type="search"
-          placeholder="Add a word, e.g. “take off”"
+          placeholder={t("Add a word, e.g. “take off”")}
           value={query}
           maxLength={80}
           onChange={(event) => setQuery(event.target.value)}
         />
         <button type="submit" className="btn secondary" disabled={!query.trim() || search.isPending}>
-          {search.isPending ? "Searching…" : "Search"}
+          {search.isPending ? <T>Searching…</T> : <T>Search</T>}
         </button>
       </form>
       {search.isError ? <p className="error" role="alert">{searchError(search.error)}</p> : null}
-      {added ? <p role="status" className="feedback correct">“{added}” was added to your words.</p> : null}
+      {added ? <p role="status" className="feedback correct"><T added={added}>{"“{added}” was added to your words."}</T></p> : null}
       {pending ? (
         <div role="alert" className="above-level-confirm stack">
           <p>
-            “{pending.pick.headword}” is {pending.notice.level ?? "above"} level
-            {pending.notice.declaredLevel ? `, higher than the ${pending.notice.declaredLevel} you set` : ""}.
-            It may be hard for now. Add it anyway?
+            “{pending.pick.headword}<T>” is</T> {pending.notice.level ?? <T>above</T>} <T>level</T>
+            {pending.notice.declaredLevel ? `, higher than the ${pending.notice.declaredLevel} you set` : ""}<T>. It may be hard for now. Add it anyway?</T>
           </p>
           <p className="row">
             <button type="button" className="btn secondary small" disabled={save.isPending}
                     onClick={() => save.mutate({ ...pending.pick, acknowledged: true })}>
-              Add anyway
+              <T>Add anyway</T>
             </button>
-            <button type="button" className="btn ghost small" onClick={() => setPending(null)}>Cancel</button>
+            <button type="button" className="btn ghost small" onClick={() => setPending(null)}><T>Cancel</T></button>
           </p>
         </div>
       ) : null}
       {results !== null && results.length === 0 ? (
-        <p className="muted">This word is not in the dictionary yet.</p>
+        <p className="muted"><T>This word is not in the dictionary yet.</T></p>
       ) : null}
       {results?.map((entry) => (
         <div key={entry.entryId} className="dictionary-result">
@@ -366,7 +368,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
             <span className="expression">{entry.headword}</span>
             {entry.level ? <span className="level-badge"> {entry.level}</span> : null}
           </p>
-          <p className="small muted">Choose the meaning you want to learn:</p>
+          <p className="small muted"><T>Choose the meaning you want to learn:</T></p>
           <ul className="sense-list">
             {entry.senses.map((sense) => (
               <li key={sense.senseId} className="row between">
@@ -383,20 +385,20 @@ function AddWord({ languageCode }: { languageCode: string }) {
                   disabled={save.isPending}
                   onClick={() => save.mutate({ entryId: entry.entryId, senseId: sense.senseId, headword: entry.headword })}
                 >
-                  Add
+                  <T>Add</T>
                 </button>
               </li>
             ))}
           </ul>
           {entry.sourceName ? (
             <small className="dictionary-credit muted">
-              Source: {entry.sourceUrl ? <a href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{entry.sourceName}</a> : entry.sourceName}
+              <T>Source:</T> {entry.sourceUrl ? <a href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{entry.sourceName}</a> : entry.sourceName}
               {entry.sourceLicense ? `, ${entry.sourceLicense}` : ""}
             </small>
           ) : null}
         </div>
       ))}
-      {save.isError && !pending ? <p className="error" role="alert">That word could not be added. Please try again.</p> : null}
+      {save.isError && !pending ? <p className="error" role="alert"><T>That word could not be added. Please try again.</T></p> : null}
     </div>
   );
 }
@@ -413,15 +415,15 @@ function OutOfQuickReview({ words, busy, onRestore }: {
   if (words.length === 0) return null;
   return (
     <section className="stack" aria-labelledby="out-of-quick-review">
-      <h2 id="out-of-quick-review">Out of Quick review</h2>
-      <p className="muted small">Words you looked up and removed with “Bỏ mục này”.</p>
+      <h2 id="out-of-quick-review"><T>Out of Quick review</T></h2>
+      <p className="muted small"><T>Words you looked up and removed with “Bỏ mục này”.</T></p>
       <ul className="word-list">
         {words.map((word) => (
           <li key={word.conceptId} className="card word-row row between">
             <span className="expression">{word.text}</span>
             <button type="button" className="btn ghost small" onClick={() => onRestore(word.conceptId)} disabled={busy}
                     aria-label={`Add ${word.text} back to Quick review`}>
-              Add back
+              <T>Add back</T>
             </button>
           </li>
         ))}

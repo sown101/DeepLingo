@@ -4,7 +4,7 @@ The learner's client opens a WebSocket to the backend and authenticates with its
 server checks the owner-only switch and the limits, builds the conversation context exactly like the
 turn-based mode, opens the provider session and relays audio both ways. After each companion turn the
 transcript is checked and a breach ends the session. Selected-word sessions can queue consented text
-analysis for word-use events and their usage ladder. Other modes retain memory/follow-ups. No audio
+analysis for word-use events and their usage ladder. Other modes add follow-ups. No audio
 or transcript is logged.
 """
 from __future__ import annotations
@@ -28,9 +28,12 @@ from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import (
     LearnerTurn, SelectedWord, SessionEventsService, SessionText, contains_form,
 )
+from app.modules.learning.domain.grammar_notes import grammar_notes
 from app.modules.learning.application.conversation_pronunciation import (
     MAX_SCORED_TURNS, MAX_TURN_AUDIO_MS, MAX_TURN_TEXT_CHARS, TurnAudioBuffer, weak_words,
 )
+from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
+from app.modules.learning.application.speaking_activity import record_activity
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
 from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
@@ -42,11 +45,14 @@ from app.modules.learning.domain.realtime import (
     RealtimeLimits,
     clean_transcript,
     hint_fields_for_level,
+    says_stuck,
+    asks_to_explain,
     hint_items,
     transcript_breach,
     valid_audio_frame,
     valid_error_type,
     valid_grammar_explanation,
+    valid_signal,
     valid_suggestions,
     valid_correction,
     valid_hint,
@@ -194,8 +200,8 @@ class _Start(BaseModel):
     entry: CompanionEntry
     library_item_id: UUID | None = None
     day: date | None = None
-    target_concept_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=MAX_ITEMS)
-    analyze_session: bool = Field(default=False, strict=True)
+    # Free conversation only: the notebook to practise words from. The agent picks the words.
+    topic_id: UUID | None = None
     # The transcript part the learner is watching; the server re-checks that it belongs to their video.
     segment_id: UUID | None = None
 
@@ -207,7 +213,8 @@ class _Session:
     day: date | None
     started: float
     transient: bool = False
-    analyze_session: bool = False
+    # The learner's voice consent, rechecked when the session ends (they may revoke it meanwhile).
+    consented: bool = True
     id: UUID = field(default_factory=uuid4)
     analysis_turns: list[LearnerTurn] = field(default_factory=list)
     assisted_ids: set[UUID] = field(default_factory=set)
@@ -231,8 +238,14 @@ class _Session:
     help_level: int = 0
     suggest_pending: bool = False
     explain_pending: bool = False
+    explain_asked: bool = False
     natural_pending: bool = False
     error_codes: list[str] = field(default_factory=list)
+    interests: list[str] = field(default_factory=list)
+    goals: list[str] = field(default_factory=list)
+    turn_sizes: list[int] = field(default_factory=list)
+    speech_ms: int = 0
+    speech_units: int = 0
     recurring_errors: list[str] = field(default_factory=list)
     suggestions: int = 0
     learner_turns: int = 0
@@ -249,8 +262,8 @@ class _Session:
 
     @property
     def tracks(self) -> bool:
-        """Learner turns and prior support are recorded: selected-word sessions and consented ones."""
-        return self.transient or self.analyze_session
+        """Learner turns and prior support are recorded while the learner's consent stands."""
+        return self.transient or self.consented
 
 
 @dataclass(frozen=True)
@@ -279,9 +292,12 @@ def _last_learner(session: _Session) -> str:
 class RealtimeCompanionService:
     def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: RealtimePolicy,
-                 session_events: SessionEventsService | None = None, pronunciation=None, error_types=None):
+                 session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
+                 consent=None, activity=None):
+        self.consent = consent
+        self.activity = activity
         self.pronunciation = pronunciation
-        self.error_types = error_types
+        self.signals = signals
         self.companion = companion
         self.voice = voice
         self.gate = gate
@@ -300,6 +316,10 @@ class RealtimeCompanionService:
         start = await self._start_message(channel)
         if start is None:
             return
+        if not await self._has_consent(user):
+            await self._refuse(channel, 4403, "voice_consent_required",
+                               "Allow voice processing in Profile to talk with the agent.")
+            return
         budget = self.gate.acquire(user.id)
         if budget is None:
             await self._refuse(channel, 4429, "realtime_limit",
@@ -308,19 +328,14 @@ class RealtimeCompanionService:
         session = None
         try:
             try:
-                if start.target_concept_ids is not None:
-                    prepared = await asyncio.to_thread(self.companion.prepare_selected, user, start.entry,
-                                                       start.library_item_id, start.target_concept_ids,
-                                                       start.segment_id)
-                else:
-                    prepared = await asyncio.to_thread(self.companion.prepare, user, start.entry, start.library_item_id,
-                                                       start.segment_id)
+                prepared = await asyncio.to_thread(self.companion.prepare, user, start.entry, start.library_item_id,
+                                                   start.segment_id, start.topic_id)
             except SpeakingPracticeError as exc:
                 await self._refuse(channel, 4400, exc.code, str(exc))
                 return
             session = _Session(user=user, prepared=prepared, day=start.day, started=time.monotonic(),
-                               transient=start.target_concept_ids is not None, analyze_session=start.analyze_session,
-                               score_speech=bool(start.analyze_session and self.pronunciation is not None
+                               transient=prepared.focused,
+                               score_speech=bool(self.pronunciation is not None
                                                  and self.pronunciation.supports(prepared.ticket.language_code)))
             session.recurring_errors = await self._recurring_errors(user, prepared.ticket.language_code)
             await self._converse(channel, session, budget)
@@ -356,7 +371,7 @@ class RealtimeCompanionService:
         ticket = session.prepared.ticket
         instruction = build_realtime_instruction(
             learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
-            excerpt=ticket.excerpt, memory_notes=list(ticket.memory_notes),
+            excerpt=ticket.excerpt,
             support_language=ticket.support_language_code, recurring_errors=session.recurring_errors)
         try:
             connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,
@@ -369,8 +384,7 @@ class RealtimeCompanionService:
             self._trace(session)
             return
         await channel.send_json({"type": "ready", "max_seconds": budget, "input_sample_rate": INPUT_SAMPLE_RATE,
-                                 "language_code": ticket.language_code, "topic": ticket.topic,
-                                 "memory_status": session.prepared.memory_status})
+                                 "language_code": ticket.language_code, "topic": ticket.topic})
         upstream = asyncio.create_task(self._from_learner(channel, connection, session))
         downstream = asyncio.create_task(self._from_provider(channel, connection, session))
         try:
@@ -386,7 +400,6 @@ class RealtimeCompanionService:
         self._flush_turn(session)
         finished = await self._finish(session)
         await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
-                                            "remembered": finished.remembered if finished else False,
                                             **({"summary": self._summary(session)} if session.learner_turns else {}),
                                             "follow_ups": [item.model_dump(mode="json")
                                                            for item in (finished.follow_ups if finished else [])],
@@ -430,8 +443,7 @@ class RealtimeCompanionService:
                 session.end_reason = "invalid_audio"
                 return
             session.audio_in_s += len(data) / 2 / INPUT_SAMPLE_RATE
-            if session.score_speech:
-                session.audio.add(data)
+            session.audio.add(data)  # memory only, bounded; dropped after each turn
             await connection.send_audio(data)
 
     async def _from_provider(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session) -> None:
@@ -453,13 +465,20 @@ class RealtimeCompanionService:
                         self._note_support(session, "".join(session.companion_turn))
                         session.turn_occurred_at = datetime.now(UTC)
                         session.help_level = 0  # a new question starts the ladder again
+                        session.explain_asked = False
                         session.turn_assistance = list(session.assisted_ids)
                         session.turn_examples_seen = len(session.examples)
                         session.turn_support_truncated = session.support_truncated
-                    if event.role == "companion" and session.score_speech and session.learner_turn \
-                            and session.turn_audio is None:
+                    if event.role == "companion" and session.learner_turn and session.turn_audio is None:
                         session.turn_audio = session.audio.take()  # the learner has finished: keep only their part
                     (session.learner_turn if event.role == "learner" else session.companion_turn).append(text)
+                    if event.role == "learner" and says_stuck("".join(session.learner_turn), language):
+                        session.help_level = 3  # they said they do not know: a hint may show the example
+                    if event.role == "learner" and not session.explain_asked and session.help_requests < 20                             and asks_to_explain("".join(session.learner_turn), language):
+                        # They asked why in words: the same as pressing Explain, once per turn.
+                        session.explain_asked = session.explain_pending = True
+                        session.help_requests += 1
+                        await connection.send_text(EXPLAIN_CUE)
                     if text:
                         await channel.send_json({"type": "transcript", "role": event.role, "text": text})
                 elif isinstance(event, ToolCall):
@@ -529,6 +548,15 @@ class RealtimeCompanionService:
                 response = {"shown": True}
                 for item in items:
                     self._note_support(session, item["sentence"])
+        elif call.name in ("note_interest", "note_goal"):
+            # Quiet notes for personalization: a closed code or nothing, never shown to the learner.
+            kind = "topic" if call.name == "note_interest" else "goal"
+            noted = valid_signal(kind, args.get("topic" if kind == "topic" else "goal"))
+            response = {"noted": noted is not None}
+            if noted is not None:
+                bucket = session.interests if kind == "topic" else session.goals
+                if noted[1] not in bucket:
+                    bucket.append(noted[1])
         elif call.name == "show_correction":
             quote, suggestion, note = (_text(args.get(key)) or "" for key in ("quote", "suggestion", "note"))
             if valid_correction(quote=quote, suggestion=suggestion, note=note, learner_said=learner_said):
@@ -578,17 +606,19 @@ class RealtimeCompanionService:
         return {"spoken_turns": session.learner_turns, "corrections": session.corrections,
                 "hints": session.hints, "suggestions": session.suggestions,
                 "words_to_reuse": session.reuse_words[:6],
-                **({"error_types": list(session.error_codes)} if session.error_codes else {}),
+                **({"error_types": list(session.error_codes),
+                    "grammar_notes": grammar_notes(session.error_codes, session.prepared.ticket.language_code,
+                                                   session.prepared.ticket.support_language_code)}
+                   if session.error_codes else {}),
                 **({"weak_words": weak} if (weak := weak_words(session.pron_results)) else {})}
 
     def _flush_turn(self, session: _Session) -> None:
         said = " ".join("".join(session.learner_turn).split())
         reply = " ".join("".join(session.companion_turn).split())
-        if session.score_speech:
-            audio = session.turn_audio if session.turn_audio is not None else session.audio.take()
-            session.turn_audio = None
-            if said:
-                self._score_turn(session, audio, said)
+        audio = session.turn_audio if session.turn_audio is not None else session.audio.take()
+        session.turn_audio = None
+        if said:
+            self._observe_turn(session, audio, said)
         if said:
             session.learner_turns += 1
             if session.tracks and len(session.analysis_turns) < 40:
@@ -618,17 +648,21 @@ class RealtimeCompanionService:
             if any(contains_form(text, form, ticket.language_code) for form in item.forms):
                 session.assisted_ids.add(UUID(item.item_id))
 
-    def _score_turn(self, session: _Session, audio: tuple[bytes, bool], said: str) -> None:
-        """Start scoring one turn in the background; the conversation never waits for it."""
+    def _observe_turn(self, session: _Session, audio: tuple[bytes, bool], said: str) -> None:
+        """What one turn tells about how the learner speaks (counts only), and, when Azure can score the
+        language, start scoring it in the background; the conversation never waits for it."""
         pcm, truncated = audio
-        if len(session.pron_tasks) >= MAX_SCORED_TURNS or len(said) > MAX_TURN_TEXT_CHARS:
-            return
+        language = session.prepared.ticket.language_code
+        units = turn_units(said, language)
+        session.turn_sizes.append(units)
         clip = trim_to_speech(SpeechAudio(pcm))
         # A long turn, or one whose start was cut off, would not match the words: do not judge it.
         if clip is None or clip.duration_ms > MAX_TURN_AUDIO_MS or (truncated and len(clip.pcm) >= len(pcm) - 6400):
             return
-        language = session.prepared.ticket.language_code
-        session.pron_tasks.append(asyncio.get_running_loop().create_task(self._assess(session, clip, said, language)))
+        session.speech_ms += clip.duration_ms
+        session.speech_units += units
+        if session.score_speech and len(session.pron_tasks) < MAX_SCORED_TURNS and len(said) <= MAX_TURN_TEXT_CHARS:
+            session.pron_tasks.append(asyncio.get_running_loop().create_task(self._assess(session, clip, said, language)))
 
     async def _assess(self, session: _Session, clip: SpeechAudio, said: str, language: str) -> None:
         try:
@@ -641,36 +675,62 @@ class RealtimeCompanionService:
             return
         session.pron_results.append(result)
 
+    async def _has_consent(self, user) -> bool:
+        if self.consent is None:
+            return False
+        try:
+            return bool(await asyncio.to_thread(self.consent.has_consent, user.id))
+        except Exception as exc:
+            logger.warning("voice consent unavailable error=%s", type(exc).__name__)
+            return False  # no answer is not a yes
+
     async def _finish_scoring(self, session: _Session) -> None:
         if session.pron_tasks:
-            _, pending = await asyncio.wait(session.pron_tasks, timeout=8)
+            _, pending = await asyncio.wait(session.pron_tasks, timeout=8 if session.consented else 0)
             for task in pending:
                 task.cancel()
+        if not session.consented:
+            session.pron_results.clear()
         session.audio.clear()
         session.turn_audio = None
 
     async def _recurring_errors(self, user, language_code: str) -> list[str]:
-        if self.error_types is None:
+        if self.signals is None:
             return []
         try:
-            return await asyncio.to_thread(self.error_types.recurring, user.id, language_code=language_code)
+            return await asyncio.to_thread(self.signals.recurring, user.id, language_code=language_code)
         except Exception as exc:
             logger.warning("recurring error kinds unavailable error=%s", type(exc).__name__)
             return []
 
-    async def _remember_error_kinds(self, session: _Session) -> None:
-        if self.error_types is None or not session.error_codes:
+    async def _remember_signals(self, session: _Session) -> None:
+        """Closed-code personalization signals only: error kinds, interests, goals, pace and turn length."""
+        language = session.prepared.ticket.language_code
+        found = [("error_type", code) for code in session.error_codes]
+        found += [("topic", code) for code in session.interests] + [("goal", code) for code in session.goals]
+        pace = pace_code(session.speech_units, session.speech_ms, language)
+        length = turn_length_code(session.turn_sizes, language)
+        found += [("pace", pace)] if pace else []
+        found += [("turn_length", length)] if length else []
+        if self.signals is None or not found:
             return
         try:
-            await asyncio.to_thread(self.error_types.record, session.user.id,
-                                    language_code=session.prepared.ticket.language_code, codes=list(session.error_codes))
+            await asyncio.to_thread(self.signals.record, session.user.id, language_code=language, signals=found)
         except Exception as exc:
-            logger.warning("error kinds could not be remembered error=%s", type(exc).__name__)
+            logger.warning("signals could not be remembered error=%s", type(exc).__name__)
 
     async def _finish(self, session: _Session):
+        # Revoking consent stops analysis, scoring and remembering, even for a conversation already running.
+        session.consented = await self._has_consent(session.user)
         await self._finish_scoring(session)
-        await self._remember_error_kinds(session)
-        if session.tracks and session.analyze_session and self.session_events is not None                 and session.analysis_turns and session.end_reason not in {"policy", "invalid_audio"}:
+        if session.consented:
+            await self._remember_signals(session)
+            if session.learner_turns:
+                record_activity(self.activity, session.user.id, language_code=session.prepared.ticket.language_code,
+                                source="conversation", seconds=int(time.monotonic() - session.started),
+                                turns=session.learner_turns, reuse_words=session.reuse_words[:6])
+        if session.consented and self.session_events is not None and session.analysis_turns \
+                and session.end_reason not in {"policy", "invalid_audio"}:
             try:
                 data = await asyncio.wait_for(asyncio.to_thread(self._analysis_text, session), timeout=5)
                 if data is None:
@@ -686,7 +746,7 @@ class RealtimeCompanionService:
                 logger.warning("speaking analysis context could not be submitted")
                 session.analysis = {"session_id": str(session.id), "status": "unavailable"}
         if session.transient:
-            return CompanionFinishView(remembered=False)
+            return CompanionFinishView()
         try:
             return await asyncio.to_thread(self.companion.end_conversation, session.user, session.prepared,
                                            list(session.history), session.day)

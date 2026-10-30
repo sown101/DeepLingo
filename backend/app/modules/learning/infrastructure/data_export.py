@@ -43,7 +43,11 @@ class LearningDataSection:
         grammar = select_rows(self.client, "learner_grammar_review_results",
                               "attempt_id,bank_hash,bank_version,question_id,grammar_key,language_code,"
                               "selected_option_id,is_correct,created_at", filters={"user_id": str(user_id)})
-        return {"grammar_review_results": grammar, "speaking_sessions": speaking,
-                "sessions": sessions, "activities": activities, "study_plans": plans,
+        try:
+            activity = select_rows(self.client, "learner_speaking_activity", "language_code,source,seconds,occurred_at",
+                                   filters={"user_id": str(user_id)})
+        except Exception:
+            activity = []  # the table may not exist yet in this environment
+        return {"grammar_review_results": grammar, "speaking_sessions": speaking, "speaking_activity": activity, "sessions": sessions, "activities": activities, "study_plans": plans,
                 "study_plan_proposals": proposals, "practice_events": practice,
                 "looked_up_words": looked_up, "quick_review_skips": skips}

@@ -2,8 +2,10 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { parseSessionAnalysis, type AnalysisReference } from "./sessionAnalysisModels";
+import { T, useT } from "../../i18n/i18n";
 
 export function SessionAnalysis({ analysis }: { analysis: AnalysisReference }) {
+  const t = useT();
   const { client } = useContainer();
   const cache = useQueryClient();
   const started = useRef(Date.now());
@@ -22,14 +24,14 @@ export function SessionAnalysis({ analysis }: { analysis: AnalysisReference }) {
       void cache.invalidateQueries({ queryKey: ["video-coverage"] });
     }
   }, [cache, view]);
-  return <section className="stack" aria-label="Speaking practice update">
-    <h2>Speaking practice update</h2>
-    {query.isError ? <div role="alert"><p>Your speaking update could not be loaded.</p>
-      <button className="btn secondary" onClick={() => void query.refetch()}>Retry</button></div>
-      : status === "queued" || status === "processing" || status === "projecting" ? <p role="status">Reviewing how you used your selected words…</p>
+  return <section className="stack" aria-label={t("Speaking practice update")}>
+    <h2><T>Speaking practice update</T></h2>
+    {query.isError ? <div role="alert"><p><T>Your speaking update could not be loaded.</T></p>
+      <button className="btn secondary" onClick={() => void query.refetch()}><T>Retry</T></button></div>
+      : status === "queued" || status === "processing" || status === "projecting" ? <p role="status"><T>Reviewing how you used your selected words…</T></p>
       : status === "completed" ? view && view.events.length > 0 ? <ul>{view.events.map((event) =>
-        <li key={event.concept_id}><strong>{event.text}</strong> · {event.kind === "framed_use" ? "Used with support" : "Used independently"}</li>)}
-        </ul> : <p>No reliable word use was confirmed in this session.</p>
-      : <p>Your speaking update could not be completed. You can continue practising.</p>}
+        <li key={event.concept_id}><strong>{event.text}</strong> · {event.kind === "framed_use" ? <T>Used with support</T> : <T>Used independently</T>}</li>)}
+        </ul> : <p><T>No reliable word use was confirmed in this session.</T></p>
+      : <p><T>Your speaking update could not be completed. You can continue practising.</T></p>}
   </section>;
 }

@@ -16,18 +16,11 @@ def get_learner_model_service() -> LearnerModelService:
     )
 
 
-def get_companion_memory_service():
-    """Learner-owned companion memory and consent (service-role writes)."""
-    from app.modules.learner.application.companion_memory import CompanionMemoryService
-    from app.modules.learner.infrastructure.companion_memory import (
-        CompanionMemoryRepository,
-        CompanionSettingsRepository,
-    )
-    supabase_service = service_client()
-    return CompanionMemoryService(
-        settings=CompanionSettingsRepository(supabase_service),
-        notes=CompanionMemoryRepository(supabase_service),
-    )
+def get_account_deletion_service():
+    """Self-service account deletion (service-role sign-in admin)."""
+    from app.modules.learner.application.account_deletion import AccountDeletionService
+    from app.modules.learner.infrastructure.sign_in_users import SupabaseSignInUsers
+    return AccountDeletionService(users=SupabaseSignInUsers(service_client()))
 
 
 def get_agent_signals_service():

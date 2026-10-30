@@ -38,6 +38,8 @@ export interface SessionSummary {
   weak_words?: string[];
   /** The kinds of grammar mistake made (codes like verb_tense), never the sentences. */
   error_types?: string[];
+  /** A fixed short note for each kind of mistake, with an example in the learning language. */
+  grammar_notes?: { code: string; note: string; example: string | null }[];
 }
 
 export interface RealtimeCorrection {
@@ -69,7 +71,7 @@ export type RealtimeEvent =
   | { type: "grammar"; grammar: GrammarExplanation }
   | { type: "correction"; correction: RealtimeCorrection }
   | { type: "looked_up"; lookup: RealtimeLookup }
-  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[]; analysis?: AnalysisReference;
+  | { type: "ended"; reason: string; follow_ups: PlanItem[]; analysis?: AnalysisReference;
       summary?: SessionSummary }
   | { type: "error"; code: string; message: string };
 
@@ -169,7 +171,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         followUps = [];
       }
       const summary = parseSummary(message.summary);
-      return { type: "ended", reason: str(message.reason) ?? "ended", remembered: message.remembered === true,
+      return { type: "ended", reason: str(message.reason) ?? "ended",
                follow_ups: followUps, ...(summary ? { summary } : {}),
                ...(parseAnalysisReference(message.analysis) ? { analysis: parseAnalysisReference(message.analysis)! } : {}) };
     }
@@ -193,8 +195,16 @@ function parseSummary(raw: unknown): SessionSummary | null {
   const weak = Array.isArray(row.weak_words) ? names(row.weak_words).slice(0, 6) : [];
   const kinds = Array.isArray(row.error_types)
     ? row.error_types.filter((kind): kind is string => typeof kind === "string" && /^[a-z_]{1,32}$/.test(kind)).slice(0, 6) : [];
+  const notes = (Array.isArray(row.grammar_notes) ? row.grammar_notes : []).flatMap((entry) => {
+    const n = (entry ?? {}) as Record<string, unknown>;
+    const note = typeof n.note === "string" ? n.note.trim() : "";
+    const example = typeof n.example === "string" && n.example.trim() && n.example.length <= 120 ? n.example : null;
+    return typeof n.code === "string" && /^[a-z_]{1,32}$/.test(n.code) && note && note.length <= 300
+      ? [{ code: n.code, note, example }] : [];
+  }).slice(0, 3);
   return { spoken_turns: spoken, corrections, hints, suggestions, words_to_reuse: names(words).slice(0, 6),
-           ...(weak.length > 0 ? { weak_words: weak } : {}), ...(kinds.length > 0 ? { error_types: kinds } : {}) };
+           ...(weak.length > 0 ? { weak_words: weak } : {}), ...(kinds.length > 0 ? { error_types: kinds } : {}),
+           ...(notes.length > 0 ? { grammar_notes: notes } : {}) };
 }
 
 export function realtimeUrl(apiBaseUrl: string): string {
@@ -216,7 +226,7 @@ export class RealtimeSession {
 
   constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
 
-  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; target_concept_ids?: string[]; analyze_session?: boolean; segment_id?: string }): void {
+  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; topic_id?: string; segment_id?: string }): void {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -225,9 +235,9 @@ export class RealtimeSession {
       socket.send(JSON.stringify({ type: "auth", token }));
       socket.send(JSON.stringify({ type: "start", entry: start.entry, day: start.day,
         ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
-        ...(start.target_concept_ids ? { target_concept_ids: start.target_concept_ids } : {}),
+        ...(start.topic_id ? { topic_id: start.topic_id } : {}),
         ...(start.segment_id ? { segment_id: start.segment_id } : {}),
-        ...(start.analyze_session === true ? { analyze_session: true } : {}) }));
+      }));
     };
     socket.onmessage = (message: MessageEvent) => {
       if (message.data instanceof ArrayBuffer) {

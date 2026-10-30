@@ -95,7 +95,7 @@ function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ContainerProvider container={{ playback, companion } as unknown as AppContainer}>
+      <ContainerProvider container={{ playback, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }), ...companion } } as unknown as AppContainer}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path={WATCH} element={<WatchScreen />} />
@@ -303,7 +303,7 @@ function companionOpening() {
     language_code: "en", support_language_code: "vi", entry: "video", library_item_id: LIB, topic: "Long talk",
     learner_transcript: null, reply: "What happens in this part?", reply_support: "Chuyện gì xảy ra ở đoạn này?",
     hints: { question: null, items: [], frame: null, model_sentence: null }, correction: null, used_items: [],
-    next: "continue", audio: null, audio_status: "unavailable", memory_status: "off",
+    next: "continue", audio: null, audio_status: "unavailable",
     practice_suggestion: {
       tool: "dictation", segment_id: segments[11].segment_id, start_ms: 44_000, end_ms: 48_000,
       reason: "Nghe chép câu này để nhận ra từng từ.",

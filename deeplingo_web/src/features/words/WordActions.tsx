@@ -5,6 +5,7 @@ import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { SaveWordRequest } from "./wordsApi";
 import { aboveLevelNotice, type AboveLevelNotice } from "./wordsModels";
+import { T } from "../../i18n/i18n";
 
 // "Add to my words" and, for a prepared occurrence, "I know this". Saving sends
 // selectors only; "I know this" opens a short check that the server grades. A word above the
@@ -40,30 +41,30 @@ export function WordActions({
           onClick={() => mutation.mutate(false)}
           disabled={mutation.isPending || saved !== undefined}
         >
-          {saved ? (saved.list === "known" ? "Already known" : "Saved to my words") : mutation.isPending ? "Saving…" : "Add to my words"}
+          {saved ? (saved.list === "known" ? <T>Already known</T> : <T>Saved to my words</T>) : mutation.isPending ? <T>Saving…</T> : <T>Add to my words</T>}
         </button>
         {knownCheckPath ? (
           <Link className="btn ghost" to={knownCheckPath}>
-            I know this
+            <T>I know this</T>
           </Link>
         ) : null}
       </div>
       {saved && videoPath && inRouter ? <SavedVideoLink to={videoPath} /> : null}
       {knownCheckPath ? (
-        <p className="small muted">“I know this” starts a short check. Get every answer right and the word leaves new practice.</p>
+        <p className="small muted"><T>“I know this” starts a short check. Get every answer right and the word leaves new practice.</T></p>
       ) : null}
       {notice ? (
         <div role="alert" className="above-level-confirm stack">
           <p className="small">
-            This word is {notice.level ?? "above"} level
-            {notice.declaredLevel ? `, higher than the ${notice.declaredLevel} you set` : ""}. It may be hard for now.
+            <T>This word is</T> {notice.level ?? <T>above</T>} <T>level</T>
+            {notice.declaredLevel ? `, higher than the ${notice.declaredLevel} you set` : ""}<T>. It may be hard for now.</T>
           </p>
           <p className="row">
             <button type="button" className="btn secondary small" disabled={mutation.isPending}
                     onClick={() => mutation.mutate(true)}>
-              Add anyway
+              <T>Add anyway</T>
             </button>
-            <button type="button" className="btn ghost small" onClick={() => setNotice(null)}>Cancel</button>
+            <button type="button" className="btn ghost small" onClick={() => setNotice(null)}><T>Cancel</T></button>
           </p>
         </div>
       ) : null}
@@ -74,7 +75,7 @@ export function WordActions({
 
 function SavedVideoLink({ to }: { to: string }) {
   const location = useLocation();
-  return location.pathname === to ? null : <Link className="btn secondary" to={to}>Watch this video</Link>;
+  return location.pathname === to ? null : <Link className="btn secondary" to={to}><T>Watch this video</T></Link>;
 }
 
 function saveError(error: unknown): string {

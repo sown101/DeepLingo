@@ -88,7 +88,7 @@ def run_start(extra):
     seen = {}
     real = relay.companion.prepare
 
-    def spy(user, entry, library_item_id, segment_id=None):
+    def spy(user, entry, library_item_id, segment_id=None, topic_id=None):
         seen["segment_id"] = segment_id
         return real(user, entry, library_item_id)
 

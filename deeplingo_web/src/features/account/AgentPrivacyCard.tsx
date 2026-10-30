@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { AgentSignal, AgentSignalKind } from "../companion/companionModels";
+import { T } from "../../i18n/i18n";
 
 // The agent's one voice consent and what it has noted about the learner: closed labels only,
 // never quotes or transcripts. The learner can look and delete at any time, even after revoking.
@@ -37,43 +38,42 @@ export function AgentPrivacyCard() {
   const data = query.data;
 
   return <div className="card stack">
-    <h2>Voice and personalization</h2>
+    <h2><T>Voice and personalization</T></h2>
     <p className="small muted">
-      One setting for every conversation with the agent. It lets the agent process your speech briefly, including
-      sending audio to a speech service to score pronunciation. Audio is not stored.
+      <T>One setting for every conversation with the agent. It lets the agent process your speech briefly, including sending audio to a speech service to score pronunciation. Audio is not stored.</T>
     </p>
-    {query.isPending ? <p role="status">Loading agent settings…</p> : null}
-    {query.isError ? <div role="alert"><p>Your agent settings could not be loaded.</p>
-      <button type="button" className="btn secondary small" onClick={() => void query.refetch()}>Retry agent settings</button>
+    {query.isPending ? <p role="status"><T>Loading agent settings…</T></p> : null}
+    {query.isError ? <div role="alert"><p><T>Your agent settings could not be loaded.</T></p>
+      <button type="button" className="btn secondary small" onClick={() => void query.refetch()}><T>Retry agent settings</T></button>
     </div> : null}
     {setConsent.isError || removeOne.isError || removeAll.isError
-      ? <p className="error small" role="alert">That change could not be saved. Please try again.</p> : null}
+      ? <p className="error small" role="alert"><T>That change could not be saved. Please try again.</T></p> : null}
     {data ? <>
       <div className="row">
-        <span>{data.consent.status === "ask" ? "You have not decided yet."
-          : data.consent.status === "granted" ? "Voice processing is on." : "Voice processing is off."}</span>
+        <span>{data.consent.status === "ask" ? <T>You have not decided yet.</T>
+          : data.consent.status === "granted" ? <T>Voice processing is on.</T> : <T>Voice processing is off.</T>}</span>
         {data.consent.status === "granted"
-          ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => setConsent.mutate(false)}>Turn off voice processing</button>
+          ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Turn off voice processing</T></button>
           : data.consent.status === "revoked"
-            ? <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}>Turn on voice processing</button>
+            ? <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Turn on voice processing</T></button>
             : <>
-              <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}>Allow voice processing</button>
-              <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConsent.mutate(false)}>Not now</button>
+              <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Allow voice processing</T></button>
+              <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Not now</T></button>
             </>}
       </div>
-      <h3>What the agent knows about you</h3>
-      {data.signals.length === 0 ? <p className="muted">The agent has not noted anything about you yet.</p> : <>
+      <h3><T>What the agent knows about you</T></h3>
+      {data.signals.length === 0 ? <p className="muted"><T>The agent has not noted anything about you yet.</T></p> : <>
         <ul className="memory-notes">
           {data.signals.map((signal: AgentSignal) => <li key={signal.id} className="card">
             <span className="small muted">{KIND_LABEL[signal.kind]} · {signal.language_code}</span>
             <span>{label(signal.code)}</span>
             <div className="row">
               <button type="button" className="btn ghost small" disabled={busy}
-                aria-label={`Delete signal: ${label(signal.code)}`} onClick={() => removeOne.mutate(signal.id)}>Delete</button>
+                aria-label={`Delete signal: ${label(signal.code)}`} onClick={() => removeOne.mutate(signal.id)}><T>Delete</T></button>
             </div>
           </li>)}
         </ul>
-        <button type="button" className="btn secondary small" disabled={busy} onClick={() => removeAll.mutate()}>Delete everything the agent knows</button>
+        <button type="button" className="btn secondary small" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete everything the agent knows</T></button>
       </>}
     </> : null}
   </div>;

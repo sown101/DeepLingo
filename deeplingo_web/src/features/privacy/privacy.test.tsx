@@ -14,7 +14,7 @@ describe("privacy", () => {
     for (const provider of ["Supabase", "Google Gemini (AI)", "Microsoft Azure Speech"]) {
       expect(screen.getByText(provider)).toBeInTheDocument();
     }
-    expect(screen.getByRole("link", { name: "trang trí nhớ" })).toHaveAttribute("href", "/companion/memory");
+    expect(screen.getByRole("link", { name: "trang Profile" })).toHaveAttribute("href", "/account");
   });
 
   it("downloads the learner's own export as a JSON file", async () => {

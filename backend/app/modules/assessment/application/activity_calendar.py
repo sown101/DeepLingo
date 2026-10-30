@@ -5,6 +5,7 @@ only; it is not Evidence, mastery, review scheduling or completion.
 """
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict
 from app.modules.assessment.application.ports import AttemptActivityReader
 from app.modules.identity.contracts import CurrentUser
 
+logger = logging.getLogger(__name__)
 MAX_CALENDAR_DAYS = 371
 MAX_UTC_OFFSET_MINUTES = 14 * 60
 
@@ -103,5 +105,9 @@ class ActivityCalendarService:
         since = _as_utc(now) - timedelta(days=days + 1)
         timestamps = list(self.attempts.list_submitted_at_since(user_id=current_user.id, since=since))
         if self.speaking is not None:
-            timestamps += self.speaking.list_submitted_at_since(user_id=current_user.id, since=since)
+            try:
+                timestamps += self.speaking.list_submitted_at_since(user_id=current_user.id, since=since)
+            except Exception as exc:
+                # Speaking days are an addition: without them the answers still count.
+                logger.warning("speaking activity unavailable error=%s", type(exc).__name__)
         return build_activity_calendar(timestamps, now=now, days=days, utc_offset_minutes=utc_offset_minutes)

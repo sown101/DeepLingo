@@ -63,13 +63,13 @@ describe("L2 session analysis", () => {
   });
 
   it("parses new end metadata while retaining the old end protocol", () => {
-    expect(parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] })))
-      .toEqual({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "learner_ended", follow_ups: [] })))
+      .toEqual({ type: "ended", reason: "learner_ended", follow_ups: [] });
     expect(parseRealtimeEvent(JSON.stringify({ type: "ended", analysis: { session_id: ID, status: "queued" } })))
       .toMatchObject({ analysis: { session_id: ID, status: "queued" } });
   });
 
-  it.each([true, false])("only sends explicit analysis consent when requested: %s", (consent) => {
+  it("sends only the entry, the day and what the server needs to check: no consent flag, no chosen words", () => {
     class Socket {
       static last: Socket;
       onopen: (() => void) | null = null;
@@ -78,10 +78,10 @@ describe("L2 session analysis", () => {
     }
     vi.stubGlobal("WebSocket", Socket);
     const session = new RealtimeSession("wss://example.invalid/live", { onEvent: vi.fn(), onAudio: vi.fn(), onClosed: vi.fn() });
-    session.open("fake.access.token", { entry: "home", library_item_id: null, day: "2026-10-27", target_concept_ids: [WORD], analyze_session: consent });
+    session.open("fake.access.token", { entry: "home", library_item_id: null, day: "2026-10-27", topic_id: WORD });
     Socket.last.onopen?.();
     const start = JSON.parse(Socket.last.send.mock.calls[1][0]);
-    expect(start.analyze_session).toBe(consent ? true : undefined);
+    expect(start).toEqual({ type: "start", entry: "home", day: "2026-10-27", topic_id: WORD });
     expect(Socket.last.url).not.toContain("fake.access.token");
   });
 });

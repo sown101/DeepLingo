@@ -72,17 +72,13 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
-    ("GET", "/learner/me/companion/memory"),
-    ("PUT", "/learner/me/companion/memory/settings"),
-    ("DELETE", "/learner/me/companion/memory/{note_id}"),
-    ("PATCH", "/learner/me/companion/memory/{note_id}"),
-    ("DELETE", "/learner/me/companion/memory"),
     # Agent voice consent and personalization signals (closed codes only; no text from the client).
     ("GET", "/learner/me/agent/consent"),
     ("PUT", "/learner/me/agent/consent"),
     ("GET", "/learner/me/agent/signals"),
     ("DELETE", "/learner/me/agent/signals/{signal_id}"),
     ("DELETE", "/learner/me/agent/signals"),
+    ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     # Daily study plan (local date and a choice per proposal only).
     ("GET", "/learner/me/plan"),
@@ -101,6 +97,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
+    ("POST", "/learner/me/lists/topic-proposals"),
+    ("POST", "/learner/me/lists/apply-topic-proposal"),
     ("GET", "/learner/me/lists"),
     ("GET", "/learner/me/lists/{list_id}"),
     ("DELETE", "/learner/me/lists/{list_id}"),
@@ -136,7 +134,6 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/playback"),
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
-    ("GET", "/learner/me/continue-learning"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
 
@@ -149,7 +146,6 @@ CLIENT_CONTRACT = {
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
     ("GET", "/learner/me/grammar-review"),
     ("POST", "/learner/me/grammar-review/answers"),
-    ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
     ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),
     ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),
@@ -168,11 +164,7 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
-    ("GET", "/learner/me/companion/memory"),
-    ("PUT", "/learner/me/companion/memory/settings"),
-    ("DELETE", "/learner/me/companion/memory/{note_id}"),
-    ("PATCH", "/learner/me/companion/memory/{note_id}"),
-    ("DELETE", "/learner/me/companion/memory"),
+    ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),
@@ -190,6 +182,8 @@ CLIENT_CONTRACT = {
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
+    ("POST", "/learner/me/lists/topic-proposals"),
+    ("POST", "/learner/me/lists/apply-topic-proposal"),
     ("GET", "/learner/me/lists"),
     ("GET", "/learner/me/lists/{list_id}"),
     ("DELETE", "/learner/me/lists/{list_id}"),

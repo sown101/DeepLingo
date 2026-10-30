@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { planItemPath, type PlanItem } from "./planModels";
+import { T, useT } from "../../i18n/i18n";
 
 const KIND_LABEL: Record<PlanItem["kind"], string> = {
   review: "Review",
@@ -13,6 +14,7 @@ const KIND_LABEL: Record<PlanItem["kind"], string> = {
 
 /** Next steps the companion added to today's plan when a conversation ended. */
 export function FollowUpList({ items }: { items: PlanItem[] }) {
+  const t = useT();
   const { plan } = useContainer();
   const navigate = useNavigate();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -43,31 +45,31 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
   }
 
   return (
-    <section className="card follow-ups" aria-label="Next steps">
-      <h3>Gợi ý tiếp theo</h3>
+    <section className="card follow-ups" aria-label={t("Next steps")}>
+      <h3><T>Gợi ý tiếp theo</T></h3>
       <ul className="plan-items">
         {visible.map((item) => (
           <li key={item.id} className="plan-item">
             <div className="plan-item-body">
               <strong>{KIND_LABEL[item.kind]}</strong>
               <span className="muted small">
-                About {item.minutes} min{item.video_title ? ` · ${item.video_title}` : ""}
+                <T>About</T> {item.minutes} <T>min</T>{item.video_title ? ` · ${item.video_title}` : ""}
               </span>
               <span className="plan-reason" lang="vi">{item.reason}</span>
             </div>
             <div className="plan-item-actions">
               <button type="button" className="btn small" disabled={busy} onClick={() => void start(item)}>
-                Start
+                <T>Start</T>
               </button>
               <button type="button" className="btn ghost small" disabled={busy}
                 aria-label={`Not today: ${KIND_LABEL[item.kind]}`} onClick={() => void later(item)}>
-                Not today
+                <T>Not today</T>
               </button>
             </div>
           </li>
         ))}
       </ul>
-      <span className="muted small">Also in today's plan on Home.</span>
+      <span className="muted small"><T>Also in today's plan on Home.</T></span>
     </section>
   );
 }
