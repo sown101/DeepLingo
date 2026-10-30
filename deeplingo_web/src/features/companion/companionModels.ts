@@ -7,7 +7,6 @@ import { parsePlanItem, type PlanItem } from "../plan/planModels";
 
 export type CompanionEntry = "video" | "review" | "home";
 export type CompanionNext = "continue" | "retry" | "close";
-export type MemoryStatus = "ask" | "on" | "off";
 
 export interface CompanionItem {
   id: string;
@@ -66,29 +65,10 @@ export interface CompanionTurn {
   used_items: CompanionItem[];
   next: CompanionNext;
   audio: { mime_type: string; base64: string } | null;
-  memory_status: MemoryStatus;
   looked_up: LookedUpWord[];
-  /** Notes the companion read for this conversation; opening turn only. */
-  memory_used: { id: string; kind: MemoryKind; text: string }[];
   /** Next steps added to today's plan when the conversation ended. */
   follow_ups: PlanItem[];
   practice_suggestion: PracticeSuggestion | null;
-}
-
-export type MemoryKind = "interest" | "recurring_error" | "practised_item" | "preference" | "session_summary";
-
-export interface MemoryNote {
-  id: string;
-  language_code: string;
-  kind: MemoryKind;
-  text: string;
-  example_quote: string | null;
-  usage_count: number;
-}
-
-export interface CompanionMemory {
-  status: MemoryStatus;
-  notes: MemoryNote[];
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -180,11 +160,8 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
     used_items: items(r.used_items, "used items"),
     next: oneOf(r.next, ["continue", "retry", "close"] as const, "next"),
     audio,
-    // Older backends omit memory: treat it as off.
-    memory_status: r.memory_status == null ? "off" : oneOf(r.memory_status, MEMORY_STATUSES, "memory status"),
     // Older backends omit looked_up (before the dictionary lookup tool): no lookups.
     looked_up: r.looked_up == null ? [] : lookedUp(r.looked_up),
-    memory_used: r.memory_used == null ? [] : memoryUsed(r.memory_used),
     follow_ups: r.follow_ups == null ? [] : followUps(r.follow_ups),
     // Older backends omit it (before M1 S3): no suggestion.
     practice_suggestion: r.practice_suggestion == null ? null : practiceSuggestion(r.practice_suggestion),
@@ -212,16 +189,6 @@ function followUps(value: unknown): PlanItem[] {
   return value.map(parsePlanItem);
 }
 
-function memoryUsed(value: unknown): { id: string; kind: MemoryKind; text: string }[] {
-  if (!Array.isArray(value)) fail("Invalid memory used");
-  return value.map((raw) => {
-    const n = obj(raw, "memory used");
-    const id = text(n.id, "memory note id");
-    if (!UUID_RE.test(id)) fail("Invalid memory note id");
-    return { id, kind: oneOf(n.kind, MEMORY_KINDS, "memory note kind"), text: text(n.text, "memory note text") };
-  });
-}
-
 function lookedUp(value: unknown): LookedUpWord[] {
   if (!Array.isArray(value)) fail("Invalid looked up words");
   return value.map((raw) => {
@@ -244,29 +211,6 @@ function lookedUp(value: unknown): LookedUpWord[] {
   });
 }
 
-const MEMORY_STATUSES = ["ask", "on", "off"] as const;
-const MEMORY_KINDS = ["interest", "recurring_error", "practised_item", "preference", "session_summary"] as const;
-
-export function parseCompanionMemory(raw: unknown): CompanionMemory {
-  const r = obj(raw, "companion memory");
-  const status = oneOf(r.status, MEMORY_STATUSES, "memory status");
-  if (!Array.isArray(r.notes)) fail("Invalid memory notes");
-  const notes = r.notes.map((entry) => {
-    const n = obj(entry, "memory note");
-    const id = text(n.id, "note id");
-    if (!UUID_RE.test(id)) fail("Invalid note id");
-    return {
-      id,
-      language_code: text(n.language_code, "note language"),
-      kind: oneOf(n.kind, MEMORY_KINDS, "note kind"),
-      text: text(n.text, "note text"),
-      example_quote: nullableText(n.example_quote, "note quote"),
-      usage_count: int(n.usage_count, "note count"),
-    };
-  });
-  if (status !== "on" && notes.length > 0) fail("Memory notes without consent");
-  return { status, notes };
-}
 
 export type AgentConsent = { status: "ask" | "granted" | "revoked"; decided_at: string | null };
 export type AgentSignalKind = "topic" | "goal" | "error_type" | "pace" | "turn_length";

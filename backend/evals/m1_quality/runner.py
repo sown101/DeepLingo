@@ -59,7 +59,6 @@ from app.modules.content.domain.region_questions import (
     validate_region_questions,
 )
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learner.contracts import CompanionMemoryNote, MemoryKind
 from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.companion_ports import (
     CompanionItem,
@@ -158,30 +157,6 @@ class FakeSynthesizer:
 
     def synthesize(self, text: str, *, language_code: str) -> SynthesizedSpeech:
         return SynthesizedSpeech(audio=b"RIFFmockwav", mime_type="audio/wav", characters=len(text))
-
-
-class FakeMemory:
-    def __init__(self, notes: list[str]) -> None:
-        self.notes = list(notes)
-
-    def status(self, user_id: UUID) -> str:
-        return "on" if self.notes else "off"
-
-    def notes_for_session(self, user_id: UUID, *, language_code: str) -> list[CompanionMemoryNote]:
-        return [
-            CompanionMemoryNote(
-                id=uuid4(),
-                user_id=user_id,
-                language_code=language_code,
-                kind=MemoryKind.INTEREST,
-                text=note,
-            )
-            for note in self.notes
-        ]
-
-    def remember(self, user_id: UUID, *, language_code: str, notes: list, practised_items: list,
-                 source_entry: str | None, reinforced=()) -> bool:
-        return True
 
 
 class FakeWordLookup:
@@ -557,7 +532,6 @@ def execute_companion_case(
             for_learner=lambda uid, lib_id: study_region
         )
 
-        memory = FakeMemory(case.get("memory_notes", []))
         practice_events = parse_practice_lines_to_events(case.get("practice_lines", []), scene, user.id, item_id)
         practice = FakePractice(practice_events)
 
@@ -582,7 +556,6 @@ def execute_companion_case(
             transcriber=transcriber,
             synthesizer=synthesizer,
             tickets=ticket_codec,
-            memory=memory,
             word_lookup=word_lookup,
             regions=regions,
             practice=practice,
@@ -612,8 +585,6 @@ def execute_companion_case(
             items=tuple(comp_items),
             history=history_msgs,
             turn=len([m for m in case.get("history", []) if m.get("role") == "learner"]),
-            memory_on=bool(case.get("memory_notes")),
-            memory_notes=tuple(case.get("memory_notes") or ()),
             excerpt=excerpt,
             region_lines=region_lines,
         )

@@ -108,8 +108,6 @@ class SignedCompanionTicketCodec:
             "hist": [{"r": "c" if message.role == "companion" else "l", "x": message.text[:MAX_MESSAGE_CHARS]}
                      for message in ticket.history],
             "turn": ticket.turn,
-            "mem": ticket.memory_on,
-            "notes": [note[:200] for note in ticket.memory_notes][:8],
             "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
             "ex": ticket.excerpt[:max(MAX_EXCERPT_CHARS, MAX_REGION_EXCERPT_CHARS)] if ticket.excerpt else None,
             "reg": [{"r": line.ref, "id": str(line.segment_id), "a": line.start_ms, "b": line.end_ms}
@@ -149,7 +147,7 @@ class SignedCompanionTicketCodec:
             history=tuple(CompanionMessage(role="companion" if message.r == "c" else "learner", text=message.x)
                           for message in payload.hist),
             turn=payload.turn, ticket_id=f"{payload.jti}:{payload.exp}",
-            memory_on=payload.mem, memory_notes=tuple(payload.notes), used_item_ids=tuple(payload.used),
+            used_item_ids=tuple(payload.used),
             excerpt=payload.ex,
             region_lines=tuple(RegionLine(ref=line.r, segment_id=str(line.id), start_ms=line.a, end_ms=line.b)
                                for line in payload.reg),

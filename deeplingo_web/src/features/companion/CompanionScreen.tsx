@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { CompanionEntry } from "./companionModels";
 import { CompanionConversation } from "./CompanionConversation";
+import { T } from "../../i18n/i18n";
 
 export { companionErrorMessage } from "./CompanionConversation";
 
@@ -23,9 +24,9 @@ export function CompanionScreen() {
   if (!selected) {
     return (
       <div className="page companion-screen">
-        <h1>Talk with your companion</h1>
-        <p className="error" role="alert">This conversation link is not valid.</p>
-        <Link to="/home" className="btn secondary">Back home</Link>
+        <h1><T>Talk with your companion</T></h1>
+        <p className="error" role="alert"><T>This conversation link is not valid.</T></p>
+        <Link to="/home" className="btn secondary"><T>Back home</T></Link>
       </div>
     );
   }

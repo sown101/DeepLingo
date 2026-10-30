@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
 import { RouteContentLoading } from "./RouteSuspense";
+import { T, useT } from "../i18n/i18n";
 
 const AgentDock = lazy(() => import("../features/companion/AgentDock").then(module => ({ default: module.AgentDock })));
 
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
 ] as const;
 
 export function AppShell() {
+  const t = useT();
   const { signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -73,7 +75,7 @@ export function AppShell() {
           DeepLingo
         </NavLink>
         <div className="topnav-wrap">
-          <nav className="topnav" aria-label="Primary" ref={navRef}>
+          <nav className="topnav" aria-label={t("Primary")} ref={navRef}>
             <span className="topnav-pill" aria-hidden="true" />
             {NAV_ITEMS.map((item) => (
               <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
@@ -85,7 +87,7 @@ export function AppShell() {
             ))}
           </nav>
         </div>
-        <NavLink to="/account" className="account-chip" aria-label="Profile">
+        <NavLink to="/account" className="account-chip" aria-label={t("Profile")}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0" />
           </svg>
@@ -98,7 +100,7 @@ export function AppShell() {
             signOut().then(() => navigate("/signin", { replace: true })).catch(() => {});
           }}
         >
-          Sign out
+          <T>Sign out</T>
         </button>
       </header>
       <div className={agentOpen && !onAgentPage ? "agent-layout with-agent" : "agent-layout"}>
@@ -108,11 +110,11 @@ export function AppShell() {
             <Outlet />
           </Suspense>
         </main>
-        {agentOpen && !onAgentPage ? <Suspense fallback={<p role="status">Opening agent…</p>}>
+        {agentOpen && !onAgentPage ? <Suspense fallback={<p role="status"><T>Opening agent…</T></p>}>
           <AgentDock key={location.pathname} onClose={closeAgent} />
         </Suspense> : null}
       </div>
-      {!onAgentPage ? <button ref={launcherRef} type="button" className="btn primary agent-launcher" aria-label="Open agent"
+      {!onAgentPage ? <button ref={launcherRef} type="button" className="btn primary agent-launcher" aria-label={t("Open agent")}
         aria-expanded={agentOpen} aria-controls="agent-panel" aria-keyshortcuts="Control+L Meta+L" onClick={() => setAgentOpen(open => !open)}>
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z" /><path d="M7 10h10M7 14h6" />

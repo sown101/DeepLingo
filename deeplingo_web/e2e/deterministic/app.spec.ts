@@ -971,7 +971,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
     await expect(page.getByText("4 samples")).toHaveCount(0);
   });
-  for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "words"], ["/speaking", "conversation"]]) {
+  for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "voice"], ["/speaking", "conversation"]]) {
     test(`legacy agent route ${path} keeps entry and video selectors`, async ({ page }) => {
       await page.goto(`${path}?entry=video&item=${LIB_ID}&scope=video`);
       await expect(page).toHaveURL(new RegExp(`/agent\\?.*mode=${mode}`));
@@ -998,17 +998,19 @@ test.describe("deterministic browser gate — signed in", () => {
     });
   }
 
-  test("agent keeps JAM and companion memory reachable", async ({ page }) => {
+  test("agent keeps JAM and what the agent knows about you reachable", async ({ page }) => {
     await page.route("**/learner/me/speaking/jam/topics", route => json(route, { topics: [] }));
-    await page.route("**/learner/me/companion/memory", route => json(route, { status: "off", notes: [] }));
+    await page.route("**/learner/me/agent/consent", route => json(route, { status: "granted", decided_at: "2026-10-29T10:00:00Z" }));
+    await page.route("**/learner/me/agent/signals", route => json(route, { signals: [] }));
+    await page.route("**/learner/me/lists", route => json(route, []));
     await page.goto("/agent?mode=voice");
     await page.getByRole("link", { name: "Speak for one minute", exact: true }).click();
     await expect(page).toHaveURL(/\/speaking\/jam$/);
     await expect(page.getByRole("heading", { name: "Speak for one minute", exact: true })).toBeVisible();
     await page.goto("/agent?mode=voice");
-    await page.getByRole("link", { name: "Companion memory", exact: true }).click();
-    await expect(page).toHaveURL(/\/companion\/memory$/);
-    await expect(page.getByRole("heading", { name: "What your companion remembers", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "What the agent knows about you", exact: true }).click();
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.getByRole("heading", { name: "Voice and personalization", exact: true })).toBeVisible();
   });
 
 

@@ -10,6 +10,7 @@ import {
   type DictationLevel,
   type DiffItem,
 } from "./dictationModel";
+import { T, useT } from "../../../i18n/i18n";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25];
 const REPEATS = [1, 2, 3];
@@ -54,6 +55,7 @@ export function DictationPanel({
   player: DictationPlayer;
   onChecked?: (check: DictationCheck) => void;
 }) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>("setup");
   const [level, setLevel] = useState<DictationLevel>("easy");
   const [speed, setSpeed] = useState(1);
@@ -144,39 +146,37 @@ export function DictationPanel({
   }
 
   if (segments.length === 0) {
-    return <p className="muted">This video has no sentences to write.</p>;
+    return <p className="muted"><T>This video has no sentences to write.</T></p>;
   }
 
   if (phase === "setup") {
     return (
       <div className="stack dictation-panel">
-        <h2>Dictation</h2>
+        <h2><T>Dictation</T></h2>
         <p className="muted small">
-          The video plays one sentence and stops. Write what you heard, then check it. This is free practice:
-          it does not change your scores. A short note of each check (how many words you got) is kept for your
-          companion for 90 days.
+          <T>The video plays one sentence and stops. Write what you heard, then check it. This is free practice: it does not change your scores. A short note of each check (how many words you got) is kept for your companion for 90 days.</T>
         </p>
         <fieldset className="choice-row">
-          <legend>Level</legend>
-          <ChoiceButton active={level === "easy"} onClick={() => setLevel("easy")}>Easy · arrange the words</ChoiceButton>
-          <ChoiceButton active={level === "hard"} onClick={() => setLevel("hard")}>Hard · type it</ChoiceButton>
+          <legend><T>Level</T></legend>
+          <ChoiceButton active={level === "easy"} onClick={() => setLevel("easy")}><T>Easy · arrange the words</T></ChoiceButton>
+          <ChoiceButton active={level === "hard"} onClick={() => setLevel("hard")}><T>Hard · type it</T></ChoiceButton>
         </fieldset>
         <fieldset className="choice-row">
-          <legend>Speed</legend>
+          <legend><T>Speed</T></legend>
           {SPEEDS.map((value) => (
             <ChoiceButton key={value} active={speed === value} onClick={() => setSpeed(value)}>{value}×</ChoiceButton>
           ))}
         </fieldset>
         <fieldset className="choice-row">
-          <legend>Hear each sentence</legend>
+          <legend><T>Hear each sentence</T></legend>
           {REPEATS.map((value) => (
             <ChoiceButton key={value} active={repeats === value} onClick={() => setRepeats(value)}>
-              {value === 1 ? "once" : `${value} times`}
+              {value === 1 ? <T>once</T> : `${value} times`}
             </ChoiceButton>
           ))}
         </fieldset>
-        <p className="muted small">Starting from sentence {index + 1} of {segments.length}.</p>
-        <button type="button" className="btn primary" onClick={start}>Start dictation</button>
+        <p className="muted small"><T>Starting from sentence</T> {index + 1} <T>of</T> {segments.length}.</p>
+        <button type="button" className="btn primary" onClick={start}><T>Start dictation</T></button>
       </div>
     );
   }
@@ -188,13 +188,13 @@ export function DictationPanel({
     const total = done.reduce((sum, item) => sum + item.total, 0);
     return (
       <div className="stack dictation-panel" aria-live="polite">
-        <h2>Well done!</h2>
+        <h2><T>Well done!</T></h2>
         <p>
-          {perfect} of {done.length} sentences perfect · {total ? Math.round((100 * words) / total) : 0}% of words right
+          {perfect} <T>of</T> {done.length} <T>sentences perfect ·</T> {total ? Math.round((100 * words) / total) : 0}<T>% of words right</T>
         </p>
         <div className="row">
           <button type="button" className="btn primary" onClick={() => { setIndex(0); setPhase("setup"); }}>
-            Practise again
+            <T>Practise again</T>
           </button>
         </div>
       </div>
@@ -204,20 +204,20 @@ export function DictationPanel({
   return (
     <div className="stack dictation-panel">
       <div className="row between">
-        <span className="muted small">Sentence {index + 1} of {segments.length}</span>
+        <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">
-          <button type="button" className="btn ghost small" onClick={() => goTo(index - 1, true)} disabled={index === 0}>Previous</button>
-          <button type="button" className="btn ghost small" onClick={() => goTo(index + 1, true)} disabled={index >= segments.length - 1}>Skip</button>
+          <button type="button" className="btn ghost small" onClick={() => goTo(index - 1, true)} disabled={index === 0}><T>Previous</T></button>
+          <button type="button" className="btn ghost small" onClick={() => goTo(index + 1, true)} disabled={index >= segments.length - 1}><T>Skip</T></button>
         </div>
       </div>
 
       <div className="row">
         <button type="button" className="btn secondary" onClick={listen} disabled={phase === "listening"}>
-          {phase === "listening" ? "Listening…" : "Listen again"}
+          {phase === "listening" ? <T>Listening…</T> : <T>Listen again</T>}
         </button>
         {level === "hard" && phase !== "checked" ? (
           <button type="button" className="btn ghost" onClick={() => setHint((value) => !value)} aria-pressed={hint}>
-            {hint ? "Hide hint" : "Show hint"}
+            {hint ? <T>Hide hint</T> : <T>Show hint</T>}
           </button>
         ) : null}
       </div>
@@ -225,8 +225,8 @@ export function DictationPanel({
       {phase !== "checked" ? (
         level === "easy" ? (
           <div className="stack">
-            <div className="chip-answer" aria-label="Your sentence" lang={languageCode}>
-              {picked.length === 0 ? <span className="muted small">Tap the words in order</span> : null}
+            <div className="chip-answer" aria-label={t("Your sentence")} lang={languageCode}>
+              {picked.length === 0 ? <span className="muted small"><T>Tap the words in order</T></span> : null}
               {picked.map((tokenIndex, position) => (
                 <button
                   key={`${tokenIndex}-${position}`}
@@ -238,7 +238,7 @@ export function DictationPanel({
                 </button>
               ))}
             </div>
-            <div className="chip-pool" aria-label="Words" lang={languageCode}>
+            <div className="chip-pool" aria-label={t("Words")} lang={languageCode}>
               {chips.map((tokenIndex) =>
                 picked.includes(tokenIndex) ? null : (
                   <button
@@ -262,7 +262,7 @@ export function DictationPanel({
                 ))}
               </p>
             ) : null}
-            <label htmlFor="dictation-typed" className="small muted">Type what you hear</label>
+            <label htmlFor="dictation-typed" className="small muted"><T>Type what you hear</T></label>
             <textarea
               id="dictation-typed"
               rows={2}
@@ -289,12 +289,12 @@ export function DictationPanel({
           onClick={check}
           disabled={level === "easy" ? picked.length === 0 : !typed.trim()}
         >
-          Check
+          <T>Check</T>
         </button>
       ) : (
         <div className="stack" aria-live="polite">
           <p className={isPerfect(diff) ? "feedback correct" : "feedback incorrect"}>
-            {isPerfect(diff) ? "Perfect!" : `${correctCount(diff)} of ${tokens.length} ${unspaced ? "characters" : "words"} right`}
+            {isPerfect(diff) ? <T>Perfect!</T> : `${correctCount(diff)} of ${tokens.length} ${unspaced ? "characters" : "words"} right`}
           </p>
           <p className="dictation-diff" lang={languageCode}>
             {diff.map((item, i) => (
@@ -310,7 +310,7 @@ export function DictationPanel({
             <p className="translation" lang={segment.translation.language_code}>{segment.translation.text}</p>
           ) : null}
           <button type="button" className="btn primary" onClick={next}>
-            {index + 1 >= segments.length ? "Finish" : "Next sentence"}
+            {index + 1 >= segments.length ? <T>Finish</T> : <T>Next sentence</T>}
           </button>
         </div>
       )}

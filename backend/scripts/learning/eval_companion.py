@@ -2,8 +2,8 @@
 
 Plays scripted A1 / HSK1 learners (scripts/learning/companion_eval/scenarios.py) through the real
 service path with the configured model, then reports deterministic check findings, latency per
-phase (p50/p95) and tokens per session. Nothing is written to the database: memory is replaced by
-a discarding stand-in, and the service only reads the learner's Library and review data.
+phase (p50/p95) and tokens per session. Nothing is written to the database: the service only reads
+the learner's Library and review data.
 
     venv/Scripts/python.exe -m scripts.learning.eval_companion --user <uuid> \
         --video-en <library-item-uuid> --video-zh <library-item-uuid> [--language en] \
@@ -29,7 +29,6 @@ from app.modules.learning.domain.companion import CompanionEntry
 from app.platform.config import settings
 from scripts.learning.companion_eval.runner import (
     Capture,
-    DiscardMemory,
     ScriptedTranscriber,
     run_scenario,
     summarize,
@@ -66,7 +65,6 @@ def main() -> int:
         return 2
 
     service = get_companion_service()
-    service.memory = DiscardMemory()
     if args.no_tts:
         service.synthesizer = None
     if args.tools:

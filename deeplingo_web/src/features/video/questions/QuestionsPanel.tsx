@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../../app/container";
 import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import type { QuestionAnswer, RegionQuestion } from "./questionModels";
+import { T } from "../../../i18n/i18n";
 
 // While the part is being prepared on the server, read again shortly.
 const PREPARING_POLL_MS = 5_000;
@@ -32,13 +33,13 @@ export function QuestionsPanel({
     refetchInterval: (state) => (state.state.data?.status === "preparing" ? PREPARING_POLL_MS : false),
   });
 
-  if (query.isPending) return <p role="status">Loading questions…</p>;
+  if (query.isPending) return <p role="status"><T>Loading questions…</T></p>;
   if (query.isError) {
     return (
       <div className="workspace-card" role="alert">
-        <p>We could not load the questions.</p>
+        <p><T>We could not load the questions.</T></p>
         <button type="button" className="btn secondary small" onClick={() => query.refetch()}>
-          Try again
+          <T>Try again</T>
         </button>
       </div>
     );
@@ -55,7 +56,7 @@ export function QuestionsPanel({
 
   return (
     <div className="stack workspace-card questions-panel">
-      <h2>Questions</h2>
+      <h2><T>Questions</T></h2>
       {note ? (
         <p className="muted" role="status">
           {note}
@@ -63,8 +64,7 @@ export function QuestionsPanel({
       ) : (
         <>
           <p className="muted small">
-            Check what you understood. This is free practice: it does not change your scores or reviews. Each
-            answer is noted for your companion for 90 days.
+            <T>Check what you understood. This is free practice: it does not change your scores or reviews. Each answer is noted for your companion for 90 days.</T>
           </p>
           {view.questions.map((question, index) => (
             <QuestionCard
@@ -153,22 +153,22 @@ function QuestionCard({
       </div>
       {failed ? (
         <p className="region-error" role="alert">
-          We could not check your answer. Choose again to retry.
+          <T>We could not check your answer. Choose again to retry.</T>
         </p>
       ) : null}
       {answer ? (
         <div className="question-result" role="status">
           <p className={answer.correct ? "result-right" : "result-wrong"}>
-            {answer.correct ? "Right." : `Not quite. The answer is “${question.options[answer.correct_index]}”.`}
+            {answer.correct ? <T>Right.</T> : `Not quite. The answer is “${question.options[answer.correct_index]}”.`}
           </p>
           <p>
-            <span className="muted small">In the video: </span>
+            <span className="muted small"><T>In the video:</T> </span>
             <q lang={languageCode}>{answer.evidence_quote}</q>
           </p>
           <p className="muted small">{answer.explanation}</p>
           {evidence ? (
             <button type="button" className="btn ghost small" onClick={() => onPlaySentence(evidence)}>
-              Play this sentence
+              <T>Play this sentence</T>
             </button>
           ) : null}
         </div>

@@ -4,6 +4,7 @@ A cheap form match picks the few saved words the learner actually said; only tho
 model, which still checks the meaning. No live AI: the analysis service is a mock.
 """
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ import pytest
 from app.modules.learning.application.learned_items import LearnedItem
 from app.modules.learning.application.session_events import LearnerTurn
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
+from tests.learning.test_companion import OWNER
 from tests.learning.test_realtime_companion import (
     FakeChannel, TranscriptPiece, TurnComplete, auth, service as relay_service, start,
 )
@@ -75,7 +77,12 @@ def test_server_support_keeps_what_the_relay_already_recorded():
 
 # --- Relay ----------------------------------------------------------------------------------
 
-def run_session(*, analyze=True, selected=None, saved=SAVED, said=("I travel and I like the bank.",),
+class _Denied:
+    def has_consent(self, user_id):
+        return False
+
+
+def run_session(*, consented=True, selected=None, saved=SAVED, said=("I travel and I like the bank.",),
                 companion_first=None, catalog_error=False):
     async def scenario():
         relay = relay_service()
@@ -88,10 +95,14 @@ def run_session(*, analyze=True, selected=None, saved=SAVED, said=("I travel and
             relay.companion.target_catalog.saved_items.side_effect = RuntimeError("database down")
         else:
             relay.companion.target_catalog.saved_items.return_value = saved
-        extra = {"analyze_session": analyze}
+        if not consented:
+            relay.consent = _Denied()
         if selected:
-            extra["target_concept_ids"] = [entry.concept_id for entry in selected]
-        channel = FakeChannel([auth(), start(**extra)])
+            relay.companion.focus = Mock()
+            relay.companion.focus.choose.return_value = SimpleNamespace(title="Topic", topic_id=None, items=selected)
+            channel = FakeChannel([auth(), ("text", '{"type":"start","entry":"home"}')])
+        else:
+            channel = FakeChannel([auth(), start()])
         task = asyncio.create_task(relay.run(channel))
         try:
             for _ in range(100):
@@ -128,11 +139,11 @@ def test_a_free_conversation_sends_only_the_matched_saved_words_to_analysis():
     relay.companion.target_catalog.saved_items.assert_called_once()
 
 
-def test_without_consent_nothing_is_read_or_queued():
-    relay, processor, channel = run_session(analyze=False)
+def test_without_consent_there_is_no_session_so_nothing_is_read_or_queued():
+    relay, processor, channel = run_session(consented=False)
     processor.submit.assert_not_called()
     relay.companion.target_catalog.saved_items.assert_not_called()
-    assert "analysis" not in channel.json[-1]
+    assert channel.json[-1]["code"] == "voice_consent_required"
 
 
 def test_no_saved_word_said_means_no_analysis_and_no_model_call():
@@ -147,9 +158,9 @@ def test_a_word_the_companion_said_first_is_credited_as_assisted():
     assert data.turns[0].assisted_ids == [TRAVEL]
 
 
-def test_a_free_conversation_still_ends_with_memory_and_follow_ups():
+def test_a_free_conversation_still_ends_with_follow_ups():
     _, _, channel = run_session()
-    assert channel.json[-1]["type"] == "ended" and "remembered" in channel.json[-1]
+    assert channel.json[-1]["type"] == "ended" and "follow_ups" in channel.json[-1]
 
 
 def test_a_failing_word_lookup_never_breaks_the_end_of_the_session():
@@ -170,3 +181,13 @@ def test_a_selected_word_session_is_still_analysed_when_the_saved_word_lookup_fa
     selected = [item(PLAIN, "plain")]
     _, processor, _ = run_session(selected=selected, said=("It was plain.",), catalog_error=True)
     assert [target.concept_id for target in processor.submit.call_args.args[0].targets] == [PLAIN]
+
+
+def test_a_paused_saved_word_still_counts_but_a_word_marked_known_does_not():
+    from tests.learning.test_l2_speaking import FIRST, SECOND, catalog
+    items = catalog(statuses=("active", "suspended")).saved_items(
+        OWNER, language_code="en", support_language_code="vi")
+    assert sorted(item.concept_id for item in items) == sorted([str(FIRST), str(SECOND)])
+    known = catalog(statuses=("active", "suspended"), known=(SECOND,)).saved_items(
+        OWNER, language_code="en", support_language_code="vi")
+    assert [item.concept_id for item in known] == [str(FIRST)]

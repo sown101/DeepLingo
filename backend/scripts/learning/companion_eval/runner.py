@@ -2,8 +2,7 @@
 
 Latency comes from the content-free ``companion_trace`` line and tokens from the provider's
 ``llm_usage`` line, both captured in process and matched to the call that produced them. The
-runner writes nothing to the database: pass a service whose memory is ``DiscardMemory`` so the
-end-of-session memory call is still timed and billed but nothing is stored.
+runner writes nothing to the database.
 """
 from __future__ import annotations
 
@@ -27,19 +26,6 @@ from scripts.learning.companion_eval.scenarios import Scenario
 TRACE_LOGGER = "app.modules.learning.application.companion_trace"
 USAGE_LOGGER = "app.platform.llm.openai_compatible"
 _USAGE = re.compile(r"response_model=(\w+) prompt_tokens=(\w+) completion_tokens=(\w+) reasoning_tokens=(\w+)")
-
-
-class DiscardMemory:
-    """Consenting memory that stores nothing: exercises the memory call without a write."""
-
-    def status(self, user_id) -> str:
-        return "on"
-
-    def notes_for_session(self, user_id, *, language_code):
-        return []
-
-    def remember(self, user_id, *, language_code, notes, practised_items, source_entry, reinforced=()) -> bool:
-        return True
 
 
 class ScriptedTranscriber:
@@ -199,7 +185,7 @@ def percentile(values: list[int], q: float) -> int | None:
 def summarize(results: list[ScenarioResult]) -> dict:
     calls = [call for result in results for call in result.calls]
     latency: dict[str, dict[str, int | None]] = {}
-    for name in ("total_ms", "context_ms", "transcribe_ms", "model_ms", "tool_ms", "synth_ms", "memory_ms"):
+    for name in ("total_ms", "context_ms", "transcribe_ms", "model_ms", "tool_ms", "synth_ms"):
         values = [int(call.trace[name]) for call in calls if call.trace and name in call.trace]
         latency[name] = {"n": len(values), "p50": int(median(values)) if values else None,
                          "p95": percentile(values, 0.95), "max": max(values) if values else None}

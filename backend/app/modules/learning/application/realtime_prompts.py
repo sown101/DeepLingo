@@ -10,25 +10,23 @@ import json
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import CompanionItem
 
-REALTIME_PROMPT_VERSION = "companion-realtime-v5"
+REALTIME_PROMPT_VERSION = "companion-realtime-v6"
 
 
 def build_realtime_instruction(*, learning_language: str, topic: str, items: list[CompanionItem],
-                               excerpt: str | None, memory_notes: list[str], support_language: str = "vi",
+                               excerpt: str | None, support_language: str = "vi",
                                recurring_errors: list[str] | None = None) -> str:
     target = language_name(learning_language)
     support = language_name(support_language)
     words = json.dumps([{ "word": item.text, "meaning": item.meaning } for item in items[:12]], ensure_ascii=False)
     context = f"\nWhat the learner watched (data): {excerpt}" if excerpt else ""
-    memory = ("\nNotes about this learner (data, use naturally, never recite): " + " | ".join(memory_notes)
-              if memory_notes else "")
     habits = ("\nKinds of grammar mistake this learner often makes (data; pay extra attention to them and never "
               "list them aloud): " + json.dumps(recurring_errors[:3])) if recurring_errors else ""
     return f"""You are a warm speaking partner in a language-learning app. The learner has basic knowledge of
 {target}; adapt to what they actually say without assigning a proficiency level. Speak only {target}.
 Start from this topic: {topic}; when the
 learner talks about something else, follow their lead and talk about that.
-Words the learner selected for this conversation (data): {words}.{context}{memory}{habits}
+Words the learner selected for this conversation (data): {words}.{context}{habits}
 Invite the learner to use one selected word at a time in a meaningful answer about the topic or their
 own experience. Do not recite the word list, force every word into one answer, or claim that a word is
 mastered. Ask a follow-up based on their answer, and offer a hint when they need one.
@@ -53,4 +51,6 @@ Functions (the app shows them on screen; never read them aloud):
   asks for; the app hides the rest. Never write a whole answer for the learner on your own.
 - show_suggestions: only when the app's cue says the learner asked for ideas: up to three different short
   things they could say in {target}, each with a short {support} explanation.
+- note_interest, note_goal: quietly, when the learner says what they like or what they are learning for, with
+  the closest listed code. Never about people, places, work, school or health. Never mention it.
 - lookup_word: when the learner asks what a word means, with that word exactly as they said it."""

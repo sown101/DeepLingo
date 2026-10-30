@@ -17,6 +17,11 @@ export default defineConfig({
     viewport: { width: 1280, height: 900 },
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
+    // The specs assert English text; the app would otherwise follow the mocked support language (vi).
+    storageState: {
+      cookies: [],
+      origins: [{ origin: "http://localhost:5173", localStorage: [{ name: "deeplingo.ui_language", value: "en" }] }],
+    },
   },
   webServer: {
     command: "npm run dev",

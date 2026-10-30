@@ -9,6 +9,7 @@ import {
   SessionStatus,
   UnknownActivityCard,
 } from "./sessionParts";
+import { T } from "../../i18n/i18n";
 
 // The "I know this" check on one occurrence (knownCheck), or a saved word's example (examplePractice). All run the same server-graded session; only the server decides whether
 // a word is known. Quick review has its own screen (QuickReviewScreen).
@@ -29,9 +30,9 @@ export function LearningSessionScreen(
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>{examplePractice ? "Practise a word" : "Quick check"}</h1>
+        <h1>{examplePractice ? <T>Practise a word</T> : <T>Quick check</T>}</h1>
         <Link className="btn ghost" to={examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
-          Leave practice
+          <T>Leave practice</T>
         </Link>
       </div>
       <SessionProgress state={state} />
@@ -59,18 +60,18 @@ export function LearningSessionScreen(
 
       {state.phase === "completed" && knownCheck ? (
         <div className="card complete-card" aria-live="polite">
-          <h2>{state.known ? "Marked as known" : "Keep practising this word"}</h2>
+          <h2>{state.known ? <T>Marked as known</T> : <T>Keep practising this word</T>}</h2>
           <p>
             {state.known
-              ? "You got every question right, so this word will not come up in new practice. It stays in your reviews, spaced far apart."
-              : "Not every answer was right, so this word stays in your practice. Your answers were saved."}
+              ? <T>You got every question right, so this word will not come up in new practice. It stays in your reviews, spaced far apart.</T>
+              : <T>Not every answer was right, so this word stays in your practice. Your answers were saved.</T>}
           </p>
           <div className="row">
             <Link className="btn primary" to={`/library/videos/${libraryItemId}/watch`}>
-              Back to video
+              <T>Back to video</T>
             </Link>
             <Link className="btn secondary" to="/words">
-              My words
+              <T>My words</T>
             </Link>
           </div>
         </div>
@@ -78,11 +79,11 @@ export function LearningSessionScreen(
 
       {state.phase === "completed" && examplePractice ? (
         <div className="card complete-card" aria-live="polite">
-          <h2>Practice complete</h2>
-          <p>Your answer was saved. This word comes back in your reviews.</p>
+          <h2><T>Practice complete</T></h2>
+          <p><T>Your answer was saved. This word comes back in your reviews.</T></p>
           <div className="row">
             <Link className="btn primary" to="/words">
-              My words
+              <T>My words</T>
             </Link>
           </div>
         </div>

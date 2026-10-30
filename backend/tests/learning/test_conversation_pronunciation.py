@@ -58,12 +58,19 @@ def tone(ms):
     return pcm_silence(300) + pcm_tone(ms) + pcm_silence(300)
 
 
-def run_session(turns, *, assessor=None, analyze=True):
+class Denied:
+    def has_consent(self, user_id):
+        return False
+
+
+def run_session(turns, *, assessor=None, consented=True):
     """``turns``: (audio_pcm, learner_text) pairs; the companion answers after each one."""
     voice = FakeVoice()
     relay = relay_service(voice=voice)
     relay.pronunciation = assessor if assessor is not None else FakeAssessor()
-    channel = FakeChannel([auth(), start(analyze_session=analyze)])
+    if not consented:
+        relay.consent = Denied()
+    channel = FakeChannel([auth(), start()])
 
     async def scenario():
         task = asyncio.create_task(relay.run(channel))
@@ -127,9 +134,9 @@ def test_the_summary_names_weak_words_without_any_score():
     assert "80" not in str(channel.json[-1])
 
 
-def test_without_the_learners_consent_nothing_is_buffered_or_sent():
-    assessor, channel = run_session([(tone(1000), "I like to travel.")], analyze=False)
-    assert assessor.calls == [] and "weak_words" not in channel.json[-1].get("summary", {})
+def test_without_the_learners_consent_there_is_no_voice_session_so_nothing_is_buffered_or_sent():
+    assessor, channel = run_session([(tone(1000), "I like to travel.")], consented=False)
+    assert assessor.calls == [] and channel.json[-1]["code"] == "voice_consent_required"
 
 
 def test_a_language_azure_cannot_score_is_skipped():
@@ -167,7 +174,7 @@ def test_nothing_of_the_audio_reaches_the_analysis_or_the_ended_message():
     relay.session_events.submit.return_value = {"session_id": "s", "status": "queued"}
     relay.companion.target_catalog = Mock()
     relay.companion.target_catalog.saved_items.return_value = []
-    run = FakeChannel([auth(), start(analyze_session=True), ("bytes", tone(1000))])
+    run = FakeChannel([auth(), start(), ("bytes", tone(1000))])
 
     async def scenario():
         task = asyncio.create_task(relay.run(run))

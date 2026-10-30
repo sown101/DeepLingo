@@ -75,6 +75,7 @@ export interface LearningObjectOccurrenceView {
   learning_object_id: string;
   start_codepoint: number;
   end_codepoint: number;
+  grammar_key?: string;
 }
 
 export interface TranscriptSegmentView {

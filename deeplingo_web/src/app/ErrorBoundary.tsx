@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { T } from "../i18n/i18n";
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -24,10 +25,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
     if (this.state.hasError) {
       return (
         <div className="page-center">
-          <h1>Something went wrong</h1>
-          <p>An unexpected error occurred. Please reload the page.</p>
+          <h1><T>Something went wrong</T></h1>
+          <p><T>An unexpected error occurred. Please reload the page.</T></p>
           <button type="button" className="btn primary" onClick={() => window.location.reload()}>
-            Reload
+            <T>Reload</T>
           </button>
         </div>
       );

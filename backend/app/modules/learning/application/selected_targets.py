@@ -29,9 +29,10 @@ class SelectedTargetCatalog:
         return self._items(user_id, concept_ids, concepts, support_language_code)
 
     def saved_items(self, user_id: UUID, *, language_code: str, support_language_code: str) -> list[LearnedItem]:
-        """Every word the learner saved in this language (same eligibility as ``select``), read-only."""
+        """Every word the learner saved in this language, paused ones included, read-only. Words marked as
+        already known stay out, as in ``select``."""
         owned = {UUID(str(row["concept_id"])) for row in self.targets.list_for_user(
-            user_id, language_code=language_code) if row.get("status") in {"active", "backlog"}}
+            user_id, language_code=language_code) if row.get("status") in {"active", "backlog", "suspended"}}
         owned -= self.known.concept_ids_for(user_id, list(owned))
         if not owned:
             return []

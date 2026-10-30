@@ -7,6 +7,8 @@ import { partitionText } from "../../lib/unicode/codePoints";
 import { TranscriptText, selectionSpan, type CodePointSpan } from "./TranscriptText";
 import { ConceptSheet } from "../concept/ConceptSheet";
 import { LookupSheet } from "../concept/LookupSheet";
+import { GrammarSheet } from "./grammar/GrammarSheet";
+import type { GrammarScope } from "./grammar/grammarModels";
 import { prefersReducedMotion, resolveScrollBehavior } from "../../lib/motion";
 import { youTubeEmbedSrc } from "../../lib/media";
 import { ApiError } from "../../lib/api/errors";
@@ -28,6 +30,7 @@ import {
 import { useWatchPosition } from "./workspace/useWatchPosition";
 import { SessionSummaryCard } from "./workspace/SessionSummaryCard";
 import type { SessionSummary, SummaryPart } from "./workspace/sessionSummary";
+import { T, useT } from "../../i18n/i18n";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
 const WORKSPACE_RETRY_MS = 30_000;
@@ -64,6 +67,7 @@ export function WatchScreen() {
 type Picking = { first: TranscriptSegmentView | null };
 
 function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
+  const t = useT();
   const { playback } = useContainer();
   const queryClient = useQueryClient();
 
@@ -120,6 +124,10 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [manualScroll, setManualScroll] = useState(false);
   const [conceptFor, setConceptFor] = useState<{ segment: TranscriptSegmentView; learningObjectId: string } | null>(null);
   const [lookupFor, setLookupFor] = useState<{ segment: TranscriptSegmentView; span: CodePointSpan } | null>(null);
+  const [selectionAction, setSelectionAction] = useState<"lookup" | "grammar">("lookup");
+  const [grammarFor, setGrammarFor] = useState<{
+    segment: TranscriptSegmentView; span: CodePointSpan; scope: GrammarScope;
+  } | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [regionSaving, setRegionSaving] = useState(false);
   const [regionError, setRegionError] = useState<string | null>(null);
@@ -331,6 +339,10 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   function handleLookup(segment: TranscriptSegmentView, span: CodePointSpan) {
     if (picking) return;
+    if (selectionAction === "grammar") {
+      handleGrammar(segment, span, "selection");
+      return;
+    }
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor({ segment, span });
@@ -348,6 +360,16 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   function handleOccurrenceTap(segment: TranscriptSegmentView, learningObjectIds: string[]) {
     if (learningObjectIds.length === 0 || picking) return;
+    const occurrences = segment.learning_objects.filter(item => learningObjectIds.includes(item.learning_object_id));
+    const grammar = occurrences.find(item => item.grammar_key);
+    const vocabulary = occurrences.filter(item => !item.grammar_key);
+    if (selectionAction === "grammar" || (grammar && vocabulary.length === 0)) {
+      const selected = grammar ?? occurrences[0];
+      if (selected) handleGrammar(segment, { start: selected.start_codepoint, end: selected.end_codepoint }, "selection");
+      return;
+    }
+    learningObjectIds = vocabulary.map(item => item.learning_object_id);
+    if (!learningObjectIds.length) return;
     pause();
     if (learningObjectIds.length === 1) {
       setConceptFor({ segment, learningObjectId: learningObjectIds[0] });
@@ -357,23 +379,31 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   const tabLabel = TABS.find((item) => item.id === tab)?.label ?? "";
+  function handleGrammar(segment: TranscriptSegmentView, span: CodePointSpan, scope: GrammarScope) {
+    if (picking) return;
+    pause();
+    window.getSelection()?.removeAllRanges();
+    setLookupFor(null);
+    setConceptFor(null);
+    setGrammarFor({ segment, span, scope });
+  }
 
   return (
     <section className="watch-layout">
       <div className="watch-left stack">
         <div className="page-head">
-          <h1>{video ? video.title : "Watch"}</h1>
+          <h1>{video ? video.title : <T>Watch</T>}</h1>
           <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
-            Back to detail
+            <T>Back to detail</T>
           </Link>
         </div>
 
-        {playableQuery.isLoading ? <p role="status">Loading video…</p> : null}
+        {playableQuery.isLoading ? <p role="status"><T>Loading video…</T></p> : null}
         {playableQuery.isError ? (
           <div className="card error-card" role="alert">
-            <p>We could not load this video.</p>
+            <p><T>We could not load this video.</T></p>
             <button type="button" className="btn secondary" onClick={() => playableQuery.refetch()}>
-              Retry video
+              <T>Retry video</T>
             </button>
           </div>
         ) : null}
@@ -393,13 +423,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
         {resume.offeredAt !== null ? (
           <div className="resume-note row between" role="status">
-            <span>You were at {formatClock(resume.offeredAt)}</span>
+            <span><T v1={formatClock(resume.offeredAt)}>{"You were at {v1}"}</T></span>
             <span className="row">
               <button type="button" className="btn secondary small" onClick={resume.acceptOffer}>
-                Continue {formatClock(resume.offeredAt)}
+                <T v1={formatClock(resume.offeredAt)}>{"Continue {v1}"}</T>
               </button>
               <button type="button" className="btn ghost small" onClick={resume.declineOffer}>
-                Stay here
+                <T>Stay here</T>
               </button>
             </span>
           </div>
@@ -407,7 +437,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
         {resumedAt !== null ? (
           <div className="resume-note row between" role="status">
-            <span>Continuing from {formatClock(resumedAt)}</span>
+            <span><T v1={formatClock(resumedAt)}>{"Continuing from {v1}"}</T></span>
             <button
               type="button"
               className="btn ghost small"
@@ -416,61 +446,61 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 seek(0);
               }}
             >
-              Start over
+              <T>Start over</T>
             </button>
           </div>
         ) : null}
 
-        {transcriptQuery.isLoading ? <p role="status">Loading transcript…</p> : null}
+        {transcriptQuery.isLoading ? <p role="status"><T>Loading transcript…</T></p> : null}
         {transcriptQuery.isError ? (
           <div className="card error-card" role="alert">
-            <p>The transcript could not be loaded.</p>
+            <p><T>The transcript could not be loaded.</T></p>
             <button type="button" className="btn secondary" onClick={() => transcriptQuery.refetch()}>
-              Retry transcript
+              <T>Retry transcript</T>
             </button>
           </div>
         ) : null}
 
         {transcript ? (
           <>
-            <div className="region-bar" aria-label="Study part">
+            <div className="region-bar" aria-label={t("Study part")}>
               {picking ? (
                 <>
                   <span role="status">
                     {regionSaving
-                      ? "Saving your part…"
+                      ? <T>Saving your part…</T>
                       : picking.first
-                        ? "Now choose the last sentence of the part."
-                        : "Choose the first sentence of the part."}
+                        ? <T>Now choose the last sentence of the part.</T>
+                        : <T>Choose the first sentence of the part.</T>}
                   </span>
                   <button type="button" className="btn ghost small" onClick={cancelPicking} disabled={regionSaving}>
-                    Cancel
+                    <T>Cancel</T>
                   </button>
                 </>
               ) : region ? (
                 <>
                   <span>
-                    <strong>Study part</strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
-                    {region.segment_count} {region.segment_count === 1 ? "sentence" : "sentences"}
+                    <strong><T>Study part</T></strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
+                    {region.segment_count} {region.segment_count === 1 ? <T>sentence</T> : <T>sentences</T>}
                     <PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />
                   </span>
                   <span className="row">
                     <button type="button" className="btn ghost small" onClick={() => player.playClip(region.start_ms, region.end_ms)}>
-                      Play part
+                      <T>Play part</T>
                     </button>
                     <button type="button" className="btn ghost small" onClick={startPicking}>
-                      Change part
+                      <T>Change part</T>
                     </button>
                     <button type="button" className="btn secondary small" onClick={() => void finishSession()} disabled={finishing}>
-                      {finishing ? "Summarizing…" : "Finish"}
+                      {finishing ? <T>Summarizing…</T> : <T>Finish</T>}
                     </button>
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="muted">Choose a few sentences to study.</span>
+                  <span className="muted"><T>Choose a few sentences to study.</T></span>
                   <button type="button" className="btn secondary small" onClick={startPicking}>
-                    Choose part
+                    <T>Choose part</T>
                   </button>
                 </>
               )}
@@ -503,7 +533,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                       checked={showTranslation}
                       onChange={(e) => setShowTranslation(e.target.checked)}
                     />
-                    Translation
+                    <T>Translation</T>
                   </label>
                 ) : null}
                 {transcript.segments.some((s) => s.romanizations.length > 0) ? (
@@ -513,21 +543,33 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                       checked={showRomanization}
                       onChange={(e) => setShowRomanization(e.target.checked)}
                     />
-                    Romanization
+                    <T>Romanization</T>
                   </label>
                 ) : null}
               </span>
               {!following ? (
                 <button type="button" className="btn ghost small" onClick={restoreFollow}>
-                  Follow playback
+                  <T>Follow playback</T>
                 </button>
               ) : null}
+            </div>
+            <div className="row">
+              <label className="stack tight" htmlFor="transcript-selection-action">Khi chọn chữ
+                <select id="transcript-selection-action" value={selectionAction} disabled={picking !== null}
+                  onChange={event => setSelectionAction(event.target.value === "grammar" ? "grammar" : "lookup")}>
+                  <option value="lookup">Tra từ</option>
+                  <option value="grammar">Giải thích ngữ pháp</option>
+                </select>
+              </label>
+              <button type="button" className="btn secondary small" disabled={picking !== null || !activeSegment}
+                onClick={() => { if (activeSegment) handleGrammar(activeSegment,
+                  { start: 0, end: [...activeSegment.text].length }, "sentence"); }}>Phân tích cả câu</button>
             </div>
             <div
               className={picking ? "transcript-scroll picking" : "transcript-scroll"}
               ref={transcriptScrollRef}
               role="region"
-              aria-label="Transcript"
+              aria-label={t("Transcript")}
               onWheel={handleSuspension}
               onTouchMove={handleSuspension}
             >
@@ -557,7 +599,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
       </div>
 
       <div className="watch-right">
-        <div className="mode-tabs" role="tablist" aria-label="Workspace tools">
+        <div className="mode-tabs" role="tablist" aria-label={t("Workspace tools")}>
           {TABS.map((item) => (
             <button
               key={item.id}
@@ -577,10 +619,10 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           {isTool(tab) ? (
             <div className="row between tool-head">
               <span className="muted small">
-                {region ? "Practising your study part" : "Practising the whole video"}
+                {region ? <T>Practising your study part</T> : <T>Practising the whole video</T>}
               </span>
               <button type="button" className="btn ghost small" onClick={() => selectTab("companion")}>
-                Close {tabLabel}
+                <T tabLabel={tabLabel}>{"Close {tabLabel}"}</T>
               </button>
             </div>
           ) : null}
@@ -612,15 +654,15 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               onPlaySentence={(segment) => player.playClip(segment.start_ms, segment.end_ms)}
             />
           ) : tab === "companion" ? null : (
-            <p role="status">Loading transcript…</p>
+            <p role="status"><T>Loading transcript…</T></p>
           )}
           {/* M1 S3: kept mounted while a tool is open, so the conversation continues afterwards.
               M1 S7b: a different study part is a new conversation; the old one is finished (and its
               memory kept) when it unmounts, so the companion never talks about the previous part. */}
           <div hidden={tab !== "companion"}>
-            <section className="stack" aria-label="Talk with the agent">
+            <section className="stack" aria-label={t("Talk with the agent")}>
               {agentHold && !player.playing ? (
-                <button type="button" className="btn" onClick={() => { player.play(); setAgentHold(false); }}>Resume video</button>
+                <button type="button" className="btn" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button>
               ) : null}
               <RealtimeScreen watching={watching} />
             </section>
@@ -643,6 +685,12 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
         />
       ) : null}
 
+      {grammarFor ? <GrammarSheet
+        key={`${grammarFor.segment.segment_id}:${grammarFor.span.start}:${grammarFor.span.end}:${grammarFor.scope}`}
+        libraryItemId={libraryItemId} segmentId={grammarFor.segment.segment_id} span={grammarFor.span}
+        initialScope={grammarFor.scope} supportLanguage={transcript?.translation_language_code ?? "vi"}
+        onClose={() => setGrammarFor(null)}
+      /> : null}
       {lookupFor ? (
         <LookupSheet
           libraryItemId={libraryItemId}
@@ -668,22 +716,22 @@ function PreparationNote({
   if (!preparation) return null;
   const retry = (
     <button type="button" className="btn ghost small" onClick={onRetry} disabled={busy}>
-      Try again
+      <T>Try again</T>
     </button>
   );
   switch (preparation.status) {
     case "pending":
     case "processing":
-      return <span className="preparation-note muted" role="status"> · Preparing words for this part…</span>;
+      return <span className="preparation-note muted" role="status"> <T>· Preparing words for this part…</T></span>;
     case "ready":
-      return <span className="preparation-note" role="status"> · Words ready</span>;
+      return <span className="preparation-note" role="status"> <T>· Words ready</T></span>;
     case "no_content":
-      return <span className="preparation-note muted" role="status"> · No new words to learn here</span>;
+      return <span className="preparation-note muted" role="status"> <T>· No new words to learn here</T></span>;
     case "budget_exhausted":
       return (
         <span className="preparation-note muted" role="status">
           {" "}
-          · You have prepared many parts today. You can still watch and practise
+          <T>· You have prepared many parts today. You can still watch and practise</T>
           {preparation.reset_at ? `; more parts after ${new Date(preparation.reset_at).toLocaleTimeString()}` : ""}.
         </span>
       );
@@ -691,7 +739,7 @@ function PreparationNote({
       return (
         <span className="preparation-note muted" role="status">
           {" "}
-          · We could not prepare words for this part.{preparation.retryable ? " " : ""}
+          <T>· We could not prepare words for this part.</T>{preparation.retryable ? " " : ""}
           {preparation.retryable ? retry : null}
         </span>
       );
@@ -699,14 +747,14 @@ function PreparationNote({
       return (
         <span className="preparation-note muted" role="status">
           {" "}
-          · Word preparation is unavailable right now. {retry}
+          <T>· Word preparation is unavailable right now.</T> {retry}
         </span>
       );
     case "busy":
       return (
         <span className="preparation-note muted" role="status">
           {" "}
-          · Many parts are being prepared right now. You can still watch and practise. {retry}
+          <T>· Many parts are being prepared right now. You can still watch and practise.</T> {retry}
         </span>
       );
     default:
