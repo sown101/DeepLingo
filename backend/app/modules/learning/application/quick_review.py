@@ -1,6 +1,6 @@
-"""M1 S5 Quick review: a ready-made batch of meaning questions (policy quick_review_v1).
+"""Quick review: stored choice or cloze questions (policy quick_review_v1).
 
-Due concept_to_meaning ReviewStates come first, then new words: intentional saves, newest first.
+Due states in the selected question's review mode come first, then intentional saves, newest first.
 Legacy backlog rows are eligible too; lookup-only, suspended and known words are excluded. Words the learner removed
 with "Bỏ mục này" are left out. Every question is built
 here, without a model, before the first one is shown:
@@ -8,6 +8,7 @@ here, without a model, before the first one is shown:
 - "choose the meaning in the sentence": an occurrence of the word in one of the learner's own Library
   videos (M1 S7b), else an ExampleSentence;
 - "choose the meaning": the word alone, when it has no usable sentence (M1 S7d).
+- cloze: one unambiguous written occurrence in a stored sentence, with a meaning cue.
 
 The answer is the word's dictionary sense in the learner's support language: the meaning prepared for
 that occurrence from the dictionary sense, else the stored translation of the sense; wrong options
@@ -24,7 +25,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -52,6 +53,7 @@ from app.modules.learning.domain.quick_review import (
     VIDEO_OCCURRENCE_SOURCE,
     QuickReviewQuestionUnavailable,
     build_quick_review_question,
+    build_quick_review_cloze,
     pick_meaning_distractors,
 )
 
@@ -83,7 +85,7 @@ class DueReviewCard:
 
 
 class RecognitionSchedule(Protocol):
-    """Read-only concept_to_meaning ReviewStates of the learner (review module data)."""
+    """Read-only states in one configured review mode (choice or recall)."""
 
     def due_cards(self, user_id: UUID, *, now: datetime, limit: int,
                   concept_ids: list[UUID] | None = None) -> list[DueReviewCard]: ...
@@ -174,7 +176,7 @@ class QuickReviewService:
                  glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
                  occurrences: OwnedOccurrenceReader | None = None, meanings: SupportMeaningSource | None = None,
                  skips: QuickReviewSkips | None = None, execution: ExecutionDeliveryService | None = None,
-                 notebooks: ReviewNotebooks | None = None):
+                 notebooks: ReviewNotebooks | None = None, recall_schedule: RecognitionSchedule | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -190,30 +192,34 @@ class QuickReviewService:
         self.skips = skips
         self.execution = execution
         self.notebooks = notebooks
+        self.recall_schedule = recall_schedule
 
-    def preview(self, user: CurrentUser, *, group_id: UUID | None = None) -> QuickReviewPreview:
+    def preview(self, user: CurrentUser, *, group_id: UUID | None = None,
+                question_type: Literal["mcq", "cloze"] = "mcq") -> QuickReviewPreview:
         """What the next batch would hold: only questions that can be built (at most one batch)."""
         language, support = self._languages(user)
         members = self._notebook_members(user, language, group_id)
-        items = self._build(user, language, support, MAX_BATCH, members=members)
+        items = self._build(user, language, support, MAX_BATCH, members=members, question_type=question_type)
         due = sum(1 for item in items if "review_state_id" in item)
         return QuickReviewPreview(language_code=language, due_count=due, new_count=len(items) - due)
 
     def start(self, user: CurrentUser, *, size: int = DEFAULT_BATCH,
-              group_id: UUID | None = None) -> VideoLearningSessionStart:
+              group_id: UUID | None = None,
+              question_type: Literal["mcq", "cloze"] = "mcq") -> VideoLearningSessionStart:
         language, support = self._languages(user)
         members = self._notebook_members(user, language, group_id)
         # One open batch per learner/language is enforced by the existing RPC. A changed scope
         # abandons that batch, keeping applied answers and FSRS intact; the same scope resumes.
         session, created = self.sessions.open_quick_review_session(user_id=user.id, language_code=language), False
         activities = self.activities.list_for_session(session.id) if session is not None else []
-        if session is not None and not _matches_notebook(activities, group_id, members):
+        if session is not None and not _matches_notebook(activities, group_id, members, question_type):
             self.sessions.abandon_quick_review_session(session_id=session.id, user_id=user.id)
             session = None
         if session is None:
-            items = self._build(user, language, support, max(1, min(size, MAX_BATCH)), members=members)
+            items = self._build(user, language, support, max(1, min(size, MAX_BATCH)),
+                                members=members, question_type=question_type)
             if group_id is not None:
-                # Stored atomically with the questions by the unchanged RPC, never a client payload.
+                # Stored atomically with the questions by the existing RPC, never a client payload.
                 for item in items:
                     item["prompt_payload"]["_quick_review_group_id"] = str(group_id)
             try:
@@ -230,7 +236,7 @@ class QuickReviewService:
                                        code="quick_review_unavailable") from exc
             activities = self.activities.list_for_session(session.id)
             # Another tab can win the RPC's unique-open-session race. Never deliver its scope.
-            if not _matches_notebook(activities, group_id, members):
+            if not _matches_notebook(activities, group_id, members, question_type):
                 raise QuickReviewError("The review selection changed in another tab. Please retry.",
                                        status_code=409, code="quick_review_scope_changed")
         if not activities:
@@ -316,9 +322,13 @@ class QuickReviewService:
         return members
 
     def _build(self, user: CurrentUser, language: str, support: str, size: int,
-               *, members: set[UUID] | None = None) -> list[dict]:
+               *, members: set[UUID] | None = None, question_type: str = "mcq") -> list[dict]:
         """Up to `size` questions that can be built: due cards first, then new words."""
         items: list[dict] = []
+        schedule = self.recall_schedule if question_type == "cloze" else self.schedule
+        if schedule is None:
+            raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
+                                   code="quick_review_unavailable")
         pool: list[tuple] | None = None
         skipped = self.skips.concept_ids(user.id) if self.skips is not None else set()
         saved_ids = list(dict.fromkeys(UUID(str(row["concept_id"])) for row in self.saved.list_for_user(user.id)))
@@ -335,7 +345,7 @@ class QuickReviewService:
             if not candidates or len(items) >= size:
                 return
             if pool is None:
-                pool = self._pool(language, support)
+                pool = [] if question_type == "cloze" else self._pool(language, support)
             occurrences = (self.occurrences.sentences_for(user.id, [concept.id for concept, _ in candidates],
                                                           support_language_code=support)
                            if self.occurrences is not None else {})
@@ -344,12 +354,12 @@ class QuickReviewService:
                 if len(items) >= size:
                     return
                 item = self._item(user, concept, card, pool, support, occurrences.get(concept.id),
-                                  translated.get(concept.id))
+                                  translated.get(concept.id), question_type=question_type)
                 if item is not None:
                     items.append(item)
 
         # Skipped words keep their FSRS card; read past them so they never take every due slot.
-        cards = self.schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES + len(skipped),
+        cards = schedule.due_cards(user.id, now=self.clock(), limit=MAX_DUE_CANDIDATES + len(skipped),
                                         **({"concept_ids": [value for value in saved_ids if value in eligible]}
                                            if members is not None else {}))
         due_ids = list(dict.fromkeys(card.concept_id for card in cards if card.concept_id in eligible))
@@ -362,7 +372,7 @@ class QuickReviewService:
             if len(items) >= size:
                 break
             page = new_ids[start:start + CANDIDATE_PAGE]
-            scheduled = self.schedule.scheduled_concept_ids(user.id, page)
+            scheduled = schedule.scheduled_concept_ids(user.id, page)
             add([(concept, None) for concept in self._usable(
                 [concept_id for concept_id in page if concept_id not in scheduled],
                 language, support)])
@@ -398,7 +408,8 @@ class QuickReviewService:
         return [found[concept_id] for concept_id in concept_ids if concept_id in found]
 
     def _item(self, user: CurrentUser, concept, card: DueReviewCard | None, pool, support: str,
-              occurrence: LibraryOccurrence | None = None, translated: SupportMeaning | None = None) -> dict | None:
+              occurrence: LibraryOccurrence | None = None, translated: SupportMeaning | None = None,
+              *, question_type: str = "mcq") -> dict | None:
         english = _is_dictionary_language(support)
         sense_meaning = _gloss(concept) if english else (translated.meaning if translated else None)
         context: dict | None = None
@@ -433,13 +444,19 @@ class QuickReviewService:
         if not correct:
             return None
         try:
-            distractors = pick_meaning_distractors(correct=correct, headword=concept.normalized_text, pool=pool,
-                                                   order_seed=f"{user.id}:{concept.id}", part_of_speech=pos)
-            question = build_quick_review_question(
-                concept_id=concept.id, language_code=concept.language_code, sentence=sentence, target_form=target,
-                correct_meaning=correct, distractors=distractors, example_source_kind=kind,
-                seed=(source_id.int ^ user.id.int) % (2 ** 32), context=context, **source,
-            )
+            if question_type == "cloze":
+                question = build_quick_review_cloze(
+                    concept_id=concept.id, language_code=concept.language_code, sentence=sentence, target_form=target,
+                    correct_meaning=correct, example_source_kind=kind, **source,
+                )
+            else:
+                distractors = pick_meaning_distractors(correct=correct, headword=concept.normalized_text, pool=pool,
+                                                       order_seed=f"{user.id}:{concept.id}", part_of_speech=pos)
+                question = build_quick_review_question(
+                    concept_id=concept.id, language_code=concept.language_code, sentence=sentence, target_form=target,
+                    correct_meaning=correct, distractors=distractors, example_source_kind=kind,
+                    seed=(source_id.int ^ user.id.int) % (2 ** 32), context=context, **source,
+                )
         except QuickReviewQuestionUnavailable as exc:
             logger.info("quick review question skipped concept_id=%s reason=%s", concept.id, exc)
             return None
@@ -461,9 +478,11 @@ class QuickReviewService:
         return language, support
 
 
-def _matches_notebook(activities, group_id: UUID | None, members: set[UUID] | None) -> bool:
+def _matches_notebook(activities, group_id: UUID | None, members: set[UUID] | None,
+                      question_type: str = "mcq") -> bool:
     expected = str(group_id) if group_id is not None else None
     return all((getattr(item, "prompt_payload", {}) or {}).get("_quick_review_group_id") == expected
+               and (getattr(item, "prompt_payload", {}) or {}).get("activity_kind", "mcq") == question_type
                and (members is None or item.concept_id in members) for item in activities)
 
 

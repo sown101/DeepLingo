@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import { McqRenderer } from "../shared/activities/ActivityRenderers";
+import { ClozeRenderer, McqRenderer } from "../shared/activities/ActivityRenderers";
 import type { ParsedActivity } from "../shared/activities/activityModels";
 import { useSessionRunner } from "./useSessionRunner";
 import { FamiliarizationCards } from "./FamiliarizationCards";
@@ -15,13 +15,14 @@ import {
   UnknownActivityCard,
 } from "./sessionParts";
 
-// Familiarize reads existing words/examples. Review uses the server's stored MCQs and answer pipeline;
+// Familiarize reads existing words/examples. Review uses stored choice/cloze questions and the answer pipeline;
 // only the server chooses questions, grades answers and changes the review schedule.
 export function QuickReviewScreen() {
   const [params, setParams] = useSearchParams();
   const { onboarding, lists } = useContainer();
   const groupId = params.get("group_id") || undefined;
   const mode = params.get("mode") === "familiarize" ? "familiarize" : "review";
+  const questionType = params.get("question_type") === "cloze" ? "cloze" : "mcq";
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? undefined;
   const notebooks = useQuery({ queryKey: ["word-lists", language], queryFn: () => lists.list(language), enabled: !!language });
@@ -47,6 +48,13 @@ export function QuickReviewScreen() {
           {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>Current notebook</option> : null}
         </select>
       </label>
+      {mode === "review" ? <label className="stack tight" htmlFor="review-question-type">Dạng câu
+        <select id="review-question-type" value={questionType}
+          onChange={event => select("question_type", event.target.value)}>
+          <option value="mcq">Chọn đáp án</option>
+          <option value="cloze">Điền từ</option>
+        </select>
+      </label> : null}
     </div>
     {profile.isError || notebooks.isError ? <div role="alert" className="row">
       <p>Notebooks could not be loaded.</p>
@@ -54,20 +62,23 @@ export function QuickReviewScreen() {
     </div> : null}
     {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
     <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
+      {mode === "review" && questionType === "cloze" && language?.split("-")[0] === "zh"
+        ? <p className="small muted">Tiếng Trung: nhập chữ Hán, không dùng pinyin.</p> : null}
       {mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
-        <QuickReviewSession key={groupId ?? "all"} groupId={groupId} />}
+        <QuickReviewSession key={`${groupId ?? "all"}:${questionType}`} groupId={groupId} questionType={questionType} />}
     </div>
   </section>;
 }
 
-function QuickReviewSession({ groupId }: { groupId?: string }) {
+function QuickReviewSession({ groupId, questionType }: { groupId?: string; questionType: "mcq" | "cloze" }) {
   const { learningSession } = useContainer();
   const [completed, setCompleted] = useState(0);
   const lastCompleted = useRef<string | null>(null);
   const runner = useSessionRunner({
-    key: `quick-review:${groupId ?? "all"}`,
+    key: `quick-review:${groupId ?? "all"}:${questionType}`,
     start: async () => {
-      const started = await learningSession.startQuickReview(groupId);
+      const started = await (questionType === "cloze"
+        ? learningSession.startQuickReview(groupId, questionType) : learningSession.startQuickReview(groupId));
       if (started.session_id === lastCompleted.current) {
         throw new ApiError("parse", null, { message: "The server repeated a completed review batch." });
       }
@@ -91,9 +102,12 @@ function QuickReviewSession({ groupId }: { groupId?: string }) {
       <SessionProgress state={state} />
       <SessionStatus state={state} />
 
-      {activity?.payload.kind === "mcq" ? (
+      {activity?.payload.kind === "mcq" || activity?.payload.kind === "cloze" ? (
         <div className="card activity-card">
-          <McqRenderer activity={activity} busy={busy} onSubmit={(answer) => void runner.submit(activity, answer)} />
+          {activity.payload.kind === "cloze"
+            ? <ClozeRenderer key={activity.sessionActivityId} activity={activity} busy={busy}
+                onSubmit={answer => void runner.submit(activity, answer)} />
+            : <McqRenderer activity={activity} busy={busy} onSubmit={(answer) => void runner.submit(activity, answer)} />}
           <QuickReviewActions
             activity={activity}
             busy={busy}
@@ -104,7 +118,7 @@ function QuickReviewSession({ groupId }: { groupId?: string }) {
           />
         </div>
       ) : activity ? (
-        // Quick review serves only meaning questions; anything else is never answered here.
+        // Only stored choice and cloze questions are answered here.
         <UnknownActivityCard activity={activity} onContinue={() => void runner.continueNext()} />
       ) : null}
 

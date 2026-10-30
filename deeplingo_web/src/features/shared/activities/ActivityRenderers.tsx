@@ -70,7 +70,7 @@ export function ClozeRenderer({ activity, busy, onSubmit }: ActivityRendererProp
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && text.trim()) onSubmit({ text: text.trim() });
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && text.trim()) onSubmit({ text: text.trim() });
         }}
       />
       <button
