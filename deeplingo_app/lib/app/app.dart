@@ -23,8 +23,6 @@ import '../features/review/domain/review_forecast.dart';
 import '../features/library/domain/library_repository.dart';
 import '../features/learning_session/application/learning_session_bloc.dart';
 import '../features/learning_session/domain/learning_session_repository.dart';
-import '../features/review/application/review_bloc.dart';
-import '../features/review/domain/review_repository.dart';
 import '../features/shared/activity/data/pending_attempt_store.dart';
 import '../features/companion/data/api_companion_repository.dart';
 import '../features/words/data/api_words_repository.dart';
@@ -50,7 +48,6 @@ class DeepLingoV2App extends StatelessWidget {
     required this.onboardingRepository,
     required this.onboardingBloc,
     required this.libraryRepository,
-    required this.reviewRepository,
     required this.learningSessionRepository,
     required this.learningProgressRepository,
     this.pendingAttempts,
@@ -65,7 +62,6 @@ class DeepLingoV2App extends StatelessWidget {
   final OnboardingRepository onboardingRepository;
   final OnboardingBloc onboardingBloc;
   final LibraryRepository libraryRepository;
-  final ReviewRepository reviewRepository;
   final LearningSessionRepository learningSessionRepository;
   final LearningProgressRepository learningProgressRepository;
   final PendingAttemptStore? pendingAttempts;
@@ -81,7 +77,6 @@ class DeepLingoV2App extends StatelessWidget {
         value: onboardingRepository,
       ),
       RepositoryProvider<LibraryRepository>.value(value: libraryRepository),
-      RepositoryProvider<ReviewRepository>.value(value: reviewRepository),
       RepositoryProvider<PendingAttemptStore>(
         create: (context) =>
             pendingAttempts ??
@@ -142,10 +137,6 @@ class DeepLingoV2App extends StatelessWidget {
       providers: [
         BlocProvider(create: (context) => AuthBloc(repository: authRepository)),
         BlocProvider<OnboardingBloc>.value(value: onboardingBloc),
-        BlocProvider(
-          create: (_) =>
-              ReviewBloc(repository: reviewRepository, session: session),
-        ),
         BlocProvider(
           create: (_) => LearningSessionBloc(
             repository: learningSessionRepository,

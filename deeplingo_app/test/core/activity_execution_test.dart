@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:deeplingo_app/features/review/domain/activity_execution.dart';
+import 'package:deeplingo_app/features/shared/activity/domain/activity_execution.dart';
 import 'package:deeplingo_app/core/errors/app_failure.dart';
 
 Map<String, dynamic> result(String type, Map<String, dynamic> execution) => {

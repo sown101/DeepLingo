@@ -11,7 +11,6 @@ import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/onboarding/data/api_onboarding_repository.dart';
 import '../features/library/data/api_library_repository.dart';
 import '../features/learning_session/data/api_learning_session_repository.dart';
-import '../features/review/data/api_review_repository.dart';
 import '../features/shared/activity/data/pending_attempt_store.dart';
 import '../features/progress/data/api_learning_progress_repository.dart';
 import 'app.dart';
@@ -52,11 +51,6 @@ Future<void> bootstrap() async {
     session: session,
     storage: PreferencesPendingAttemptStorage(),
   );
-  final reviewRepository = ApiReviewRepository(
-    api,
-    pending: pendingAttempts,
-    cache: readCache,
-  );
   final learningSessionRepository = ApiLearningSessionRepository(
     api,
     pending: pendingAttempts,
@@ -77,7 +71,6 @@ Future<void> bootstrap() async {
       onboardingRepository: onboardingRepository,
       onboardingBloc: onboardingBloc,
       libraryRepository: libraryRepository,
-      reviewRepository: reviewRepository,
       learningSessionRepository: learningSessionRepository,
       learningProgressRepository: learningProgressRepository,
       pendingAttempts: pendingAttempts,
