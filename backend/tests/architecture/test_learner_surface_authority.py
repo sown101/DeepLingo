@@ -47,6 +47,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
+    ("GET", "/learner/me/grammar-review"),
+    ("POST", "/learner/me/grammar-review/answers"),
     ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
     ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),
@@ -143,6 +145,8 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
+    ("GET", "/learner/me/grammar-review"),
+    ("POST", "/learner/me/grammar-review/answers"),
     ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
     ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),

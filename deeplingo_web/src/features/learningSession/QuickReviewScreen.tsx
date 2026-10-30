@@ -7,6 +7,7 @@ import { McqRenderer } from "../shared/activities/ActivityRenderers";
 import type { ParsedActivity } from "../shared/activities/activityModels";
 import { useSessionRunner } from "./useSessionRunner";
 import { FamiliarizationCards } from "./FamiliarizationCards";
+import { GrammarReview } from "./GrammarReview";
 import {
   FeedbackCard,
   SessionErrorCard,
@@ -21,40 +22,40 @@ export function QuickReviewScreen() {
   const [params, setParams] = useSearchParams();
   const { onboarding, lists } = useContainer();
   const groupId = params.get("group_id") || undefined;
-  const mode = params.get("mode") === "familiarize" ? "familiarize" : "review";
+  const mode = params.get("mode") === "grammar" ? "grammar" : params.get("mode") === "familiarize" ? "familiarize" : "review";
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? undefined;
-  const notebooks = useQuery({ queryKey: ["word-lists", language], queryFn: () => lists.list(language), enabled: !!language });
+  const notebooks = useQuery({ queryKey: ["word-lists", language], queryFn: () => lists.list(language), enabled: !!language && mode !== "grammar" });
   function select(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
     setParams(next);
   }
   return <section className="stack session-screen review-screen">
-    <div className="page-head"><h1>Quick review</h1><Link className="btn ghost" to="/home">Leave practice</Link></div>
+    <div className="page-head"><h1>{mode === "grammar" ? "Ôn tập" : "Quick review"}</h1><Link className="btn ghost" to="/home">Leave practice</Link></div>
     <div className="review-controls">
       <div className="mode-tabs" role="tablist" aria-label="Review mode">
-        {(["familiarize", "review"] as const).map(value => <button key={value} type="button" role="tab"
+        {(["familiarize", "review", "grammar"] as const).map(value => <button key={value} type="button" role="tab"
           id={`review-tab-${value}`} aria-selected={mode === value} aria-controls="review-panel"
           className={mode === value ? "mode-tab active" : "mode-tab"} onClick={() => select("mode", value)}>
-          {value === "familiarize" ? "Familiarize" : "Review"}
+          {value === "grammar" ? "Ngữ pháp" : value === "familiarize" ? "Familiarize" : "Review"}
         </button>)}
       </div>
-      <label className="stack tight" htmlFor="review-notebook">Notebook
+      {mode !== "grammar" ? <label className="stack tight" htmlFor="review-notebook">Notebook
         <select id="review-notebook" value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
           <option value="">All saved words</option>
           {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
           {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>Current notebook</option> : null}
         </select>
-      </label>
+      </label> : null}
     </div>
-    {profile.isError || notebooks.isError ? <div role="alert" className="row">
+    {mode !== "grammar" && (profile.isError || notebooks.isError) ? <div role="alert" className="row">
       <p>Notebooks could not be loaded.</p>
       <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}>Retry notebooks</button>
     </div> : null}
-    {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
+    {mode !== "grammar" && groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
     <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
-      {mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
+      {mode === "grammar" ? <GrammarReview key={`${language}:${profile.data?.support_language}`} scope={`${language}:${profile.data?.support_language}`} /> : mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
         <QuickReviewSession key={groupId ?? "all"} groupId={groupId} />}
     </div>
   </section>;

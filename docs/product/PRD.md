@@ -166,7 +166,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-7.2 | App Flutter | Hoãn |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | Đã chốt, chưa làm |
-| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt, chưa làm |
+| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt; mã và ngân hàng nháp, chờ duyệt mẫu; xem STATUS |
 
 ---
 
@@ -790,7 +790,11 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 Chủ dự án duyệt soạn **32 câu nháp trong phiên Codex**, không gọi API/nhà cung cấp bổ sung: mỗi ngôn ngữ 4 điểm × 4 câu, giải thích tiếng Việt. Anh A1 gồm to be, hiện tại đơn, mạo từ, từ chỉ sở hữu; Trung HSK1 gồm 是, 吗, 不, 的. Đây là duyệt **soạn nháp**, chưa phải duyệt mẫu hay phát hành.
 
-**Trạng thái.** Đã có định dạng và bộ kiểm tra ngân hàng offline cùng lô câu nháp trên nhánh triển khai; chưa có màn ôn tập hoặc lưu kết quả. Bộ kiểm tra xác nhận cấu trúc, đáp án có trong lựa chọn, trùng lặp, ngôn ngữ/cấp độ và dấu duyệt gắn với hash toàn bộ nội dung. Bản nháp không đủ điều kiện phát hành. Kiểm tra tự động không thay thế việc chủ dự án duyệt độ đúng, tính duy nhất của đáp án và độ khó.
+**Hợp đồng triển khai được duyệt (2026-10-30).** Mục Ngữ pháp riêng trong màn Ôn tập hiện có cho chọn cấp độ, nhóm và điểm ngữ pháp; chỉ đọc ngân hàng đã được chủ dự án duyệt mẫu. Khi chưa có ngân hàng phù hợp với ngôn ngữ học/hỗ trợ trong hồ sơ, hiển thị nội dung đang được chuẩn bị. `GET /learner/me/grammar-review` trả danh mục, thống kê riêng và câu hỏi không kèm đáp án. `POST /learner/me/grammar-review/answers` chỉ nhận question_id, selected_option_id, attempt_id và bank_hash; server chấm từ đáp án đã lưu trong file ngân hàng, trả đáp án và giải thích sau khi làm. Cùng một attempt_id của một người học không ghi kết quả hai lần; gửi lại với lựa chọn khác bị từ chối.
+
+Kết quả được lưu riêng theo người học/điểm/câu/phiên bản ngân hàng, có trong bản xuất dữ liệu cá nhân và bị xóa khi profile bị xóa. Chỉ backend service_role được truy cập bảng và RPC kết quả. Chủ dự án duyệt **viết migration nháp**, chưa áp dụng database. Không ghi sự kiện từ vựng, không đổi FSRS/bậc R, không gọi mô hình khi xem hoặc làm bài.
+
+**Trạng thái.** Chi tiết triển khai và kiểm tra nằm tại STATUS. Bộ kiểm tra ngân hàng xác nhận cấu trúc, đáp án có trong lựa chọn, trùng lặp, ngôn ngữ/cấp độ và dấu duyệt gắn với hash toàn bộ nội dung. Bản nháp không đủ điều kiện phục vụ người học. Kiểm tra tự động không thay thế việc chủ dự án duyệt độ đúng, tính duy nhất của đáp án và độ khó.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

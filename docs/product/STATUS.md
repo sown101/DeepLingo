@@ -22,7 +22,11 @@ The grammar-bank offline validator and 32 AI draft questions are **code written*
 not **verified in a real environment**. The bank uses
 DeepLingo's own catalogue (the owner's Q16 decision), with four points and sixteen questions per language, English A1
 and Chinese HSK1, explained in Vietnamese. The owner approved drafting inside this Codex session, with no additional
-provider calls. These are drafts: no owner sample approval, release, review screen, result storage, migration or deploy.
+provider calls. These are drafts with no owner sample approval or release. The same branch adds a separate Grammar
+section in Review, the approved catalog/answer endpoints, server grading from stored answers, private per-point results,
+and a forward-only draft migration for the result table and two service-role-only RPCs. Results are included in the
+learner export and cascade when the profile is deleted. Docker packaging includes only this new bank directory.
+No database migration or deploy has been performed. Word assessment, FSRS and rungs are not used by this feature.
 The validator requires owner sample approval tied to the exact content hash before a bank is eligible for release.
 Automatic checks do not establish linguistic correctness or complete level coverage. The owner stopped this task's
 i18n work because an uncommitted implementation already exists in the original checkout.
@@ -45,7 +49,7 @@ Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
 
-- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): all migrations in `backend/supabase/migrations/` are applied, including
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set is applied, including
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
@@ -59,11 +63,13 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 ## Tests (tested locally)
 
 Grammar-bank candidate, based on `origin/main` at `d0f871f`, checked on 2026-10-30: backend `python -m pytest -q`
-**2210 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
+**2224 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
 the new bank suite **31 passed**. Offline CLI validation accepts both drafts and `--for-release` refuses both without
-owner sample approval, including with empty AI credentials. No existing tests were edited. Web typecheck, **506 tests**,
+owner sample approval, including with empty AI credentials. The only pre-existing test changed is the architecture
+surface allowlist/contract: the owner approved adding exactly the two grammar endpoints to each set. Web typecheck, **509 tests**,
 lint (0 errors, 3 existing warnings), build and bundle budget (**114.3 / 115 KiB**) pass;
-deterministic browser tests **76 passed**, four Node helper suites **30 passed**. All services are mocked.
+deterministic browser tests **78 passed**, including English and Chinese grammar flows; four Node helper suites
+**30 passed**. All services are mocked. The migration and database concurrency/RLS have not been executed in PostgreSQL.
 No external AI provider, database or deployed application was exercised for this candidate.
 
 Chinese coverage warning: `npm run typecheck`, `npm test` (**506 passed**), `npm run lint` (0 errors, 3 existing Hooks

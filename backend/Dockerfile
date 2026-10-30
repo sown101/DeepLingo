@@ -9,6 +9,7 @@ RUN useradd --uid 10001 --create-home appuser \
     && chown appuser:appuser /app /state
 COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser scripts ./scripts
+COPY --chown=appuser:appuser content/grammar_review ./content/grammar_review
 USER appuser
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
