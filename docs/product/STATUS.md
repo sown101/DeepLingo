@@ -175,15 +175,24 @@ linguistic correctness or complete level coverage. The migration `grammar_review
   (preview showed 2 new cards, the next question was a cloze; the development database holds no stored example sentences, so words saved only from the dictionary have no cloze card). The web
   at 375 px wide had no horizontal overflow on ten screens (Home, Library, Words, Notebooks, three Review modes, Progress, Profile, Agent). A real AI grammar explanation came back with
   titles chosen by the model ("Từ vựng quan trọng"); the service now fixes the three titles for a Vietnamese learner, and the Profile line names the languages instead of showing codes.
+- 2026-10-30, voice trial (owner-approved cap US$1.00, estimate about US$0.1; Realtime turned on for one test learner with 120 s sessions and
+  a 360 s daily cap, then off again): five Gemini Live sessions through the real web (a Chromium whose microphone played Azure-synthesised
+  speech) on the development API, three in English and two in Chinese, each on a cached prepared video. The speech was transcribed correctly in both
+  languages, the companion answered in the learner's language, the Ideas and Explain cards appeared, and the summary showed Azure
+  pronunciation feedback ("Words to practise saying": read, 喜欢). The post-session analysis credited the English words (water, book) as
+  spontaneous use; two speaking-activity rows were written for the streak. **Found and fixed:** the Chinese analysis failed twice (the model quotes
+  only the sentence that holds the word and the check demanded the whole turn); reproduced with the real analysis model on synthetic text, fixed
+  in PR #48, and the next Chinese session completed (the model credited 喝). The test learner and its rows were deleted. Not exercised: a human voice,
+  mobile, Sound natural.
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
 
 - The Vietnamese translation was written by the agent and checked only by tests; no Vietnamese reader has reviewed it.
 
-- Phase 2 end to end: no live Gemini, Gemini Live or Azure call, no microphone or human voice, no echo test while a video plays,
-  no mobile test; whether Azure scores the audio the app sends (trimmed turns) as expected, and Chinese quality of the two-pass
-  method; whether the model follows the help-ladder cues and calls the note functions only when asked.
+- Phase 2 end to end: no human voice or real microphone, no echo test while a video plays, no mobile test; the quality of Azure's
+  scores on real speech, whether the model follows the help-ladder cues and calls the note functions only when asked, and the
+  Sound natural card (it showed no new card in the run).
 
 - Human speech and microphone quality, positive Chinese word-use evidence, independent use (R4) in a real session, and any
   learning outcome or calibration. No human-learner study has been run.
