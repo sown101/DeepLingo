@@ -119,6 +119,8 @@ and removed the memory table from the retention purge; checked afterwards that b
 ## Development environment (as last recorded)
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
+The API answers 403 from any other address. The list is the `@tester remote_ip` line of the VM's Caddyfile (`public-acceptance.Caddyfile`); on 2026-10-31 one address was added at the
+owner's request (the previous Caddyfile is kept beside it as `.before-ip-change`). When an address changes, the site loads but the API is refused, so the app looks broken.
 
 - Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set was applied, including
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
@@ -129,7 +131,7 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
   `https://34-143-205-183.sslip.io/api/v1/v3`. The override is `/home/Lenovo/main-release-8f13cc3/runtime.override.json`, used with the
   existing acceptance compose and `run.env`; the previous overrides (`/home/Lenovo/phase2-release-bfb01fa/` and
   `/home/Lenovo/l4-release-8f0r4s/`) are kept for rollback, but an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves the web build of `8f13cc3` (31 files, dist sha256 `073e73d3c65a`).
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves the web build of `9b928df` (31 files, dist sha256 `daf80b7e693a`).
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
