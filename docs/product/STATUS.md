@@ -78,6 +78,14 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 
 ## Tests (tested locally)
 
+Phase 2 completion merged with `origin/main` at `4356a70` (2026-10-30, isolated worktree, fake AI/ticket settings): backend
+`python -m pytest -q` **2305 passed, 1 skipped, 1 failed** (`test_failed_reviewed_artifact_preserved_byte_for_byte`: a Windows checkout turns
+the old migration's LF into CRLF; the Git blob matches the expected hash and Linux CI is the reference). Web `npm run typecheck` clean,
+`npm test` **510 passed** in 59 files, `npm run lint` 0 errors (3 existing Hooks warnings), `npm run build` and `npm run check:bundle`
+**114.5 / 115 KiB**. `npm run test:e2e:deterministic -- --workers=2`: **78 passed, 2 failed**: `transcriptGrammar.spec.ts` (en, zh) now sees
+`GET /learner/me/agent/consent` from the Watch screen, which the phase 2 agent reads and the spec does not list. The spec was not changed:
+changing an existing test needs the owner's approval. Not verified in a real environment.
+
 FR-5.3 candidate includes `origin/main` at `d0f871f`; checks ran on 2026-10-29/30 in an isolated worktree:
 backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
 `python -m pytest -q tests/architecture` **102 passed**
