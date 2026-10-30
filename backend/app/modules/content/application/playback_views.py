@@ -40,6 +40,10 @@ class LearningObjectOccurrenceView(SafePlaybackModel):
         return self
 
 
+class GrammarOccurrenceView(LearningObjectOccurrenceView):
+    grammar_key: str = Field(pattern=r"^[a-z]{2,3}\.[a-z0-9_.]+$", max_length=80)
+
+
 class TranscriptSegmentView(SafePlaybackModel):
     segment_id: UUID
     sequence: int = Field(ge=1)
@@ -48,7 +52,7 @@ class TranscriptSegmentView(SafePlaybackModel):
     end_ms: int = Field(gt=0)
     translation: SegmentTranslationView | None = None
     romanizations: list[SegmentRomanizationView] = Field(default_factory=list)
-    learning_objects: list[LearningObjectOccurrenceView] = Field(default_factory=list)
+    learning_objects: list[GrammarOccurrenceView | LearningObjectOccurrenceView] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def valid_timing(self):

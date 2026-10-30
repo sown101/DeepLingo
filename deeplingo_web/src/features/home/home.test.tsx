@@ -24,11 +24,11 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname + useLocation().search}</p>;
 }
 
-function mount({ items = [REVIEW, WATCH, TOPIC], plan, calendar }: {
-  items?: PlanItem[]; plan?: () => Promise<unknown>; calendar?: () => Promise<unknown>;
+function mount({ items = [REVIEW, WATCH, TOPIC], plan, calendar, yesterday = null }: {
+  items?: PlanItem[]; plan?: () => Promise<unknown>; calendar?: () => Promise<unknown>; yesterday?: unknown;
 } = {}) {
   const planApi = {
-    today: vi.fn(plan ?? (async () => ({ plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào bạn!", items }))),
+    today: vi.fn(plan ?? (async () => ({ plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào bạn!", items, yesterday }))),
     accept: vi.fn(async (id: string) => ({ ...items.find((entry) => entry.id === id)!, status: "accepted" })),
     dismiss: vi.fn(async (id: string) => ({ ...items.find((entry) => entry.id === id)!, status: "dismissed" })),
   };
@@ -79,7 +79,7 @@ describe("Home led by the agent (FR-4.2)", () => {
     const { planApi } = mount();
     planApi.accept.mockRejectedValueOnce(new Error("down"));
     await userEvent.click(await screen.findByRole("button", { name: "Start: Talk about a topic" }));
-    expect(await screen.findByTestId("where")).toHaveTextContent("/companion?entry=home");
+    expect(await screen.findByTestId("where")).toHaveTextContent("/agent?mode=voice&entry=home");
   });
 
   it("hides a suggestion the learner puts off", async () => {
@@ -113,6 +113,24 @@ describe("Home led by the agent (FR-4.2)", () => {
     expect(screen.queryByText(/-day streak/)).not.toBeInTheDocument();
   });
 
+  it("greets with a line about yesterday's speaking, made of counts and the learner's own word names", async () => {
+    mount({ yesterday: { sessions: 2, minutes: 7, turns: 9, reuse_words: ["fly", "airport"] } });
+    expect(await screen.findByText("Yesterday you spoke in 2 sessions for 7 minutes.")).toBeInTheDocument();
+    expect(screen.getByText("Words to use again: fly, airport")).toBeInTheDocument();
+  });
+
+  it("says nothing about yesterday when there was no speaking, and one session reads naturally", async () => {
+    mount();
+    await screen.findByText("Chào bạn!");
+    expect(screen.queryByText(/Yesterday you spoke/)).not.toBeInTheDocument();
+  });
+
+  it("uses the singular for one session of one minute and omits an empty word list", async () => {
+    mount({ yesterday: { sessions: 1, minutes: 1, turns: 1, reuse_words: [] } });
+    expect(await screen.findByText("Yesterday you spoke in 1 session for 1 minute.")).toBeInTheDocument();
+    expect(screen.queryByText(/Words to use again/)).not.toBeInTheDocument();
+  });
+
   it("says so when everything is decided for today", async () => {
     mount({ items: [] });
     expect(await screen.findByText("You are all set for today.")).toBeInTheDocument();
@@ -123,7 +141,21 @@ describe("plan models for Home", () => {
   it("opens a video suggestion on Watch, where the old practice page no longer exists", () => {
     expect(planItemPath(WATCH)).toBe(`/library/videos/${LIB}/watch`);
     expect(planItemPath(ADD)).toBe("/library");
-    expect(planItemPath(TOPIC)).toBe("/companion?entry=home");
+    expect(planItemPath(TOPIC)).toBe("/agent?mode=voice&entry=home");
+  });
+
+  it("reads yesterday's line and rejects malformed counts or long word lists", () => {
+    const base = { plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào!", items: [] };
+    const good = parseStudyPlan({ ...base, yesterday: { sessions: 2, minutes: 7, turns: 9, reuse_words: ["fly"] } });
+    expect(good.yesterday).toEqual({ sessions: 2, minutes: 7, turns: 9, reuse_words: ["fly"] });
+    expect(parseStudyPlan({ ...base, yesterday: null }).yesterday).toBeNull();
+    expect(parseStudyPlan(base).yesterday).toBeNull();
+    for (const bad of [{ sessions: -1, minutes: 1, turns: 0, reuse_words: [] }, { sessions: "2", minutes: 1, turns: 0, reuse_words: [] },
+      { sessions: 1, minutes: 1, turns: 0, reuse_words: "fly" }]) {
+      expect(() => parseStudyPlan({ ...base, yesterday: bad })).toThrow();
+    }
+    const trimmed = parseStudyPlan({ ...base, yesterday: { sessions: 1, minutes: 1, turns: 1, reuse_words: ["a", "", "b".repeat(90), 5, "c", "d", "e", "f", "g", "h"] } });
+    expect(trimmed.yesterday?.reuse_words).toEqual(["a", "c", "d", "e", "f", "g"]);
   });
 
   it("parses a plan and rejects one with a malformed item", () => {

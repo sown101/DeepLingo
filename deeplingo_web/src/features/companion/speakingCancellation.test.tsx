@@ -2,12 +2,11 @@ import { StrictMode } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import type { PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { RealtimeScreen } from "./RealtimeScreen";
-import { SpeakingPracticeScreen } from "./SpeakingPracticeScreen";
 
 const audio = vi.hoisted(() => ({ start: vi.fn(), player: vi.fn() }));
 vi.mock("../../lib/audio/pcmRecorder", async (original) => ({
@@ -46,24 +45,25 @@ const AUTH = { userId: "synthetic-user", accessToken: "dummy.test.token" };
 const clients: QueryClient[] = [];
 function Move() {
   const navigate = useNavigate();
-  return <button onClick={() => navigate("/companion/speak?entry=video&scope=video&item=" + CONCEPT)}>Another video</button>;
+  return <button onClick={() => navigate("/agent?mode=voice&entry=video&scope=video&item=" + CONCEPT)}>Another video</button>;
 }
-function mount(selection = false, currentSession = vi.fn(async () => AUTH)) {
+// The agent screen starts a new conversation whenever the link changes.
+function Keyed() {
+  const [params] = useSearchParams();
+  return <RealtimeScreen key={params.toString()} />;
+}
+function mount(currentSession = vi.fn(async () => AUTH)) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(query);
   const container = { config: { apiBaseUrl: "/api/v1/v3" }, gateway: { currentSession },
     onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
-    words: { list: async () => ({ words: [{ conceptId: CONCEPT, text: "share", saved: true, languageCode: "en", status: "backlog" }], summary: null }) },
+    companion: { getAgentConsent: async () => ({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }) },
+    lists: { list: async () => [] },
   } as unknown as AppContainer;
-  return render(<StrictMode><MemoryRouter initialEntries={[`/companion/speak?entry=video&scope=video&item=${ITEM}`]}>
+  return render(<StrictMode><MemoryRouter initialEntries={[`/agent?mode=voice&entry=video&scope=video&item=${ITEM}`]}>
     <QueryClientProvider client={query}><ContainerProvider container={container}><Move /><Routes>
-      <Route path="/companion/speak" element={selection ? <SpeakingPracticeScreen /> : <RealtimeScreen />} />
+      <Route path="/agent" element={<Keyed />} />
     </Routes></ContainerProvider></QueryClientProvider>
   </MemoryRouter></StrictMode>);
-}
-async function choose() {
-  await userEvent.click(await screen.findByRole("checkbox", { name: /^share/ }));
-  await userEvent.click(screen.getByRole("checkbox", { name: /I agree to stream/ }));
-  await userEvent.click(screen.getByRole("button", { name: "Continue to speaking" }));
 }
 beforeEach(() => { vi.stubGlobal("WebSocket", Socket); Socket.instances = []; audio.start.mockReset(); audio.player.mockReset(); audio.player.mockImplementation(player); });
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); vi.unstubAllGlobals(); });
@@ -71,8 +71,8 @@ afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear())
 describe("speaking startup cancellation", () => {
   it("does not ask for the microphone or connect when authentication resolves after leaving", async () => {
     const pending = deferred<typeof AUTH>();
-    const view = mount(false, vi.fn(() => pending.promise));
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const view = mount(vi.fn(() => pending.promise));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     view.unmount();
     await act(async () => { pending.resolve(AUTH); });
     expect(audio.start).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe("speaking startup cancellation", () => {
     const pending = deferred<PcmRecorder>(), capture = recorder(), playback = player();
     audio.start.mockReturnValue(pending.promise); audio.player.mockReturnValue(playback);
     const view = mount();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     expect(audio.start).toHaveBeenCalledTimes(1);
     view.unmount();
     await act(async () => { pending.resolve(capture); });
@@ -93,24 +93,23 @@ describe("speaking startup cancellation", () => {
     expect(Socket.instances).toHaveLength(0);
   });
 
-  it.each(["Choose other words", "Another video"])("cancels pending capture on %s and requires fresh consent", async (action) => {
+  it("cancels a pending capture when the learner moves to another video", async () => {
     const pending = deferred<PcmRecorder>(), capture = recorder();
     audio.start.mockReturnValue(pending.promise);
-    mount(true); await choose();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
-    await userEvent.click(screen.getByRole("button", { name: action }));
+    mount();
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(screen.getByRole("button", { name: "Another video" }));
     await act(async () => { pending.resolve(capture); });
     expect(capture.dispose).toHaveBeenCalledTimes(1);
     expect(Socket.instances).toHaveLength(0);
-    expect(screen.getByRole("checkbox", { name: /I agree to stream/ })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Continue to speaking" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Start" })).toBeEnabled();
   });
 
   it("ignores a pending capture rejection after leaving", async () => {
     const pending = deferred<PcmRecorder>(), playback = player();
     audio.start.mockReturnValue(pending.promise); audio.player.mockReturnValue(playback);
     const view = mount();
-    await userEvent.click(screen.getByRole("button", { name: "Start" })); view.unmount();
+    await userEvent.click(await screen.findByRole("button", { name: "Start" })); view.unmount();
     await act(async () => { pending.reject(new Error("synthetic capture failure")); });
     expect(playback.close).toHaveBeenCalledTimes(1);
     expect(Socket.instances).toHaveLength(0);
@@ -121,9 +120,9 @@ describe("speaking startup cancellation", () => {
     audio.start.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
     audio.player.mockReturnValueOnce(firstPlayer).mockReturnValueOnce(secondPlayer);
     mount();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     const previous = Socket.instances[0];
-    act(() => { previous.open(); previous.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] }); });
+    act(() => { previous.open(); previous.receive({ type: "ended", reason: "learner_ended", follow_ups: [] }); });
     await userEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(previous.close).toHaveBeenCalledTimes(1);
     const current = Socket.instances[1];
@@ -139,7 +138,7 @@ describe("speaking startup cancellation", () => {
   it("can retry a microphone failure in the current screen", async () => {
     audio.start.mockRejectedValueOnce(new Error("synthetic microphone failure")).mockResolvedValueOnce(recorder());
     mount();
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     expect(screen.getByRole("alert")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(Socket.instances).toHaveLength(1);

@@ -8,6 +8,7 @@ import {
   readPlayerMessage,
   youTubeEmbedSrc,
 } from "../../../lib/media";
+import { T, useT } from "../../../i18n/i18n";
 
 export interface ActivityRendererProps {
   activity: ParsedActivity;
@@ -18,13 +19,14 @@ export interface ActivityRendererProps {
 // All renderers submit ONLY learner responses. Expected answers never appear
 // in these components; the backend owns grading.
 export function McqRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
+  const t = useT();
   const [selected, setSelected] = useState<number | null>(null);
   if (activity.payload.kind !== "mcq") return null;
   const { question, options } = activity.payload.execution;
   return (
     <div className="stack">
       <h2 className="activity-question">{question}</h2>
-      <div className="stack tight" role="radiogroup" aria-label="Answer options">
+      <div className="stack tight" role="radiogroup" aria-label={t("Answer options")}>
         {options.map((option, index) => (
           <button
             key={index}
@@ -45,23 +47,24 @@ export function McqRenderer({ activity, busy, onSubmit }: ActivityRendererProps)
         disabled={busy || selected === null}
         onClick={() => selected !== null && onSubmit({ selected_option: selected })}
       >
-        {busy ? "Submitting…" : "Check"}
+        {busy ? <T>Submitting…</T> : <T>Check</T>}
       </button>
     </div>
   );
 }
 
 export function ClozeRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
+  const t = useT();
   const [text, setText] = useState("");
   if (activity.payload.kind !== "cloze") return null;
   const { cloze_text } = activity.payload.execution;
   return (
     <div className="stack">
-      <h2>Complete the sentence</h2>
-      <p className="cloze-text" aria-label="Sentence with a blank">
+      <h2><T>Complete the sentence</T></h2>
+      <p className="cloze-text" aria-label={t("Sentence with a blank")}>
         {renderCloze(cloze_text)}
       </p>
-      <label htmlFor="cloze-answer">Your answer for the blank</label>
+      <label htmlFor="cloze-answer"><T>Your answer for the blank</T></label>
       <input
         id="cloze-answer"
         type="text"
@@ -70,7 +73,7 @@ export function ClozeRenderer({ activity, busy, onSubmit }: ActivityRendererProp
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && text.trim()) onSubmit({ text: text.trim() });
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && text.trim()) onSubmit({ text: text.trim() });
         }}
       />
       <button
@@ -79,7 +82,7 @@ export function ClozeRenderer({ activity, busy, onSubmit }: ActivityRendererProp
         disabled={busy || !text.trim()}
         onClick={() => onSubmit({ text: text.trim() })}
       >
-        {busy ? "Submitting…" : "Check"}
+        {busy ? <T>Submitting…</T> : <T>Check</T>}
       </button>
     </div>
   );
@@ -99,6 +102,7 @@ function renderCloze(clozeText: string): React.ReactNode {
 }
 
 export function DictationRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
+  const t = useT();
   const [text, setText] = useState("");
   const [playing, setPlaying] = useState(false);
   const [played, setPlayed] = useState(false);
@@ -178,7 +182,7 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
       <div className="dictation-audio">
         <iframe
           ref={iframeRef}
-          title="Dictation audio"
+          title={t("Dictation audio")}
           src={src}
           // `autoplay` lets the learner's click on Play start this cross-origin player;
           // without it the browser waited for a click inside the video itself.
@@ -187,11 +191,11 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
         />
         <div className="row">
           <button type="button" className="btn secondary" onClick={play} disabled={playing}>
-            {playing ? "Playing…" : played ? "Play again" : "Play"}
+            {playing ? <T>Playing…</T> : played ? <T>Play again</T> : <T>Play</T>}
           </button>
         </div>
       </div>
-      <label htmlFor="dictation-answer">Type what you hear</label>
+      <label htmlFor="dictation-answer"><T>Type what you hear</T></label>
       <textarea
         id="dictation-answer"
         rows={3}
@@ -206,7 +210,7 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
         disabled={busy || !text.trim()}
         onClick={() => onSubmit({ text: text.trim() })}
       >
-        {busy ? "Submitting…" : "Check"}
+        {busy ? <T>Submitting…</T> : <T>Check</T>}
       </button>
     </div>
   );
@@ -215,11 +219,11 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
 export function UnknownActivityRenderer({ activity }: { activity: ParsedActivity }) {
   return (
     <div className="stack">
-      <h2>Activity unavailable</h2>
+      <h2><T>Activity unavailable</T></h2>
       <p className="muted">
-        This activity type is not supported on Web yet. You can continue to the next item.
+        <T>This activity type is not supported on Web yet. You can continue to the next item.</T>
       </p>
-      <p className="small muted">Type: {activity.activityType}</p>
+      <p className="small muted"><T activityType={activity.activityType}>{"Type: {activityType}"}</T></p>
     </div>
   );
 }

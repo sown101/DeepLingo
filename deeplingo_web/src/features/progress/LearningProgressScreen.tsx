@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useContainer } from "../../app/container";
 import { RUNG_LABELS } from "../words/wordsModels";
 import { pendingAnalysis, UUID, wordProgress, type SpeakingHistoryItem } from "./learningProgressModels";
+import { T, useT } from "../../i18n/i18n";
 
 export function LearningProgressScreen() {
   const { onboarding } = useContainer();
@@ -11,15 +12,16 @@ export function LearningProgressScreen() {
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile(), retry: false });
   const selected = params.get("language");
   const language = selected === "en" || selected === "zh" ? selected : profile.data?.learning_language;
-  if (profile.isPending) return <p role="status">Loading learning progress…</p>;
-  if (profile.isError) return <div role="alert"><p>Your learning language could not be loaded.</p>
-    <button className="btn secondary" onClick={() => void profile.refetch()}>Retry learning language</button></div>;
-  if (language !== "en" && language !== "zh") return <section className="stack"><h1>Learning progress</h1>
-    <Link to="/onboarding">Choose your learning language first</Link></section>;
+  if (profile.isPending) return <p role="status"><T>Loading learning progress…</T></p>;
+  if (profile.isError) return <div role="alert"><p><T>Your learning language could not be loaded.</T></p>
+    <button className="btn secondary" onClick={() => void profile.refetch()}><T>Retry learning language</T></button></div>;
+  if (language !== "en" && language !== "zh") return <section className="stack"><h1><T>Learning progress</T></h1>
+    <Link to="/onboarding"><T>Choose your learning language first</T></Link></section>;
   return <Progress key={`${language}:${params.get("video") ?? ""}`} language={language} videoId={params.get("video")} />;
 }
 
 function Progress({ language, videoId }: { language: "en" | "zh"; videoId: string | null }) {
+  const t = useT();
   const { words, progress, library } = useContainer();
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -57,65 +59,65 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
   function chooseVideo(value: string) { const next = new URLSearchParams(params); if (value) next.set("video", value); else next.delete("video"); setParams(next); }
 
   return <section className="stack learning-progress">
-    <div className="row between"><div><h1>Learning progress</h1><p className="muted">Your word-use stages and speaking updates.</p></div>
-      <button className="btn secondary" disabled={targets.isFetching || history.isFetching} onClick={() => { void targets.refetch(); if (validVideo) void history.refetch(); }}>Refresh progress</button>
+    <div className="row between"><div><h1><T>Learning progress</T></h1><p className="muted"><T>Your word-use stages and speaking updates.</T></p></div>
+      <button className="btn secondary" disabled={targets.isFetching || history.isFetching} onClick={() => { void targets.refetch(); if (validVideo) void history.refetch(); }}><T>Refresh progress</T></button>
     </div>
-    <label className="stack tight">Learning language
+    <label className="stack tight"><T>Learning language</T>
       <select value={language} onChange={event => chooseLanguage(event.target.value)}><option value="en">English</option><option value="zh">中文</option></select>
     </label>
     <section className="card stack" aria-labelledby="word-stages-title">
-      <h2 id="word-stages-title">Your word stages</h2>
-      <p>Current stages across your practice in this language. A stage records evidence for a word, not an overall language score.</p>
-      {targets.isPending ? <p role="status">Loading word stages…</p> : targets.isError ? <div role="alert"><p>Your word stages could not be loaded.</p>
-        <button className="btn secondary" onClick={() => void targets.refetch()}>Retry word stages</button></div> : <>
-        <dl className="card-grid" aria-label="Word stages">{summary.stages.map((count, rung) => <div className="card" key={rung}>
+      <h2 id="word-stages-title"><T>Your word stages</T></h2>
+      <p><T>Current stages across your practice in this language. A stage records evidence for a word, not an overall language score.</T></p>
+      {targets.isPending ? <p role="status"><T>Loading word stages…</T></p> : targets.isError ? <div role="alert"><p><T>Your word stages could not be loaded.</T></p>
+        <button className="btn secondary" onClick={() => void targets.refetch()}><T>Retry word stages</T></button></div> : <>
+        <dl className="card-grid" aria-label={t("Word stages")}>{summary.stages.map((count, rung) => <div className="card" key={rung}>
           <dt>{RUNG_LABELS[rung]}</dt><dd className="expression">{count}</dd>
         </div>)}</dl>
-        {current.length === 0 ? <p>No tracked words yet. <Link to="/library">Choose a video to get started</Link>.</p> : null}
-        <p className="small muted">“Used with a hint” records supported use. “Used on your own” records independent use. These stages do not mark a word known.</p>
+        {current.length === 0 ? <p><T>No tracked words yet.</T> <Link to="/library"><T>Choose a video to get started</T></Link>.</p> : null}
+        <p className="small muted"><T>“Used with a hint” records supported use. “Used on your own” records independent use. These stages do not mark a word known.</T></p>
       </>}
     </section>
     <section className="card stack" aria-labelledby="keep-practising-title">
-      <h2 id="keep-practising-title">What to practise next</h2>
+      <h2 id="keep-practising-title"><T>What to practise next</T></h2>
       {targets.isSuccess ? <>
-        {summary.due.length ? <p>{summary.due.length} {summary.due.length === 1 ? "word is" : "words are"} due on your existing review schedule. <Link to="/review/quick">Start Quick review</Link></p> : <p>No words are currently due on your review schedule.</p>}
-        <p>Saved words below the independent-use stage. Choose what to practise; viewing this list keeps your word plan as it is.</p>
+        {summary.due.length ? <p>{summary.due.length} {summary.due.length === 1 ? <T>word is</T> : <T>words are</T>} <T>due on your existing review schedule.</T> <Link to="/review/quick"><T>Start Quick review</T></Link></p> : <p><T>No words are currently due on your review schedule.</T></p>}
+        <p><T>Saved words below the independent-use stage. Choose what to practise; viewing this list keeps your word plan as it is.</T></p>
         {summary.toPractise.length ? <>
           <ul className="word-list">{summary.toPractise.slice(0, shown).map(word => <li className="row between" key={word.conceptId}>
             <span><strong>{word.text}</strong>{word.gloss ? <span className="muted"> · {word.gloss}</span> : null}</span>
-            <span>{RUNG_LABELS[word.rung]} · {word.status === "backlog" ? "Waiting" : "Learning"}</span>
+            <span>{RUNG_LABELS[word.rung]} · {word.status === "backlog" ? <T>Waiting</T> : <T>Learning</T>}</span>
           </li>)}</ul>
-          {summary.toPractise.length > shown ? <button className="btn ghost" onClick={() => setShown(n => n + 8)}>Show more practice words</button> : null}
-          <Link className="btn secondary" to="/companion/speak?entry=home">Choose words and speak</Link>
-        </> : <p>No saved active or waiting words below that stage.</p>}
-      </> : <p className="muted">Practice suggestions appear when your word stages are available.</p>}
-      <Link to="/words">Manage my words</Link>
+          {summary.toPractise.length > shown ? <button className="btn ghost" onClick={() => setShown(n => n + 8)}><T>Show more practice words</T></button> : null}
+          <Link className="btn secondary" to="/agent?mode=voice&entry=home"><T>Practise with your agent</T></Link>
+        </> : <p><T>No saved active or waiting words below that stage.</T></p>}
+      </> : <p className="muted"><T>Practice suggestions appear when your word stages are available.</T></p>}
+      <Link to="/words"><T>Manage my words</T></Link>
     </section>
     <section className="card stack" aria-labelledby="speaking-history-title">
-      <h2 id="speaking-history-title">Speaking history</h2>
-      <p>Selected words and confirmed use from your speaking updates. An empty result does not mean your whole conversation was incorrect.</p>
-      <label className="stack tight">History for video
+      <h2 id="speaking-history-title"><T>Speaking history</T></h2>
+      <p><T>Selected words and confirmed use from your speaking updates. An empty result does not mean your whole conversation was incorrect.</T></p>
+      <label className="stack tight"><T>History for video</T>
         <select value={videoId ?? ""} onChange={event => chooseVideo(event.target.value)}>
           <option value="">All conversations</option>
           {(videos.data ?? []).filter(video => video.language_code === language).map(video => <option key={video.library_item_id} value={video.library_item_id}>{video.title}</option>)}
         </select>
       </label>
-      {videoId ? <button className="btn ghost" onClick={() => chooseVideo("")}>Clear video filter</button> : null}
-      <p className="small muted">The video filter applies to history. Word stages above include all your practice in this language.</p>
-      {videos.isError ? <div role="alert"><p>Video names could not be loaded. Your history is still available.</p>
-        <button className="btn secondary" onClick={() => void videos.refetch()}>Retry video names</button></div> : null}
-      {!validVideo ? <p role="alert">This video filter is not valid. Clear it to see your history.</p>
-        : history.isPending ? <p role="status">Loading speaking history…</p>
-        : history.isError && !history.data ? <div role="alert"><p>Your speaking history could not be loaded.</p>
-          <button className="btn secondary" onClick={() => void history.refetch()}>Retry speaking history</button></div>
+      {videoId ? <button className="btn ghost" onClick={() => chooseVideo("")}><T>Clear video filter</T></button> : null}
+      <p className="small muted"><T>The video filter applies to history. Word stages above include all your practice in this language.</T></p>
+      {videos.isError ? <div role="alert"><p><T>Video names could not be loaded. Your history is still available.</T></p>
+        <button className="btn secondary" onClick={() => void videos.refetch()}><T>Retry video names</T></button></div> : null}
+      {!validVideo ? <p role="alert"><T>This video filter is not valid. Clear it to see your history.</T></p>
+        : history.isPending ? <p role="status"><T>Loading speaking history…</T></p>
+        : history.isError && !history.data ? <div role="alert"><p><T>Your speaking history could not be loaded.</T></p>
+          <button className="btn secondary" onClick={() => void history.refetch()}><T>Retry speaking history</T></button></div>
         : <>
-          {history.isRefetchError ? <p role="alert">Speaking updates could not be refreshed. Loaded history may be out of date.</p> : null}
-          {sessions.length === 0 ? <p>No speaking updates yet for this selection. Updates appear after speaking with analysis enabled.</p> : null}
+          {history.isRefetchError ? <p role="alert"><T>Speaking updates could not be refreshed. Loaded history may be out of date.</T></p> : null}
+          {sessions.length === 0 ? <p><T>No speaking updates yet for this selection. Updates appear after speaking with analysis enabled.</T></p> : null}
           <ul className="word-list">{sessions.map(item => <HistoryCard key={item.sessionId} item={item}
             title={item.libraryItemId ? byId.get(item.libraryItemId)?.title : undefined}
             videoAvailable={Boolean(item.libraryItemId && byId.has(item.libraryItemId))} />)}</ul>
-          {history.isFetchNextPageError ? <p role="alert">Older updates could not be loaded. Please try again.</p> : null}
-          {history.hasNextPage ? <button className="btn secondary" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>Load older sessions</button> : null}
+          {history.isFetchNextPageError ? <p role="alert"><T>Older updates could not be loaded. Please try again.</T></p> : null}
+          {history.hasNextPage ? <button className="btn secondary" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}><T>Load older sessions</T></button> : null}
         </>}
     </section>
   </section>;
@@ -123,13 +125,13 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
 
 function HistoryCard({ item, title, videoAvailable }: { item: SpeakingHistoryItem; title?: string; videoAvailable: boolean }) {
   return <li className="card stack">
-    <h3>{title ?? (item.libraryItemId ? "Video unavailable" : "Speaking practice")}</h3>
+    <h3>{title ?? (item.libraryItemId ? <T>Video unavailable</T> : <T>Speaking practice</T>)}</h3>
     <time dateTime={item.occurredAt}>{new Date(item.occurredAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
-    {pendingAnalysis(item.status) ? <p role="status">Reviewing selected word use…</p>
-      : item.status === "completed" ? item.events.length === 0 ? <p>No reliable word use was confirmed in this session.</p>
-        : <ul>{item.events.map(event => <li key={event.conceptId}><strong>{event.text}</strong> · {event.kind === "framed_use" ? "Used with support" : "Used independently"}</li>)}</ul>
-      : <p>This speaking update {item.status === "expired" ? "expired" : "could not be completed"}. You can continue practising.</p>}
-    <details><summary>Selected words ({item.targets.length})</summary><ul>{item.targets.map(word => <li key={word.conceptId}>{word.text}</li>)}</ul></details>
-    {videoAvailable ? <Link to={`/library/videos/${item.libraryItemId}/watch`}>Watch this video</Link> : null}
+    {pendingAnalysis(item.status) ? <p role="status"><T>Reviewing selected word use…</T></p>
+      : item.status === "completed" ? item.events.length === 0 ? <p><T>No reliable word use was confirmed in this session.</T></p>
+        : <ul>{item.events.map(event => <li key={event.conceptId}><strong>{event.text}</strong> · {event.kind === "framed_use" ? <T>Used with support</T> : <T>Used independently</T>}</li>)}</ul>
+      : <p><T>This speaking update</T> {item.status === "expired" ? <T>expired</T> : <T>could not be completed</T>}<T>. You can continue practising.</T></p>}
+    <details><summary><T length={item.targets.length}>{"Selected words ({length})"}</T></summary><ul>{item.targets.map(word => <li key={word.conceptId}>{word.text}</li>)}</ul></details>
+    {videoAvailable ? <Link to={`/library/videos/${item.libraryItemId}/watch`}><T>Watch this video</T></Link> : null}
   </li>;
 }

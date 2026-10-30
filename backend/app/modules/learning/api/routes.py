@@ -1,7 +1,10 @@
 from uuid import UUID
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, status
+from app.bootstrap.wiring.notebook_topics import get_notebook_topics_service
+from app.modules.learning.application.notebook_topics import NotebookTopicsService, TopicError, TopicGroup, TopicProposal, TopicSelection
 
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
@@ -32,6 +35,28 @@ from app.modules.learning.application.video_learning_views import (
 from app.modules.learning.application.views import ActivityExecutionResult
 
 router = APIRouter()
+
+
+@router.post("/learner/me/lists/topic-proposals", response_model=TopicProposal)
+def propose_notebook_topics(body: TopicSelection, current_user: CurrentUser = Depends(require_authenticated_user),
+                            service: NotebookTopicsService = Depends(get_notebook_topics_service)):
+    try:
+        return service.propose(current_user, body)
+    except TopicError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Notebook suggestions unavailable") from exc
+
+
+@router.post("/learner/me/lists/apply-topic-proposal", response_model=dict)
+def apply_notebook_topic(body: TopicGroup, current_user: CurrentUser = Depends(require_authenticated_user),
+                         service: NotebookTopicsService = Depends(get_notebook_topics_service)):
+    try:
+        return service.apply(current_user, body)
+    except TopicError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Notebook update unavailable") from exc
 
 
 @router.get("/learner/me/session-activities/{session_activity_id}/execute", response_model=ActivityExecutionResult)
@@ -116,12 +141,16 @@ def start_example_practice(
 @router.get("/learner/me/quick-review", response_model=QuickReviewPreview)
 def preview_quick_review(
     group_id: UUID | None = None,
+    question_type: Literal["mcq", "cloze"] = "mcq",
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: QuickReviewService = Depends(get_quick_review_service),
 ) -> QuickReviewPreview:
     """M1 S5: how many due and new words Quick review can offer now (counts only)."""
     try:
-        return service.preview(current_user, group_id=group_id) if group_id is not None else service.preview(current_user)
+        options = {"group_id": group_id} if group_id is not None else {}
+        if question_type != "mcq":
+            options["question_type"] = question_type
+        return service.preview(current_user, **options)
     except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
 
@@ -129,13 +158,17 @@ def preview_quick_review(
 @router.post("/learner/me/quick-review/sessions", response_model=VideoLearningSessionStart)
 def start_quick_review(
     group_id: UUID | None = None,
+    question_type: Literal["mcq", "cloze"] = "mcq",
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: QuickReviewService = Depends(get_quick_review_service),
 ) -> VideoLearningSessionStart:
     """M1 S5: resume the open Quick review batch or build a new one, then run it through
     /quick-review/sessions/{id}/next. The learner sends no content."""
     try:
-        return service.start(current_user, group_id=group_id) if group_id is not None else service.start(current_user)
+        options = {"group_id": group_id} if group_id is not None else {}
+        if question_type != "mcq":
+            options["question_type"] = question_type
+        return service.start(current_user, **options)
     except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc
     except httpx.TransportError as exc:

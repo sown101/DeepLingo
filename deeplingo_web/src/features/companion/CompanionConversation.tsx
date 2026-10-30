@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { pcmDurationMs } from "../../lib/audio/wav";
 import type { CompanionEntry, CompanionTurn, PracticeSuggestion } from "./companionModels";
+import { T, useT } from "../../i18n/i18n";
 
 type Phase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -72,9 +73,9 @@ export interface CompanionConversationProps {
 
 // One conversation with the companion: practice only, nothing here changes scores or reviews.
 export function CompanionConversation({ entry, item, embedded = false, onPractice, onLeave }: CompanionConversationProps) {
+  const t = useT();
   const { companion } = useContainer();
   const [phase, setPhase] = useState<Phase>(embedded ? "ready" : "starting");
-  const [consent, setConsent] = useState<"hidden" | "saving" | "decided">("hidden");
   const [turns, setTurns] = useState<CompanionTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
@@ -85,7 +86,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const generationRef = useRef(0);
   const playerRef = useRef<{ audio: HTMLAudioElement | null; url: string | null }>({ audio: null, url: null });
   const latest = turns[turns.length - 1];
-  // The newest open ticket, read when leaving to let the server keep memory notes.
+  // The newest open ticket, read when leaving to let the server close the conversation.
   const openTicketRef = useRef<{ ticket: string; spoke: boolean } | null>(null);
   useEffect(() => {
     openTicketRef.current = latest?.session_ticket
@@ -105,7 +106,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setPhase("starting");
     setError(null);
     setTurns([]);
-    setConsent("hidden");
     try {
       const turn = await companion.start(entry, item);
       if (generation === generationRef.current) accept(turn);
@@ -151,17 +151,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setTurns([]);
     setError(null);
     setPhase("ready");
-  }
-
-  async function decideMemory(enabled: boolean) {
-    setConsent("saving");
-    try {
-      await companion.setMemoryEnabled(enabled);
-      setConsent("decided");
-    } catch {
-      setConsent("hidden");
-      setError("We could not save your choice. Please try again.");
-    }
   }
 
   async function startRecording() {
@@ -223,72 +212,37 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   return (
     <div className={embedded ? "companion-conversation embedded" : "companion-conversation"}>
       <div className="row between">
-        <Heading>{embedded ? "Companion" : "Talk with your companion"}</Heading>
-        {latest ? <span className="muted small">Turn {latest.turn} of {latest.max_turns}</span> : null}
+        <Heading>{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
+        {latest ? <span className="muted small"><T turn={latest.turn} max_turns={latest.max_turns}>{"Turn {turn} of {max_turns}"}</T></span> : null}
       </div>
-      {latest ? <p className="muted">Topic: {latest.topic}</p> : null}
+      {latest ? <p className="muted"><T topic={latest.topic}>{"Topic: {topic}"}</T></p> : null}
       <p className="muted small">
-        Practice only: nothing here changes your scores or reviews.{" "}
-        <Link to="/companion/memory">What your companion remembers</Link>
+        <T>Practice only: nothing here changes your scores or reviews.</T>
         {embedded ? null : (
           <>
             {" · "}
-            <Link to={`/companion/realtime?entry=${entry}${item ? `&item=${item}` : ""}`}>Reflex practice (trial)</Link>
+            <Link to={`/companion/realtime?entry=${entry}${item ? `&item=${item}` : ""}`}><T>Reflex practice (trial)</T></Link>
           </>
         )}
       </p>
 
       {phase === "ready" ? (
         <div className="workspace-card">
-          <p className="muted">Talk about your study part: what happens in it and your own experience.</p>
+          <p className="muted"><T>Talk about your study part: what happens in it and your own experience.</T></p>
           <button type="button" className="btn primary" onClick={() => void begin()}>
-            Start talking
+            <T>Start talking</T>
           </button>
         </div>
       ) : null}
 
       <div className="companion-layout">
         <div className="companion-thread">
-          {turns[0]?.memory_status === "ask" && consent !== "decided" ? (
-            <section className="card companion-consent" aria-label="Companion memory">
-              <h2>Cho phép bạn đồng hành ghi nhớ?</h2>
-              <p className="small">
-                Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò chuyện: chủ đề bạn thích, lỗi
-                bạn hay gặp, từ bạn đã dùng và cách bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò
-                chuyện. Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.{" "}
-                <Link to="/privacy">Chính sách quyền riêng tư</Link>
-              </p>
-              <div className="row">
-                <button type="button" className="btn primary small" disabled={consent === "saving"}
-                  onClick={() => void decideMemory(true)}>
-                  Cho phép
-                </button>
-                <button type="button" className="btn ghost small" disabled={consent === "saving"}
-                  onClick={() => void decideMemory(false)}>
-                  Không, cảm ơn
-                </button>
-              </div>
-            </section>
-          ) : null}
-
-          {turns[0] && turns[0].memory_used.length > 0 ? (
-            <details className="card companion-remembers">
-              <summary>
-                Bạn đồng hành đang nhớ {turns[0].memory_used.length} điều về bạn
-              </summary>
-              <ul className="small">
-                {turns[0].memory_used.map((note) => <li key={note.id}>{note.text}</li>)}
-              </ul>
-              <Link to="/companion/memory" className="small">Xem hoặc sửa ghi nhớ</Link>
-            </details>
-          ) : null}
-
           <ol className="companion-log" aria-live="polite">
             {turns.map((turn, index) => (
               <li key={index} className="companion-turn">
                 {turn.learner_transcript ? (
                   <div className="bubble learner">
-                    <span className="sr-only">You said: </span>{turn.learner_transcript}
+                    <span className="sr-only"><T>You said:</T> </span>{turn.learner_transcript}
                   </div>
                 ) : null}
                 {turn.correction ? (
@@ -307,7 +261,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                     </ul>
                     {word.source_name ? (
                       <span className="small muted">
-                        Source:{" "}
+                        <T>Source:</T>{" "}
                         {word.source_url ? (
                           <a href={word.source_url} target="_blank" rel="noopener noreferrer">{word.source_name}</a>
                         ) : (
@@ -319,7 +273,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   </div>
                 ))}
                 {turn.used_items.length > 0 ? (
-                  <p className="small used-items">Nice! You used: {turn.used_items.map((used) => used.text).join(", ")}</p>
+                  <p className="small used-items"><T v1={turn.used_items.map((used) => used.text).join(", ")}>{"Nice! You used: {v1}"}</T></p>
                 ) : null}
                 <div className="bubble companion">
                   <span lang={turn.language_code}>{turn.reply}</span>
@@ -327,22 +281,22 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   <span className="row bubble-actions">
                     {turn.audio ? (
                       <button type="button" className="btn ghost small" onClick={() => playAudio(turn, playerRef.current)}>
-                        Play again
+                        <T>Play again</T>
                       </button>
                     ) : null}
                     <button type="button" className="btn ghost small"
                       aria-pressed={!!showSupport[index]}
                       onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}>
-                      Vietnamese
+                      <T>Vietnamese</T>
                     </button>
                   </span>
                 </div>
                 {turn.practice_suggestion && onPractice ? (
-                  <div className="bubble suggestion" aria-label="Practice suggestion">
+                  <div className="bubble suggestion" aria-label={t("Practice suggestion")}>
                     <span className="small" lang={turn.support_language_code}>{turn.practice_suggestion.reason}</span>
                     <button type="button" className="btn secondary small"
                       onClick={() => onPractice(turn.practice_suggestion!)}>
-                      Open {TOOL_LABEL[turn.practice_suggestion.tool]}
+                      <T v1={TOOL_LABEL[turn.practice_suggestion.tool]}>{"Open {v1}"}</T>
                     </button>
                   </div>
                 ) : null}
@@ -350,13 +304,13 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
             ))}
           </ol>
 
-          {phase === "starting" ? <p role="status">Starting the conversation…</p> : null}
-          {phase === "thinking" ? <p role="status">Listening and thinking…</p> : null}
+          {phase === "starting" ? <p role="status"><T>Starting the conversation…</T></p> : null}
+          {phase === "thinking" ? <p role="status"><T>Listening and thinking…</T></p> : null}
           {error ? <p className="error" role="alert">{error}</p> : null}
         </div>
 
         {phase !== "ready" ? (
-          <aside className="companion-stage" data-phase={phase} aria-label="Conversation controls">
+          <aside className="companion-stage" data-phase={phase} aria-label={t("Conversation controls")}>
             <div className="voice-orb" aria-hidden="true">
               <span className="voice-orb-ring" />
               <span className="voice-orb-core">
@@ -368,7 +322,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
               </span>
             </div>
             {latest && !latest.finished && (phase === "idle" || phase === "recording") ? (
-              <section className="companion-hints" aria-label="Hints">
+              <section className="companion-hints" aria-label={t("Hints")}>
                 {hintLevel >= 1 && latest.hints.question ? <p>{latest.hints.question}</p> : null}
                 {hintLevel >= 2 && latest.hints.items.length > 0 ? (
                   <ul className="hint-items">
@@ -383,11 +337,11 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                 ) : null}
                 {hintLevel >= 4 && latest.hints.model_sentence ? (
                   <p><span lang={latest.language_code}>{latest.hints.model_sentence}</span><br />
-                    <span className="small muted">Now say it in your own words.</span></p>
+                    <span className="small muted"><T>Now say it in your own words.</T></span></p>
                 ) : null}
                 {hintLevel < 4 ? (
                   <button type="button" className="btn secondary small" onClick={() => setHintLevel((level) => level + 1)}>
-                    {hintLevel === 0 ? "Need a hint?" : "Another hint"}
+                    {hintLevel === 0 ? <T>Need a hint?</T> : <T>Another hint</T>}
                   </button>
                 ) : null}
               </section>
@@ -396,22 +350,22 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
             <div className="row companion-controls">
               {phase === "idle" ? (
                 <button type="button" className="btn primary" onClick={() => void startRecording()}>
-                  Tap to speak
+                  <T>Tap to speak</T>
                 </button>
               ) : null}
               {phase === "recording" ? (
                 <button type="button" className="btn primary recording" onClick={() => void stopRecording()}>
-                  Tap to send ({Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}s)
+                  <T v1={Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}>{"Tap to send ({v1}s)"}</T>
                 </button>
               ) : null}
               {/* M1 Q1: study-plan follow-ups are not offered on web. */}
               {phase === "finished" || phase === "failed" ? (
                 <button type="button" className="btn primary" onClick={() => void begin()}>
-                  Start a new conversation
+                  <T>Start a new conversation</T>
                 </button>
               ) : null}
               <button type="button" className="btn ghost" onClick={leave}>
-                {embedded ? "End conversation" : "Leave"}
+                {embedded ? <T>End conversation</T> : <T>Leave</T>}
               </button>
             </div>
           </aside>

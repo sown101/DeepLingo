@@ -4,6 +4,7 @@ import { useContainer } from "../../app/container";
 import type { LearningPreparationStatus } from "../../lib/api/dto";
 import { formatClock } from "./workspace/workspaceModels";
 import { VideoCoverageCard } from "../coverage/CoverageViews";
+import { T } from "../../i18n/i18n";
 
 export function VideoDetailScreen() {
   const { libraryItemId = "" } = useParams();
@@ -30,7 +31,7 @@ export function VideoDetailScreen() {
   if (detailQuery.isLoading) {
     return (
       <section className="stack">
-        <p role="status">Loading video…</p>
+        <p role="status"><T>Loading video…</T></p>
       </section>
     );
   }
@@ -40,18 +41,18 @@ export function VideoDetailScreen() {
     return (
       <section className="stack">
         <div className="card error-card" role="alert">
-          <h1>Video unavailable</h1>
+          <h1><T>Video unavailable</T></h1>
           <p>
             {status === 404
-              ? "This video is not in your Library."
-              : "We could not load this video. Please try again."}
+              ? <T>This video is not in your Library.</T>
+              : <T>We could not load this video. Please try again.</T>}
           </p>
           <div className="row">
             <button type="button" className="btn secondary" onClick={() => detailQuery.refetch()}>
-              Retry
+              <T>Retry</T>
             </button>
             <Link className="btn ghost" to="/library">
-              Back to Library
+              <T>Back to Library</T>
             </Link>
           </div>
         </div>
@@ -64,7 +65,7 @@ export function VideoDetailScreen() {
   return (
     <section className="stack video-detail">
       <Link className="back-link" to="/library">
-        Back to Library
+        <T>Back to Library</T>
       </Link>
 
       <div className="detail-layout">
@@ -98,9 +99,9 @@ export function VideoDetailScreen() {
             <Link className="action-card primary" aria-describedby={`${libraryItemId}-watch-desc`} to={`/library/videos/${libraryItemId}/watch`}>
               <span className="action-icon watch" aria-hidden="true" />
               <span className="action-text">
-                <strong>{resumeMs > 0 ? `Continue ${formatClock(resumeMs)}` : "Watch"}</strong>
+                <strong>{resumeMs > 0 ? `Continue ${formatClock(resumeMs)}` : <T>Watch</T>}</strong>
                 <span id={`${libraryItemId}-watch-desc`} aria-hidden="true">
-                  {resumeMs > 0 ? "Pick up where you left off" : "With an interactive transcript"}
+                  {resumeMs > 0 ? <T>Pick up where you left off</T> : <T>With an interactive transcript</T>}
                 </span>
               </span>
             </Link>
@@ -108,15 +109,15 @@ export function VideoDetailScreen() {
             <Link className="action-card" aria-describedby={`${libraryItemId}-dictation-desc`} to={`/library/videos/${libraryItemId}/watch?mode=dictation`}>
               <span className="action-icon dictation" aria-hidden="true" />
               <span className="action-text">
-                <strong>Dictation</strong>
-                <span id={`${libraryItemId}-dictation-desc`} aria-hidden="true">Listen to each sentence and write it</span>
+                <strong><T>Dictation</T></strong>
+                <span id={`${libraryItemId}-dictation-desc`} aria-hidden="true"><T>Listen to each sentence and write it</T></span>
               </span>
             </Link>
             <Link className="action-card" aria-describedby={`${libraryItemId}-shadowing-desc`} to={`/library/videos/${libraryItemId}/watch?mode=shadowing`}>
               <span className="action-icon shadowing" aria-hidden="true" />
               <span className="action-text">
-                <strong>Shadowing</strong>
-                <span id={`${libraryItemId}-shadowing-desc`} aria-hidden="true">Repeat sentences after the video</span>
+                <strong><T>Shadowing</T></strong>
+                <span id={`${libraryItemId}-shadowing-desc`} aria-hidden="true"><T>Repeat sentences after the video</T></span>
               </span>
             </Link>
           </div>
@@ -136,43 +137,42 @@ function LearningStatusLine({ status }: { status: LearningPreparationStatus }) {
     case "processing":
       return (
         <>
-          <h2>Preparing learning material</h2>
+          <h2><T>Preparing learning material</T></h2>
           <p className="muted">
-            Practice will become available when the server finishes preparing this video.
+            <T>Practice will become available when the server finishes preparing this video.</T>
           </p>
         </>
       );
     case "ready":
       return (
         <>
-          <h2>Ready for practice</h2>
-          <p className="muted">Watch the video, then practice what you learned.</p>
+          <h2><T>Ready for practice</T></h2>
+          <p className="muted"><T>Watch the video, then practice what you learned.</T></p>
         </>
       );
     case "no_content":
       return (
         <>
-          <h2>No practice material</h2>
+          <h2><T>No practice material</T></h2>
           <p className="muted">
-            This video can be watched, but no practice material was found for it.
+            <T>This video can be watched, but no practice material was found for it.</T>
           </p>
         </>
       );
     case "failed":
       return (
         <>
-          <h2>Preparation failed</h2>
+          <h2><T>Preparation failed</T></h2>
           <p className="muted">
-            Learning preparation failed for this video. You can still watch it, or retry
-            preparation from the Library.
+            <T>Learning preparation failed for this video. You can still watch it, or retry preparation from the Library.</T>
           </p>
         </>
       );
     default:
       return (
         <>
-          <h2>Practice availability unknown</h2>
-          <p className="muted">Practice availability is temporarily unavailable for this video.</p>
+          <h2><T>Practice availability unknown</T></h2>
+          <p className="muted"><T>Practice availability is temporarily unavailable for this video.</T></p>
         </>
       );
   }

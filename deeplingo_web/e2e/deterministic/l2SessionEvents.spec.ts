@@ -12,7 +12,7 @@ const JWT = "l2-dummy.header.token";
 
 for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "home" },
   { language: "zh", word: "机场", width: 390, entry: "video" }]) {
-  test(`L2 ${scenario.language}: async use events after explicit text consent`, async ({ page }, info) => {
+  test(`L2 ${scenario.language}: async use events under the stored consent`, async ({ page }, info) => {
     await page.setViewportSize({ width: scenario.width, height: 900 });
     const unexpected: string[] = [], errors: string[] = [];
     let microphoneFrames = 0, analysisReads = 0;
@@ -30,10 +30,8 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
         if (url.pathname.endsWith("/learner/me/language-profile")) body = {
           learning_language: scenario.language, support_language: "vi", is_complete: true,
         };
-        else if (url.pathname.endsWith("/learner/me/words")) body = { words: [{
-          concept_id: CONCEPT, language_code: scenario.language, text: scenario.word, kind: "vocabulary",
-          gloss: "Travel word", list: "saved", saved: true, save_source: "import", status: "backlog", rung: 0,
-        }], summary: null };
+        else if (url.pathname.endsWith("/learner/me/agent/consent")) body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
+        else if (url.pathname.endsWith("/learner/me/lists")) body = [];
         else if (url.pathname.endsWith("/speaking-sessions/" + SESSION)) body = {
           session_id: SESSION, status: ++analysisReads === 1 ? "projecting" : "completed",
           events: analysisReads > 1 ? [{ concept_id: CONCEPT, text: scenario.word, kind: "framed_use" }] : [],
@@ -56,8 +54,8 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
         const message = JSON.parse(raw);
         if (message.type === "auth") expect(message.token).toBe(JWT);
         else if (message.type === "start") {
-          expect(message.target_concept_ids).toEqual([CONCEPT]);
-          expect(message.analyze_session).toBe(true);
+          expect(message.target_concept_ids).toBeUndefined();
+          expect(message.analyze_session).toBeUndefined();
           expect(message.entry).toBe(scenario.entry);
           if (scenario.entry === "video") expect(message.library_item_id).toBe(ITEM);
           socket.send(JSON.stringify({ type: "ready", max_seconds: 60, language_code: scenario.language, topic: "Travel" }));
@@ -71,15 +69,8 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
         } else unexpected.push("WebSocket:" + message.type);
       });
     });
-    await page.goto(`/companion/speak?entry=${scenario.entry}${scenario.entry === "video" ? "&item=" + ITEM : ""}`);
-    const proceed = page.getByRole("button", { name: "Continue to speaking", exact: true });
-    await expect(proceed).toBeDisabled();
-    await page.getByRole("checkbox", { name: new RegExp("^" + scenario.word) }).check();
-    await expect(proceed).toBeDisabled();
-    await page.getByRole("checkbox", { name: /I agree to stream/ }).check();
-    await page.screenshot({ path: info.outputPath("l2-word-selection.png"), fullPage: true });
+    await page.goto(`/agent?mode=voice&entry=${scenario.entry}${scenario.entry === "video" ? "&item=" + ITEM : ""}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await proceed.click();
     await page.getByRole("button", { name: "Start", exact: true }).click();
     await expect(page.getByLabel("Transcript")).toContainText(scenario.language === "zh" ? "机场" : "airport");
     await expect.poll(() => microphoneFrames).toBeGreaterThan(0);
@@ -91,8 +82,6 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
     const framesAfterEnd = microphoneFrames;
     await page.waitForTimeout(350);
     expect(microphoneFrames).toBe(framesAfterEnd);
-    await page.getByRole("button", { name: "Choose other words", exact: true }).click();
-    await expect(page.getByRole("checkbox", { name: /I agree to stream/ })).not.toBeChecked();
     expect(unexpected).toEqual([]); expect(errors).toEqual([]);
   });
 }

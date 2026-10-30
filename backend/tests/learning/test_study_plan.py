@@ -11,7 +11,6 @@ from app.bootstrap.wiring.identity import get_jwt_verifier
 from app.bootstrap.wiring.study_plan import get_study_plan_service
 from app.main import app
 from app.modules.identity.contracts import CurrentUser
-from app.modules.learner.contracts import MemoryKind
 from app.modules.learning.application.study_plan import (
     StoredPlan,
     StoredPlanItem,
@@ -154,7 +153,7 @@ class FakeModel:
         return response_model.model_validate(self.output)
 
 
-def make_service(*, reviews=4, saved=0, videos=True, model=None, memory=None, store=None, profile=True):
+def make_service(*, reviews=4, saved=0, videos=True, model=None, recurring=None, store=None, profile=True):
     preferences = Mock()
     preferences.get_profile_for_user.return_value = (
         SimpleNamespace(language_code="en", support_language_code="vi") if profile else None)
@@ -171,7 +170,7 @@ def make_service(*, reviews=4, saved=0, videos=True, model=None, memory=None, st
     saved_reader = Mock()
     saved_reader.saved_to_practise.return_value = saved
     return StudyPlanService(preferences=preferences, library=library, videos=video_repo, reviews=review_reader,
-                            saved_words=saved_reader, memory=memory, model=model, store=store or FakeStore(),
+                            saved_words=saved_reader, recurring=recurring, model=model, store=store or FakeStore(),
                             clock=lambda: NOW)
 
 
@@ -234,20 +233,21 @@ def test_one_unsafe_reason_keeps_its_template_while_the_others_are_used():
     assert "điểm" not in plan.items[0].reason and plan.items[1].reason == "Nói chuyện về video nhé."
 
 
-def test_only_consented_recurring_errors_reach_the_prompt():
-    note = SimpleNamespace(kind=MemoryKind.RECURRING_ERROR, text="Hay quên thêm -ing sau like.")
-    interest = SimpleNamespace(kind=MemoryKind.INTEREST, text="Thích bóng đá.")
-    memory = Mock()
-    memory.status.return_value = "on"
-    memory.notes_for_session.return_value = [note, interest]
-    model = FakeModel({"intro": "Chào!", "reasons": [{"index": i, "reason": "Tốt."} for i in range(3)]})
-    make_service(model=model, memory=memory).today(USER, TODAY)
-    assert "Hay quên thêm -ing" in model.prompts[0] and "bóng đá" not in model.prompts[0]
+def test_recurring_kinds_of_mistake_reach_the_prompt_only_as_codes_and_a_failing_reader_is_ignored():
+    recurring = Mock()
+    recurring.recurring.return_value = ["verb_tense"]
+    reasons = {"intro": "Chào!", "reasons": [{"index": i, "reason": "Tốt."} for i in range(3)]}
+    model = FakeModel(reasons)
+    make_service(model=model, recurring=recurring).today(USER, TODAY)
+    assert "verb_tense" in model.prompts[0]
 
-    memory.status.return_value = "off"
-    model_off = FakeModel({"intro": "Chào!", "reasons": [{"index": i, "reason": "Tốt."} for i in range(3)]})
-    make_service(model=model_off, memory=memory).today(USER, TODAY)
-    assert "Hay quên" not in model_off.prompts[0]
+    recurring.recurring.return_value = []
+    model_none = FakeModel(reasons)
+    make_service(model=model_none, recurring=recurring).today(USER, TODAY)
+    assert "verb_tense" not in model_none.prompts[0]
+
+    recurring.recurring.side_effect = RuntimeError("database down")
+    assert make_service(recurring=recurring).today(USER, TODAY).items
 
 
 def test_failed_signal_read_stores_nothing():
@@ -355,7 +355,7 @@ def test_plan_round_trip_over_http(api):
     url = "/api/v1/v3/learner/me/plan"
     body = api.client.get(url, params={"day": "2026-10-17"}, headers=api.headers).json()
     assert [item["kind"] for item in body["items"]] == ["review", "video_practice", "conversation"]
-    assert set(body) == {"plan_id", "day", "language_code", "intro", "items"}
+    assert set(body) == {"plan_id", "day", "language_code", "intro", "items", "yesterday"}
     item_id = body["items"][1]["id"]
     accepted = api.client.post(f"{url}/items/{item_id}/accept", headers=api.headers)
     assert accepted.status_code == 200 and accepted.json()["status"] == "accepted"

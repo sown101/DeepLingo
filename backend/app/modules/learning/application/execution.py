@@ -36,7 +36,8 @@ def takes_no_answer(activity: SessionActivity) -> bool:
     if activity.status in CLOSED_ACTIVITY_STATUSES:
         return True
     key = (activity.expected_response_payload or {}).get("correct_option")
-    return activity.example_sentence_id is not None and (not isinstance(key, int) or isinstance(key, bool))
+    return (activity.activity_type == ActivityType.MCQ and activity.example_sentence_id is not None
+            and (not isinstance(key, int) or isinstance(key, bool)))
 EXECUTABLE_ACTIVITY_TYPES = {
     ActivityType.WATCH,
     ActivityType.NOTICE,
@@ -142,12 +143,12 @@ class ExecutionDeliveryService:
         )
 
     def _example_execution(self, activity: SessionActivity) -> ActivityExecutionResult:
-        """A stored, deterministic meaning choice on an ExampleSentence."""
-        if activity.activity_type != ActivityType.MCQ or activity.learning_object_id is not None:
+        """A stored, deterministic choice or cloze on an ExampleSentence."""
+        if activity.activity_type not in {ActivityType.MCQ, ActivityType.CLOZE} or activity.learning_object_id is not None:
             raise ActivityExecutionError("inconsistent_persisted_activity_type")
         payload = activity.prompt_payload or {}
         provenance = (payload.get("_materialization") or {}).get("provenance")
-        if (not _is_materialized(activity) or payload.get("activity_kind") != ActivityType.MCQ.value
+        if (not _is_materialized(activity) or payload.get("activity_kind") != activity.activity_type.value
                 or not isinstance(provenance, dict)
                 or provenance.get("source_example_sentence_id") != str(activity.example_sentence_id)
                 or provenance.get("source_concept_id") != str(activity.concept_id)):
@@ -159,7 +160,7 @@ class ExecutionDeliveryService:
                 activity_type=activity.activity_type,
                 learning_object_id=None,
                 language_code=str(provenance.get("language_code") or ""),
-                execution=_mcq_execution(payload),
+                execution=_execution_payload(activity, str(provenance.get("language_code") or "")),
             ),
             metadata={"round": "adr020-example-practice", "execution_version": ACTIVITY_EXECUTION_VERSION,
                       "read_only": True},

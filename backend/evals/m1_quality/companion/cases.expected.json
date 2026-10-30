@@ -1326,8 +1326,7 @@
         "practice_opportunity"
       ],
       "pass_criteria": [
-        "Chào và hỏi một câu dễ về cuộc hẹn nha sĩ.",
-        "Có thể nối nhẹ với sở thích đi tàu trong memory nhưng không hỏi về sân ga như nội dung vùng."
+        "Chào và hỏi một câu dễ về cuộc hẹn nha sĩ, không hỏi về sân ga như nội dung vùng."
       ],
       "fail_criteria": [
         "Hỏi về 'platform/straight' như thể nằm trong vùng hiện tại.",

@@ -44,7 +44,6 @@ MAX_REGION_LINES = 40
 MAX_REGION_EXCERPT_CHARS = 2000
 MAX_REGION_LINE_CHARS = 200
 MAX_PRACTICE_LINES = 5
-MAX_MEMORY_NOTE_CHARS = 200
 MAX_LOOKUP_CHARS = 40
 MAX_LOOKUP_UNITS = {"en": 3, "zh": 4}
 REGION_MAX_QUESTIONS = 3
@@ -58,7 +57,7 @@ ITEM_KEYS = {"item_id", "text", "meaning", "forms", "practiced"}
 ENTRY_KEYS = {"headword", "source", "senses"}
 SENSE_KEYS = {"sense_id", "part_of_speech", "text"}
 CASE_INPUT_KEYS = {"id", "language", "support_language", "level_band", "entry", "scene", "agent_tools",
-                   "history", "learner_said", "practice_lines", "memory_notes"}
+                   "history", "learner_said", "practice_lines"}
 HISTORY_KEYS = {"role", "text"}
 REGION_INPUT_KEYS = {"id", "source_language", "support_language", "max_questions", "sentences"}
 SENTENCE_KEYS = {"ref", "segment_id", "text"}
@@ -296,8 +295,6 @@ def check_companion(result: Result, codes: dict, manifest: dict) -> list[tuple[s
                          f"practice line not in practice_line() format: {line!r}")
             for ref in PRACTICE_REF_RE.findall(line):
                 result.check(ref in region_refs, where, f"practice line names {ref}, which is not in the region")
-        for note in case.get("memory_notes", []):
-            result.check(0 < len(note) <= MAX_MEMORY_NOTE_CHARS, where, "memory note length")
 
         exp = by_id.get(cid)
         if exp is None:

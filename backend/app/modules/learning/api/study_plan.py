@@ -35,10 +35,11 @@ def _call(action):
 @router.get("/learner/me/plan", response_model=StudyPlanView)
 def get_study_plan(
     day: date = Query(..., description="The learner's local date"),
+    utc_offset_minutes: int = Query(0, ge=-840, le=840, description="The learner's offset from UTC, to find yesterday"),
     user: CurrentUser = Depends(require_authenticated_user),
     service: StudyPlanService = Depends(get_study_plan_service),
 ):
-    return _call(lambda: service.today(user, day))
+    return _call(lambda: service.today(user, day, utc_offset_minutes))
 
 
 @router.post("/learner/me/plan/items/{item_id}/accept", response_model=StudyPlanItemView)

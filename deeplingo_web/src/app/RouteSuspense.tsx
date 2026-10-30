@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { T } from "../i18n/i18n";
 
 // Loading state for lazy-loaded route chunks. Never fabricates learner
 // state; route guards (RequireAuth / RequireOnboarding) resolve before the
@@ -6,7 +7,7 @@ import { Suspense, type ReactNode } from "react";
 export function RouteLoading() {
   return (
     <div className="page-center" role="status">
-      <p>Loading…</p>
+      <p><T>Loading…</T></p>
     </div>
   );
 }
@@ -16,7 +17,7 @@ export function RouteContentLoading() {
   return (
     <div className="route-loading" role="status">
       <span className="route-loading-bar" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only"><T>Loading…</T></span>
     </div>
   );
 }

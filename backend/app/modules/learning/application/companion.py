@@ -15,9 +15,7 @@ from datetime import date
 from functools import wraps
 from uuid import UUID
 
-from app.modules.learner.contracts import CompanionMemoryNote, MemoryKind
 from app.modules.learning.application.companion_ports import (
-    CompanionMemory,
     CompanionTicket,
     CompanionTicketCodec,
     ConversationFollowUps,
@@ -33,13 +31,9 @@ from app.modules.learning.application.companion_ports import (
 from app.modules.learning.application.companion_prompts import (
     COMPANION_TOOLS_SECTION,
     MAX_LOOKUP_ENTRIES,
-    COMPANION_MEMORY_PROMPT_VERSION,
-    COMPANION_MEMORY_SYSTEM_PROMPT,
     COMPANION_SYSTEM_PROMPT,
     CompanionAgentStep,
-    CompanionMemoryOutput,
     CompanionTurnOutput,
-    build_companion_memory_prompt,
     build_companion_turn_prompt,
     render_lookup_observation,
 )
@@ -51,7 +45,6 @@ from app.modules.learning.application.companion_views import (
     CompanionFrameView,
     CompanionHintsView,
     CompanionItemView,
-    CompanionMemoryUsedView,
     CompanionPracticeSuggestionView,
     CompanionSenseView,
     CompanionTurnView,
@@ -98,7 +91,6 @@ from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
 logger = logging.getLogger(__name__)
 
 MODEL_ATTEMPTS = 2
-MAX_KNOWN_NOTES = 8  # stored notes shown to the end-of-session memory call
 EXCERPT_SEGMENTS = 6
 _UNAVAILABLE = ("unavailable", "companion_unavailable", "The companion is temporarily unavailable.")
 _EXPIRED = ("invalid_input", "companion_session_invalid", "This conversation has ended. Start a new one.")
@@ -109,8 +101,8 @@ class PreparedConversation:
     """A new conversation's context before any model call."""
 
     ticket: CompanionTicket
-    memory_status: str
-    notes: tuple[CompanionMemoryNote, ...]
+    # The words to practise were chosen by the agent (due words of one topic), not taken from a video.
+    focused: bool = False
 
 
 @dataclass(frozen=True)
@@ -139,11 +131,11 @@ class CompanionService:
         self, *, preferences, catalog: LearnedItemCatalog, library, videos, transcripts, segments,
         due: DueConceptReader | None, model: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, synthesizer: SpeechSynthesizer | None,
-        tickets: CompanionTicketCodec | None, memory: CompanionMemory | None = None,
+        tickets: CompanionTicketCodec | None,
         word_lookup: WordLookup | None = None, follow_ups: ConversationFollowUps | None = None,
         lookups: LookupRecorder | None = None,
         regions: StudyRegionReader | None = None, practice=None,
-        target_catalog: SelectedTargetCatalog | None = None,
+        target_catalog: SelectedTargetCatalog | None = None, focus=None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -156,7 +148,6 @@ class CompanionService:
         self.transcriber = transcriber
         self.synthesizer = synthesizer
         self.tickets = tickets
-        self.memory = memory
         self.word_lookup = word_lookup
         self.lookups = lookups
         self.follow_ups = follow_ups
@@ -165,56 +156,55 @@ class CompanionService:
         # records that a turn about this video happened (the fact only).
         self.practice = practice
         self.target_catalog = target_catalog
+        self.focus = focus
 
     # --- Start -----------------------------------------------------------------
 
     def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                segment_id: UUID | None = None) -> PreparedConversation:
+                segment_id: UUID | None = None, topic_id: UUID | None = None) -> PreparedConversation:
         """Server-built context for a new conversation, shared by the turn-based and
-        the realtime mode: languages, topic, offered items and consented memory notes."""
+        the realtime mode: languages, topic and offered items."""
         language, support = self._languages(user)
+        if entry == CompanionEntry.HOME and library_item_id is None and segment_id is None and self.focus is not None:
+            choice = self.focus.choose(user.id, language_code=language, support_language_code=support, topic_id=topic_id)
+            if choice is not None and choice.items:
+                return self.prepare_selected(user, entry, None, [UUID(item.concept_id) for item in choice.items],
+                                             topic=choice.title)
         topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support,
                                                            segment_id=segment_id)
-        memory_status = self.memory.status(user.id) if self.memory is not None else "off"
-        notes = (self.memory.notes_for_session(user.id, language_code=language)
-                 if self.memory is not None and memory_status == "on" else [])
         ticket = CompanionTicket(
             user_id=user.id, language_code=language, support_language_code=support, entry=entry,
             library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
             topic=topic, items=tuple(items), history=(), turn=0,
-            memory_on=memory_status == "on", memory_notes=tuple(_note_line(note) for note in notes),
             excerpt=excerpt, region_lines=region_lines,
         )
-        return PreparedConversation(ticket=ticket, memory_status=memory_status, notes=tuple(notes))
+        return PreparedConversation(ticket=ticket)
 
     def prepare_selected(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                         concept_ids: list[UUID], segment_id: UUID | None = None) -> PreparedConversation:
-        """L2: explicit owned targets, including backlog; no activation, memory or provider call."""
+                         concept_ids: list[UUID], segment_id: UUID | None = None,
+                         topic: str | None = None) -> PreparedConversation:
+        """L2: explicit owned targets, including backlog; no activation or provider call."""
         language, support = self._languages(user)
         if self.target_catalog is None:
             raise SpeakingPracticeError(*_UNAVAILABLE)
         selected = self.target_catalog.select(user.id, concept_ids, language_code=language,
                                               support_language_code=support)
-        topic, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
-                                                    selected_items=selected, segment_id=segment_id)
+        context_topic, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
+                                                             selected_items=selected, segment_id=segment_id)
         ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
                                  entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
-                                 topic=topic, items=tuple(items), history=(), turn=0, excerpt=excerpt,
-                                 region_lines=lines)
-        return PreparedConversation(ticket=ticket, memory_status="off", notes=())
+                                 topic=topic or context_topic, items=tuple(items), history=(), turn=0,
+                                 excerpt=excerpt, region_lines=lines)
+        return PreparedConversation(ticket=ticket, focused=True)
 
     def end_conversation(self, user, prepared: PreparedConversation, history: list[CompanionMessage],
                          day: date | None) -> CompanionFinishView:
-        """A conversation held outside the ticket flow (realtime) ended. Memory and follow-ups
-        follow the same rules as the turn-based mode; the history is the server's own transcripts."""
+        """A conversation held outside the ticket flow (realtime) ended: follow-ups follow the same rules as
+        the turn-based mode; the history is the server's own transcripts."""
         ticket = prepared.ticket
         if ticket.user_id != user.id:
             raise SpeakingPracticeError(*_EXPIRED)
-        learner_text = " ".join(message.text for message in history if message.role == "learner")
-        matchers = [JamHintMatcher(hint_id=item.item_id, forms=item.forms or (item.text,)) for item in ticket.items]
-        used = tuple(used_hint_ids(learner_text, matchers, ticket.language_code)) if learner_text else ()
-        remembered = self._remember(ticket, history, used)
-        return CompanionFinishView(remembered=remembered, follow_ups=self._follow_ups(user, ticket, history, day))
+        return CompanionFinishView(follow_ups=self._follow_ups(user, ticket, history, day))
 
     def start(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> CompanionTurnView:
         with traced("start", entry=entry.value) as trace:
@@ -222,29 +212,24 @@ class CompanionService:
                 raise SpeakingPracticeError(*_UNAVAILABLE)
             with trace.timed("context"):
                 prepared = self.prepare(user, entry, library_item_id)
-            ticket, memory_status, notes = prepared.ticket, prepared.memory_status, prepared.notes
+            ticket = prepared.ticket
             language = ticket.language_code
             trace.language = language
             output, _ = self._model_turn(ticket, learner_said=None, trace=trace)
-            view = self._respond(ticket, output, learner_said=None, memory_status=memory_status, trace=trace)
-            view.memory_used = [CompanionMemoryUsedView(id=note.id, kind=note.kind.value, text=note.text)
-                                for note in notes if note.id is not None]
+            view = self._respond(ticket, output, learner_said=None, trace=trace)
             _record(trace, view, language)
             return view
 
     # --- Finish ------------------------------------------------------------------
 
     def finish(self, user, token: str, *, day: date | None = None) -> CompanionFinishView:
-        """The learner left: keep memory notes from this conversation if they allowed it."""
+        """The learner left: the conversation is closed and its follow-ups are added to today's plan."""
         with traced("finish") as trace:
             ticket = self._ticket(user, token)
             trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, ticket.turn
             if not self.tickets.consume(ticket):
                 raise SpeakingPracticeError(*_EXPIRED)
-            with trace.timed("memory"):
-                remembered = self._remember(ticket, list(ticket.history), ticket.used_item_ids)
-            return CompanionFinishView(remembered=remembered,
-                                       follow_ups=self._follow_ups(user, ticket, list(ticket.history), day))
+            return CompanionFinishView(follow_ups=self._follow_ups(user, ticket, list(ticket.history), day))
 
     # --- Turn ------------------------------------------------------------------
 
@@ -326,7 +311,7 @@ class CompanionService:
             topic_excerpt=None if ticket.region_lines else ticket.excerpt,
             region_excerpt=ticket.excerpt if ticket.region_lines else None,
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
-            memory_notes=list(ticket.memory_notes), practice_lines=self._practice_lines(ticket),
+            practice_lines=self._practice_lines(ticket),
         )
         if self.word_lookup is not None and learner_said is not None:
             stepped = self._agent_step(prompt, ticket, learner_said, trace)
@@ -401,8 +386,7 @@ class CompanionService:
                                     "The companion could not answer. Please try again.")
 
     def _respond(self, ticket: CompanionTicket, output: CompanionTurnOutput, *, learner_said: str | None,
-                 trace: CompanionTrace, memory_status: str | None = None,
-                 looked_up: _Lookup | None = None) -> CompanionTurnView:
+                 trace: CompanionTrace, looked_up: _Lookup | None = None) -> CompanionTurnView:
         items = {item.item_id: item for item in ticket.items}
         used = _used_items(output, ticket, learner_said)
         history = list(ticket.history)
@@ -419,12 +403,9 @@ class CompanionService:
                 support_language_code=ticket.support_language_code, entry=ticket.entry,
                 library_item_id=ticket.library_item_id, topic=ticket.topic, items=ticket.items,
                 history=tuple(history[-MAX_HISTORY_MESSAGES:]), turn=turn,
-                memory_on=ticket.memory_on, memory_notes=ticket.memory_notes, used_item_ids=all_used,
+                used_item_ids=all_used,
                 excerpt=ticket.excerpt, region_lines=ticket.region_lines,
             ))
-        else:
-            with trace.timed("memory"):
-                self._remember(ticket, history, all_used)
         with trace.timed("synth"):
             audio, audio_status = self._speak(output.reply, ticket.language_code)
         correction = output.correction
@@ -452,7 +433,6 @@ class CompanionService:
             ) if correction else None,
             used_items=[_item_view(items[item_id]) for item_id in used],
             next=output.next.value, audio=audio, audio_status=audio_status,
-            memory_status=memory_status or ("on" if ticket.memory_on else "off"),
             looked_up=[_word_view(looked_up.word, entry) for entry in looked_up.entries] if looked_up else [],
             practice_suggestion=suggestion,
         )
@@ -466,74 +446,6 @@ class CompanionService:
             return None, "unavailable"
         return CompanionAudioView(mime_type=speech.mime_type,
                                   base64=base64.b64encode(speech.audio).decode("ascii")), "ready"
-
-    # --- Memory -------------------------------------------------------
-
-    @_spent_on_video
-    def _remember(self, ticket: CompanionTicket, history: list[CompanionMessage], used: tuple[str, ...]) -> bool:
-        """Store validated notes for a consenting learner; never fails the conversation."""
-        if self.memory is None or not any(message.role == "learner" for message in history):
-            return False
-        try:
-            if self.memory.status(ticket.user_id) != "on":
-                return False
-            items = {item.item_id: item for item in ticket.items}
-            practised = [(UUID(item_id), items[item_id].text) for item_id in used if item_id in items]
-            known = [note for note in self.memory.notes_for_session(ticket.user_id, language_code=ticket.language_code)
-                     if note.id is not None and note.kind != MemoryKind.PRACTISED_ITEM]
-            notes, reinforced = self._memory_notes(ticket, history, known)
-            return self.memory.remember(ticket.user_id, language_code=ticket.language_code, notes=notes,
-                                        practised_items=practised, source_entry=ticket.entry.value,
-                                        reinforced=reinforced)
-        except Exception as exc:
-            logger.warning("companion memory not stored error=%s", type(exc).__name__)
-            return False
-
-    def _memory_notes(self, ticket: CompanionTicket, history: list[CompanionMessage],
-                      known: list[CompanionMemoryNote]) -> tuple[list[CompanionMemoryNote], list[UUID]]:
-        if self.model is None:
-            return [], []
-        refs = {f"n{index}": note for index, note in enumerate(known[:MAX_KNOWN_NOTES], start=1)}
-        try:
-            output = self.model.generate_structured(
-                build_companion_memory_prompt(
-                    learning_language=ticket.language_code, support_language=ticket.support_language_code,
-                    topic=ticket.topic, history=history,
-                    known=[(ref, note.kind.value, note.text) for ref, note in refs.items()],
-                ),
-                CompanionMemoryOutput, system_prompt=COMPANION_MEMORY_SYSTEM_PROMPT, temperature=0.2, max_tokens=800,
-            )
-        except Exception as exc:
-            logger.warning("companion memory proposal unavailable error=%s", type(exc).__name__)
-            return [], []
-        learner_lines = [message.text for message in history if message.role == "learner"]
-        notes, reinforced, summaries = [], [], 0
-        for proposal in output.notes:
-            kind = MemoryKind(proposal.kind)
-            if proposal.same_as is not None:
-                # Only a reference this prompt offered, with the same kind, raises a stored note's count.
-                same = refs.get(proposal.same_as)
-                if same is not None and same.kind == kind and kind != MemoryKind.SESSION_SUMMARY:
-                    reinforced.append(same.id)
-                continue
-            quote = " ".join(proposal.example_quote.split()) if proposal.example_quote else None
-            if quote and not any(is_grounded_quote(quote, line) for line in learner_lines):
-                continue  # never keep words the learner did not say
-            if kind == MemoryKind.RECURRING_ERROR and not quote:
-                continue
-            if kind == MemoryKind.SESSION_SUMMARY:
-                summaries += 1
-                if summaries > 1:
-                    continue
-            text = " ".join(proposal.text.split())
-            if not text:
-                continue
-            notes.append(CompanionMemoryNote(
-                user_id=ticket.user_id, language_code=ticket.language_code, kind=kind, text=text,
-                example_quote=quote, source_entry=ticket.entry.value, model=self.model.model_name,
-                prompt_version=COMPANION_MEMORY_PROMPT_VERSION,
-            ))
-        return notes, list(dict.fromkeys(reinforced))
 
     # --- Context -------------------------------------------------------------------
 
@@ -755,7 +667,7 @@ def _record(trace: CompanionTrace, view: CompanionTurnView, language: str) -> No
     trace.reply_units = spoken_unit_count(view.reply, language)
     trace.has_correction = view.correction is not None
     trace.used_items = len(view.used_items)
-    trace.audio, trace.memory = view.audio_status, view.memory_status
+    trace.audio = view.audio_status
 
 
 def _word_view(word: str, entry: DictionaryWord) -> CompanionWordView:
@@ -772,12 +684,3 @@ def _item_view(item: CompanionItem) -> CompanionItemView:
 
 def _text(value: str | None) -> str | None:
     return " ".join(value.split()) if value and value.strip() else None
-
-
-def _note_line(note: CompanionMemoryNote) -> str:
-    line = f"{note.kind.value}: {note.text}"
-    if note.kind == MemoryKind.PRACTISED_ITEM:
-        line += f" (used {note.usage_count} time{'s' if note.usage_count != 1 else ''})"
-    elif note.example_quote:
-        line += f' (the learner said: "{note.example_quote}")'
-    return line[:200]

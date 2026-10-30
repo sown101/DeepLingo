@@ -1,7 +1,7 @@
 """Composition of the daily study plan.
 
 The plan reads review readiness (review module), saved words (learner module) and companion
-memory (learner module) through learning-owned ports; adapters below bridge the services.
+recurring error kinds (learner module) through learning-owned ports; adapters below bridge the services.
 """
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ from fastapi import Depends
 
 from app.bootstrap.wiring.clients import service_client
 from app.bootstrap.wiring.content import get_video_workspace_service
-from app.bootstrap.wiring.learner import get_companion_memory_service, get_my_words_service
+from app.bootstrap.wiring.learner import get_agent_signals_service, get_my_words_service
+from app.bootstrap.wiring.realtime import PersonalizationSignals
 from app.bootstrap.wiring.review import get_review_forecast_service
 from app.bootstrap.wiring.speaking import _language_model
 from app.modules.content.infrastructure.repositories.learner_videos import LearnerVideoRepository
@@ -17,6 +18,7 @@ from app.modules.content.infrastructure.repositories.videos import VideoReposito
 from app.modules.learner.domain.concept_lists import ConceptList
 from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
 from app.modules.learning.application.study_plan import StudyPlanService
+from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
 from app.platform.config import settings
 
@@ -61,8 +63,9 @@ def get_study_plan_service(forecast=Depends(get_review_forecast_service)) -> Stu
         videos=VideoRepository(client),
         reviews=_ReviewReadiness(forecast),
         saved_words=_SavedWordCount(get_my_words_service()),
-        memory=get_companion_memory_service(),
         model=_language_model(settings.COMPANION_MODEL or settings.SPEAKING_COACH_MODEL),
         store=StudyPlanRepository(client),
+        recurring=PersonalizationSignals(get_agent_signals_service()),
         resume=_ResumeVideo(get_video_workspace_service()),
+        speaking=SpeakingActivityRepository(client),
     )

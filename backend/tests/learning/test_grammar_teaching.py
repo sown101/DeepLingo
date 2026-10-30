@@ -27,10 +27,12 @@ class FakeErrorTypes:
     def __init__(self, recurring=(), fail=False):
         self.calls, self._recurring, self.fail = [], list(recurring), fail
 
-    def record(self, user_id, *, language_code, codes):
+    def record(self, user_id, *, language_code, signals):
         if self.fail:
             raise RuntimeError("database down")
-        self.calls.append((user_id, language_code, tuple(codes)))
+        codes = tuple(code for kind, code in signals if kind == "error_type")
+        if codes:
+            self.calls.append((user_id, language_code, codes))
 
     def recurring(self, user_id, *, language_code):
         return list(self._recurring)
@@ -39,7 +41,7 @@ class FakeErrorTypes:
 def run_session(script, *, errors=None, learner_text=QUOTE):
     voice = FakeVoice()
     relay = relay_service(voice=voice)
-    relay.error_types = errors if errors is not None else FakeErrorTypes()
+    relay.signals = errors if errors is not None else FakeErrorTypes()
     channel = FakeChannel([auth(), start()])
 
     async def scenario():
@@ -114,7 +116,7 @@ def test_the_summary_lists_the_kinds_of_mistake_as_codes_only():
     _, channel, _ = run_session([ToolCall("1", "show_correction", {**CORRECTION, "error_type": "verb_tense"})])
     summary = channel.json[-1]["summary"]
     assert summary["error_types"] == ["verb_tense"]
-    assert "market" not in str(channel.json[-1].get("summary"))
+    assert "I go" not in str(channel.json[-1].get("summary")) and "Yesterday I go" not in str(channel.json[-1])
 
 
 def test_without_a_correction_the_summary_has_no_error_types():
@@ -207,14 +209,14 @@ class _Signals:
 
 
 def adapter(granted=True, rows=()):
-    from app.bootstrap.wiring.realtime import ErrorTypeSignals
-    return ErrorTypeSignals(AgentSignalsService(consents=_Consents(granted), signals=_Signals(rows)))
+    from app.bootstrap.wiring.realtime import PersonalizationSignals
+    return PersonalizationSignals(AgentSignalsService(consents=_Consents(granted), signals=_Signals(rows)))
 
 
 def test_kinds_are_stored_as_error_type_signals_only_under_granted_consent():
     granted, revoked = adapter(True), adapter(False)
-    granted.record(OWNER, language_code="en", codes=["verb_tense", "Hà Nội"])
-    revoked.record(OWNER, language_code="en", codes=["verb_tense"])
+    granted.record(OWNER, language_code="en", signals=[("error_type", "verb_tense"), ("error_type", "Hà Nội")])
+    revoked.record(OWNER, language_code="en", signals=[("error_type", "verb_tense")])
     assert [(row.kind, row.code) for row in granted.signals.store.rows] == [(SignalKind.ERROR_TYPE, "verb_tense")]
     assert revoked.signals.store.rows == []
 

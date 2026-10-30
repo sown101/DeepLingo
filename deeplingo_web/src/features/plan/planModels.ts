@@ -83,7 +83,7 @@ export function planItemPath(item: PlanItem): string {
     case "conversation":
       return item.companion_entry === "video" && item.library_item_id
         ? `/companion?entry=video&item=${item.library_item_id}`
-        : `/companion?entry=${item.companion_entry ?? "home"}`;
+        : item.companion_entry === "home" ? "/agent?mode=voice&entry=home" : `/companion?entry=${item.companion_entry ?? "home"}`;
     case "video_practice":
       return `/library/videos/${item.library_item_id}/watch`; // the old practice page is gone; Watch has the tools
     case "my_words":
@@ -93,12 +93,34 @@ export function planItemPath(item: PlanItem): string {
   }
 }
 
+/** Yesterday's speaking as counts and the names of the learner's own saved words (FR-3.10). */
+export interface YesterdaySpeaking {
+  sessions: number;
+  minutes: number;
+  turns: number;
+  reuse_words: string[];
+}
+
 export interface StudyPlan {
   plan_id: string;
   day: string;
   language_code: string;
   intro: string;
   items: PlanItem[];
+  yesterday: YesterdaySpeaking | null;
+}
+
+function parseYesterday(raw: unknown): YesterdaySpeaking | null {
+  if (raw == null) return null;
+  const r = obj(raw, "yesterday");
+  const words = r.reuse_words;
+  if (!Array.isArray(words)) fail("Invalid yesterday words");
+  return {
+    sessions: count(r.sessions, "yesterday sessions"),
+    minutes: count(r.minutes, "yesterday minutes"),
+    turns: count(r.turns, "yesterday turns"),
+    reuse_words: words.filter((word): word is string => typeof word === "string" && word.trim().length > 0 && word.length <= 60).slice(0, 6),
+  };
 }
 
 /** Today's plan as the server stored it: a short greeting and up to three suggestions. */
@@ -111,6 +133,7 @@ export function parseStudyPlan(raw: unknown): StudyPlan {
     language_code: text(r.language_code, "plan language"),
     intro: text(r.intro, "plan intro"),
     items: r.items.map(parsePlanItem),
+    yesterday: parseYesterday(r.yesterday),
   };
 }
 

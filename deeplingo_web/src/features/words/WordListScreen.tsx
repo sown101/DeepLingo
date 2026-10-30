@@ -13,6 +13,7 @@ import {
   type WaitingLine,
 } from "./listsModels";
 import { RUNG_LABELS } from "./wordsModels";
+import { T, useT } from "../../i18n/i18n";
 
 interface Progress {
   done: number;
@@ -45,13 +46,13 @@ export function WordListScreen() {
   });
   const removeWord = useMutation({ mutationFn: (conceptId: string) => lists.removeWord(listId, conceptId), onSuccess: refresh });
 
-  if (detail.isLoading) return <p role="status">Loading the notebook…</p>;
+  if (detail.isLoading) return <p role="status"><T>Loading the notebook…</T></p>;
   if (detail.isError || !detail.data) {
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <section className="stack" role="alert">
-        <p className="error">{missing ? "This notebook was not found." : "The notebook could not be loaded."}</p>
-        <Link className="btn secondary" to="/words/lists">Back to notebooks</Link>
+        <p className="error">{missing ? <T>This notebook was not found.</T> : <T>The notebook could not be loaded.</T>}</p>
+        <Link className="btn secondary" to="/words/lists"><T>Back to notebooks</T></Link>
       </section>
     );
   }
@@ -61,19 +62,19 @@ export function WordListScreen() {
     <section className="stack word-list-detail">
       <div className="row between">
         <h1>{list.name}</h1>
-        <Link className="btn ghost small" to="/words/lists">All notebooks</Link>
+        <Link className="btn ghost small" to="/words/lists"><T>All notebooks</T></Link>
       </div>
       <p className="muted small">
-        {list.wordCount} {list.wordCount === 1 ? "word" : "words"} · up to {MAX_LIST_ROWS} per notebook
+        {list.wordCount} {list.wordCount === 1 ? <T>word</T> : <T>words</T>} <T>· up to</T> {MAX_LIST_ROWS} <T>per notebook</T>
       </p>
 
-      <Link className="btn primary" to={`/review/quick?group_id=${encodeURIComponent(listId)}`}>Review this notebook</Link>
+      <Link className="btn primary" to={`/review/quick?group_id=${encodeURIComponent(listId)}`}><T>Review this notebook</T></Link>
 
       <ImportBox listId={listId} onDone={refresh} />
 
       {list.waiting.length > 0 ? (
         <section className="stack" aria-labelledby="waiting-heading">
-          <h2 id="waiting-heading">Waiting for you · {list.waiting.length}</h2>
+          <h2 id="waiting-heading"><T length={list.waiting.length}>{"Waiting for you · {length}"}</T></h2>
           <ul className="word-list">
             {list.waiting.map((line) => (
               <WaitingRow key={line.id} listId={listId} line={line} onChanged={refresh} />
@@ -83,8 +84,8 @@ export function WordListScreen() {
       ) : null}
 
       <section className="stack" aria-labelledby="words-heading">
-        <h2 id="words-heading">Words</h2>
-        {list.words.length === 0 ? <p className="muted">No words in this notebook yet.</p> : null}
+        <h2 id="words-heading"><T>Words</T></h2>
+        {list.words.length === 0 ? <p className="muted"><T>No words in this notebook yet.</T></p> : null}
         <ul className="word-list">
           {list.words.map((word) => (
             <li key={word.conceptId} className="card word-row">
@@ -92,12 +93,12 @@ export function WordListScreen() {
                 <div>
                   <span className="expression">{word.text}</span>{" "}
                   {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
-                  {word.aboveLevel ? <span className="badge above-level">Above your level</span> : null}
+                  {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
                 </div>
                 <button type="button" className="btn ghost small" disabled={removeWord.isPending}
                         aria-label={`Remove ${word.text} from this notebook`}
                         onClick={() => removeWord.mutate(word.conceptId)}>
-                  Remove
+                  <T>Remove</T>
                 </button>
               </div>
               {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
@@ -105,7 +106,7 @@ export function WordListScreen() {
             </li>
           ))}
         </ul>
-        {removeWord.isError ? <p className="error" role="alert">That word could not be removed. Please try again.</p> : null}
+        {removeWord.isError ? <p className="error" role="alert"><T>That word could not be removed. Please try again.</T></p> : null}
       </section>
 
       <div className="stack">
@@ -113,15 +114,16 @@ export function WordListScreen() {
                 onClick={() => {
                   if (window.confirm("Delete this notebook? Its words stay in My words.")) removeList.mutate();
                 }}>
-          Delete notebook
+          <T>Delete notebook</T>
         </button>
-        {removeList.isError ? <p className="error" role="alert">The notebook could not be deleted. Please try again.</p> : null}
+        {removeList.isError ? <p className="error" role="alert"><T>The notebook could not be deleted. Please try again.</T></p> : null}
       </div>
     </section>
   );
 }
 
 function ImportBox({ listId, onDone }: { listId: string; onDone: () => void }) {
+  const t = useT();
   const { lists } = useContainer();
   const [text, setText] = useState("");
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -154,15 +156,15 @@ function ImportBox({ listId, onDone }: { listId: string; onDone: () => void }) {
 
   return (
     <div className="card stack import-box">
-      <label htmlFor="import-text">Paste words, one per line</label>
+      <label htmlFor="import-text"><T>Paste words, one per line</T></label>
       <textarea id="import-text" rows={6} value={text} disabled={running}
-                placeholder={"airport\nrely on\ngive up, to stop trying"}
+                placeholder={t("airport\nrely on\ngive up, to stop trying")}
                 onChange={(event) => setText(event.target.value)} />
       <p className="small muted">
-        Add your own meaning after a comma or tab if you like. Lines starting with # are ignored.
+        <T>Add your own meaning after a comma or tab if you like. Lines starting with # are ignored.</T>
       </p>
       <button type="button" className="btn secondary" disabled={!text.trim() || running} onClick={() => void run()}>
-        {running ? "Adding…" : "Add words"}
+        {running ? <T>Adding…</T> : <T>Add words</T>}
       </button>
       {progress ? <ImportSummary progress={progress} running={running} /> : null}
     </div>
@@ -181,15 +183,15 @@ function ImportSummary({ progress, running }: { progress: Progress; running: boo
   if (report.aboveLevel) parts.push(`${report.aboveLevel} above your level`);
   return (
     <div role="status" className="stack">
-      {running ? <p className="small">Batch {Math.min(progress.done + 1, progress.total)} of {progress.total}…</p> : null}
+      {running ? <p className="small"><T v1={Math.min(progress.done + 1, progress.total)} total={progress.total}>{"Batch {v1} of {total}…"}</T></p> : null}
       {!running && progress.failedAt === null ? (
-        <p className="small">{parts.length > 0 ? parts.join(" · ") : "Nothing new to add."}</p>
+        <p className="small">{parts.length > 0 ? parts.join(" · ") : <T>Nothing new to add.</T>}</p>
       ) : null}
-      {report.listFull ? <p className="error small" role="alert">The notebook is full. Remove a word to add more.</p> : null}
+      {report.listFull ? <p className="error small" role="alert"><T>The notebook is full. Remove a word to add more.</T></p> : null}
       {!running && progress.failedAt !== null ? (
         <p className="error small" role="alert">
-          Batch {progress.failedAt} of {progress.total} could not be sent. {parts.length > 0 ? `${parts.join(" · ")} so far. ` : ""}
-          Press “Add words” again to continue; words already added are skipped.
+          <T>Batch</T> {progress.failedAt} <T>of</T> {progress.total} <T>could not be sent.</T> {parts.length > 0 ? `${parts.join(" · ")} so far. ` : ""}
+          <T>Press “Add words” again to continue; words already added are skipped.</T>
         </p>
       ) : null}
     </div>
@@ -210,15 +212,15 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
         <span className="expression">{line.text}</span>
         <button type="button" className="btn ghost small" disabled={busy} onClick={() => dismiss.mutate()}
                 aria-label={`Dismiss ${line.text}`}>
-          Dismiss
+          <T>Dismiss</T>
         </button>
       </div>
-      {line.gloss ? <p className="small muted">Your note: {line.gloss}</p> : null}
+      {line.gloss ? <p className="small muted"><T gloss={line.gloss}>{"Your note: {gloss}"}</T></p> : null}
       {line.resolution === "unresolved" ? (
-        <p className="small muted">Not found in the dictionary. It was not added as a word.</p>
+        <p className="small muted"><T>Not found in the dictionary. It was not added as a word.</T></p>
       ) : (
         <>
-          <p className="small muted">Choose the meaning you want to learn:</p>
+          <p className="small muted"><T>Choose the meaning you want to learn:</T></p>
           <ul className="sense-list">
             {line.candidates.map((candidate) => (
               <li key={`${candidate.entryId}:${candidate.senseId}`} className="row between">
@@ -229,7 +231,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
                 <button type="button" className="btn secondary small" disabled={busy}
                         aria-label={`Use this meaning for ${line.text}: ${candidate.text}`}
                         onClick={() => choose.mutate({ entryId: candidate.entryId, senseId: candidate.senseId })}>
-                  Choose
+                  <T>Choose</T>
                 </button>
               </li>
             ))}
@@ -237,7 +239,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
         </>
       )}
       {choose.isError ? <p className="error small" role="alert">{chooseError(choose.error)}</p> : null}
-      {dismiss.isError ? <p className="error small" role="alert">That line could not be dismissed. Please try again.</p> : null}
+      {dismiss.isError ? <p className="error small" role="alert"><T>That line could not be dismissed. Please try again.</T></p> : null}
     </li>
   );
 }
