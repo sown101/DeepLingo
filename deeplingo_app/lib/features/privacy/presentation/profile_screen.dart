@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
+import '../../../core/l10n/review_strings.dart';
+import '../../shared/learner_scope.dart';
+import '../data/account_settings_repository.dart';
+import '../data/data_export_saver.dart';
+import 'profile_settings.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_entrance.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -21,159 +25,178 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  bool _copying = false;
+class _ProfileScreenState extends State<ProfileScreen>
+    with LearnerScope<ProfileScreen> {
+  ReviewStrings get s => ReviewStrings.of(context);
+  @override
+  void initState() {
+    super.initState();
+    initLearnerScope();
+  }
+
+  @override
+  void learnerScopeChanged(bool authenticated) {
+    setState(() {
+      _downloading = false;
+      _message = null;
+    });
+  }
+
+  bool _downloading = false;
   String? _message;
 
-  Future<void> _copyMyData() async {
+  Future<void> _downloadMyData() async {
+    if (_downloading) return;
+    final scope = scopeRevision;
     setState(() {
-      _copying = true;
+      _downloading = true;
       _message = null;
     });
     try {
       final json = await context.read<AccountDataRepository>().exportJson();
-      await Clipboard.setData(ClipboardData(text: json));
-      if (mounted) {
-        setState(
-          () => _message =
-              'Copied. Paste it into a note or email to keep a copy.',
-        );
-      }
+      if (!currentScope(scope)) return;
+      await const DataExportSaver().save(json);
     } catch (_) {
-      if (mounted) {
-        setState(() => _message = 'Could not get your data. Please try again.');
+      if (currentScope(scope)) {
+        setState(() => _message = 'The download failed. Please try again.');
       }
     } finally {
-      if (mounted) setState(() => _copying = false);
+      if (currentScope(scope)) setState(() => _downloading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final settings = context.read<AccountSettingsRepository?>();
     return SafeArea(
       bottom: false,
-      child: ListView(
+      child: SingleChildScrollView(
         padding: tabBarScrollPadding(
           context,
           const EdgeInsets.fromLTRB(20, 16, 20, 24),
         ),
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Profile',
-              style: AppTypography.displayMedium.copyWith(
-                color: theme.textPrimary,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.6,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                s.t('Profile'),
+                style: AppTypography.displayMedium.copyWith(
+                  color: theme.textPrimary,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          AppEntrance(
-            child: AppCard(
-              borderRadius: BorderRadius.circular(20),
-              child: Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: theme.primaryContainer,
-                      shape: BoxShape.circle,
+            const SizedBox(height: AppSpacing.lg),
+            AppEntrance(
+              child: AppCard(
+                borderRadius: BorderRadius.circular(20),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: theme.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.person_rounded,
+                        color: theme.primary,
+                        size: 28,
+                      ),
                     ),
-                    child: Icon(
-                      Icons.person_rounded,
-                      color: theme.primary,
-                      size: 28,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.t('Your account'),
+                            style: AppTypography.titleMedium.copyWith(
+                              color: theme.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            s.t('Your data'),
+                            style: AppTypography.caption.copyWith(
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AppEntrance(
+              index: 2,
+              child: AppCard(
+                onTap: widget.onSignOut,
+                borderRadius: BorderRadius.circular(18),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: Text(
+                    s.t('Sign out'),
+                    style: AppTypography.labelLarge.copyWith(
+                      color: theme.error,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your account',
-                          style: AppTypography.titleMedium.copyWith(
-                            color: theme.textPrimary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Your data, companion memory and privacy',
-                          style: AppTypography.caption.copyWith(
-                            color: theme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
+                ),
+              ),
+            ),
+            if (settings != null) ProfileSettings(repository: settings),
+            const SizedBox(height: AppSpacing.lg),
+            AppEntrance(
+              index: 1,
+              child: _SettingsGroup(
+                title: s.t('Privacy and data'),
+                rows: [
+                  _SettingsRow(
+                    icon: Icons.menu_book_outlined,
+                    color: theme.accent,
+                    label: s.t('Notebooks'),
+                    onTap: () => context.push(AppRoutes.notebooks),
+                  ),
+                  _SettingsRow(
+                    icon: Icons.download_rounded,
+                    color: theme.primary,
+                    label: s.t('Download my data'),
+                    key: const Key('download-data'),
+                    loading: _downloading,
+                    showChevron: false,
+                    onTap: _downloading ? null : _downloadMyData,
+                  ),
+                  _SettingsRow(
+                    icon: Icons.privacy_tip_outlined,
+                    color: theme.textSecondary,
+                    label: s.t('Privacy notice'),
+                    onTap: () => context.push(AppRoutes.privacy),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          AppEntrance(
-            index: 1,
-            child: _SettingsGroup(
-              title: 'Privacy and data',
-              rows: [
-                _SettingsRow(
-                  icon: Icons.psychology_alt_rounded,
-                  color: theme.accent,
-                  label: 'Companion memory',
-                  onTap: () => context.push(AppRoutes.companionMemory),
-                ),
-                _SettingsRow(
-                  icon: Icons.copy_rounded,
-                  color: theme.primary,
-                  label: 'Copy my data',
-                  loading: _copying,
-                  showChevron: false,
-                  onTap: _copying ? null : _copyMyData,
-                ),
-                _SettingsRow(
-                  icon: Icons.privacy_tip_outlined,
-                  color: theme.textSecondary,
-                  label: 'Privacy notice',
-                  onTap: () => context.push(AppRoutes.privacy),
-                ),
-              ],
-            ),
-          ),
-          if (_message case final message?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, AppSpacing.sm, 6, 0),
-              child: Text(
-                message,
-                key: const Key('profile-data-message'),
-                style: AppTypography.bodySmall.copyWith(
-                  color: theme.textSecondary,
-                ),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.lg),
-          AppEntrance(
-            index: 2,
-            child: AppCard(
-              onTap: widget.onSignOut,
-              borderRadius: BorderRadius.circular(18),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
+            if (_message case final message?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, AppSpacing.sm, 6, 0),
                 child: Text(
-                  'Sign out',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: theme.error,
-                    fontWeight: FontWeight.w700,
+                  s.t(message),
+                  key: const Key('profile-data-message'),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: theme.textSecondary,
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.lg),
+          ],
+        ),
       ),
     );
   }
@@ -223,6 +246,7 @@ class _SettingsGroup extends StatelessWidget {
 
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
+    super.key,
     required this.icon,
     required this.color,
     required this.label,

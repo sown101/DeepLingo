@@ -1,7 +1,7 @@
 import '../../../core/api/api_client.dart';
 import '../domain/words.dart';
 
-class ApiWordsRepository implements WordsRepository {
+class ApiWordsRepository implements WordsRepository, WordStatusRepository {
   const ApiWordsRepository(this.api);
   final ApiClient api;
 
@@ -20,6 +20,19 @@ class ApiWordsRepository implements WordsRepository {
         else
           throw const FormatException('Invalid word'),
     ];
+  }
+
+  @override
+  Future<MyWord> setStatus(String conceptId, String status) async {
+    if (status != 'active' && status != 'suspended') {
+      throw const FormatException('Only pause and resume are learner choices');
+    }
+    final value = await api.put(
+      '/learner/me/words/${Uri.encodeComponent(conceptId)}/status',
+      body: {'status': status},
+    );
+    if (value is! Map) throw const FormatException('Invalid word response');
+    return MyWord.fromJson(Map<String, Object?>.from(value));
   }
 
   @override

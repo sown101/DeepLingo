@@ -35,6 +35,7 @@ class ApiOnboardingRepository implements OnboardingRepository {
   Future<LearnerLanguageProfile> saveProfile(
     LanguageSelection selection,
   ) async {
+    final principal = _api.session.principalId;
     await _api.post(
       '/learner/me/initialize',
       body: {
@@ -42,6 +43,9 @@ class ApiOnboardingRepository implements OnboardingRepository {
         'create_profile': true,
       },
     );
+    if (_api.session.principalId != principal) {
+      throw const UnauthorizedFailure();
+    }
     final response = await _api.put(
       '/learner/me/language-profile',
       body: selection.toJson(),

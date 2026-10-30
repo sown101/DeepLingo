@@ -57,6 +57,13 @@ final class OnboardingLoadRequested extends OnboardingEvent {
   const OnboardingLoadRequested();
 }
 
+/// An authoritative language-profile receipt from an authenticated settings save.
+final class OnboardingProfileUpdated extends OnboardingEvent {
+  const OnboardingProfileUpdated(this.profile, this.principal);
+  final LearnerLanguageProfile profile;
+  final String? principal;
+}
+
 final class OnboardingRetryRequested extends OnboardingEvent {
   const OnboardingRetryRequested();
 }
@@ -76,8 +83,14 @@ final class OnboardingSaveRequested extends OnboardingEvent {
 }
 
 final class _SessionStatusChanged extends OnboardingEvent {
-  const _SessionStatusChanged(this.status);
+  const _SessionStatusChanged(
+    this.status,
+    this.principal,
+    this.identityChanged,
+  );
   final SessionStatus status;
+  final String? principal;
+  final bool identityChanged;
 }
 
 class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
@@ -89,8 +102,11 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
     on<LearningLanguageSelected>(_onLearningSelected);
     on<SupportLanguageSelected>(_onSupportSelected);
     on<OnboardingSaveRequested>(_onSave);
+    on<OnboardingProfileUpdated>(_onProfileUpdated);
     on<_SessionStatusChanged>(_onSessionStatusChanged);
     _routerSubscription = stream.listen((_) => _notifyListeners());
+    _principal = session?.principalId;
+    _sessionStatus = session?.status;
     session?.addListener(_sessionChanged);
     if (session?.status == SessionStatus.authenticated) {
       add(const OnboardingLoadRequested());
@@ -102,6 +118,16 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
   final Set<VoidCallback> _listeners = {};
   late final StreamSubscription<OnboardingState> _routerSubscription;
   bool _operationInFlight = false;
+  String? _principal;
+  SessionStatus? _sessionStatus;
+  int _operationGeneration = 0;
+
+  bool _currentOperation(int generation) =>
+      !isClosed &&
+      generation == _operationGeneration &&
+      (session == null ||
+          (session!.status == SessionStatus.authenticated &&
+              session!.principalId == _principal));
 
   @override
   void addListener(VoidCallback listener) => _listeners.add(listener);
@@ -118,7 +144,17 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
   void _sessionChanged() {
     final current = session;
     if (current != null && !isClosed) {
-      add(_SessionStatusChanged(current.status));
+      final changed =
+          current.principalId != _principal ||
+          (current.status == SessionStatus.authenticated &&
+              _sessionStatus != SessionStatus.authenticated);
+      if (changed || current.status != SessionStatus.authenticated) {
+        _operationGeneration++;
+        _operationInFlight = false;
+      }
+      _principal = current.principalId;
+      _sessionStatus = current.status;
+      add(_SessionStatusChanged(current.status, current.principalId, changed));
     }
   }
 
@@ -126,8 +162,15 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
     _SessionStatusChanged event,
     Emitter<OnboardingState> emit,
   ) {
+    if (session?.status != event.status ||
+        session?.principalId != event.principal) {
+      return;
+    }
     if (event.status == SessionStatus.authenticated) {
-      if (state.stage == OnboardingStage.inactive) {
+      if (event.identityChanged) {
+        emit(const OnboardingState(stage: OnboardingStage.inactive));
+      }
+      if (event.identityChanged || state.stage == OnboardingStage.inactive) {
         add(const OnboardingLoadRequested());
       }
       return;
@@ -135,6 +178,28 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
     if (event.status == SessionStatus.unauthenticated) {
       emit(const OnboardingState(stage: OnboardingStage.inactive));
     }
+  }
+
+  void _onProfileUpdated(
+    OnboardingProfileUpdated event,
+    Emitter<OnboardingState> emit,
+  ) {
+    if (session != null &&
+        (session!.status != SessionStatus.authenticated ||
+            session!.principalId != event.principal)) {
+      return;
+    }
+    _operationGeneration++;
+    _operationInFlight = false;
+    emit(
+      OnboardingState(
+        stage: OnboardingStage.editing,
+        profile: event.profile,
+        languages: state.languages,
+        learningLanguageCode: event.profile.learningLanguageCode,
+        supportLanguageCode: event.profile.supportLanguageCode,
+      ),
+    );
   }
 
   Future<void> _onLoad(
@@ -150,16 +215,15 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
   Future<void> _load(Emitter<OnboardingState> emit) async {
     if (_operationInFlight) return;
     _operationInFlight = true;
+    final generation = ++_operationGeneration;
     emit(
       state.copyWith(stage: OnboardingStage.loadingProfile, clearFailure: true),
     );
     try {
       final profile = await repository.loadProfile();
+      if (!_currentOperation(generation)) return;
       final languages = await repository.loadSupportedLanguages();
-      if (session != null && session!.status != SessionStatus.authenticated) {
-        emit(const OnboardingState(stage: OnboardingStage.inactive));
-        return;
-      }
+      if (!_currentOperation(generation)) return;
       emit(
         OnboardingState(
           stage: OnboardingStage.editing,
@@ -170,8 +234,10 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
         ),
       );
     } on AppFailure catch (failure) {
+      if (!_currentOperation(generation)) return;
       emit(state.copyWith(stage: OnboardingStage.error, failure: failure));
     } catch (_) {
+      if (!_currentOperation(generation)) return;
       emit(
         state.copyWith(
           stage: OnboardingStage.error,
@@ -179,7 +245,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
         ),
       );
     } finally {
-      _operationInFlight = false;
+      if (generation == _operationGeneration) _operationInFlight = false;
     }
   }
 
@@ -230,6 +296,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
       return;
     }
     _operationInFlight = true;
+    final generation = ++_operationGeneration;
     emit(state.copyWith(stage: OnboardingStage.saving, clearFailure: true));
     try {
       final profile = await repository.saveProfile(
@@ -238,10 +305,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
           supportLanguageCode: support,
         ),
       );
-      if (session != null && session!.status != SessionStatus.authenticated) {
-        emit(const OnboardingState(stage: OnboardingStage.inactive));
-        return;
-      }
+      if (!_currentOperation(generation)) return;
       emit(
         state.copyWith(
           stage: OnboardingStage.saved,
@@ -250,8 +314,10 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
         ),
       );
     } on AppFailure catch (failure) {
+      if (!_currentOperation(generation)) return;
       emit(state.copyWith(stage: OnboardingStage.error, failure: failure));
     } catch (_) {
+      if (!_currentOperation(generation)) return;
       emit(
         state.copyWith(
           stage: OnboardingStage.error,
@@ -259,7 +325,7 @@ class OnboardingBloc extends Bloc<OnboardingEvent, OnboardingState>
         ),
       );
     } finally {
-      _operationInFlight = false;
+      if (generation == _operationGeneration) _operationInFlight = false;
     }
   }
 

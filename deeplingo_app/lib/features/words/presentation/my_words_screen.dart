@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/errors/app_failure.dart';
+import '../../../core/l10n/review_strings.dart';
+import '../../../core/cache/revalidate_when_visible.dart';
+import '../../shared/learner_scope.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_chip.dart';
 import '../../../design_system/components/app_empty_state.dart';
-import '../../../design_system/components/app_error_state.dart';
 import '../../../design_system/components/app_loading.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
@@ -16,7 +18,7 @@ import '../../../design_system/tokens/app_typography.dart';
 import '../../onboarding/domain/onboarding_repository.dart';
 import '../domain/words.dart';
 
-enum _Filter { all, saved, known }
+enum _Filter { all, saved, known, paused }
 
 /// My words: saved words (practised first) and words proved known in a quick
 /// check (left out of new practice). Adding by hand picks one dictionary sense; the
@@ -28,7 +30,31 @@ class MyWordsScreen extends StatefulWidget {
   State<MyWordsScreen> createState() => _MyWordsScreenState();
 }
 
-class _MyWordsScreenState extends State<MyWordsScreen> {
+class _MyWordsScreenState extends State<MyWordsScreen>
+    with LearnerScope<MyWordsScreen>, RevalidateWhenVisible<MyWordsScreen> {
+  ReviewStrings get s => ReviewStrings.of(context);
+  int _loadVersion = 0;
+  bool _needsLevel = false;
+  @override
+  void revalidate() {
+    _load();
+  }
+
+  @override
+  void learnerScopeChanged(bool authenticated) {
+    _loadVersion++;
+    setState(() {
+      _words = null;
+      _language = null;
+      _filter = _Filter.all;
+      _failure = null;
+      _removing.clear();
+      _loading = true;
+      _needsLevel = false;
+    });
+    if (authenticated) _load();
+  }
+
   _Filter _filter = _Filter.all;
   String? _language;
   List<MyWord>? _words;
@@ -39,10 +65,13 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
   @override
   void initState() {
     super.initState();
+    initLearnerScope();
     _load();
   }
 
   Future<void> _load() async {
+    final scope = scopeRevision;
+    final version = ++_loadVersion;
     setState(() {
       _loading = true;
       _failure = null;
@@ -50,29 +79,37 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
     try {
       final profile = await context.read<OnboardingRepository>().loadProfile();
       final language = profile.learningLanguageCode;
-      if (!mounted) return;
+      if (!mounted || !currentScope(scope) || version != _loadVersion) return;
       final words = await context.read<WordsRepository>().list(
         languageCode: language,
       );
-      if (!mounted) return;
+      if (!mounted || !currentScope(scope) || version != _loadVersion) return;
       setState(() {
         _language = language;
+        _needsLevel = profile.declaredLevel == null;
         _words = words;
       });
     } on AppFailure catch (failure) {
-      if (mounted) setState(() => _failure = failure);
+      if (currentScope(scope) && version == _loadVersion) {
+        setState(() => _failure = failure);
+      }
     } catch (_) {
-      if (mounted) setState(() => _failure = const UnknownFailure());
+      if (currentScope(scope) && version == _loadVersion) {
+        setState(() => _failure = const UnknownFailure());
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (currentScope(scope) && version == _loadVersion) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _remove(MyWord word) async {
+    final scope = scopeRevision;
     setState(() => _removing.add(word.conceptId));
     try {
       await context.read<WordsRepository>().remove(word.conceptId);
-      if (!mounted) return;
+      if (!currentScope(scope)) return;
       setState(
         () => _words = [
           for (final item in _words ?? const <MyWord>[])
@@ -80,15 +117,56 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
         ],
       );
     } catch (_) {
-      if (mounted) {
+      if (mounted && currentScope(scope)) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('That word could not be removed. Please try again.'),
+          SnackBar(
+            content: Text(
+              s.t('That word could not be removed. Please try again.'),
+            ),
           ),
         );
       }
     } finally {
-      if (mounted) setState(() => _removing.remove(word.conceptId));
+      if (mounted && currentScope(scope)) {
+        setState(() => _removing.remove(word.conceptId));
+      }
+    }
+  }
+
+  Future<void> _setStatus(MyWord word) async {
+    final repo = context.read<WordsRepository>();
+    if (repo is! WordStatusRepository || _removing.contains(word.conceptId)) {
+      return;
+    }
+    final scope = scopeRevision;
+    setState(() => _removing.add(word.conceptId));
+    try {
+      final updated = await (repo as WordStatusRepository).setStatus(
+        word.conceptId,
+        word.status == 'suspended' ? 'active' : 'suspended',
+      );
+      if (mounted && currentScope(scope)) {
+        setState(
+          () => _words = [
+            for (final item in _words ?? <MyWord>[])
+              if (item.conceptId == word.conceptId) updated else item,
+          ],
+        );
+      }
+    } catch (_) {
+      if (mounted && currentScope(scope)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('That change could not be saved. Please try again.'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted && currentScope(scope)) {
+        setState(() => _removing.remove(word.conceptId));
+      }
     }
   }
 
@@ -100,24 +178,33 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
       _Filter.all => all,
       _Filter.saved => [
         for (final w in all)
-          if (w.list == WordList.saved) w,
+          if (w.status == 'active' || w.status == 'backlog') w,
+      ],
+      _Filter.paused => [
+        for (final w in all)
+          if (w.status == 'suspended') w,
       ],
       _Filter.known => [
         for (final w in all)
-          if (w.list == WordList.known) w,
+          if (w.status == 'known') w,
       ],
     };
     int count(WordList list) => all.where((w) => w.list == list).length;
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: const Text('My words')),
+      appBar: AppBar(title: Text(s.t('My words'))),
       body: SafeArea(
         child: _loading && _words == null
-            ? const AppLoading(message: 'Loading your words…')
+            ? AppLoading(message: s.t('Loading your words…'))
             : _failure != null && _words == null
             ? Padding(
                 padding: AppSpacing.screenPadding,
-                child: AppErrorState(failure: _failure!, onRetry: _load),
+                child: Column(
+                  children: [
+                    Text(s.t('Your words could not be loaded.')),
+                    TextButton(onPressed: _load, child: Text(s.t('Retry'))),
+                  ],
+                ),
               )
             : RefreshIndicator(
                 onRefresh: _load,
@@ -125,16 +212,27 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
                   padding: AppSpacing.screenPadding,
                   children: [
                     Text(
-                      'Saved words come first in your practice. Words you '
-                      'proved you know are left out of new practice and only '
-                      'come back in spaced reviews.',
+                      s.t(
+                        'Saved words are ready for review right away. Pause a word when you want a break. A quick check is the only way to mark a word known.',
+                      ),
                       style: AppTypography.bodySmall.copyWith(
                         color: theme.textSecondary,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    TextButton(
+                      key: const Key('open-notebooks'),
+                      onPressed: () => context.push(AppRoutes.notebooks),
+                      child: Text(s.t('Notebooks')),
+                    ),
+                    if (_needsLevel)
+                      TextButton(
+                        onPressed: () => context.go(AppRoutes.profile),
+                        child: Text(s.t('Set your level in Profile')),
+                      ),
                     if (_language case final language?)
                       _AddWord(
+                        key: ValueKey('$_language-$scopeRevision'),
                         languageCode: language,
                         onAdded: (word) => setState(
                           () => _words = [
@@ -150,19 +248,26 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
                       children: [
                         AppChip(
                           key: const Key('words-filter-all'),
-                          label: 'All · ${all.length}',
+                          label: '${s.t('All')} · ${all.length}',
                           isSelected: _filter == _Filter.all,
                           onTap: () => setState(() => _filter = _Filter.all),
                         ),
                         AppChip(
                           key: const Key('words-filter-saved'),
-                          label: 'Saved · ${count(WordList.saved)}',
+                          label:
+                              '${s.t('Learning')} · ${all.where((w) => w.status == 'active' || w.status == 'backlog').length}',
                           isSelected: _filter == _Filter.saved,
                           onTap: () => setState(() => _filter = _Filter.saved),
                         ),
                         AppChip(
+                          key: const Key('words-filter-paused'),
+                          label: s.t('Paused'),
+                          isSelected: _filter == _Filter.paused,
+                          onTap: () => setState(() => _filter = _Filter.paused),
+                        ),
+                        AppChip(
                           key: const Key('words-filter-known'),
-                          label: 'Known · ${count(WordList.known)}',
+                          label: '${s.t('Known')} · ${count(WordList.known)}',
                           isSelected: _filter == _Filter.known,
                           onTap: () => setState(() => _filter = _Filter.known),
                         ),
@@ -172,20 +277,29 @@ class _MyWordsScreenState extends State<MyWordsScreen> {
                     if (shown.isEmpty)
                       AppEmptyState(
                         icon: Icons.bookmark_border_rounded,
-                        title: _filter == _Filter.known
-                            ? 'No known words yet'
-                            : 'No saved words yet',
+                        title: s.t('No words here.'),
                         message: _filter == _Filter.known
-                            ? 'Tap a highlighted word while watching and '
-                                  'choose “I know this”.'
-                            : 'Tap any word in a transcript and choose '
-                                  '“Add to my words”, or add one above.',
+                            ? s.t(
+                                'No known words yet. Tap a highlighted word while watching and choose “I know this”.',
+                              )
+                            : _filter == _Filter.all
+                            ? s.t(
+                                'No words yet. Tap any word in a transcript and choose “Add to my words”, or add one above.',
+                              )
+                            : '',
                       ),
                     for (final word in shown) ...[
                       _WordCard(
                         word: word,
                         busy: _removing.contains(word.conceptId),
                         onRemove: () => _remove(word),
+                        onToggle:
+                            context.read<WordsRepository>()
+                                    is WordStatusRepository &&
+                                word.saved &&
+                                word.status != 'known'
+                            ? () => _setStatus(word)
+                            : null,
                       ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
@@ -202,21 +316,29 @@ class _WordCard extends StatelessWidget {
     required this.word,
     required this.busy,
     required this.onRemove,
+    this.onToggle,
   });
   final MyWord word;
   final bool busy;
   final VoidCallback onRemove;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final known = word.list == WordList.known;
+    final s = ReviewStrings.of(context);
+    final stage = s.t(switch (word.rung) {
+      0 => 'Seen',
+      1 => 'Recognised',
+      2 => 'Recalled',
+      3 => 'Used with a hint',
+      4 => 'Used on your own',
+      _ => 'Durable',
+    });
     final details = [
-      word.masteryOverall == null
-          ? 'Not practised yet'
-          : 'Mastery ${(word.masteryOverall! * 100).round()}%',
-      if (word.nextReviewAt case final due?)
-        'next review ${due.toLocal().day}/${due.toLocal().month}',
+      'R${word.rung} · $stage',
+      if (word.nextReviewAt case final due?) due.toLocal().toString(),
     ].join(' · ');
     return AppCard(
       key: Key('word-${word.conceptId}'),
@@ -226,17 +348,17 @@ class _WordCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Flexible(
-                      child: Text(
-                        word.text,
-                        style: AppTypography.titleMedium.copyWith(
-                          color: theme.textPrimary,
-                        ),
+                    Text(
+                      word.text,
+                      style: AppTypography.titleMedium.copyWith(
+                        color: theme.textPrimary,
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.sm,
@@ -249,7 +371,11 @@ class _WordCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        known ? 'Known' : 'Saved',
+                        known
+                            ? s.t('Known')
+                            : word.status == 'suspended'
+                            ? s.t('Paused')
+                            : s.t('Learning'),
                         style: AppTypography.caption.copyWith(
                           color: known ? theme.success : theme.primary,
                           fontWeight: FontWeight.w600,
@@ -267,16 +393,29 @@ class _WordCard extends StatelessWidget {
                   ),
                 Text(
                   details,
+                  key: Key('word-stage-${word.conceptId}'),
                   style: AppTypography.caption.copyWith(
                     color: theme.textTertiary,
                   ),
                 ),
+                if (word.levelLabel != null) Text(word.levelLabel!),
+                if (word.aboveLevel) Text(s.t('Above your level')),
+                if (onToggle != null)
+                  TextButton(
+                    key: Key(
+                      '${word.status == "suspended" ? "resume" : "pause"}-${word.conceptId}',
+                    ),
+                    onPressed: busy ? null : onToggle,
+                    child: Text(
+                      word.status == 'suspended' ? s.t('Resume') : s.t('Pause'),
+                    ),
+                  ),
                 if (word.saved) _WordExamples(word: word),
               ],
             ),
           ),
           IconButton(
-            tooltip: 'Remove ${word.text}',
+            tooltip: s.t('Remove {word}', {'word': word.text}),
             onPressed: busy ? null : onRemove,
             icon: const Icon(Icons.delete_outline_rounded),
           ),
@@ -287,7 +426,11 @@ class _WordCard extends StatelessWidget {
 }
 
 class _AddWord extends StatefulWidget {
-  const _AddWord({required this.languageCode, required this.onAdded});
+  const _AddWord({
+    required this.languageCode,
+    required this.onAdded,
+    super.key,
+  });
   final String languageCode;
   final ValueChanged<MyWord> onAdded;
 
@@ -296,10 +439,18 @@ class _AddWord extends StatefulWidget {
 }
 
 class _AddWordState extends State<_AddWord> {
+  ({
+    DictionaryEntryResult entry,
+    DictionarySense sense,
+    String? level,
+    String? declared,
+  })?
+  _aboveLevel;
   final _query = TextEditingController();
   List<DictionaryEntryResult>? _results;
   bool _searching = false;
   String? _message;
+  String? _addedWord;
   String? _savingSense;
 
   @override
@@ -314,6 +465,8 @@ class _AddWordState extends State<_AddWord> {
     setState(() {
       _searching = true;
       _message = null;
+      _addedWord = null;
+      _aboveLevel = null;
     });
     try {
       final results = await context.read<WordsRepository>().search(
@@ -325,7 +478,7 @@ class _AddWordState extends State<_AddWord> {
       if (mounted) {
         setState(
           () => _message = failure.statusCode == 429
-              ? 'Too many lookups. Please wait a moment.'
+              ? 'Too many requests. Please wait a moment.'
               : 'The dictionary could not be searched. Please try again.',
         );
       }
@@ -341,7 +494,12 @@ class _AddWordState extends State<_AddWord> {
     }
   }
 
-  Future<void> _add(DictionaryEntryResult entry, DictionarySense sense) async {
+  Future<void> _add(
+    DictionaryEntryResult entry,
+    DictionarySense sense, [
+    bool acknowledged = false,
+  ]) async {
+    if (_savingSense != null) return;
     setState(() => _savingSense = sense.senseId);
     try {
       final word = await context.read<WordsRepository>().save(
@@ -349,11 +507,42 @@ class _AddWordState extends State<_AddWord> {
           languageCode: widget.languageCode,
           entryId: entry.entryId,
           senseId: sense.senseId,
+          acknowledgeAboveLevel: acknowledged,
         ),
       );
       if (!mounted) return;
       widget.onAdded(word);
-      setState(() => _message = '“${word.text}” was added to your words.');
+      _aboveLevel = null;
+      setState(() {
+        _addedWord = word.text;
+        _message = null;
+      });
+    } on AppFailure catch (failure) {
+      if (!mounted) return;
+      final raw = failure.detail;
+      final detail = raw is Map ? raw['detail'] : null;
+      if (failure.statusCode == 409 &&
+          detail is Map &&
+          detail['code'] == 'above_level') {
+        String? level(Object? value) =>
+            value is String &&
+                declaredWordLevels.values.expand((v) => v).contains(value)
+            ? value
+            : null;
+        setState(() {
+          _aboveLevel = (
+            entry: entry,
+            sense: sense,
+            level: level(detail['level']),
+            declared: level(detail['declared_level']),
+          );
+          _message = null;
+        });
+      } else {
+        setState(
+          () => _message = 'That word could not be added. Please try again.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -368,41 +557,90 @@ class _AddWordState extends State<_AddWord> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(15) > 15 * 1.3;
+    final pending = _aboveLevel;
+    final field = TextField(
+      key: const Key('add-word-query'),
+      controller: _query,
+      maxLength: 80,
+      textInputAction: TextInputAction.search,
+      onSubmitted: (_) => _search(),
+      decoration: InputDecoration(
+        hintText: s.t('Add a word, e.g. “take off”'),
+        counterText: '',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+    );
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('add-word-query'),
-                  controller: _query,
-                  maxLength: 80,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _search(),
-                  decoration: const InputDecoration(
-                    hintText: 'Add a word, e.g. “take off”',
-                    counterText: '',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+          if (largeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                field,
+                OutlinedButton(
+                  key: const Key('add-word-search'),
+                  onPressed: _searching ? null : _search,
+                  child: Text(_searching ? s.t('Searching…') : s.t('Search')),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              AppSecondaryButton(
-                key: const Key('add-word-search'),
-                label: 'Search',
-                fullWidth: false,
-                isLoading: _searching,
-                onPressed: _searching ? null : _search,
-              ),
-            ],
-          ),
-          if (_message case final message?) ...[
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: AppSpacing.sm),
+                AppSecondaryButton(
+                  key: const Key('add-word-search'),
+                  label: s.t('Search'),
+                  fullWidth: false,
+                  isLoading: _searching,
+                  onPressed: _searching ? null : _search,
+                ),
+              ],
+            ),
+          if (pending != null) ...[
+            Text(
+              [
+                pending.level == null
+                    ? s.t('This word is above level')
+                    : s.t('This word is {level} level', {
+                        'level': pending.level!,
+                      }),
+                if (pending.declared != null)
+                  s.t(', higher than the {declared} you set', {
+                    'declared': pending.declared!,
+                  }),
+                s.t('. It may be hard for now.'),
+              ].join(),
+            ),
+            ElevatedButton(
+              key: const Key('above-level-add'),
+              onPressed: _savingSense != null
+                  ? null
+                  : () => _add(pending.entry, pending.sense, true),
+              child: Text(s.t('Add anyway')),
+            ),
+            TextButton(
+              key: const Key('above-level-cancel'),
+              onPressed: _savingSense != null
+                  ? null
+                  : () => setState(() => _aboveLevel = null),
+              child: Text(s.t('Cancel')),
+            ),
+          ],
+          if (_message != null || _addedWord != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              message,
+              _addedWord != null
+                  ? s.t('“{added}” was added to your words.', {
+                      'added': _addedWord!,
+                    })
+                  : s.t(_message!),
               key: const Key('add-word-message'),
               style: AppTypography.bodySmall.copyWith(
                 color: theme.textSecondary,
@@ -414,7 +652,7 @@ class _AddWordState extends State<_AddWord> {
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
-                  'This word is not in the dictionary yet.',
+                  s.t('This word is not in the dictionary yet.'),
                   style: AppTypography.bodySmall.copyWith(
                     color: theme.textSecondary,
                   ),
@@ -432,7 +670,7 @@ class _AddWordState extends State<_AddWord> {
                 ),
               ),
               Text(
-                'Choose the meaning you want to learn:',
+                s.t('Choose the meaning you want to learn:'),
                 style: AppTypography.caption.copyWith(
                   color: theme.textTertiary,
                 ),
@@ -461,13 +699,13 @@ class _AddWordState extends State<_AddWord> {
                       onPressed: _savingSense == null
                           ? () => _add(entry, sense)
                           : null,
-                      child: const Text('Add'),
+                      child: Text(s.t('Add')),
                     ),
                   ],
                 ),
               if (entry.sourceName != null)
                 Text(
-                  'Source: ${entry.sourceName}'
+                  '${s.t('Source:')} ${entry.sourceName}'
                   '${entry.sourceLicense == null ? '' : ', ${entry.sourceLicense}'}',
                   style: AppTypography.caption.copyWith(
                     color: theme.textTertiary,
@@ -529,7 +767,9 @@ class _WordExamplesState extends State<_WordExamples> {
       if (mounted) setState(() => _items = items);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'An example could not be found right now.');
+        setState(
+          () => _error = 'An example could not be found right now. Please try again later.',
+        );
       }
     } finally {
       if (mounted) setState(() => _writing = false);
@@ -539,6 +779,7 @@ class _WordExamplesState extends State<_WordExamples> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final items = _items;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,16 +787,16 @@ class _WordExamplesState extends State<_WordExamples> {
         TextButton(
           key: Key('examples-toggle-${widget.word.conceptId}'),
           onPressed: _toggle,
-          child: Text(_open ? 'Hide examples' : 'Examples'),
+          child: Text(_open ? s.t('Hide examples') : s.t('Examples')),
         ),
         if (_open && _loading)
           Text(
-            'Loading examples…',
+            s.t('Loading examples…'),
             style: AppTypography.caption.copyWith(color: theme.textTertiary),
           ),
         if (_open && _error != null)
           Text(
-            _error!,
+            s.t(_error!),
             key: const Key('examples-error'),
             style: AppTypography.bodySmall.copyWith(color: theme.error),
           ),
@@ -567,11 +808,11 @@ class _WordExamplesState extends State<_WordExamples> {
               onPressed: () => context.push(
                 AppRoutes.examplePracticePath(widget.word.conceptId),
               ),
-              child: const Text('Practise this word'),
+              child: Text(s.t('Practise this word')),
             ),
           if (items.isEmpty) ...[
             Text(
-              'This word has no example yet.',
+              s.t('This word has no example yet.'),
               style: AppTypography.bodySmall.copyWith(
                 color: theme.textSecondary,
               ),
@@ -579,7 +820,7 @@ class _WordExamplesState extends State<_WordExamples> {
             TextButton(
               key: const Key('examples-write'),
               onPressed: _writing ? null : _write,
-              child: Text(_writing ? 'Looking…' : 'Find an example'),
+              child: Text(_writing ? s.t('Looking…') : s.t('Find an example')),
             ),
           ],
         ],
@@ -595,6 +836,7 @@ class _ExampleView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final chars = example.text.runes.toList();
     final start = example.startCodepoint;
     final end = example.endCodepoint;
@@ -604,12 +846,14 @@ class _ExampleView extends StatelessWidget {
     String part(int from, int to) =>
         String.fromCharCodes(chars.sublist(from, to));
     final credit = example.aiGenerated
-        ? 'Example written by AI'
+        ? s.t('Example written by AI')
         : [
-            if (example.sourceName case final name?) 'Source: $name',
+            if (example.sourceName case final name?) '${s.t('Source:')} $name',
             ?example.licenseName,
             if (example.sourceKind == 'corpus')
-              'sentence by ${example.author ?? 'Tatoeba contributors'}',
+              s.t('sentence by {author}', {
+                'author': example.author ?? 'Tatoeba contributors',
+              }),
           ].join(', ');
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),

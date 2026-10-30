@@ -23,6 +23,8 @@ import '../features/review/presentation/screens/quick_review_screen.dart';
 import '../features/review/presentation/screens/grammar_review_screen.dart';
 import '../features/speaking/presentation/jam_screen.dart';
 import '../features/words/presentation/my_words_screen.dart';
+import '../features/words/presentation/notebooks_screen.dart';
+import '../features/words/presentation/notebook_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
 import 'app_shell.dart';
 
@@ -42,6 +44,7 @@ abstract final class AppRoutes {
   static const knownCheck =
       '/library/videos/:libraryItemId/known-check/:learningObjectId';
   static const myWords = '/words';
+  static const notebooks = '/words/lists';
   static const examplePractice = '/words/:conceptId/practice';
   static const speakingJam = '/speaking/jam';
   static const companion = '/companion';
@@ -165,6 +168,16 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           path: AppRoutes.examplePractice,
           builder: (context, state) => ExamplePracticeScreen(
             conceptId: state.pathParameters['conceptId']!,
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.notebooks,
+          builder: (context, state) => const NotebooksScreen(),
+        ),
+        GoRoute(
+          path: '${AppRoutes.notebooks}/:notebookId',
+          builder: (context, state) => NotebookScreen(
+            notebookId: state.pathParameters['notebookId']!,
           ),
         ),
         GoRoute(

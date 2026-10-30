@@ -2,6 +2,11 @@
 /// the app only shows these views and sends selectors.
 library;
 
+const declaredWordLevels = <String, List<String>>{
+  'en': ['A1', 'A2', 'A2+', 'B1', 'B1+', 'B2', 'B2+'],
+  'zh': ['HSK1', 'HSK2', 'HSK3', 'HSK4', 'HSK5', 'HSK6'],
+};
+
 enum WordList { saved, known }
 
 class MyWord {
@@ -17,6 +22,10 @@ class MyWord {
     this.addedAt,
     this.masteryOverall,
     this.nextReviewAt,
+    this.status = 'active',
+    this.rung = 0,
+    this.levelLabel,
+    this.aboveLevel = false,
   });
 
   final String conceptId;
@@ -30,6 +39,10 @@ class MyWord {
   final DateTime? addedAt;
   final double? masteryOverall;
   final DateTime? nextReviewAt;
+  final String status;
+  final int rung;
+  final String? levelLabel;
+  final bool aboveLevel;
 
   factory MyWord.fromJson(Map<String, Object?> json) {
     final list = switch (json['list']) {
@@ -43,6 +56,15 @@ class MyWord {
     final kind = json['kind'];
     final saved = json['saved'];
     final overall = json['mastery_overall'];
+    final status =
+        json['status'] ?? (list == WordList.known ? 'known' : 'active');
+    final rung = json['rung'] ?? 0;
+    if (!['active', 'backlog', 'suspended', 'known'].contains(status) ||
+        rung is! int ||
+        rung < 0 ||
+        rung > 5) {
+      throw const FormatException('Invalid word state');
+    }
     if (conceptId is! String ||
         language is! String ||
         text is! String ||
@@ -63,6 +85,10 @@ class MyWord {
       addedAt: _date(json['added_at']),
       masteryOverall: (overall as num?)?.toDouble(),
       nextReviewAt: _date(json['next_review_at']),
+      status: status as String,
+      rung: rung,
+      levelLabel: _optional(json['level_label']),
+      aboveLevel: json['above_level'] == true,
     );
   }
 }
@@ -171,10 +197,12 @@ final class SaveFromDictionary extends SaveWordRequest {
     required this.languageCode,
     required this.entryId,
     required this.senseId,
+    this.acknowledgeAboveLevel = false,
   });
   final String languageCode;
   final String entryId;
   final String senseId;
+  final bool acknowledgeAboveLevel;
 
   @override
   Map<String, Object?> toJson() => {
@@ -182,6 +210,7 @@ final class SaveFromDictionary extends SaveWordRequest {
     'language_code': languageCode,
     'entry_id': entryId,
     'sense_id': senseId,
+    if (acknowledgeAboveLevel) 'acknowledge_above_level': true,
   };
 }
 
@@ -289,4 +318,8 @@ String? _optional(Object? value) {
 DateTime? _date(Object? value) {
   final text = _optional(value);
   return text == null ? null : DateTime.tryParse(text);
+}
+
+abstract interface class WordStatusRepository {
+  Future<MyWord> setStatus(String conceptId, String status);
 }
