@@ -19,6 +19,8 @@ const _rawWord = {
   'saved': true,
   'save_source': 'lookup',
   'added_at': '2026-10-16T00:00:00Z',
+  'status': 'active',
+  'rung': 0,
   'mastery_state': null,
   'mastery_overall': null,
   'next_review_at': null,
@@ -34,6 +36,8 @@ MyWord _word({
   'concept_id': id,
   'text': text,
   'list': list,
+  'status': list == 'known' ? 'known' : 'active',
+  'rung': list == 'known' ? 3 : 0,
   'mastery_overall': overall,
 });
 
@@ -165,7 +169,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('give up'), findsOneWidget);
-    expect(find.textContaining('Mastery 80%'), findsOneWidget);
+    expect(find.textContaining('R3 · Used with a hint'), findsOneWidget);
     await tester.tap(find.byKey(const Key('words-filter-known')));
     await tester.pump();
     expect(find.text('give up'), findsNothing);

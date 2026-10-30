@@ -31,33 +31,38 @@ Future<void> pumpProfile(WidgetTester tester, AccountDataRepository data) =>
     );
 
 void main() {
-  testWidgets('copy my data puts the export on the clipboard', (tester) async {
-    String? copied;
+  testWidgets('download my data sends export JSON to the system save picker', (
+    tester,
+  ) async {
+    Map<Object?, Object?>? saved;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
+      const MethodChannel('deeplingo/export'),
       (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
+        expect(call.method, 'saveExport');
+        saved = call.arguments as Map<Object?, Object?>;
+        return true;
       },
     );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('deeplingo/export'),
+        null,
+      ),
+    );
     await pumpProfile(tester, FakeAccountData());
-    await tester.tap(find.text('Copy my data'));
+    await tester.tap(find.text('Download my data'));
     await tester.pumpAndSettle();
-    expect(copied, contains('deeplingo-learner-export-v1'));
-    expect(find.textContaining('Copied.'), findsOneWidget);
+    expect(saved?['json'], contains('deeplingo-learner-export-v1'));
+    expect(saved?['filename'], 'deeplingo-my-data.json');
+    expect(find.byKey(const Key('download-data')), findsOneWidget);
     expect(find.text('Sign out'), findsOneWidget);
   });
 
   testWidgets('a failed export is reported', (tester) async {
     await pumpProfile(tester, FakeAccountData(fail: true));
-    await tester.tap(find.text('Copy my data'));
+    await tester.tap(find.text('Download my data'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Could not get your data. Please try again.'),
-      findsOneWidget,
-    );
+    expect(find.text('The download failed. Please try again.'), findsOneWidget);
   });
 
   testWidgets('privacy notice states that voice recordings are not stored', (
