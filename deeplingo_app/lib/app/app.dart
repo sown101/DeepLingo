@@ -22,6 +22,7 @@ import '../features/learning_session/application/learning_session_bloc.dart';
 import '../features/learning_session/domain/learning_session_repository.dart';
 import '../features/review/application/review_bloc.dart';
 import '../features/review/domain/review_repository.dart';
+import '../features/shared/activity/data/pending_attempt_store.dart';
 import '../features/companion/data/api_companion_repository.dart';
 import '../features/words/data/api_words_repository.dart';
 import '../features/words/domain/words.dart';
@@ -47,6 +48,7 @@ class DeepLingoV2App extends StatelessWidget {
     required this.reviewRepository,
     required this.learningSessionRepository,
     required this.learningProgressRepository,
+    this.pendingAttempts,
     super.key,
   });
 
@@ -61,6 +63,7 @@ class DeepLingoV2App extends StatelessWidget {
   final ReviewRepository reviewRepository;
   final LearningSessionRepository learningSessionRepository;
   final LearningProgressRepository learningProgressRepository;
+  final PendingAttemptStore? pendingAttempts;
 
   @override
   Widget build(BuildContext context) => MultiProvider(
@@ -74,6 +77,16 @@ class DeepLingoV2App extends StatelessWidget {
       ),
       RepositoryProvider<LibraryRepository>.value(value: libraryRepository),
       RepositoryProvider<ReviewRepository>.value(value: reviewRepository),
+      RepositoryProvider<PendingAttemptStore>(
+        create: (context) => pendingAttempts ?? PendingAttemptStore(
+          session: session,
+          storage: context.read<PendingAttemptStorage?>() ??
+              PreferencesPendingAttemptStorage(),
+        ),
+        dispose: (store) {
+          if (pendingAttempts == null) store.dispose();
+        },
+      ),
       RepositoryProvider<LearningSessionRepository>.value(
         value: learningSessionRepository,
       ),

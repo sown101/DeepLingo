@@ -20,6 +20,7 @@ import 'package:go_router/go_router.dart';
 import '../features/onboarding/fakes.dart';
 import '../features/library/fakes.dart';
 import '../support/home_progress_fakes.dart';
+import '../support/quick_review_fixture.dart';
 
 class RouterSession extends SessionManager {
   RouterSession({this.token, this.current = SessionStatus.restoring});
@@ -301,28 +302,36 @@ void main() {
   testWidgets('complete-profile learner can enter real review route', (
     tester,
   ) async {
-    final session = RouterSession(
-      token: 'valid-jwt',
-      current: SessionStatus.authenticated,
+    final fixture = QuickReviewFixture();
+    await fixture.pump(tester);
+    expect(
+      fixture.router.routeInformationProvider.value.uri.path,
+      AppRoutes.review,
     );
-    final app = await pumpRouter(
-      tester,
-      session,
-      profile: const LearnerLanguageProfile(
-        learningLanguageCode: 'ja',
-        supportLanguageCode: 'vi',
-        isComplete: true,
+    expect(find.text('Ôn nhanh'), findsOneWidget);
+    expect(find.text('tea?'), findsOneWidget);
+    expect(
+      fixture.calls.any(
+        (r) =>
+            r.url.path.endsWith('/quick-review/sessions') && r.method == 'POST',
       ),
+      isTrue,
     );
-    await pumpNavigation(tester);
-
-    app.router.go(AppRoutes.review);
-    await pumpNavigation(tester);
-    expect(find.text('Start Review Session'), findsOneWidget);
-    await tester.tap(find.text('Start Review Session'));
-    await pumpNavigation(tester);
-    expect(find.text("You're all caught up"), findsOneWidget);
-    await disposeRouterApp(tester, app);
+    await tapReview(tester, 'option-0');
+    await tapReview(tester, 'answer-submit');
+    expect(fixture.answers.values.single['raw_response'], {
+      'selected_option': 0,
+    });
+    expect(find.text('Chưa đúng'), findsOneWidget);
+    expect(
+      fixture.calls.any(
+        (r) =>
+            r.url.path.contains('review-sessions') ||
+            r.url.path.contains('/attempts'),
+      ),
+      isFalse,
+    );
+    await fixture.dispose(tester);
   });
 
   testWidgets('the retired progress path redirects to Home', (tester) async {

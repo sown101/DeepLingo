@@ -80,6 +80,7 @@ Future<void> bootstrap() async {
       reviewRepository: reviewRepository,
       learningSessionRepository: learningSessionRepository,
       learningProgressRepository: learningProgressRepository,
+      pendingAttempts: pendingAttempts,
     ),
   );
   await session.restore();
