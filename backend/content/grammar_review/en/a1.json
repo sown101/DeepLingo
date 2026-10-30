@@ -151,5 +151,16 @@
         }
       ]
     }
-  ]
+  ],
+  "approval": {
+    "reviewer": "owner",
+    "approved_on": "2026-10-30",
+    "content_sha256": "6221f965e300b8fb97011f9245ce8fb6959aab4b26490b7e98d98335ebeb5e84",
+    "sample_question_ids": [
+      "en.a1.be.01",
+      "en.a1.present_simple.01",
+      "en.a1.articles.01",
+      "en.a1.possessive_adjectives.01"
+    ]
+  }
 }

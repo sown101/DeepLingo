@@ -18,11 +18,13 @@ Chinese video coverage keeps its label and percentage with the visible warning "
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
 
-The grammar-bank offline validator and 32 AI draft questions are **code written**, **tested locally** on their own branch,
+The grammar-bank offline validator and 32 AI-authored questions are **code written**, **tested locally** on their own branch,
 not **verified in a real environment**. The bank uses
 DeepLingo's own catalogue (the owner's Q16 decision), with four points and sixteen questions per language, English A1
 and Chinese HSK1, explained in Vietnamese. The owner approved drafting inside this Codex session, with no additional
-provider calls. These are drafts with no owner sample approval or release. The same branch adds a separate Grammar
+provider calls. On 2026-10-30 the owner approved eight samples (one per point) and accepted the 32-question batch.
+Both banks record that approval against their unchanged content hashes; this is not deployment approval.
+The same branch adds a separate Grammar
 section in Review, the approved catalog/answer endpoints, server grading from stored answers, private per-point results,
 and a forward-only draft migration for the result table and two service-role-only RPCs. Results are included in the
 learner export and cascade when the profile is deleted. Docker packaging includes only this new bank directory.
@@ -63,10 +65,11 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 ## Tests (tested locally)
 
 Grammar-bank candidate, based on `origin/main` at `d0f871f`, checked on 2026-10-30: backend `python -m pytest -q`
-**2224 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
-the new bank suite **31 passed**. Offline CLI validation accepts both drafts and `--for-release` refuses both without
-owner sample approval, including with empty AI credentials. The only pre-existing test changed is the architecture
-surface allowlist/contract: the owner approved adding exactly the two grammar endpoints to each set. Web typecheck, **509 tests**,
+**2225 passed, 1 skipped** after recording owner approval; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
+the bank/review suites **46 passed** after recording approval. Offline CLI `--for-release` accepts both approved banks;
+synthetic unapproved banks and changed-content approval hashes remain rejected. Repository-bank tests were updated
+because the owner changed the content status from draft to sample-approved; no draft protection was removed.
+The architecture surface allowlist/contract adds exactly the two owner-approved grammar endpoints to each set. Web typecheck, **509 tests**,
 lint (0 errors, 3 existing warnings), build and bundle budget (**114.3 / 115 KiB**) pass;
 deterministic browser tests **78 passed**, including English and Chinese grammar flows; four Node helper suites
 **30 passed**. All services are mocked. The migration and database concurrency/RLS have not been executed in PostgreSQL.

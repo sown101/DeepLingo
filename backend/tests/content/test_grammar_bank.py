@@ -134,9 +134,10 @@ def test_cli_reports_all_files_and_bad_input_without_echoing_content(tmp_path, c
 
 
 @pytest.mark.parametrize("language,level,file", [("en", "A1", "en/a1.json"), ("zh", "HSK1", "zh/hsk1.json")])
-def test_repository_drafts_stay_within_the_approved_batch_and_cannot_be_released(language, level, file):
+def test_repository_banks_stay_within_the_owner_approved_batch(language, level, file):
     bank = read_bank(Path(__file__).resolve().parents[2] / "content/grammar_review" / file)
     assert (bank.language, bank.level, bank.support_language) == (language, level, "vi")
     assert len(bank.points) == 4 and all(len(point.questions) == 4 for point in bank.points)
-    with pytest.raises(ValueError, match="owner sample approval"):
-        bank.require_approval()
+    bank.require_approval()
+    assert bank.approval.reviewer == "owner"
+    assert set(bank.approval.sample_question_ids) == {point.questions[0].id for point in bank.points}

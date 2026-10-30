@@ -166,7 +166,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-7.2 | App Flutter | Hoãn |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | Đã chốt, chưa làm |
-| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt; mã và ngân hàng nháp, chờ duyệt mẫu; xem STATUS |
+| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt; mã và lô đầu đã duyệt mẫu, chưa Dev; xem STATUS |
 
 ---
 
@@ -789,6 +789,8 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 **Bổ sung đã chốt (2026-10-30, Q16).** Chủ dự án chọn **tự xây danh mục DeepLingo riêng, không lấy danh mục bên ngoài** cho ngân hàng mới. Không lấy danh mục từ hai giáo trình cũ đang tham chiếu CEFR-J/GF 0025-2021. Quyết định này không thay thế việc rà pháp lý các dữ liệu khác theo Q8.
 
 Chủ dự án duyệt soạn **32 câu nháp trong phiên Codex**, không gọi API/nhà cung cấp bổ sung: mỗi ngôn ngữ 4 điểm × 4 câu, giải thích tiếng Việt. Anh A1 gồm to be, hiện tại đơn, mạo từ, từ chỉ sở hữu; Trung HSK1 gồm 是, 吗, 不, 的. Đây là duyệt **soạn nháp**, chưa phải duyệt mẫu hay phát hành.
+
+**Duyệt mẫu (2026-10-30).** Chủ dự án duyệt đề nghị tám mẫu trong PR #40 (câu đầu tiên của mỗi điểm, bốn mẫu mỗi ngôn ngữ), chấp nhận lô 32 câu và cho ghi dấu duyệt gắn đúng hai hash nội dung đã trình. Không thay đổi câu hỏi/đáp án/giải thích. Dấu duyệt nằm trong hai file ngân hàng; không đồng nghĩa đã duyệt áp migration hoặc deploy.
 
 **Hợp đồng triển khai được duyệt (2026-10-30).** Mục Ngữ pháp riêng trong màn Ôn tập hiện có cho chọn cấp độ, nhóm và điểm ngữ pháp; chỉ đọc ngân hàng đã được chủ dự án duyệt mẫu. Khi chưa có ngân hàng phù hợp với ngôn ngữ học/hỗ trợ trong hồ sơ, hiển thị nội dung đang được chuẩn bị. `GET /learner/me/grammar-review` trả danh mục, thống kê riêng và câu hỏi không kèm đáp án. `POST /learner/me/grammar-review/answers` chỉ nhận question_id, selected_option_id, attempt_id và bank_hash; server chấm từ đáp án đã lưu trong file ngân hàng, trả đáp án và giải thích sau khi làm. Cùng một attempt_id của một người học không ghi kết quả hai lần; gửi lại với lựa chọn khác bị từ chối.
 

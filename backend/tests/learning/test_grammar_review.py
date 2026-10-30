@@ -89,10 +89,18 @@ def test_client_cannot_send_authority_fields(setup, field):
         request(setup[1], **{field: "forged"})
 
 
-def test_actual_drafts_are_not_served_and_unsupported_languages_do_not_become_paths():
+def test_owner_approved_banks_are_served_and_unsupported_languages_do_not_become_paths():
     banks = GrammarBanks()
-    assert banks.for_language("en", "vi") == banks.for_language("zh", "vi") == []
+    assert len(banks.for_language("en", "vi")) == len(banks.for_language("zh", "vi")) == 1
+    assert banks.for_language("zh", "en") == []
     assert banks.for_language("../../", "vi") == []
+
+
+def test_filesystem_adapter_still_refuses_unapproved_banks(tmp_path):
+    import json
+    (tmp_path / "en").mkdir()
+    (tmp_path / "en/a1.json").write_text(json.dumps(draft()), encoding="utf-8")
+    assert GrammarBanks(tmp_path).for_language("en", "vi") == []
 
 
 def test_unapproved_or_wrong_language_bank_fails_closed(setup):

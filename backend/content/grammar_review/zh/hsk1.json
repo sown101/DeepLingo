@@ -151,5 +151,16 @@
         }
       ]
     }
-  ]
+  ],
+  "approval": {
+    "reviewer": "owner",
+    "approved_on": "2026-10-30",
+    "content_sha256": "76b3d75b5c4e632f2b9978a7080ef1bf097067b844bad37299e1ff707f73f73a",
+    "sample_question_ids": [
+      "zh.hsk1.shi.01",
+      "zh.hsk1.ma_question.01",
+      "zh.hsk1.bu.01",
+      "zh.hsk1.de_possession.01"
+    ]
+  }
 }
