@@ -4,7 +4,7 @@ import { AuthActionFailure, type AuthGateway, type AuthSessionSnapshot } from ".
 import type { RequestScope } from "../lib/api/apiClient";
 import { createAppQueryClient } from "./queryClient";
 import { clearPendingSubmissions } from "../features/shared/activities/pendingSubmissionStore";
-import { T } from "../i18n/i18n";
+import { T, tr } from "../i18n/i18n";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -91,7 +91,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
     });
     gateway.currentSession().then(
       (session) => { if (active && events === 0 && current.current.revision === initialRevision && !logoutPending.current && !current.current.error) publish(session); },
-      () => { if (active && events === 0 && current.current.revision === initialRevision && !logoutPending.current) publish(null, "Your session could not be restored. Please reload or sign out."); },
+      () => { if (active && events === 0 && current.current.revision === initialRevision && !logoutPending.current) publish(null, tr("Your session could not be restored. Please reload or sign out.")); },
     );
     return () => {
       active = false;
@@ -118,7 +118,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
         await gateway.signOut();
         publish(null);
       } catch {
-        const message = "Sign out could not be confirmed. Learner data has been cleared. Retry sign out or reload.";
+        const message = tr("Sign out could not be confirmed. Learner data has been cleared. Retry sign out or reload.");
         publish(null, message); // Fail closed; do not silently restore the old learner.
         throw new AuthActionFailure(message);
       } finally {

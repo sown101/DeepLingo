@@ -39,7 +39,7 @@ export function AccountScreen() {
           <strong><T>Your account</T></strong>
           {profile ? (
             <span className="muted small">
-              <T>Learning</T> {profile.learning_language ?? "—"} <T>· explained in</T> {profile.support_language ?? "—"}
+              <T learning={profile.learning_language ?? "—"} support={profile.support_language ?? "—"}>{"Learning {learning} · explained in {support}"}</T>
             </span>
           ) : null}
         </div>
@@ -63,6 +63,7 @@ export function AccountScreen() {
 }
 
 function LanguageSettings({ profile, languages }: { profile: LearnerLanguageProfile; languages: Language[] }) {
+  const t = useT();
   const { onboarding } = useContainer();
   const queryClient = useQueryClient();
   const [learning, setLearning] = useState(profile.learning_language ?? "");
@@ -100,7 +101,7 @@ function LanguageSettings({ profile, languages }: { profile: LearnerLanguageProf
     </div>
     <div className="stack tight"><label htmlFor="profile-declared-level"><T>My level</T></label>
       <select id="profile-declared-level" value={level} disabled={save.isPending} onChange={event => { setLevel(event.target.value); setLevelEdited(true); }}>
-        <option value="">Not set</option>
+        <option value="">{t("Not set")}</option>
         {levels.map(value => <option key={value} value={value}>{value}</option>)}
       </select>
     </div>

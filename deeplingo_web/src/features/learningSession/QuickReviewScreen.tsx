@@ -14,7 +14,7 @@ import {
   SessionStatus,
   UnknownActivityCard,
 } from "./sessionParts";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 // Familiarize reads existing words/examples. Review uses stored choice/cloze questions and the answer pipeline;
 // only the server chooses questions, grades answers and changes the review schedule.
@@ -45,16 +45,16 @@ export function QuickReviewScreen() {
       </div>
       <label className="stack tight" htmlFor="review-notebook"><T>Notebook</T>
         <select id="review-notebook" value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
-          <option value="">All saved words</option>
+          <option value="">{t("All saved words")}</option>
           {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
-          {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>Current notebook</option> : null}
+          {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>{t("Current notebook")}</option> : null}
         </select>
       </label>
-      {mode === "review" ? <label className="stack tight" htmlFor="review-question-type">Dạng câu
+      {mode === "review" ? <label className="stack tight" htmlFor="review-question-type">{t("Question type")}
         <select id="review-question-type" value={questionType}
           onChange={event => select("question_type", event.target.value)}>
-          <option value="mcq">Chọn đáp án</option>
-          <option value="cloze">Điền từ</option>
+          <option value="mcq">{t("Choose an answer")}</option>
+          <option value="cloze">{t("Fill in the blank")}</option>
         </select>
       </label> : null}
     </div>
@@ -65,7 +65,7 @@ export function QuickReviewScreen() {
     {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}><T>Back to notebook</T></Link> : null}
     <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
       {mode === "review" && questionType === "cloze" && language?.split("-")[0] === "zh"
-        ? <p className="small muted">Tiếng Trung: nhập chữ Hán, không dùng pinyin.</p> : null}
+        ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}
       {mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
         <QuickReviewSession key={`${groupId ?? "all"}:${questionType}`} groupId={groupId} questionType={questionType} />}
     </div>
@@ -115,7 +115,7 @@ function QuickReviewSession({ groupId, questionType }: { groupId?: string; quest
             busy={busy}
             onSkip={() => void runner.runThenContinue(
               (sessionId) => learningSession.skipQuickReviewItem(sessionId, activity.sessionActivityId),
-              "We could not remove this word. Please try again.",
+              tr("We could not remove this word. Please try again."),
             )}
           />
         </div>
@@ -169,15 +169,15 @@ function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivi
     <div className="row between quick-review-actions">
       {context?.kind === "video" ? (
         <Link className="btn ghost small" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
-          <T>Xem ngữ cảnh</T>
+          <T>See context</T>
         </Link>
       ) : context?.kind === "example" ? (
-        <span className="muted small"><T>From</T> {EXAMPLE_SOURCE[context.source_kind] ?? <T>an example sentence</T>}</span>
+        <span className="muted small"><T>From</T> {EXAMPLE_SOURCE[context.source_kind] ? <T>{EXAMPLE_SOURCE[context.source_kind]}</T> : <T>an example sentence</T>}</span>
       ) : (
         <span />
       )}
       <button type="button" className="btn ghost small" onClick={onSkip} disabled={busy}>
-        <T>Bỏ mục này</T>
+        <T>Remove this word from Quick review</T>
       </button>
     </div>
   );

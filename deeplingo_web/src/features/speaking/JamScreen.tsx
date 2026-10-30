@@ -8,7 +8,7 @@ import { pcmDurationMs } from "../../lib/audio/wav";
 import { prefersReducedMotion } from "../../lib/motion";
 import type { JamHint, JamReport, JamSession } from "./speakingModels";
 import { BAND_COPY, ScoreBars, ScoreRing, speakingErrorMessage } from "./SpeakingFeedback";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 type Phase = "pick" | "starting" | "ready" | "countdown" | "live" | "finishing" | "report";
 
@@ -100,8 +100,8 @@ export function JamScreen() {
       recorderRef.current = recorder;
     } catch (cause) {
       setError(cause instanceof MicrophoneError && cause.kind === "denied"
-        ? "Microphone access was blocked. Allow the microphone and try again."
-        : "No microphone is available in this browser.");
+        ? tr("Microphone access was blocked. Allow the microphone and try again.")
+        : tr("No microphone is available in this browser."));
       return;
     }
     // The microphone warms up during the countdown; that audio is discarded.
@@ -130,7 +130,7 @@ export function JamScreen() {
       if (!recorder) return;
       recorderRef.current = recorder;
     } catch {
-      setError("The microphone stopped unexpectedly. Try again.");
+      setError(tr("The microphone stopped unexpectedly. Try again."));
       setPhase("ready");
       return;
     }
@@ -391,6 +391,7 @@ function HintTray({ hints, used, languageCode }: { hints: JamHint[]; used: strin
 function JamReportView({ report, session, onRetry, onNewTopic }: {
   report: JamReport; session: JamSession; onRetry: () => void; onNewTopic: () => void;
 }) {
+  const t = useT();
   const used = new Set(report.used_hint_ids);
   const metrics = report.metrics;
   return (
@@ -450,7 +451,7 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
           <div className="row">
             <ScoreRing value={report.pronunciation.scores.pronunciation} label="Pronunciation" />
             <div className="stack tight">
-              <strong>{BAND_COPY[report.pronunciation.band].title}</strong>
+              <strong>{t(BAND_COPY[report.pronunciation.band].title)}</strong>
               {report.pronunciation.weak_words.length > 0 ? (
                 <span className="small"><T>Practise:</T> <span lang={session.language_code}>{report.pronunciation.weak_words.join(", ")}</span></span>
               ) : <span className="small muted"><T>No problem words detected.</T></span>}
@@ -474,10 +475,11 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     <div className="metric">
       <span className="metric-value">{value}</span>
-      <span className="small muted">{label}</span>
+      <span className="small muted">{t(label)}</span>
     </div>
   );
 }

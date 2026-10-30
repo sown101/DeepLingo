@@ -5,7 +5,7 @@ import { ApiError } from "../../lib/api/errors";
 import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/audio/pcmRecorder";
 import { pcmDurationMs } from "../../lib/audio/wav";
 import type { CompanionEntry, CompanionTurn, PracticeSuggestion } from "./companionModels";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 type Phase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
@@ -16,24 +16,24 @@ export function companionErrorMessage(error: unknown): string {
   const code = error instanceof ApiError ? error.detail.code : undefined;
   switch (code) {
     case "no_speech_detected":
-      return "We could not hear you. Check your microphone and try again.";
+      return tr("We could not hear you. Check your microphone and try again.");
     case "companion_no_items":
-      return "Watch and prepare a video first, then come back to talk about it.";
+      return tr("Watch and prepare a video first, then come back to talk about it.");
     case "companion_video_not_ready":
-      return "This video is not ready for conversation yet.";
+      return tr("This video is not ready for conversation yet.");
     case "companion_session_invalid":
-      return "This conversation has ended. Start a new one.";
+      return tr("This conversation has ended. Start a new one.");
     case "language_profile_required":
-      return "Choose your learning language first.";
+      return tr("Choose your learning language first.");
     case "speaking_rate_limited":
-      return "You're talking fast! Wait a few seconds and try again.";
+      return tr("You're talking fast! Wait a few seconds and try again.");
     case "companion_turn_unavailable":
-      return "The companion could not answer. Please say it again.";
+      return tr("The companion could not answer. Please say it again.");
     default:
       if (error instanceof ApiError && (error.kind === "network" || error.kind === "timeout")) {
-        return "Connection problem. Check your network and retry.";
+        return tr("Connection problem. Check your network and retry.");
       }
-      return "The companion is temporarily unavailable. Please try again.";
+      return tr("The companion is temporarily unavailable. Please try again.");
   }
 }
 
@@ -167,8 +167,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       recorderRef.current = recorder;
     } catch (cause) {
       setError(cause instanceof MicrophoneError && cause.kind === "denied"
-        ? "Microphone access was blocked. Allow the microphone in your browser settings and try again."
-        : "No microphone is available in this browser.");
+        ? tr("Microphone access was blocked. Allow the microphone in your browser settings and try again.")
+        : tr("No microphone is available in this browser."));
       return;
     }
     const startedAt = performance.now();
@@ -191,7 +191,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     recorder.dispose();
     const ticket = latest?.session_ticket;
     if (!ticket || pcmDurationMs(samples) < MIN_UTTERANCE_MS) {
-      setError(ticket ? "That was very short. Hold on a little longer while you speak." : null);
+      setError(ticket ? tr("That was very short. Hold on a little longer while you speak.") : null);
       setPhase("idle");
       return;
     }
@@ -296,7 +296,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                     <span className="small" lang={turn.support_language_code}>{turn.practice_suggestion.reason}</span>
                     <button type="button" className="btn secondary small"
                       onClick={() => onPractice(turn.practice_suggestion!)}>
-                      <T v1={TOOL_LABEL[turn.practice_suggestion.tool]}>{"Open {v1}"}</T>
+                      <T v1={t(TOOL_LABEL[turn.practice_suggestion.tool])}>{"Open {v1}"}</T>
                     </button>
                   </div>
                 ) : null}

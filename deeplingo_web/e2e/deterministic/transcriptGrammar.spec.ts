@@ -70,15 +70,15 @@ for (const scenario of [
     expect(requests).toEqual([]);
     await transcript.getByRole("button", { name: scenario.marked, exact: true }).click();
     let dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("Nội dung soạn sẵn, chưa duyệt")).toBeVisible();
+    await expect(dialog.getByText("Prepared content, not yet approved")).toBeVisible();
     await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Cấu trúc câu", "Ngữ pháp", "Từ và cụm quan trọng"]);
-    await dialog.getByRole("button", { name: "Đóng giải thích ngữ pháp" }).click();
+    await dialog.getByRole("button", { name: "Close grammar explanation" }).click();
 
-    await page.getByLabel("Khi chọn chữ").selectOption("grammar");
+    await page.getByLabel("When selecting text").selectOption("grammar");
     await transcript.getByText(scenario.plain, { exact: true }).click();
     dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("AI giải thích, chưa kiểm chứng")).toBeVisible();
-    await dialog.getByRole("button", { name: "Phân tích cả câu" }).click();
+    await expect(dialog.getByText("AI explanation, unverified")).toBeVisible();
+    await dialog.getByRole("button", { name: "Analyse the whole sentence" }).click();
     await expect(dialog.getByText(scenario.sentence, { exact: true })).toBeVisible();
     expect(requests).toEqual([
       { segment_id: SEG, start_codepoint: scenario.start, end_codepoint: scenario.end, scope: "selection" },

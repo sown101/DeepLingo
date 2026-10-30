@@ -150,23 +150,23 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: code written, tested locally |
 | FR-3.4 | Đồng ý và quyền riêng tư | Một lần, có thể thu hồi, server bắt buộc: code written, tested locally |
 | FR-3.5 | Cập nhật bậc từ từ mọi cuộc nói | Từ chọn trước: Dev; mọi từ đã lưu: code written, tested locally |
-| FR-3.6 | Tín hiệu cá nhân hóa | code written, tested locally; migration chưa áp dụng |
+| FR-3.6 | Tín hiệu cá nhân hóa | code written, tested locally; migration đã áp dụng trên development (2026-10-30); xem và xóa tín hiệu: Dev |
 | FR-3.7 | Kết quả và lịch sử nói | Dev |
 | FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: code written, tested locally (Azure giả) |
 | FR-3.9 | Gợi ý câu trả lời khi người học bí | code written, tested locally |
 | FR-3.10 | Tổng kết cuối phiên | code written, tested locally; "cuối ngày" = một dòng ở Home từ số liệu hôm qua (số buổi, số phút, từ nên dùng lại) |
 | FR-4.1 | Trang Learning progress | Dev |
-| FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày chưa áp dụng |
+| FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày đã áp dụng trên development (2026-10-30); lời chào bằng giọng nói: Đã chốt, chưa làm |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
-| FR-5.3 | Câu điền | code written, tested locally; migration chưa áp dụng |
-| FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ, đồng ý giọng nói, tín hiệu cá nhân hóa, xóa tài khoản: code written, tested locally; Việt hóa giao diện: code written, tested locally (chưa phủ hết, xem FR-6.1) |
+| FR-5.3 | Câu điền | code written, tested locally; migration đã áp dụng trên development (2026-10-30); chưa chạy một phiên Cloze thật |
+| FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ, đồng ý giọng nói, tín hiệu cá nhân hóa, xóa tài khoản: code written, tested locally; Việt hóa giao diện: code written, tested locally (phủ mọi màn trừ thông báo quyền riêng tư, xem FR-6.1) |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
-| FR-7.2 | App Flutter | Chuyển Home/Progress theo web; các nhóm còn lại hoãn |
+| FR-7.2 | App Flutter | Chuyển Home/Progress theo web; các nhóm còn lại ngoài phạm vi được giao, chờ yêu cầu riêng |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
-| FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration chưa áp dụng |
-| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt; mã và lô đầu đã duyệt mẫu, chưa Dev; xem STATUS |
+| FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration đã áp dụng trên development (2026-10-30); chưa gọi AI thật |
+| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Dev (người học dùng một lần, tiếng Anh và tiếng Trung, 2026-10-30); lô đầu đã duyệt mẫu |
 
 ---
 
@@ -486,7 +486,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Người học **xem và xóa** được các tín hiệu này (phần cài đặt của agent).
 - Bộ nhớ companion hiện có (ghi chú dạng văn bản) sẽ bị thay bằng các tín hiệu này.
 
-**Hiện có (code written, tested locally).** Năm loại tín hiệu, mỗi loại là **mã đóng** (không có chỗ cho chữ tự do): chủ đề quan tâm (17 nhóm, không có sức khỏe), mục tiêu học (8), loại lỗi lặp lại (12), tốc độ nói (chậm, vừa, nhanh) và độ dài lượt nói (ngắn, vừa, dài). Chủ đề và mục tiêu do model ghi nhận kín đáo qua hàm `note_interest` và `note_goal` (server chỉ nhận mã trong danh sách); loại lỗi đến từ lần sửa lỗi; tốc độ và độ dài tính bằng đếm từ và thời lượng có tiếng, ngưỡng thô theo ngôn ngữ (cần hiệu chuẩn). Chỉ ghi khi đồng ý đang là đã cho. Ngôn ngữ hỗ trợ ưa thích không tạo tín hiệu riêng vì hồ sơ ngôn ngữ đã lưu nó. Người học xem và xóa ở Profile; tệp xuất có tín hiệu và bản ghi đồng ý. **Bộ nhớ companion cũ đã ngừng dùng:** server không đọc, không ghi, các route `/learner/me/companion/memory*` và màn hình đã bỏ. File migration `20261030150000_drop_companion_memory.sql` xóa hai bảng cũ và sửa hàm dọn dữ liệu, **chưa áp dụng vào môi trường nào**. Giá trị chỉ dẫn agent dùng: loại lỗi đã gặp từ hai phiên trở lên. **Cần chốt.** Không (nếu sau này muốn thêm loại tín hiệu thì phải duyệt lại danh sách).
+**Hiện có (code written, tested locally).** Năm loại tín hiệu, mỗi loại là **mã đóng** (không có chỗ cho chữ tự do): chủ đề quan tâm (17 nhóm, không có sức khỏe), mục tiêu học (8), loại lỗi lặp lại (12), tốc độ nói (chậm, vừa, nhanh) và độ dài lượt nói (ngắn, vừa, dài). Chủ đề và mục tiêu do model ghi nhận kín đáo qua hàm `note_interest` và `note_goal` (server chỉ nhận mã trong danh sách); loại lỗi đến từ lần sửa lỗi; tốc độ và độ dài tính bằng đếm từ và thời lượng có tiếng, ngưỡng thô theo ngôn ngữ (cần hiệu chuẩn). Chỉ ghi khi đồng ý đang là đã cho. Ngôn ngữ hỗ trợ ưa thích không tạo tín hiệu riêng vì hồ sơ ngôn ngữ đã lưu nó. Người học xem và xóa ở Profile; tệp xuất có tín hiệu và bản ghi đồng ý. **Bộ nhớ companion cũ đã ngừng dùng:** server không đọc, không ghi, các route `/learner/me/companion/memory*` và màn hình đã bỏ. File migration `20261030150000_drop_companion_memory.sql` xóa hai bảng cũ và sửa hàm dọn dữ liệu, **đã áp dụng trên development (2026-10-30) sau khi mã mới chạy; chưa áp dụng ở môi trường nào khác**. Giá trị chỉ dẫn agent dùng: loại lỗi đã gặp từ hai phiên trở lên. **Cần chốt.** Không (nếu sau này muốn thêm loại tín hiệu thì phải duyệt lại danh sách).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -553,7 +553,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Dựa trên kết quả đã có (FR-3.5, FR-3.8, FR-8.1) và tín hiệu cá nhân hóa (FR-3.6); **không lưu nội dung cuộc nói** và không tuyên bố điểm hay trình độ.
 - "Cuối ngày": đề xuất thể hiện bằng lời chào ở Home hôm sau (FR-4.2); chi tiết do thiết kế quyết định.
 
-**Hiện có (code written, tested locally).** Cuối phiên giọng nói, màn hình hiện thẻ tóm tắt lập bằng mẫu từ số liệu của server: số lượt nói, số lần sửa, số lần Help và Ideas, các từ đã phải hiện để hỗ trợ. Không gọi mô hình thêm, không lưu, không điểm. Từ phát âm yếu (FR-3.8) và loại lỗi ngữ pháp kèm một ghi chú ngắn cho mỗi loại (FR-8.1) có khi người học đã đồng ý. **Chưa có:** lời chào "cuối ngày" ở Home hôm sau.
+**Hiện có (code written, tested locally).** Cuối phiên giọng nói, màn hình hiện thẻ tóm tắt lập bằng mẫu từ số liệu của server: số lượt nói, số lần sửa, số lần Help và Ideas, các từ đã phải hiện để hỗ trợ. Không gọi mô hình thêm, không lưu, không điểm. Từ phát âm yếu (FR-3.8) và loại lỗi ngữ pháp kèm một ghi chú ngắn cho mỗi loại (FR-8.1) có khi người học đã đồng ý. Lời chào "cuối ngày" ở Home hôm sau là một dòng từ số liệu hôm qua (số buổi, số phút và tên các từ của chính người học, không có nội dung cuộc nói).
 
 **Trạng thái.** Code written, tested locally, trừ "cuối ngày". **Cần chốt.** Hình thức "cuối ngày".
 
@@ -606,7 +606,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi.** Huy hiệu, điểm kinh nghiệm hay xếp hạng.
 
-**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` **chưa áp dụng**: đến khi áp dụng, buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). **Chưa có:** lời chào bằng giọng nói.
+**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` đã áp dụng trên development (2026-10-30); ở môi trường chưa áp dụng thì buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). **Chưa có:** lời chào bằng giọng nói.
 
 **Trạng thái.** Dữ liệu và API: hiện có. Home tối giản và chuỗi ngày tính mọi buổi nói: **code written, tested locally**; lời chào bằng giọng nói: **Đã chốt, chưa làm**. **Cần chốt.** Không.
 
@@ -665,7 +665,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Tiếng Trung (chủ dự án chốt trong chat): chỉ nhập chữ Hán; không nhận pinyin.** Câu điền lấy một lần xuất hiện rõ ràng từ transcript trong thư viện riêng hoặc câu ví dụ đã lưu; giữ nguyên dạng chữ ở nguồn làm đáp án. Có gợi ý nghĩa bằng ngôn ngữ hỗ trợ. Từ chưa có nguồn câu hoặc vị trí điền không rõ thì chưa tạo câu hỏi; không gọi AI khi tạo phiên hay làm bài.
 
-**Trạng thái.** **code written**, **tested locally** bằng kiểm thử với dữ liệu giả. Bản migration mới đã được duyệt soạn để review, chưa được duyệt áp dụng vào database; chưa kiểm chứng RPC mới bằng database. Chưa **verified in a real environment**.
+**Trạng thái.** **code written**, **tested locally** bằng kiểm thử với dữ liệu giả. Migration `quick_review_cloze` đã áp dụng trên development (2026-10-30); RPC mới chưa được thử bằng một phiên Cloze thật. Chưa **verified in a real environment**.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -684,7 +684,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 - Hồ sơ chưa hoàn tất thì luôn đi qua luồng onboarding.
 - Ngôn ngữ giải thích khác ngôn ngữ đang học.
 
-**Hiện có.** Màn Profile chỉ để xem: hiện ngôn ngữ học và ngôn ngữ hỗ trợ, nút "Download my data", liên kết "Companion memory" và "Privacy". Không có nút đổi ngôn ngữ, đổi trình độ hay xóa dữ liệu hoặc tài khoản.
+**Hiện có (code written, tested locally).** Màn Profile đổi ngôn ngữ học và ngôn ngữ hỗ trợ, đặt trình độ tự khai, bật hoặc thu hồi đồng ý giọng nói, xem và xóa tín hiệu cá nhân hóa, tải dữ liệu và xóa tài khoản.
 
 **Đã chốt (2026-10-29).**
 - **Onboarding** thêm một bước hỏi **trình độ tự khai** (có thể bỏ qua); độ phủ video và cảnh báo vượt trình độ dựa vào nó.
@@ -694,7 +694,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Ngoài phạm vi.** Đăng nhập xã hội.
 
-**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Profile đổi ngôn ngữ/trình độ và câu hỏi trình độ tùy chọn trong onboarding: **code written, tested locally**. Bật/tắt đồng ý giọng nói, xem và xóa tín hiệu cá nhân hóa, xóa tài khoản: **code written, tested locally**. **Xóa tài khoản:** thẻ "Delete my account" ở Profile, gõ đúng `DELETE` rồi bấm; server (`POST /learner/me/account/delete`) chỉ xóa tài khoản của người đang đăng nhập (danh tính lấy từ mã xác thực), mọi dữ liệu riêng bị xóa theo (các hàng của họ liên kết xóa dây chuyền với người dùng đăng nhập); video, transcript và từ điển dùng chung không bị đụng. Việt hóa: **code written, tested locally** — giao diện theo ngôn ngữ hỗ trợ (`vi` thì tiếng Việt), danh mục tiếng Việt là một gói tải riêng chỉ khi cần; còn tiếng Anh ở: nhãn có biến ghép trong câu (ví dụ "Learning the N most frequent…"), `aria-label` ghép chuỗi, thông báo lỗi dựng trong code. Giá trị `deeplingo.ui_language` trong localStorage (`en` hoặc `vi`) ghim ngôn ngữ giao diện; chỉ dùng cho kiểm thử trình duyệt tất định. **Cần chốt.** Chủ dự án đã xác nhận phần pháp lý của việc xóa ổn để làm (2026-10-29); văn bản chính sách chính thức vẫn thuộc Q8.
+**Trạng thái.** Đăng nhập và onboarding hiện có: Dev. Profile đổi ngôn ngữ/trình độ và câu hỏi trình độ tùy chọn trong onboarding: **code written, tested locally**. Bật/tắt đồng ý giọng nói, xem và xóa tín hiệu cá nhân hóa, xóa tài khoản: **code written, tested locally**. **Xóa tài khoản:** thẻ "Delete my account" ở Profile, gõ đúng `DELETE` rồi bấm; server (`POST /learner/me/account/delete`) chỉ xóa tài khoản của người đang đăng nhập (danh tính lấy từ mã xác thực), mọi dữ liệu riêng bị xóa theo (các hàng của họ liên kết xóa dây chuyền với người dùng đăng nhập); video, transcript và từ điển dùng chung không bị đụng. Việt hóa: **code written, tested locally** — giao diện theo ngôn ngữ hỗ trợ (`vi` thì tiếng Việt), danh mục tiếng Việt (khoảng 800 chuỗi) là một gói tải riêng chỉ khi cần. Chữ gốc luôn là tiếng Anh; câu có biến được dịch thành cả câu, nhãn, thông báo lỗi dựng trong code, `aria-label` và chú thích đều đi qua danh mục. Một kiểm thử tự động chặn chuỗi `<T>`/`t()`/`tr()` thiếu bản dịch và chữ Việt gõ cứng trong màn hình. **Ngoại lệ có chủ đích:** thông báo quyền riêng tư (văn bản pháp lý tiếng Việt chờ rà, Q8), cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn" (câu chữ do chủ dự án chốt), nội dung ngân hàng ngữ pháp (tiếng Việt, FR-8.3; người học có ngôn ngữ hỗ trợ khác thấy báo nội dung đang được chuẩn bị), và chữ do server trả về. **Chưa có** người đọc tiếng Việt rà bản dịch. Giá trị `deeplingo.ui_language` trong localStorage (`en` hoặc `vi`) ghim ngôn ngữ giao diện; chỉ dùng cho kiểm thử trình duyệt tất định. **Cần chốt.** Chủ dự án đã xác nhận phần pháp lý của việc xóa ổn để làm (2026-10-29); văn bản chính sách chính thức vẫn thuộc Q8.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -775,7 +775,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Đã chốt (2026-10-29):** chọn theo khoảng chữ như tra từ, kèm nút "Phân tích cả câu".
 
-**Trạng thái.** **code written**, **tested locally** bằng dữ liệu và AI giả. Endpoint và cập nhật allowlist đã được chủ dự án duyệt trong chat; migration cache chỉ được duyệt soạn, chưa áp dụng database. Chưa **verified in a real environment**; chất lượng giải thích AI thật và nội dung giáo trình chưa được duyệt. Việc rà giấy phép danh mục bên ngoài ở Q16/Q8 vẫn còn.
+**Trạng thái.** **code written**, **tested locally** bằng dữ liệu và AI giả. Endpoint và cập nhật allowlist đã được chủ dự án duyệt trong chat; migration cache đã áp dụng trên development (2026-10-30). Chưa **verified in a real environment**; chất lượng giải thích AI thật và nội dung giáo trình chưa được duyệt. Việc rà giấy phép danh mục bên ngoài ở Q16/Q8 vẫn còn.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -807,7 +807,7 @@ Chủ dự án duyệt soạn **32 câu nháp trong phiên Codex**, không gọi
 
 **Hợp đồng triển khai được duyệt (2026-10-30).** Mục Ngữ pháp riêng trong màn Ôn tập hiện có cho chọn cấp độ, nhóm và điểm ngữ pháp; chỉ đọc ngân hàng đã được chủ dự án duyệt mẫu. Khi chưa có ngân hàng phù hợp với ngôn ngữ học/hỗ trợ trong hồ sơ, hiển thị nội dung đang được chuẩn bị. `GET /learner/me/grammar-review` trả danh mục, thống kê riêng và câu hỏi không kèm đáp án. `POST /learner/me/grammar-review/answers` chỉ nhận question_id, selected_option_id, attempt_id và bank_hash; server chấm từ đáp án đã lưu trong file ngân hàng, trả đáp án và giải thích sau khi làm. Cùng một attempt_id của một người học không ghi kết quả hai lần; gửi lại với lựa chọn khác bị từ chối.
 
-Kết quả được lưu riêng theo người học/điểm/câu/phiên bản ngân hàng, có trong bản xuất dữ liệu cá nhân và bị xóa khi profile bị xóa. Chỉ backend service_role được truy cập bảng và RPC kết quả. Chủ dự án duyệt **viết migration nháp**, chưa áp dụng database. Không ghi sự kiện từ vựng, không đổi FSRS/bậc R, không gọi mô hình khi xem hoặc làm bài.
+Kết quả được lưu riêng theo người học/điểm/câu/phiên bản ngân hàng, có trong bản xuất dữ liệu cá nhân và bị xóa khi profile bị xóa. Chỉ backend service_role được truy cập bảng và RPC kết quả. Migration `grammar_review_results` đã áp dụng trên development (2026-10-30) và được thử bằng người học dùng một lần (tiếng Anh và tiếng Trung: chấm, gửi lại cùng lượt, đổi lựa chọn bị từ chối, xuất dữ liệu, xóa tài khoản). Không ghi sự kiện từ vựng, không đổi FSRS/bậc R, không gọi mô hình khi xem hoặc làm bài.
 
 **Trạng thái.** Chi tiết triển khai và kiểm tra nằm tại STATUS. Bộ kiểm tra ngân hàng xác nhận cấu trúc, đáp án có trong lựa chọn, trùng lặp, ngôn ngữ/cấp độ và dấu duyệt gắn với hash toàn bộ nội dung. Bản nháp không đủ điều kiện phục vụ người học. Kiểm tra tự động không thay thế việc chủ dự án duyệt độ đúng, tính duy nhất của đáp án và độ khó.
 
@@ -853,6 +853,24 @@ Hiện có: một từ có thể đang ở `backlog` mà đã R3, hợp lệ. Kh
 
 **Thang trình độ (Đã chốt):** CEFR cho tiếng Anh, HSK cho tiếng Trung; code không quy đổi giữa hai thang. Mọi nhãn CEFR hiển thị cho người học hoãn đến khi nghiên cứu hiệu chuẩn đạt.
 IELTS/HSK chỉ là chế độ luyện tập, không bao giờ hiện như điểm thi chính thức. **Đã chốt (Q1, 2026-10-29):** hiện nhãn cấp độ của từ (dữ kiện từ danh sách từ vựng) và mức người học tự khai (dữ liệu họ nhập); **không bao giờ** hiện kết luận kiểu "trình độ của bạn là…" do hệ thống đưa ra cho tới khi hiệu chuẩn.
+
+### 9.1. Thiết kế nghiên cứu hiệu chuẩn (Đề xuất, chưa được duyệt)
+
+**Mục đích.** Quyết định khi nào bỏ cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn" và khi nào được hiện nhãn trình độ (CEFR, HSK) cho người học (Đã chốt: hoãn đến khi hiệu chuẩn đạt).
+
+**Hai câu hỏi.** (1) Độ phủ từ vựng của một video, theo ước tính của hệ thống, có khớp với cảm nhận của người có trình độ đã biết không? (2) Cấp độ gán cho từng từ (tiếng Anh theo danh sách; tiếng Trung suy từ chữ Hán) có đủ gần danh sách chuẩn không?
+
+**Phương pháp (đề xuất).**
+- Mẫu: 30 video mỗi ngôn ngữ, trải theo độ khó và chủ đề, chọn và ghi lại **trước** khi chạy; thêm 200 từ mỗi ngôn ngữ lấy ngẫu nhiên từ các video đó.
+- Người chấm: ít nhất 2 người mỗi ngôn ngữ, trình độ đã biết (ví dụ B2 trở lên cho tiếng Anh, HSK 4 trở lên cho tiếng Trung), chấm **mù** (không thấy ước tính): mỗi video xếp dễ, vừa hoặc khó cho một người ở một trình độ cho trước, và đánh dấu các từ họ thấy là chưa biết.
+- Đo: tương quan hạng (Spearman) giữa độ phủ ước tính và mức người chấm; tỷ lệ video lệch không quá một bậc; độ đồng thuận giữa hai người chấm (kappa có trọng số); với từ, tỷ lệ cấp độ gán khớp danh sách chuẩn.
+- Ngưỡng bỏ cảnh báo (đề xuất, cần duyệt): Spearman ≥ 0,7, ít nhất 80% video lệch không quá một bậc, và kappa ≥ 0,6. Không đạt thì giữ cảnh báo và sửa tách từ hoặc gán cấp độ, rồi chấm lại.
+
+**Dữ liệu và chi phí.** Chỉ lưu mã video, mức chấm và mã người chấm; không có dữ liệu người học. Không dùng AI để chấm và không gọi nhà cung cấp trong nghiên cứu này.
+
+**Cần chốt (Q7).** Ai chấm (số người, trình độ), thù lao và thời điểm. Theo Q7, chưa quyết cho tới khi hoàn thiện sản phẩm và được chủ dự án duyệt.
+
+---
 
 ## 10. Hiện trạng: đã làm đến đâu
 

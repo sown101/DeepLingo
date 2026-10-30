@@ -80,7 +80,7 @@ describe("FollowUpList", () => {
   it("records the choice and opens the activity", async () => {
     const plan = { accept: vi.fn().mockResolvedValue(undefined), dismiss: vi.fn() };
     mount(plan);
-    expect(screen.getByText("Gợi ý tiếp theo")).toBeInTheDocument();
+    expect(screen.getByText("Suggested next steps")).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole("button", { name: "Start" })[1]);
     expect(plan.accept).toHaveBeenCalledWith(practice.id);
     expect(await screen.findByTestId("where")).toHaveTextContent(`/library/videos/${ITEM}/watch`);

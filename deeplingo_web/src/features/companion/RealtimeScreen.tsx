@@ -20,7 +20,7 @@ import {
   type SessionSummary,
   type RealtimeLookup,
 } from "./realtimeClient";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 type Phase = "idle" | "connecting" | "live" | "ended" | "failed";
 
@@ -43,27 +43,27 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function realtimeErrorMessage(code: string): string {
   switch (code) {
     case "realtime_not_available":
-      return "Reflex practice is not open for this account yet.";
+      return tr("Reflex practice is not open for this account yet.");
     case "realtime_limit":
-      return "You have reached today's reflex practice time. Try the regular conversation.";
+      return tr("You have reached today's reflex practice time. Try the regular conversation.");
     case "realtime_unavailable":
-      return "Reflex practice is unavailable right now. Try the regular conversation.";
+      return tr("Reflex practice is unavailable right now. Try the regular conversation.");
     case "authentication_required":
-      return "Sign in again to start.";
+      return tr("Sign in again to start.");
     case "companion_no_items":
-      return "Watch and prepare a video first, then come back to practise.";
+      return tr("Watch and prepare a video first, then come back to practise.");
     case "voice_consent_required":
-      return "Allow voice processing in Profile to talk with the agent.";
+      return tr("Allow voice processing in Profile to talk with the agent.");
     case "companion_topic_not_found":
-      return "That topic is no longer in your notebooks. Choose another.";
+      return tr("That topic is no longer in your notebooks. Choose another.");
     case "companion_video_not_found":
-      return "This video is no longer in your Library.";
+      return tr("This video is no longer in your Library.");
     case "companion_video_not_ready":
-      return "This video is not ready for conversation yet.";
+      return tr("This video is not ready for conversation yet.");
     case "language_profile_required":
-      return "Choose your learning language first.";
+      return tr("Choose your learning language first.");
     default:
-      return "Reflex practice could not start. Please try again.";
+      return tr("Reflex practice could not start. Please try again.");
   }
 }
 
@@ -272,8 +272,8 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
       stopMedia();
       setError(cause instanceof MicrophoneError
         ? cause.kind === "denied"
-          ? "Allow microphone access to practise speaking."
-          : "No microphone is available in this browser."
+          ? tr("Allow microphone access to practise speaking.")
+          : tr("No microphone is available in this browser.")
         : realtimeErrorMessage("realtime_unavailable"));
       setPhase("failed");
     }
@@ -327,7 +327,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
       {wantsTopic && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
         <label className="stack tight"><T>Topic</T>
           <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
-            <option value="">Chosen for you</option>
+            <option value="">{t("Chosen for you")}</option>
             {notebooks.data.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
           </select>
         </label>
@@ -370,7 +370,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
 
       {ended ? (
         <section className="stack">
-          <p>{END_REASON[ended.reason] ?? <T>The conversation has ended.</T>}</p>
+          <p>{END_REASON[ended.reason] ? t(END_REASON[ended.reason]) : <T>The conversation has ended.</T>}</p>
           {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}

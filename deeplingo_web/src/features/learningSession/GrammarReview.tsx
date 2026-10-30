@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
+import { useT } from "../../i18n/i18n";
 
 type Question = { id: string; grammar_key: string; prompt: string; options: { id: string; text: string }[] };
 type Catalog = { language: string; support_language: string; levels: string[]; bank_hash: string | null;
@@ -27,6 +28,7 @@ export function parseGrammarCatalog(value: unknown): Catalog {
 }
 
 export function GrammarReview({ scope = "current" }: { scope?: string }) {
+  const t = useT();
   const { client } = useContainer();
   const catalog = useQuery({ queryKey: ["grammar-review", scope], queryFn: async () =>
     parseGrammarCatalog(await client.get<unknown>("/learner/me/grammar-review")), retry: false });
@@ -55,41 +57,41 @@ export function GrammarReview({ scope = "current" }: { scope?: string }) {
     return raw as Grade;
   }, onSuccess: data => { setGrade(data); void catalog.refetch(); } });
   function next() { setIndex(value => value + 1); setChoice(""); setGrade(null); setAttempt(crypto.randomUUID()); answer.reset(); }
-  return <section className="stack" aria-label="Ôn tập ngữ pháp">
-    <h2>Ôn tập ngữ pháp</h2>
-    <p>Kết quả đúng/sai được lưu riêng theo điểm ngữ pháp.</p>
-    {catalog.isPending ? <p role="status">Đang tải…</p> : null}
-    {catalog.isError ? <div role="alert">Không tải được bài ôn. <button onClick={() => void catalog.refetch()}>Thử lại</button></div> : null}
-    {catalog.data?.levels.length === 0 ? <p>Nội dung cho ngôn ngữ của bạn đang được chuẩn bị.</p> : null}
+  return <section className="stack" aria-label={t("Grammar review")}>
+    <h2>{t("Grammar review")}</h2>
+    <p>{t("Right and wrong answers are saved separately for each grammar point.")}</p>
+    {catalog.isPending ? <p role="status">{t("Loading…")}</p> : null}
+    {catalog.isError ? <div role="alert">{t("The practice could not be loaded.")} <button onClick={() => void catalog.refetch()}>{t("Retry")}</button></div> : null}
+    {catalog.data?.levels.length === 0 ? <p>{t("Content for your language is being prepared.")}</p> : null}
     {!batch && !!catalog.data?.levels.length ? <div className="stack">
-      <label>Cấp độ <select value={level || catalog.data.levels[0]} onChange={e => setLevel(e.target.value)}>
+      <label>{t("Level")} <select value={level || catalog.data.levels[0]} onChange={e => setLevel(e.target.value)}>
         {catalog.data.levels.map(v => <option key={v}>{v}</option>)}
       </select></label>
-      <label>Nhóm ngữ pháp <select value={topic} onChange={e => { setTopic(e.target.value); setPoint(""); }}>
-        <option value="">Tất cả nhóm</option>{catalog.data.topics.map(t => <option key={t.key} value={t.key}>{t.title}</option>)}
+      <label>{t("Grammar group")} <select value={topic} onChange={e => { setTopic(e.target.value); setPoint(""); }}>
+        <option value="">{t("All groups")}</option>{catalog.data.topics.map(t => <option key={t.key} value={t.key}>{t.title}</option>)}
       </select></label>
-      <label>Điểm ngữ pháp <select value={point} onChange={e => setPoint(e.target.value)}>
-        <option value="">Tất cả điểm</option>{catalog.data.points.filter(p => !topic || p.topic_key === topic).map(p =>
+      <label>{t("Grammar point")} <select value={point} onChange={e => setPoint(e.target.value)}>
+        <option value="">{t("All points")}</option>{catalog.data.points.filter(p => !topic || p.topic_key === topic).map(p =>
           <option key={p.key} value={p.key}>{p.title}</option>)}
       </select></label>
-      <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate()}>Bắt đầu</button>
-      {start.isError ? <p role="alert">Không tải được câu hỏi. Hãy thử lại.</p> : null}
-      <ul>{catalog.data.points.map(p => <li key={p.key}>{p.title}: {p.correct_count} đúng, {p.incorrect_count} sai</li>)}</ul>
+      <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate()}>{t("Start")}</button>
+      {start.isError ? <p role="alert">{t("The questions could not be loaded. Please try again.")}</p> : null}
+      <ul>{catalog.data.points.map(p => <li key={p.key}>{t("{title}: {correct} correct, {wrong} wrong", { title: p.title, correct: p.correct_count, wrong: p.incorrect_count })}</li>)}</ul>
     </div> : null}
     {batch && question ? <div className="card stack">
-      <p>Câu {index + 1}/{batch.questions.length}</p><p>{question.prompt}</p>
-      <fieldset disabled={answer.isPending || answer.isError || !!grade}><legend>Chọn đáp án</legend>
+      <p>{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>
+      <fieldset disabled={answer.isPending || answer.isError || !!grade}><legend>{t("Choose an answer")}</legend>
         {question.options.map(o => <label key={o.id} className="row"><input type="radio" name="grammar-choice"
           value={o.id} checked={choice === o.id} onChange={() => setChoice(o.id)} />{o.text}</label>)}
       </fieldset>
-      {!grade ? <button className="btn primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>Kiểm tra</button> : null}
-      {answer.isError ? <p role="alert">Chưa nhận được kết quả. Bấm Kiểm tra để gửi lại.</p> : null}
-      {grade ? <div role="status"><strong>{grade.is_correct ? "Đúng" : "Chưa đúng"}</strong>
-        <p>Đáp án: {question.options.find(o => o.id === grade.correct_option_id)?.text}</p><p>{grade.explanation}</p>
-        <button className="btn primary" onClick={next}>Câu tiếp</button></div> : null}
-      <button disabled={answer.isPending} onClick={() => { setBatch(null); answer.reset(); }}>Chọn bài khác</button>
+      {!grade ? <button className="btn primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>{t("Check")}</button> : null}
+      {answer.isError ? <p role="alert">{t("The result was not received. Press Check to send it again.")}</p> : null}
+      {grade ? <div role="status"><strong>{grade.is_correct ? t("Correct") : t("Not quite")}</strong>
+        <p>{t("Answer: {answer}", { answer: question.options.find(o => o.id === grade.correct_option_id)?.text ?? "" })}</p><p>{grade.explanation}</p>
+        <button className="btn primary" onClick={next}>{t("Next question")}</button></div> : null}
+      <button disabled={answer.isPending} onClick={() => { setBatch(null); answer.reset(); }}>{t("Choose another set")}</button>
     </div> : null}
-    {batch && !question ? <div role="status"><p>Đã hoàn thành lượt ôn.</p>
-      <button onClick={() => setBatch(null)}>Chọn bài khác</button></div> : null}
+    {batch && !question ? <div role="status"><p>{t("Practice round complete.")}</p>
+      <button onClick={() => setBatch(null)}>{t("Choose another set")}</button></div> : null}
   </section>;
 }

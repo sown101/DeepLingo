@@ -6,7 +6,7 @@ import { encodeWav, pcmDurationMs } from "../../lib/audio/wav";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import type { ShadowingAssessment } from "./speakingModels";
 import { BAND_COPY, ScoreBars, ScoreRing, WordFeedback, speakingErrorMessage } from "./SpeakingFeedback";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 type Phase = "idle" | "recording" | "assessing";
 
@@ -102,8 +102,8 @@ export function ShadowingPanel({
       recorderRef.current = recorder;
     } catch (cause) {
       setError(cause instanceof MicrophoneError && cause.kind === "denied"
-        ? "Microphone access was blocked. Allow the microphone in your browser settings and try again."
-        : "No microphone is available in this browser.");
+        ? tr("Microphone access was blocked. Allow the microphone in your browser settings and try again.")
+        : tr("No microphone is available in this browser."));
       return;
     } finally {
       startingRef.current = false;
@@ -126,7 +126,7 @@ export function ShadowingPanel({
     const samples = recorder.stop();
     if (pcmDurationMs(samples) < MIN_ATTEMPT_MS) {
       setPhase("idle");
-      setError("That was too short. Say the whole sentence, then press Stop.");
+      setError(tr("That was too short. Say the whole sentence, then press Stop."));
       return;
     }
     replaceRecordingUrl(URL.createObjectURL(encodeWav(samples)));
@@ -208,8 +208,8 @@ export function ShadowingPanel({
           <div className="row">
             <ScoreRing value={result.scores.pronunciation} label="Pronunciation" />
             <div className="stack tight">
-              <strong>{BAND_COPY[result.band].title}</strong>
-              <span className="muted small">{BAND_COPY[result.band].hint}</span>
+              <strong>{t(BAND_COPY[result.band].title)}</strong>
+              <span className="muted small">{t(BAND_COPY[result.band].hint)}</span>
             </div>
           </div>
           <ScoreBars scores={result.scores} />

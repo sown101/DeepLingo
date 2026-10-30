@@ -123,7 +123,7 @@ describe("Quick review completion (M1 S7d)", () => {
       execution: { ...mcq.current_activity.activity.execution, context } } },
   });
 
-  it("“Bỏ mục này” sends only selectors, is not an answer, and moves on", async () => {
+  it("“Remove this word from Quick review” sends only selectors, is not an answer, and moves on", async () => {
     const api = {
       startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(mcq))
@@ -132,7 +132,7 @@ describe("Quick review completion (M1 S7d)", () => {
       attempts: { submitAnswer: vi.fn() },
     };
     mountSession(api);
-    await userEvent.click(await screen.findByRole("button", { name: "Bỏ mục này" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove this word from Quick review" }));
     expect(await screen.findByText("Quick review done")).toBeInTheDocument();
     expect(api.skipQuickReviewItem).toHaveBeenCalledWith(ids.session, ids.sessionActivity);
     expect(api.attempts.submitAnswer).not.toHaveBeenCalled();
@@ -186,20 +186,20 @@ describe("Quick review completion (M1 S7d)", () => {
       },
     };
     mountSession(api);
-    expect(await screen.findByRole("button", { name: "Bỏ mục này" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Remove this word from Quick review" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(api.attempts.recoverPending).toHaveBeenCalledTimes(1);
     expect(api.nextQuickReview).toHaveBeenCalledTimes(1);
   });
 
-  it("“Xem ngữ cảnh” opens the learner's video at that sentence; an example names its source", async () => {
+  it("“See context” opens the learner's video at that sentence; an example names its source", async () => {
     const api = {
       startQuickReview: startOnce(),
       nextQuickReview: vi.fn().mockResolvedValueOnce(decoded(withContext({ kind: "video", library_item_id: ITEM, start_ms: 42000 }))),
       attempts: { submitAnswer: vi.fn() },
     };
     mountSession(api);
-    expect(await screen.findByRole("link", { name: "Xem ngữ cảnh" }))
+    expect(await screen.findByRole("link", { name: "See context" }))
       .toHaveAttribute("href", `/library/videos/${ITEM}/watch?at=42000`);
   });
 

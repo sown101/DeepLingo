@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { listErrorCode } from "./listsModels";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 import { NotebookTopicSuggestions } from "./NotebookTopicSuggestions";
 
 // L1b: the learner's named lists ("Travel", "IELTS Part 2"). A list only groups words; deleting
@@ -47,7 +47,7 @@ export function WordListsScreen() {
       </p>
 
       <button className="btn secondary" disabled={!language} onClick={() => setShowSuggestions(value => !value)}>
-        {showSuggestions ? "Đóng gợi ý" : "Agent gợi ý gom từ"}
+        {showSuggestions ? t("Close suggestions") : t("Agent suggests word groups")}
       </button>
       {showSuggestions && language ? <NotebookTopicSuggestions key={language} language={language} /> : null}
       <form className="card row" onSubmit={submit}>
@@ -77,7 +77,7 @@ export function WordListsScreen() {
               <span className="expression">{list.name}</span>
             </Link>
             <p className="small muted">
-              {list.wordCount} {list.wordCount === 1 ? <T>word</T> : <T>words</T>}
+              <T n={list.wordCount}>{list.wordCount === 1 ? "{n} word" : "{n} words"}</T>
               {list.waitingCount > 0 ? ` · ${list.waitingCount} waiting for you` : ""}
             </p>
           </li>
@@ -89,9 +89,9 @@ export function WordListsScreen() {
 
 function createError(error: unknown): string {
   switch (listErrorCode(error)) {
-    case "list_name_taken": return "You already have a notebook with that name.";
-    case "too_many_lists": return "You have reached the limit of notebooks. Delete one first.";
-    case "language_not_learned": return "Choose the language you are learning first.";
-    default: return "The notebook could not be created. Please try again.";
+    case "list_name_taken": return tr("You already have a notebook with that name.");
+    case "too_many_lists": return tr("You have reached the limit of notebooks. Delete one first.");
+    case "language_not_learned": return tr("Choose the language you are learning first.");
+    default: return tr("The notebook could not be created. Please try again.");
   }
 }

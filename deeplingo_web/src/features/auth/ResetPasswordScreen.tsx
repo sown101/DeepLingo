@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { AuthLayout } from "./AuthLayout";
-import { T } from "../../i18n/i18n";
+import { T, tr } from "../../i18n/i18n";
 
 type Phase = "ready" | "submitting" | "invalid";
 
@@ -36,11 +36,11 @@ export function ResetPasswordScreen() {
     event.preventDefault();
     setError(null);
     if (password !== confirm) {
-      setError("Passwords do not match.");
+      setError(tr("Passwords do not match."));
       return;
     }
     if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+      setError(tr("Password must be at least 6 characters."));
       return;
     }
     setBusy(true);
@@ -50,14 +50,14 @@ export function ResetPasswordScreen() {
       .then(() => {
         navigate("/signin", {
           replace: true,
-          state: { notice: "Password updated. Sign in with your new password." },
+          state: { notice: tr("Password updated. Sign in with your new password.") },
         });
       })
       .catch((err) => {
         if (err instanceof AuthActionFailure) {
           setError(err.message);
         } else {
-          setError("Could not update the password. Please try again.");
+          setError(tr("Could not update the password. Please try again."));
         }
       })
       .finally(() => setBusy(false));
@@ -108,7 +108,7 @@ export function ResetPasswordScreen() {
           onChange={(e) => setConfirm(e.target.value)}
           onBlur={() => {
             if (password && confirm && password !== confirm) {
-              setError("Passwords do not match.");
+              setError(tr("Passwords do not match."));
             } else {
               setError(null);
             }

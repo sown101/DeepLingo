@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
+import { useT } from "../../i18n/i18n";
 
 type Group = { name: string; concept_ids: string[] };
 function groupsFrom(value: unknown, selected: Set<string>): Group[] {
@@ -20,6 +21,7 @@ function groupsFrom(value: unknown, selected: Set<string>): Group[] {
 }
 
 export function NotebookTopicSuggestions({ language }: { language: string }) {
+  const t = useT();
   const { words, client } = useContainer();
   const queries = useQueryClient();
   const ownWords = useQuery({ queryKey: ["my-words", language], queryFn: () => words.list(language), retry: false });
@@ -40,29 +42,29 @@ export function NotebookTopicSuggestions({ language }: { language: string }) {
     void queries.invalidateQueries({ queryKey: ["word-lists"] });
     void queries.invalidateQueries({ queryKey: ["word-list"] });
   } });
-  return <section className="card stack" aria-label="Agent đề xuất gom từ">
-    <h2>Agent đề xuất gom từ</h2>
-    <p>Chọn tối đa 50 từ đã lưu. Agent chỉ đề xuất; xác nhận từng nhóm để tạo hoặc thêm vào sổ tay cùng tên.</p>
-    {ownWords.isPending ? <p role="status">Đang tải từ đã lưu…</p> : null}
-    {ownWords.isError ? <p role="alert">Không tải được từ. <button onClick={() => void ownWords.refetch()}>Thử lại</button></p> : null}
+  return <section className="card stack" aria-label={t("Agent proposes word groups")}>
+    <h2>{t("Agent proposes word groups")}</h2>
+    <p>{t("Choose up to 50 saved words. The agent only proposes; confirm each group to create or add to a notebook of the same name.")}</p>
+    {ownWords.isPending ? <p role="status">{t("Loading saved words…")}</p> : null}
+    {ownWords.isError ? <p role="alert">{t("The words could not be loaded.")} <button onClick={() => void ownWords.refetch()}>{t("Retry")}</button></p> : null}
     {!groups ? <div className="stack">
-      <fieldset disabled={propose.isPending}><legend>Chọn từ đã lưu ({selected.size}/50)</legend>
+      <fieldset disabled={propose.isPending}><legend>{t("Choose saved words ({n}/50)", { n: selected.size })}</legend>
         {choices.map(word => <label key={word.conceptId} className="row"><input type="checkbox"
           checked={selected.has(word.conceptId)} disabled={!selected.has(word.conceptId) && selected.size >= 50}
           onChange={() => setSelected(old => { const next = new Set(old); if (next.has(word.conceptId)) next.delete(word.conceptId); else next.add(word.conceptId); return next; })} />
           {word.text}{word.gloss ? ` — ${word.gloss}` : ""}</label>)}
       </fieldset>
-      {ownWords.isSuccess && !choices.length ? <p>Bạn chưa có từ đã lưu cho ngôn ngữ này.</p> : null}
-      <button className="btn secondary" disabled={!selected.size || propose.isPending} onClick={() => propose.mutate()}>Đề xuất nhóm</button>
-      {propose.isError ? <p role="alert">Chưa có đề xuất hợp lệ. Bạn có thể thử lại.</p> : null}
+      {ownWords.isSuccess && !choices.length ? <p>{t("You have no saved words for this language yet.")}</p> : null}
+      <button className="btn secondary" disabled={!selected.size || propose.isPending} onClick={() => propose.mutate()}>{t("Propose groups")}</button>
+      {propose.isError ? <p role="alert">{t("No valid proposal yet. You can try again.")}</p> : null}
     </div> : <div className="stack">
       {groups.map(group => <article className="card stack" key={group.name}>
         <h3>{group.name}</h3><ul>{group.concept_ids.map(id => <li key={id}>{choices.find(word => word.conceptId === id)?.text}</li>)}</ul>
-        {confirmed[group.name] ? <Link to={`/words/lists/${confirmed[group.name]}`}>Mở sổ tay {group.name}</Link> :
-          <button className="btn primary" disabled={apply.isPending} onClick={() => apply.mutate(group)}>Xác nhận nhóm {group.name}</button>}
+        {confirmed[group.name] ? <Link to={`/words/lists/${confirmed[group.name]}`}>{t("Open notebook {name}", { name: group.name })}</Link> :
+          <button className="btn primary" disabled={apply.isPending} onClick={() => apply.mutate(group)}>{t("Confirm group {name}", { name: group.name })}</button>}
       </article>)}
-      {apply.isError ? <p role="alert">Chưa xác nhận được kết quả. Bấm xác nhận lại cùng nhóm để thử lại.</p> : null}
-      <button disabled={apply.isPending} onClick={() => { setGroups(null); apply.reset(); }}>Bỏ đề xuất / chọn lại</button>
+      {apply.isError ? <p role="alert">{t("The result could not be confirmed. Press confirm again for the same group to retry.")}</p> : null}
+      <button disabled={apply.isPending} onClick={() => { setGroups(null); apply.reset(); }}>{t("Discard proposal / choose again")}</button>
     </div>}
   </section>;
 }

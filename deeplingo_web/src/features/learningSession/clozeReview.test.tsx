@@ -42,9 +42,9 @@ describe("Cloze review", () => {
       nextQuickReview: vi.fn(async () => decoded(snapshot)), attempts: { submitAnswer } };
     mount(api);
     const input = await screen.findByRole("textbox", { name: "Your answer for the blank" });
-    expect(await screen.findByText("Tiếng Trung: nhập chữ Hán, không dùng pinyin.")).toBeInTheDocument();
+    expect(await screen.findByText("Chinese: type Chinese characters, not pinyin.")).toBeInTheDocument();
     expect(api.startQuickReview).toHaveBeenCalledWith(groupId, "cloze");
-    expect(screen.getByLabelText("Dạng câu")).toHaveValue("cloze");
+    expect(screen.getByLabelText("Question type")).toHaveValue("cloze");
     expect(screen.getByLabelText("Notebook")).toHaveValue(groupId);
     expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
 
@@ -68,7 +68,7 @@ describe("Cloze review", () => {
       .mockResolvedValueOnce(decoded(choice)).mockResolvedValueOnce(decoded(snapshot)), attempts: { submitAnswer: vi.fn() } };
     mount(api, `/review/quick?group_id=${groupId}`);
     expect(await screen.findByText("Choose a meaning")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Dạng câu"), "cloze");
+    await userEvent.selectOptions(screen.getByLabelText("Question type"), "cloze");
     expect(await screen.findByRole("textbox")).toBeInTheDocument();
     expect(api.startQuickReview).toHaveBeenLastCalledWith(groupId, "cloze");
     expect(screen.getByLabelText("Notebook")).toHaveValue(groupId);

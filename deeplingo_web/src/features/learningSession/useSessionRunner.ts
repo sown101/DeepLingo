@@ -6,6 +6,7 @@ import { initialLearningSessionState, learningSessionReducer } from "./learningS
 import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
 import { isActivityFinished } from "../shared/activities/activityAttemptApi";
 import { answerError, nextError, startError } from "./sessionParts";
+import { tr } from "../../i18n/i18n";
 
 export interface SessionSource {
   // A new key starts a new run (another word, video or occurrence).
@@ -78,7 +79,7 @@ export function useSessionRunner(source: SessionSource, libraryItemId = "") {
     inFlight.current = true;
     try {
       if (!await recoverPending()) {
-        dispatch({ type: "ANSWER_FAILED", error: { scope: "answer", message: "No durable pending submission is available. Reload to read server state; do not replace an unknown submission.", retryable: false } });
+        dispatch({ type: "ANSWER_FAILED", error: { scope: "answer", message: tr("No durable pending submission is available. Reload to read server state; do not replace an unknown submission."), retryable: false } });
       }
     }
     catch (error) {
@@ -87,7 +88,7 @@ export function useSessionRunner(source: SessionSource, libraryItemId = "") {
         await continueNext();
         return;
       }
-      dispatch({ type: "ANSWER_FAILED", error: { scope: "answer", message: "Pending answer could not be reconciled. It has not been replaced.", retryable: !(error instanceof ApiError && error.kind === "conflict") } });
+      dispatch({ type: "ANSWER_FAILED", error: { scope: "answer", message: tr("Pending answer could not be reconciled. It has not been replaced."), retryable: !(error instanceof ApiError && error.kind === "conflict") } });
     } finally { inFlight.current = false; }
   }
 

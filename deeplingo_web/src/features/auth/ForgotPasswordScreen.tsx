@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { AuthLayout } from "./AuthLayout";
-import { T } from "../../i18n/i18n";
+import { T, tr } from "../../i18n/i18n";
 
 // Requests a Supabase Auth password-reset email. The UI never reveals
 // whether an account exists (neutral confirmation copy).
@@ -26,7 +26,7 @@ export function ForgotPasswordScreen() {
       if (err instanceof AuthActionFailure) {
         setError(err.message);
       } else {
-        setError("Could not send the reset email. Please try again.");
+        setError(tr("Could not send the reset email. Please try again."));
       }
     } finally {
       setBusy(false);

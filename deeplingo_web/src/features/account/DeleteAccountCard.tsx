@@ -43,7 +43,7 @@ export function DeleteAccountCard() {
         </>
       ) : (
         <>
-          <label className="stack tight"><T>Type</T> {CONFIRMATION} <T>to confirm</T>
+          <label className="stack tight"><T word={CONFIRMATION}>{"Type {word} to confirm"}</T>
             <input value={typed} autoComplete="off" disabled={busy} onChange={(event) => setTyped(event.target.value)} />
           </label>
           <div className="row">

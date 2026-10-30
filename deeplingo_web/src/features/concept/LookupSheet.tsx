@@ -4,7 +4,7 @@ import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { WordActions } from "../words/WordActions";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 // Meaning of any word or phrase the learner tapped or selected: the server derives the
 // text from the segment, finds the longest dictionary unit containing the selection and
@@ -130,7 +130,7 @@ export function LookupSheet({
 }
 
 function lookupError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 429) return "Too many lookups. Please wait a moment.";
-  if (error instanceof ApiError && error.status === 422) return "Select a word in this sentence.";
-  return "This word could not be looked up. Please try again.";
+  if (error instanceof ApiError && error.status === 429) return tr("Too many lookups. Please wait a moment.");
+  if (error instanceof ApiError && error.status === 422) return tr("Select a word in this sentence.");
+  return tr("This word could not be looked up. Please try again.");
 }

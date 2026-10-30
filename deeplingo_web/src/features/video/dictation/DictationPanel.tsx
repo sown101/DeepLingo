@@ -171,7 +171,7 @@ export function DictationPanel({
           <legend><T>Hear each sentence</T></legend>
           {REPEATS.map((value) => (
             <ChoiceButton key={value} active={repeats === value} onClick={() => setRepeats(value)}>
-              {value === 1 ? <T>once</T> : `${value} times`}
+              {value === 1 ? <T>once</T> : <T n={value}>{"{n} times"}</T>}
             </ChoiceButton>
           ))}
         </fieldset>
@@ -190,7 +190,7 @@ export function DictationPanel({
       <div className="stack dictation-panel" aria-live="polite">
         <h2><T>Well done!</T></h2>
         <p>
-          {perfect} <T>of</T> {done.length} <T>sentences perfect ·</T> {total ? Math.round((100 * words) / total) : 0}<T>% of words right</T>
+          <T perfect={perfect} total={done.length} share={total ? Math.round((100 * words) / total) : 0}>{"{perfect} of {total} sentences perfect · {share}% of words right"}</T>
         </p>
         <div className="row">
           <button type="button" className="btn primary" onClick={() => { setIndex(0); setPhase("setup"); }}>
@@ -256,7 +256,7 @@ export function DictationPanel({
         ) : (
           <div className="stack">
             {hint ? (
-              <p className="dictation-hint" aria-label={`${tokens.length} ${unspaced ? "characters" : "words"}`}>
+              <p className="dictation-hint" aria-label={t(unspaced ? "{n} characters" : "{n} words", { n: tokens.length })}>
                 {lengthHint(tokens, unspaced).map((group, i) => (
                   <span key={i} className={unspaced ? "hint-char" : "hint-word"}>{group}</span>
                 ))}

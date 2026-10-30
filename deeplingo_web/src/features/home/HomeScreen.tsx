@@ -20,7 +20,7 @@ export function HomeScreen() {
   });
   const streak = calendarQuery.data?.current_streak_days;
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const greeting = hour < 12 ? "Good morning — ready for a few minutes?" : hour < 18 ? "Good afternoon — ready for a few minutes?" : "Good evening — ready for a few minutes?";
 
   return (
     <section className="stack home-screen">
@@ -28,7 +28,7 @@ export function HomeScreen() {
         <div className="stack tight">
           <h1><T>Home</T></h1>
           <p className="home-greeting" lang={planQuery.data ? "vi" : undefined}>
-            {planQuery.data ? planQuery.data.intro : t(`${greeting} — ready for a few minutes?`)}
+            {planQuery.data ? planQuery.data.intro : t(greeting)}
           </p>
           {streak !== undefined ? (
             <span className="muted small"><T n={streak}>{"{n}-day streak"}</T></span>
