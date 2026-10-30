@@ -63,7 +63,7 @@ account by typing DELETE. A response that arrives after an account switch is ign
 instead of mastery. Ten keys were added to the web `vi.ts` (owner-approved exception). Three existing test cases changed with the owner's approval (Mastery 80% became the
 server stage; copying the export to the clipboard became the save dialog, and its failure case). `flutter analyze` clean, `flutter test` 428 passed, and a device run on
 a task-owned Android emulator at 320dp with 2x text in Vietnamese and English (all HTTP through MockClient, including the real system save dialog and the written file).
-Not **verified in a real environment** against the hosted API; the iOS code (document picker) was not built or run; Agent (d) is not started.
+2026-10-31, **verified in a real environment** on the development API (through an SSH forward, from a task-owned Android emulator, one disposable learner, deleted afterwards): sign-in, My words with the saved words, creating a notebook, batch import (2 words needing a sense choice, 1 not in the dictionary), Profile, giving and withdrawing voice consent, saving the profile. Not exercised there: the topic proposal (an AI call), the data download, account deletion, and the answers to a sense choice. The iOS code (document picker) was not built or run; Agent (d) is not started.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
