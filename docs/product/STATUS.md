@@ -13,8 +13,8 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 Phase 1 and Phase 2 are merged: #31 and #32 are ancestors of `origin/main` at `cc541be` (checked in Git on 2026-10-29).
 The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested locally** in `codex/cloze-recall`.
-Its new migration is approved for drafting only and has not been applied to any database in this session;
-the candidate has not been **verified in a real environment**. Transcript grammar, i18n, grammar review and notebook proposals are next.
+Its migration (`quick_review_cloze`) was applied to the development database on 2026-10-30 with the Phase 2 deploy;
+the cloze flow itself has not been **verified in a real environment** (below). Transcript grammar, i18n, grammar review and notebook proposals are next.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
@@ -24,8 +24,8 @@ FR-8.2 transcript grammar is **code written**, **tested locally** on `codex/tran
 Trusted grammar annotations now reach Watch. Learners choose lookup or grammar before selecting text, or analyze the
 whole sentence. Three short sections prefer repo-authored Vietnamese drafts; on-demand AI fallback has a shared
 source/language/version cache and an unverified label. Grammar requests do not record lookups, word state, rungs or FSRS.
-The owner approved the new endpoint, its exact canonical allowlist entries and drafting the cache migration; no database
-application, deploy or live AI call was performed. This is not **verified in a real environment**.
+The owner approved the new endpoint, its exact canonical allowlist entries and the cache migration. The migration and the code
+are on the development environment since 2026-10-30; no live AI call was made, so the explanation itself is not **verified in a real environment**.
 
 | Step | What it does | PRs |
 |---|---|---|
@@ -42,8 +42,10 @@ application, deploy or live AI call was performed. This is not **verified in a r
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
-Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database; nothing of it is
-**verified in a real environment**, and its three migrations are **not applied** anywhere (below).
+Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database, and deployed to the
+development environment on 2026-10-30 (below). After the deploy only checks that need no learner, AI or Azure call ran in the
+development environment: API health, the new routes answer 401 without a token, the new tables are reachable. No learner flow, voice,
+Azure or Gemini path is **verified in a real environment**.
 
 | Part | What it does |
 |---|---|
@@ -57,9 +59,10 @@ Phase 2 (agent in context) is **code written**, **tested locally** with fake AI,
 | Vietnamese UI | The interface follows the support language (Vietnamese catalog loaded as its own chunk); roughly 590 strings translated, some composed sentences and error messages are still English |
 | Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
 
-Migrations written, not applied: `20261029120000_agent_consent_signals.sql`, `20261030150000_drop_companion_memory.sql`
-(run only after the matching code is deployed), `20261029140000_speaking_activity.sql` (now also records turns and reuse words). Applying any of them needs the
-owner's approval for the environment.
+Migrations applied to the development database on 2026-10-30 (ledger names `agent_consent_signals`, `speaking_activity`,
+`transcript_grammar_cache`, `quick_review_cloze`). **Not applied:** `20261030150000_drop_companion_memory.sql`, which drops
+`v3.learner_companion_memory` and `v3.learner_companion_settings` (development holds 4 memory and 3 settings rows). The new code no
+longer touches them. It needs the owner's explicit go-ahead for that destructive step.
 
 ## Development environment (as last recorded)
 
@@ -69,11 +72,12 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
-- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker built from code commit `74eb364` (identical in
-  backend and web to `main` at `e1f3d3d`); API `https://34-143-205-183.sslip.io/api/v1/v3`. Redeploy overrides live in
-  `/home/Lenovo/l4-release-8f0r4s/runtime.override.json` together with the existing acceptance compose and `run.env`.
-  The previous image and config are kept for rollback, but an image cannot undo a schema change.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves web candidate `web-5296036dd574` (33 files).
+- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-phase2:bfb01fa` built from `main` at `bfb01fa`
+  (dependencies and environment unchanged); API `https://34-143-205-183.sslip.io/api/v1/v3`. The override is
+  `/home/Lenovo/phase2-release-bfb01fa/runtime.override.json`, used with the existing acceptance compose and `run.env`;
+  the previous override (`/home/Lenovo/l4-release-8f0r4s/runtime.override.json`, image from `74eb364`) is kept for rollback,
+  but an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves the web build of `bfb01fa` (31 files, dist sha256 `b89d1798be3f`).
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
