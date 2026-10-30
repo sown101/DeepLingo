@@ -4,7 +4,7 @@ import 'package:deeplingo_app/app/bootstrap.dart';
 import 'package:deeplingo_app/design_system/components/app_card.dart';
 import 'package:deeplingo_app/features/concept/presentation/concept_sheet.dart';
 import 'package:deeplingo_app/features/library/presentation/widgets/library_video_card.dart';
-import 'package:deeplingo_app/features/review/presentation/renderers/mcq_activity_renderer.dart';
+import 'package:deeplingo_app/features/shared/activity/presentation/renderers/mcq_activity_renderer.dart';
 import 'package:deeplingo_app/features/video/application/video_cubit.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
 import 'package:deeplingo_app/features/video/presentation/occurrence_text.dart';

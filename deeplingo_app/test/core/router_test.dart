@@ -9,9 +9,6 @@ import 'package:deeplingo_app/features/onboarding/domain/language_selection.dart
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
 import 'package:deeplingo_app/features/progress/domain/learning_progress.dart';
-import 'package:deeplingo_app/features/review/application/review_bloc.dart';
-import 'package:deeplingo_app/features/review/domain/review_models.dart';
-import 'package:deeplingo_app/features/review/domain/review_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,49 +67,9 @@ class RouterSession extends SessionManager {
 typedef RouterApp = ({
   AuthBloc authBloc,
   OnboardingBloc onboardingBloc,
-  ReviewBloc reviewBloc,
   FakeOnboardingRepository onboardingRepository,
   GoRouter router,
 });
-
-class RouterReviewRepository implements ReviewRepository {
-  @override
-  Future<ReviewAssessmentFeedback> assessAttempt(String attemptId) =>
-      throw UnimplementedError();
-
-  @override
-  Future<ReviewSessionSnapshot> getNextActivity(String sessionId) =>
-      throw UnimplementedError();
-
-  @override
-  Future<ReviewSessionSnapshot> getSessionState(String sessionId) =>
-      throw UnimplementedError();
-
-  @override
-  Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async =>
-      const ReviewQueuePreview(
-        availableCount: 0,
-        dueCount: 0,
-        overdueCount: 0,
-        newCount: 0,
-      );
-
-  @override
-  Future<ReviewSessionSnapshot> startOrResume({int maxItems = 10}) async =>
-      const ReviewSessionSnapshot(
-        status: ReviewSessionStatus.nothingDue,
-        progress: ReviewProgress.empty(),
-      );
-
-  @override
-  Future<AttemptReceipt> submitAttempt(
-    String sessionActivityId,
-    ReviewAnswer answer,
-  ) => throw UnimplementedError();
-
-  @override
-  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
-}
 
 void main() {
   Future<void> pumpNavigation(WidgetTester tester) async {
@@ -127,7 +84,6 @@ void main() {
     app.router.dispose();
     await tester.runAsync(app.authBloc.close);
     await tester.runAsync(app.onboardingBloc.close);
-    await tester.runAsync(app.reviewBloc.close);
   }
 
   Future<RouterApp> pumpRouter(
@@ -145,13 +101,10 @@ void main() {
       repository: onboardingRepository,
       session: session,
     );
-    final reviewRepository = RouterReviewRepository();
-    final reviewBloc = ReviewBloc(repository: reviewRepository);
     final router = buildRouter(session, onboardingBloc);
     await tester.pumpWidget(
       MultiRepositoryProvider(
         providers: [
-          RepositoryProvider<ReviewRepository>.value(value: reviewRepository),
           RepositoryProvider<LibraryRepository>.value(
             value: FakeLibraryRepository(),
           ),
@@ -164,7 +117,6 @@ void main() {
           providers: [
             BlocProvider<AuthBloc>.value(value: authBloc),
             BlocProvider<OnboardingBloc>.value(value: onboardingBloc),
-            BlocProvider<ReviewBloc>.value(value: reviewBloc),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
@@ -174,7 +126,6 @@ void main() {
     return (
       authBloc: authBloc,
       onboardingBloc: onboardingBloc,
-      reviewBloc: reviewBloc,
       onboardingRepository: onboardingRepository,
       router: router,
     );

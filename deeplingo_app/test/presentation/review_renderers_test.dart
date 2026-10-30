@@ -1,12 +1,10 @@
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
-import 'package:deeplingo_app/features/review/domain/activity_execution.dart';
-import 'package:deeplingo_app/features/review/domain/review_models.dart';
-import 'package:deeplingo_app/features/review/presentation/renderers/cloze_activity_renderer.dart';
-import 'package:deeplingo_app/features/review/presentation/renderers/dictation_activity_renderer.dart';
-import 'package:deeplingo_app/features/review/presentation/renderers/mcq_activity_renderer.dart';
-import 'package:deeplingo_app/features/review/presentation/renderers/sentence_build_activity_renderer.dart';
-import 'package:deeplingo_app/features/review/presentation/renderers/translation_activity_renderer.dart';
-import 'package:deeplingo_app/features/review/presentation/review_activity_shell.dart';
+import 'package:deeplingo_app/features/shared/activity/domain/activity_execution.dart';
+import 'package:deeplingo_app/features/shared/activity/presentation/renderers/cloze_activity_renderer.dart';
+import 'package:deeplingo_app/features/shared/activity/presentation/renderers/dictation_activity_renderer.dart';
+import 'package:deeplingo_app/features/shared/activity/presentation/renderers/mcq_activity_renderer.dart';
+import 'package:deeplingo_app/features/shared/activity/presentation/renderers/sentence_build_activity_renderer.dart';
+import 'package:deeplingo_app/features/shared/activity/presentation/renderers/translation_activity_renderer.dart';
 import 'package:deeplingo_app/features/shared/activity/presentation/composite_activity_renderer.dart'
     as shared;
 import 'package:flutter/material.dart';
@@ -298,74 +296,6 @@ void main() {
           tester.widget<TextField>(find.byType(TextField)).enabled,
           isFalse,
         );
-      },
-    );
-
-    testWidgets(
-      'ReviewActivityShell integrates progress bar and feedback sheet',
-      (tester) async {
-        var nextPressed = false;
-        const activity = McqActivity('act-1', 'ja', 'Sample Question', [
-          'Option 1',
-          'Option 2',
-          'Option 3',
-          'Option 4',
-        ]);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: ReviewActivityShell(
-              activity: activity,
-              progress: 0.5,
-              currentStep: 2,
-              totalSteps: 4,
-              onClose: () {},
-              onSubmit: () {},
-              showFeedback: true,
-              isCorrect: true,
-              feedbackExplanation: 'Detailed explanation text',
-              onNext: () => nextPressed = true,
-            ),
-          ),
-        );
-
-        expect(find.text('2 / 4'), findsOneWidget);
-        expect(find.text('Correct'), findsOneWidget);
-        expect(find.text('Detailed explanation text'), findsOneWidget);
-
-        await tester.tap(find.text('Continue'));
-        expect(nextPressed, isTrue);
-      },
-    );
-
-    testWidgets(
-      'ReviewActivityShell presents partial semantic feedback neutrally',
-      (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: ReviewActivityShell(
-              activity: const TranslationActivity(
-                'act-4',
-                'en',
-                instruction: 'Translate in context.',
-                sourceText: 'I kept putting it off.',
-                targetText: 'putting it off',
-                responseLanguage: 'vi',
-              ),
-              progress: 0.5,
-              onClose: () {},
-              onSubmit: () {},
-              showFeedback: true,
-              feedbackOutcome: ReviewAssessmentOutcome.partial,
-              feedbackExplanation: 'Partly correct.',
-            ),
-          ),
-        );
-
-        expect(find.text('Partly correct'), findsOneWidget);
-        expect(find.text('Incorrect'), findsNothing);
       },
     );
   });

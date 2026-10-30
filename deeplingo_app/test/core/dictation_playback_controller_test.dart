@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:deeplingo_app/features/review/application/dictation_playback_controller.dart';
-import 'package:deeplingo_app/features/review/domain/activity_execution.dart';
+import 'package:deeplingo_app/features/shared/activity/application/dictation_playback_controller.dart';
+import 'package:deeplingo_app/features/shared/activity/domain/activity_execution.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

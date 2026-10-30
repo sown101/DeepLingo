@@ -12,7 +12,6 @@ import 'package:deeplingo_app/features/onboarding/application/onboarding_bloc.da
 import 'package:deeplingo_app/features/onboarding/data/api_onboarding_repository.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_models.dart';
 import 'package:deeplingo_app/features/progress/data/api_learning_progress_repository.dart';
-import 'package:deeplingo_app/features/review/domain/review_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -48,8 +47,6 @@ class _Session extends SessionManager {
   @override
   Future<void> invalidate() async {}
 }
-
-class _UnusedReview extends Fake implements ReviewRepository {}
 
 class _UnusedLearning extends Fake implements LearningSessionRepository {}
 
@@ -223,7 +220,6 @@ void main() {
           onboardingRepository: onboarding,
           onboardingBloc: bloc,
           libraryRepository: ApiLibraryRepository(api, cache: cache),
-          reviewRepository: _UnusedReview(),
           learningSessionRepository: _UnusedLearning(),
           learningProgressRepository: ApiLearningProgressRepository(api),
         ),

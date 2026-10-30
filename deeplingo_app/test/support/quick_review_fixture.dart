@@ -12,7 +12,6 @@ import 'package:deeplingo_app/features/library/data/api_library_repository.dart'
 import 'package:deeplingo_app/features/onboarding/application/onboarding_bloc.dart';
 import 'package:deeplingo_app/features/onboarding/data/api_onboarding_repository.dart';
 import 'package:deeplingo_app/features/progress/data/api_learning_progress_repository.dart';
-import 'package:deeplingo_app/features/review/domain/review_repository.dart';
 import 'package:deeplingo_app/features/shared/activity/data/pending_attempt_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,8 +57,6 @@ class ReviewTestSession extends SessionManager {
   @override
   Future<void> invalidate() async => changePrincipal(null);
 }
-
-class _UnusedReview extends Fake implements ReviewRepository {}
 
 class _UnusedLearning extends Fake implements LearningSessionRepository {}
 
@@ -327,7 +324,6 @@ class QuickReviewFixture {
             onboardingRepository: repo,
             onboardingBloc: onboarding,
             libraryRepository: ApiLibraryRepository(api, cache: cache),
-            reviewRepository: _UnusedReview(),
             learningSessionRepository: _UnusedLearning(),
             learningProgressRepository: ApiLearningProgressRepository(api),
           ),
