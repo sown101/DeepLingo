@@ -1,5 +1,6 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
+import { parseGrammarView, type GrammarScope, type GrammarView } from "./grammar/grammarModels";
 import type { ConceptInteractionView, PlayableVideo, VideoTranscriptView, WordLookupView } from "../../lib/api/dto";
 import {
   parseConceptInteractionView,
@@ -19,6 +20,12 @@ import {
 
 export class PlaybackApi {
   constructor(private readonly client: ApiClient) {}
+
+  async explainGrammar(libraryItemId: string, segmentId: string, span: { start: number; end: number }, scope: GrammarScope): Promise<GrammarView> {
+    return parseGrammarView(await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/grammar-explanations`, {
+      segment_id: segmentId, start_codepoint: span.start, end_codepoint: span.end, scope,
+    }), segmentId, scope);
+  }
 
   async getPlayableVideo(libraryItemId: string): Promise<PlayableVideo> {
     return parsePlayableVideo(

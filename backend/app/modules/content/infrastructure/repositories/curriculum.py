@@ -31,6 +31,12 @@ class GrammarPointRepository(V3Repository):
 
     table_name = "grammar_points"
 
+    def for_keys(self, *, language_code: str, keys: list[str]) -> list[dict]:
+        if not keys:
+            return []
+        return (self.table().select("key,title,pattern,explanation")
+                .eq("language_code", language_code).in_("key", keys).order("key").limit(3).execute()).data or []
+
     def catalogue_for_language(self, language_code: str) -> list[GrammarCatalogueItem]:
         result = (
             self.table()

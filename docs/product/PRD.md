@@ -165,7 +165,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
 | FR-7.2 | App Flutter | Hoãn |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
-| FR-8.2 | Giải thích ngữ pháp trên transcript | Đã chốt, chưa làm |
+| FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration chưa áp dụng |
 | FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt, chưa làm |
 
 ---
@@ -757,16 +757,17 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Hiện có.**
 - Khi chuẩn bị video, backend có một bước chọn **điểm ngữ pháp theo giáo trình** cho từng câu (`grammar_selection.py`, dữ liệu ở `backend/content/curriculum/`), nhưng giáo trình hiện chỉ có **tiếng Anh A1 và tiếng Trung HSK1**.
-- Web chưa có giao diện bấm chọn ngữ pháp (chưa chạy thử để chắc chắn). Đường trả transcript hiện chỉ giữ các mục có "nghĩa đã chuẩn bị", nên nhiều khả năng mục ngữ pháp chưa tới được màn xem (chưa xác nhận).
+- Đã xác nhận bằng kiểm thử hồi quy: bộ lọc "nghĩa đã chuẩn bị" loại annotation ngữ pháp khỏi transcript. Bản triển khai giữ annotation ngữ pháp hợp lệ theo tham chiếu giáo trình, không yêu cầu nghĩa từ vựng; client nhận được tham chiếu để mở giải thích đúng loại.
+- Màn xem có lựa chọn **Tra từ / Giải thích ngữ pháp** khi chọn chữ, cùng nút **Phân tích cả câu**. Luồng ngữ pháp không gọi tra từ hay ghi sự kiện tra từ. Server nối các segment liền nhau khi câu bị tách trong phụ đề.
 
-**Quy tắc đề xuất.**
-- Có điểm ngữ pháp soạn sẵn cho đoạn đó thì dùng (nội dung đáng tin). Chưa có thì giải thích bằng AI khi người học yêu cầu, **lưu cache dùng chung** theo đoạn và ngôn ngữ hỗ trợ, gắn nhãn "AI giải thích, chưa kiểm chứng".
+**Quy tắc đã chốt trong giao việc.**
+- Có điểm ngữ pháp soạn sẵn cho đoạn đó bằng ngôn ngữ hỗ trợ thì dùng. Hai file giáo trình hiện bằng tiếng Việt và vẫn ghi `DRAFT`, chưa ghi nhận duyệt trong dữ liệu: giữ nhãn **"Nội dung soạn sẵn, chưa duyệt"**. Chưa có phần phù hợp thì giải thích bằng AI khi người học yêu cầu, **lưu cache dùng chung** theo văn bản nguồn, phạm vi chọn, phiên bản và ngôn ngữ hỗ trợ, gắn nhãn **"AI giải thích, chưa kiểm chứng"**.
 - Server tự lấy câu từ transcript tin cậy theo vị trí chọn (như tra nghĩa); client chỉ gửi vị trí. Không ghi trạng thái học.
 - Tiếng Trung dễ sai vì không có dấu cách; cần đánh giá độ chính xác trước khi dùng rộng.
 
 **Đã chốt (2026-10-29):** chọn theo khoảng chữ như tra từ, kèm nút "Phân tích cả câu".
 
-**Trạng thái.** **Đã chốt, chưa làm.** **Cần chốt.** Không.
+**Trạng thái.** **code written**, **tested locally** bằng dữ liệu và AI giả. Endpoint và cập nhật allowlist đã được chủ dự án duyệt trong chat; migration cache chỉ được duyệt soạn, chưa áp dụng database. Chưa **verified in a real environment**; chất lượng giải thích AI thật và nội dung giáo trình chưa được duyệt. Việc rà giấy phép danh mục bên ngoài ở Q16/Q8 vẫn còn.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
