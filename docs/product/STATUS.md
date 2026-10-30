@@ -99,14 +99,16 @@ The validator requires owner sample approval tied to the exact content hash befo
 Automatic checks do not establish linguistic correctness or complete level coverage. The owner stopped this task's
 i18n work because an uncommitted implementation already exists in the original checkout.
 
-Grammar-bank candidate, based on `origin/main` at `d0f871f`, checked on 2026-10-30: backend `python -m pytest -q`
-**2225 passed, 1 skipped** after recording owner approval; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
+Grammar-bank candidate, synchronized with `origin/main` at `4356a70` (merged cloze and transcript grammar),
+checked on 2026-10-30 from backend/: `python -m pytest -q` **2277 passed, 1 skipped**;
+`python -m pytest -q tests/architecture` **102 passed**, including import-linter;
 the bank/review suites **46 passed** after recording approval. Offline CLI `--for-release` accepts both approved banks;
 synthetic unapproved banks and changed-content approval hashes remain rejected. Repository-bank tests were updated
 because the owner changed the content status from draft to sample-approved; no draft protection was removed.
-The architecture surface allowlist/contract adds exactly the two owner-approved grammar endpoints to each set. Web typecheck, **509 tests**,
-lint (0 errors, 3 existing warnings), build and bundle budget (**114.3 / 115 KiB**) pass;
-deterministic browser tests **78 passed**, including English and Chinese grammar flows; four Node helper suites
+The architecture surface allowlist/contract adds exactly the two owner-approved grammar endpoints to each set.
+The separate Review entry and API router preserve main's word-review implementation and notebook/question-type selectors.
+Web typecheck, **517 tests**, lint (0 errors, 3 existing warnings), build and bundle budget (**114.6 / 115 KiB**) pass;
+deterministic browser tests **82 passed**, including navigation into grammar and English/Chinese answer flows; four Node helper suites
 **30 passed**. All services are mocked. The migration and database concurrency/RLS have not been executed in PostgreSQL.
 No external AI provider, database or deployed application was exercised for this candidate.
 
