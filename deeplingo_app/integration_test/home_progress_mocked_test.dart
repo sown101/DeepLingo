@@ -238,8 +238,8 @@ void main() {
             'UI: ${tester.widgetList<Text>(find.byType(Text)).map((item) => item.data).take(12).toList()}',
       );
       expect(find.byKey(const Key('home-plan-intro')), findsOneWidget);
-      expect(find.text('Start'), findsNWidgets(3));
-      expect(find.text('3-day streak'), findsOneWidget);
+      expect(find.text('Bắt đầu'), findsNWidgets(3));
+      expect(find.text('Chuỗi 3 ngày'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await binding.convertFlutterSurfaceToImage();
       await tester.pumpAndSettle();
@@ -252,18 +252,18 @@ void main() {
         router.routeInformationProvider.value.uri.path,
         '/learning-progress',
       );
-      expect(find.text('Your word stages'), findsOneWidget);
-      expect(find.text('R3 · Used with a hint'), findsWidgets);
+      expect(find.text('Giai đoạn các từ của bạn'), findsOneWidget);
+      expect(find.text('R3 · Dùng khi có gợi ý'), findsWidgets);
       expect(find.text('Skills from your practice'), findsNothing);
       expect(tester.takeException(), isNull);
       await binding.takeScreenshot('flutter-progress-android');
 
-      final older = find.text('Load older sessions');
+      final older = find.text('Tải các buổi cũ hơn');
       await tester.ensureVisible(older);
       await tester.tap(older);
       await tester.pumpAndSettle();
-      expect(find.text('Load older sessions'), findsNothing);
-      expect(find.text('tea · Used with support'), findsNWidgets(2));
+      expect(find.text('Tải các buổi cũ hơn'), findsNothing);
+      expect(find.text('tea · Dùng có hỗ trợ'), findsNWidgets(2));
       expect(
         fixture.calls.where((call) => call.endsWith('/speaking-sessions')),
         hasLength(2),

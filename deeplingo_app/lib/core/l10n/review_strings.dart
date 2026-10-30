@@ -9,7 +9,8 @@ class ReviewStrings {
   final Locale locale;
   static const delegate = _ReviewStringsDelegate();
   static ReviewStrings of(BuildContext context) =>
-      Localizations.of<ReviewStrings>(context, ReviewStrings)!;
+      Localizations.of<ReviewStrings>(context, ReviewStrings) ??
+      const ReviewStrings(Locale('en'));
   String t(String english, [Map<String, Object> params = const {}]) {
     final text = locale.languageCode == 'vi'
         ? reviewVietnamese[english] ?? english

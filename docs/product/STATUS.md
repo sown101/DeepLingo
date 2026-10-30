@@ -13,7 +13,7 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
 transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
-the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). The Home greeting can be read aloud with the device's own speech (a button; nothing is sent anywhere); the agent's own voice for it is not built (it costs AI budget and needs the owner's choice). Not done: Flutter features
+the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The web Vietnamese interface now covers every screen (below). The Home greeting can be read aloud with the device's own speech (a button; nothing is sent anywhere); the agent's own voice for it is not built (it costs AI budget and needs the owner's choice). Not done: Flutter features
 other than Home/Progress, Quick review and the grammar review candidate below, and everything that needs the owner or real learners (below).
 
 Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,
@@ -34,7 +34,7 @@ This Flutter flow has not been **verified in a real environment**; no dev API, p
 The existing Watch screen does not consume the `at` timestamp: the context link opens the source video, without jumping
 to its sentence. This media limitation remains outside the Quick review migration.
 
-Flutter grammar review, group (b), is **code written**, **tested locally**, on a branch from `origin/main` at `ddcc113`.
+Flutter grammar review, group (b), is **code written**, **tested locally**, and merged into `main` at `4b8b87f` (PR #51).
 The separate Grammar entry preserves the notebook/question-type selectors when returning to vocabulary review and does not
 read notebooks while in grammar. The initial catalog has no questions; Start sends level and optional topic/grammar keys.
 Only the server grades the four-field answer and supplies the correct option, explanation and private per-point totals.
@@ -44,6 +44,16 @@ clear private grammar state and ignore late responses. Unavailable/unapproved ba
 content-preparation message. The existing Flutter localization delegate uses exact web strings with a new catalog guard.
 No existing test has been modified. This candidate has not been **verified in a real environment**; no dev environment,
 AI/provider call, migration or deployment was used. Groups (c) and (d) remain unstarted.
+
+Flutter app locale, navigation, Home and Progress are **code written** and **tested locally** on a branch from
+`origin/main` at `35e385c`. `MaterialApp` selects Vietnamese only for support language `vi`, otherwise English, using the
+existing `ReviewStrings` delegate. Quick review and grammar inherit that locale; their redundant local overrides are gone.
+Navigation, Home and the single Flutter Progress screen use English keys with the exact web Vietnamese catalog; 17 missing
+keys were added only to web `vi.ts`. Language names remain `English` and `中文`, as on the web. Server greetings, suggestion
+reasons and learning content remain unchanged. English-default Home, Progress and router tests remain unchanged. Only text
+expectations in the existing mocked Home/Progress integration case were updated with the owner's explicit approval.
+This locale change is not **verified in a real environment** against the hosted API. Other Flutter screens and groups (c)/(d)
+remain outside this change; no shared environment, backend, provider, migration or deployment was changed.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
@@ -123,6 +133,15 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Flutter app locale: static analysis is clean and the full Flutter unit/widget suite passes, including unchanged English-default
+Home, Progress, router, Quick review and grammar tests. New locale/catalog regressions fail against the original production
+source, then pass with the change. New 320dp/2x regressions also caught ellipsized Home action labels before the layout fix;
+Home now keeps its row at normal text size and stacks buttons with wrapping labels at large text sizes. Mocked Android
+runs cover vi/en navigation, Home, Progress and speaking history at 320dp/2x, with screenshots visually checked. The existing
+Home/Progress integration scenario also passes with only the owner-approved text expectations changed. The isolated AVD
+is removed afterwards; other running emulators are untouched. The navigation capsule keeps its existing 1.3x text cap.
+Hosted API, iOS and real-device checks are outside these mocked checks. Commands and evidence belong in the PR.
 
 Flutter grammar review: `flutter analyze --no-pub` is clean and the full `flutter test --no-pub` suite passes.
 The new grammar widget/localization regressions were observed failing before implementation and passing afterwards.

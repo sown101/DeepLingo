@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../core/api/api_client.dart';
 import '../core/auth/session_manager.dart';
 import '../core/cache/read_cache.dart';
+import '../core/l10n/review_strings.dart';
 import '../design_system/theme/app_theme.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/auth/domain/auth_repository.dart';
@@ -78,11 +81,14 @@ class DeepLingoV2App extends StatelessWidget {
       RepositoryProvider<LibraryRepository>.value(value: libraryRepository),
       RepositoryProvider<ReviewRepository>.value(value: reviewRepository),
       RepositoryProvider<PendingAttemptStore>(
-        create: (context) => pendingAttempts ?? PendingAttemptStore(
-          session: session,
-          storage: context.read<PendingAttemptStorage?>() ??
-              PreferencesPendingAttemptStorage(),
-        ),
+        create: (context) =>
+            pendingAttempts ??
+            PendingAttemptStore(
+              session: session,
+              storage:
+                  context.read<PendingAttemptStorage?>() ??
+                  PreferencesPendingAttemptStorage(),
+            ),
         dispose: (store) {
           if (pendingAttempts == null) store.dispose();
         },
@@ -139,13 +145,28 @@ class DeepLingoV2App extends StatelessWidget {
           ),
         ),
       ],
-      child: MaterialApp.router(
-        title: 'DeepLingo V2',
-        theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
-        // Locked to light until a dark design exists (owner decision 2026-10-14).
-        themeMode: ThemeMode.light,
-        routerConfig: router,
+      child: BlocBuilder<OnboardingBloc, OnboardingState>(
+        builder: (context, state) => MaterialApp.router(
+          locale: Locale(
+            session.status == SessionStatus.authenticated &&
+                    state.profile.supportLanguageCode == 'vi'
+                ? 'vi'
+                : 'en',
+          ),
+          supportedLocales: const [Locale('en'), Locale('vi')],
+          localizationsDelegates: const [
+            ReviewStrings.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          title: 'DeepLingo V2',
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          // Locked to light until a dark design exists (owner decision 2026-10-14).
+          themeMode: ThemeMode.light,
+          routerConfig: router,
+        ),
       ),
     ),
   );

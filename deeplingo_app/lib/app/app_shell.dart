@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../design_system/theme/app_theme_extension.dart';
+import '../core/l10n/review_strings.dart';
 import '../design_system/components/app_buttons.dart';
 import '../design_system/components/app_tab_bar.dart';
 
@@ -20,6 +22,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
 
     return Scaffold(
       backgroundColor: theme.bg,
@@ -29,31 +32,31 @@ class AppShell extends StatelessWidget {
       bottomNavigationBar: AppTabBar(
         selectedIndex: navigationShell.currentIndex,
         onSelected: _onItemTapped,
-        items: const [
+        items: [
           AppTabItem(
             icon: Icons.home_outlined,
             selectedIcon: Icons.home_rounded,
-            label: 'Home',
+            label: s.t('Home'),
           ),
           AppTabItem(
             icon: Icons.auto_stories_outlined,
             selectedIcon: Icons.auto_stories_rounded,
-            label: 'Review',
+            label: s.t('Review'),
           ),
           AppTabItem(
             icon: Icons.local_library_outlined,
             selectedIcon: Icons.local_library_rounded,
-            label: 'Library',
+            label: s.t('Library'),
           ),
           AppTabItem(
             icon: Icons.insights_outlined,
             selectedIcon: Icons.insights_rounded,
-            label: 'Progress',
+            label: s.t('Progress'),
           ),
           AppTabItem(
             icon: Icons.person_outline_rounded,
             selectedIcon: Icons.person_rounded,
-            label: 'Profile',
+            label: s.t('Profile'),
           ),
         ],
       ),

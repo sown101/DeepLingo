@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -423,21 +422,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Localizations.override(
-    context: context,
-    locale: Locale(
-      _profile?.supportLanguageCode?.toLowerCase().startsWith('vi') == true
-          ? 'vi'
-          : 'en',
-    ),
-    delegates: const [
-      ReviewStrings.delegate,
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    child: Builder(builder: _build),
-  );
+  Widget build(BuildContext context) => _build(context);
   Widget _button(String key, String label, VoidCallback? action) =>
       OutlinedButton(
         key: Key(key),
