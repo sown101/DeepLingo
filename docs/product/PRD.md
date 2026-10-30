@@ -163,7 +163,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ, đồng ý giọng nói, tín hiệu cá nhân hóa, xóa tài khoản: code written, tested locally; Việt hóa giao diện: code written, tested locally (phủ mọi màn trừ thông báo quyền riêng tư, xem FR-6.1) |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
-| FR-7.2 | App Flutter | Chuyển Home/Progress và Quick review theo web; các nhóm còn lại chờ giao riêng |
+| FR-7.2 | App Flutter | Chuyển Home/Progress, Quick review và ôn ngữ pháp theo web; các nhóm còn lại chờ giao riêng |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration đã áp dụng trên development (2026-10-30); chưa gọi AI thật |
 | FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Dev (người học dùng một lần, tiếng Anh và tiếng Trung, 2026-10-30); lô đầu đã duyệt mẫu |
@@ -721,12 +721,12 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-7.2 App Flutter
-**Mô tả.** App được chuyển theo từng tính năng web đã hoàn thiện. Home/Progress theo FR-4.1 và FR-4.2: lời chào và đề xuất do server chọn; bậc từ, lịch ôn và lịch sử nói từ dữ liệu server, không còn skills/mastery. Quick review theo FR-5.x: Làm quen chỉ đọc từ và ví dụ đã lưu; Ôn tập chọn đáp án hoặc điền từ do server chấm một bước, lọc sổ tay và gửi lại cùng mã nộp. Tiếng Trung nhập chữ Hán. Giao diện Quick review theo ngôn ngữ hỗ trợ, dùng cùng chuỗi tiếng Việt với web. Practice còn dùng hợp đồng phiên/attempt cũ, chờ đợt riêng.
+**Mô tả.** App được chuyển theo từng tính năng web đã hoàn thiện. Home/Progress theo FR-4.1 và FR-4.2: lời chào và đề xuất do server chọn; bậc từ, lịch ôn và lịch sử nói từ dữ liệu server, không còn skills/mastery. Quick review theo FR-5.x: Làm quen chỉ đọc từ và ví dụ đã lưu; Ôn tập chọn đáp án hoặc điền từ do server chấm một bước, lọc sổ tay và gửi lại cùng mã nộp. Tiếng Trung nhập chữ Hán. Ôn ngữ pháp là mục riêng trong Ôn tập (FR-8.3): chọn cấp độ, nhóm và điểm ngữ pháp; danh mục ban đầu không có câu hỏi; chỉ tải câu khi truyền cấp độ. App gửi bốn selector để server chấm, giữ nguyên lượt khi gửi lại; 409 không tự thay lượt/lựa chọn/hash, người học chọn bộ khác để bắt đầu lại. Kết quả đúng/sai riêng theo điểm lấy từ server, không FSRS/bậc R. Ngôn ngữ hỗ trợ khác tiếng Việt hiện thông báo nội dung đang được chuẩn bị. Các màn ôn theo ngôn ngữ hỗ trợ, dùng cùng chuỗi tiếng Việt với web. Practice còn dùng hợp đồng phiên/attempt cũ, chờ đợt riêng.
 **Quyết định (Đã chốt):** để sau; khi web hoàn thiện một tính năng thì cập nhật app theo từng tính năng, không sửa lẻ tẻ.
-**Phạm vi được giao (2026-10-30):** Home/Progress trước (PR #38), tiếp theo riêng nhóm (a) Quick review. Mỗi nhóm một PR vào `main`; chỉ bắt đầu nhóm (b) ngữ pháp hoặc (c) sổ tay/hồ sơ khi chủ dự án giao rõ. Agent (d) chờ giao riêng và quyết định micro, âm thanh, Realtime.
+**Phạm vi được giao (2026-10-30):** Home/Progress (PR #38), nhóm (a) Quick review (PR #50, đã merge `ddcc113`), tiếp theo riêng nhóm (b) ôn ngữ pháp theo yêu cầu chủ dự án. Mỗi nhóm một nhánh từ `origin/main` và một PR vào `main`. Nhóm (c) sổ tay/hồ sơ và Agent (d) chưa được giao; Agent còn chờ quyết định micro, âm thanh, Realtime.
 **Lưu ý.** Agent giọng nói là trung tâm nên chất lượng micro trên điện thoại (web di động và app) là rủi ro chưa kiểm chứng.
 **Đã chốt (Q6, 2026-10-29):** giữ hai codebase (React web và Flutter app); cập nhật app theo từng tính năng web đã hoàn thiện.
-**Trạng thái.** Tiến độ Home/Progress, Quick review và bằng chứng kiểm tra ở [STATUS.md](STATUS.md); các nhóm còn lại chờ giao riêng. **Cần chốt.** Không cho nhóm Quick review.
+**Trạng thái.** Tiến độ Home/Progress, Quick review, ôn ngữ pháp và bằng chứng kiểm tra ở [STATUS.md](STATUS.md); các nhóm còn lại chờ giao riêng. **Cần chốt.** Không cho nhóm ôn ngữ pháp.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

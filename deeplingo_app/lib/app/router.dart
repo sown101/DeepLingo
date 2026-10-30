@@ -20,6 +20,7 @@ import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/progress/presentation/progress_screen.dart';
 import '../features/review/presentation/screens/quick_review_screen.dart';
+import '../features/review/presentation/screens/grammar_review_screen.dart';
 import '../features/speaking/presentation/jam_screen.dart';
 import '../features/words/presentation/my_words_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
@@ -198,7 +199,11 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
               routes: [
                 GoRoute(
                   path: AppRoutes.review,
-                  builder: (context, state) => QuickReviewScreen(
+                  builder: (context, state) => state.uri.queryParameters['mode'] == 'grammar'
+                    ? GrammarReviewScreen(vocabularyLocation: state.uri.replace(queryParameters: {
+                        ...state.uri.queryParameters, 'mode': 'review',
+                      }).toString())
+                    : QuickReviewScreen(
                     mode: state.uri.queryParameters['mode'] ?? 'review',
                     groupId: state.uri.queryParameters['group_id'],
                     questionType: state.uri.queryParameters['question_type'] ?? 'mcq',

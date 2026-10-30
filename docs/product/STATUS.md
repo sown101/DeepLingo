@@ -14,7 +14,7 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
 transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
 the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). The Home greeting can be read aloud with the device's own speech (a button; nothing is sent anywhere); the agent's own voice for it is not built (it costs AI budget and needs the owner's choice). Not done: Flutter features
-other than Home/Progress and the Quick review candidate below, and everything that needs the owner or real learners (below).
+other than Home/Progress, Quick review and the grammar review candidate below, and everything that needs the owner or real learners (below).
 
 Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,
 with the activity-calendar streak secondary. Progress reads word stages/review dates and cursor-paginated derived speaking
@@ -22,17 +22,28 @@ history, with language/video filters, retry, stale-data notices and bounded poll
 stages. The old skills/mastery UI and repository have been removed after the owner approved the named files and test changes.
 Practice and the remaining Flutter features have not been migrated. No hosted environment has been changed.
 
-Flutter Quick review, group (a), is **code written**, **tested locally**, on a branch from `origin/main` at `6f914ab`.
+Flutter Quick review, group (a), is **code written**, **tested locally**, and merged into `main` at `ddcc113` (PR #50).
 Familiarize reads eligible saved words, notebook membership, skips and stored examples without grading or schedule writes;
 Review uses the existing server-graded MCQ/cloze endpoints, continues across batches, filters by notebook and supports
 removing/restoring words. A pending answer is persisted before sending and replays the same submission ID and body after
 a lost response or app restart; account changes clear private state and suppress late responses. Chinese cloze uses Hanzi,
 without a pinyin conversion. Flutter's localization delegates follow the support language; a catalog test checks the exact
 Vietnamese web strings and prevents untranslated UI literals in this screen. Legacy Review code/tests remain for the
-unmigrated activity infrastructure, but the Review route now opens Quick review. Groups (b), (c) and (d) have not started.
-This candidate has not been **verified in a real environment**; no dev API, provider, migration or deployment was used.
+unmigrated activity infrastructure, but the Review route now opens Quick review. Groups (c) and (d) have not started.
+This Flutter flow has not been **verified in a real environment**; no dev API, provider, migration or deployment was used.
 The existing Watch screen does not consume the `at` timestamp: the context link opens the source video, without jumping
 to its sentence. This media limitation remains outside the Quick review migration.
+
+Flutter grammar review, group (b), is **code written**, **tested locally**, on a branch from `origin/main` at `ddcc113`.
+The separate Grammar entry preserves the notebook/question-type selectors when returning to vocabulary review and does not
+read notebooks while in grammar. The initial catalog has no questions; Start sends level and optional topic/grammar keys.
+Only the server grades the four-field answer and supplies the correct option, explanation and private per-point totals.
+Unknown response outcomes lock the original selection and resend the same attempt ID, option and bank hash. A 409 conflict
+or changed bank never silently replaces those selectors; choosing another set explicitly reloads the catalog. Account changes
+clear private grammar state and ignore late responses. Unavailable/unapproved banks and non-Vietnamese support show the
+content-preparation message. The existing Flutter localization delegate uses exact web strings with a new catalog guard.
+No existing test has been modified. This candidate has not been **verified in a real environment**; no dev environment,
+AI/provider call, migration or deployment was used. Groups (c) and (d) remain unstarted.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
@@ -112,6 +123,13 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Flutter grammar review: `flutter analyze --no-pub` is clean and the full `flutter test --no-pub` suite passes.
+The new grammar widget/localization regressions were observed failing before implementation and passing afterwards.
+A mocked Android `flutter drive` scenario passes at 320dp with 2x text, covering filtered Chinese questions, lost-response
+replay, separate attempts, a changed-bank 409 and the English-support preparation state; five screenshots were visually
+checked. Scoped backend grammar/learner-surface contract tests pass with fake providers and storage. No existing test
+was changed. Hosted API, iOS and real-device checks were not run; commands and evidence belong in the PR for group (b).
 
 Flutter Quick review: `flutter analyze --no-pub` is clean; `flutter test --no-pub` passes the full unit/widget suite.
 The new widget regressions fail against the production Flutter source at `6f914ab` and pass with this candidate;

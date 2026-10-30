@@ -464,6 +464,23 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                   ] else if (_profile == null)
                     Text(s.t('Loading your cards…'))
                   else ...[
+                    _button(
+                      'grammar-review-open',
+                      s.t('Grammar review'),
+                      _busy
+                          ? null
+                          : () => context.go(
+                              Uri(
+                                path: AppRoutes.review,
+                                queryParameters: {
+                                  'mode': 'grammar',
+                                  'group_id': ?_group,
+                                  'question_type': _type,
+                                },
+                              ).toString(),
+                            ),
+                    ),
+                    const SizedBox(height: 16),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
