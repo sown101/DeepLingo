@@ -170,7 +170,11 @@ linguistic correctness or complete level coverage. The migration `grammar_review
   graded answer and explanation), Words and Notebooks, Library (a cached, already prepared video added without new AI work), Watch (transcript, selection mode, tabs), Profile (voice consent
   granted and withdrawn), Progress. Two real model calls: the agent's topic proposal (three Vietnamese groups, one confirmed into a notebook) and a whole-sentence grammar explanation
   (three sections, labelled "AI explanation, unverified"). Found and fixed in this run: the main navigation, the Watch tabs, the session progress count and the session summary lines
-  were still English. Not exercised: cloze session, voice, Azure, Gemini Live, mobile.
+  were still English. Not exercised: voice, Azure, Gemini Live.
+- 2026-10-30 (later), development API with disposable learners: a Cloze session started through the `quick_review_cloze` function once words came from a cached video's sentences
+  (preview showed 2 new cards, the next question was a cloze; the development database holds no stored example sentences, so words saved only from the dictionary have no cloze card). The web
+  at 375 px wide had no horizontal overflow on ten screens (Home, Library, Words, Notebooks, three Review modes, Progress, Profile, Agent). A real AI grammar explanation came back with
+  titles chosen by the model ("Từ vựng quan trọng"); the service now fixes the three titles for a Vietnamese learner, and the Profile line names the languages instead of showing codes.
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified

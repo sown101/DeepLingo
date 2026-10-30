@@ -20,6 +20,8 @@ export function AccountScreen() {
   });
   const profile = profileQuery.data;
   const languagesQuery = useQuery({ queryKey: ["languages"], queryFn: () => onboarding.loadLanguages(), retry: false });
+  // The account line names the languages instead of showing their codes.
+  const languageName = (code: string | null) => (code ? languagesQuery.data?.find(language => language.code === code)?.name_en ?? code : "—");
 
   return (
     <section className="stack account-screen">
@@ -39,7 +41,7 @@ export function AccountScreen() {
           <strong><T>Your account</T></strong>
           {profile ? (
             <span className="muted small">
-              <T learning={profile.learning_language ?? "—"} support={profile.support_language ?? "—"}>{"Learning {learning} · explained in {support}"}</T>
+              <T learning={languageName(profile.learning_language)} support={languageName(profile.support_language)}>{"Learning {learning} · explained in {support}"}</T>
             </span>
           ) : null}
         </div>
