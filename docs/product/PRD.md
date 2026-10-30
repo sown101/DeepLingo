@@ -146,14 +146,14 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Sổ tay, ôn theo sổ tay và agent đề xuất gom: code written; xem STATUS |
 | FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | code written, tested locally; giữ backend L3 |
 | FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | code written, tested locally (agent chọn từ trọng tâm theo chủ đề; từ chưa thuộc sổ tay nào được gom theo video nguồn; bỏ bước người học chọn từ) |
-| FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt; nhận "hãy giải thích" bằng lời: code written, tested locally |
+| FR-3.2 | Hội thoại giọng nói và chữ | Dev (2026-10-30, giọng tổng hợp, tiếng Anh và tiếng Trung, Gemini Live thật; Realtime tắt lại sau lượt thử); giọng người thật chưa thử |
 | FR-3.3 | Agent khi đang xem video | Chữ: Dev; giọng nói: code written, tested locally |
 | FR-3.4 | Đồng ý và quyền riêng tư | Một lần, có thể thu hồi, server bắt buộc: code written, tested locally |
-| FR-3.5 | Cập nhật bậc từ từ mọi cuộc nói | Từ chọn trước: Dev; mọi từ đã lưu: code written, tested locally |
+| FR-3.5 | Cập nhật bậc từ từ mọi cuộc nói | Từ chọn trước: Dev; mọi từ đã lưu: Dev (2026-10-30; tiếng Anh ghi nhận dùng tự phát; tiếng Trung chạy được sau sửa trích dẫn theo mệnh đề) |
 | FR-3.6 | Tín hiệu cá nhân hóa | code written, tested locally; migration đã áp dụng trên development (2026-10-30); xem và xóa tín hiệu: Dev |
 | FR-3.7 | Kết quả và lịch sử nói | Dev |
 | FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: code written, tested locally (Azure giả) |
-| FR-3.9 | Gợi ý câu trả lời khi người học bí | code written, tested locally |
+| FR-3.9 | Gợi ý câu trả lời khi người học bí | Dev (nút Ideas và Explain chạy với model thật, 2026-10-30) |
 | FR-3.10 | Tổng kết cuối phiên | code written, tested locally; "cuối ngày" = một dòng ở Home từ số liệu hôm qua (số buổi, số phút, từ nên dùng lại) |
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày đã áp dụng trên development (2026-10-30); lời chào đọc thành tiếng bằng giọng của thiết bị: code written, tested locally; giọng của agent (Gemini Live): chưa làm |
