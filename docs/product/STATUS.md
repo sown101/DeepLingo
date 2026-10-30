@@ -32,11 +32,23 @@ and recommendation order are unchanged. This is **code written**, **tested local
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
+Agent notebook topic proposals are **code written**, **tested locally** on a separate branch: learners select up to 50 own saved words,
+request up to five proposed topic groups and confirm each group with one click. Viewing/dismissing a proposal never
+writes notebooks. Confirmation creates or reuses an own same-language notebook by name and adds membership through
+the owner-approved draft RPC, preserving existing members, word status, FSRS and rungs. Existing list/row limits remain.
+The two endpoints and exact architecture allowlist additions were approved by the owner. The migration has not been
+applied; no deploy or real AI provider call was performed. Real model quality and PostgreSQL/RLS/concurrency are not
+**verified in a real environment**. Backend pytest: **2197 passed, 1 skipped**; architecture: **102 passed**;
+web typecheck, **509 tests** (two workers), lint (0 errors/3 existing warnings), build/bundle **114.3 / 115 KiB**,
+deterministic browser **78 passed**, Node helpers **30 passed**. Automated checks use fake AI and storage.
+The first unbounded web run timed out in an existing Agent-shell test; it and the full suite passed with two workers,
+without changing that test. The only old test edited is the exact owner-approved endpoint allowlist/contract addition.
+
 ## Development environment (as last recorded)
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
 
-- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): all migrations in `backend/supabase/migrations/` are applied, including
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set was applied, including
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.

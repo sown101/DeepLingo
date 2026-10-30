@@ -4,7 +4,7 @@
 |---|---|
 | **Trạng thái** | Bản nháp v0.7. Chủ dự án đã duyệt nội dung từng nhóm chức năng và chốt các quyết định mở ngày 2026-10-29; còn hai việc cần người thực hiện (rà pháp lý, người duyệt nội dung ngữ pháp) và nội dung chưa được kiểm chứng với người học thật. |
 | **Chủ sở hữu sản phẩm** | Chủ dự án (owner) |
-| **Cập nhật** | 2026-10-29 |
+| **Cập nhật** | 2026-10-30 |
 | **Đối chiếu với code** | nhánh `main` tại `ceb5646`, sau L1–L4 |
 | **Người đọc** | Chủ dự án, người thiết kế, lập trình viên, các agent |
 
@@ -143,7 +143,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-1.5 | Làm mới hồ sơ từ vựng khi transcript đổi | Dev (đã duyệt) |
 | FR-2.1 | Lưu từ vào sổ tay và lịch ôn | Mọi từ lưu có chủ ý vào FSRS ngay, bỏ chờ/giới hạn: code written, tested locally |
 | FR-2.2 | Trình độ tự khai và cảnh báo vượt trình độ | Bỏ giới hạn ngày, trình độ ở Profile: code written, tested locally |
-| FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Sổ tay và ôn theo sổ tay: code written, tested locally; agent gom chủ đề: đã chốt, chưa làm |
+| FR-2.3 | Sổ tay theo chủ đề và nhập hàng loạt | Sổ tay, ôn theo sổ tay và agent đề xuất gom: code written; xem STATUS |
 | FR-2.4 | Bỏ trang Learn from this video; rút gọn trang chi tiết video | code written, tested locally; giữ backend L3 |
 | FR-3.1 | Một agent: một màn hội thoại và biểu tượng ở các màn khác | Cấu trúc/định tuyến: code written, tested locally; thay đổi hành vi: chưa làm |
 | FR-3.2 | Hội thoại giọng nói và chữ | Dev, Realtime tắt |
@@ -328,14 +328,18 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 **Quy tắc hiện có.** 50 dòng đọc mỗi lần nhập (client có thể chia lô, mỗi yêu cầu ≤8000 ký tự); 500 mục (từ cộng dòng chờ) mỗi danh sách; 50 danh sách mỗi người; từ ≤120 ký tự, ghi chú nghĩa ≤300; tên danh sách không trùng. Ghi chú của người học **không** thành nghĩa chuẩn; dòng không có mục từ điển không tự thành từ. Xóa danh sách **không** xóa từ đã lưu.
 
-**Đã chốt, chưa làm.**
+**Đã chốt.**
 - Danh sách trở thành **sổ tay theo chủ đề**. Người học tự tạo sổ tay; **agent cũng có thể gom từ theo chủ đề**.
 - Đề xuất cách làm cho phần agent gom: agent *đề xuất* nhóm chủ đề, người học xác nhận bằng một chạm (không tự đổi sổ tay của người học). Chủ đề này cũng là cách agent chọn từ trọng tâm khi thực hành (FR-3.1).
 - Từ nhập từ danh sách vào lịch ôn ngay như mọi từ lưu (FR-2.1).
 
+**Luồng được duyệt thêm (2026-10-30).** Trong Sổ tay, người học mở gợi ý của agent, chọn tối đa 50 từ đã lưu cho ngôn ngữ hiện tại, rồi bấm đề xuất. Server lấy chữ và nghĩa đã lưu, không nhận văn bản/nghĩa/trạng thái từ client. Agent trả tối đa năm nhóm; mỗi mã từ phải thuộc lựa chọn hợp lệ, mỗi từ được xếp ít nhất một nhóm và có thể thuộc nhiều nhóm. Chỉ xem, bỏ hoặc đóng đề xuất không thay đổi sổ tay. Từng nhóm có nút xác nhận một chạm; khi xác nhận, server tạo hoặc dùng lại sổ tay cùng tên trong ngôn ngữ đó và thêm thành viên. Không chuyển/xóa thành viên cũ, không tạo từ mới, không đổi trạng thái từ, FSRS hay bậc R. Gửi lại cùng tên và thành viên không tạo bản sao.
+
+Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (chỉ trả gợi ý) và `POST /learner/me/lists/apply-topic-proposal` (chỉ dùng sau xác nhận). Bước ghi dùng RPC `v3.apply_notebook_topic_proposal`, backend service_role, kiểm tra lại quyền sở hữu/ngôn ngữ và giới hạn sổ tay hiện có trong một transaction. Chỉ duyệt **viết migration nháp**, chưa áp database/deploy; kiểm tra dùng AI giả, không gọi AI thật trong đợt triển khai này.
+
 **Ngoài phạm vi.** Danh sách dùng chung giữa người học; nhập CSV; danh sách "dự đoán đề IELTS" của bên thứ ba (không chính thức; đề xuất tự soạn bộ chủ đề và cho người học tự nhập riêng tư).
 
-**Trạng thái.** Sổ tay, một từ thuộc nhiều sổ tay và ôn theo sổ tay: **code written, tested locally**; phần agent gom chủ đề: **Đã chốt, chưa làm**. **Đã chốt (2026-10-29):** một từ có thể thuộc nhiều sổ tay; agent đề xuất gom chủ đề, người học xác nhận một chạm. **Đã chốt (Q5, 2026-10-29):** chủ đề giống đề IELTS/HSK do ta tự viết, người học tự nhập danh sách riêng. **Cần chốt.** Giấy phép (Q8).
+**Trạng thái.** Mã và kiểm tra của sổ tay, nhiều thành viên, ôn theo sổ tay và agent đề xuất gom nằm tại STATUS. **Đã chốt (Q5, 2026-10-29):** chủ đề giống đề IELTS/HSK do ta tự viết, người học tự nhập danh sách riêng. **Cần chốt.** Giấy phép nếu sau này dùng dữ liệu ngoài (Q8).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

@@ -98,6 +98,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
+    ("POST", "/learner/me/lists/topic-proposals"),
+    ("POST", "/learner/me/lists/apply-topic-proposal"),
     ("GET", "/learner/me/lists"),
     ("GET", "/learner/me/lists/{list_id}"),
     ("DELETE", "/learner/me/lists/{list_id}"),
@@ -184,6 +186,8 @@ CLIENT_CONTRACT = {
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
+    ("POST", "/learner/me/lists/topic-proposals"),
+    ("POST", "/learner/me/lists/apply-topic-proposal"),
     ("GET", "/learner/me/lists"),
     ("GET", "/learner/me/lists/{list_id}"),
     ("DELETE", "/learner/me/lists/{list_id}"),

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { listErrorCode } from "./listsModels";
+import { NotebookTopicSuggestions } from "./NotebookTopicSuggestions";
 
 // L1b: the learner's named lists ("Travel", "IELTS Part 2"). A list only groups words; deleting
 // one never removes a word from My words.
@@ -11,6 +12,7 @@ export function WordListsScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({
@@ -43,6 +45,10 @@ export function WordListsScreen() {
         you only when a word has more than one meaning.
       </p>
 
+      <button className="btn secondary" disabled={!language} onClick={() => setShowSuggestions(value => !value)}>
+        {showSuggestions ? "Đóng gợi ý" : "Agent gợi ý gom từ"}
+      </button>
+      {showSuggestions && language ? <NotebookTopicSuggestions key={language} language={language} /> : null}
       <form className="card row" onSubmit={submit}>
         <label htmlFor="new-list-name" className="sr-only">Notebook name</label>
         <input id="new-list-name" type="text" placeholder="New notebook, e.g. “Travel”" value={name} maxLength={60}
