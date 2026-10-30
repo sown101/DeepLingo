@@ -95,7 +95,7 @@ export function MyWordsScreen() {
             className={filter === value ? "choice active" : "choice"}
             onClick={() => setFilter(value)}
           >
-            {label} · {count(value)}
+            {t(label)} · {count(value)}
           </button>
         ))}
       </div>

@@ -31,6 +31,8 @@ function staticKeys(text: string): string[] {
     if (literal) keys.push(JSON.parse(`"${literal[1]}"`) as string);
     else if (!body.includes("{") && !body.includes("<")) keys.push(body.replace(/\s+/g, " "));
   }
+  // Constant tables such as nav items and tabs: { label: "Home" } is shown through t() where it is displayed.
+  for (const match of text.matchAll(/\blabel:\s*"((?:[^"\\]|\\.)*)"/g)) keys.push(JSON.parse(`"${match[1]}"`) as string);
   for (const match of text.matchAll(/\b(?:t|tr)\(\s*"((?:[^"\\]|\\.)*)"/g)) keys.push(JSON.parse(`"${match[1]}"`) as string);
   return keys;
 }

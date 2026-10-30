@@ -34,7 +34,7 @@ export function SessionProgress({ state }: { state: LearningSessionState }) {
   return (
     <div className="session-progress">
       <span className="session-progress-label"><T>Practice progress</T></span>
-      <strong className="session-progress-count">{`${state.completedCount} of ${state.activityCount}`}</strong>
+      <strong className="session-progress-count"><T done={state.completedCount} total={state.activityCount}>{"{done} of {total}"}</T></strong>
       <span className="session-progress-bar" aria-hidden="true">
         <span style={{ width: `${Math.min(100, (state.completedCount / state.activityCount) * 100)}%` }} />
       </span>
@@ -120,7 +120,7 @@ export function SessionErrorCard({
           </button>
         ) : null}
         <Link className="btn ghost" to={exit.to}>
-          {exit.label}
+          <T>{exit.label}</T>
         </Link>
       </div>
     </div>

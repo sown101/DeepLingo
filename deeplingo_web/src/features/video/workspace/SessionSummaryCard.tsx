@@ -1,6 +1,6 @@
 import { formatClock } from "./workspaceModels";
 import { summaryLines, type SessionSummary, type SummaryPart } from "./sessionSummary";
-import { T } from "../../../i18n/i18n";
+import { T, useT } from "../../../i18n/i18n";
 
 // M1 S7: what this session practised, as the server counted it, and where to go next.
 export function SessionSummaryCard({
@@ -14,7 +14,8 @@ export function SessionSummaryCard({
   onStudyNext: (part: SummaryPart) => void;
   onClose: () => void;
 }) {
-  const lines = summaryLines(summary);
+  const t = useT();
+  const lines = summaryLines(summary, t);
   const next = summary.next_part;
   return (
     <section className="card session-summary" aria-labelledby="session-summary-title" role="status">

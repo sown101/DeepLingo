@@ -13,8 +13,7 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
 transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
-the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). Not done: the Home greeting
-spoken aloud (decided in the PRD, not built; it needs the owner's choice between device speech and the agent's voice), Flutter features
+the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). The Home greeting can be read aloud with the device's own speech (a button; nothing is sent anywhere); the agent's own voice for it is not built (it costs AI budget and needs the owner's choice). Not done: Flutter features
 other than Home/Progress (outside the assigned scope), and everything that needs the owner or real learners (below).
 
 Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,
@@ -165,6 +164,13 @@ linguistic correctness or complete level coverage. The migration `grammar_review
   the grammar review in English and Chinese (answer, idempotent resend, changed choice and stale bank hash refused with 409, no
   review state written), export, and account deletion with typed `DELETE` (auth user, profile and grammar and consent rows gone).
   Each run ended with no leftover test rows. The Cloze session itself, the browser UI, voice and Flutter were not exercised.
+- 2026-10-30, `main` plus the Home read-aloud button, in a browser: the web (run locally from source, API through an SSH tunnel to the development VM) with a disposable
+  learner (created through Supabase Auth, deleted through the Delete account screen: auth user, profile, notebooks and library rows gone, shared videos kept).
+  Seen working in Vietnamese: Home with the greeting read by the browser's voice (Vietnamese text, `vi`), Review (flip cards, a server-graded choice question, grammar review with a real
+  graded answer and explanation), Words and Notebooks, Library (a cached, already prepared video added without new AI work), Watch (transcript, selection mode, tabs), Profile (voice consent
+  granted and withdrawn), Progress. Two real model calls: the agent's topic proposal (three Vietnamese groups, one confirmed into a notebook) and a whole-sentence grammar explanation
+  (three sections, labelled "AI explanation, unverified"). Found and fixed in this run: the main navigation, the Watch tabs, the session progress count and the session summary lines
+  were still English. Not exercised: cloze session, voice, Azure, Gemini Live, mobile.
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified

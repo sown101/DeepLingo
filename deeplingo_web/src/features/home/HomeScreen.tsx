@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { localDay, planItemPath, type PlanItem, type YesterdaySpeaking } from "../plan/planModels";
 import { T, useT, type Translate } from "../../i18n/i18n";
+import { ReadAloud } from "./ReadAloud";
 
 // FR-4.2: Home is led by the agent. It greets, offers the few suggestions the server chose for
 // today and shows the streak small. It never opens a screen until the learner presses Start.
@@ -30,6 +31,8 @@ export function HomeScreen() {
           <p className="home-greeting" lang={planQuery.data ? "vi" : undefined}>
             {planQuery.data ? planQuery.data.intro : t(greeting)}
           </p>
+          <ReadAloud text={planQuery.data ? planQuery.data.intro : t(greeting)}
+            lang={planQuery.data || t(greeting) !== greeting ? "vi" : "en"} />
           {streak !== undefined ? (
             <span className="muted small"><T n={streak}>{"{n}-day streak"}</T></span>
           ) : null}
