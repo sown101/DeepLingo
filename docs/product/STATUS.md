@@ -55,6 +55,16 @@ expectations in the existing mocked Home/Progress integration case were updated 
 This locale change is not **verified in a real environment** against the hosted API. Other Flutter screens and groups (c)/(d)
 remain outside this change; no shared environment, backend, provider, migration or deployment was changed.
 
+Flutter notebooks and Profile, group (c), are **code written** and **tested locally** (started by Codex, finished after its usage limit). Notebooks: list, create, batch import
+(at most 50 lines and 8,000 characters per request), one confirmation per proposed topic group (the proposal and the apply calls are separate and nothing is written before
+the learner confirms), words above level acknowledged only on an explicit press. Profile: language and declared level (the server's answer is used at once), withdraw or give
+voice consent, see and delete personalisation signals, download the data through the system save dialog (native Android and iOS code, no new package), and delete the
+account by typing DELETE. A response that arrives after an account switch is ignored and the previous learner's locale is not kept. My words shows the server's stage
+instead of mastery. Ten keys were added to the web `vi.ts` (owner-approved exception). Three existing test cases changed with the owner's approval (Mastery 80% became the
+server stage; copying the export to the clipboard became the save dialog, and its failure case). `flutter analyze` clean, `flutter test` 428 passed, and a device run on
+a task-owned Android emulator at 320dp with 2x text in Vietnamese and English (all HTTP through MockClient, including the real system save dialog and the written file).
+Not **verified in a real environment** against the hosted API; the iOS code (document picker) was not built or run; Agent (d) is not started.
+
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
