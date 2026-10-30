@@ -68,4 +68,33 @@ const reviewVietnamese = <String, String>{
   "of": "/",
   "Nothing to review right now. Save words while you watch to practise them here.":
       "Hiện chưa có gì để ôn. Hãy lưu từ khi xem video để luyện ở đây.",
+  "All groups": "Tất cả nhóm",
+  "All points": "Tất cả điểm",
+  "Answer: {answer}": "Đáp án: {answer}",
+  "Choose another set": "Chọn bài khác",
+  "Content for your language is being prepared.":
+      "Nội dung cho ngôn ngữ của bạn đang được chuẩn bị.",
+  "Grammar group": "Nhóm ngữ pháp",
+  "Grammar point": "Điểm ngữ pháp",
+  "Grammar review": "Ôn tập ngữ pháp",
+  "Level": "Trình độ",
+  "Loading…": "Đang tải…",
+  "Next question": "Câu tiếp",
+  "Practice round complete.": "Đã hoàn thành lượt ôn.",
+  "Question {n}/{total}": "Câu {n}/{total}",
+  "Right and wrong answers are saved separately for each grammar point.":
+      "Kết quả đúng/sai được lưu riêng theo điểm ngữ pháp.",
+  "Start": "Bắt đầu",
+  "The original submission conflicts with the stored response. It has not been replaced.":
+      "Bài nộp ban đầu xung đột với phản hồi đã lưu. Nó chưa bị thay thế.",
+  "The practice could not be loaded.": "Không tải được bài ôn.",
+  "The questions could not be loaded. Please try again.":
+      "Không tải được câu hỏi. Hãy thử lại.",
+  "The result was not received. Press Check to send it again.":
+      "Chưa nhận được kết quả. Bấm Kiểm tra để gửi lại.",
+  "Vocabulary review": "Ôn từ vựng",
+  "Your review selection changed. Restart to continue.":
+      "Lựa chọn ôn tập của bạn đã thay đổi. Hãy bắt đầu lại để tiếp tục.",
+  "{title}: {correct} correct, {wrong} wrong":
+      "{title}: {correct} đúng, {wrong} sai",
 };
