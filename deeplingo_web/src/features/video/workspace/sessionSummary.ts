@@ -1,4 +1,5 @@
 import { ApiError } from "../../../lib/api/errors";
+import type { Translate } from "../../../i18n/i18n";
 
 // M1 S7: the server's summary of one session in a video, rebuilt from its own practice log.
 // Practice only: these counts are never scores.
@@ -83,27 +84,25 @@ export function parseSessionSummary(raw: unknown, requestId: string): SessionSum
   };
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
-// One short line per thing practised; nothing for what was not used.
-export function summaryLines(summary: SessionSummary): string[] {
+// One short line per thing practised; nothing for what was not used. English is the default; screens pass their translator.
+export function summaryLines(summary: SessionSummary, t: Translate = (text, params) => text.replace(/\{(\w+)\}/g, (m, name: string) => String(params?.[name] ?? m))): string[] {
+  const count = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
   const lines: string[] = [];
   if (summary.dictation_sentences > 0) {
     const words = summary.dictation_words_total > 0
-      ? `, ${summary.dictation_words_right} of ${plural(summary.dictation_words_total, "word")} right`
+      ? `, ${t(summary.dictation_words_total === 1 ? "{right} of {total} word right" : "{right} of {total} words right",
+        { right: summary.dictation_words_right, total: summary.dictation_words_total })}`
       : "";
-    const hints = summary.dictation_hints > 0 ? `, ${plural(summary.dictation_hints, "hint")}` : "";
-    lines.push(`Dictation: ${plural(summary.dictation_sentences, "sentence")}${words}${hints}`);
+    const hints = summary.dictation_hints > 0 ? `, ${count(summary.dictation_hints, "{n} hint", "{n} hints")}` : "";
+    lines.push(`${t("Dictation")}: ${count(summary.dictation_sentences, "{n} sentence", "{n} sentences")}${words}${hints}`);
   }
-  if (summary.shadowing_sentences > 0) lines.push(`Shadowing: ${plural(summary.shadowing_sentences, "sentence")}`);
+  if (summary.shadowing_sentences > 0) lines.push(`${t("Shadowing")}: ${count(summary.shadowing_sentences, "{n} sentence", "{n} sentences")}`);
   if (summary.questions_answered > 0) {
-    lines.push(`Questions: ${summary.questions_right} of ${summary.questions_answered} right`);
+    lines.push(`${t("Questions")}: ${t("{right} of {answered} right", { right: summary.questions_right, answered: summary.questions_answered })}`);
   }
   if (summary.lookups > 0) {
-    lines.push(`Looked up: ${summary.looked_up.length > 0 ? summary.looked_up.join(", ") : plural(summary.lookups, "word")}`);
+    lines.push(`${t("Looked up")}: ${summary.looked_up.length > 0 ? summary.looked_up.join(", ") : count(summary.lookups, "{n} word", "{n} words")}`);
   }
-  if (summary.companion_turns > 0) lines.push(`Companion: ${plural(summary.companion_turns, "turn")}`);
+  if (summary.companion_turns > 0) lines.push(`${t("Companion")}: ${count(summary.companion_turns, "{n} turn", "{n} turns")}`);
   return lines;
 }

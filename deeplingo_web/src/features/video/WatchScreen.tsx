@@ -611,7 +611,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               className={tab === item.id ? "mode-tab active" : "mode-tab"}
               onClick={() => selectTab(item.id)}
             >
-              {item.label}
+              {t(item.label)}
             </button>
           ))}
         </div>

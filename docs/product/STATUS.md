@@ -164,6 +164,13 @@ linguistic correctness or complete level coverage. The migration `grammar_review
   the grammar review in English and Chinese (answer, idempotent resend, changed choice and stale bank hash refused with 409, no
   review state written), export, and account deletion with typed `DELETE` (auth user, profile and grammar and consent rows gone).
   Each run ended with no leftover test rows. The Cloze session itself, the browser UI, voice and Flutter were not exercised.
+- 2026-10-30, `main` plus the Home read-aloud button, in a browser: the web (run locally from source, API through an SSH tunnel to the development VM) with a disposable
+  learner (created through Supabase Auth, deleted through the Delete account screen: auth user, profile, notebooks and library rows gone, shared videos kept).
+  Seen working in Vietnamese: Home with the greeting read by the browser's voice (Vietnamese text, `vi`), Review (flip cards, a server-graded choice question, grammar review with a real
+  graded answer and explanation), Words and Notebooks, Library (a cached, already prepared video added without new AI work), Watch (transcript, selection mode, tabs), Profile (voice consent
+  granted and withdrawn), Progress. Two real model calls: the agent's topic proposal (three Vietnamese groups, one confirmed into a notebook) and a whole-sentence grammar explanation
+  (three sections, labelled "AI explanation, unverified"). Found and fixed in this run: the main navigation, the Watch tabs, the session progress count and the session summary lines
+  were still English. Not exercised: cloze session, voice, Azure, Gemini Live, mobile.
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified

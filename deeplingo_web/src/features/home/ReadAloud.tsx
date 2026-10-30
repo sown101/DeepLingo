@@ -29,8 +29,10 @@ export function ReadAloud({ text, lang }: { text: string; lang: string }) {
   }
 
   return (
-    <button type="button" className="btn ghost small" aria-pressed={speaking} onClick={toggle}>
-      {speaking ? t("Stop listening") : t("Listen to the greeting")}
-    </button>
+    <div className="row">
+      <button type="button" className="btn ghost small" aria-pressed={speaking} onClick={toggle}>
+        {speaking ? t("Stop listening") : t("Listen to the greeting")}
+      </button>
+    </div>
   );
 }
