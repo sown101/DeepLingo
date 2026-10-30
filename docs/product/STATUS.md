@@ -16,6 +16,12 @@ The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested 
 Its migration (`quick_review_cloze`) was applied to the development database on 2026-10-30 with the Phase 2 deploy;
 the cloze flow itself has not been **verified in a real environment** (below). Transcript grammar, i18n, grammar review and notebook proposals are next.
 
+Flutter Home/Progress is **code written**, **tested locally** on its own branch. Home reads the server greeting and at most three suggestions,
+with the activity-calendar streak secondary. Progress reads word stages/review dates and cursor-paginated derived speaking
+history, with language/video filters, retry, stale-data notices and bounded polling. It does not compute grades or write word
+stages. The old skills/mastery UI and repository have been removed after the owner approved the named files and test changes.
+Review/Practice and the remaining Flutter features have not been migrated. No hosted environment has been changed.
+
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
@@ -101,6 +107,12 @@ the old migration's LF into CRLF; the Git blob matches the expected hash and Lin
 **114.5 / 115 KiB**. `npm run test:e2e:deterministic -- --workers=2`: **80 passed** after the owner-approved change to `transcriptGrammar.spec.ts` 
 (it now answers the Watch screen's `GET /learner/me/agent/consent` like the other specs; before it, 2 cases failed on that request). Not verified in a real environment.
 
+Flutter Home/Progress: static analysis and the full unit/widget suite pass with mocked services; regression cases failed
+against the old screens before implementation. A mocked Android emulator smoke through the real app wiring also passes;
+Home and Progress screenshots were visually checked. This is not **verified in a real environment** for the hosted API.
+The two existing live product-loop tests have updated Home/Progress
+expectations but have not been rerun, and their remaining Review/Practice flow is still legacy. Commands and evidence are in the PR.
+
 FR-5.3 candidate includes `origin/main` at `d0f871f`; checks ran on 2026-10-29/30 in an isolated worktree:
 backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
 `python -m pytest -q tests/architecture` **102 passed**
@@ -181,13 +193,12 @@ No external AI provider, database or deployed application was exercised for this
   process-local and there is no durable spend ledger.
 - Large accounts (including existing saved-word/candidate read caps), long transcripts and pagination beyond 20 history rows.
 - Word-list licences (CEFR-J, NGSL, HSK 3.0) and the legal review of sharing YouTube transcripts.
-- The Flutter app still calls routes removed in B3 and B4.2 (review-queue, review-sessions, skills, mastery-summary,
-  attempts/{id}/assess). The owner decided to leave it until web L3/L4 are done, then update it per finished feature.
+- Flutter Review/Practice still calls removed review-queue/review-sessions, two-step attempts/assess and video learning-session
+  creation routes. Home/Progress is the first feature migration; it does not establish that the whole app works with the current API.
 
 ## Open decisions (owner)
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
 - Folding modules 6 to 3.
-- What the Flutter progress screen shows once mastery is gone.
 - UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
 - Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).

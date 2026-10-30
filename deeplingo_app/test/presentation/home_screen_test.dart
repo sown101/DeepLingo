@@ -1,426 +1,296 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'dart:async';
-
-import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
-import 'package:provider/provider.dart';
 
 import 'package:deeplingo_app/app/app_shell.dart';
 import 'package:deeplingo_app/app/router.dart';
 import 'package:deeplingo_app/core/cache/read_cache.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/home/presentation/screens/home_screen.dart';
-import 'package:deeplingo_app/features/library/domain/library_repository.dart';
-import 'package:deeplingo_app/features/progress/domain/learner_skill.dart';
-import 'package:deeplingo_app/features/review/domain/review_models.dart';
-import 'package:deeplingo_app/features/review/domain/review_repository.dart';
+import 'package:deeplingo_app/features/plan/domain/plan_models.dart';
+import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
+import 'package:deeplingo_app/features/progress/domain/learner_stats.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../core/api_client_test.dart' show FakeSession;
-import '../features/library/fakes.dart';
+import '../support/home_progress_fakes.dart';
 
-class _FakeReviewRepo extends Fake implements ReviewRepository {
-  _FakeReviewRepo({this.available = 0});
-  int available;
-  int calls = 0;
-  int? lastMaxItems;
-  Completer<void>? gate;
-
-  @override
-  Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async {
-    calls++;
-    lastMaxItems = maxItems;
-    await gate?.future;
-    return ReviewQueuePreview(
-      availableCount: available,
-      dueCount: available,
-      overdueCount: 0,
-      newCount: 0,
-    );
-  }
-
-  @override
-  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
-}
-
-class _FakeProgressRepo implements ProgressRepository {
-  _FakeProgressRepo({this.skills = const []});
-  List<LearnerSkillState> skills;
-
-  @override
-  Future<List<LearnerSkillState>> loadSkills() async => skills;
-
-  @override
-  List<LearnerSkillState>? get cachedSkills => null;
-}
-
-Widget _buildTestApp({
-  required ReviewRepository reviewRepo,
-  required LibraryRepository libraryRepo,
-  required ProgressRepository progressRepo,
-  double textScaleFactor = 1.0,
+Widget _buildTestApp(
+  WidgetTester tester, {
+  required HomeTestPlan plan,
+  HomeTestCalendar? calendar,
+  double textScaleFactor = 1,
   ReadCache? readCache,
 }) {
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     routes: [
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
+        builder: (context, state, shell) => AppShell(navigationShell: shell),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.home,
-                builder: (context, state) => const HomeScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.review,
-                builder: (context, state) => const Scaffold(body: Text('Review Flow')),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.library,
-                builder: (context, state) => const Scaffold(body: Text('Library Flow')),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.progress,
-                builder: (context, state) => const Scaffold(body: Text('Progress Flow')),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.profile,
-                builder: (context, state) => const Scaffold(body: Text('Profile Flow')),
-              ),
-            ],
-          ),
+          for (final (path, label) in [
+            (AppRoutes.home, 'Home'),
+            (AppRoutes.review, 'Review'),
+            (AppRoutes.library, 'Library'),
+            (AppRoutes.progress, 'Progress'),
+            (AppRoutes.profile, 'Profile'),
+          ])
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: path,
+                  builder: (_, _) => path == AppRoutes.home
+                      ? const HomeScreen()
+                      : Scaffold(body: Text('$label Flow')),
+                ),
+              ],
+            ),
         ],
       ),
     ],
   );
-
-  return MultiRepositoryProvider(
+  addTearDown(router.dispose);
+  return MultiProvider(
     providers: [
+      Provider<StudyPlanRepository>.value(value: plan),
+      if (calendar != null)
+        Provider<LearnerStatsRepository>.value(value: calendar),
       if (readCache != null)
         ChangeNotifierProvider<ReadCache>.value(value: readCache),
-      RepositoryProvider<ReviewRepository>.value(value: reviewRepo),
-      RepositoryProvider<LibraryRepository>.value(value: libraryRepo),
-      RepositoryProvider<ProgressRepository>.value(value: progressRepo),
     ],
-    child: MediaQuery(
-      data: MediaQueryData(textScaler: TextScaler.linear(textScaleFactor)),
-      child: MaterialApp.router(
-        theme: AppTheme.lightTheme,
-        routerConfig: router,
+    child: MaterialApp.router(
+      theme: AppTheme.lightTheme,
+      routerConfig: router,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScaleFactor)),
+        child: child!,
       ),
     ),
   );
 }
 
 void main() {
-  testWidgets('Home renders canonical hierarchy: Greeting -> Review -> Library -> Progress', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 2);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Mockup hierarchy: today's plan -> continue watching -> practice -> progress.
-    final planPos = tester.getTopLeft(find.text('TODAY’S PLAN')).dy;
-    final watchPos = tester.getTopLeft(find.text('Continue watching')).dy;
-    final practicePos = tester.getTopLeft(find.text('Talk with your companion')).dy;
-    final progressPos = tester.getTopLeft(find.text('Your progress')).dy;
-
-    expect(planPos < watchPos, isTrue, reason: 'Today plan appears before Continue watching');
-    expect(watchPos < practicePos, isTrue, reason: 'Continue watching appears before practice tiles');
-    expect(practicePos < progressPos, isTrue, reason: 'Practice tiles appear before Progress');
-  });
-
-  testWidgets('The review count is not capped at one and shows a plus at the cap', (tester) async {
-    final repo = _FakeReviewRepo(available: 20);
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: repo,
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(repo.lastMaxItems, 20);
-    expect(find.text('20+ words to review'), findsOneWidget);
-  });
-
-  testWidgets('Today plan shows the server review count and Open Review', (tester) async {
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: _FakeReviewRepo(available: 3),
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('3 words to review'), findsOneWidget);
-    expect(find.text('Review is available now.'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Open Review'), findsOneWidget);
-    expect(find.text('Open Library'), findsOneWidget);
-    expect(find.text('View Progress'), findsOneWidget);
-  });
-
-  testWidgets('Today plan never claims due items when Review is caught up', (tester) async {
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: _FakeReviewRepo(available: 0),
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('You are all caught up'), findsOneWidget);
-    expect(find.text('No review is available right now.'), findsOneWidget);
-    expect(find.textContaining('to review'), findsNothing);
-  });
-
-  testWidgets('Progress card displays assessed skill copy when skills are assessed', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 0);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo(
-      skills: const [
-        LearnerSkillState(
-          languageCode: 'ja',
-          skill: LearnerSkill.listening,
-          score: 0.8,
-          confidence: 0.9,
-          sampleCount: 5,
-        ),
-      ],
-    );
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Practice evidence is available for your skills.'), findsOneWidget);
-  });
-
-  testWidgets('Navigation Shell renders all 5 destinations and updates selected state', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 0);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify all 5 destinations exist
-    expect(find.text('Home'), findsWidgets);
-    expect(find.text('Review'), findsWidgets);
-    expect(find.text('Library'), findsWidgets);
-    expect(find.text('Progress'), findsWidgets);
-    expect(find.text('Profile'), findsWidgets);
-
-    // Tap Library in bottom nav
-    await tester.tap(find.byIcon(Icons.local_library_outlined));
-    await tester.pumpAndSettle();
-    expect(find.text('Library Flow'), findsOneWidget);
-
-    // Tap Review in bottom nav
-    await tester.tap(find.byIcon(Icons.auto_stories_outlined));
-    await tester.pumpAndSettle();
-    expect(find.text('Review Flow'), findsOneWidget);
-
-    // Tap Progress in bottom nav
-    await tester.tap(find.byIcon(Icons.insights_outlined));
-    await tester.pumpAndSettle();
-    expect(find.text('Progress Flow'), findsOneWidget);
-
-    // Tap Profile in bottom nav
-    await tester.tap(find.byIcon(Icons.person_outline_rounded));
-    await tester.pumpAndSettle();
-    expect(find.text('Profile Flow'), findsOneWidget);
-
-    // Tap Home in bottom nav
-    await tester.tap(find.byIcon(Icons.home_outlined));
-    await tester.pumpAndSettle();
-    expect(find.text('Continue watching'), findsOneWidget);
-  });
-
-  testWidgets('Responsive & Scaling: 320dp small viewport renders without overflow', (tester) async {
-    tester.view.physicalSize = const Size(320 * 2.0, 600 * 2.0);
-    tester.view.devicePixelRatio = 2.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final reviewRepo = _FakeReviewRepo(available: 1);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
-    await tester.pumpWidget(
-      MultiRepositoryProvider(
-        providers: [
-          RepositoryProvider<ReviewRepository>.value(value: reviewRepo),
-          RepositoryProvider<LibraryRepository>.value(value: libraryRepo),
-          RepositoryProvider<ProgressRepository>.value(value: progressRepo),
+  testWidgets(
+    'Home renders the agent greeting before at most three server suggestions',
+    (tester) async {
+      final plan = HomeTestPlan(
+        items: [
+          for (var i = 1; i <= 4; i++)
+            homeSuggestion(i, reason: 'Suggestion $i'),
         ],
-        child: const MaterialApp(
-          home: HomeScreen(),
-        ),
-      ),
-    );
+      );
+      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
+      await tester.pumpAndSettle();
+
+      final greeting = tester.getTopLeft(find.text(homeGreeting)).dy;
+      final first = tester.getTopLeft(find.text('Suggestion 1')).dy;
+      final second = tester.getTopLeft(find.text('Suggestion 2')).dy;
+      final third = tester.getTopLeft(find.text('Suggestion 3')).dy;
+      expect(greeting < first, isTrue);
+      expect(first < second && second < third, isTrue);
+      expect(find.text('Start'), findsNWidgets(3));
+      expect(find.text('Suggestion 4'), findsNothing);
+      expect(find.text('Continue watching'), findsNothing);
+      expect(find.text('Your progress'), findsNothing);
+      expect(plan.accepted, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Home keeps the review count supplied by the server instead of capping it',
+    (tester) async {
+      final plan = HomeTestPlan(
+        items: [homeSuggestion(1, reason: 'Review 25 due words.', count: 25)],
+      );
+      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
+      await tester.pumpAndSettle();
+      expect(find.text('Review 25 due words.'), findsOneWidget);
+      expect(find.text('20+ words to review'), findsNothing);
+      expect(plan.days, [localDay()]);
+    },
+  );
+
+  testWidgets(
+    'Home shows the server review suggestion and opens its existing route',
+    (tester) async {
+      final plan = HomeTestPlan(
+        items: [homeSuggestion(1, reason: 'Review 3 due words.', count: 3)],
+      );
+      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
+      await tester.pumpAndSettle();
+      expect(find.text('Review 3 due words.'), findsOneWidget);
+      await tester.tap(find.text('Start'));
+      await tester.pumpAndSettle();
+      expect(plan.accepted, [progressIdentity(1)]);
+      expect(find.text('Review Flow'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Home never invents due items when the server has no suggestions',
+    (tester) async {
+      final plan = HomeTestPlan(items: []);
+      await tester.pumpWidget(_buildTestApp(tester, plan: plan));
+      await tester.pumpAndSettle();
+      expect(find.text('You are all set for today.'), findsOneWidget);
+      expect(find.text('Start'), findsNothing);
+      expect(find.textContaining('words to review'), findsNothing);
+      expect(plan.accepted, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Home omits the retired skills card and keeps Progress in navigation',
+    (tester) async {
+      await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
+      await tester.pumpAndSettle();
+      expect(find.text(homeGreeting), findsOneWidget);
+      expect(
+        find.text('Practice evidence is available for your skills.'),
+        findsNothing,
+      );
+      expect(find.text('Your progress'), findsNothing);
+      await tester.tap(find.byIcon(Icons.insights_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Progress Flow'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Navigation Shell renders all 5 destinations and updates selected state',
+    (tester) async {
+      await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Home',
+        'Review',
+        'Library',
+        'Progress',
+        'Profile',
+      ]) {
+        expect(find.text(label), findsWidgets);
+      }
+      for (final (icon, label) in [
+        (Icons.local_library_outlined, 'Library'),
+        (Icons.auto_stories_outlined, 'Review'),
+        (Icons.insights_outlined, 'Progress'),
+        (Icons.person_outline_rounded, 'Profile'),
+      ]) {
+        await tester.tap(find.byIcon(icon));
+        await tester.pumpAndSettle();
+        expect(find.text('$label Flow'), findsOneWidget);
+      }
+      await tester.tap(find.byIcon(Icons.home_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text(homeGreeting), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Responsive & Scaling: 320dp small viewport renders without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(640, 1200);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
+      await tester.pumpAndSettle();
+      expect(find.text(homeGreeting), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Accessibility & Scaling: 1.5x and 2.0x text scaling remain bounded without overflow',
+    (tester) async {
+      for (final scale in [1.5, 2.0]) {
+        await tester.pumpWidget(
+          _buildTestApp(tester, plan: HomeTestPlan(), textScaleFactor: scale),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          MediaQuery.textScalerOf(tester.element(find.text(homeGreeting)))
+              .scale(10),
+          scale * 10,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets('Tabs stay alive: returning to Home does not reload it', (
+    tester,
+  ) async {
+    final plan = HomeTestPlan();
+    await tester.pumpWidget(_buildTestApp(tester, plan: plan));
     await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Accessibility & Scaling: 1.5x and 2.0x text scaling remain bounded without overflow', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 2);
-    final libraryRepo = FakeLibraryRepository();
-    final progressRepo = _FakeProgressRepo();
-
-    // Test at 1.5x
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
-        textScaleFactor: 1.5,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-
-    // Test at 2.0x
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: libraryRepo,
-        progressRepo: progressRepo,
-        textScaleFactor: 2.0,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Tabs stay alive: returning to Home does not reload it', (tester) async {
-    final reviewRepo = _FakeReviewRepo();
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(reviewRepo.calls, 1);
-
+    expect(plan.days.length, 1);
     await tester.tap(find.byIcon(Icons.local_library_outlined));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
-
-    expect(find.text('Continue watching'), findsOneWidget);
-    expect(reviewRepo.calls, 1);
+    expect(find.text(homeGreeting), findsOneWidget);
+    expect(plan.days.length, 1);
   });
 
-  testWidgets('Home shows Library and Progress while Review is still loading', (tester) async {
-    final reviewRepo = _FakeReviewRepo(available: 1)..gate = Completer<void>();
-    await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-      ),
-    );
-    await tester.pump();
+  testWidgets(
+    'Home shows suggestions while its secondary calendar is still loading',
+    (tester) async {
+      final calendar = HomeTestCalendar()
+        ..pending = Completer<ActivityCalendar>();
+      await tester.pumpWidget(
+        _buildTestApp(tester, plan: HomeTestPlan(), calendar: calendar),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(homeGreeting), findsOneWidget);
+      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('4-day streak'), findsNothing);
+      calendar.pending!.complete(
+        const ActivityCalendar(days: [], activeDays: 4, currentStreakDays: 4),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('4-day streak'), findsOneWidget);
+      expect(find.text('Start'), findsOneWidget);
+    },
+  );
 
-    expect(find.text('Checking review…'), findsOneWidget);
-    expect(find.text('Add a video to your Library to begin.'), findsOneWidget);
-
-    reviewRepo.gate!.complete();
-    await tester.pumpAndSettle();
-    expect(find.text('Checking review…'), findsNothing);
-    expect(find.text('Review is available now.'), findsOneWidget);
-  });
-
-  testWidgets('A write revalidates the visible Home without a loading screen', (tester) async {
-    final reviewRepo = _FakeReviewRepo();
+  testWidgets('A write revalidates the visible Home without a loading screen', (
+    tester,
+  ) async {
+    final plan = HomeTestPlan();
     final readCache = ReadCache(FakeSession());
     await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-        readCache: readCache,
-      ),
+      _buildTestApp(tester, plan: plan, readCache: readCache),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No review is available right now.'), findsOneWidget);
-
-    reviewRepo.available = 3;
+    expect(find.text(homeGreeting), findsOneWidget);
+    plan.intro = 'Your updated server greeting.';
     readCache.markAllStale();
     await tester.pump();
-    expect(find.text('Loading your learning journey…'), findsNothing);
+    expect(find.text('Preparing your suggestions…'), findsNothing);
     await tester.pumpAndSettle();
-
-    expect(reviewRepo.calls, 2);
-    expect(find.text('Review is available now.'), findsOneWidget);
+    expect(plan.days.length, 2);
+    expect(find.text('Your updated server greeting.'), findsOneWidget);
   });
 
-  testWidgets('A hidden tab defers revalidation until it is shown again', (tester) async {
-    final reviewRepo = _FakeReviewRepo();
+  testWidgets('A hidden tab defers revalidation until it is shown again', (
+    tester,
+  ) async {
+    final plan = HomeTestPlan();
     final readCache = ReadCache(FakeSession());
     await tester.pumpWidget(
-      _buildTestApp(
-        reviewRepo: reviewRepo,
-        libraryRepo: FakeLibraryRepository(),
-        progressRepo: _FakeProgressRepo(),
-        readCache: readCache,
-      ),
+      _buildTestApp(tester, plan: plan, readCache: readCache),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.local_library_outlined));
     await tester.pumpAndSettle();
-
     readCache.markAllStale();
     await tester.pumpAndSettle();
-    expect(reviewRepo.calls, 1, reason: 'offstage Home must not refetch');
-
+    expect(plan.days.length, 1, reason: 'offstage Home must not refetch');
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
-    expect(reviewRepo.calls, 2);
+    expect(plan.days.length, 2);
   });
 }

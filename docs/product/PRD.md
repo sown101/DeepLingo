@@ -163,7 +163,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-6.1 | Tài khoản, đăng nhập và hồ sơ ngôn ngữ | Đăng nhập: Dev; Profile ngôn ngữ/trình độ, đồng ý giọng nói, tín hiệu cá nhân hóa, xóa tài khoản: code written, tested locally; Việt hóa giao diện: code written, tested locally (chưa phủ hết, xem FR-6.1) |
 | FR-6.2 | Xuất dữ liệu riêng | Hiện có |
 | FR-7.1 | Web | Dev; điều hướng Review/agent: code written, tested locally |
-| FR-7.2 | App Flutter | Hoãn |
+| FR-7.2 | App Flutter | Chuyển Home/Progress theo web; các nhóm còn lại hoãn |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration chưa áp dụng |
 | FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt; mã và lô đầu đã duyệt mẫu, chưa Dev; xem STATUS |
@@ -578,6 +578,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Lỗi tải hiện thành lỗi có thể thử lại, **không** biến thành "0 từ đã học". Dữ liệu đã tải nhưng làm mới lỗi thì báo "có thể cũ".
 - Kết quả hoàn tất rỗng không khẳng định cuộc nói sai.
 - Đường cũ `/progress` chuyển về Home.
+- Flutter dùng cùng ba khối trên tại `/learning-progress`; lỗi từng nguồn dữ liệu có nút thử lại riêng. Khi đổi ngôn ngữ hoặc tài khoản, không hiển thị phản hồi đến muộn của lựa chọn/người trước; khi đổi bộ lọc video, bậc từ vẫn là toàn ngôn ngữ.
 
 **Ngoài phạm vi.** Điểm tổng thể hay nhãn trình độ (mục 9).
 
@@ -588,14 +589,14 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 #### FR-4.2 Home do agent dẫn
 **Mục đích.** Là người học, tôi muốn mở ứng dụng là được chào và biết ngay nên làm gì tiếp, rồi chuyển thẳng tới việc đó.
 
-**Luồng (hướng đã chốt, chưa làm).**
+**Luồng (Đã chốt).**
 1. Người học mở app hoặc web. Agent chào bằng một hai câu.
 2. Agent đưa ra vài lựa chọn: tiếp tục video đang xem dở, đến giờ ôn từ (kèm số thẻ đến hạn), bắt đầu nói về một chủ đề, thêm video mới.
 3. Người học chọn; agent đưa họ tới màn hình tương ứng. Agent **không** tự chuyển màn khi người học chưa chọn.
 
 **Hiện có.**
 - API `/learner/me/plan` soạn tối đa 3 đề xuất mỗi ngày (ôn tập, trò chuyện, luyện video, từ của tôi, thêm video) theo ngân sách 15 phút; thứ tự do server quyết định, mô hình chỉ viết lại lời giải thích; người học chấp nhận hoặc bỏ qua từng đề xuất.
-- Home hiện **ẩn** thẻ kế hoạch này (theo quyết định cũ) và hiển thị: thẻ Continue learning, thẻ Quick review, chuỗi ngày luyện (tính từ câu trả lời đã nộp, **không tính buổi nói**) và danh sách Continue watching. Mỗi khối có trạng thái lỗi và thử lại riêng.
+- Home hiển thị lời chào, các đề xuất của kế hoạch và chuỗi ngày nhỏ. Lỗi đọc chuỗi ngày không chặn đề xuất; khi chưa đọc được đề xuất thì hiện lỗi có thể thử lại, không suy ra người học đã hoàn thành mọi việc.
 
 **Đã chốt (2026-10-29).**
 - **Home tối giản:** chỉ có lời chào, **tối đa 3 đề xuất** và chuỗi ngày luyện (hiển thị nhỏ). Bỏ thẻ Continue learning, thẻ Quick review và danh sách Continue watching, vì các đề xuất đã gồm việc đó.
@@ -720,11 +721,12 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-7.2 App Flutter
-**Mô tả.** App còn gọi các route đã gỡ (review-queue, review-sessions, skills, mastery-summary, assess) nên đã lệch hợp đồng.
+**Mô tả.** App được chuyển theo từng tính năng web đã hoàn thiện. Home/Progress theo FR-4.1 và FR-4.2: lời chào và đề xuất do server chọn; bậc từ, lịch ôn và lịch sử nói từ dữ liệu server, không còn skills/mastery. Review và Practice còn dùng hợp đồng phiên/attempt cũ, cần chuyển ở đợt riêng.
 **Quyết định (Đã chốt):** để sau; khi web hoàn thiện một tính năng thì cập nhật app theo từng tính năng, không sửa lẻ tẻ.
+**Phạm vi được giao (2026-10-30):** chuyển Home/Progress trước; giữ nền Flutter và các phần còn dùng, dọn mã skills/mastery hết tham chiếu. Những nhóm Flutter khác chờ yêu cầu riêng.
 **Lưu ý.** Agent giọng nói là trung tâm nên chất lượng micro trên điện thoại (web di động và app) là rủi ro chưa kiểm chứng.
 **Đã chốt (Q6, 2026-10-29):** giữ hai codebase (React web và Flutter app); cập nhật app theo từng tính năng web đã hoàn thiện.
-**Trạng thái.** Hoãn. **Cần chốt.** Không.
+**Trạng thái.** Tiến độ Home/Progress và bằng chứng kiểm tra ở [STATUS.md](STATUS.md); các nhóm còn lại hoãn. **Cần chốt.** Không.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 

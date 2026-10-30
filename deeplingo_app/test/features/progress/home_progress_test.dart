@@ -1,79 +1,29 @@
 import 'dart:async';
 
 import 'package:deeplingo_app/app/router.dart';
-import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/home/presentation/screens/home_screen.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
-import 'package:deeplingo_app/features/progress/domain/learner_skill.dart';
+import 'package:deeplingo_app/features/onboarding/domain/language_selection.dart';
+import 'package:deeplingo_app/features/onboarding/domain/onboarding_repository.dart';
+import 'package:deeplingo_app/features/plan/domain/plan_models.dart';
+import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
+import 'package:deeplingo_app/features/progress/domain/learning_progress.dart';
 import 'package:deeplingo_app/features/progress/presentation/progress_screen.dart';
-import 'package:deeplingo_app/features/review/domain/review_models.dart';
-import 'package:deeplingo_app/features/review/domain/review_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import '../../support/home_progress_fakes.dart';
 import '../library/fakes.dart';
-
-class _Reviews extends Fake implements ReviewRepository {
-  int calls = 0;
-  int available = 0;
-  bool failOnce = false;
-  Completer<ReviewQueuePreview>? pending;
-
-  @override
-  Future<ReviewQueuePreview> previewQueue({int maxItems = 10}) async {
-    calls++;
-    if (failOnce) {
-      failOnce = false;
-      throw const ServerFailure();
-    }
-    if (pending case final wait?) return wait.future;
-    return ReviewQueuePreview(
-      availableCount: available,
-      dueCount: available,
-      overdueCount: 0,
-      newCount: 0,
-    );
-  }
-
-  @override
-  ReviewQueuePreview? cachedPreview({int maxItems = 10}) => null;
-}
-
-class _Progress implements ProgressRepository {
-  List<LearnerSkillState> skills = [];
-  int calls = 0;
-  bool failOnce = false;
-
-  @override
-  Future<List<LearnerSkillState>> loadSkills() async {
-    calls++;
-    if (failOnce) {
-      failOnce = false;
-      throw const NetworkFailure();
-    }
-    return skills;
-  }
-
-  @override
-  List<LearnerSkillState>? get cachedSkills => null;
-}
-
-LearnerSkillState _skill(LearnerSkill skill, int samples) => LearnerSkillState(
-  languageCode: 'ja',
-  skill: skill,
-  score: samples == 0 ? 0 : 0.6,
-  confidence: samples == 0 ? 0 : 0.5,
-  sampleCount: samples,
-);
+import '../onboarding/fakes.dart';
 
 Future<GoRouter> _pump(
   WidgetTester tester, {
-  required _Reviews reviews,
-  required FakeLibraryRepository library,
-  required _Progress progress,
+  required HomeTestPlan plan,
+  required ProgressTestRepository progress,
+  FakeOnboardingRepository? onboarding,
   String initial = AppRoutes.home,
 }) async {
   Widget destination(BuildContext context, String name) => Scaffold(
@@ -81,7 +31,7 @@ Future<GoRouter> _pump(
       children: [
         Text('Existing $name flow'),
         TextButton(
-          onPressed: () => context.go(AppRoutes.home),
+          onPressed: () => context.pop(),
           child: const Text('Back Home'),
         ),
       ],
@@ -93,7 +43,10 @@ Future<GoRouter> _pump(
       GoRoute(path: AppRoutes.home, builder: (_, _) => const HomeScreen()),
       GoRoute(
         path: AppRoutes.progress,
-        builder: (_, _) => const ProgressScreen(),
+        builder: (_, state) => ProgressScreen(
+          languageCode: state.uri.queryParameters['language'] ?? 'en',
+          libraryItemId: state.uri.queryParameters['video'],
+        ),
       ),
       GoRoute(
         path: AppRoutes.library,
@@ -106,12 +59,21 @@ Future<GoRouter> _pump(
     ],
   );
   addTearDown(router.dispose);
+  final profile =
+      onboarding ??
+      (FakeOnboardingRepository()
+        ..profile = const LearnerLanguageProfile(
+          learningLanguageCode: 'en',
+          supportLanguageCode: 'vi',
+          isComplete: true,
+        ));
   await tester.pumpWidget(
-    MultiRepositoryProvider(
+    MultiProvider(
       providers: [
-        RepositoryProvider<ReviewRepository>.value(value: reviews),
-        RepositoryProvider<LibraryRepository>.value(value: library),
-        RepositoryProvider<ProgressRepository>.value(value: progress),
+        Provider<StudyPlanRepository>.value(value: plan),
+        Provider<LearningProgressRepository>.value(value: progress),
+        Provider<LibraryRepository>.value(value: FakeLibraryRepository()),
+        Provider<OnboardingRepository>.value(value: profile),
       ],
       child: MaterialApp.router(
         theme: AppTheme.lightTheme,
@@ -122,183 +84,231 @@ Future<GoRouter> _pump(
   return router;
 }
 
+String? _stageCount(WidgetTester tester, int rung) =>
+    tester.widget<Text>(find.byKey(Key('word-stage-$rung'))).data;
+
 void main() {
-  test('skill DTO requires bounded server scores and evidence count', () {
-    final parsed = decodeSkillStates([
-      {
-        'language_code': 'ja',
-        'skill': 'listening',
-        'score': 0.6,
-        'confidence': 0.5,
-        'sample_count': 2,
-      },
-    ]);
-    expect(parsed.single.isAssessed, isTrue);
-    expect(parsed.single.skill, LearnerSkill.listening);
-    expect(
-      () => decodeSkillStates([
-        {
-          'language_code': 'ja',
-          'skill': 'listening',
-          'score': 1.2,
-          'confidence': 0.5,
-          'sample_count': 2,
-        },
-      ]),
-      throwsA(isA<UnknownFailure>()),
-    );
-  });
+  test(
+    'word-stage DTO requires bounded server stages and valid identities',
+    () {
+      final word = {
+        'concept_id': progressIdentity(1),
+        'language_code': 'en',
+        'text': 'tea',
+        'saved': true,
+        'status': 'active',
+        'rung': 3,
+      };
+      final parsed = parseProgressWords({
+        'words': [word],
+      }, 'en');
+      expect(parsed.single.rung, 3);
+      expect(WordProgress(parsed).stages[3], 1);
+      for (final invalid in [-1, 6]) {
+        expect(
+          () => parseProgressWords({
+            'words': [
+              {...word, 'rung': invalid},
+            ],
+          }, 'en'),
+          throwsA(isA<FormatException>()),
+        );
+      }
+      expect(
+        () => parseProgressWords({
+          'words': [
+            {...word, 'concept_id': 'not-an-id'},
+          ],
+        }, 'en'),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
 
-  testWidgets('Home has loading and honest new-learner states', (tester) async {
-    final reviews = _Reviews()..pending = Completer<ReviewQueuePreview>();
-    await _pump(
-      tester,
-      reviews: reviews,
-      library: FakeLibraryRepository(),
-      progress: _Progress(),
-    );
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    reviews.pending!.complete(
-      const ReviewQueuePreview(
-        availableCount: 0,
-        dueCount: 0,
-        overdueCount: 0,
-        newCount: 0,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('No review is available right now.'), findsOneWidget);
-    expect(find.text('Add a video to your Library to begin.'), findsOneWidget);
-    expect(
-      find.text('Your practice progress will appear here after assessment.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('Home uses server review state and existing route paths', (
+  testWidgets('Home has loading and honest new-learner suggestion states', (
     tester,
   ) async {
-    final reviews = _Reviews()..available = 1;
-    final library = FakeLibraryRepository()..library = [libraryDetail()];
-    await _pump(
-      tester,
-      reviews: reviews,
-      library: library,
-      progress: _Progress(),
+    final plan = HomeTestPlan(items: [])..pending = Completer<StudyPlan>();
+    await _pump(tester, plan: plan, progress: ProgressTestRepository());
+    await tester.pump();
+    expect(find.text('Preparing your suggestions…'), findsOneWidget);
+    plan.pending!.complete(plan.planFor(localDay()));
+    await tester.pumpAndSettle();
+    expect(find.text(homeGreeting), findsOneWidget);
+    expect(find.text('You are all set for today.'), findsOneWidget);
+    expect(find.text('Start'), findsNothing);
+    expect(
+      find.text('Practice evidence is available for your skills.'),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-    expect(find.text('Review is available now.'), findsOneWidget);
-    await tester.tap(find.text('Open Review'));
-    await tester.pumpAndSettle();
-    expect(find.text('Existing Review flow'), findsOneWidget);
-    await tester.tap(find.text('Back Home'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue in Library'));
-    await tester.pumpAndSettle();
-    expect(find.text('Existing Library flow'), findsOneWidget);
-    await tester.tap(find.text('Back Home'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -250));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View Progress'));
-    await tester.pumpAndSettle();
-    expect(find.text('Progress starts with practice'), findsOneWidget);
   });
 
-  testWidgets('Home refreshes authoritative preview on return and retry', (
+  testWidgets(
+    'Home uses server suggestions and existing Review, Library and Progress paths',
+    (tester) async {
+      final plan = HomeTestPlan(
+        items: [
+          homeSuggestion(1, reason: 'Review your due words.'),
+          homeSuggestion(
+            2,
+            kind: PlanItemKind.addVideo,
+            reason: 'Choose a video.',
+          ),
+        ],
+      );
+      final router = await _pump(
+        tester,
+        plan: plan,
+        progress: ProgressTestRepository(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Existing Review flow'), findsOneWidget);
+      await tester.tap(find.text('Back Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Existing Library flow'), findsOneWidget);
+      await tester.tap(find.text('Back Home'));
+      await tester.pumpAndSettle();
+      router.go(AppRoutes.progress);
+      await tester.pumpAndSettle();
+      expect(find.text('Learning progress'), findsOneWidget);
+      expect(find.text('No tracked words yet.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Home refreshes authoritative suggestions on return and retry', (
     tester,
   ) async {
-    final reviews = _Reviews()..available = 1;
-    await _pump(
-      tester,
-      reviews: reviews,
-      library: FakeLibraryRepository(),
-      progress: _Progress(),
-    );
+    final plan = HomeTestPlan();
+    await _pump(tester, plan: plan, progress: ProgressTestRepository());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open Review'));
+    await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    reviews.available = 0;
+    plan.items = [];
     await tester.tap(find.text('Back Home'));
     await tester.pumpAndSettle();
-    expect(reviews.calls, 2);
-    expect(find.text('No review is available right now.'), findsOneWidget);
-    reviews.failOnce = true;
-    // Pull to refresh (Home has no refresh button in the mockup).
+    expect(find.text('You are all set for today.'), findsOneWidget);
+    expect(plan.days.length, 2);
+    plan.failOnce = true;
     await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1200);
     await tester.pumpAndSettle();
-    expect(find.text('Service Unavailable'), findsOneWidget);
-    await tester.tap(find.text('Try Again'));
+    expect(find.text('Your suggestions could not be loaded.'), findsOneWidget);
+    await tester.tap(find.text('Retry suggestions'));
     await tester.pumpAndSettle();
-    expect(find.text('No review is available right now.'), findsOneWidget);
+    expect(find.text('You are all set for today.'), findsOneWidget);
+    expect(find.text('Your suggestions could not be loaded.'), findsNothing);
+    expect(plan.days.length, 4);
   });
 
-  testWidgets('Progress does not present initialized but unassessed skills', (
-    tester,
-  ) async {
-    final progress = _Progress()
-      ..skills = [
-        _skill(LearnerSkill.speaking, 0),
-        _skill(LearnerSkill.pronunciation, 0),
-      ];
-    await _pump(
-      tester,
-      reviews: _Reviews(),
-      library: FakeLibraryRepository(),
-      progress: progress,
-      initial: AppRoutes.progress,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Progress starts with practice'), findsOneWidget);
-    expect(find.text('Speaking · ja'), findsNothing);
-  });
+  testWidgets(
+    'Progress distinguishes a seen word from confirmed speaking evidence',
+    (tester) async {
+      final progress = ProgressTestRepository()..words = [progressWord(1)];
+      await _pump(
+        tester,
+        plan: HomeTestPlan(),
+        progress: progress,
+        initial: AppRoutes.progress,
+      );
+      await tester.pumpAndSettle();
+      expect(_stageCount(tester, 0), '1');
+      for (var rung = 1; rung < 6; rung++) {
+        expect(_stageCount(tester, rung), '0');
+      }
+      expect(
+        find.text('No speaking updates yet for this selection.'),
+        findsOneWidget,
+      );
+      expect(find.text('Used independently'), findsNothing);
+      expect(find.text('Skills from your practice'), findsNothing);
+    },
+  );
 
-  testWidgets('Progress displays assessed server skill and refreshes', (
-    tester,
-  ) async {
-    final progress = _Progress()
-      ..skills = [
-        _skill(LearnerSkill.listening, 2),
-        _skill(LearnerSkill.speaking, 0),
-      ];
-    await _pump(
-      tester,
-      reviews: _Reviews(),
-      library: FakeLibraryRepository(),
-      progress: progress,
-      initial: AppRoutes.progress,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Listening · ja'), findsOneWidget);
-    expect(find.text('2 assessed activities'), findsOneWidget);
-    expect(find.text('Speaking · ja'), findsNothing);
-    progress.skills = [_skill(LearnerSkill.reading, 1)];
-    // Pull to refresh (Progress has no refresh button in the mockup).
-    await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1200);
-    await tester.pumpAndSettle();
-    expect(find.text('Reading · ja'), findsOneWidget);
-    expect(find.text('Listening · ja'), findsNothing);
-    await tester.tap(find.text('Open Review'));
-    await tester.pumpAndSettle();
-    expect(find.text('Existing Review flow'), findsOneWidget);
-  });
+  testWidgets(
+    'Progress displays server word stages and speaking use, then refreshes',
+    (tester) async {
+      final due = DateTime.utc(2020);
+      final progress = ProgressTestRepository()
+        ..words = [progressWord(1, rung: 3, nextReviewAt: due)]
+        ..history = SpeakingHistoryPage(
+          sessions: [
+            SpeakingHistoryItem(
+              sessionId: progressIdentity(2),
+              languageCode: 'en',
+              libraryItemId: null,
+              occurredAt: DateTime.utc(2026),
+              status: 'completed',
+              targets: [
+                SpeakingWord(conceptId: progressIdentity(1), text: 'tea'),
+              ],
+              events: [
+                SpeakingUse(
+                  conceptId: progressIdentity(1),
+                  text: 'tea',
+                  kind: 'framed_use',
+                ),
+              ],
+            ),
+          ],
+          nextCursor: null,
+        );
+      await _pump(
+        tester,
+        plan: HomeTestPlan(),
+        progress: progress,
+        initial: AppRoutes.progress,
+      );
+      await tester.pumpAndSettle();
+      expect(_stageCount(tester, 3), '1');
+      expect(_stageCount(tester, 4), '0');
+      expect(find.text('tea · Used with support'), findsOneWidget);
+      expect(
+        find.text('1 word is due on your existing review schedule.'),
+        findsOneWidget,
+      );
+      progress.words = [progressWord(1, rung: 4, nextReviewAt: due)];
+      await tester.tap(find.text('Refresh progress'));
+      await tester.pumpAndSettle();
+      expect(_stageCount(tester, 3), '0');
+      expect(_stageCount(tester, 4), '1');
+      expect(progress.wordCalls, 2);
+      expect(progress.historyCalls, 2);
+      await tester.ensureVisible(find.text('Start Quick review'));
+      await tester.tap(find.text('Start Quick review'));
+      await tester.pumpAndSettle();
+      expect(find.text('Existing Review flow'), findsOneWidget);
+    },
+  );
 
   testWidgets('Progress failure is recoverable without writing learner state', (
     tester,
   ) async {
-    final progress = _Progress()..failOnce = true;
+    final progress = ProgressTestRepository()..failWordsOnce = true;
+    final plan = HomeTestPlan();
+    final onboarding = FakeOnboardingRepository()
+      ..profile = const LearnerLanguageProfile(
+        learningLanguageCode: 'en',
+        supportLanguageCode: 'vi',
+        isComplete: true,
+      );
     await _pump(
       tester,
-      reviews: _Reviews(),
-      library: FakeLibraryRepository(),
+      plan: plan,
       progress: progress,
+      onboarding: onboarding,
       initial: AppRoutes.progress,
     );
     await tester.pumpAndSettle();
-    expect(find.text('No Connection'), findsOneWidget);
-    await tester.tap(find.text('Try Again'));
+    expect(find.text('Your word stages could not be loaded.'), findsOneWidget);
+    await tester.tap(find.text('Retry word stages'));
     await tester.pumpAndSettle();
-    expect(find.text('Progress starts with practice'), findsOneWidget);
-    expect(progress.calls, 2);
+    expect(find.text('No tracked words yet.'), findsOneWidget);
+    expect(progress.wordCalls, 2);
+    expect(onboarding.saveCalls, 0);
+    expect(plan.accepted, isEmpty);
+    expect(plan.dismissed, isEmpty);
   });
 }

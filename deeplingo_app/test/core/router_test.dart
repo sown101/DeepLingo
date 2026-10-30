@@ -7,7 +7,8 @@ import 'package:deeplingo_app/features/auth/data/session_auth_repository.dart';
 import 'package:deeplingo_app/features/onboarding/application/onboarding_bloc.dart';
 import 'package:deeplingo_app/features/onboarding/domain/language_selection.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
-import 'package:deeplingo_app/features/progress/domain/learner_skill.dart';
+import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
+import 'package:deeplingo_app/features/progress/domain/learning_progress.dart';
 import 'package:deeplingo_app/features/review/application/review_bloc.dart';
 import 'package:deeplingo_app/features/review/domain/review_models.dart';
 import 'package:deeplingo_app/features/review/domain/review_repository.dart';
@@ -18,14 +19,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/onboarding/fakes.dart';
 import '../features/library/fakes.dart';
-
-class RouterProgressRepository implements ProgressRepository {
-  @override
-  Future<List<LearnerSkillState>> loadSkills() async => [];
-
-  @override
-  List<LearnerSkillState>? get cachedSkills => null;
-}
+import '../support/home_progress_fakes.dart';
 
 class RouterSession extends SessionManager {
   RouterSession({this.token, this.current = SessionStatus.restoring});
@@ -160,8 +154,9 @@ void main() {
           RepositoryProvider<LibraryRepository>.value(
             value: FakeLibraryRepository(),
           ),
-          RepositoryProvider<ProgressRepository>.value(
-            value: RouterProgressRepository(),
+          RepositoryProvider<StudyPlanRepository>.value(value: HomeTestPlan()),
+          RepositoryProvider<LearningProgressRepository>.value(
+            value: ProgressTestRepository(),
           ),
         ],
         child: MultiBlocProvider(
@@ -327,6 +322,28 @@ void main() {
     await tester.tap(find.text('Start Review Session'));
     await pumpNavigation(tester);
     expect(find.text("You're all caught up"), findsOneWidget);
+    await disposeRouterApp(tester, app);
+  });
+
+  testWidgets('the retired progress path redirects to Home', (tester) async {
+    final session = RouterSession(
+      token: 'valid-jwt',
+      current: SessionStatus.authenticated,
+    );
+    final app = await pumpRouter(
+      tester,
+      session,
+      profile: const LearnerLanguageProfile(
+        learningLanguageCode: 'en',
+        supportLanguageCode: 'vi',
+        isComplete: true,
+      ),
+    );
+    await pumpNavigation(tester);
+    app.router.go('/progress');
+    await pumpNavigation(tester);
+    expect(app.router.routeInformationProvider.value.uri.path, AppRoutes.home);
+    expect(find.byKey(const Key('home-plan-intro')), findsOneWidget);
     await disposeRouterApp(tester, app);
   });
 }
