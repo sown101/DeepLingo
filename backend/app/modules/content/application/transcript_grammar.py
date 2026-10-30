@@ -58,6 +58,19 @@ class TranscriptGrammarView(GrammarModel):
     explanation: GrammarExplanation
 
 
+_VI_TITLES = {"sentence_structure": "Cấu trúc câu", "grammar": "Ngữ pháp", "important_words": "Từ và cụm quan trọng"}
+
+
+def _canonical_titles(content: "GrammarExplanation", support: str) -> "GrammarExplanation":
+    """PRD FR-8.2: the three sections carry the same titles whoever wrote them (the model picks its own otherwise)."""
+    if not support.lower().startswith("vi"):
+        return content
+    data = content.model_dump()
+    for key, title in _VI_TITLES.items():
+        data[key]["title"] = title
+    return GrammarExplanation.model_validate(data)
+
+
 def _unavailable():
     return LearnerLibraryError("Grammar explanation is temporarily unavailable.", status_code=503,
                                code="grammar_explanation_unavailable")
@@ -181,6 +194,7 @@ class TranscriptGrammarService:
                     self.cache.save(source_hash, support, VERSION, content.model_dump())
                 origin = "ai_unverified"
                 used = []
+                content = _canonical_titles(content, support)
             return TranscriptGrammarView(
                 segment_id=request.segment_id, scope=request.scope, source_text=source,
                 support_language_code=support, source=origin, grammar_keys=used, explanation=content,
