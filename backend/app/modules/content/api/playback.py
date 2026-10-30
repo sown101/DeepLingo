@@ -13,6 +13,9 @@ from app.modules.content.application.concept_interaction import (
 )
 from app.modules.content.application.library import LearnerLibraryError
 from app.modules.content.application.playback import VideoPlaybackService
+from app.modules.content.application.transcript_grammar import (
+    TranscriptGrammarRequest, TranscriptGrammarService, TranscriptGrammarView,
+)
 from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
 from app.modules.content.application.word_concepts import (
     DictionarySearchEntryView,
@@ -29,6 +32,7 @@ from app.modules.content.application.workspace import (
 )
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
+    get_transcript_grammar_service,
     get_concept_interaction_service,
     get_example_sentence_service,
     get_video_playback_service,
@@ -71,6 +75,26 @@ def get_continue_learning(user: CurrentUser = Depends(require_authenticated_user
                           service: VideoWorkspaceService = Depends(get_video_workspace_service)):
     """M2.2: the learner's most recently saved workspace (own Library, ready video); read only."""
     return service.continue_learning(user)
+
+
+@router.post("/learner/me/library/videos/{library_item_id}/grammar-explanations", response_model=TranscriptGrammarView)
+def explain_transcript_grammar(
+    library_item_id: UUID,
+    request: TranscriptGrammarRequest,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: TranscriptGrammarService = Depends(get_transcript_grammar_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """An explicit grammar request, sharing the lookup rate budget; no learner-state recorder."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "grammar_rate_limited", "message": "Please wait before requesting again."})
+    try:
+        return service.explain(user, library_item_id, request)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception:
+        raise HTTPException(503, {"code": "grammar_explanation_unavailable",
+                                  "message": "Grammar explanation is temporarily unavailable."}) from None
 
 
 @router.get("/learner/me/library/videos/{library_item_id}/workspace", response_model=VideoWorkspaceView)

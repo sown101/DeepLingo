@@ -1,6 +1,7 @@
 from pydantic import ValidationError
 
 from app.modules.content.application.playback_views import (
+    GrammarOccurrenceView,
     LearningObjectOccurrenceView,
     PlayableVideo,
     SegmentRomanizationView,
@@ -79,6 +80,17 @@ class VideoPlaybackService:
                                 or row["text"][start:end] != item["evidence_text"]):
                             continue
                         concept = item.get("concepts")
+                        if (isinstance(concept, dict) and concept.get("type") == "grammar"
+                                and concept.get("language_code") == tracks[0].language_code):
+                            metadata = concept.get("metadata")
+                            key = metadata.get("grammar_key") if isinstance(metadata, dict) else None
+                            if (isinstance(key, str) and key == concept.get("sense_key")
+                                    and key.startswith(tracks[0].language_code + ".")):
+                                occurrences.append(GrammarOccurrenceView(
+                                    learning_object_id=item["id"], start_codepoint=start, end_codepoint=end,
+                                    grammar_key=key,
+                                ))
+                            continue
                         if (not isinstance(concept, dict)
                                 or concept.get("language_code") != tracks[0].language_code
                                 or prepared_context(
