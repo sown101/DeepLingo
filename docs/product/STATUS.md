@@ -13,8 +13,7 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
 transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
-the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). Not done: the Home greeting
-spoken aloud (decided in the PRD, not built; it needs the owner's choice between device speech and the agent's voice), Flutter features
+the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). The Home greeting can be read aloud with the device's own speech (a button; nothing is sent anywhere); the agent's own voice for it is not built (it costs AI budget and needs the owner's choice). Not done: Flutter features
 other than Home/Progress (outside the assigned scope), and everything that needs the owner or real learners (below).
 
 Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,

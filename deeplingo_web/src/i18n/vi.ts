@@ -899,4 +899,6 @@ export const VI: Record<string, string> = {
   "Something went wrong.": "Đã xảy ra lỗi.",
   "Live voice": "Giọng nói trực tiếp",
   "Practise a video": "Luyện tập một video",
+  "Listen to the greeting": "Nghe lời chào",
+  "Stop listening": "Dừng nghe",
 };

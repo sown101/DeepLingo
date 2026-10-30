@@ -156,7 +156,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.9 | Gợi ý câu trả lời khi người học bí | code written, tested locally |
 | FR-3.10 | Tổng kết cuối phiên | code written, tested locally; "cuối ngày" = một dòng ở Home từ số liệu hôm qua (số buổi, số phút, từ nên dùng lại) |
 | FR-4.1 | Trang Learning progress | Dev |
-| FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày đã áp dụng trên development (2026-10-30); lời chào bằng giọng nói: Đã chốt, chưa làm |
+| FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày đã áp dụng trên development (2026-10-30); lời chào đọc thành tiếng bằng giọng của thiết bị: code written, tested locally; giọng của agent (Gemini Live): chưa làm |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
 | FR-5.3 | Câu điền | code written, tested locally; migration đã áp dụng trên development (2026-10-30); chưa chạy một phiên Cloze thật |
@@ -606,9 +606,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Ngoài phạm vi.** Huy hiệu, điểm kinh nghiệm hay xếp hạng.
 
-**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` đã áp dụng trên development (2026-10-30); ở môi trường chưa áp dụng thì buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). **Chưa có:** lời chào bằng giọng nói.
+**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` đã áp dụng trên development (2026-10-30); ở môi trường chưa áp dụng thì buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). Lời chào đọc thành tiếng: xem bên dưới.
 
-**Trạng thái.** Dữ liệu và API: hiện có. Home tối giản và chuỗi ngày tính mọi buổi nói: **code written, tested locally**; lời chào bằng giọng nói: **Đã chốt, chưa làm**. **Cần chốt.** Không.
+**Trạng thái.** Dữ liệu và API: hiện có. Home tối giản và chuỗi ngày tính mọi buổi nói: **code written, tested locally**; lời chào đọc thành tiếng: **code written, tested locally** (nút "Nghe lời chào" ở Home dùng giọng đọc có sẵn của trình duyệt; chỉ đọc khi bấm, không gửi gì đi, không gọi mô hình, không tốn phí; không có nút nếu thiết bị không hỗ trợ). Đây là cách hiểu của tôi về "lời chào bằng giọng nói" đã chốt; **giọng của agent qua Gemini Live chưa làm** vì tốn phí AI và cần bạn duyệt riêng. **Cần chốt.** Có dùng giọng agent cho lời chào hay giữ giọng thiết bị.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
