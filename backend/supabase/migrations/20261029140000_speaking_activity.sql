@@ -9,9 +9,14 @@ create table if not exists v3.learner_speaking_activity (
   language_code text not null references v3.languages(code) on delete restrict,
   source text not null,
   seconds integer not null default 0,
+  -- How many times the learner spoke and which of their saved words the app had to show them (names only).
+  turns integer not null default 0,
+  reuse_words text[] not null default '{}',
   occurred_at timestamptz not null default now(),
   constraint learner_speaking_activity_source_check check (source in ('conversation', 'shadowing', 'jam')),
-  constraint learner_speaking_activity_seconds_check check (seconds between 0 and 7200)
+  constraint learner_speaking_activity_seconds_check check (seconds between 0 and 7200),
+  constraint learner_speaking_activity_turns_check check (turns between 0 and 1000),
+  constraint learner_speaking_activity_words_check check (cardinality(reuse_words) <= 6)
 );
 
 comment on table v3.learner_speaking_activity is

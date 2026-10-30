@@ -169,3 +169,20 @@ def says_stuck(text: str, language_code: str) -> bool:
     """True when the learner plainly says they do not know what to say; then a hint may go straight to the example."""
     lowered = " ".join(text.casefold().replace("\u2019", "'").split())
     return any(phrase in lowered for phrase in _STUCK.get(primary_language(language_code), ()))
+
+
+# --- "Why?": the learner may ask for the rule in words (PRD FR-8.1) -----------------------------
+
+_ASKS_WHY = {
+    "en": ("can you explain", "could you explain", "please explain", "explain that", "explain this", "explain why",
+           "why do we", "why is", "why is it", "why does", "why did", "why don't", "why can't", "why not",
+           "what's the rule", "what is the rule", "what's the grammar", "what grammar", "giải thích", "tại sao",
+           "vì sao"),
+    "zh": ("为什么", "请解释", "解释一下", "什么语法", "语法是", "giải thích", "tại sao"),
+}
+
+
+def asks_to_explain(text: str, language_code: str) -> bool:
+    """True when the learner asks, in words, why something is said that way (the same as pressing Explain)."""
+    lowered = " ".join(text.casefold().replace("’", "'").split())
+    return any(phrase in lowered for phrase in _ASKS_WHY.get(primary_language(language_code), ()))

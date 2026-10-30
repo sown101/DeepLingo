@@ -64,7 +64,6 @@ def test_chinese_hint_control_turn_does_not_end_selected_word_conversation():
             await channel.inbound.put(("text", json.dumps({"type": "end"})))
             await asyncio.wait_for(task, 2)
             assert channel.json[-1]["reason"] == "learner_ended"
-            assert channel.json[-1]["remembered"] is False
         finally:
             if not task.done():
                 task.cancel()

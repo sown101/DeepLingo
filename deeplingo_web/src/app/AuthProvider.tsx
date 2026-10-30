@@ -4,6 +4,7 @@ import { AuthActionFailure, type AuthGateway, type AuthSessionSnapshot } from ".
 import type { RequestScope } from "../lib/api/apiClient";
 import { createAppQueryClient } from "./queryClient";
 import { clearPendingSubmissions } from "../features/shared/activities/pendingSubmissionStore";
+import { T } from "../i18n/i18n";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -142,8 +143,8 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
   return <AuthContext.Provider value={value}>
     {state.error ? <div className="page-center">
       <p role="alert">{state.error}</p>
-      <button className="btn primary" onClick={() => { void signOut().catch(() => {}); }}>Retry sign out</button>
-    </div> : state.status === "loading" ? <div className="page-center" role="status">Restoring session…</div> :
+      <button className="btn primary" onClick={() => { void signOut().catch(() => {}); }}><T>Retry sign out</T></button>
+    </div> : state.status === "loading" ? <div className="page-center" role="status"><T>Restoring session…</T></div> :
       <QueryClientProvider key={state.revision} client={state.scope?.client ?? publicQueryClient}>
         {children}
       </QueryClientProvider>}

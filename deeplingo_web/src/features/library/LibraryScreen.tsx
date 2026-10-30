@@ -7,10 +7,12 @@ import { useModalDialog } from "../../lib/modalA11y";
 import type { LibraryVideoSummary } from "../../lib/api/dto";
 import { CoverageBadge } from "../coverage/CoverageViews";
 import type { CoverageSummary } from "../coverage/coverageModels";
+import { T, useT } from "../../i18n/i18n";
 
 const POLL_INTERVAL_MS = 4_000;
 
 export function LibraryScreen() {
+  const t = useT();
   const { library, coverage } = useContainer();
   const queryClient = useQueryClient();
   const [importOpen, setImportOpen] = useState(false);
@@ -116,12 +118,12 @@ export function LibraryScreen() {
     <section className="stack">
       <div className="page-head">
         <div className="stack tight">
-          <h1>Library</h1>
-          <p className="muted page-sub">Import a YouTube video to start learning from real content.</p>
+          <h1><T>Library</T></h1>
+          <p className="muted page-sub"><T>Import a YouTube video to start learning from real content.</T></p>
         </div>
         <div className="row">
           <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
-            Add video
+            <T>Add video</T>
           </button>
         </div>
       </div>
@@ -132,29 +134,29 @@ export function LibraryScreen() {
         </div>
       ) : null}
 
-      {libraryQuery.isLoading ? <p role="status">Loading your Library…</p> : null}
+      {libraryQuery.isLoading ? <p role="status"><T>Loading your Library…</T></p> : null}
 
       {libraryQuery.isError ? (
         <div className="card error-card" role="alert">
-          <p>Your Library could not be loaded.</p>
+          <p><T>Your Library could not be loaded.</T></p>
           <button type="button" className="btn secondary" onClick={refresh}>
-            Retry
+            <T>Retry</T>
           </button>
         </div>
       ) : null}
 
       {!libraryQuery.isLoading && !libraryQuery.isError && videos.length === 0 ? (
         <div className="card empty-state">
-          <h2>Your Library is empty</h2>
-          <p className="muted">Import a YouTube video to start learning from real content.</p>
+          <h2><T>Your Library is empty</T></h2>
+          <p className="muted"><T>Import a YouTube video to start learning from real content.</T></p>
           <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
-            Add your first video
+            <T>Add your first video</T>
           </button>
         </div>
       ) : null}
 
       {videos.length > 0 ? (
-        <div className="segmented" role="group" aria-label="Filter videos">
+        <div className="segmented" role="group" aria-label={t("Filter videos")}>
           <span
             className="segmented-thumb"
             aria-hidden="true"
@@ -244,17 +246,17 @@ function LibraryCard({
       <div className="library-actions">
         {ready ? (
           <Link className="btn primary" to={`/library/videos/${video.library_item_id}`}>
-            Open
+            <T>Open</T>
           </Link>
         ) : null}
         {video.processing_status === "failed" && retryable ? (
           <button type="button" className="btn secondary" onClick={onRetry} disabled={busy}>
-            {busy ? "Retrying…" : "Retry"}
+            {busy ? <T>Retrying…</T> : <T>Retry</T>}
           </button>
         ) : null}
         {ready && learningFailed ? (
           <button type="button" className="btn secondary" onClick={onRetryLearning} disabled={busy}>
-            {busy ? "Retrying…" : "Retry preparation"}
+            {busy ? <T>Retrying…</T> : <T>Retry preparation</T>}
           </button>
         ) : null}
       </div>
@@ -267,39 +269,39 @@ function StatusLine({ video }: { video: LibraryVideoSummary }) {
     case "pending":
       return (
         <p className="status pending" role="status">
-          Pending — waiting to be processed
+          <T>Pending — waiting to be processed</T>
         </p>
       );
     case "processing":
       return (
         <p className="status processing" role="status">
-          Processing…
+          <T>Processing…</T>
         </p>
       );
     case "ready":
       switch (video.learning_status) {
         case "ready":
-          return <p className="status ready">Ready for practice</p>;
+          return <p className="status ready"><T>Ready for practice</T></p>;
         case "processing":
           return (
             <p className="status processing" role="status">
-              Preparing learning material…
+              <T>Preparing learning material…</T>
             </p>
           );
         case "not_started":
-          return <p className="status">Ready to watch</p>;
+          return <p className="status"><T>Ready to watch</T></p>;
         case "no_content":
-          return <p className="status muted">No practice material available</p>;
+          return <p className="status muted"><T>No practice material available</T></p>;
         case "failed":
-          return <p className="status failed">Practice preparation failed</p>;
+          return <p className="status failed"><T>Practice preparation failed</T></p>;
         default:
           return null;
       }
     case "failed":
       return (
         <p className="status failed" role="alert">
-          {failureCopy(video.failure?.code) ?? "Processing failed"}
-          {video.failure?.retryable ? " — you can retry." : " — this video cannot be retried."}
+          {failureCopy(video.failure?.code) ?? <T>Processing failed</T>}
+          {video.failure?.retryable ? <T>— you can retry.</T> : <T>— this video cannot be retried.</T>}
         </p>
       );
     default:
@@ -341,6 +343,7 @@ function ImportDialog({
   onSubmit: (url: string) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [url, setUrl] = useState("");
   const dialogRef = useModalDialog<HTMLFormElement>(onCancel);
   const valid = /^https?:\/\/[^\s]+$/i.test(url.trim());
@@ -359,24 +362,24 @@ function ImportDialog({
         aria-labelledby="import-dialog-title"
         tabIndex={-1}
       >
-        <h2 id="import-dialog-title">Import YouTube video</h2>
-        <p className="muted">Paste a YouTube link. Processing may take a few minutes.</p>
-        <label htmlFor="video-url">Video URL</label>
+        <h2 id="import-dialog-title"><T>Import YouTube video</T></h2>
+        <p className="muted"><T>Paste a YouTube link. Processing may take a few minutes.</T></p>
+        <label htmlFor="video-url"><T>Video URL</T></label>
         <input
           id="video-url"
           type="url"
           required
-          placeholder="https://www.youtube.com/watch?v=…"
+          placeholder={t("https://www.youtube.com/watch?v=…")}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           autoFocus
         />
         <div className="row end">
           <button type="button" className="btn ghost" onClick={onCancel}>
-            Cancel
+            <T>Cancel</T>
           </button>
           <button type="submit" className="btn primary" disabled={busy || !valid}>
-            {busy ? "Importing…" : "Import"}
+            {busy ? <T>Importing…</T> : <T>Import</T>}
           </button>
         </div>
       </form>

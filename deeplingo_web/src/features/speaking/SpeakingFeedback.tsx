@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ApiError } from "../../lib/api/errors";
 import type { FeedbackBand, SpeakingScores, SpeakingWord } from "./speakingModels";
+import { T, useT } from "../../i18n/i18n";
 
 export const BAND_COPY: Record<FeedbackBand, { title: string; hint: string }> = {
   excellent: { title: "Excellent!", hint: "Native-like. Try a longer sentence next." },
@@ -73,12 +74,13 @@ export function ScoreBars({ scores }: { scores: SpeakingScores }) {
 }
 
 export function WordFeedback({ words }: { words: SpeakingWord[] }) {
+  const t = useT();
   const [selected, setSelected] = useState<number | null>(null);
   if (words.length === 0) return null;
   const detail = selected !== null ? words[selected] : null;
   return (
     <div className="stack tight">
-      <div className="word-feedback" aria-label="Word by word feedback">
+      <div className="word-feedback" aria-label={t("Word by word feedback")}>
         {words.map((word, index) => {
           const tone = word.error_type === "omission" ? "missed"
             : word.error_type === "insertion" ? "extra"
@@ -106,7 +108,7 @@ export function WordFeedback({ words }: { words: SpeakingWord[] }) {
             </span>
           ) : null}
         </p>
-      ) : <p className="small muted">Tap a word to see details. Red words need the most work.</p>}
+      ) : <p className="small muted"><T>Tap a word to see details. Red words need the most work.</T></p>}
     </div>
   );
 }

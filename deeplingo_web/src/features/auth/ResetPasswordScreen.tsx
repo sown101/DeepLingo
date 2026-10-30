@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { AuthLayout } from "./AuthLayout";
+import { T } from "../../i18n/i18n";
 
 type Phase = "ready" | "submitting" | "invalid";
 
@@ -66,15 +67,15 @@ export function ResetPasswordScreen() {
     return (
       <AuthLayout>
         <form className="auth-card" onSubmit={(e) => e.preventDefault()}>
-          <h1>Invalid link</h1>
+          <h1><T>Invalid link</T></h1>
           <p className="error" role="alert">
-            This password-reset link is invalid or has expired. Please request a new one.
+            <T>This password-reset link is invalid or has expired. Please request a new one.</T>
           </p>
           <Link to="/forgot-password" className="btn secondary">
-            Request new link
+            <T>Request new link</T>
           </Link>
           <Link to="/signin" className="btn link">
-            Back to Sign in
+            <T>Back to Sign in</T>
           </Link>
         </form>
       </AuthLayout>
@@ -85,9 +86,9 @@ export function ResetPasswordScreen() {
   return (
     <AuthLayout>
       <form className="auth-card" onSubmit={submit}>
-        <h1>Set new password</h1>
-        <p className="muted">Choose a new password for your account.</p>
-        <label htmlFor="new-password">New password</label>
+        <h1><T>Set new password</T></h1>
+        <p className="muted"><T>Choose a new password for your account.</T></p>
+        <label htmlFor="new-password"><T>New password</T></label>
         <input
           id="new-password"
           type="password"
@@ -97,7 +98,7 @@ export function ResetPasswordScreen() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <label htmlFor="confirm-password">Confirm new password</label>
+        <label htmlFor="confirm-password"><T>Confirm new password</T></label>
         <input
           id="confirm-password"
           type="password"
@@ -119,7 +120,7 @@ export function ResetPasswordScreen() {
           </p>
         ) : null}
         <button className="btn primary" type="submit" disabled={busy || !password || !confirm}>
-          {busy ? "Updating…" : "Update password"}
+          {busy ? <T>Updating…</T> : <T>Update password</T>}
         </button>
       </form>
     </AuthLayout>

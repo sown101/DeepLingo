@@ -122,7 +122,7 @@ describe("speaking startup cancellation", () => {
     mount();
     await userEvent.click(await screen.findByRole("button", { name: "Start" }));
     const previous = Socket.instances[0];
-    act(() => { previous.open(); previous.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] }); });
+    act(() => { previous.open(); previous.receive({ type: "ended", reason: "learner_ended", follow_ups: [] }); });
     await userEvent.click(screen.getByRole("button", { name: "Start again" }));
     expect(previous.close).toHaveBeenCalledTimes(1);
     const current = Socket.instances[1];

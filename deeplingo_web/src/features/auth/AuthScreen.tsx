@@ -4,6 +4,7 @@ import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { safeInternalLocation } from "../../lib/navigation";
 import { AuthLayout } from "./AuthLayout";
+import { T } from "../../i18n/i18n";
 
 export function AuthScreen() {
   const { gateway } = useAuth();
@@ -55,11 +56,11 @@ export function AuthScreen() {
   return (
     <AuthLayout>
       <form className="auth-card" onSubmit={submit}>
-        <h1>{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
+        <h1>{mode === "signin" ? <T>Welcome back</T> : <T>Create your account</T>}</h1>
         <p className="muted">
-          {mode === "signin" ? "Sign in to continue learning." : "Create your learner account."}
+          {mode === "signin" ? <T>Sign in to continue learning.</T> : <T>Create your learner account.</T>}
         </p>
-        <label htmlFor="email">Email</label>
+        <label htmlFor="email"><T>Email</T></label>
         <input
           id="email"
           type="email"
@@ -68,7 +69,7 @@ export function AuthScreen() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <label htmlFor="password">Password</label>
+        <label htmlFor="password"><T>Password</T></label>
         <input
           id="password"
           type="password"
@@ -89,11 +90,11 @@ export function AuthScreen() {
           </p>
         ) : null}
         <button className="btn primary" type="submit" disabled={busy}>
-          {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Sign up"}
+          {busy ? <T>Please wait…</T> : mode === "signin" ? <T>Sign in</T> : <T>Sign up</T>}
         </button>
         {mode === "signin" ? (
           <Link className="btn link" to="/forgot-password">
-            Forgot password?
+            <T>Forgot password?</T>
           </Link>
         ) : null}
         <button
@@ -105,10 +106,10 @@ export function AuthScreen() {
             setNotice(null);
           }}
         >
-          {mode === "signin" ? "Need an account? Sign up" : "Already have an account? Sign in"}
+          {mode === "signin" ? <T>Need an account? Sign up</T> : <T>Already have an account? Sign in</T>}
         </button>
         <Link className="btn link" to="/privacy">
-          Privacy
+          <T>Privacy</T>
         </Link>
       </form>
     </AuthLayout>

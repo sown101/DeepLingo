@@ -14,10 +14,12 @@ import {
   SessionStatus,
   UnknownActivityCard,
 } from "./sessionParts";
+import { T, useT } from "../../i18n/i18n";
 
 // Familiarize reads existing words/examples. Review uses the server's stored MCQs and answer pipeline;
 // only the server chooses questions, grades answers and changes the review schedule.
 export function QuickReviewScreen() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const { onboarding, lists } = useContainer();
   const groupId = params.get("group_id") || undefined;
@@ -31,16 +33,16 @@ export function QuickReviewScreen() {
     setParams(next);
   }
   return <section className="stack session-screen review-screen">
-    <div className="page-head"><h1>Quick review</h1><Link className="btn ghost" to="/home">Leave practice</Link></div>
+    <div className="page-head"><h1><T>Quick review</T></h1><Link className="btn ghost" to="/home"><T>Leave practice</T></Link></div>
     <div className="review-controls">
-      <div className="mode-tabs" role="tablist" aria-label="Review mode">
+      <div className="mode-tabs" role="tablist" aria-label={t("Review mode")}>
         {(["familiarize", "review"] as const).map(value => <button key={value} type="button" role="tab"
           id={`review-tab-${value}`} aria-selected={mode === value} aria-controls="review-panel"
           className={mode === value ? "mode-tab active" : "mode-tab"} onClick={() => select("mode", value)}>
-          {value === "familiarize" ? "Familiarize" : "Review"}
+          {value === "familiarize" ? <T>Familiarize</T> : <T>Review</T>}
         </button>)}
       </div>
-      <label className="stack tight" htmlFor="review-notebook">Notebook
+      <label className="stack tight" htmlFor="review-notebook"><T>Notebook</T>
         <select id="review-notebook" value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
           <option value="">All saved words</option>
           {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
@@ -49,10 +51,10 @@ export function QuickReviewScreen() {
       </label>
     </div>
     {profile.isError || notebooks.isError ? <div role="alert" className="row">
-      <p>Notebooks could not be loaded.</p>
-      <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}>Retry notebooks</button>
+      <p><T>Notebooks could not be loaded.</T></p>
+      <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}><T>Retry notebooks</T></button>
     </div> : null}
-    {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}>Back to notebook</Link> : null}
+    {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}><T>Back to notebook</T></Link> : null}
     <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
       {mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
         <QuickReviewSession key={groupId ?? "all"} groupId={groupId} />}
@@ -87,7 +89,7 @@ function QuickReviewSession({ groupId }: { groupId?: string }) {
 
   return (
     <div className="stack review-session">
-      <p className="small muted" role="status">{completed + state.completedCount} cards completed</p>
+      <p className="small muted" role="status">{completed + state.completedCount} <T>cards completed</T></p>
       <SessionProgress state={state} />
       <SessionStatus state={state} />
 
@@ -114,16 +116,16 @@ function QuickReviewSession({ groupId }: { groupId?: string }) {
 
       {exhausted ? (
         <div className="card complete-card" aria-live="polite">
-          <h2>Quick review done</h2>
+          <h2><T>Quick review done</T></h2>
           <p>
-            Your answers set when each word comes back. Practice only: they do not change any score.
+            <T>Your answers set when each word comes back. Practice only: they do not change any score.</T>
           </p>
           <div className="row">
             <Link className="btn primary" to="/home">
-              Home
+              <T>Home</T>
             </Link>
             <Link className="btn secondary" to="/words">
-              My words
+              <T>My words</T>
             </Link>
           </div>
         </div>
@@ -153,15 +155,15 @@ function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivi
     <div className="row between quick-review-actions">
       {context?.kind === "video" ? (
         <Link className="btn ghost small" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
-          Xem ngữ cảnh
+          <T>Xem ngữ cảnh</T>
         </Link>
       ) : context?.kind === "example" ? (
-        <span className="muted small">From {EXAMPLE_SOURCE[context.source_kind] ?? "an example sentence"}</span>
+        <span className="muted small"><T>From</T> {EXAMPLE_SOURCE[context.source_kind] ?? <T>an example sentence</T>}</span>
       ) : (
         <span />
       )}
       <button type="button" className="btn ghost small" onClick={onSkip} disabled={busy}>
-        Bỏ mục này
+        <T>Bỏ mục này</T>
       </button>
     </div>
   );

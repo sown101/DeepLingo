@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { LABEL_TEXT, levelName, percent, type CoverageLabel, type VideoCoverage } from "./coverageModels";
+import { T, useT } from "../../i18n/i18n";
 
 // A short mark for the Library list: "Comfortable · about 96% known". Shown only when the server
 // has a number; never blocks the card.
@@ -9,7 +10,7 @@ export function CoverageBadge({ label, coverage }: { label: CoverageLabel; cover
   return (
     <span className={`badge coverage-${label}`}
           title="An estimate from the video's transcript, the dictionary and the words you know">
-      {LABEL_TEXT[label]} · about {percent(coverage)} known
+      <T v1={LABEL_TEXT[label]} v2={percent(coverage)}>{"{v1} · about {v2} known"}</T>
     </span>
   );
 }
@@ -22,40 +23,41 @@ export function VideoCoverageCard({ libraryItemId }: { libraryItemId: string }) 
     queryFn: () => coverage.forVideo(libraryItemId),
     retry: false,
   });
-  if (query.isLoading) return <p role="status" className="muted small">Estimating how much you will understand…</p>;
+  if (query.isLoading) return <p role="status" className="muted small"><T>Estimating how much you will understand…</T></p>;
   // No profile (unsupported language, no transcript words) or a failed read: show nothing rather than a guess.
   if (query.isError || !query.data) return null;
   return <CoverageDetails view={query.data} />;
 }
 
 export function CoverageDetails({ view }: { view: VideoCoverage }) {
+  const t = useT();
   const toTarget = view.wordsToTarget;
   return (
-    <div className="card stack video-coverage" aria-label="How much of this video you may understand">
+    <div className="card stack video-coverage" aria-label={t("How much of this video you may understand")}>
       <p>
         <CoverageBadge label={view.label} coverage={view.coverage} />{" "}
-        <span className="muted small">Estimate</span>
+        <span className="muted small"><T>Estimate</T></span>
       </p>
       <p className="small">
-        You probably know {view.knownTokens} of {view.tokenCount} words in this video. Around{" "}
-        {percent(view.targetCoverage)} makes spoken video comfortable to follow.
+        <T>You probably know</T> {view.knownTokens} <T>of</T> {view.tokenCount} <T>words in this video. Around</T>{" "}
+        {percent(view.targetCoverage)} <T>makes spoken video comfortable to follow.</T>
       </p>
-      {toTarget === 0 ? <p className="small">You are already at that level for this video.</p> : null}
+      {toTarget === 0 ? <p className="small"><T>You are already at that level for this video.</T></p> : null}
       {toTarget !== null && toTarget > 0 ? (
-        <p className="small">Learning the {toTarget} most frequent unknown {toTarget === 1 ? "word" : "words"} would get you there.</p>
+        <p className="small"><T>Learning the</T> {toTarget} <T>most frequent unknown</T> {toTarget === 1 ? <T>word</T> : <T>words</T>} <T>would get you there.</T></p>
       ) : null}
-      {toTarget === null ? <p className="small muted">Some words here are not in the dictionary, so we cannot say how many words would be enough.</p> : null}
-      {view.speechRateWpm !== null ? <p className="small muted">Speaking speed: about {Math.round(view.speechRateWpm)} words per minute.</p> : null}
+      {toTarget === null ? <p className="small muted"><T>Some words here are not in the dictionary, so we cannot say how many words would be enough.</T></p> : null}
+      {view.speechRateWpm !== null ? <p className="small muted"><T v1={Math.round(view.speechRateWpm)}>{"Speaking speed: about {v1} words per minute."}</T></p> : null}
       {view.derivedShare > 0 ? (
-        <p className="small muted">For {percent(view.derivedShare)} of the words the level is inferred from their characters (marked ≈).</p>
+        <p className="small muted"><T v1={percent(view.derivedShare)}>{"For {v1} of the words the level is inferred from their characters (marked ≈)."}</T></p>
       ) : null}
       {view.declaredLevel === null ? (
         <p className="small muted">
-          Tell us your level in <Link to="/words">My words</Link> for a better estimate.
+          <T>Tell us your level in</T> <Link to="/words"><T>My words</T></Link> <T>for a better estimate.</T>
         </p>
       ) : null}
       {view.distribution.length > 0 ? (
-        <ul className="level-mix small" aria-label="Words by level">
+        <ul className="level-mix small" aria-label={t("Words by level")}>
           {view.distribution.map((item) => (
             <li key={item.level}>
               <span>{levelName(item.level)}</span> <span className="muted">{percent(item.share)}</span>
@@ -65,7 +67,7 @@ export function CoverageDetails({ view }: { view: VideoCoverage }) {
       ) : null}
       {view.topUnknown.length > 0 ? (
         <>
-          <p className="small"><strong>Most frequent words you may not know</strong></p>
+          <p className="small"><strong><T>Most frequent words you may not know</T></strong></p>
           <ul className="top-unknown small">
             {view.topUnknown.map((word) => (
               <li key={word.text}>

@@ -125,7 +125,7 @@ describe("agent on the watch screen", () => {
     act(() => {
       FakeSocket.last!.open();
       FakeSocket.last!.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Long talk" });
-      FakeSocket.last!.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] });
+      FakeSocket.last!.receive({ type: "ended", reason: "learner_ended", follow_ups: [] });
       FakeSocket.last!.close(1000);
     });
     frame.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 2 } });  // paused

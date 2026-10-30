@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from app.modules.learning.domain.realtime import hint_fields_for_level, says_stuck, valid_suggestions
+from app.modules.learning.domain.realtime import asks_to_explain, hint_fields_for_level, says_stuck, valid_suggestions
 from tests.learning.test_realtime_companion import (
     FakeChannel, FakeVoice, ToolCall, TranscriptPiece, TurnComplete, auth, service, start,
 )
@@ -179,3 +179,53 @@ def test_an_ordinary_answer_leaves_a_hint_the_model_offers_at_the_first_step():
     _, channel, _ = run_session([TranscriptPiece("learner", "I like flying."), ToolCall("1", "show_hint", FULL)])
     [hint] = hints(channel)
     assert hint["level"] == 1 and hint["model_sentence"] is None
+
+
+@pytest.mark.parametrize("text, language, asks", [
+    ("Why do we say went?", "en", True), ("Can you explain that?", "en", True), ("what's the rule here", "en", True),
+    ("Please explain why.", "en", True), ("Why is it plural", "en", True),
+    ("I want to explain my job.", "en", False), ("I don't know why I like it.", "en", False),
+    ("The explanation was long.", "en", False), ("I went to the market.", "en", False),
+    ("为什么用了？", "zh", True), ("请解释一下", "zh", True), ("我喜欢解释。", "zh", False),
+    ("giải thích giúp tôi", "en", True), ("tại sao lại dùng went", "en", True),
+])
+def test_the_learner_can_ask_why_in_words(text, language, asks):
+    assert asks_to_explain(text, language) is asks
+
+
+def say_and_collect(learner_pieces, tools=()):
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        for piece in learner_pieces:
+            await voice.connection.events_queue.put(TranscriptPiece("learner", piece))
+            await asyncio.sleep(0.02)
+        for index, (name, args) in enumerate(tools):
+            await voice.connection.events_queue.put(ToolCall(str(index), name, args))
+            await asyncio.sleep(0.03)
+        await voice.connection.events_queue.put(TurnComplete())
+        await asyncio.sleep(0.03)
+        await channel.inbound.put(("text", '{"type": "end"}'))
+        await asyncio.wait_for(task, 2)
+
+    asyncio.run(scenario())
+    return voice, channel
+
+
+def test_asking_why_aloud_asks_the_agent_for_the_rule_once_and_the_card_is_allowed():
+    voice, channel = say_and_collect(["Why do ", "we say ", "went? And why ", "is it past?"], tools=[
+        ("explain_grammar", {"explanation": "Có yesterday nên dùng quá khứ.", "example": "I went there."})])
+    cues = [text for text in voice.connection.texts if "explain_grammar" in text]
+    assert len(cues) == 1
+    assert [message for message in channel.json if message["type"] == "grammar"]
+
+
+def test_an_ordinary_sentence_does_not_trigger_an_explanation():
+    voice, channel = say_and_collect(["I want to explain my job. ", "I work on a farm."], tools=[
+        ("explain_grammar", {"explanation": "Quy tắc.", "example": None})])
+    assert not [text for text in voice.connection.texts if "explain_grammar" in text]
+    assert not [message for message in channel.json if message["type"] == "grammar"]

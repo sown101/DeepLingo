@@ -11,6 +11,7 @@ import { createSupabaseGateway } from "./lib/auth/authGateway";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { ForgotPasswordScreen } from "./features/auth/ForgotPasswordScreen";
 import { ResetPasswordScreen } from "./features/auth/ResetPasswordScreen";
+import { T } from "./i18n/i18n";
 
 // Feature screens load on demand per route (see RouteSuspense). Auth stays
 // eager: it is the first surface every visitor reaches.
@@ -78,13 +79,11 @@ function ConfigGate({ children }: { children: React.ReactNode }) {
   if (!isConfigured(config, import.meta.env.PROD)) {
     return (
       <div className="page-center">
-        <h1>Configuration required</h1>
+        <h1><T>Configuration required</T></h1>
         <p>
-          This build is missing valid browser configuration. Required variables:{" "}
+          <T>This build is missing valid browser configuration. Required variables:</T>{" "}
           <code>VITE_API_BASE_URL</code>, <code>VITE_SUPABASE_URL</code>,{" "}
-          <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>. In production builds the API
-          origin must use HTTPS (same-origin <code>/api/v1/v3</code> is also
-          supported) and must not point at development infrastructure.
+          <code>VITE_SUPABASE_PUBLISHABLE_KEY</code><T>. In production builds the API origin must use HTTPS (same-origin</T> <code>/api/v1/v3</code> <T>is also supported) and must not point at development infrastructure.</T>
         </p>
       </div>
     );

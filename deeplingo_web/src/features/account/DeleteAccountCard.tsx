@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { useAuth } from "../../app/AuthProvider";
+import { T } from "../../i18n/i18n";
 
 // FR-6.1: delete the account and everything that belongs to it, after a typed confirmation. The server
 // deletes only the signed-in learner's own account; shared content such as videos stays.
@@ -32,27 +33,26 @@ export function DeleteAccountCard() {
 
   return (
     <div className="card stack">
-      <h2>Delete my account</h2>
+      <h2><T>Delete my account</T></h2>
       {!open ? (
         <>
           <p className="muted small">
-            Deletes your account and everything that belongs to it: your words, notebooks, progress and
-            what the agent knows about you. This cannot be undone. Videos shared by everyone stay.
+            <T>Deletes your account and everything that belongs to it: your words, notebooks, progress and what the agent knows about you. This cannot be undone. Videos shared by everyone stay.</T>
           </p>
-          <button type="button" className="btn secondary" onClick={() => setOpen(true)}>Delete my account</button>
+          <button type="button" className="btn secondary" onClick={() => setOpen(true)}><T>Delete my account</T></button>
         </>
       ) : (
         <>
-          <label className="stack tight">Type {CONFIRMATION} to confirm
+          <label className="stack tight"><T>Type</T> {CONFIRMATION} <T>to confirm</T>
             <input value={typed} autoComplete="off" disabled={busy} onChange={(event) => setTyped(event.target.value)} />
           </label>
           <div className="row">
             <button type="button" className="btn primary" disabled={typed !== CONFIRMATION || busy} onClick={() => void remove()}>
-              Delete my account and data
+              <T>Delete my account and data</T>
             </button>
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setFailed(false); }}>Cancel</button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setFailed(false); }}><T>Cancel</T></button>
           </div>
-          {failed ? <p className="error" role="alert">Your account could not be deleted. Nothing was removed. Please try again.</p> : null}
+          {failed ? <p className="error" role="alert"><T>Your account could not be deleted. Nothing was removed. Please try again.</T></p> : null}
         </>
       )}
     </div>

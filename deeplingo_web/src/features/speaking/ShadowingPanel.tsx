@@ -6,6 +6,7 @@ import { encodeWav, pcmDurationMs } from "../../lib/audio/wav";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import type { ShadowingAssessment } from "./speakingModels";
 import { BAND_COPY, ScoreBars, ScoreRing, WordFeedback, speakingErrorMessage } from "./SpeakingFeedback";
+import { T, useT } from "../../i18n/i18n";
 
 type Phase = "idle" | "recording" | "assessing";
 
@@ -36,6 +37,7 @@ export function ShadowingPanel({
   startIndex: number;
   player: ShadowingPlayer;
 }) {
+  const t = useT();
   const { speaking } = useContainer();
   const [index, setIndex] = useState(Math.min(startIndex, Math.max(segments.length - 1, 0)));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -154,25 +156,25 @@ export function ShadowingPanel({
   }
 
   if (!segment) {
-    return <p className="muted">This transcript has no sentences short enough to shadow.</p>;
+    return <p className="muted"><T>This transcript has no sentences short enough to shadow.</T></p>;
   }
 
   return (
     <div className="stack shadowing-panel">
       <div className="row between">
-        <span className="muted small">Sentence {index + 1} of {segments.length}</span>
+        <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">
-          <button type="button" className="btn ghost small" onClick={() => go(index - 1)} disabled={index === 0 || phase !== "idle"}>Previous</button>
-          <button type="button" className="btn ghost small" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}>Next</button>
+          <button type="button" className="btn ghost small" onClick={() => go(index - 1)} disabled={index === 0 || phase !== "idle"}><T>Previous</T></button>
+          <button type="button" className="btn ghost small" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}><T>Next</T></button>
         </div>
       </div>
-      <p className="small muted">Listen to the sentence, then repeat it out loud — copy the rhythm and intonation, not just the words.</p>
+      <p className="small muted"><T>Listen to the sentence, then repeat it out loud — copy the rhythm and intonation, not just the words.</T></p>
 
       <p className="shadowing-sentence" lang={languageCode}>{segment.text}</p>
       {segment.translation ? (
         <label className="toggle small">
           <input type="checkbox" checked={showTranslation} onChange={(event) => setShowTranslation(event.target.checked)} />
-          Show translation
+          <T>Show translation</T>
         </label>
       ) : null}
       {showTranslation && segment.translation ? (
@@ -181,25 +183,25 @@ export function ShadowingPanel({
 
       <div className="row">
         <button type="button" className="btn secondary" onClick={listen} disabled={phase !== "idle"}>
-          {listening ? "Playing…" : "Listen"}
+          {listening ? <T>Playing…</T> : <T>Listen</T>}
         </button>
         {phase === "recording" ? (
           <button type="button" className="btn record recording" onClick={() => void stopRecording()}>
-            Stop · {(elapsedMs / 1000).toFixed(1)}s
+            <T v1={(elapsedMs / 1000).toFixed(1)}>{"Stop · {v1}s"}</T>
           </button>
         ) : (
           <button type="button" className="btn record" onClick={() => void startRecording()} disabled={phase !== "idle"}>
-            {phase === "assessing" ? "Scoring…" : result ? "Record again" : "Record"}
+            {phase === "assessing" ? <T>Scoring…</T> : result ? <T>Record again</T> : <T>Record</T>}
           </button>
         )}
       </div>
       {phase === "recording" ? (
-        <div className="mic-meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
+        <div className="mic-meter" role="meter" aria-label={t("Microphone level")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
           <span style={{ width: `${Math.round(level * 100)}%` }} />
         </div>
       ) : null}
       {error ? <p className="banner error" role="alert">{error}</p> : null}
-      {phase === "assessing" ? <p role="status" className="muted">Checking your pronunciation…</p> : null}
+      {phase === "assessing" ? <p role="status" className="muted"><T>Checking your pronunciation…</T></p> : null}
 
       {result ? (
         <div className="stack shadowing-result" aria-live="polite">
@@ -214,13 +216,13 @@ export function ShadowingPanel({
           <WordFeedback words={result.words} />
           {recordingUrl ? (
             <div className="stack tight">
-              <span className="small muted">Your recording</span>
+              <span className="small muted"><T>Your recording</T></span>
               <audio controls src={recordingUrl} />
             </div>
           ) : null}
           <div className="row">
             <button type="button" className="btn primary" onClick={() => go(index + 1)} disabled={index >= segments.length - 1}>
-              Next sentence
+              <T>Next sentence</T>
             </button>
           </div>
         </div>

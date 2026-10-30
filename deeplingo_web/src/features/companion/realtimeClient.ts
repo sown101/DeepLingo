@@ -71,7 +71,7 @@ export type RealtimeEvent =
   | { type: "grammar"; grammar: GrammarExplanation }
   | { type: "correction"; correction: RealtimeCorrection }
   | { type: "looked_up"; lookup: RealtimeLookup }
-  | { type: "ended"; reason: string; remembered: boolean; follow_ups: PlanItem[]; analysis?: AnalysisReference;
+  | { type: "ended"; reason: string; follow_ups: PlanItem[]; analysis?: AnalysisReference;
       summary?: SessionSummary }
   | { type: "error"; code: string; message: string };
 
@@ -171,7 +171,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
         followUps = [];
       }
       const summary = parseSummary(message.summary);
-      return { type: "ended", reason: str(message.reason) ?? "ended", remembered: message.remembered === true,
+      return { type: "ended", reason: str(message.reason) ?? "ended",
                follow_ups: followUps, ...(summary ? { summary } : {}),
                ...(parseAnalysisReference(message.analysis) ? { analysis: parseAnalysisReference(message.analysis)! } : {}) };
     }

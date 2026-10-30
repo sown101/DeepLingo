@@ -158,9 +158,9 @@ def test_a_word_the_companion_said_first_is_credited_as_assisted():
     assert data.turns[0].assisted_ids == [TRAVEL]
 
 
-def test_a_free_conversation_still_ends_with_memory_and_follow_ups():
+def test_a_free_conversation_still_ends_with_follow_ups():
     _, _, channel = run_session()
-    assert channel.json[-1]["type"] == "ended" and "remembered" in channel.json[-1]
+    assert channel.json[-1]["type"] == "ended" and "follow_ups" in channel.json[-1]
 
 
 def test_a_failing_word_lookup_never_breaks_the_end_of_the_session():

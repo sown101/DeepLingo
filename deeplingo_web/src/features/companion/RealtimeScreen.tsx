@@ -20,6 +20,7 @@ import {
   type SessionSummary,
   type RealtimeLookup,
 } from "./realtimeClient";
+import { T, useT } from "../../i18n/i18n";
 
 type Phase = "idle" | "connecting" | "live" | "ended" | "failed";
 
@@ -102,6 +103,7 @@ export interface WatchingVideo {
 }
 
 export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
+  const t = useT();
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : entryFrom(params);
   const { config, gateway, companion, lists } = useContainer();
@@ -123,7 +125,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [ended, setEnded] = useState<{ reason: string; remembered: boolean; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary } | null>(null);
+  const [ended, setEnded] = useState<{ reason: string; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary } | null>(null);
   const [helpStep, setHelpStep] = useState(0);
   const session = useRef<RealtimeSession | null>(null);
   const recorder = useRef<PcmRecorder | null>(null);
@@ -201,7 +203,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
         setCards((current) => [...current, { kind: "lookup", lookup: event.lookup }]);
         break;
       case "ended":
-        setEnded({ reason: event.reason, remembered: event.remembered, followUps: event.follow_ups, analysis: event.analysis,
+        setEnded({ reason: event.reason, followUps: event.follow_ups, analysis: event.analysis,
           summary: event.summary });
         setPhase("ended");
         stopMedia();
@@ -280,9 +282,9 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   if (!selected) {
     return (
       <div className="stack">
-        <h1>Reflex practice</h1>
-        <p className="error" role="alert">This conversation link is not valid.</p>
-        <Link to="/home" className="btn secondary">Back home</Link>
+        <h1><T>Reflex practice</T></h1>
+        <p className="error" role="alert"><T>This conversation link is not valid.</T></p>
+        <Link to="/home" className="btn secondary"><T>Back home</T></Link>
       </div>
     );
   }
@@ -291,42 +293,39 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   return (
     <div className="stack">
       <div className="row between">
-        {watching ? <h2>Talk about this part</h2>
-          : <h1>Talk with your agent</h1>}
+        {watching ? <h2><T>Talk about this part</T></h2>
+          : <h1><T>Talk with your agent</T></h1>}
         {live && remaining !== null ? (
-          <span className="muted small" aria-label="Time left">
+          <span className="muted small" aria-label={t("Time left")}>
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
           </span>
         ) : null}
       </div>
-      {topic ? <p className="muted">Topic: {topic}</p> : null}
+      {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
       <p className="muted small">
-        Speak freely and the agent answers right away. Saved words you use correctly can update your word progress;
-        nothing else here changes your scores. Use headphones so the agent does not hear itself.{" "}
-        <Link to="/companion">Regular conversation</Link>
+        <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>{" "}
+        <Link to="/companion"><T>Regular conversation</T></Link>
       </p>
 
       {error ? <p className="error" role="alert">{error}</p> : null}
 
       {consentQuery.isError ? (
         <div role="alert">
-          <p>Your voice settings could not be loaded.</p>
-          <button type="button" className="btn secondary small" onClick={() => void consentQuery.refetch()}>Retry voice settings</button>
+          <p><T>Your voice settings could not be loaded.</T></p>
+          <button type="button" className="btn secondary small" onClick={() => void consentQuery.refetch()}><T>Retry voice settings</T></button>
         </div>
       ) : null}
       {!live && !granted && consentQuery.data ? (
         <div className="card stack">
           <p>
-            Voice conversations need your permission once. The agent processes your speech briefly, including
-            sending audio to a speech service to score pronunciation, and does not store audio. You can switch
-            this off any time in Profile.
+            <T>Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.</T>
           </p>
-          <button type="button" className="btn primary" disabled={allow.isPending} onClick={() => allow.mutate()}>Allow voice processing</button>
-          {allow.isError ? <p className="error small" role="alert">That could not be saved. Please try again.</p> : null}
+          <button type="button" className="btn primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>
+          {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
         </div>
       ) : null}
       {wantsTopic && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
-        <label className="stack tight">Topic
+        <label className="stack tight"><T>Topic</T>
           <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
             <option value="">Chosen for you</option>
             {notebooks.data.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
@@ -338,32 +337,32 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
         {live ? (
           <>
             <button type="button" className="btn secondary" onClick={() => session.current?.help()}>
-              {helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example"}</button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.suggest()}>Ideas</button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.explain()}>Explain</button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.natural()}>Sound natural</button>
-            <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}>End</button>
+              {helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
+            <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
           </>
         ) : (
           granted ? (
             <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
-              {phase === "connecting" ? "Connecting…" : watching ? "Talk about this part" : phase === "idle" ? "Start" : "Start again"}
+              {phase === "connecting" ? <T>Connecting…</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
             </button>
           ) : null
         )}
       </div>
 
       {cards.length > 0 ? (
-        <section className="stack" aria-label="Help from the companion">
+        <section className="stack" aria-label={t("Help from the companion")}>
           {cards.map((card, index) => <HelpCard key={index} card={card} />)}
         </section>
       ) : null}
 
       {lines.length > 0 ? (
-        <section className="stack" aria-label="Transcript" aria-live="polite">
+        <section className="stack" aria-label={t("Transcript")} aria-live="polite">
           {lines.map((line, index) => (
             <p key={index} className={line.role === "learner" ? "" : "muted"}>
-              <strong>{line.role === "learner" ? "You" : "Companion"}:</strong> {line.text.trim()}
+              <strong>{line.role === "learner" ? <T>You</T> : <T>Companion</T>}:</strong> {line.text.trim()}
             </p>
           ))}
         </section>
@@ -371,15 +370,14 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
 
       {ended ? (
         <section className="stack">
-          <p>{END_REASON[ended.reason] ?? "The conversation has ended."}</p>
-          {ended.remembered ? <p className="muted small">Your companion noted something to remember.</p> : null}
+          <p>{END_REASON[ended.reason] ?? <T>The conversation has ended.</T>}</p>
           {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
-          <Link to="/learning-progress">View all learning progress</Link>
+          <Link to="/learning-progress"><T>View all learning progress</T></Link>
           {selected.entry === "video" && params.get("scope") === "video" ?
             <Link className="btn secondary" to={`/library/videos/${selected.item}/watch`}
-                  >Watch this video</Link> : null}
+                  ><T>Watch this video</T></Link> : null}
         </section>
       ) : null}
     </div>
@@ -387,17 +385,18 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
 }
 
 function SummaryCard({ summary }: { summary: SessionSummary }) {
+  const t = useT();
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return (
-    <section className="card stack" aria-label="Session summary">
-      <strong>Session summary</strong>
-      <p>You spoke {plural(summary.spoken_turns, "time")}.</p>
+    <section className="card stack" aria-label={t("Session summary")}>
+      <strong><T>Session summary</T></strong>
+      <p><T v1={plural(summary.spoken_turns, "time")}>{"You spoke {v1}."}</T></p>
       <p className="small muted">
         {plural(summary.corrections, "correction")} · {plural(summary.hints, "hint")} · {plural(summary.suggestions, "idea request")}
       </p>
-      {summary.words_to_reuse.length > 0 ? <p>Words to try again: {summary.words_to_reuse.join(", ")}</p> : null}
-      {summary.weak_words ? <p>Words to practise saying: {summary.weak_words.join(", ")}</p> : null}
-      {summary.error_types ? <p>Grammar to review: {summary.error_types.map((kind) => kind.replace(/_/g, " ")).join(", ")}</p> : null}
+      {summary.words_to_reuse.length > 0 ? <p><T v1={summary.words_to_reuse.join(", ")}>{"Words to try again: {v1}"}</T></p> : null}
+      {summary.weak_words ? <p><T v1={summary.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
+      {summary.error_types ? <p><T v1={summary.error_types.map((kind) => kind.replace(/_/g, " ")).join(", ")}>{"Grammar to review: {v1}"}</T></p> : null}
       {summary.grammar_notes ? (
         <>
           <ul className="stack tight">
@@ -405,7 +404,7 @@ function SummaryCard({ summary }: { summary: SessionSummary }) {
               <li key={entry.code}>{entry.note}{entry.example ? <><br /><span className="muted">{entry.example}</span></> : null}</li>
             ))}
           </ul>
-          <p className="muted small">Short notes, not yet reviewed by an editor.</p>
+          <p className="muted small"><T>Short notes, not yet reviewed by an editor.</T></p>
         </>
       ) : null}
     </section>
@@ -413,20 +412,21 @@ function SummaryCard({ summary }: { summary: SessionSummary }) {
 }
 
 function HelpCard({ card }: { card: Card }) {
+  const t = useT();
   if (card.kind === "grammar") {
     return (
-      <section className="card stack" aria-label="Grammar explanation">
-        <strong>Why</strong>
+      <section className="card stack" aria-label={t("Grammar explanation")}>
+        <strong><T>Why</T></strong>
         <p>{card.grammar.explanation}</p>
         {card.grammar.example ? <p className="muted">{card.grammar.example}</p> : null}
-        <p className="muted small">AI explanation, not yet checked.</p>
+        <p className="muted small"><T>AI explanation, not yet checked.</T></p>
       </section>
     );
   }
   if (card.kind === "suggestions" || card.kind === "natural") {
     return (
       <div className="card stack">
-        <strong>{card.kind === "natural" ? "More natural ways to say it" : "Things you could say"}</strong>
+        <strong>{card.kind === "natural" ? <T>More natural ways to say it</T> : <T>Things you could say</T>}</strong>
         <ul>{card.items.map((item) => <li key={item.sentence}><span>{item.sentence}</span><br />
           <span className="muted small">{item.explanation}</span></li>)}</ul>
       </div>
@@ -436,7 +436,7 @@ function HelpCard({ card }: { card: Card }) {
     const { quote, suggestion, note } = card.correction;
     return (
       <div className="card stack">
-        <strong>Try saying it this way</strong>
+        <strong><T>Try saying it this way</T></strong>
         <p><s>{quote}</s> → {suggestion}</p>
         <p className="muted small">{note}</p>
       </div>
@@ -446,14 +446,14 @@ function HelpCard({ card }: { card: Card }) {
     const { question, frame, frame_reason, model_sentence, items } = card.hint;
     return (
       <div className="card stack">
-        <strong>Hint</strong>
+        <strong><T>Hint</T></strong>
         {question ? <p>{question}</p> : null}
         {items.length > 0 ? (
           <p className="small">{items.map((item) => item.meaning ? `${item.text} (${item.meaning})` : item.text)
             .join(", ")}</p>
         ) : null}
         {frame ? <p>{frame}{frame_reason ? <span className="muted small"> — {frame_reason}</span> : null}</p> : null}
-        {model_sentence ? <p className="muted">Example: {model_sentence}</p> : null}
+        {model_sentence ? <p className="muted"><T model_sentence={model_sentence}>{"Example: {model_sentence}"}</T></p> : null}
       </div>
     );
   }
@@ -466,7 +466,7 @@ function HelpCard({ card }: { card: Card }) {
           <p>{entry.headword}: {entry.senses.map((sense) => sense.text).join("; ")}</p>
           {entry.source_name ? (
             <p className="muted small">
-              Source: {entry.source_url
+              <T>Source:</T> {entry.source_url
                 ? <a href={entry.source_url} target="_blank" rel="noreferrer noopener">{entry.source_name}</a>
                 : entry.source_name}
               {entry.source_license ? ` (${entry.source_license})` : null}

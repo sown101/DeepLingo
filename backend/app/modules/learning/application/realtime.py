@@ -4,7 +4,7 @@ The learner's client opens a WebSocket to the backend and authenticates with its
 server checks the owner-only switch and the limits, builds the conversation context exactly like the
 turn-based mode, opens the provider session and relays audio both ways. After each companion turn the
 transcript is checked and a breach ends the session. Selected-word sessions can queue consented text
-analysis for word-use events and their usage ladder. Other modes retain memory/follow-ups. No audio
+analysis for word-use events and their usage ladder. Other modes add follow-ups. No audio
 or transcript is logged.
 """
 from __future__ import annotations
@@ -46,6 +46,7 @@ from app.modules.learning.domain.realtime import (
     clean_transcript,
     hint_fields_for_level,
     says_stuck,
+    asks_to_explain,
     hint_items,
     transcript_breach,
     valid_audio_frame,
@@ -237,6 +238,7 @@ class _Session:
     help_level: int = 0
     suggest_pending: bool = False
     explain_pending: bool = False
+    explain_asked: bool = False
     natural_pending: bool = False
     error_codes: list[str] = field(default_factory=list)
     interests: list[str] = field(default_factory=list)
@@ -369,7 +371,7 @@ class RealtimeCompanionService:
         ticket = session.prepared.ticket
         instruction = build_realtime_instruction(
             learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
-            excerpt=ticket.excerpt, memory_notes=list(ticket.memory_notes),
+            excerpt=ticket.excerpt,
             support_language=ticket.support_language_code, recurring_errors=session.recurring_errors)
         try:
             connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,
@@ -382,8 +384,7 @@ class RealtimeCompanionService:
             self._trace(session)
             return
         await channel.send_json({"type": "ready", "max_seconds": budget, "input_sample_rate": INPUT_SAMPLE_RATE,
-                                 "language_code": ticket.language_code, "topic": ticket.topic,
-                                 "memory_status": session.prepared.memory_status})
+                                 "language_code": ticket.language_code, "topic": ticket.topic})
         upstream = asyncio.create_task(self._from_learner(channel, connection, session))
         downstream = asyncio.create_task(self._from_provider(channel, connection, session))
         try:
@@ -399,7 +400,6 @@ class RealtimeCompanionService:
         self._flush_turn(session)
         finished = await self._finish(session)
         await self._safe(channel.send_json({"type": "ended", "reason": session.end_reason or "ended",
-                                            "remembered": finished.remembered if finished else False,
                                             **({"summary": self._summary(session)} if session.learner_turns else {}),
                                             "follow_ups": [item.model_dump(mode="json")
                                                            for item in (finished.follow_ups if finished else [])],
@@ -465,6 +465,7 @@ class RealtimeCompanionService:
                         self._note_support(session, "".join(session.companion_turn))
                         session.turn_occurred_at = datetime.now(UTC)
                         session.help_level = 0  # a new question starts the ladder again
+                        session.explain_asked = False
                         session.turn_assistance = list(session.assisted_ids)
                         session.turn_examples_seen = len(session.examples)
                         session.turn_support_truncated = session.support_truncated
@@ -473,6 +474,11 @@ class RealtimeCompanionService:
                     (session.learner_turn if event.role == "learner" else session.companion_turn).append(text)
                     if event.role == "learner" and says_stuck("".join(session.learner_turn), language):
                         session.help_level = 3  # they said they do not know: a hint may show the example
+                    if event.role == "learner" and not session.explain_asked and session.help_requests < 20                             and asks_to_explain("".join(session.learner_turn), language):
+                        # They asked why in words: the same as pressing Explain, once per turn.
+                        session.explain_asked = session.explain_pending = True
+                        session.help_requests += 1
+                        await connection.send_text(EXPLAIN_CUE)
                     if text:
                         await channel.send_json({"type": "transcript", "role": event.role, "text": text})
                 elif isinstance(event, ToolCall):
@@ -721,7 +727,8 @@ class RealtimeCompanionService:
             await self._remember_signals(session)
             if session.learner_turns:
                 record_activity(self.activity, session.user.id, language_code=session.prepared.ticket.language_code,
-                                source="conversation", seconds=int(time.monotonic() - session.started))
+                                source="conversation", seconds=int(time.monotonic() - session.started),
+                                turns=session.learner_turns, reuse_words=session.reuse_words[:6])
         if session.consented and self.session_events is not None and session.analysis_turns \
                 and session.end_reason not in {"policy", "invalid_audio"}:
             try:
@@ -739,7 +746,7 @@ class RealtimeCompanionService:
                 logger.warning("speaking analysis context could not be submitted")
                 session.analysis = {"session_id": str(session.id), "status": "unavailable"}
         if session.transient:
-            return CompanionFinishView(remembered=False)
+            return CompanionFinishView()
         try:
             return await asyncio.to_thread(self.companion.end_conversation, session.user, session.prepared,
                                            list(session.history), session.day)

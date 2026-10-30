@@ -39,10 +39,12 @@ Phase 2 (agent in context) is **code written**, **tested locally** with fake AI,
 | Help and summary | Server-owned Help ladder, Ideas, Explain, Sound natural, "I don't know" detection; end-of-session summary with counts, words to reuse, weak words and fixed grammar notes |
 | Watch and Home | Agent knows the segment being watched (chain re-checked), video pauses when the learner speaks and waits for Resume; Home is a greeting, at most three suggestions and a small streak counting every speaking session |
 | Pronunciation | Per-turn audio held in memory only, scored once by Azure against the learner's own words; weak words only, no score |
+| Cleanup of the old memory path | The turn-based and realtime companion no longer have any memory code (ports, prompts, ticket fields, `remembered`/`memory_status` messages, quality-eval cases); the end of a conversation only adds follow-ups |
+| Vietnamese UI | The interface follows the support language (Vietnamese catalog loaded as its own chunk); roughly 590 strings translated, some composed sentences and error messages are still English |
 | Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
 
 Migrations written, not applied: `20261029120000_agent_consent_signals.sql`, `20261029130000_drop_companion_memory.sql`
-(run only after the matching code is deployed), `20261029140000_speaking_activity.sql`. Applying any of them needs the
+(run only after the matching code is deployed), `20261029140000_speaking_activity.sql` (now also records turns and reuse words). Applying any of them needs the
 owner's approval for the environment.
 
 ## Development environment (as last recorded)

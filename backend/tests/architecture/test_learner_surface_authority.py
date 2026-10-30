@@ -128,7 +128,6 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/playback"),
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
-    ("GET", "/learner/me/continue-learning"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
 
@@ -139,7 +138,6 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
-    ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
     ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),
     ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),

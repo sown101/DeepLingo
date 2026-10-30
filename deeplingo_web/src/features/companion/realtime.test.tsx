@@ -68,7 +68,7 @@ afterEach(() => {
 describe("realtime event parsing", () => {
   it("accepts the backend events", () => {
     expect(parseRealtimeEvent(JSON.stringify({ type: "ready", max_seconds: 600, input_sample_rate: 16000,
-      language_code: "en", topic: "Summer jobs", memory_status: "on" })))
+      language_code: "en", topic: "Summer jobs" })))
       .toEqual({ type: "ready", max_seconds: 600, topic: "Summer jobs", language_code: "en" });
     expect(parseRealtimeEvent(JSON.stringify({ type: "audio_format", sample_rate: 24000, encoding: "pcm_s16le",
       channels: 1 }))).toEqual({ type: "audio_format", sample_rate: 24000 });
@@ -169,7 +169,7 @@ describe("RealtimeScreen", () => {
     await userEvent.click(screen.getByRole("button", { name: "End" }));
     expect(socket.json()).toContainEqual({ type: "end" });
     act(() => {
-      socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] });
+      socket.receive({ type: "ended", reason: "learner_ended", follow_ups: [] });
       socket.close(1000);
     });
     expect(screen.getByText("You ended the conversation.")).toBeInTheDocument();
@@ -309,7 +309,7 @@ describe("RealtimeScreen", () => {
 
   it("ends with a plain summary: counts and words only, never a score", async () => {
     const socket = await startLive();
-    act(() => socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [],
+    act(() => socket.receive({ type: "ended", reason: "learner_ended", follow_ups: [],
       summary: { spoken_turns: 3, corrections: 1, hints: 2, suggestions: 1, words_to_reuse: ["farm", "harvest"] } }));
     const summary = screen.getByRole("region", { name: "Session summary" });
     expect(summary).toHaveTextContent("You spoke 3 times.");
@@ -320,7 +320,7 @@ describe("RealtimeScreen", () => {
 
   it("lists the words to practise saying, as words only", async () => {
     const socket = await startLive();
-    act(() => socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [],
+    act(() => socket.receive({ type: "ended", reason: "learner_ended", follow_ups: [],
       summary: { spoken_turns: 2, corrections: 0, hints: 0, suggestions: 0, words_to_reuse: [],
         weak_words: ["travel", "train"] } }));
     const summary = screen.getByRole("region", { name: "Session summary" });
@@ -347,7 +347,7 @@ describe("help ladder and summary parsing", () => {
   });
 
   it("accepts only whole-number counts and short word names in a summary", () => {
-    const ended = (summary: unknown) => parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", remembered: false,
+    const ended = (summary: unknown) => parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x",
       follow_ups: [], summary }));
     const good = ended({ spoken_turns: 2, corrections: 0, hints: 1, suggestions: 0, words_to_reuse: ["farm"] });
     expect(good?.type === "ended" && good.summary).toEqual({ spoken_turns: 2, corrections: 0, hints: 1, suggestions: 0,
@@ -394,7 +394,7 @@ describe("grammar teaching in the conversation (FR-8.1)", () => {
 
   it("lists the kinds of mistake in the summary by name, never a sentence", async () => {
     const socket = await live();
-    act(() => socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [],
+    act(() => socket.receive({ type: "ended", reason: "learner_ended", follow_ups: [],
       summary: { spoken_turns: 2, corrections: 2, hints: 0, suggestions: 0, words_to_reuse: [],
         error_types: ["verb_tense", "subject_verb_agreement"] } }));
     expect(screen.getByRole("region", { name: "Session summary" })).toHaveTextContent(
@@ -416,7 +416,7 @@ describe("grammar event parsing", () => {
   });
 
   it("keeps only identifier-like error kinds in a summary", () => {
-    const ended = parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", remembered: false, follow_ups: [],
+    const ended = parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", follow_ups: [],
       summary: { spoken_turns: 1, corrections: 1, hints: 0, suggestions: 0, words_to_reuse: [],
         error_types: ["verb_tense", "He like football", 3, "ARTICLES"] } }));
     expect(ended?.type === "ended" && ended.summary?.error_types).toEqual(["verb_tense"]);
@@ -428,7 +428,7 @@ describe("grammar notes in the summary (FR-8.1)", () => {
     error_types: ["verb_tense"], grammar_notes: [{ code: "verb_tense", note: "Chọn thì theo thời điểm.", example: "I went there." }] };
 
   it("keeps a bounded note with a short example and drops a malformed one", () => {
-    const ended = (grammar_notes: unknown) => parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x", remembered: false,
+    const ended = (grammar_notes: unknown) => parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "x",
       follow_ups: [], summary: { ...summary, grammar_notes } }));
     const good = ended(summary.grammar_notes);
     expect(good?.type === "ended" && good.summary?.grammar_notes).toEqual(summary.grammar_notes);
@@ -443,7 +443,7 @@ describe("grammar notes in the summary (FR-8.1)", () => {
     const socket = FakeSocket.last!;
     act(() => {
       socket.open();
-      socket.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [], summary });
+      socket.receive({ type: "ended", reason: "learner_ended", follow_ups: [], summary });
     });
     const card = screen.getByRole("region", { name: "Session summary" });
     expect(card).toHaveTextContent("verb tense");

@@ -8,9 +8,7 @@ import { ApiError } from "../../lib/api/errors";
 import { ids } from "../../contracts/backendV1Fixtures";
 import { parseActivityResult } from "../shared/activities/activityModels";
 import { QuickReviewScreen } from "./QuickReviewScreen";
-import { QuickReviewCard } from "./QuickReviewCard";
 import {
-  parseQuickReviewPreview,
   parseVideoSessionNext,
   parseVideoSessionStart,
   QUICK_REVIEW_MAX_ACTIVITIES,
@@ -107,33 +105,6 @@ describe("Quick review (M1 S5)", () => {
     mountSession(api);
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing to review right now");
     expect(api.nextQuickReview).not.toHaveBeenCalled();
-  });
-
-  it("the Home card shows server counts and offers Start only when there is something to review", async () => {
-    const render_ = (preview: unknown) => {
-      const api = { previewQuickReview: vi.fn(async () => parseQuickReviewPreview(preview)) };
-      return render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <ContainerProvider container={{ learningSession: api } as unknown as AppContainer}>
-            <MemoryRouter><QuickReviewCard /></MemoryRouter>
-          </ContainerProvider>
-        </QueryClientProvider>,
-      );
-    };
-    const view = render_({ language_code: "en", due_count: 3, new_count: 2 });
-    expect(await screen.findByText("3 due · 2 new")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Start" })).toHaveAttribute("href", "/review/quick");
-    view.unmount();
-    render_({ language_code: "en", due_count: 0, new_count: 0 });
-    expect(await screen.findByText(/Nothing to review right now/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Start" })).toBeNull();
-  });
-
-  it("rejects malformed preview counts", () => {
-    for (const bad of [{ language_code: "en", due_count: -1, new_count: 0 }, { due_count: 1, new_count: 0 },
-                       { language_code: "en", due_count: "3", new_count: 0 }]) {
-      expect(() => parseQuickReviewPreview(bad)).toThrow(ApiError);
-    }
   });
 });
 
@@ -267,16 +238,11 @@ describe("Quick review batch size", () => {
     expect(served.activity?.payload.kind).toBe("mcq");
   });
 
-  it("sends only a notebook selector on the existing start and preview routes", async () => {
+  it("sends only a notebook selector on the existing start route", async () => {
     const groupId = "55555555-5555-5555-5555-555555555555";
-    const client = {
-      post: vi.fn(async () => start(10)),
-      get: vi.fn(async () => ({ language_code: "en", due_count: 1, new_count: 2 })),
-    };
+    const client = { post: vi.fn(async () => start(10)) };
     const api = new LearningSessionApi(client as unknown as ApiClient);
     await api.startQuickReview(groupId);
-    await api.previewQuickReview(groupId);
     expect(client.post).toHaveBeenCalledWith(`/learner/me/quick-review/sessions?group_id=${groupId}`, {});
-    expect(client.get).toHaveBeenCalledWith(`/learner/me/quick-review?group_id=${groupId}`);
   });
 });

@@ -6,26 +6,6 @@ const START_STATUSES = ["planned", "active", "completed"] as const;
 const NEXT_STATUSES = ["active", "completed", "materialization_failed"] as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface QuickReviewPreview {
-  language_code: string;
-  due_count: number;
-  new_count: number;
-}
-
-export function parseQuickReviewPreview(raw: unknown): QuickReviewPreview {
-  const r = object(raw, "Invalid quick review response");
-  const count = (value: unknown) => {
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-      throw new ApiError("parse", null, { message: "Invalid quick review response" });
-    }
-    return value;
-  };
-  if (typeof r.language_code !== "string" || !r.language_code) {
-    throw new ApiError("parse", null, { message: "Invalid quick review response" });
-  }
-  return { language_code: r.language_code, due_count: count(r.due_count), new_count: count(r.new_count) };
-}
-
 // Practice, known checks and example practice hold at most 3 questions; Quick review batches up to 20
 // (server MAX_BATCH). The caller passes the bound of its own flow.
 export const PRACTICE_MAX_ACTIVITIES = 3;

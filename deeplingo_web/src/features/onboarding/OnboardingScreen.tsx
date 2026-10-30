@@ -6,6 +6,7 @@ import { useAuth } from "../../app/AuthProvider";
 import type { Language } from "../../lib/api/dto";
 import { AuthLayout } from "../auth/AuthLayout";
 import { DECLARED_LEVELS } from "../words/wordsModels";
+import { T } from "../../i18n/i18n";
 
 export function OnboardingScreen() {
   const { onboarding } = useContainer();
@@ -59,16 +60,16 @@ export function OnboardingScreen() {
   if (profileQuery.isLoading || languagesQuery.isLoading) {
     return (
       <div className="page-center" role="status">
-        <p>Loading your profile…</p>
+        <p><T>Loading your profile…</T></p>
       </div>
     );
   }
   if (profileQuery.isError || languagesQuery.isError) {
     return (
       <div className="page-center">
-        <p>We could not load your learner profile.</p>
+        <p><T>We could not load your learner profile.</T></p>
         <button className="btn primary" onClick={() => { profileQuery.refetch(); languagesQuery.refetch(); }}>
-          Retry
+          <T>Retry</T>
         </button>
       </div>
     );
@@ -77,9 +78,9 @@ export function OnboardingScreen() {
   return (
     <AuthLayout wide>
       <form className="auth-card" onSubmit={submit}>
-        <p className="eyebrow">Set up · 1 minute</p>
-        <h1>Choose your languages</h1>
-        <p className="muted">What do you want to learn, and in which language?</p>
+        <p className="eyebrow"><T>Set up · 1 minute</T></p>
+        <h1><T>Choose your languages</T></h1>
+        <p className="muted"><T>What do you want to learn, and in which language?</T></p>
         <LanguageChoice
           name="learning"
           legend="Learning language"
@@ -95,12 +96,12 @@ export function OnboardingScreen() {
           onChange={setSupport}
         />
         {(DECLARED_LEVELS[learning]?.length ?? 0) > 0 ? <div className="stack tight">
-          <label htmlFor="onboarding-level">My level (optional)</label>
+          <label htmlFor="onboarding-level"><T>My level (optional)</T></label>
           <select id="onboarding-level" value={level} onChange={event => setLevel(event.target.value)}>
             <option value="">Skip for now</option>
             {DECLARED_LEVELS[learning].map(value => <option key={value} value={value}>{value}</option>)}
           </select>
-          <span className="muted small">Your own estimate, not a test score. You can change it in Profile.</span>
+          <span className="muted small"><T>Your own estimate, not a test score. You can change it in Profile.</T></span>
         </div> : null}
         {error ? (
           <p className="error" role="alert">
@@ -108,7 +109,7 @@ export function OnboardingScreen() {
           </p>
         ) : null}
         <button className="btn primary" type="submit" disabled={busy || learning === support}>
-          {busy ? "Saving…" : "Start learning"}
+          {busy ? <T>Saving…</T> : <T>Start learning</T>}
         </button>
       </form>
     </AuthLayout>

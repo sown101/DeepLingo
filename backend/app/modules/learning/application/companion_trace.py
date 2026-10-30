@@ -1,7 +1,7 @@
 """Content-free trace of one companion call.
 
 One log line per start, turn or finish: phase timings, outcome category and counts only. No
-transcript, reply, hint, correction, topic, memory text or identifier is recorded, so the
+transcript, reply, hint, correction or topic text or identifier is recorded, so the
 trace can stay on in every environment. Token counts are already logged by the provider
 (`llm_usage`); this line gives the latency and outcome side of the same turn.
 """
@@ -15,7 +15,7 @@ from time import perf_counter
 
 logger = logging.getLogger(__name__)
 
-PHASES = ("context", "transcribe", "model", "tool", "synth", "memory")
+PHASES = ("context", "transcribe", "model", "tool", "synth")
 
 
 @dataclass
@@ -34,7 +34,6 @@ class CompanionTrace:
     next: str | None = None
     used_items: int | None = None
     audio: str | None = None
-    memory: str | None = None
     # M1 S3: region context used, and the practice suggestion shown or dropped (no content).
     region: bool | None = None
     suggestion: str | None = None
@@ -57,7 +56,7 @@ class CompanionTrace:
                   f"agent={self.agent}", f"tool={self.tool}",
                   f"reply_units={self.reply_units}", f"correction={self.has_correction}",
                   f"next={self.next}", f"used_items={self.used_items}", f"audio={self.audio}",
-                  f"memory={self.memory}", f"region={self.region}", f"suggestion={self.suggestion}"]
+                  f"region={self.region}", f"suggestion={self.suggestion}"]
         logger.info("companion_trace " + " ".join(parts))
 
 

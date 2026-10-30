@@ -37,7 +37,7 @@ export class CompanionApi {
     );
   }
 
-  /** The learner left: lets the server keep memory notes if they allowed it. */
+  /** The learner left: the server closes the conversation and adds its follow-ups to today's plan. */
   async finish(sessionTicket: string): Promise<void> {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);

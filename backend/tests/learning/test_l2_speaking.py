@@ -90,17 +90,14 @@ def test_cached_meaning_and_owned_video_form_are_used_without_a_model():
     reader.occurrences.sentences_for.assert_called_once_with(OWNER, [FIRST], support_language_code="vi")
 
 
-def test_selected_words_work_without_any_video_and_do_not_read_memory_or_legacy_catalog():
+def test_selected_words_work_without_any_video_and_do_not_read_the_legacy_catalog():
     companion = make_service()
     companion.target_catalog = Mock()
     companion.target_catalog.select.return_value = [LearnedItem(str(SECOND), "travel", "vocabulary", None,
                                                                "selected", ("travel",))]
-    companion.memory = Mock()
     prepared = companion.prepare_selected(USER, CompanionEntry.HOME, None, [SECOND])
     assert [item.item_id for item in prepared.ticket.items] == [str(SECOND)]
-    assert not prepared.ticket.memory_on and prepared.memory_status == "off"
     assert companion.catalog.calls == []
-    companion.memory.status.assert_not_called()
     assert companion.model.prompts == []
 
 
@@ -117,7 +114,7 @@ def test_video_context_is_owned_and_keeps_explicit_sense_identities():
         companion.prepare_selected(USER, CompanionEntry.VIDEO, uuid4(), [FIRST])
 
 
-def test_relay_practises_the_words_the_agent_chose_without_writing_memory_or_followups():
+def test_relay_practises_the_words_the_agent_chose_without_writing_followups():
     async def scenario():
         relay = service()
         relay.companion.target_catalog = Mock()
@@ -144,7 +141,7 @@ def test_relay_practises_the_words_the_agent_chose_without_writing_memory_or_fol
                                                                      support_language_code="vi")
         relay.companion.end_conversation.assert_not_called()
         ended = next(row for row in channel.json if row["type"] == "ended")
-        assert ended["remembered"] is False and ended["follow_ups"] == []
+        assert "remembered" not in ended and ended["follow_ups"] == []
     asyncio.run(scenario())
 
 

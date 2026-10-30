@@ -7,11 +7,9 @@ import type {
 } from "../../lib/api/dto";
 import { parseActivityResult, type ParsedActivity } from "../shared/activities/activityModels";
 import {
-  parseQuickReviewPreview,
   parseVideoSessionStart,
   parseVideoSessionNext,
   QUICK_REVIEW_MAX_ACTIVITIES,
-  type QuickReviewPreview,
 } from "./learningSessionModels";
 import { ActivityAttemptApi } from "../shared/activities/activityAttemptApi";
 
@@ -77,11 +75,6 @@ export class LearningSessionApi {
 
   async restoreQuickReviewWord(conceptId: string): Promise<void> {
     await this.client.request<unknown>("DELETE", `/learner/me/quick-review/skips/${encodeURIComponent(conceptId)}`);
-  }
-
-  async previewQuickReview(groupId?: string): Promise<QuickReviewPreview> {
-    const query = groupId ? `?group_id=${encodeURIComponent(groupId)}` : "";
-    return parseQuickReviewPreview(await this.client.get<unknown>(`/learner/me/quick-review${query}`));
   }
 
   async startExamplePractice(conceptId: string): Promise<VideoLearningSessionStart> {

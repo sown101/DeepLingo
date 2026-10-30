@@ -63,8 +63,8 @@ describe("L2 session analysis", () => {
   });
 
   it("parses new end metadata while retaining the old end protocol", () => {
-    expect(parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] })))
-      .toEqual({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] });
+    expect(parseRealtimeEvent(JSON.stringify({ type: "ended", reason: "learner_ended", follow_ups: [] })))
+      .toEqual({ type: "ended", reason: "learner_ended", follow_ups: [] });
     expect(parseRealtimeEvent(JSON.stringify({ type: "ended", analysis: { session_id: ID, status: "queued" } })))
       .toMatchObject({ analysis: { session_id: ID, status: "queued" } });
   });

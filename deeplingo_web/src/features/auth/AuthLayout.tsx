@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { T } from "../../i18n/i18n";
 
 /**
  * Two-panel layout for signed-out and setup screens: a brand panel and the
@@ -13,9 +14,9 @@ export function AuthLayout({ children, wide = false }: { children: ReactNode; wi
           DeepLingo
         </div>
         <div className="auth-brand-copy">
-          <p className="auth-brand-title">Learn from the videos you already love.</p>
+          <p className="auth-brand-title"><T>Learn from the videos you already love.</T></p>
           <p className="auth-brand-text">
-            Every word you practise comes from a real moment you watched — then you get to use it.
+            <T>Every word you practise comes from a real moment you watched — then you get to use it.</T>
           </p>
         </div>
         <span className="auth-brand-wave one" />

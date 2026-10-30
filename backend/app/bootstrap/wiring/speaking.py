@@ -343,6 +343,35 @@ class _DueConcepts:
         return list(dict.fromkeys(str(row.concept_id) for row in rows))
 
 
+class _VideoTopics:
+    """The title of the newest Library video in which each word occurs: a temporary topic for due words that
+    are in no notebook (read-only, best effort)."""
+
+    MAX_VIDEOS = 50
+
+    def __init__(self, library, videos, objects):
+        self.library, self.videos, self.objects = library, videos, objects
+
+    def titles_for(self, user_id, concept_ids):
+        wanted = [UUID(value) for value in concept_ids]
+        associations = self.library.list_for_user(user_id, limit=self.MAX_VIDEOS)  # newest first
+        video_ids = list(dict.fromkeys(item.video_id for item in associations))
+        if not video_ids or not wanted:
+            return {}
+        titles = {video_id: video.title for video_id, video in self.videos.get_many_by_ids(video_ids).items()
+                  if (video.title or "").strip()}
+        rank = {video_id: index for index, video_id in enumerate(video_ids)}
+        found: dict[str, tuple[int, str]] = {}
+        for occurrence in self.objects.list_for_videos_concepts(video_ids, wanted):
+            title = titles.get(occurrence.video_id)
+            if title is None:
+                continue
+            key, order = str(occurrence.concept_id), rank[occurrence.video_id]
+            if key not in found or order < found[key][0]:
+                found[key] = (order, title)
+        return {key: title for key, (_, title) in found.items()}
+
+
 def get_companion_service() -> CompanionService:
     from app.modules.learning.application.selected_targets import SelectedTargetCatalog
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
@@ -369,6 +398,8 @@ def get_companion_service() -> CompanionService:
             due=_DueConcepts(ReviewStateRepository(client)), groups=WordGroupRepository(client),
             group_items=WordGroupItemRepository(client), targets=SavedConceptRepository(client),
             catalog=target_catalog,
+            video_topics=_VideoTopics(LearnerVideoRepository(client), VideoRepository(client),
+                                      LearningObjectRepository(client)),
         ),
         catalog=LearnedItemCatalog(
             library=LearnerVideoRepository(client),
