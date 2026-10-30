@@ -93,6 +93,19 @@ def contains_form(text: str, form: str, language: str) -> bool:
     return bool(form and (form in text if language == "zh" else re.search(r"(?<!\w)" + re.escape(form) + r"(?!\w)", text)))
 
 
+def quote_is_grounded(quote: str, turn_text: str, language: str) -> bool:
+    """The quote must be the learner's own words: the whole turn, or whole words (a clause for Chinese) inside it.
+    The model often quotes only the sentence holding the word, and Chinese transcripts carry stray spaces."""
+    if " ".join(quote.split()) == " ".join(turn_text.split()):
+        return True
+    wanted, spoken = normalized(quote), normalized(turn_text)
+    if not wanted:
+        return False
+    if language == "zh":
+        return wanted.replace(" ", "") in spoken.replace(" ", "")
+    return f" {wanted} " in f" {spoken} "
+
+
 def confirmed_uses(data: SessionText, output: ExtractedUses) -> list[dict]:
     """Validate source/identity; assistance comes from the server, never from the judge."""
     words = {word.concept_id: word for word in data.targets}
@@ -102,7 +115,7 @@ def confirmed_uses(data: SessionText, output: ExtractedUses) -> list[dict]:
             raise ValueError("invalid_use_identity")
         seen.add(use.concept_id)
         word, turn = words[use.concept_id], data.turns[use.turn]
-        if " ".join(use.quote.split()) != " ".join(turn.text.split()):
+        if not quote_is_grounded(use.quote, turn.text, data.language_code)                 or not contains_form(use.quote, use.used_form, data.language_code):
             raise ValueError("ungrounded_use_quote")
         if use.used_form.casefold() not in {form.casefold() for form in word.forms} \
                 or not contains_form(turn.text, use.used_form, data.language_code):
