@@ -41,15 +41,15 @@ describe("Transcript grammar", () => {
     const onClose = vi.fn();
     render(wrapper({ explainGrammar }, <GrammarSheet libraryItemId={ITEM} segmentId={SEG} span={{ start: 2, end: 4 }}
       initialScope="selection" supportLanguage="vi" onClose={onClose} />));
-    expect(await screen.findByText("AI giải thích, chưa kiểm chứng")).toBeInTheDocument();
+    expect(await screen.findByText("AI explanation, unverified")).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 3 }).map(item => item.textContent)).toEqual([
       "Cấu trúc câu", "Ngữ pháp", "Từ và cụm quan trọng",
     ]);
     expect(explainGrammar).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Phân tích cả câu" }));
+    await userEvent.click(screen.getByRole("button", { name: "Analyse the whole sentence" }));
     expect(await screen.findByText("I am happy.")).toBeInTheDocument();
     expect(explainGrammar).toHaveBeenLastCalledWith(ITEM, SEG, { start: 2, end: 4 }, "sentence");
-    await userEvent.click(screen.getByRole("button", { name: "Đóng giải thích ngữ pháp" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close grammar explanation" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -87,13 +87,13 @@ describe("Transcript grammar", () => {
     const transcript = await screen.findByRole("region", { name: "Transcript" });
     expect(playback.explainGrammar).not.toHaveBeenCalled();
     await userEvent.click(within(transcript).getByRole("button", { name: "am" }));
-    expect(await screen.findByText("Nội dung soạn sẵn, chưa duyệt")).toBeInTheDocument();
+    expect(await screen.findByText("Prepared content, not yet approved")).toBeInTheDocument();
     await waitFor(() => expect(playback.explainGrammar).toHaveBeenCalledWith(ITEM, SEG, { start: 2, end: 4 }, "selection"));
     expect(playback.lookup).not.toHaveBeenCalled();
     expect(playback.recordLookup).not.toHaveBeenCalled();
     expect(playback.getConcept).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Đóng giải thích ngữ pháp" }));
-    await userEvent.selectOptions(screen.getByLabelText("Khi chọn chữ"), "grammar");
+    await userEvent.click(screen.getByRole("button", { name: "Close grammar explanation" }));
+    await userEvent.selectOptions(screen.getByLabelText("When selecting text"), "grammar");
     await userEvent.click(within(transcript).getByText("happy", { selector: ".word" }));
     await waitFor(() => expect(playback.explainGrammar).toHaveBeenLastCalledWith(ITEM, SEG, { start: 5, end: 10 }, "selection"));
     expect(playback.lookup).not.toHaveBeenCalled();

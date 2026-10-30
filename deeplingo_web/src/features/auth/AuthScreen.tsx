@@ -4,7 +4,7 @@ import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { safeInternalLocation } from "../../lib/navigation";
 import { AuthLayout } from "./AuthLayout";
-import { T } from "../../i18n/i18n";
+import { T, tr } from "../../i18n/i18n";
 
 export function AuthScreen() {
   const { gateway } = useAuth();
@@ -31,7 +31,7 @@ export function AuthScreen() {
       if (mode === "signup") {
         const result = await gateway.signUp(email.trim(), password);
         if (result.needsConfirmation) {
-          setNotice("Check your email to confirm your account, then sign in.");
+          setNotice(tr("Check your email to confirm your account, then sign in."));
           setMode("signin");
         } else {
           // New learners pass the server-checked onboarding gate first.
@@ -46,7 +46,7 @@ export function AuthScreen() {
       if (err instanceof AuthActionFailure) {
         setError(err.message);
       } else {
-        setError("Authentication failed. Please try again.");
+        setError(tr("Authentication failed. Please try again."));
       }
     } finally {
       setBusy(false);

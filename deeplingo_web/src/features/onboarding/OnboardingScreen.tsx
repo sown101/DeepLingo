@@ -6,9 +6,10 @@ import { useAuth } from "../../app/AuthProvider";
 import type { Language } from "../../lib/api/dto";
 import { AuthLayout } from "../auth/AuthLayout";
 import { DECLARED_LEVELS } from "../words/wordsModels";
-import { T } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 export function OnboardingScreen() {
+  const t = useT();
   const { onboarding } = useContainer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -51,7 +52,7 @@ export function OnboardingScreen() {
       queryClient.setQueryData(["language-profile"], profile);
       navigate("/home", { replace: true });
     } catch {
-      setError("We could not save your language choice. Please try again.");
+      setError(tr("We could not save your language choice. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -98,7 +99,7 @@ export function OnboardingScreen() {
         {(DECLARED_LEVELS[learning]?.length ?? 0) > 0 ? <div className="stack tight">
           <label htmlFor="onboarding-level"><T>My level (optional)</T></label>
           <select id="onboarding-level" value={level} onChange={event => setLevel(event.target.value)}>
-            <option value="">Skip for now</option>
+            <option value="">{t("Skip for now")}</option>
             {DECLARED_LEVELS[learning].map(value => <option key={value} value={value}>{value}</option>)}
           </select>
           <span className="muted small"><T>Your own estimate, not a test score. You can change it in Profile.</T></span>

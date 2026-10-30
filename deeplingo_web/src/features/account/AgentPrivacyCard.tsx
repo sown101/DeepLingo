@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { AgentSignal, AgentSignalKind } from "../companion/companionModels";
-import { T } from "../../i18n/i18n";
+import { T, useT } from "../../i18n/i18n";
 
 // The agent's one voice consent and what it has noted about the learner: closed labels only,
 // never quotes or transcripts. The learner can look and delete at any time, even after revoking.
@@ -19,6 +19,7 @@ function label(code: string) {
 }
 
 export function AgentPrivacyCard() {
+  const t = useT();
   const { companion } = useContainer();
   const queryClient = useQueryClient();
   const key = ["agent-privacy"];
@@ -65,11 +66,11 @@ export function AgentPrivacyCard() {
       {data.signals.length === 0 ? <p className="muted"><T>The agent has not noted anything about you yet.</T></p> : <>
         <ul className="memory-notes">
           {data.signals.map((signal: AgentSignal) => <li key={signal.id} className="card">
-            <span className="small muted">{KIND_LABEL[signal.kind]} · {signal.language_code}</span>
-            <span>{label(signal.code)}</span>
+            <span className="small muted">{t(KIND_LABEL[signal.kind])} · {signal.language_code}</span>
+            <span>{t(label(signal.code))}</span>
             <div className="row">
               <button type="button" className="btn ghost small" disabled={busy}
-                aria-label={`Delete signal: ${label(signal.code)}`} onClick={() => removeOne.mutate(signal.id)}><T>Delete</T></button>
+                aria-label={t("Delete signal: {name}", { name: t(label(signal.code)) })} onClick={() => removeOne.mutate(signal.id)}><T>Delete</T></button>
             </div>
           </li>)}
         </ul>

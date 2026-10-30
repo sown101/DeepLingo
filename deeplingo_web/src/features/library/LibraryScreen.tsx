@@ -7,7 +7,7 @@ import { useModalDialog } from "../../lib/modalA11y";
 import type { LibraryVideoSummary } from "../../lib/api/dto";
 import { CoverageBadge } from "../coverage/CoverageViews";
 import type { CoverageSummary } from "../coverage/coverageModels";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 const POLL_INTERVAL_MS = 4_000;
 
@@ -170,7 +170,7 @@ export function LibraryScreen() {
               className={filter === f.key ? "active" : ""}
               onClick={() => setFilter(f.key)}
             >
-              {f.label}
+              {t(f.label)}
             </button>
           ))}
         </div>
@@ -218,6 +218,7 @@ function LibraryCard({
   onRetryLearning: () => void;
   busy: boolean;
 }) {
+  const t = useT();
   const ready = video.processing_status === "ready";
   const learningFailed = video.learning_status === "failed";
   const retryable = video.failure?.retryable === true;
@@ -233,9 +234,9 @@ function LibraryCard({
       <div className="library-body">
         <h2>{video.title}</h2>
         <p className="muted">
-          {formatDuration(video.duration_ms)} · {video.language_code}
+          {t(formatDuration(video.duration_ms))} · {video.language_code}
           {ready && video.learning_status === "ready"
-            ? ` · ${video.learning_object_count} learning item${video.learning_object_count === 1 ? "" : "s"}`
+            ? ` · ${t(video.learning_object_count === 1 ? "{n} learning item" : "{n} learning items", { n: video.learning_object_count })}`
             : ""}
         </p>
         <StatusLine video={video} />
@@ -300,7 +301,7 @@ function StatusLine({ video }: { video: LibraryVideoSummary }) {
     case "failed":
       return (
         <p className="status failed" role="alert">
-          {failureCopy(video.failure?.code) ?? <T>Processing failed</T>}
+          <T>{failureCopy(video.failure?.code) ?? "Processing failed"}</T>
           {video.failure?.retryable ? <T>— you can retry.</T> : <T>— this video cannot be retried.</T>}
         </p>
       );
@@ -390,24 +391,24 @@ function ImportDialog({
 export function importErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.detail.code === "invalid_video_url") {
-      return "That link is not a valid YouTube URL.";
+      return tr("That link is not a valid YouTube URL.");
     }
     // O12: importing a video that still needs AI work spends a per-learner budget.
     if (error.detail.code === "new_video_budget_exhausted") {
-      return "You have reached the limit for importing new videos for now. Videos that are already prepared do not count. Please try again later.";
+      return tr("You have reached the limit for importing new videos for now. Videos that are already prepared do not count. Please try again later.");
     }
     if (error.detail.code === "import_rate_limited") {
-      return "Too many import requests. Please wait a moment and try again.";
+      return tr("Too many import requests. Please wait a moment and try again.");
     }
     if (error.kind === "network" || error.kind === "timeout") {
-      return "We could not reach the server. Please try again.";
+      return tr("We could not reach the server. Please try again.");
     }
     if (error.kind === "server") {
-      return "The service is temporarily unavailable. Please try again.";
+      return tr("The service is temporarily unavailable. Please try again.");
     }
-    return "The video could not be imported. Please check the link and try again.";
+    return tr("The video could not be imported. Please check the link and try again.");
   }
-  return "The video could not be imported. Please try again.";
+  return tr("The video could not be imported. Please try again.");
 }
 
 type FilterKey = "all" | "ready" | "preparing";

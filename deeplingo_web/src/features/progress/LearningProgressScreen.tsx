@@ -71,7 +71,7 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
       {targets.isPending ? <p role="status"><T>Loading word stages…</T></p> : targets.isError ? <div role="alert"><p><T>Your word stages could not be loaded.</T></p>
         <button className="btn secondary" onClick={() => void targets.refetch()}><T>Retry word stages</T></button></div> : <>
         <dl className="card-grid" aria-label={t("Word stages")}>{summary.stages.map((count, rung) => <div className="card" key={rung}>
-          <dt>{RUNG_LABELS[rung]}</dt><dd className="expression">{count}</dd>
+          <dt>{t(RUNG_LABELS[rung])}</dt><dd className="expression">{count}</dd>
         </div>)}</dl>
         {current.length === 0 ? <p><T>No tracked words yet.</T> <Link to="/library"><T>Choose a video to get started</T></Link>.</p> : null}
         <p className="small muted"><T>“Used with a hint” records supported use. “Used on your own” records independent use. These stages do not mark a word known.</T></p>
@@ -80,12 +80,12 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
     <section className="card stack" aria-labelledby="keep-practising-title">
       <h2 id="keep-practising-title"><T>What to practise next</T></h2>
       {targets.isSuccess ? <>
-        {summary.due.length ? <p>{summary.due.length} {summary.due.length === 1 ? <T>word is</T> : <T>words are</T>} <T>due on your existing review schedule.</T> <Link to="/review/quick"><T>Start Quick review</T></Link></p> : <p><T>No words are currently due on your review schedule.</T></p>}
+        {summary.due.length ? <p><T n={summary.due.length}>{summary.due.length === 1 ? "{n} word is due on your existing review schedule." : "{n} words are due on your existing review schedule."}</T> <Link to="/review/quick"><T>Start Quick review</T></Link></p> : <p><T>No words are currently due on your review schedule.</T></p>}
         <p><T>Saved words below the independent-use stage. Choose what to practise; viewing this list keeps your word plan as it is.</T></p>
         {summary.toPractise.length ? <>
           <ul className="word-list">{summary.toPractise.slice(0, shown).map(word => <li className="row between" key={word.conceptId}>
             <span><strong>{word.text}</strong>{word.gloss ? <span className="muted"> · {word.gloss}</span> : null}</span>
-            <span>{RUNG_LABELS[word.rung]} · {word.status === "backlog" ? <T>Waiting</T> : <T>Learning</T>}</span>
+            <span>{t(RUNG_LABELS[word.rung])} · {word.status === "backlog" ? <T>Waiting</T> : <T>Learning</T>}</span>
           </li>)}</ul>
           {summary.toPractise.length > shown ? <button className="btn ghost" onClick={() => setShown(n => n + 8)}><T>Show more practice words</T></button> : null}
           <Link className="btn secondary" to="/agent?mode=voice&entry=home"><T>Practise with your agent</T></Link>
@@ -98,7 +98,7 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
       <p><T>Selected words and confirmed use from your speaking updates. An empty result does not mean your whole conversation was incorrect.</T></p>
       <label className="stack tight"><T>History for video</T>
         <select value={videoId ?? ""} onChange={event => chooseVideo(event.target.value)}>
-          <option value="">All conversations</option>
+          <option value="">{t("All conversations")}</option>
           {(videos.data ?? []).filter(video => video.language_code === language).map(video => <option key={video.library_item_id} value={video.library_item_id}>{video.title}</option>)}
         </select>
       </label>
@@ -130,7 +130,7 @@ function HistoryCard({ item, title, videoAvailable }: { item: SpeakingHistoryIte
     {pendingAnalysis(item.status) ? <p role="status"><T>Reviewing selected word use…</T></p>
       : item.status === "completed" ? item.events.length === 0 ? <p><T>No reliable word use was confirmed in this session.</T></p>
         : <ul>{item.events.map(event => <li key={event.conceptId}><strong>{event.text}</strong> · {event.kind === "framed_use" ? <T>Used with support</T> : <T>Used independently</T>}</li>)}</ul>
-      : <p><T>This speaking update</T> {item.status === "expired" ? <T>expired</T> : <T>could not be completed</T>}<T>. You can continue practising.</T></p>}
+      : <p>{item.status === "expired" ? <T>This speaking update expired. You can continue practising.</T> : <T>This speaking update could not be completed. You can continue practising.</T>}</p>}
     <details><summary><T length={item.targets.length}>{"Selected words ({length})"}</T></summary><ul>{item.targets.map(word => <li key={word.conceptId}>{word.text}</li>)}</ul></details>
     {videoAvailable ? <Link to={`/library/videos/${item.libraryItemId}/watch`}><T>Watch this video</T></Link> : null}
   </li>;

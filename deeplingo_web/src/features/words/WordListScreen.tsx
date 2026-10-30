@@ -13,7 +13,7 @@ import {
   type WaitingLine,
 } from "./listsModels";
 import { RUNG_LABELS } from "./wordsModels";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 interface Progress {
   done: number;
@@ -26,6 +26,7 @@ interface Progress {
 // matches each one to the dictionary. Lines with several meanings wait for the learner's pick and
 // lines it cannot find wait to be dismissed. Nothing here makes a word known.
 export function WordListScreen() {
+  const t = useT();
   const { listId = "" } = useParams();
   const { lists } = useContainer();
   const navigate = useNavigate();
@@ -65,7 +66,7 @@ export function WordListScreen() {
         <Link className="btn ghost small" to="/words/lists"><T>All notebooks</T></Link>
       </div>
       <p className="muted small">
-        {list.wordCount} {list.wordCount === 1 ? <T>word</T> : <T>words</T>} <T>· up to</T> {MAX_LIST_ROWS} <T>per notebook</T>
+        <T n={list.wordCount} max={MAX_LIST_ROWS}>{list.wordCount === 1 ? "{n} word · up to {max} per notebook" : "{n} words · up to {max} per notebook"}</T>
       </p>
 
       <Link className="btn primary" to={`/review/quick?group_id=${encodeURIComponent(listId)}`}><T>Review this notebook</T></Link>
@@ -96,13 +97,13 @@ export function WordListScreen() {
                   {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
                 </div>
                 <button type="button" className="btn ghost small" disabled={removeWord.isPending}
-                        aria-label={`Remove ${word.text} from this notebook`}
+                        aria-label={t("Remove {word} from this notebook", { word: word.text })}
                         onClick={() => removeWord.mutate(word.conceptId)}>
                   <T>Remove</T>
                 </button>
               </div>
               {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
-              <p className="small muted">{RUNG_LABELS[word.rung] ?? RUNG_LABELS[0]}</p>
+              <p className="small muted">{t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}</p>
             </li>
           ))}
         </ul>
@@ -112,7 +113,7 @@ export function WordListScreen() {
       <div className="stack">
         <button type="button" className="btn ghost small" disabled={removeList.isPending}
                 onClick={() => {
-                  if (window.confirm("Delete this notebook? Its words stay in My words.")) removeList.mutate();
+                  if (window.confirm(tr("Delete this notebook? Its words stay in My words."))) removeList.mutate();
                 }}>
           <T>Delete notebook</T>
         </button>
@@ -190,7 +191,7 @@ function ImportSummary({ progress, running }: { progress: Progress; running: boo
       {report.listFull ? <p className="error small" role="alert"><T>The notebook is full. Remove a word to add more.</T></p> : null}
       {!running && progress.failedAt !== null ? (
         <p className="error small" role="alert">
-          <T>Batch</T> {progress.failedAt} <T>of</T> {progress.total} <T>could not be sent.</T> {parts.length > 0 ? `${parts.join(" · ")} so far. ` : ""}
+          <T failed={progress.failedAt} total={progress.total}>{"Batch {failed} of {total} could not be sent."}</T>{" "}{parts.length > 0 ? <><T parts={parts.join(" · ")}>{"{parts} so far."}</T>{" "}</> : null}
           <T>Press “Add words” again to continue; words already added are skipped.</T>
         </p>
       ) : null}
@@ -199,6 +200,7 @@ function ImportSummary({ progress, running }: { progress: Progress; running: boo
 }
 
 function WaitingRow({ listId, line, onChanged }: { listId: string; line: WaitingLine; onChanged: () => void }) {
+  const t = useT();
   const { lists } = useContainer();
   const choose = useMutation({
     mutationFn: (pick: { entryId: string; senseId: string }) => lists.chooseMeaning(listId, line.id, pick.entryId, pick.senseId),
@@ -211,7 +213,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
       <div className="row between">
         <span className="expression">{line.text}</span>
         <button type="button" className="btn ghost small" disabled={busy} onClick={() => dismiss.mutate()}
-                aria-label={`Dismiss ${line.text}`}>
+                aria-label={t("Dismiss {word}", { word: line.text })}>
           <T>Dismiss</T>
         </button>
       </div>
@@ -229,7 +231,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
                   {candidate.text}
                 </span>
                 <button type="button" className="btn secondary small" disabled={busy}
-                        aria-label={`Use this meaning for ${line.text}: ${candidate.text}`}
+                        aria-label={t("Use this meaning for {word}: {meaning}", { word: line.text, meaning: candidate.text })}
                         onClick={() => choose.mutate({ entryId: candidate.entryId, senseId: candidate.senseId })}>
                   <T>Choose</T>
                 </button>
@@ -245,6 +247,6 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
 }
 
 function chooseError(error: unknown): string {
-  if (listErrorCode(error) === "list_full") return "The notebook is full. Remove a word first.";
-  return "That meaning could not be saved. Please try again.";
+  if (listErrorCode(error) === "list_full") return tr("The notebook is full. Remove a word first.");
+  return tr("That meaning could not be saved. Please try again.");
 }

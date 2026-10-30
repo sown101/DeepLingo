@@ -5,7 +5,7 @@ import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { SaveWordRequest } from "./wordsApi";
 import { aboveLevelNotice, type AboveLevelNotice } from "./wordsModels";
-import { T } from "../../i18n/i18n";
+import { T, tr } from "../../i18n/i18n";
 
 // "Add to my words" and, for a prepared occurrence, "I know this". Saving sends
 // selectors only; "I know this" opens a short check that the server grades. A word above the
@@ -56,8 +56,8 @@ export function WordActions({
       {notice ? (
         <div role="alert" className="above-level-confirm stack">
           <p className="small">
-            <T>This word is</T> {notice.level ?? <T>above</T>} <T>level</T>
-            {notice.declaredLevel ? `, higher than the ${notice.declaredLevel} you set` : ""}<T>. It may be hard for now.</T>
+            {notice.level ? <T level={notice.level}>{"This word is {level} level"}</T> : <T>This word is above level</T>}
+            {notice.declaredLevel ? <T declared={notice.declaredLevel}>{", higher than the {declared} you set"}</T> : ""}<T>. It may be hard for now.</T>
           </p>
           <p className="row">
             <button type="button" className="btn secondary small" disabled={mutation.isPending}
@@ -79,6 +79,6 @@ function SavedVideoLink({ to }: { to: string }) {
 }
 
 function saveError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 422) return "This word has no dictionary meaning to save yet.";
-  return "This word could not be saved. Please try again.";
+  if (error instanceof ApiError && error.status === 422) return tr("This word has no dictionary meaning to save yet.");
+  return tr("This word could not be saved. Please try again.");
 }

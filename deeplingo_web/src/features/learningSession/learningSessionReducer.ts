@@ -1,5 +1,6 @@
 import type { AssessmentFeedback, ParsedActivity } from "../shared/activities/activityModels";
 import type { VideoLearningSessionNext } from "../../lib/api/dto";
+import { tr } from "../../i18n/i18n";
 
 export type LearningSessionPhase =
   | "starting"
@@ -110,7 +111,7 @@ export function learningSessionReducer(
           completedCount: event.next.completed_count,
           error: {
             scope: "materialization",
-            message: "This activity could not be prepared. You can retry.",
+            message: tr("This activity could not be prepared. You can retry."),
             retryable: true,
           },
         };
@@ -141,7 +142,7 @@ export function learningSessionReducer(
           completedCount: event.next.completed_count,
           error: {
             scope: "unsupported",
-            message: "This activity type is not supported on Web yet.",
+            message: tr("This activity type is not supported on Web yet."),
             retryable: false,
           },
         };
@@ -170,9 +171,7 @@ export function learningSessionReducer(
         ambiguousAttemptActivityId: state.activity?.sessionActivityId ?? null,
         error: {
           scope: "answer",
-          message:
-            "We could not confirm your answer was received. Your original submission is saved locally. " +
-            "Retry submission to reconcile it safely; do not enter a replacement answer.",
+          message: tr("We could not confirm your answer was received. Your original submission is saved locally. Retry submission to reconcile it safely; do not enter a replacement answer."),
           retryable: true,
         },
       };

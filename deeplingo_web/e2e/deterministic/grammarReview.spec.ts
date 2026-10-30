@@ -40,15 +40,15 @@ for (const language of ["en", "zh"]) {
       return url.origin === "http://localhost:5173" ? route.continue() : route.abort();
     });
     await page.goto("/review/quick?mode=familiarize");
-    await page.getByRole("link", { name: "Ôn tập ngữ pháp", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Ôn tập ngữ pháp" })).toBeVisible();
+    await page.getByRole("link", { name: "Grammar review", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Grammar review" })).toBeVisible();
     expect(writes).toHaveLength(0);
-    await page.getByRole("button", { name: "Bắt đầu" }).click();
+    await page.getByRole("button", { name: "Start" }).click();
     await page.getByLabel("Option a").check();
-    await page.getByRole("button", { name: "Kiểm tra" }).click();
+    await page.getByRole("button", { name: "Check" }).click();
     await expect(page.getByText("Stored grammar explanation")).toBeVisible();
-    await page.getByRole("button", { name: "Câu tiếp" }).click();
-    await expect(page.getByText("Đã hoàn thành lượt ôn.")).toBeVisible();
+    await page.getByRole("button", { name: "Next question" }).click();
+    await expect(page.getByText("Practice round complete.")).toBeVisible();
     expect(writes).toHaveLength(1); expect(errors).toEqual([]);
   });
 }

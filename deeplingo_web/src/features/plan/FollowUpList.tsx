@@ -46,12 +46,12 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
 
   return (
     <section className="card follow-ups" aria-label={t("Next steps")}>
-      <h3><T>Gợi ý tiếp theo</T></h3>
+      <h3><T>Suggested next steps</T></h3>
       <ul className="plan-items">
         {visible.map((item) => (
           <li key={item.id} className="plan-item">
             <div className="plan-item-body">
-              <strong>{KIND_LABEL[item.kind]}</strong>
+              <strong>{t(KIND_LABEL[item.kind])}</strong>
               <span className="muted small">
                 <T>About</T> {item.minutes} <T>min</T>{item.video_title ? ` · ${item.video_title}` : ""}
               </span>
@@ -62,7 +62,7 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
                 <T>Start</T>
               </button>
               <button type="button" className="btn ghost small" disabled={busy}
-                aria-label={`Not today: ${KIND_LABEL[item.kind]}`} onClick={() => void later(item)}>
+                aria-label={`${t("Not today")}: ${t(KIND_LABEL[item.kind])}`} onClick={() => void later(item)}>
                 <T>Not today</T>
               </button>
             </div>

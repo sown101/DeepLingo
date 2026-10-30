@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ApiError } from "../../lib/api/errors";
 import type { FeedbackBand, SpeakingScores, SpeakingWord } from "./speakingModels";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 export const BAND_COPY: Record<FeedbackBand, { title: string; hint: string }> = {
   excellent: { title: "Excellent!", hint: "Native-like. Try a longer sentence next." },
@@ -25,28 +25,29 @@ export function speakingErrorMessage(error: ApiError | null): string {
   const code = error?.detail.code;
   switch (code) {
     case "no_speech_detected":
-      return "We could not hear any speech. Check your microphone and speak a little louder.";
+      return tr("We could not hear any speech. Check your microphone and speak a little louder.");
     case "audio_too_long":
-      return "That recording was too long. Repeat just this sentence.";
+      return tr("That recording was too long. Repeat just this sentence.");
     case "speaking_language_unsupported":
-      return "Speaking practice is not available for this language yet.";
+      return tr("Speaking practice is not available for this language yet.");
     case "speaking_rate_limited":
-      return "You're practising fast! Wait a few seconds and try again.";
+      return tr("You're practising fast! Wait a few seconds and try again.");
     case "speech_service_busy":
-      return "The speech service is busy. Try again in a moment.";
+      return tr("The speech service is busy. Try again in a moment.");
     case "jam_ticket_invalid":
-      return "This session expired. Start a new one.";
+      return tr("This session expired. Start a new one.");
     default:
-      if (error?.kind === "network" || error?.kind === "timeout") return "Connection problem. Check your network and retry.";
-      return "Speaking practice is temporarily unavailable. Please try again.";
+      if (error?.kind === "network" || error?.kind === "timeout") return tr("Connection problem. Check your network and retry.");
+      return tr("Speaking practice is temporarily unavailable. Please try again.");
   }
 }
 
 export function ScoreRing({ value, label }: { value: number; label: string }) {
+  const t = useT();
   const rounded = Math.round(value);
   const tone = rounded >= 80 ? "good" : rounded >= 60 ? "fair" : "low";
   return (
-    <div className={`score-ring ${tone}`} role="img" aria-label={`${label} ${rounded} out of 100`}
+    <div className={`score-ring ${tone}`} role="img" aria-label={t("{label} {n} out of 100", { label: t(label), n: rounded })}
       style={{ ["--score" as string]: `${rounded}` }}>
       <span>{rounded}</span>
     </div>
@@ -54,6 +55,7 @@ export function ScoreRing({ value, label }: { value: number; label: string }) {
 }
 
 export function ScoreBars({ scores }: { scores: SpeakingScores }) {
+  const t = useT();
   const rows: [string, number | null][] = [
     ["Accuracy", scores.accuracy],
     ["Fluency", scores.fluency],
@@ -64,7 +66,7 @@ export function ScoreBars({ scores }: { scores: SpeakingScores }) {
     <ul className="score-bars">
       {rows.filter(([, value]) => value !== null).map(([name, value]) => (
         <li key={name}>
-          <span>{name}</span>
+          <span>{t(name)}</span>
           <span className="skill-bar" aria-hidden="true"><span className="skill-bar-fill" style={{ width: `${Math.round(value!)}%` }} /></span>
           <span className="small">{Math.round(value!)}</span>
         </li>
@@ -97,7 +99,7 @@ export function WordFeedback({ words }: { words: SpeakingWord[] }) {
       </div>
       {detail ? (
         <p className="small word-detail" role="status">
-          <strong>{detail.word}</strong> · {ERROR_LABELS[detail.error_type]} · {Math.round(detail.accuracy)}/100
+          <strong>{detail.word}</strong> · {t(ERROR_LABELS[detail.error_type])} · {Math.round(detail.accuracy)}/100
           {detail.phonemes.length > 0 ? (
             <span className="phonemes">
               {" "}/

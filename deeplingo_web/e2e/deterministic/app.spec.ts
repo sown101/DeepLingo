@@ -598,7 +598,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("Correct.")).toBeVisible();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Bỏ mục này" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove this word from Quick review" })).toHaveCount(0);
   });
 
   test("workspace region preparation shows pending and retryable failed states without blocking watching or practice", async ({ page }) => {

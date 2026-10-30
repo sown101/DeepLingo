@@ -8,7 +8,7 @@ import {
 } from "../shared/activities/ActivityRenderers";
 import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
 import type { LearningSessionState } from "./learningSessionReducer";
-import { T } from "../../i18n/i18n";
+import { T, tr } from "../../i18n/i18n";
 
 // Presentation shared by the session screens (practice, checks, Quick review).
 
@@ -76,7 +76,7 @@ export function FeedbackCard({
       : "Not quite.";
   return (
     <div className="card feedback-card" data-outcome={feedback.outcome}>
-      <h2 className={feedbackClass(feedback.outcome)}>{headline}</h2>
+      <h2 className={feedbackClass(feedback.outcome)}><T>{headline}</T></h2>
       {feedback.feedbackText ? <p className="muted">{feedback.feedbackText}</p> : null}
       <button type="button" className="btn primary" onClick={onContinue} disabled={busy}>
         {busy ? <T>Loading…</T> : <T>Continue</T>}
@@ -101,7 +101,7 @@ export function SessionErrorCard({
   if (state.phase !== "failure" || !state.error) return null;
   return (
     <div className="card error-card" role="alert">
-      <h2>{errorTitle(state.error.scope)}</h2>
+      <h2><T>{errorTitle(state.error.scope)}</T></h2>
       <p>{state.error.message}</p>
       <div className="row">
         {state.error.scope === "start" ? (
@@ -170,10 +170,10 @@ const START_MESSAGES: Record<string, string> = {
 export function startError(error: unknown) {
   const api = error instanceof ApiError ? error : null;
   if (api?.detail.code === "practice_temporarily_unavailable") {
-    return { scope: "start" as const, message: "Practice is temporarily unavailable. Please retry.", retryable: true };
+    return { scope: "start" as const, message: tr("Practice is temporarily unavailable. Please retry."), retryable: true };
   }
   if (api?.kind === "conflict" && api.detail.message === "submission_conflict") {
-    return { scope: "start" as const, message: "The original submission conflicts with the stored response. It has not been replaced.", retryable: false };
+    return { scope: "start" as const, message: tr("The original submission conflicts with the stored response. It has not been replaced."), retryable: false };
   }
   const known = api ? START_MESSAGES[api.detail.code ?? ""] : undefined;
   if (known) {
@@ -182,15 +182,15 @@ export function startError(error: unknown) {
   if (api?.kind === "conflict") {
     return {
       scope: "start" as const,
-      message: "This video is not ready for practice yet.",
+      message: tr("This video is not ready for practice yet."),
       retryable: false,
       code: api.detail.code,
     };
   }
   if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "start" as const, message: "We could not reach the server. Please retry.", retryable: true };
+    return { scope: "start" as const, message: tr("We could not reach the server. Please retry."), retryable: true };
   }
-  return { scope: "start" as const, message: "Practice could not start. Please retry.", retryable: true };
+  return { scope: "start" as const, message: tr("Practice could not start. Please retry."), retryable: true };
 }
 
 export function nextError(error: unknown) {
@@ -200,14 +200,14 @@ export function nextError(error: unknown) {
       retryable: true, code: api.detail.code };
   }
   if (api?.detail.code === "practice_temporarily_unavailable") {
-    return { scope: "next" as const, message: "Practice is temporarily unavailable. Please retry.", retryable: true };
+    return { scope: "next" as const, message: tr("Practice is temporarily unavailable. Please retry."), retryable: true };
   }
   if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "next" as const, message: "Loading the next activity timed out. You can safely retry.", retryable: true };
+    return { scope: "next" as const, message: tr("Loading the next activity timed out. You can safely retry."), retryable: true };
   }
   return {
     scope: "next" as const,
-    message: "Loading the next activity failed. You can safely retry.",
+    message: tr("Loading the next activity failed. You can safely retry."),
     retryable: true,
   };
 }
@@ -215,11 +215,11 @@ export function nextError(error: unknown) {
 export function answerError(error: unknown) {
   const api = error instanceof ApiError ? error : null;
   if (api?.kind === "network" || api?.kind === "timeout") {
-    return { scope: "answer" as const, message: "We lost contact while submitting. Please retry.", retryable: true };
+    return { scope: "answer" as const, message: tr("We lost contact while submitting. Please retry."), retryable: true };
   }
   return {
     scope: "answer" as const,
-    message: "Your answer could not be submitted. Please retry.",
+    message: tr("Your answer could not be submitted. Please retry."),
     retryable: true,
   };
 }

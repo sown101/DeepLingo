@@ -7,11 +7,12 @@ import { T, useT } from "../../i18n/i18n";
 // A short mark for the Library list: "Comfortable · about 96% known". Shown only when the server
 // has a number; never blocks the card.
 export function CoverageBadge({ label, coverage, languageCode }: { label: CoverageLabel; coverage: number; languageCode?: string | null }) {
+  const t = useT();
   return (
     <>
       <span className={`badge coverage-${label}`}
-            title="An estimate from the video's transcript, the dictionary and the words you know">
-        <T v1={LABEL_TEXT[label]} v2={percent(coverage)}>{"{v1} · about {v2} known"}</T>
+            title={t("An estimate from the video's transcript, the dictionary and the words you know")}>
+        <T v1={t(LABEL_TEXT[label])} v2={percent(coverage)}>{"{v1} · about {v2} known"}</T>
       </span>
       {languageCode === "zh" ? <span className="small"> ước tính tiếng Trung chưa được hiệu chuẩn</span> : null}
     </>
@@ -42,12 +43,11 @@ export function CoverageDetails({ view }: { view: VideoCoverage }) {
         <span className="muted small"><T>Estimate</T></span>
       </p>
       <p className="small">
-        <T>You probably know</T> {view.knownTokens} <T>of</T> {view.tokenCount} <T>words in this video. Around</T>{" "}
-        {percent(view.targetCoverage)} <T>makes spoken video comfortable to follow.</T>
+        <T known={view.knownTokens} total={view.tokenCount} share={percent(view.targetCoverage)}>{"You probably know {known} of {total} words in this video. Around {share} makes spoken video comfortable to follow."}</T>
       </p>
       {toTarget === 0 ? <p className="small"><T>You are already at that level for this video.</T></p> : null}
       {toTarget !== null && toTarget > 0 ? (
-        <p className="small"><T>Learning the</T> {toTarget} <T>most frequent unknown</T> {toTarget === 1 ? <T>word</T> : <T>words</T>} <T>would get you there.</T></p>
+        <p className="small"><T n={toTarget}>{toTarget === 1 ? "Learning the {n} most frequent unknown word would get you there." : "Learning the {n} most frequent unknown words would get you there."}</T></p>
       ) : null}
       {toTarget === null ? <p className="small muted"><T>Some words here are not in the dictionary, so we cannot say how many words would be enough.</T></p> : null}
       {view.speechRateWpm !== null ? <p className="small muted"><T v1={Math.round(view.speechRateWpm)}>{"Speaking speed: about {v1} words per minute."}</T></p> : null}
@@ -63,7 +63,7 @@ export function CoverageDetails({ view }: { view: VideoCoverage }) {
         <ul className="level-mix small" aria-label={t("Words by level")}>
           {view.distribution.map((item) => (
             <li key={item.level}>
-              <span>{levelName(item.level)}</span> <span className="muted">{percent(item.share)}</span>
+              <span>{t(levelName(item.level))}</span> <span className="muted">{percent(item.share)}</span>
             </li>
           ))}
         </ul>

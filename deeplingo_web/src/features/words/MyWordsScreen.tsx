@@ -12,7 +12,7 @@ import {
   type MyWord,
   type WordStatus,
 } from "./wordsModels";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 type Filter = "all" | Exclude<WordStatus, "backlog">;
 
@@ -148,12 +148,12 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
       <div className="row between">
         <div>
           <span className="expression">{word.text}</span>{" "}
-          <span className={`badge status-${word.status}`}>{STATUS_LABEL[word.status]}</span>{" "}
+          <span className={`badge status-${word.status}`}>{t(STATUS_LABEL[word.status])}</span>{" "}
           {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
           {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
         </div>
         <button type="button" className="btn ghost small" onClick={onRemove} disabled={busy}
-                aria-label={`Remove ${word.text}`}>
+                aria-label={t("Remove {word}", { word: word.text })}>
           <T>Remove</T>
         </button>
       </div>
@@ -163,20 +163,20 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
         {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : <T>Not reviewed yet</T>}
         {" · "}
         <span className="rung" title={t("How far you have got with this word")}>
-          {RUNG_LABELS[word.rung] ?? RUNG_LABELS[0]}
+          {t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}
         </span>
       </p>
       {!known ? (
         <p className="row small">
           {word.status === "suspended" ? (
             <button type="button" className="btn secondary small" disabled={busy} onClick={() => onStatus("active")}
-                    aria-label={`Resume ${word.text}`}>
+                    aria-label={t("Resume {word}", { word: word.text })}>
               <T>Resume</T>
             </button>
           ) : null}
           {word.status !== "suspended" ? (
             <button type="button" className="btn ghost small" disabled={busy} onClick={() => onStatus("suspended")}
-                    aria-label={`Pause ${word.text}`}>
+                    aria-label={t("Pause {word}", { word: word.text })}>
               <T>Pause</T>
             </button>
           ) : null}
@@ -186,7 +186,7 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
         <p className="row small">
           <span className="muted"><T>Not in Quick review</T></span>
           <button type="button" className="btn ghost small" onClick={onRestore} disabled={busy}
-                  aria-label={`Add ${word.text} back to Quick review`}>
+                  aria-label={t("Add {word} back to Quick review", { word: word.text })}>
             <T>Add back</T>
           </button>
         </p>
@@ -199,6 +199,7 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
 // The dictionary's example when it has one, otherwise a sentence the server
 // has AI write and check. The learner sends no content; AI sentences are always labelled.
 function WordExamples({ word }: { word: MyWord }) {
+  const t = useT();
   const { words } = useContainer();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -212,7 +213,7 @@ function WordExamples({ word }: { word: MyWord }) {
   return (
     <div className="word-examples">
       <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}
-              aria-label={`Examples for ${word.text}`}>
+              aria-label={t("Examples for {word}", { word: word.text })}>
         {open ? <T>Hide examples</T> : <T>Examples</T>}
       </button>
       {open && examples.isLoading ? <p role="status" className="small muted"><T>Loading examples…</T></p> : null}
@@ -275,9 +276,9 @@ function ExampleItem({ example }: { example: ExampleSentence }) {
 }
 
 function writeError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 429) return "Too many requests. Please wait a moment.";
-  if (error instanceof ApiError && error.status === 422) return "This word has no dictionary meaning to write an example for.";
-  return "An example could not be found right now. Please try again later.";
+  if (error instanceof ApiError && error.status === 429) return tr("Too many requests. Please wait a moment.");
+  if (error instanceof ApiError && error.status === 422) return tr("This word has no dictionary meaning to write an example for.");
+  return tr("An example could not be found right now. Please try again later.");
 }
 
 interface Pick {
@@ -347,8 +348,10 @@ function AddWord({ languageCode }: { languageCode: string }) {
       {pending ? (
         <div role="alert" className="above-level-confirm stack">
           <p>
-            “{pending.pick.headword}<T>” is</T> {pending.notice.level ?? <T>above</T>} <T>level</T>
-            {pending.notice.declaredLevel ? `, higher than the ${pending.notice.declaredLevel} you set` : ""}<T>. It may be hard for now. Add it anyway?</T>
+            {pending.notice.level
+              ? <T word={pending.pick.headword} level={pending.notice.level}>{"“{word}” is {level} level"}</T>
+              : <T word={pending.pick.headword}>{"“{word}” is above level"}</T>}
+            {pending.notice.declaredLevel ? <T declared={pending.notice.declaredLevel}>{", higher than the {declared} you set"}</T> : ""}<T>. It may be hard for now. Add it anyway?</T>
           </p>
           <p className="row">
             <button type="button" className="btn secondary small" disabled={save.isPending}
@@ -404,25 +407,26 @@ function AddWord({ languageCode }: { languageCode: string }) {
 }
 
 function searchError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 429) return "Too many lookups. Please wait a moment.";
-  return "The dictionary could not be searched. Please try again.";
+  if (error instanceof ApiError && error.status === 429) return tr("Too many lookups. Please wait a moment.");
+  return tr("The dictionary could not be searched. Please try again.");
 }
 
 // M1 S7d: words removed from Quick review that are not in this list (looked up, never saved).
 function OutOfQuickReview({ words, busy, onRestore }: {
   words: { conceptId: string; text: string }[]; busy: boolean; onRestore: (conceptId: string) => void;
 }) {
+  const t = useT();
   if (words.length === 0) return null;
   return (
     <section className="stack" aria-labelledby="out-of-quick-review">
       <h2 id="out-of-quick-review"><T>Out of Quick review</T></h2>
-      <p className="muted small"><T>Words you looked up and removed with “Bỏ mục này”.</T></p>
+      <p className="muted small"><T>Words you looked up and removed with “Remove this word from Quick review”.</T></p>
       <ul className="word-list">
         {words.map((word) => (
           <li key={word.conceptId} className="card word-row row between">
             <span className="expression">{word.text}</span>
             <button type="button" className="btn ghost small" onClick={() => onRestore(word.conceptId)} disabled={busy}
-                    aria-label={`Add ${word.text} back to Quick review`}>
+                    aria-label={t("Add {word} back to Quick review", { word: word.text })}>
               <T>Add back</T>
             </button>
           </li>

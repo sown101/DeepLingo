@@ -30,7 +30,7 @@ import {
 import { useWatchPosition } from "./workspace/useWatchPosition";
 import { SessionSummaryCard } from "./workspace/SessionSummaryCard";
 import type { SessionSummary, SummaryPart } from "./workspace/sessionSummary";
-import { T, useT } from "../../i18n/i18n";
+import { T, useT, tr } from "../../i18n/i18n";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
 const WORKSPACE_RETRY_MS = 30_000;
@@ -481,7 +481,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 <>
                   <span>
                     <strong><T>Study part</T></strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
-                    {region.segment_count} {region.segment_count === 1 ? <T>sentence</T> : <T>sentences</T>}
+                    <T n={region.segment_count}>{region.segment_count === 1 ? "{n} sentence" : "{n} sentences"}</T>
                     <PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />
                   </span>
                   <span className="row">
@@ -554,16 +554,16 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               ) : null}
             </div>
             <div className="row">
-              <label className="stack tight" htmlFor="transcript-selection-action">Khi chọn chữ
+              <label className="stack tight" htmlFor="transcript-selection-action">{t("When selecting text")}
                 <select id="transcript-selection-action" value={selectionAction} disabled={picking !== null}
                   onChange={event => setSelectionAction(event.target.value === "grammar" ? "grammar" : "lookup")}>
-                  <option value="lookup">Tra từ</option>
-                  <option value="grammar">Giải thích ngữ pháp</option>
+                  <option value="lookup">{t("Look up a word")}</option>
+                  <option value="grammar">{t("Grammar explanation")}</option>
                 </select>
               </label>
               <button type="button" className="btn secondary small" disabled={picking !== null || !activeSegment}
                 onClick={() => { if (activeSegment) handleGrammar(activeSegment,
-                  { start: 0, end: [...activeSegment.text].length }, "sentence"); }}>Phân tích cả câu</button>
+                  { start: 0, end: [...activeSegment.text].length }, "sentence"); }}>{t("Analyse the whole sentence")}</button>
             </div>
             <div
               className={picking ? "transcript-scroll picking" : "transcript-scroll"}
@@ -771,7 +771,7 @@ function regionErrorMessage(error: unknown): string {
   const code = error instanceof ApiError ? error.detail.code : undefined;
   if (code === "region_invalid") return "That part is too long. Choose up to 40 sentences (about 5 minutes).";
   if (code === "region_unavailable") return "The transcript has changed. Reload the page and choose the part again.";
-  return "We could not save your part. Please try again.";
+  return tr("We could not save your part. Please try again.");
 }
 
 function TranscriptRow({

@@ -5,6 +5,7 @@
 import type { CompanionEntry } from "./companionModels";
 import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
+import { tr } from "../../i18n/i18n";
 
 export interface RealtimeHint {
   /** The server's help step: 1 question and words, 2 adds a frame, 3 adds a model answer. */
@@ -177,7 +178,7 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
     }
     case "error":
       return { type: "error", code: str(message.code) ?? "realtime_error",
-               message: str(message.message) ?? "Something went wrong." };
+               message: str(message.message) ?? tr("Something went wrong.") };
     default:
       return null;
   }

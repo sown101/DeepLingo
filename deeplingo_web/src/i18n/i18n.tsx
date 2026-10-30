@@ -11,6 +11,13 @@ export function fill(text: string, params?: Record<string, string | number>): st
 const english: Translate = (text, params) => fill(text, params);
 const I18nContext = createContext<Translate>(english);
 
+// For code that runs when something happens (an error message built outside a component). It uses the language the
+// provider applied last. Text shown while rendering should use useT() or <T> so it follows the language when it changes.
+let active: Translate = english;
+export function tr(text: string, params?: Record<string, string | number>): string {
+  return active(text, params);
+}
+
 export function translatorFor(language: string | null | undefined, catalog: Record<string, string> = {}): Translate {
   if (language?.toLowerCase().startsWith("vi")) return (text, params) => fill(catalog[text] ?? text, params);
   return english;
@@ -42,6 +49,10 @@ export function I18nProvider({ language, children }: { language: string | null |
   }, [wantsVietnamese]);
 
   const translate = useMemo(() => translatorFor(effective, catalog ?? {}), [effective, catalog]);
+  useEffect(() => {
+    active = translate;
+    return () => { active = english; };
+  }, [translate]);
   return <I18nContext.Provider value={translate}>{children}</I18nContext.Provider>;
 }
 

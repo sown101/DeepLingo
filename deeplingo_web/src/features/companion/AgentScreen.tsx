@@ -19,7 +19,7 @@ export function AgentScreen() {
     <h1><T>Agent</T></h1>
     <nav className="row" aria-label={t("Agent modes")}>
       {[["conversation", "Conversation"], ["voice", "Live voice"]].map(([value, label]) =>
-        <Link key={value} className="btn secondary" aria-current={mode === value ? "page" : undefined} to={path(value)}>{label}</Link>)}
+        <Link key={value} className="btn secondary" aria-current={mode === value ? "page" : undefined} to={path(value)}>{t(label)}</Link>)}
     </nav>
     <Suspense fallback={<RouteContentLoading />}>
       {mode === "voice" ? <RealtimeScreen key={params.toString()} /> : <CompanionScreen />}

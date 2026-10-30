@@ -13,8 +13,9 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
 transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
-the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). Not done:
-the full i18n framework beyond the Phase 2 Vietnamese UI, and any Flutter feature other than Home/Progress.
+the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). Not done: the Home greeting
+spoken aloud (decided in the PRD, not built; it needs the owner's choice between device speech and the agent's voice), Flutter features
+other than Home/Progress (outside the assigned scope), and everything that needs the owner or real learners (below).
 
 Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,
 with the activity-calendar streak secondary. Progress reads word stages/review dates and cursor-paginated derived speaking
@@ -75,7 +76,7 @@ Azure or Gemini path is **verified in a real environment**.
 | Watch and Home | Agent knows the segment being watched (chain re-checked), video pauses when the learner speaks and waits for Resume; Home is a greeting, at most three suggestions and a small streak counting every speaking session |
 | Pronunciation | Per-turn audio held in memory only, scored once by Azure against the learner's own words; weak words only, no score |
 | Cleanup of the old memory path | The turn-based and realtime companion no longer have any memory code (ports, prompts, ticket fields, `remembered`/`memory_status` messages, quality-eval cases); the end of a conversation only adds follow-ups |
-| Vietnamese UI | The interface follows the support language (Vietnamese catalog loaded as its own chunk); roughly 590 strings translated, some composed sentences and error messages are still English |
+| Vietnamese UI | The interface follows the support language (Vietnamese catalog, about 800 strings, loaded as its own chunk). English text is the key; composed sentences are whole sentences, and labels, error messages built in code, `aria-label`s and captions go through the catalog. A test fails on a missing translation or on Vietnamese typed into a screen. Deliberate exceptions: the privacy notice (Vietnamese legal text awaiting review, Q8), the Chinese coverage warning (the owner's exact wording), the grammar bank content (Vietnamese only) and text returned by the server |
 | Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
 
 Migrations applied to the development database on 2026-10-30 (ledger names `agent_consent_signals`, `speaking_activity`,
@@ -167,6 +168,8 @@ linguistic correctness or complete level coverage. The migration `grammar_review
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
+
+- The Vietnamese translation was written by the agent and checked only by tests; no Vietnamese reader has reviewed it.
 
 - Phase 2 end to end: no live Gemini, Gemini Live or Azure call, no microphone or human voice, no echo test while a video plays,
   no mobile test; whether Azure scores the audio the app sends (trimmed turns) as expected, and Chinese quality of the two-pass

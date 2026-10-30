@@ -59,7 +59,7 @@ export function QuestionsPanel({
       <h2><T>Questions</T></h2>
       {note ? (
         <p className="muted" role="status">
-          {note}
+          <T>{note}</T>
         </p>
       ) : (
         <>

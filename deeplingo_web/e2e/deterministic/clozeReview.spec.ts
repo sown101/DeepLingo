@@ -64,9 +64,9 @@ for (const scenario of [
       return route.abort();
     });
     await page.goto(`http://localhost:5173/review/quick?question_type=cloze&group_id=${GROUP}`);
-    await expect(page.getByLabel("Dạng câu")).toHaveValue("cloze");
+    await expect(page.getByLabel("Question type")).toHaveValue("cloze");
     if (scenario.language === "zh") {
-      await expect(page.getByText("Tiếng Trung: nhập chữ Hán, không dùng pinyin.")).toBeVisible();
+      await expect(page.getByText("Chinese: type Chinese characters, not pinyin.")).toBeVisible();
     }
     await page.getByRole("textbox", { name: "Your answer for the blank" }).fill(scenario.typed);
     await page.getByRole("button", { name: "Check", exact: true }).click();

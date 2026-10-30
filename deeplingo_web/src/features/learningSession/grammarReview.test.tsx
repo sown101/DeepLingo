@@ -27,7 +27,7 @@ describe("grammar review", () => {
           onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
         } as unknown as AppContainer}><ReviewScreen /></ContainerProvider>
       </QueryClientProvider></MemoryRouter>);
-    const link = await screen.findByRole("link", { name: "Ôn từ vựng" });
+    const link = await screen.findByRole("link", { name: "Vocabulary review" });
     expect(link.getAttribute("href")).toContain("group_id=notebook");
     expect(link.getAttribute("href")).toContain("question_type=cloze");
     expect(list).not.toHaveBeenCalled();
@@ -35,8 +35,8 @@ describe("grammar review", () => {
   it("shows an honest empty state for unapproved banks", async () => {
     const get = vi.fn().mockResolvedValue({ ...catalog, levels: [], bank_hash: null, points: [], topics: [] });
     const post = vi.fn(); mount({ get, post });
-    expect(await screen.findByText(/đang được chuẩn bị/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Bắt đầu" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/is being prepared/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
   it("uses stored selectors and retries with the same attempt after an unknown network outcome", async () => {
@@ -45,17 +45,17 @@ describe("grammar review", () => {
       .mockImplementation(async (_path, body) => ({ attempt_id: body.attempt_id, question_id: body.question_id,
         is_correct: false, correct_option_id: "b", explanation: "Stored explanation" }));
     mount({ get, post }); const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Bắt đầu" }));
+    await user.click(await screen.findByRole("button", { name: "Start" }));
     await user.click(await screen.findByLabelText("Option a"));
-    await user.click(screen.getByRole("button", { name: "Kiểm tra" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/gửi lại/);
+    await user.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/send it again/);
     expect(screen.getByLabelText("Option b")).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Kiểm tra" }));
+    await user.click(screen.getByRole("button", { name: "Check" }));
     expect(await screen.findByText("Stored explanation")).toBeInTheDocument();
     expect(post.mock.calls[0][1]).toEqual(post.mock.calls[1][1]);
     expect(Object.keys(post.mock.calls[0][1]).sort()).toEqual(["attempt_id", "bank_hash", "question_id", "selected_option_id"]);
-    await user.click(screen.getByRole("button", { name: "Câu tiếp" }));
-    expect(await screen.findByText("Đã hoàn thành lượt ôn.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next question" }));
+    expect(await screen.findByText("Practice round complete.")).toBeInTheDocument();
   });
   it("rejects malformed choices, counts and hashes", () => {
     for (const value of [{ ...catalog, bank_hash: "bad" }, { ...catalog, points: [{ ...catalog.points[0], correct_count: -1 }] },
