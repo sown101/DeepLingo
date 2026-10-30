@@ -11,12 +11,12 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 ## Where the product stands
 
-Phase 1 and Phase 2 are merged: #31 and #32 are ancestors of `origin/main` at `cc541be` (checked in Git on 2026-10-29).
-The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested locally** in `codex/cloze-recall`.
-Its migration (`quick_review_cloze`) was applied to the development database on 2026-10-30 with the Phase 2 deploy;
-the cloze flow itself has not been **verified in a real environment** (below). Transcript grammar, i18n, grammar review and notebook proposals are next.
+Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
+transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
+the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). Not done:
+the full i18n framework beyond the Phase 2 Vietnamese UI, and any Flutter feature other than Home/Progress.
 
-Flutter Home/Progress is **code written**, **tested locally** on its own branch. Home reads the server greeting and at most three suggestions,
+Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,
 with the activity-calendar streak secondary. Progress reads word stages/review dates and cursor-paginated derived speaking
 history, with language/video filters, retry, stale-data notices and bounded polling. It does not compute grades or write word
 stages. The old skills/mastery UI and repository have been removed after the owner approved the named files and test changes.
@@ -26,7 +26,7 @@ Chinese video coverage keeps its label and percentage with the visible warning "
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
 
-FR-8.2 transcript grammar is **code written**, **tested locally** on `codex/transcript-grammar` (base `d0f871f`).
+FR-8.2 transcript grammar is **code written**, **tested locally** and merged into `main`.
 Trusted grammar annotations now reach Watch. Learners choose lookup or grammar before selecting text, or analyze the
 whole sentence. Three short sections prefer repo-authored Vietnamese drafts; on-demand AI fallback has a shared
 source/language/version cache and an unverified label. Grammar requests do not record lookups, word state, rungs or FSRS.
@@ -48,13 +48,14 @@ are on the development environment since 2026-10-30; no live AI call was made, s
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
-Agent notebook topic proposals are **code written**, **tested locally** on a separate branch: learners select up to 50 own saved words,
+Agent notebook topic proposals are **code written**, **tested locally** and merged into `main` (PR #41): learners select up to 50 own saved words,
 request up to five proposed topic groups and confirm each group with one click. Viewing/dismissing a proposal never
 writes notebooks. Confirmation creates or reuses an own same-language notebook by name and adds membership through
 the owner-approved draft RPC, preserving existing members, word status, FSRS and rungs. Existing list/row limits remain.
-The two endpoints and exact architecture allowlist additions were approved by the owner. The migration has not been
-applied; no deploy or real AI provider call was performed. Real model quality and PostgreSQL/RLS/concurrency are not
-**verified in a real environment**. Backend pytest: **2197 passed, 1 skipped**; architecture: **102 passed**;
+The two endpoints and exact architecture allowlist additions were approved by the owner. The migration
+`apply_notebook_topic_proposal` and the code are on the development environment since 2026-10-30; the confirmation step ran there with
+a disposable learner (notebook created, second confirmation added nothing, an unknown word refused). The proposal step, which calls
+a model, was not run, so its quality is not **verified in a real environment**. Backend pytest: **2197 passed, 1 skipped**; architecture: **102 passed**;
 web typecheck, **509 tests** (two workers), lint (0 errors/3 existing warnings), build/bundle **114.3 / 115 KiB**,
 deterministic browser **78 passed**, Node helpers **30 passed**. Automated checks use fake AI and storage.
 The first unbounded web run timed out in an existing Agent-shell test; it and the full suite passed with two workers,
@@ -78,7 +79,7 @@ Azure or Gemini path is **verified in a real environment**.
 | Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
 
 Migrations applied to the development database on 2026-10-30 (ledger names `agent_consent_signals`, `speaking_activity`,
-`transcript_grammar_cache`, `quick_review_cloze`, `drop_companion_memory`). The last one, applied after the new code was running
+`transcript_grammar_cache`, `quick_review_cloze`, `drop_companion_memory`, `grammar_review_results`, `apply_notebook_topic_proposal`). The last one, applied after the new code was running
 and with the owner's explicit go-ahead, dropped `v3.learner_companion_memory` (4 rows) and `v3.learner_companion_settings` (3 rows)
 and removed the memory table from the retention purge; checked afterwards that both tables are gone.
 
@@ -90,12 +91,12 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
-- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-phase2:bfb01fa` built from `main` at `bfb01fa`
-  (dependencies and environment unchanged); API `https://34-143-205-183.sslip.io/api/v1/v3`. The override is
-  `/home/Lenovo/phase2-release-bfb01fa/runtime.override.json`, used with the existing acceptance compose and `run.env`;
-  the previous override (`/home/Lenovo/l4-release-8f0r4s/runtime.override.json`, image from `74eb364`) is kept for rollback,
-  but an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves the web build of `bfb01fa` (31 files, dist sha256 `b89d1798be3f`).
+- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-main:8f13cc3` built from `main` at `8f13cc3`
+  (dependencies and environment unchanged; the image also carries `content/grammar_review`); API
+  `https://34-143-205-183.sslip.io/api/v1/v3`. The override is `/home/Lenovo/main-release-8f13cc3/runtime.override.json`, used with the
+  existing acceptance compose and `run.env`; the previous overrides (`/home/Lenovo/phase2-release-bfb01fa/` and
+  `/home/Lenovo/l4-release-8f0r4s/`) are kept for rollback, but an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves the web build of `8f13cc3` (31 files, dist sha256 `073e73d3c65a`).
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
@@ -139,33 +140,12 @@ This verifies the CI runner, not application behaviour in development/production
 The owner's approval of this configuration is recorded in PRD Q9; full workflow and branch CI evidence are in PR #34.
 "Web Quality" and "Web Full Product E2E" stay as they are.
 
-The grammar-bank offline validator and 32 AI-authored questions are **code written**, **tested locally** on their own branch,
-not **verified in a real environment**. The bank uses
-DeepLingo's own catalogue (the owner's Q16 decision), with four points and sixteen questions per language, English A1
-and Chinese HSK1, explained in Vietnamese. The owner approved drafting inside this Codex session, with no additional
-provider calls. On 2026-10-30 the owner approved eight samples (one per point) and accepted the 32-question batch.
-Both banks record that approval against their unchanged content hashes; this is not deployment approval.
-The same branch adds a separate Grammar
-section in Review, the approved catalog/answer endpoints, server grading from stored answers, private per-point results,
-and a forward-only draft migration for the result table and two service-role-only RPCs. Results are included in the
-learner export and cascade when the profile is deleted. Docker packaging includes only this new bank directory.
-No database migration or deploy has been performed. Word assessment, FSRS and rungs are not used by this feature.
-The validator requires owner sample approval tied to the exact content hash before a bank is eligible for release.
-Automatic checks do not establish linguistic correctness or complete level coverage. The owner stopped this task's
-i18n work because an uncommitted implementation already exists in the original checkout.
-
-Grammar-bank candidate, synchronized with `origin/main` at `4356a70` (merged cloze and transcript grammar),
-checked on 2026-10-30 from backend/: `python -m pytest -q` **2277 passed, 1 skipped**;
-`python -m pytest -q tests/architecture` **102 passed**, including import-linter;
-the bank/review suites **46 passed** after recording approval. Offline CLI `--for-release` accepts both approved banks;
-synthetic unapproved banks and changed-content approval hashes remain rejected. Repository-bank tests were updated
-because the owner changed the content status from draft to sample-approved; no draft protection was removed.
-The architecture surface allowlist/contract adds exactly the two owner-approved grammar endpoints to each set.
-The separate Review entry and API router preserve main's word-review implementation and notebook/question-type selectors.
-Web typecheck, **517 tests**, lint (0 errors, 3 existing warnings), build and bundle budget (**114.6 / 115 KiB**) pass;
-deterministic browser tests **82 passed**, including navigation into grammar and English/Chinese answer flows; four Node helper suites
-**30 passed**. All services are mocked. The migration and database concurrency/RLS have not been executed in PostgreSQL.
-No external AI provider, database or deployed application was exercised for this candidate.
+The grammar review bank (FR-8.3) is merged into `main` (PR #40): an offline validator, 32 AI-authored questions in DeepLingo's own
+catalogue (Q16; English A1 and Chinese HSK1, four points and sixteen questions per language, explained in Vietnamese), a separate
+Grammar section in Review, server grading from stored answers and private per-point results. The owner approved eight samples (one
+per point) and accepted the 32-question batch on 2026-10-30; the approval is bound to the content hashes. Results are in the learner
+export and cascade when the profile is deleted. Word assessment, FSRS and rungs are not used. Automatic checks do not establish
+linguistic correctness or complete level coverage. The migration `grammar_review_results` is applied on the development database.
 
 ## Verified in a real environment (development, disposable learners, then deleted)
 
@@ -178,6 +158,12 @@ No external AI provider, database or deployed application was exercised for this
   nothing); API ownership, RLS and export of video links.
 - L4: four synthetic history rows through the real API and hosted web in English and Chinese (pagination, filters, A to B
   isolation). No AI call.
+- 2026-10-30, `main` at `8f13cc3`: a disposable learner (created and removed through Supabase Auth, run inside the API container
+  because the public API accepts only tester IPs; no AI, Azure or speech call) ran consent grant/revoke and signals, dictionary
+  search and saving three words, Quick review previews (choice and cloze) and a choice session start, topic notebook confirmation,
+  the grammar review in English and Chinese (answer, idempotent resend, changed choice and stale bank hash refused with 409, no
+  review state written), export, and account deletion with typed `DELETE` (auth user, profile and grammar and consent rows gone).
+  Each run ended with no leftover test rows. The Cloze session itself, the browser UI, voice and Flutter were not exercised.
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
