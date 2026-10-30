@@ -35,6 +35,7 @@ from app.modules.learning.api.grammar_review import router as grammar_review_rou
 
 router = APIRouter()
 
+
 @router.get("/learner/me/session-activities/{session_activity_id}/execute", response_model=ActivityExecutionResult)
 def get_activity_execution(
     session_activity_id: UUID,
