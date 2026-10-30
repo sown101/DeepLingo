@@ -2,9 +2,11 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { MyWord } from "../words/wordsModels";
+import { T, useT } from "../../i18n/i18n";
 
 // Browsing reads existing words and examples only. No session, answer or learner-state write.
 export function FamiliarizationCards({ language, groupId }: { language?: string; groupId?: string }) {
+  const t = useT();
   const { words, lists, learningSession } = useContainer();
   const [index, setIndex] = useState(0);
   const [meaningFirst, setMeaningFirst] = useState(false);
@@ -16,38 +18,38 @@ export function FamiliarizationCards({ language, groupId }: { language?: string;
     enabled: !!language });
 
   if (notebook.isError || (groupId && notebook.data && notebook.data.languageCode !== language)) {
-    return <div role="alert" className="card stack"><p>Notebook could not be loaded for this language.</p>
-      <button className="btn secondary" onClick={() => void notebook.refetch()}>Retry notebook</button></div>;
+    return <div role="alert" className="card stack"><p><T>Notebook could not be loaded for this language.</T></p>
+      <button className="btn secondary" onClick={() => void notebook.refetch()}><T>Retry notebook</T></button></div>;
   }
   if (wordQuery.isError || skips.isError) {
-    return <div role="alert" className="card stack"><p>Your review words could not be loaded.</p>
-      <button className="btn secondary" onClick={() => { void wordQuery.refetch(); void skips.refetch(); }}>Retry</button></div>;
+    return <div role="alert" className="card stack"><p><T>Your review words could not be loaded.</T></p>
+      <button className="btn secondary" onClick={() => { void wordQuery.refetch(); void skips.refetch(); }}><T>Retry</T></button></div>;
   }
   if (!language || wordQuery.isPending || skips.isPending || (groupId && notebook.isPending)) {
-    return <p role="status">Loading your cards…</p>;
+    return <p role="status"><T>Loading your cards…</T></p>;
   }
   const members = groupId ? new Set(notebook.data?.words.map(word => word.conceptId)) : null;
   const skipped = new Set(skips.data.conceptIds);
   const cards = orderedCards(wordQuery.data.words, language, members, skipped, Date.now());
-  if (cards.length === 0) return <div className="card"><p>No due or new words to browse. Save words to see them here.</p></div>;
+  if (cards.length === 0) return <div className="card"><p><T>No due or new words to browse. Save words to see them here.</T></p></div>;
   const position = index % cards.length;
   const word = cards[position];
 
   return <div className="stack familiarization-cards">
-    <p className="muted">Flip to explore. This does not change your review schedule or word stages.</p>
+    <p className="muted"><T>Flip to explore. This does not change your review schedule or word stages.</T></p>
     <div className="row between">
-      <span className="small">Card {position + 1} of {cards.length}</span>
+      <span className="small"><T>Card</T> {position + 1} <T>of</T> {cards.length}</span>
       <button type="button" className="btn ghost small" onClick={() => setMeaningFirst(!meaningFirst)}>
-        {meaningFirst ? "Word first" : "Meaning first"}
+        {meaningFirst ? <T>Word first</T> : <T>Meaning first</T>}
       </button>
     </div>
-    <progress className="review-progress" aria-label="Cards viewed" max={cards.length} value={position + 1} />
+    <progress className="review-progress" aria-label={t("Cards viewed")} max={cards.length} value={position + 1} />
     <Flashcard key={`${word.conceptId}:${meaningFirst}:${index}`} word={word} meaningFirst={meaningFirst} />
     <div className="row between familiarization-navigation">
       <button type="button" className="btn secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>
-        Previous card
+        <T>Previous card</T>
       </button>
-      <button type="button" className="btn primary" onClick={() => setIndex(index + 1)}>Next card</button>
+      <button type="button" className="btn primary" onClick={() => setIndex(index + 1)}><T>Next card</T></button>
     </div>
   </div>;
 }
@@ -66,6 +68,7 @@ function orderedCards(words: MyWord[], language: string, members: Set<string> | 
 }
 
 function Flashcard({ word, meaningFirst }: { word: MyWord; meaningFirst: boolean }) {
+  const t = useT();
   const { words } = useContainer();
   const [flipped, setFlipped] = useState(false);
   const examples = useQuery({ queryKey: ["familiarization-examples", word.conceptId],
@@ -73,23 +76,23 @@ function Flashcard({ word, meaningFirst }: { word: MyWord; meaningFirst: boolean
   const showWord = flipped === meaningFirst;
   const example = examples.data?.[0];
   return <div className="stack">
-    <button type="button" className="review-flashcard" aria-label="Flip card" aria-pressed={flipped}
+    <button type="button" className="review-flashcard" aria-label={t("Flip card")} aria-pressed={flipped}
       onClick={() => setFlipped(!flipped)}>
-      <span className="review-card-label">{showWord ? "Word" : "Meaning"}</span>
+      <span className="review-card-label">{showWord ? <T>Word</T> : <T>Meaning</T>}</span>
       {showWord ? <span className="review-card-word">{word.text}</span> : <>
-        <span className="review-card-meaning">{word.gloss || "Meaning not available."}</span>
-        <span className="review-card-example">{example?.text ?? (examples.isPending ? "Loading example…" :
-          examples.isError ? "Example could not be loaded." : "No saved example available.")}</span>
+        <span className="review-card-meaning">{word.gloss || <T>Meaning not available.</T>}</span>
+        <span className="review-card-example">{example?.text ?? (examples.isPending ? <T>Loading example…</T> :
+          examples.isError ? <T>Example could not be loaded.</T> : <T>No saved example available.</T>)}</span>
         {example?.translation ? <span className="small muted">{example.translation}</span> : null}
       </>}
-      <span className="review-card-hint">Click or press Space to flip</span>
+      <span className="review-card-hint"><T>Click or press Space to flip</T></span>
     </button>
     {!showWord && examples.isError ? <div role="alert" className="row">
-      <span>Example could not be loaded.</span>
-      <button className="btn ghost small" onClick={() => void examples.refetch()}>Retry example</button>
+      <span><T>Example could not be loaded.</T></span>
+      <button className="btn ghost small" onClick={() => void examples.refetch()}><T>Retry example</T></button>
     </div> : null}
     {!showWord && example ? <p className="small muted dictionary-credit">
-      {example.aiGenerated ? "Example written by AI" : <>Source: {example.sourceUrl ?
+      {example.aiGenerated ? <T>Example written by AI</T> : <><T>Source:</T> {example.sourceUrl ?
         <a href={example.sourceUrl} target="_blank" rel="noopener noreferrer">{example.sourceName ?? example.sourceKind}</a>
         : example.sourceName ?? example.sourceKind}
         {example.licenseName ? <>, {example.licenseUrl ?

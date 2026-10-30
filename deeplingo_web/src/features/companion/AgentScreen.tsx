@@ -1,12 +1,13 @@
 import { lazy, Suspense } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { RouteContentLoading } from "../../app/RouteSuspense";
+import { T, useT } from "../../i18n/i18n";
 
 const CompanionScreen = lazy(() => import("./CompanionScreen").then(module => ({ default: module.CompanionScreen })));
 const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ default: module.RealtimeScreen })));
-const SpeakingPracticeScreen = lazy(() => import("./SpeakingPracticeScreen").then(module => ({ default: module.SpeakingPracticeScreen })));
 
 export function AgentScreen() {
+  const t = useT();
   const [params] = useSearchParams();
   const mode = params.get("mode") ?? "conversation";
   function path(nextMode: string) {
@@ -15,14 +16,14 @@ export function AgentScreen() {
     return `/agent?${next}`;
   }
   return <section className="stack agent-screen">
-    <h1>Agent</h1>
-    <nav className="row" aria-label="Agent modes">
-      {[["conversation", "Conversation"], ["voice", "Live voice"], ["words", "Choose words"]].map(([value, label]) =>
+    <h1><T>Agent</T></h1>
+    <nav className="row" aria-label={t("Agent modes")}>
+      {[["conversation", "Conversation"], ["voice", "Live voice"]].map(([value, label]) =>
         <Link key={value} className="btn secondary" aria-current={mode === value ? "page" : undefined} to={path(value)}>{label}</Link>)}
     </nav>
     <Suspense fallback={<RouteContentLoading />}>
-      {mode === "words" ? <SpeakingPracticeScreen /> : mode === "voice" ? <RealtimeScreen key={params.toString()} /> : <CompanionScreen />}
+      {mode === "voice" ? <RealtimeScreen key={params.toString()} /> : <CompanionScreen />}
     </Suspense>
-    <div className="row"><Link to="/speaking/jam">Speak for one minute</Link><Link to="/companion/memory">Companion memory</Link></div>
+    <div className="row"><Link to="/speaking/jam"><T>Speak for one minute</T></Link><Link to="/account"><T>What the agent knows about you</T></Link></div>
   </section>;
 }

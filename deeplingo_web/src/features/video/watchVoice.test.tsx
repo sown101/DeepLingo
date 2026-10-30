@@ -57,7 +57,7 @@ function mount() {
     getWorkspace: vi.fn(async () => ({ library_item_id: LIB, position_ms: null, region: null })),
     saveWatchPosition: vi.fn(async () => ({ library_item_id: LIB, position_ms: null, region: null })),
   };
-  const companion = { start: vi.fn().mockResolvedValue(null), getAgentConsent: vi.fn().mockResolvedValue({ status: "ask" }) };
+  const companion = { start: vi.fn().mockResolvedValue(null), getAgentConsent: vi.fn().mockResolvedValue({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }) };
   const gateway = { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -125,7 +125,7 @@ describe("agent on the watch screen", () => {
     act(() => {
       FakeSocket.last!.open();
       FakeSocket.last!.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Long talk" });
-      FakeSocket.last!.receive({ type: "ended", reason: "learner_ended", remembered: false, follow_ups: [] });
+      FakeSocket.last!.receive({ type: "ended", reason: "learner_ended", follow_ups: [] });
       FakeSocket.last!.close(1000);
     });
     frame.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 2 } });  // paused
@@ -134,5 +134,23 @@ describe("agent on the watch screen", () => {
     expect(frame.commands().map((command) => command.func)).toContain("playVideo");
     frame.send({ event: "infoDelivery", info: { currentTime: 5.5, playerState: 1 } });
     expect(screen.queryByRole("button", { name: "Resume video" })).not.toBeInTheDocument();
+  });
+
+  it("pauses the video again when the learner starts speaking, even if it was started again", async () => {
+    mount();
+    const frame = await connectPlayer();
+    frame.send({ event: "onReady" });
+    frame.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
+    await userEvent.click(await screen.findByRole("button", { name: "Talk about this part" }));
+    await vi.waitFor(() => expect(FakeSocket.last).not.toBeNull());
+    act(() => {
+      FakeSocket.last!.open();
+      FakeSocket.last!.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Long talk" });
+    });
+    const pauses = () => frame.commands().filter((command) => command.func === "pauseVideo").length;
+    const before = pauses();
+    frame.send({ event: "infoDelivery", info: { currentTime: 6, playerState: 1 } });  // the learner played it again
+    act(() => FakeSocket.last!.receive({ type: "transcript", role: "learner", text: "I think" }));
+    expect(pauses()).toBe(before + 1);
   });
 });

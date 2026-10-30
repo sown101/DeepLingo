@@ -42,6 +42,25 @@ application, deploy or live AI call was performed. This is not **verified in a r
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
+Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database; nothing of it is
+**verified in a real environment**, and its three migrations are **not applied** anywhere (below).
+
+| Part | What it does |
+|---|---|
+| Consent and signals | One revocable voice consent, enforced by the server before every voice session; closed-code personalization signals (interest, goal, error kind, pace, turn length) the learner can view and delete in Profile; the old free-text companion memory is no longer read or written |
+| Agent choice of words | In a free conversation the agent picks up to 12 due words of one notebook (topic); the learner may change the topic; the word-selection screen is gone |
+| Every conversation counts | Saved words said in any consented conversation are checked (form match, then model for meaning); assistance is derived from what the agent said before each turn; paused words count |
+| Help and summary | Server-owned Help ladder, Ideas, Explain, Sound natural, "I don't know" detection; end-of-session summary with counts, words to reuse, weak words and fixed grammar notes |
+| Watch and Home | Agent knows the segment being watched (chain re-checked), video pauses when the learner speaks and waits for Resume; Home is a greeting, at most three suggestions and a small streak counting every speaking session |
+| Pronunciation | Per-turn audio held in memory only, scored once by Azure against the learner's own words; weak words only, no score |
+| Cleanup of the old memory path | The turn-based and realtime companion no longer have any memory code (ports, prompts, ticket fields, `remembered`/`memory_status` messages, quality-eval cases); the end of a conversation only adds follow-ups |
+| Vietnamese UI | The interface follows the support language (Vietnamese catalog loaded as its own chunk); roughly 590 strings translated, some composed sentences and error messages are still English |
+| Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
+
+Migrations written, not applied: `20261029120000_agent_consent_signals.sql`, `20261030150000_drop_companion_memory.sql`
+(run only after the matching code is deployed), `20261029140000_speaking_activity.sql` (now also records turns and reuse words). Applying any of them needs the
+owner's approval for the environment.
+
 ## Development environment (as last recorded)
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
@@ -58,6 +77,13 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Phase 2 completion merged with `origin/main` at `4356a70` (2026-10-30, isolated worktree, fake AI/ticket settings): backend
+`python -m pytest -q` **2305 passed, 1 skipped, 1 failed** (`test_failed_reviewed_artifact_preserved_byte_for_byte`: a Windows checkout turns
+the old migration's LF into CRLF; the Git blob matches the expected hash and Linux CI is the reference). Web `npm run typecheck` clean,
+`npm test` **510 passed** in 59 files, `npm run lint` 0 errors (3 existing Hooks warnings), `npm run build` and `npm run check:bundle`
+**114.5 / 115 KiB**. `npm run test:e2e:deterministic -- --workers=2`: **80 passed** after the owner-approved change to `transcriptGrammar.spec.ts` 
+(it now answers the Watch screen's `GET /learner/me/agent/consent` like the other specs; before it, 2 cases failed on that request). Not verified in a real environment.
 
 FR-5.3 candidate includes `origin/main` at `d0f871f`; checks ran on 2026-10-29/30 in an isolated worktree:
 backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
@@ -98,6 +124,10 @@ the branch CI result and full workflow are recorded in its PR. "Web Quality" and
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
+
+- Phase 2 end to end: no live Gemini, Gemini Live or Azure call, no microphone or human voice, no echo test while a video plays,
+  no mobile test; whether Azure scores the audio the app sends (trimmed turns) as expected, and Chinese quality of the two-pass
+  method; whether the model follows the help-ladder cues and calls the note functions only when asked.
 
 - Human speech and microphone quality, positive Chinese word-use evidence, independent use (R4) in a real session, and any
   learning outcome or calibration. No human-learner study has been run.

@@ -163,11 +163,18 @@ class FakeVerifier:
 _DEFAULT = object()
 
 
+class GrantedConsent:
+    """The learner's stored voice consent, granted (the server checks it before any voice session)."""
+
+    def has_consent(self, user_id):
+        return True
+
+
 def service(*, voice=_DEFAULT, enabled=True, allowed=(OWNER,), limits=None):
     limits = limits or RealtimeLimits()
     return RealtimeCompanionService(
         companion=make_service(), voice=FakeVoice() if voice is _DEFAULT else voice,
-        gate=RealtimeGate(limits), verifier=FakeVerifier(),
+        gate=RealtimeGate(limits), verifier=FakeVerifier(), consent=GrantedConsent(),
         policy=RealtimePolicy(enabled=enabled, allowed_user_ids=frozenset(allowed), limits=limits))
 
 
@@ -228,14 +235,14 @@ def test_provider_failure_is_not_learner_failure():
     assert channel.closed == 1011 and channel.json[-1]["code"] == "realtime_unavailable"
 
 
-def test_a_conversation_relays_audio_and_transcripts_and_ends_with_memory_and_follow_ups():
+def test_a_conversation_relays_audio_and_transcripts_and_ends_with_follow_ups():
     voice = FakeVoice()
     relay = service(voice=voice)
     channel = FakeChannel([auth(), start(day="2026-10-17")])
     ended = []
     relay.companion.end_conversation = lambda user, prepared, history, day: (
         ended.append((user.id, [(m.role, m.text) for m in history], day)) or
-        type("Finish", (), {"remembered": True, "follow_ups": []})())
+        type("Finish", (), {"follow_ups": []})())
 
     async def scenario():
         task = asyncio.create_task(relay.run(channel))
@@ -256,7 +263,7 @@ def test_a_conversation_relays_audio_and_transcripts_and_ends_with_memory_and_fo
     assert {"type": "audio_format", "sample_rate": 24000, "encoding": "pcm_s16le", "channels": 1} in channel.json
     assert [m for m in channel.json if m["type"] == "transcript"][-1]["text"] == "Flying is fun! Where do you fly?"
     assert channel.types()[-1] == "ended" and channel.json[-1]["reason"] == "learner_ended"
-    assert channel.json[-1]["remembered"] is True and channel.closed == 1000 and voice.connection.closed
+    assert "remembered" not in channel.json[-1] and channel.closed == 1000 and voice.connection.closed
     assert ended[0][1] == [("learner", "I like flying."), ("companion", "Flying is fun! Where do you fly?")]
     assert str(ended[0][2]) == "2026-10-17"
 

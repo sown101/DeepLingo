@@ -69,7 +69,16 @@ def database():
                      {"id": OTHER, "display_name": "Someone else"}],
         "learner_known_concepts": [{"user_id": USER, "concept_id": CONCEPT, "language_code": "en", "created_at": "t"},
                                    {"user_id": OTHER, "concept_id": str(uuid4()), "language_code": "en", "created_at": "t"}],
-        "learner_companion_memory": [{"user_id": USER, "kind": "interest", "text": "Thích bóng đá"}],
+        "learner_speaking_activity": [
+            {"user_id": USER, "language_code": "en", "source": "jam", "seconds": 61, "occurred_at": "t"},
+            {"user_id": OTHER, "language_code": "en", "source": "conversation", "seconds": 9, "occurred_at": "t"}],
+        "learner_agent_consent": [{"user_id": USER, "voice_consent": True, "decided_at": "t", "updated_at": "t"},
+                                  {"user_id": OTHER, "voice_consent": False, "decided_at": "t", "updated_at": "t"}],
+        "learner_personalization_signals": [
+            {"user_id": USER, "language_code": "en", "kind": "error_type", "code": "verb_tense", "usage_count": 3,
+             "created_at": "t", "updated_at": "t"},
+            {"user_id": OTHER, "language_code": "en", "kind": "topic", "code": "food", "usage_count": 1,
+             "created_at": "t", "updated_at": "t"}],
         "learner_videos": [{"id": item, "user_id": USER, "video_id": video, "created_at": "t"}],
         "learner_video_workspaces": [{"library_item_id": item, "user_id": USER, "position_ms": 520_000},
                                      {"library_item_id": str(uuid4()), "user_id": OTHER, "position_ms": 1}],
@@ -104,7 +113,12 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert document["format"] == EXPORT_FORMAT and document["user_id"] == USER
     assert document["learner"]["profile"]["display_name"] == "Sơn"
     assert [row["concept_id"] for row in document["learner"]["known_concepts"]] == [CONCEPT]
-    assert document["learner"]["companion_memory"][0]["text"] == "Thích bóng đá"
+    # FR-6.2: the export carries the voice consent record and the personalization signals, only the learner's own.
+    assert document["learner"]["voice_consent"]["voice_consent"] is True
+    assert [(row["kind"], row["code"], row["usage_count"]) for row in document["learner"]["personalization_signals"]]         == [("error_type", "verb_tense", 3)]
+    assert "companion_memory" not in document["learner"]
+    # FR-4.2: the facts behind the practice streak are the learner's own data too.
+    assert [(row["source"], row["seconds"]) for row in document["learning"]["speaking_activity"]] == [("jam", 61)]
     assert document["library"][0]["video"]["title"] == "Neil's job"
     assert [row["watch_position_ms"] for row in document["library"]] == [520_000]
     assert [row["status"] for row in document["learning"]["sessions"]] == ["completed"]
@@ -116,7 +130,8 @@ def test_export_contains_only_the_learners_rows_and_labels_referenced_concepts()
     assert document["concepts"] == {CONCEPT: "fly"}
     for table, _, filters in db.queries:
         if table in {"learner_known_concepts", "learning_sessions", "attempts", "review_states", "learner_videos",
-                     "learner_companion_memory", "learner_video_workspaces"}:
+                     "learner_agent_consent", "learner_personalization_signals", "learner_video_workspaces",
+                     "learner_speaking_activity"}:
             assert filters == {"user_id": USER}
 
 

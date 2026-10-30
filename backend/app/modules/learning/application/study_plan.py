@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Callable, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from app.modules.learner.contracts import MemoryKind
-from app.modules.learning.application.companion_ports import CompanionMemory
 from app.modules.learning.application.speaking_ports import StructuredTextModel
 from app.modules.learning.application.study_plan_prompts import (
     STUDY_PLAN_PROMPT_VERSION,
@@ -125,6 +123,17 @@ class StudyPlanItemView(BaseModel):
     companion_entry: str | None
 
 
+class YesterdaySpeaking(BaseModel):
+    """What the learner did in speaking yesterday: counts and the names of their own saved words only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessions: int
+    minutes: int
+    turns: int
+    reuse_words: list[str]
+
+
 class StudyPlanView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -133,6 +142,28 @@ class StudyPlanView(BaseModel):
     language_code: str
     intro: str
     items: list[StudyPlanItemView]
+    yesterday: YesterdaySpeaking | None = None  # FR-3.10: the "end of day" greeting at Home the next day
+
+
+def summarize_yesterday(rows, *, today: date, utc_offset_minutes: int) -> YesterdaySpeaking | None:
+    """The learner's speaking sessions of local yesterday, as counts and up to six word names."""
+    offset = timedelta(minutes=utc_offset_minutes)
+    sessions, seconds, turns, words = 0, 0, 0, []
+    for entry in sorted(rows, key=lambda item: str(item.get("occurred_at"))):
+        when = datetime.fromisoformat(str(entry["occurred_at"]).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        if (when + offset).date() != today - timedelta(days=1):
+            continue
+        sessions += 1
+        seconds += int(entry.get("seconds") or 0)
+        turns += int(entry.get("turns") or 0)
+        words += [word for word in (entry.get("reuse_words") or [])
+                  if isinstance(word, str) and 0 < len(word.strip()) <= 60]
+    if sessions == 0:
+        return None
+    return YesterdaySpeaking(sessions=sessions, minutes=-(-seconds // 60), turns=turns,
+                             reuse_words=list(dict.fromkeys(word.strip() for word in words))[:6])
 
 
 def _item_view(item: StoredPlanItem) -> StudyPlanItemView:
@@ -147,21 +178,23 @@ def _item_view(item: StoredPlanItem) -> StudyPlanItemView:
 
 class StudyPlanService:
     def __init__(self, *, preferences, library, videos, reviews: ReviewReadiness, saved_words: SavedWordCount,
-                 memory: CompanionMemory | None, model: StructuredTextModel | None, store: StudyPlanStore,
-                 resume: ResumeReader | None = None,
+                 recurring, model: StructuredTextModel | None, store: StudyPlanStore,
+                 resume: ResumeReader | None = None, speaking=None,
                  clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
         self.preferences = preferences
         self.library = library
         self.videos = videos
         self.reviews = reviews
         self.saved_words = saved_words
-        self.memory = memory
+        # The learner's recurring kinds of grammar mistake (closed codes), only under their stored consent.
+        self.recurring = recurring
         self.model = model
         self.store = store
         self.resume = resume
+        self.speaking = speaking
         self.clock = clock
 
-    def today(self, user, day: date) -> StudyPlanView:
+    def today(self, user, day: date, utc_offset_minutes: int = 0) -> StudyPlanView:
         """``day`` is the learner's local date; it only names the plan and must be near today (UTC)."""
         utc_today = self.clock().date()
         if abs((day - utc_today).days) > 1:
@@ -181,7 +214,20 @@ class StudyPlanService:
             if stored is None:
                 raise StudyPlanError("unavailable", "plan_unavailable", "Your plan is not available right now.")
         return StudyPlanView(plan_id=stored.id, day=stored.plan_day, language_code=stored.language_code,
-                             intro=stored.intro, items=[_item_view(item) for item in stored.items])
+                             intro=stored.intro, items=[_item_view(item) for item in stored.items],
+                             yesterday=self._yesterday(user, day, utc_offset_minutes))
+
+    def _yesterday(self, user, day: date, utc_offset_minutes: int) -> YesterdaySpeaking | None:
+        """Best effort: the greeting is an extra, never a reason for the plan to fail."""
+        if self.speaking is None:
+            return None
+        try:
+            start = datetime(day.year, day.month, day.day, tzinfo=UTC) - timedelta(days=1, minutes=utc_offset_minutes)
+            return summarize_yesterday(self.speaking.rows_between(user.id, start, start + timedelta(days=1)),
+                                       today=day, utc_offset_minutes=utc_offset_minutes)
+        except Exception as exc:
+            logger.warning("study plan yesterday unavailable error=%s", type(exc).__name__)
+            return None
 
     def decide(self, user, item_id: UUID, status: PlanItemStatus) -> StudyPlanItemView:
         if status == PlanItemStatus.OPEN:
@@ -247,17 +293,15 @@ class StudyPlanService:
         return PlanVideo(library_item_id=item.library_item_id, title=" ".join(video.title.split())[:300])
 
     def _error_notes(self, user, language: str) -> list[str]:
-        """Consented recurring-error notes only; memory problems never block the plan."""
-        if self.memory is None:
+        """Recurring kinds of mistake as closed codes (consent is checked by the reader); a problem here never
+        blocks the plan."""
+        if self.recurring is None:
             return []
         try:
-            if self.memory.status(user.id) != "on":
-                return []
-            notes = self.memory.notes_for_session(user.id, language_code=language)
+            return list(self.recurring.recurring(user.id, language_code=language))[:MAX_ERROR_NOTES]
         except Exception as exc:
-            logger.warning("study plan memory unavailable error=%s", type(exc).__name__)
+            logger.warning("study plan recurring errors unavailable error=%s", type(exc).__name__)
             return []
-        return [note.text[:200] for note in notes if note.kind == MemoryKind.RECURRING_ERROR][:MAX_ERROR_NOTES]
 
     def _wording(self, items: list[PlanItemDraft], signals: PlanSignals, notes: list[str], language: str,
                  support: str) -> tuple[str, list[PlanItemDraft], str]:

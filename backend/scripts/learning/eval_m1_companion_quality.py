@@ -17,7 +17,6 @@ from urllib.parse import urlsplit
 from pydantic import ValidationError
 
 from evals.m1_quality import runner
-from app.modules.learning.application.companion_prompts import COMPANION_MEMORY_PROMPT_VERSION
 from scripts.learning.companion_eval.visible_checks import visible_findings
 from scripts.learning.companion_eval.evidence import RunEvidence, atomic_json_new, read_run
 
@@ -57,8 +56,8 @@ class BudgetedModel:
 
     def generate_structured(self, prompt, response_model, **kwargs):
         if response_model.__name__ not in {"CompanionAgentStep", "CompanionTurnOutput"}:
-            # Closing a consenting session can request a memory proposal. It is outside
-            # this turn/agent package: stop before any HTTP instead of billing it silently.
+            # Any other task is outside this turn/agent package: stop before any HTTP
+            # instead of billing it silently.
             self.stopped = True
             raise EvalStopped("Task outside the approved turn/agent package")
         # UTF-8 bytes conservatively bound input tokens, plus schema and message framing.
@@ -131,7 +130,6 @@ def main() -> int:
     package = {"mode": "package_only", "model": args.model, "max_requests": args.max_requests,
         "cap_usd": str(args.cap_usd), "fingerprint": runner.compute_runtime_fingerprints(),
         "prompts": {"turn": runner.COMPANION_TURN_PROMPT_VERSION, "agent": runner.COMPANION_AGENT_PROMPT_VERSION},
-        "memory_prompt": COMPANION_MEMORY_PROMPT_VERSION, "memory": "not_called",
         "evidence_protocol": {"version": "companion-eval-evidence-v1", "execution_resumable": False,
             "live_out": "immutable pointer to companion-evidence/<run UUID>",
             "reservation": "fsync and exclusive atomic publication before provider call",

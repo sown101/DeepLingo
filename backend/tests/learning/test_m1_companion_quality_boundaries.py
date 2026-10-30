@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from app.modules.learning.domain.companion import CompanionEntry, RegionLine, StudyRegionContext
-from scripts.learning.companion_eval.runner import Capture, DiscardMemory, ScriptedTranscriber, run_scenario
+from scripts.learning.companion_eval.runner import Capture, ScriptedTranscriber, run_scenario
 from scripts.learning.companion_eval.scenarios import SCENARIOS
 from tests.learning.test_companion import USER, ITEM_ID, make_service, turn_output, speech, error_of
 from tests.learning.test_companion_region import REGION, SEG_A, region_service, suggestion
@@ -15,18 +15,17 @@ from tests.learning.test_companion_region import REGION, SEG_A, region_service, 
 def test_all_40_scripts_execute_every_line_through_real_service(scenario):
     reply = "Why do you think so?" if scenario.language == "en" else "你为什么这样想？"
     output = turn_output(reply=reply, hint_item_ids=[], used_item_ids=[])
-    service = make_service(outputs=[output] * (1 + len(scenario.lines)) + [{"notes": []}])
+    service = make_service(outputs=[output] * (1 + len(scenario.lines)))
     service.preferences.get_profile_for_user.return_value = SimpleNamespace(language_code=scenario.language, support_language_code="vi")
     service.videos.get_by_id.side_effect = lambda vid: SimpleNamespace(id=vid, title="synthetic", original_language_code=scenario.language, learning_status="ready")
     service.regions = SimpleNamespace(for_learner=lambda *a: REGION)
     service.transcriber = ScriptedTranscriber()
-    service.memory = DiscardMemory()
     with Capture() as capture:
         result = run_scenario(service, USER, scenario, entry=CompanionEntry.VIDEO, library_item_id=ITEM_ID, capture=capture)
     assert len(result.calls) == len(scenario.lines) + 2
     assert all(c.error is None for c in result.calls)
     assert not result.hard_failures
-    assert all("<video_part>" in p for p in service.model.prompts[:-1])
+    assert all("<video_part>" in p for p in service.model.prompts)
 
 
 def test_new_conversation_uses_new_region_and_old_ticket_keeps_its_server_context():

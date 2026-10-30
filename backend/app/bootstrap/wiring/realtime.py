@@ -59,19 +59,32 @@ def _realtime_voice() -> GeminiLiveVoice | None:
                            model=settings.COMPANION_REALTIME_MODEL)
 
 
-class ErrorTypeSignals:
-    """Bridges the conversation to the learner's stored signals: the kinds of grammar mistake they often make.
-    Nothing is read or stored unless the learner's voice consent is granted; only closed codes pass."""
-
-    MIN_SIGHTINGS = 2  # seen in at least two sessions before the agent pays extra attention
+class VoiceConsent:
+    """The learner's stored voice consent (learner module), read for every voice session."""
 
     def __init__(self, signals):
         self.signals = signals
 
-    def record(self, user_id, *, language_code: str, codes) -> None:
+    def has_consent(self, user_id) -> bool:
+        return self.signals.has_consent(user_id)
+
+
+class PersonalizationSignals:
+    """Bridges the conversation to the learner's stored signals. Nothing is read or stored unless the voice
+    consent is granted, and only closed codes pass (the signals service drops anything else)."""
+
+    MIN_SIGHTINGS = 2  # an error kind seen in at least two sessions is one the agent pays extra attention to
+
+    def __init__(self, signals):
+        self.signals = signals
+
+    def record(self, user_id, *, language_code: str, signals) -> None:
         from app.modules.learner.domain.agent_signals import SignalKind
-        for code in codes:
-            self.signals.record(user_id, language_code=language_code, kind=SignalKind.ERROR_TYPE, code=code)
+        for kind, code in signals:
+            try:
+                self.signals.record(user_id, language_code=language_code, kind=SignalKind(kind), code=code)
+            except ValueError:
+                continue
 
     def recurring(self, user_id, *, language_code: str) -> list[str]:
         if not self.signals.has_consent(user_id):
@@ -84,11 +97,15 @@ class ErrorTypeSignals:
 
 def get_realtime_companion_service() -> RealtimeCompanionService:
     from app.bootstrap.wiring.session_events import get_session_events_service
+    from app.bootstrap.wiring.clients import service_client
     from app.bootstrap.wiring.learner import get_agent_signals_service
+    from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
     from app.bootstrap.wiring.speaking import _pronunciation_assessor
     return RealtimeCompanionService(
         session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
-        error_types=ErrorTypeSignals(get_agent_signals_service()),
+        signals=PersonalizationSignals(get_agent_signals_service()),
+        consent=VoiceConsent(get_agent_signals_service()),
+        activity=SpeakingActivityRepository(service_client()),
         companion=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=realtime_policy(),
     )

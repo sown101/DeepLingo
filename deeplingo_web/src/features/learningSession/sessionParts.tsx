@@ -8,6 +8,7 @@ import {
 } from "../shared/activities/ActivityRenderers";
 import type { ActivityAnswer, ParsedActivity } from "../shared/activities/activityModels";
 import type { LearningSessionState } from "./learningSessionReducer";
+import { T } from "../../i18n/i18n";
 
 // Presentation shared by the session screens (practice, checks, Quick review).
 
@@ -32,7 +33,7 @@ export function SessionProgress({ state }: { state: LearningSessionState }) {
   if (state.activityCount <= 0) return null;
   return (
     <div className="session-progress">
-      <span className="session-progress-label">Practice progress</span>
+      <span className="session-progress-label"><T>Practice progress</T></span>
       <strong className="session-progress-count">{`${state.completedCount} of ${state.activityCount}`}</strong>
       <span className="session-progress-bar" aria-hidden="true">
         <span style={{ width: `${Math.min(100, (state.completedCount / state.activityCount) * 100)}%` }} />
@@ -43,9 +44,9 @@ export function SessionProgress({ state }: { state: LearningSessionState }) {
 
 export function SessionStatus({ state }: { state: LearningSessionState }) {
   if (state.phase === "starting" || state.phase === "loadingActivity" || state.phase === "loadingNext") {
-    return <p role="status">Loading…</p>;
+    return <p role="status"><T>Loading…</T></p>;
   }
-  if (state.phase === "submitting") return <p role="status">Submitting your answer…</p>;
+  if (state.phase === "submitting") return <p role="status"><T>Submitting your answer…</T></p>;
   return null;
 }
 
@@ -54,7 +55,7 @@ export function UnknownActivityCard({ activity, onContinue }: { activity: Parsed
     <div className="card">
       <UnknownActivityRenderer activity={activity} />
       <button type="button" className="btn primary" onClick={onContinue}>
-        Continue
+        <T>Continue</T>
       </button>
     </div>
   );
@@ -78,7 +79,7 @@ export function FeedbackCard({
       <h2 className={feedbackClass(feedback.outcome)}>{headline}</h2>
       {feedback.feedbackText ? <p className="muted">{feedback.feedbackText}</p> : null}
       <button type="button" className="btn primary" onClick={onContinue} disabled={busy}>
-        {busy ? "Loading…" : "Continue"}
+        {busy ? <T>Loading…</T> : <T>Continue</T>}
       </button>
     </div>
   );
@@ -105,17 +106,17 @@ export function SessionErrorCard({
       <div className="row">
         {state.error.scope === "start" ? (
           <button type="button" className="btn primary" onClick={onRestart}>
-            Retry
+            <T>Retry</T>
           </button>
         ) : null}
         {state.error.scope === "next" || state.error.scope === "materialization" ? (
           <button type="button" className="btn primary" onClick={onContinue}>
-            Retry
+            <T>Retry</T>
           </button>
         ) : null}
         {state.error.scope === "answer" ? (
           <button type="button" className="btn secondary" disabled={!state.error.retryable} onClick={onRetrySubmission}>
-            Retry submission
+            <T>Retry submission</T>
           </button>
         ) : null}
         <Link className="btn ghost" to={exit.to}>

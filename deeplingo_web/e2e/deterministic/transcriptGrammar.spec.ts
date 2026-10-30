@@ -36,6 +36,8 @@ for (const scenario of [
             translation: null, romanizations: [], learning_objects: [{ learning_object_id: OCC,
               start_codepoint: scenario.start, end_codepoint: scenario.end, grammar_key: `${scenario.language}.example` }],
           }] };
+        } else if (path.endsWith("/learner/me/agent/consent")) {
+          body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
         } else if (path.endsWith("/workspace") || path.endsWith("/workspace/position")) {
           body = { library_item_id: ITEM, position_ms: null, region: null };
         } else if (path.endsWith("/grammar-explanations") && request.method() === "POST") {

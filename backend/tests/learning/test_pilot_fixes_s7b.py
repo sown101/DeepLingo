@@ -137,12 +137,12 @@ def test_a_library_occurrence_carries_only_a_meaning_translated_from_a_dictionar
 
 def test_the_purge_runs_in_bounded_batches_until_nothing_is_left(monkeypatch):
     client = Mock()
-    results = [{"practice_events": learning_tasks.PURGE_BATCH, "companion_memory": 3},
-               {"practice_events": 10, "companion_memory": 0}]
+    results = [{"practice_events": learning_tasks.PURGE_BATCH, "looked_up": 3},
+               {"practice_events": 10, "looked_up": 0}]
     client.schema.return_value.rpc.return_value.execute.side_effect = [SimpleNamespace(data=row) for row in results]
     monkeypatch.setattr(learning_tasks, "supabase_service", client)
     assert learning_tasks.purge_expired_learner_data() == {
-        "practice_events": learning_tasks.PURGE_BATCH + 10, "companion_memory": 3, "looked_up": 0}
+        "practice_events": learning_tasks.PURGE_BATCH + 10, "looked_up": 3}
     assert client.schema.return_value.rpc.call_args.args == (
         "purge_expired_learner_data", {"p_limit": learning_tasks.PURGE_BATCH})
 
