@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { listErrorCode } from "./listsModels";
 import { T, useT } from "../../i18n/i18n";
+import { NotebookTopicSuggestions } from "./NotebookTopicSuggestions";
 
 // L1b: the learner's named lists ("Travel", "IELTS Part 2"). A list only groups words; deleting
 // one never removes a word from My words.
@@ -13,6 +14,7 @@ export function WordListsScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({
@@ -44,6 +46,10 @@ export function WordListsScreen() {
         <T>Group words by topic or exam, then paste many at once. A word can belong to more than one notebook. The app finds each word in the dictionary and asks you only when a word has more than one meaning.</T>
       </p>
 
+      <button className="btn secondary" disabled={!language} onClick={() => setShowSuggestions(value => !value)}>
+        {showSuggestions ? "Đóng gợi ý" : "Agent gợi ý gom từ"}
+      </button>
+      {showSuggestions && language ? <NotebookTopicSuggestions key={language} language={language} /> : null}
       <form className="card row" onSubmit={submit}>
         <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
         <input id="new-list-name" type="text" placeholder={t("New notebook, e.g. “Travel”")} value={name} maxLength={60}

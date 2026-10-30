@@ -42,6 +42,18 @@ are on the development environment since 2026-10-30; no live AI call was made, s
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
+Agent notebook topic proposals are **code written**, **tested locally** on a separate branch: learners select up to 50 own saved words,
+request up to five proposed topic groups and confirm each group with one click. Viewing/dismissing a proposal never
+writes notebooks. Confirmation creates or reuses an own same-language notebook by name and adds membership through
+the owner-approved draft RPC, preserving existing members, word status, FSRS and rungs. Existing list/row limits remain.
+The two endpoints and exact architecture allowlist additions were approved by the owner. The migration has not been
+applied; no deploy or real AI provider call was performed. Real model quality and PostgreSQL/RLS/concurrency are not
+**verified in a real environment**. Backend pytest: **2197 passed, 1 skipped**; architecture: **102 passed**;
+web typecheck, **509 tests** (two workers), lint (0 errors/3 existing warnings), build/bundle **114.3 / 115 KiB**,
+deterministic browser **78 passed**, Node helpers **30 passed**. Automated checks use fake AI and storage.
+The first unbounded web run timed out in an existing Agent-shell test; it and the full suite passed with two workers,
+without changing that test. The only old test edited is the exact owner-approved endpoint allowlist/contract addition.
+
 Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database, and deployed to the
 development environment on 2026-10-30 (below). After the deploy only checks that need no learner, AI or Azure call ran in the
 development environment: API health, the new routes answer 401 without a token, the new tables are reachable. No learner flow, voice,
