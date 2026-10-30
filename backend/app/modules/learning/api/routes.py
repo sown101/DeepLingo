@@ -2,8 +2,6 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, status
-from app.bootstrap.wiring.grammar_review import get_grammar_review_service
-from app.modules.learning.application.grammar_review import GrammarAnswerRequest, GrammarReviewError, GrammarReviewService
 
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
@@ -32,36 +30,9 @@ from app.modules.learning.application.video_learning_views import (
     VideoLearningSessionStart,
 )
 from app.modules.learning.application.views import ActivityExecutionResult
+from app.modules.learning.api.grammar_review import router as grammar_review_router
 
 router = APIRouter()
-
-@router.get("/learner/me/grammar-review", response_model=dict)
-def grammar_review_catalog(
-    level: str | None = None, topic_key: str | None = None, grammar_key: str | None = None,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: GrammarReviewService = Depends(get_grammar_review_service),
-) -> dict:
-    try:
-        return service.catalog(current_user, level=level, topic_key=topic_key, grammar_key=grammar_key)
-    except GrammarReviewError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Grammar review is unavailable") from exc
-
-
-@router.post("/learner/me/grammar-review/answers", response_model=dict)
-def answer_grammar_review(
-    body: GrammarAnswerRequest,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: GrammarReviewService = Depends(get_grammar_review_service),
-) -> dict:
-    try:
-        return service.answer(current_user, body)
-    except GrammarReviewError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Grammar review is unavailable") from exc
-
 
 @router.get("/learner/me/session-activities/{session_activity_id}/execute", response_model=ActivityExecutionResult)
 def get_activity_execution(
@@ -228,3 +199,6 @@ def restore_quick_review_word(
 ) -> None:
     """M1 S7d: bring a word back into Quick review (removes only this learner's own row)."""
     service.restore(current_user, concept_id)
+
+
+router.include_router(grammar_review_router)

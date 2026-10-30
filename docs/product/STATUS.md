@@ -18,21 +18,6 @@ Chinese video coverage keeps its label and percentage with the visible warning "
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
 
-The grammar-bank offline validator and 32 AI-authored questions are **code written**, **tested locally** on their own branch,
-not **verified in a real environment**. The bank uses
-DeepLingo's own catalogue (the owner's Q16 decision), with four points and sixteen questions per language, English A1
-and Chinese HSK1, explained in Vietnamese. The owner approved drafting inside this Codex session, with no additional
-provider calls. On 2026-10-30 the owner approved eight samples (one per point) and accepted the 32-question batch.
-Both banks record that approval against their unchanged content hashes; this is not deployment approval.
-The same branch adds a separate Grammar
-section in Review, the approved catalog/answer endpoints, server grading from stored answers, private per-point results,
-and a forward-only draft migration for the result table and two service-role-only RPCs. Results are included in the
-learner export and cascade when the profile is deleted. Docker packaging includes only this new bank directory.
-No database migration or deploy has been performed. Word assessment, FSRS and rungs are not used by this feature.
-The validator requires owner sample approval tied to the exact content hash before a bank is eligible for release.
-Automatic checks do not establish linguistic correctness or complete level coverage. The owner stopped this task's
-i18n work because an uncommitted implementation already exists in the original checkout.
-
 | Step | What it does | PRs |
 |---|---|---|
 | L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
@@ -51,7 +36,7 @@ Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
 
-- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set is applied, including
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set was applied, including
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
@@ -63,17 +48,6 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
-
-Grammar-bank candidate, based on `origin/main` at `d0f871f`, checked on 2026-10-30: backend `python -m pytest -q`
-**2225 passed, 1 skipped** after recording owner approval; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
-the bank/review suites **46 passed** after recording approval. Offline CLI `--for-release` accepts both approved banks;
-synthetic unapproved banks and changed-content approval hashes remain rejected. Repository-bank tests were updated
-because the owner changed the content status from draft to sample-approved; no draft protection was removed.
-The architecture surface allowlist/contract adds exactly the two owner-approved grammar endpoints to each set. Web typecheck, **509 tests**,
-lint (0 errors, 3 existing warnings), build and bundle budget (**114.3 / 115 KiB**) pass;
-deterministic browser tests **78 passed**, including English and Chinese grammar flows; four Node helper suites
-**30 passed**. All services are mocked. The migration and database concurrency/RLS have not been executed in PostgreSQL.
-No external AI provider, database or deployed application was exercised for this candidate.
 
 Chinese coverage warning: `npm run typecheck`, `npm test` (**506 passed**), `npm run lint` (0 errors, 3 existing Hooks
 warnings), `npm run build` and `npm run check:bundle` (**114.3 / 115 KiB**) pass locally. Regression tests failed before
@@ -94,6 +68,32 @@ Its configuration and SQL hash are **tested locally**; the full suite has passed
 This verifies the CI runner, not application behaviour in development/production.
 The workflow needs the owner's separate approval of the GitHub configuration before this task is complete;
 the branch CI result and full workflow are recorded in its PR. "Web Quality" and "Web Full Product E2E" stay as they are.
+
+The grammar-bank offline validator and 32 AI-authored questions are **code written**, **tested locally** on their own branch,
+not **verified in a real environment**. The bank uses
+DeepLingo's own catalogue (the owner's Q16 decision), with four points and sixteen questions per language, English A1
+and Chinese HSK1, explained in Vietnamese. The owner approved drafting inside this Codex session, with no additional
+provider calls. On 2026-10-30 the owner approved eight samples (one per point) and accepted the 32-question batch.
+Both banks record that approval against their unchanged content hashes; this is not deployment approval.
+The same branch adds a separate Grammar
+section in Review, the approved catalog/answer endpoints, server grading from stored answers, private per-point results,
+and a forward-only draft migration for the result table and two service-role-only RPCs. Results are included in the
+learner export and cascade when the profile is deleted. Docker packaging includes only this new bank directory.
+No database migration or deploy has been performed. Word assessment, FSRS and rungs are not used by this feature.
+The validator requires owner sample approval tied to the exact content hash before a bank is eligible for release.
+Automatic checks do not establish linguistic correctness or complete level coverage. The owner stopped this task's
+i18n work because an uncommitted implementation already exists in the original checkout.
+
+Grammar-bank candidate, based on `origin/main` at `d0f871f`, checked on 2026-10-30: backend `python -m pytest -q`
+**2225 passed, 1 skipped** after recording owner approval; `python -m pytest -q tests/architecture` **102 passed**, including import-linter;
+the bank/review suites **46 passed** after recording approval. Offline CLI `--for-release` accepts both approved banks;
+synthetic unapproved banks and changed-content approval hashes remain rejected. Repository-bank tests were updated
+because the owner changed the content status from draft to sample-approved; no draft protection was removed.
+The architecture surface allowlist/contract adds exactly the two owner-approved grammar endpoints to each set. Web typecheck, **509 tests**,
+lint (0 errors, 3 existing warnings), build and bundle budget (**114.3 / 115 KiB**) pass;
+deterministic browser tests **78 passed**, including English and Chinese grammar flows; four Node helper suites
+**30 passed**. All services are mocked. The migration and database concurrency/RLS have not been executed in PostgreSQL.
+No external AI provider, database or deployed application was exercised for this candidate.
 
 ## Verified in a real environment (development, disposable learners, then deleted)
 

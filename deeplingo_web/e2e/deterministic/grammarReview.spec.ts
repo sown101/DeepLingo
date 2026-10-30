@@ -21,7 +21,8 @@ for (const language of ["en", "zh"]) {
       if (url.pathname.startsWith("/api/v1/v3/")) {
         const path = url.pathname.replace("/api/v1/v3", "");
         if (path === "/learner/me/language-profile") return json({ learning_language: language, support_language: "vi", is_complete: true });
-        if (path === "/learner/me/word-lists") return json([]);
+        if (path === "/learner/me/lists") return json([]);
+        if (path === "/learner/me/words") return json({ words: [], summary: null });
         if (path === "/learner/me/grammar-review") return json({ language, support_language: "vi", levels: [level],
           bank_hash: "a".repeat(64), topics: [{ key: "test", title: "Test topic" }],
           points: [{ key: question.grammar_key, title: "Test point", topic_key: "test", correct_count: writes.length, incorrect_count: 0 }],
@@ -38,7 +39,8 @@ for (const language of ["en", "zh"]) {
       }
       return url.origin === "http://localhost:5173" ? route.continue() : route.abort();
     });
-    await page.goto("/review/quick?mode=grammar");
+    await page.goto("/review/quick?mode=familiarize");
+    await page.getByRole("link", { name: "Ôn tập ngữ pháp", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Ôn tập ngữ pháp" })).toBeVisible();
     expect(writes).toHaveLength(0);
     await page.getByRole("button", { name: "Bắt đầu" }).click();

@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import { GrammarReview, parseGrammarCatalog } from "./GrammarReview";
+import { MemoryRouter } from "react-router-dom";
+import { ReviewScreen } from "./ReviewScreen";
 
 const question = { id: "en.a1.test.1", grammar_key: "en.a1.test", prompt: "Synthetic question",
   options: ["a", "b", "c", "d"].map(id => ({ id, text: `Option ${id}` })) };
@@ -17,6 +19,19 @@ function mount(client: object) {
 }
 
 describe("grammar review", () => {
+  it("keeps notebook and question-type selectors on the path back to word review without reading notebooks", async () => {
+    const list = vi.fn();
+    render(<MemoryRouter initialEntries={["/review/quick?mode=grammar&group_id=notebook&question_type=cloze"]}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ContainerProvider container={{ client: { get: async () => catalog }, lists: { list },
+          onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
+        } as unknown as AppContainer}><ReviewScreen /></ContainerProvider>
+      </QueryClientProvider></MemoryRouter>);
+    const link = await screen.findByRole("link", { name: "Ôn từ vựng" });
+    expect(link.getAttribute("href")).toContain("group_id=notebook");
+    expect(link.getAttribute("href")).toContain("question_type=cloze");
+    expect(list).not.toHaveBeenCalled();
+  });
   it("shows an honest empty state for unapproved banks", async () => {
     const get = vi.fn().mockResolvedValue({ ...catalog, levels: [], bank_hash: null, points: [], topics: [] });
     const post = vi.fn(); mount({ get, post });
