@@ -33,6 +33,7 @@ from app.modules.learning.application.video_learning_views import (
     VideoLearningSessionStart,
 )
 from app.modules.learning.application.views import ActivityExecutionResult
+from app.modules.learning.api.grammar_review import router as grammar_review_router
 
 router = APIRouter()
 
@@ -232,3 +233,6 @@ def restore_quick_review_word(
 ) -> None:
     """M1 S7d: bring a word back into Quick review (removes only this learner's own row)."""
     service.restore(current_user, concept_id)
+
+
+router.include_router(grammar_review_router)

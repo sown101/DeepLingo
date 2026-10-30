@@ -36,7 +36,7 @@ const LearningSessionScreen = lazy(() =>
   })),
 );
 const QuickReviewScreen = lazy(() =>
-  import("./features/learningSession/QuickReviewScreen").then((m) => ({ default: m.QuickReviewScreen })),
+  import("./features/learningSession/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
 );
 const ShadowingScreen = lazy(() =>
   import("./features/speaking/ShadowingScreen").then((m) => ({ default: m.ShadowingScreen })),

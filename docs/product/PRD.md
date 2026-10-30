@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | Bản nháp v0.7. Chủ dự án đã duyệt nội dung từng nhóm chức năng và chốt các quyết định mở ngày 2026-10-29; còn hai việc cần người thực hiện (rà pháp lý, người duyệt nội dung ngữ pháp) và nội dung chưa được kiểm chứng với người học thật. |
+| **Trạng thái** | Bản nháp v0.7. Chủ dự án đã duyệt nội dung từng nhóm chức năng và chốt các quyết định mở ngày 2026-10-29; còn việc rà pháp lý, duyệt mẫu nội dung ngữ pháp và nội dung chưa được kiểm chứng với người học thật. |
 | **Chủ sở hữu sản phẩm** | Chủ dự án (owner) |
 | **Cập nhật** | 2026-10-30 |
 | **Đối chiếu với code** | nhánh `main` tại `ceb5646`, sau L1–L4 |
@@ -166,7 +166,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-7.2 | App Flutter | Hoãn |
 | FR-8.1 | Agent giảng ngữ pháp khi người học nói sai | Đã chốt hướng; một phần hiện có |
 | FR-8.2 | Giải thích ngữ pháp trên transcript | code written, tested locally; cache migration chưa áp dụng |
-| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt, chưa làm |
+| FR-8.3 | Ôn tập ngữ pháp (trắc nghiệm soạn sẵn) | Đã chốt; mã và lô đầu đã duyệt mẫu, chưa Dev; xem STATUS |
 
 ---
 
@@ -789,7 +789,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 - Soạn bằng AI rồi **kiểm tra trước khi phát hành** (bộ kiểm tra tự động và người duyệt mẫu), giống cách đã làm cho câu hỏi theo đoạn; không tạo lúc người học bấm.
 - Ghi kết quả riêng tư theo điểm ngữ pháp (đúng/sai) để người học thấy điểm yếu và để agent ưu tiên; không dùng làm bậc hay điểm trình độ.
 
-**Rủi ro.** "Đầy đủ ngữ pháp" là khối lượng nội dung lớn: hiện chỉ có dữ liệu giáo trình cho tiếng Anh A1 và tiếng Trung HSK1. Cần nguồn danh mục ngữ pháp cho các cấp còn lại và **rà giấy phép** nguồn (không chép giáo trình thương mại), cùng người duyệt chất lượng câu hỏi.
+**Rủi ro.** "Đầy đủ ngữ pháp" là khối lượng nội dung lớn. Lô đầu chỉ là một phần nội dung cho tiếng Anh A1 và tiếng Trung HSK1, chưa chứng minh bao phủ đầy đủ các cấp này. Cần mở rộng và duyệt chất lượng câu hỏi; nếu sau này dùng nguồn danh mục bên ngoài thì phải rà giấy phép trước.
 
 **Đã chốt (2026-10-29).**
 - Lưu kết quả đúng/sai **riêng tư theo điểm ngữ pháp** (để người học thấy điểm yếu và để agent ưu tiên); không dùng làm bậc hay điểm trình độ.
@@ -797,7 +797,17 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 - Làm trước **tiếng Anh A1 và tiếng Trung HSK1**, vì đã có dữ liệu giáo trình; mở rộng cấp độ sau.
 - Nội dung (Q16): giai đoạn đầu tự soạn ngân hàng câu bằng AI, qua bộ kiểm tra tự động, rồi **chủ dự án duyệt mẫu** (cách tôi hiểu "tôi duyệt"; nếu muốn người khác duyệt thì chỉ định). Chưa dùng danh mục ngữ pháp bên ngoài cho tới khi rà giấy phép.
 
-**Trạng thái.** **Đã chốt, chưa làm** (chưa có ngân hàng bài tập ngữ pháp). **Cần chốt.** Giấy phép nếu dùng nguồn danh mục bên ngoài (Q16); người duyệt thực tế.
+**Bổ sung đã chốt (2026-10-30, Q16).** Chủ dự án chọn **tự xây danh mục DeepLingo riêng, không lấy danh mục bên ngoài** cho ngân hàng mới. Không lấy danh mục từ hai giáo trình cũ đang tham chiếu CEFR-J/GF 0025-2021. Quyết định này không thay thế việc rà pháp lý các dữ liệu khác theo Q8.
+
+Chủ dự án duyệt soạn **32 câu nháp trong phiên Codex**, không gọi API/nhà cung cấp bổ sung: mỗi ngôn ngữ 4 điểm × 4 câu, giải thích tiếng Việt. Anh A1 gồm to be, hiện tại đơn, mạo từ, từ chỉ sở hữu; Trung HSK1 gồm 是, 吗, 不, 的. Đây là duyệt **soạn nháp**, chưa phải duyệt mẫu hay phát hành.
+
+**Duyệt mẫu (2026-10-30).** Chủ dự án duyệt đề nghị tám mẫu trong PR #40 (câu đầu tiên của mỗi điểm, bốn mẫu mỗi ngôn ngữ), chấp nhận lô 32 câu và cho ghi dấu duyệt gắn đúng hai hash nội dung đã trình. Không thay đổi câu hỏi/đáp án/giải thích. Dấu duyệt nằm trong hai file ngân hàng; không đồng nghĩa đã duyệt áp migration hoặc deploy.
+
+**Hợp đồng triển khai được duyệt (2026-10-30).** Mục Ngữ pháp riêng trong màn Ôn tập hiện có cho chọn cấp độ, nhóm và điểm ngữ pháp; chỉ đọc ngân hàng đã được chủ dự án duyệt mẫu. Khi chưa có ngân hàng phù hợp với ngôn ngữ học/hỗ trợ trong hồ sơ, hiển thị nội dung đang được chuẩn bị. `GET /learner/me/grammar-review` trả danh mục, thống kê riêng và câu hỏi không kèm đáp án. `POST /learner/me/grammar-review/answers` chỉ nhận question_id, selected_option_id, attempt_id và bank_hash; server chấm từ đáp án đã lưu trong file ngân hàng, trả đáp án và giải thích sau khi làm. Cùng một attempt_id của một người học không ghi kết quả hai lần; gửi lại với lựa chọn khác bị từ chối.
+
+Kết quả được lưu riêng theo người học/điểm/câu/phiên bản ngân hàng, có trong bản xuất dữ liệu cá nhân và bị xóa khi profile bị xóa. Chỉ backend service_role được truy cập bảng và RPC kết quả. Chủ dự án duyệt **viết migration nháp**, chưa áp dụng database. Không ghi sự kiện từ vựng, không đổi FSRS/bậc R, không gọi mô hình khi xem hoặc làm bài.
+
+**Trạng thái.** Chi tiết triển khai và kiểm tra nằm tại STATUS. Bộ kiểm tra ngân hàng xác nhận cấu trúc, đáp án có trong lựa chọn, trùng lặp, ngôn ngữ/cấp độ và dấu duyệt gắn với hash toàn bộ nội dung. Bản nháp không đủ điều kiện phục vụ người học. Kiểm tra tự động không thay thế việc chủ dự án duyệt độ đúng, tính duy nhất của đáp án và độ khó.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -920,7 +930,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q13 | **Đã chốt (2026-10-29):** danh sách tín hiệu cá nhân hóa được phép lưu và danh sách cấm như ở FR-3.6 | Quyền riêng tư, cá nhân hóa agent |
 | Q14 | **Đã chốt (2026-10-29):** đồng ý giọng nói một lần có thể thu hồi (FR-3.4) | Trải nghiệm khi nói lúc xem video |
 | Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn; giữ trần 12 từ trọng tâm. **Còn lại:** cách bố trí khung trò chuyện trên từng màn (việc của thiết kế) | Trải nghiệm agent |
-| Q16 | **Đã chốt (2026-10-29):** giai đoạn đầu tự soạn ngân hàng câu ngữ pháp bằng AI, kiểm tra tự động, chủ dự án duyệt mẫu; làm trước tiếng Anh A1 và tiếng Trung HSK1; lưu kết quả riêng tư theo điểm ngữ pháp (FR-8.3). **Còn lại:** giấy phép nếu dùng danh mục ngữ pháp bên ngoài; người duyệt thực tế | Nội dung ngữ pháp |
+| Q16 | **Đã chốt, bổ sung 2026-10-30:** dùng danh mục DeepLingo tự xây; phạm vi lô nháp và quy trình duyệt nằm tại FR-8.3. **Còn lại:** chủ dự án duyệt mẫu trước phát hành; rà giấy phép nếu sau này thêm danh mục bên ngoài | Nội dung ngữ pháp |
 | Q17 | **Đã chốt (2026-10-29):** chỉ có **một agent**, không nhiều vai hay nhiều nhân vật (FR-3.1) | Trải nghiệm agent |
 
 ## 15. Phụ lục

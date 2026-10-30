@@ -1,0 +1,27 @@
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useContainer } from "../../app/container";
+import { GrammarReview } from "./GrammarReview";
+import { QuickReviewScreen } from "./QuickReviewScreen";
+
+// Keep word Review intact so its cloze/recognition controls evolve independently.
+export function ReviewScreen() {
+  const [params] = useSearchParams();
+  const { onboarding } = useContainer();
+  const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
+  function modeLink(mode: string) {
+    const next = new URLSearchParams(params);
+    next.set("mode", mode);
+    return `?${next.toString()}`;
+  }
+  if (params.get("mode") !== "grammar") return <div className="stack">
+    <Link className="btn secondary" to={modeLink("grammar")}>Ôn tập ngữ pháp</Link>
+    <QuickReviewScreen />
+  </div>;
+  const scope = `${profile.data?.learning_language}:${profile.data?.support_language}`;
+  return <section className="stack session-screen review-screen">
+    <div className="page-head"><h1>Ôn tập</h1><Link className="btn ghost" to="/home">Leave practice</Link></div>
+    <Link className="btn secondary" to={modeLink("review")}>Ôn từ vựng</Link>
+    <GrammarReview key={scope} scope={scope} />
+  </section>;
+}
