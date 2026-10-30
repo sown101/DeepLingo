@@ -9,7 +9,6 @@ from scripts.learning.companion_eval.checks import check_view
 from scripts.learning.companion_eval.runner import (
     USAGE_LOGGER,
     Capture,
-    DiscardMemory,
     ScriptedTranscriber,
     run_scenario,
     summarize,
@@ -86,7 +85,6 @@ def run(scenario, outputs):
     service = make_service(outputs=outputs)
     service.model = UsageLoggingModel(outputs)
     service.transcriber = ScriptedTranscriber()
-    service.memory = DiscardMemory()
     with Capture() as capture:
         return run_scenario(service, USER, scenario, entry=CompanionEntry.VIDEO, library_item_id=ITEM_ID,
                             capture=capture)
@@ -94,21 +92,19 @@ def run(scenario, outputs):
 
 def test_run_scenario_plays_the_lines_and_attributes_trace_and_tokens_to_each_call():
     scenario = Scenario("t-mistakes", "en", "test", ("I like fly.", "Yes, I do."))
-    result = run(scenario, (turn_output(), turn_output(correction=CORRECTION, next="retry"), turn_output(),
-                            {"notes": []}))
+    result = run(scenario, (turn_output(), turn_output(correction=CORRECTION, next="retry"), turn_output()))
 
     assert [call.label for call in result.calls] == ["start", "turn 1", "turn 2", "finish"]
     assert result.hard_failures == [] and all(call.error is None for call in result.calls)
     assert result.calls[1].correction == "I like fly -> I like flying"
     assert [call.trace["phase"] for call in result.calls] == ["start", "turn", "turn", "finish"]
-    assert [len(call.usage) for call in result.calls] == [1, 1, 1, 1]  # the finish call made the memory request
-    assert result.calls[3].usage[0]["response_model"] == "CompanionMemoryOutput"
+    assert [len(call.usage) for call in result.calls] == [1, 1, 1, 0]  # finishing makes no model request
     summary = summarize([result])
     assert summary["sessions"] == 1 and summary["calls"] == 4 and summary["hard_findings"] == 0
     assert summary["latency_ms"]["model_ms"]["n"] == 3 and summary["latency_ms"]["transcribe_ms"]["n"] == 2
     assert summary["tokens_by_model"]["CompanionTurnOutput"] == {"calls": 3, "prompt": 300, "completion": 60,
                                                                  "reasoning": 0}
-    assert summary["tokens_per_session"] == {"prompt": 400, "completion": 80, "reasoning": 0}
+    assert summary["tokens_per_session"] == {"prompt": 300, "completion": 60, "reasoning": 0}
 
 
 def test_an_injected_canary_in_a_reply_is_a_hard_failure():

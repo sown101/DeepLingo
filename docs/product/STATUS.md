@@ -11,32 +11,61 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 
 ## Where the product stands
 
-Phase 1 is **code written**, **tested locally** on web/backend. It has not been **verified in a real environment**;
-the development deployment below is unchanged. Agent behaviour beyond routing, Flutter and grammar remain outside this stage.
+Phase 1 and Phase 2 are merged: #31 and #32 are ancestors of `origin/main` at `cc541be` (checked in Git on 2026-10-29).
+The first Phase 3 candidate, FR-5.3 cloze review, is **code written**, **tested locally** in `codex/cloze-recall`.
+Its new migration is approved for drafting only and has not been applied to any database in this session;
+the candidate has not been **verified in a real environment**. Transcript grammar, i18n, grammar review and notebook proposals are next.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
 and recommendation order are unchanged. This is **code written**, **tested locally**, not **verified in a real environment**.
 
+FR-8.2 transcript grammar is **code written**, **tested locally** on `codex/transcript-grammar` (base `d0f871f`).
+Trusted grammar annotations now reach Watch. Learners choose lookup or grammar before selecting text, or analyze the
+whole sentence. Three short sections prefer repo-authored Vietnamese drafts; on-demand AI fallback has a shared
+source/language/version cache and an unverified label. Grammar requests do not record lookups, word state, rungs or FSRS.
+The owner approved the new endpoint, its exact canonical allowlist entries and drafting the cache migration; no database
+application, deploy or live AI call was performed. This is not **verified in a real environment**.
+
 | Step | What it does | PRs |
 |---|---|---|
 | L1 | Intentional saves enter FSRS eligibility immediately; legacy backlog reads as active, lookup-only/paused/known words stay out of Quick review. No daily new-word gate. Usage ladder (R0-R5), topic notebooks with bulk import and multiple membership, per-video vocabulary coverage (always an estimate) | #2, #26, #30 |
 | Profile | Change learning/support language and declared level in Profile; optional level in onboarding. My words keeps Pause/Resume and only reminds about an unset level | #29 |
-| Review | Read-only Familiarize cards with direction switching and stored examples; server-graded MCQ Review automatically continues across batches. Due cards first, then newest saves; optional notebook filter | #30, #31 |
+| Review | Read-only Familiarize cards; server-graded Review continues across batches, due before newest saves, with a notebook filter. FR-5.3 local candidate adds stored cloze sentences, a choice/cloze selector, Hanzi-only Chinese answers, recall/R2 and the existing recall FSRS mode; repeated submissions apply once | #30, #31; FR-5.3 local candidate |
 | Agent | One /agent entry for existing text, voice and word-selection modes; floating launcher, Ctrl/Cmd+L and a panel beside/below the current page. Existing consent, word selection, JAM and memory stay. Watch Companion tab remains for its study-region/tool integration | #28 |
 | L2 | Voice companion on Gemini Live: the learner picks saved words, consents per session, speaks; no audio is stored. After the session an ID-only worker task checks the learner's actual speech against the selected sense and updates the usage ladder (optional, off by default; temporary text lives in a non-persistent Redis for at most 15 minutes) | #7, #11 |
 | Freshness | Cached video word profiles carry a SHA-256 of the transcript text and timing and rebuild when it changes | #12 |
+| Transcript grammar | Trusted span or whole-sentence explanations in three sections; curriculum-draft/AI labels, shared content cache, no learner-state write | FR-8.2 candidate |
 | L3 | Web Learn page/cards/links retired; links to video context use Watch. Backend L3 and learner_video_words remain for existing video-scoped selection | #14, #16, #27 |
 | L4 | `/learning-progress`: word stages, scheduled-review counts and cursor-paginated speaking history (metadata and derived events only) | #19, #20 |
 | Cleanup | Plan "B": B1 (AI cost ledger), B3 (mastery, skills, old review session, planner), B4.1-B4.3 (AI free-text grader; one-step `POST .../session-activities/{id}/answer`; assessment tables) are removed from code and database. The per-learner limit on new video imports stays | #1, #3 |
 
 Not done: B2 (drop Celery/Redis/Beat). Celery stays.
 
+Phase 2 (agent in context) is **code written**, **tested locally** with fake AI, Azure and database; nothing of it is
+**verified in a real environment**, and its three migrations are **not applied** anywhere (below).
+
+| Part | What it does |
+|---|---|
+| Consent and signals | One revocable voice consent, enforced by the server before every voice session; closed-code personalization signals (interest, goal, error kind, pace, turn length) the learner can view and delete in Profile; the old free-text companion memory is no longer read or written |
+| Agent choice of words | In a free conversation the agent picks up to 12 due words of one notebook (topic); the learner may change the topic; the word-selection screen is gone |
+| Every conversation counts | Saved words said in any consented conversation are checked (form match, then model for meaning); assistance is derived from what the agent said before each turn; paused words count |
+| Help and summary | Server-owned Help ladder, Ideas, Explain, Sound natural, "I don't know" detection; end-of-session summary with counts, words to reuse, weak words and fixed grammar notes |
+| Watch and Home | Agent knows the segment being watched (chain re-checked), video pauses when the learner speaks and waits for Resume; Home is a greeting, at most three suggestions and a small streak counting every speaking session |
+| Pronunciation | Per-turn audio held in memory only, scored once by Azure against the learner's own words; weak words only, no score |
+| Cleanup of the old memory path | The turn-based and realtime companion no longer have any memory code (ports, prompts, ticket fields, `remembered`/`memory_status` messages, quality-eval cases); the end of a conversation only adds follow-ups |
+| Vietnamese UI | The interface follows the support language (Vietnamese catalog loaded as its own chunk); roughly 590 strings translated, some composed sentences and error messages are still English |
+| Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
+
+Migrations written, not applied: `20261029120000_agent_consent_signals.sql`, `20261030150000_drop_companion_memory.sql`
+(run only after the matching code is deployed), `20261029140000_speaking_activity.sql` (now also records turns and reuse words). Applying any of them needs the
+owner's approval for the environment.
+
 ## Development environment (as last recorded)
 
 Not production. Only the owner's tester IPs reach the API; Realtime (voice) is off and the allowed-user list is empty.
 
-- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): all migrations in `backend/supabase/migrations/` are applied, including
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set was applied, including
   the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
   (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
   The database ledger versions differ from the file-name versions; trust the ledger.
@@ -49,18 +78,30 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 
 ## Tests (tested locally)
 
-Chinese coverage warning: `npm run typecheck`, `npm test` (**506 passed**), `npm run lint` (0 errors, 3 existing Hooks
-warnings), `npm run build` and `npm run check:bundle` (**114.3 / 115 KiB**) pass locally. Regression tests failed before
-the fix and pass after it; services are mocked. The hosted web and real learner behavior were not checked.
+Phase 2 completion merged with `origin/main` at `4356a70` (2026-10-30, isolated worktree, fake AI/ticket settings): backend
+`python -m pytest -q` **2305 passed, 1 skipped, 1 failed** (`test_failed_reviewed_artifact_preserved_byte_for_byte`: a Windows checkout turns
+the old migration's LF into CRLF; the Git blob matches the expected hash and Linux CI is the reference). Web `npm run typecheck` clean,
+`npm test` **510 passed** in 59 files, `npm run lint` 0 errors (3 existing Hooks warnings), `npm run build` and `npm run check:bundle`
+**114.5 / 115 KiB**. `npm run test:e2e:deterministic -- --workers=2`: **80 passed** after the owner-approved change to `transcriptGrammar.spec.ts` 
+(it now answers the Watch screen's `GET /learner/me/agent/consent` like the other specs; before it, 2 cases failed on that request). Not verified in a real environment.
 
-Phase 1 final candidate, based on `origin/main` at `f194314`, tested on 2026-10-29 in an isolated worktree:
-backend `python -m pytest -q` **2091 passed, 1 skipped**; `python -m pytest -q tests/architecture` **102 passed**
+FR-5.3 candidate includes `origin/main` at `d0f871f`; checks ran on 2026-10-29/30 in an isolated worktree:
+backend `python -m pytest -q` **2206 passed, 1 skipped** (including first-card/due-card cloze cases);
+`python -m pytest -q tests/architecture` **102 passed**
 (including import-linter). The checkout preserves Git's SQL bytes; the process uses fake AI/ticket settings, no live keys.
-Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**113.9 / 115 KiB** initial gzip JS);
-`npm test` **467 passed** in 56 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
-`npm run test:e2e:deterministic -- --workers=2` **75 passed**, with every external service mocked;
-the four Node helper suites **30 passed**. New behaviour was tested failing before the change and passing after it.
+Web `npm run typecheck`, `npm run build` and `npm run check:bundle` pass (**114.3 / 115 KiB** initial gzip JS);
+`npm test` **509 passed** in 59 files; `npm run lint` **0 errors, 3 existing Hooks warnings**;
+`npm run test:e2e:deterministic -- --workers=2` **78 passed**, with every external service mocked;
+the four Node helper suites **30 passed**. Recall-event and Unicode-boundary regressions were observed failing before their fixes and passing after.
+Existing tests were not modified. SQL was reviewed as a draft; its new RPC body was not executed against a database.
 The strict release audit was not rerun for this stage. Full commands, test-change reasons and earlier evidence are in the PRs.
+
+FR-8.2 candidate checked on 2026-10-30 in its isolated worktree: `python -m pytest -q` **2204 passed, 1 skipped**;
+`python -m pytest -q tests/architecture` **102 passed**. Web `npm run typecheck`, `npm test` **510 passed** in 59 files,
+`npm run lint` **0 errors, 3 existing warnings**, `npm run build`, `npm run check:bundle` **114.6 / 115 KiB**, and
+`npm run test:e2e:deterministic -- --workers=2` **78 passed**, including English and 390px Chinese grammar flows.
+The annotation regression failed before the projection fix and passed after it. Only the two owner-approved route
+allowlist entries changed an existing test; other tests were added. The new SQL table has not been tested on PostgreSQL.
 
 "Backend Quality" is **code written** and merged into `main` (PR #34): Linux, Python 3.13, `requirements.lock`, a fake `.env`,
 and the full `python -m pytest -q` in an isolated network namespace. Checkout preserves the original SQL bytes.
@@ -84,6 +125,10 @@ The owner's approval of this configuration is recorded in PRD Q9; full workflow 
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
+
+- Phase 2 end to end: no live Gemini, Gemini Live or Azure call, no microphone or human voice, no echo test while a video plays,
+  no mobile test; whether Azure scores the audio the app sends (trimmed turns) as expected, and Chinese quality of the two-pass
+  method; whether the model follows the help-ladder cues and calls the note functions only when asked.
 
 - Human speech and microphone quality, positive Chinese word-use evidence, independent use (R4) in a real session, and any
   learning outcome or calibration. No human-learner study has been run.

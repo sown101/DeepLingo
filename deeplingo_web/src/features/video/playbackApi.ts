@@ -1,5 +1,6 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
+import { parseGrammarView, type GrammarScope, type GrammarView } from "./grammar/grammarModels";
 import type { ConceptInteractionView, PlayableVideo, VideoTranscriptView, WordLookupView } from "../../lib/api/dto";
 import {
   parseConceptInteractionView,
@@ -9,7 +10,6 @@ import {
 } from "./videoModels";
 import { parseVideoWorkspace, type VideoWorkspaceView } from "./workspace/workspaceModels";
 import { parseSessionSummary, type SessionSummary } from "./workspace/sessionSummary";
-import { parseContinueLearning, type ContinueLearningItem } from "../home/continueLearning";
 import {
   parseQuestionAnswer,
   parseRegionQuestions,
@@ -19,6 +19,12 @@ import {
 
 export class PlaybackApi {
   constructor(private readonly client: ApiClient) {}
+
+  async explainGrammar(libraryItemId: string, segmentId: string, span: { start: number; end: number }, scope: GrammarScope): Promise<GrammarView> {
+    return parseGrammarView(await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/grammar-explanations`, {
+      segment_id: segmentId, start_codepoint: span.start, end_codepoint: span.end, scope,
+    }), segmentId, scope);
+  }
 
   async getPlayableVideo(libraryItemId: string): Promise<PlayableVideo> {
     return parsePlayableVideo(
@@ -54,12 +60,6 @@ export class PlaybackApi {
       await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/workspace`),
       libraryItemId,
     );
-  }
-
-  // M2.2: the learner's most recent Library video with a saved place, or null. The server skips
-  // videos no longer in the Library or not ready.
-  async getContinueLearning(): Promise<ContinueLearningItem | null> {
-    return parseContinueLearning(await this.client.get<unknown>("/learner/me/continue-learning"));
   }
 
   // A resume point only; the server bounds it to the video and never treats it as progress.

@@ -1,12 +1,12 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.bootstrap.wiring.learner import (
+    get_account_deletion_service,
     get_agent_signals_service,
-    get_companion_memory_service,
     get_learner_data_export_service,
     get_learner_model_service,
     get_my_words_service,
@@ -18,16 +18,11 @@ from app.modules.identity.api.dependencies import (
     require_self_scoped_user,
 )
 from app.modules.identity.contracts import CurrentUser
+from app.modules.learner.application.account_deletion import AccountDeletionError, AccountDeletionService
 from app.modules.learner.application.agent_signals import (
     AgentConsentView,
     AgentSignalsService,
     SignalsView,
-)
-from app.modules.learner.application.companion_memory import (
-    CompanionMemoryNoteView,
-    CompanionMemoryService,
-    CompanionMemoryView,
-    MemoryEditError,
 )
 from app.modules.learner.application.data_export import LearnerDataExportService
 from app.modules.learner.application.my_words import (
@@ -114,70 +109,6 @@ def initialize_learner_model(
 
 
 
-# --- Companion memory: learner-owned, consent first ---------------------
-
-class CompanionMemorySettingsUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    enabled: bool
-
-
-class CompanionMemoryNoteEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    text: str = Field(min_length=1, max_length=400)
-
-
-@router.get("/learner/me/companion/memory", response_model=CompanionMemoryView)
-def read_companion_memory(
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionMemoryService = Depends(get_companion_memory_service),
-) -> CompanionMemoryView:
-    return service.view(current_user.id)
-
-
-@router.put("/learner/me/companion/memory/settings", response_model=CompanionMemoryView)
-def update_companion_memory_settings(
-    update: CompanionMemorySettingsUpdate,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionMemoryService = Depends(get_companion_memory_service),
-) -> CompanionMemoryView:
-    # Turning memory off deletes every stored note.
-    return service.set_enabled(current_user.id, update.enabled)
-
-
-@router.patch("/learner/me/companion/memory/{note_id}", response_model=CompanionMemoryNoteView)
-def edit_companion_memory_note(
-    note_id: UUID,
-    update: CompanionMemoryNoteEdit,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionMemoryService = Depends(get_companion_memory_service),
-) -> CompanionMemoryNoteView:
-    # The learner corrects a note; the server cleans and bounds the text.
-    try:
-        return service.edit(current_user.id, note_id, update.text)
-    except MemoryEditError as exc:
-        raise HTTPException(status_code=exc.status_code,
-                            detail={"code": exc.code, "message": str(exc)}) from exc
-
-
-@router.delete("/learner/me/companion/memory/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_companion_memory_note(
-    note_id: UUID,
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionMemoryService = Depends(get_companion_memory_service),
-) -> None:
-    if not service.delete_one(current_user.id, note_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail={"code": "memory_note_not_found", "message": "Note not found."})
-
-
-@router.delete("/learner/me/companion/memory", status_code=status.HTTP_204_NO_CONTENT)
-def delete_all_companion_memory(
-    current_user: CurrentUser = Depends(require_authenticated_user),
-    service: CompanionMemoryService = Depends(get_companion_memory_service),
-) -> None:
-    service.delete_all(current_user.id)
-
-
 # --- Agent: one revocable voice consent and personalization signals ---------
 
 class AgentConsentUpdate(BaseModel):
@@ -227,6 +158,27 @@ def delete_all_agent_signals(
     service: AgentSignalsService = Depends(get_agent_signals_service),
 ) -> None:
     service.delete_all(current_user.id)
+
+
+class AccountDeletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: str
+
+
+@router.post("/learner/me/account/delete", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    request: AccountDeletionRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: AccountDeletionService = Depends(get_account_deletion_service),
+) -> Response:
+    """Deletes the signed-in learner's own account and everything that belongs to it. The identity comes
+    from the token only."""
+    try:
+        service.delete(current_user.id, request.confirm)
+    except AccountDeletionError as exc:
+        raise HTTPException(status_code=exc.status_code,
+                            detail={"code": exc.code, "message": str(exc)}) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/learner/me/export")

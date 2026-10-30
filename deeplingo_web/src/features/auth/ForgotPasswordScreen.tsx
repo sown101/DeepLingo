@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { AuthLayout } from "./AuthLayout";
+import { T } from "../../i18n/i18n";
 
 // Requests a Supabase Auth password-reset email. The UI never reveals
 // whether an account exists (neutral confirmation copy).
@@ -36,15 +37,15 @@ export function ForgotPasswordScreen() {
     return (
       <AuthLayout>
         <form className="auth-card" onSubmit={(e) => e.preventDefault()}>
-          <h1>Check your email</h1>
+          <h1><T>Check your email</T></h1>
           <p className="notice" role="status">
-            If an account exists for this email, a reset link has been sent.
+            <T>If an account exists for this email, a reset link has been sent.</T>
           </p>
           <button type="button" className="btn link" onClick={() => setSubmitted(false)}>
-            Use a different email
+            <T>Use a different email</T>
           </button>
           <Link className="btn secondary" to="/signin">
-            Back to Sign in
+            <T>Back to Sign in</T>
           </Link>
         </form>
       </AuthLayout>
@@ -54,9 +55,9 @@ export function ForgotPasswordScreen() {
   return (
     <AuthLayout>
       <form className="auth-card" onSubmit={submit}>
-        <h1>Reset password</h1>
-        <p className="muted">Enter your email to receive a password-reset link.</p>
-        <label htmlFor="reset-email">Email</label>
+        <h1><T>Reset password</T></h1>
+        <p className="muted"><T>Enter your email to receive a password-reset link.</T></p>
+        <label htmlFor="reset-email"><T>Email</T></label>
         <input
           id="reset-email"
           type="email"
@@ -71,10 +72,10 @@ export function ForgotPasswordScreen() {
           </p>
         ) : null}
         <button className="btn primary" type="submit" disabled={busy}>
-          {busy ? "Sending…" : "Send reset link"}
+          {busy ? <T>Sending…</T> : <T>Send reset link</T>}
         </button>
         <Link className="btn link" to="/signin">
-          Back to Sign in
+          <T>Back to Sign in</T>
         </Link>
       </form>
     </AuthLayout>

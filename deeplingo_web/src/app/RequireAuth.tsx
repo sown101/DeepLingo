@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
+import { T } from "../i18n/i18n";
 
 export function RequireAuth() {
   const { status } = useAuth();
@@ -7,7 +8,7 @@ export function RequireAuth() {
   if (status === "loading") {
     return (
       <div className="page-center" role="status">
-        <p>Checking your session…</p>
+        <p><T>Checking your session…</T></p>
       </div>
     );
   }

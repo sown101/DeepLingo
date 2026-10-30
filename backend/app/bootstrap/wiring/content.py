@@ -100,6 +100,20 @@ def get_learner_library_service() -> LearnerLibraryService:
     )
 
 
+def get_transcript_grammar_service():
+    from app.modules.content.application.transcript_grammar import TranscriptGrammarService
+    from app.modules.content.infrastructure.repositories.transcript_grammar import TranscriptGrammarCache
+    if supabase_service is None:
+        raise HTTPException(503, "Grammar service is temporarily unavailable.")
+    return TranscriptGrammarService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), aggregate=PlaybackTranscriptRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service),
+        grammar_points=GrammarPointRepository(supabase_service), cache=TranscriptGrammarCache(supabase_service),
+        provider=OpenAICompatibleLLMProvider(),
+    )
+
+
 def get_video_playback_service():
     if supabase_service is None:
         raise HTTPException(503, "Video service is temporarily unavailable.")

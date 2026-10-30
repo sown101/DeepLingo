@@ -6,7 +6,7 @@ def test_instruction_uses_selected_languages_without_inventing_a_learner_level()
     instruction = build_realtime_instruction(
         learning_language="zh", support_language="en", topic="At the airport",
         items=[CompanionItem("c1", "机场", "airport", ("机场",), False)],
-        excerpt="我们到机场了。", memory_notes=[],
+        excerpt="我们到机场了。",
     )
     assert "A2" not in instruction
     assert "Vietnamese" not in instruction
@@ -18,7 +18,7 @@ def test_selected_words_are_practised_through_conversation_not_a_list_recitation
     instruction = build_realtime_instruction(
         learning_language="en", support_language="vi", topic="Travel",
         items=[CompanionItem("c1", "airport", "sân bay", ("airport",), False)],
-        excerpt=None, memory_notes=[],
+        excerpt=None,
     )
     assert "one selected word at a time" in instruction
     assert "do not recite the word list" in instruction.lower()

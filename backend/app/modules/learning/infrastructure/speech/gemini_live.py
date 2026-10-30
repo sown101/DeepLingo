@@ -24,7 +24,7 @@ from app.modules.learning.application.realtime import (
     TranscriptPiece,
     TurnComplete,
 )
-from app.modules.learner.contracts import ERROR_TYPE_CODES
+from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
 from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
 
 SETUP_TIMEOUT_S = 15
@@ -86,6 +86,14 @@ TOOLS = [{"functionDeclarations": [
                  "explanation": _string("A short explanation in the support language.")},
              "required": ["sentence", "explanation"]}}},
          "required": ["suggestions"]}},
+    {"name": "note_interest", "description": "Quietly note a topic the learner said they like. Never shown.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "topic": {"type": "STRING", "description": "The closest topic group.",
+                   "enum": sorted(SIGNAL_CODES["topic"])}}, "required": ["topic"]}},
+    {"name": "note_goal", "description": "Quietly note what the learner said they are learning for. Never shown.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "goal": {"type": "STRING", "description": "The closest goal.", "enum": sorted(SIGNAL_CODES["goal"])}},
+         "required": ["goal"]}},
     {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
      "parameters": {"type": "OBJECT", "properties": {
          "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},

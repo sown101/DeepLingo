@@ -11,6 +11,7 @@ import random
 
 from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
 from app.modules.learning.application.shadowing import provider_failure_error, scores_view
+from app.modules.learning.application.speaking_activity import record_activity
 from app.modules.learning.application.speaking_ports import (
     InvalidJamTicket,
     JamTicket,
@@ -76,7 +77,7 @@ class JamPracticeService:
     def __init__(
         self, *, preferences, catalog: LearnedItemCatalog, coach: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, assessor: PronunciationAssessor | None,
-        tickets: JamTicketCodec | None, rng: random.Random | None = None,
+        tickets: JamTicketCodec | None, rng: random.Random | None = None, activity=None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -85,6 +86,7 @@ class JamPracticeService:
         self.assessor = assessor
         self.tickets = tickets
         self.rng = rng or random.Random()
+        self.activity = activity  # FR-4.2: that a speaking session happened (the streak)
 
     # --- Topics and start ----------------------------------------------------
 
@@ -211,6 +213,8 @@ class JamPracticeService:
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
 
+        record_activity(self.activity, user.id, language_code=ticket.language_code, source="jam",
+                        seconds=audio.duration_ms // 1000)
         hints = list(ticket.hints)
         used = used_hint_ids(transcript, hints, ticket.language_code)
         units = spoken_unit_count(transcript, ticket.language_code)

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.use({ permissions: ["microphone"], launchOptions: { args: [
   "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required",
 ] } });
-const ITEM = "11111111-1111-4111-8111-111111111111", CONCEPT = "22222222-2222-4222-8222-222222222222";
+const ITEM = "11111111-1111-4111-8111-111111111111", OTHER = "22222222-2222-4222-8222-222222222222";
 type CaptureProbe = { requests: number; tracks: MediaStreamTrack[]; grant: () => Promise<void> };
 
 for (const scenario of [{ language: "en", word: "share", width: 1280, leave: false },
@@ -39,11 +39,8 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
         let body: unknown;
         if (request.method() !== "GET") { unexpected.push(request.method() + " " + path); return route.abort(); }
         if (path.endsWith("/learner/me/language-profile")) body = { learning_language: scenario.language, support_language: "vi", is_complete: true };
-        else if (path.endsWith("/learner/me/words")) {
-          expect(url.searchParams.get("library_item_id")).toBe(ITEM);
-          body = { words: [{ concept_id: CONCEPT, language_code: scenario.language, text: scenario.word, kind: "vocabulary", gloss: "to share",
-            list: "saved", saved: true, save_source: "occurrence", status: "backlog", rung: 0 }], summary: null };
-        } else if (path.endsWith("/learner/me/library/videos")) body = [];
+        else if (path.endsWith("/learner/me/agent/consent")) body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
+        else if (path.endsWith("/learner/me/library/videos")) body = [];
         else { unexpected.push(path); return route.abort(); }
         return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       }
@@ -51,19 +48,19 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
       unexpected.push(url.origin); return route.abort();
     });
     await page.routeWebSocket("**/learner/me/companion/realtime", socket => { sockets++; socket.close(); });
-    await page.goto(`http://localhost:5173/companion/speak?entry=video&scope=video&item=${ITEM}`);
-    await page.getByRole("checkbox", { name: new RegExp("^" + scenario.word) }).check();
-    await page.getByRole("checkbox", { name: /I agree to stream/ }).check();
-    await page.getByRole("button", { name: "Continue to speaking", exact: true }).click();
+    await page.goto(`http://localhost:5173/agent?mode=voice&entry=video&scope=video&item=${ITEM}`);
     await page.getByRole("button", { name: "Start", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { captureProbe: CaptureProbe }).captureProbe.requests)).toBe(1);
     if (scenario.leave) {
       await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Library", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
     } else {
-      await page.getByRole("button", { name: "Choose other words", exact: true }).click();
-      await expect(page.getByRole("checkbox", { name: /I agree to stream/ })).not.toBeChecked();
-      await expect(page.getByRole("button", { name: "Continue to speaking", exact: true })).toBeDisabled();
+      // Another video: the agent screen starts a new conversation and the pending capture is dropped.
+      await page.evaluate((item) => {
+        window.history.pushState({}, "", `/agent?mode=voice&entry=video&scope=video&item=${item}`);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }, OTHER);
+      await expect(page.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
     }
     await page.evaluate(() => (window as unknown as { captureProbe: CaptureProbe }).captureProbe.grant());
     await expect.poll(() => page.evaluate(() => {

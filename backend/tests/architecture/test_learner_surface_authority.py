@@ -24,6 +24,7 @@ USER_A = UUID("00000000-0000-0000-0000-00000000000a")
 
 # Canonical Product V1 learner surface (method, path) after Beta-0.
 LEARNER_ROUTE_ALLOWLIST = {
+    ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
     ("GET", "/learner/me/profile"),
     ("GET", "/learner/me/language-profile"),
     ("PUT", "/learner/me/language-profile"),
@@ -69,17 +70,13 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
-    ("GET", "/learner/me/companion/memory"),
-    ("PUT", "/learner/me/companion/memory/settings"),
-    ("DELETE", "/learner/me/companion/memory/{note_id}"),
-    ("PATCH", "/learner/me/companion/memory/{note_id}"),
-    ("DELETE", "/learner/me/companion/memory"),
     # Agent voice consent and personalization signals (closed codes only; no text from the client).
     ("GET", "/learner/me/agent/consent"),
     ("PUT", "/learner/me/agent/consent"),
     ("GET", "/learner/me/agent/signals"),
     ("DELETE", "/learner/me/agent/signals/{signal_id}"),
     ("DELETE", "/learner/me/agent/signals"),
+    ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     # Daily study plan (local date and a choice per proposal only).
     ("GET", "/learner/me/plan"),
@@ -119,6 +116,7 @@ LEARNER_ROUTE_ALLOWLIST = {
 # Backend calls made by the active clients' API adapters
 # (deeplingo_web/src/features/**/*Api.ts, deeplingo_app/lib/features/**/data/api_*.dart).
 CLIENT_CONTRACT = {
+    ("POST", "/learner/me/library/videos/{library_item_id}/grammar-explanations"),
     ("GET", "/learner/me/speaking-sessions"),
     ("GET", "/languages"),
     ("GET", "/learner/me/language-profile"),
@@ -132,7 +130,6 @@ CLIENT_CONTRACT = {
     ("GET", "/learner/me/library/videos/{library_item_id}/playback"),
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
-    ("GET", "/learner/me/continue-learning"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
 
@@ -143,7 +140,6 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/library/videos/{library_item_id}/region-questions/{question_id}/answer"),
     ("POST", "/learner/me/library/videos/{library_item_id}/session-summary"),
     # M1 S5: Quick review (counts; server-built batch; answers use the attempt pipeline).
-    ("GET", "/learner/me/quick-review"),
     ("POST", "/learner/me/quick-review/sessions"),
     ("GET", "/learner/me/quick-review/sessions/{session_id}/next"),
     ("POST", "/learner/me/quick-review/sessions/{session_id}/activities/{activity_id}/skip"),
@@ -162,11 +158,7 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
-    ("GET", "/learner/me/companion/memory"),
-    ("PUT", "/learner/me/companion/memory/settings"),
-    ("DELETE", "/learner/me/companion/memory/{note_id}"),
-    ("PATCH", "/learner/me/companion/memory/{note_id}"),
-    ("DELETE", "/learner/me/companion/memory"),
+    ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     ("GET", "/learner/me/plan"),
     ("POST", "/learner/me/plan/items/{item_id}/accept"),

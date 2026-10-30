@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.modules.learner.contracts import CompanionMemoryNote
 from app.modules.learning.domain.companion import (
     CompanionEntry,
     CompanionItem,
@@ -73,18 +72,6 @@ class ConversationFollowUps(Protocol):
     def after_conversation(self, user, day, *, library_item_id: UUID | None) -> list: ...
 
 
-class CompanionMemory(Protocol):
-    """Learner-owned memory (learner module), read and written only with consent."""
-
-    def status(self, user_id: UUID) -> str: ...
-
-    def notes_for_session(self, user_id: UUID, *, language_code: str) -> list[CompanionMemoryNote]: ...
-
-    def remember(self, user_id: UUID, *, language_code: str, notes: list[CompanionMemoryNote],
-                 practised_items: list[tuple[UUID, str]], source_entry: str | None,
-                 reinforced: list[UUID] | tuple[UUID, ...] = ()) -> bool: ...
-
-
 class StudyRegionReader(Protocol):
     """M1 S3: the learner's saved study region of an owned Library video (content module data).
 
@@ -115,8 +102,6 @@ class CompanionTicket:
     history: tuple[CompanionMessage, ...]
     turn: int
     ticket_id: str = ""
-    memory_on: bool = False
-    memory_notes: tuple[str, ...] = ()
     used_item_ids: tuple[str, ...] = ()
     # Server-built excerpt of the learner's own video, signed with the rest so a turn does
     # not re-read the transcript; ownership of the video is still rechecked every turn.

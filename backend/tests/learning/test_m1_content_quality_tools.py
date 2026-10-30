@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.learning.application.companion_prompts import CompanionTurnOutput, CompanionMemoryOutput
+from app.modules.learning.application.companion_prompts import CompanionTurnOutput
 from scripts.content.meaning_quality_report import CATEGORIES, inventory_report
 from scripts.learning.export_quick_review_samples import export
 from scripts.learning.eval_m1_companion_quality import BudgetedModel, EvalStopped, configured_model
@@ -95,12 +95,17 @@ def test_model_selection_matches_production_companion_precedence():
     assert configured_model(config) == "default"
 
 
-def test_unplanned_memory_task_is_stopped_before_any_http(tmp_path):
+def test_unplanned_task_is_stopped_before_any_http(tmp_path):
     calls = []
     model = budget_model(tmp_path, SimpleNamespace(generate_structured=lambda *a, **k: calls.append(1)),
         requests=120, cap=Decimal(1), price_in=Decimal(1), price_out=Decimal(1))
+    class SomeOtherTask:
+        @staticmethod
+        def model_json_schema():
+            return {}
+
     with pytest.raises(EvalStopped, match="outside"):
-        model.generate_structured("memory prompt", CompanionMemoryOutput)
+        model.generate_structured("other prompt", SomeOtherTask)
     assert model.stopped and model.requests == 0 and not calls
 
 

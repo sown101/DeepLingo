@@ -81,7 +81,7 @@ def test_failures_record_a_stable_code_and_the_attempts_not_the_message(caplog):
     assert invalid["outcome"] == "companion_session_invalid" and invalid["entry"] == "None"
 
 
-def test_finish_emits_a_memory_timed_trace(caplog):
+def test_finish_emits_a_content_free_trace(caplog):
     caplog.set_level(logging.INFO, logger=TRACE_LOGGER)
     service = make_service()
     ticket = started(service)
@@ -89,7 +89,7 @@ def test_finish_emits_a_memory_timed_trace(caplog):
 
     finish = fields(trace_lines(caplog)[-1])
     assert finish["phase"] == "finish" and finish["entry"] == CompanionEntry.VIDEO.value
-    assert finish["outcome"] == "ok" and "memory_ms" in finish
+    assert finish["outcome"] == "ok" and "memory_ms" not in finish
 
 
 def test_phase_timings_accumulate_across_attempts():

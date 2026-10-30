@@ -8,6 +8,7 @@ import { pcmDurationMs } from "../../lib/audio/wav";
 import { prefersReducedMotion } from "../../lib/motion";
 import type { JamHint, JamReport, JamSession } from "./speakingModels";
 import { BAND_COPY, ScoreBars, ScoreRing, speakingErrorMessage } from "./SpeakingFeedback";
+import { T, useT } from "../../i18n/i18n";
 
 type Phase = "pick" | "starting" | "ready" | "countdown" | "live" | "finishing" | "report";
 
@@ -23,6 +24,7 @@ const EMPTY_LIVE: LiveState = { texts: {}, used: [], popups: [], shown: [], live
 const POPUP_MS = 7000;
 
 export function JamScreen() {
+  const t = useT();
   const { speaking } = useContainer();
   const topicsQuery = useQuery({ queryKey: ["jam-topics"], queryFn: () => speaking.listJamTopics(), retry: false });
 
@@ -220,17 +222,17 @@ export function JamScreen() {
     <section className="stack jam-screen">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Speaking · Just a minute</p>
-          <h1>{session && phase !== "pick" ? session.topic.title : "Speak for one minute"}</h1>
+          <p className="eyebrow"><T>Speaking · Just a minute</T></p>
+          <h1>{session && phase !== "pick" ? session.topic.title : <T>Speak for one minute</T>}</h1>
         </div>
         {phase === "pick" || phase === "starting" ? (
           <Link className="companion-pill" to="/companion?entry=home">
             <span className="companion-pill-icon" aria-hidden="true" />
-            Talk with your companion
+            <T>Talk with your companion</T>
           </Link>
         ) : null}
         {phase !== "pick" && phase !== "starting" && phase !== "live" && phase !== "countdown" && phase !== "finishing" ? (
-          <button type="button" className="btn ghost" onClick={() => reset(true)}>Choose another topic</button>
+          <button type="button" className="btn ghost" onClick={() => reset(true)}><T>Choose another topic</T></button>
         ) : null}
       </div>
       {error ? <p className="banner error" role="alert">{error}</p> : null}
@@ -238,21 +240,21 @@ export function JamScreen() {
       {phase === "pick" || phase === "starting" ? (
         <div className="jam-pick">
           <div className="card stack jam-howto">
-            <h2>How it works</h2>
+            <h2><T>How it works</T></h2>
             <ol className="jam-steps">
-              <li>Pick a topic — or let us surprise you.</li>
-              <li>Read the prompt and the words you've already learned.</li>
-              <li>Talk for 60 seconds. Hints pop up when a learned word fits what you're saying.</li>
-              <li>Get feedback on fluency, grammar, vocabulary and pronunciation.</li>
+              <li><T>Pick a topic — or let us surprise you.</T></li>
+              <li><T>Read the prompt and the words you've already learned.</T></li>
+              <li><T>Talk for 60 seconds. Hints pop up when a learned word fits what you're saying.</T></li>
+              <li><T>Get feedback on fluency, grammar, vocabulary and pronunciation.</T></li>
             </ol>
             <button type="button" className="btn primary" onClick={() => void start(null)} disabled={phase === "starting"}>
-              {phase === "starting" ? "Preparing your topic…" : "Surprise me"}
+              {phase === "starting" ? <T>Preparing your topic…</T> : <T>Surprise me</T>}
             </button>
           </div>
           {topicsQuery.isError ? (
             <div className="card error-card" role="alert">
-              <p>Topics could not be loaded.</p>
-              <button type="button" className="btn secondary" onClick={() => void topicsQuery.refetch()}>Retry</button>
+              <p><T>Topics could not be loaded.</T></p>
+              <button type="button" className="btn secondary" onClick={() => void topicsQuery.refetch()}><T>Retry</T></button>
             </div>
           ) : null}
           <div className="jam-topics">
@@ -260,8 +262,8 @@ export function JamScreen() {
               <div className="jam-preparing" role="status">
                 <span className="jam-preparing-spinner" aria-hidden="true" />
                 <span>
-                  <strong>Preparing your topic…</strong>
-                  <span className="muted small">Picking a prompt and the words you already know. This takes a few seconds.</span>
+                  <strong><T>Preparing your topic…</T></strong>
+                  <span className="muted small"><T>Picking a prompt and the words you already know. This takes a few seconds.</T></span>
                 </span>
               </div>
             ) : null}
@@ -297,7 +299,7 @@ export function JamScreen() {
           <HintTray hints={session.hints} used={[]} languageCode={session.language_code} />
           {session.extra_phrases.length > 0 ? (
             <div className="card stack tight">
-              <h3>Useful new phrases</h3>
+              <h3><T>Useful new phrases</T></h3>
               <ul className="phrase-list">
                 {session.extra_phrases.map((phrase) => (
                   <li key={phrase.text}><span lang={session.language_code}>{phrase.text}</span> <span className="muted">— {phrase.meaning}</span></li>
@@ -306,10 +308,10 @@ export function JamScreen() {
             </div>
           ) : null}
           {phase === "countdown" ? (
-            <div className="countdown" aria-live="assertive">{countdown > 0 ? countdown : "Go!"}</div>
+            <div className="countdown" aria-live="assertive">{countdown > 0 ? countdown : <T>Go!</T>}</div>
           ) : (
             <button type="button" className="btn primary jam-start" onClick={() => void begin()}>
-              Start speaking ({session.duration_seconds}s)
+              <T duration_seconds={session.duration_seconds}>{"Start speaking ({duration_seconds}s)"}</T>
             </button>
           )}
         </div>
@@ -325,26 +327,26 @@ export function JamScreen() {
                 aria-live="off"
                 style={{ ["--left" as string]: `${Math.max(0, Math.min(60, secondsLeft)) / 60}` }}
               >
-                {secondsLeft}s
+                <T secondsLeft={secondsLeft}>{"{secondsLeft}s"}</T>
               </div>
-              <div className="mic-meter wide" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100}
+              <div className="mic-meter wide" role="meter" aria-label={t("Microphone level")} aria-valuemin={0} aria-valuemax={100}
                 aria-valuenow={Math.round(level * 100)}>
                 <span style={{ width: `${Math.round(level * 100)}%` }} />
               </div>
-              <button type="button" className="btn secondary" onClick={() => void finish()}>Finish</button>
+              <button type="button" className="btn secondary" onClick={() => void finish()}><T>Finish</T></button>
             </div>
             <p className="jam-prompt small-prompt" lang={session.language_code}>{session.topic.prompt}</p>
             <div className="jam-transcript" aria-live="polite" lang={session.language_code}>
-              {transcript || <span className="muted">Start talking — your words appear here every few seconds.</span>}
+              {transcript || <span className="muted"><T>Start talking — your words appear here every few seconds.</T></span>}
             </div>
-            {live.liveErrors >= 2 ? <p className="small muted">Live hints are lagging. Keep talking — your report will still be complete.</p> : null}
+            {live.liveErrors >= 2 ? <p className="small muted"><T>Live hints are lagging. Keep talking — your report will still be complete.</T></p> : null}
           </div>
           <div className="jam-popups" aria-live="polite">
             {live.popups.map((id) => {
               const hint = hintsById.get(id);
               return hint ? (
                 <div key={id} className={`hint-popup ${prefersReducedMotion() ? "" : "animate"}`}>
-                  <span className="small muted">Try using</span>
+                  <span className="small muted"><T>Try using</T></span>
                   <strong lang={session.language_code}>{hint.text}</strong>
                   {hint.tip ? <span className="small">{hint.tip}</span> : null}
                 </div>
@@ -356,7 +358,7 @@ export function JamScreen() {
       ) : null}
 
       {phase === "finishing" ? (
-        <div className="card stack" role="status"><h2>Analysing your talk…</h2><p className="muted">Transcribing, checking grammar and pronunciation.</p></div>
+        <div className="card stack" role="status"><h2><T>Analysing your talk…</T></h2><p className="muted"><T>Transcribing, checking grammar and pronunciation.</T></p></div>
       ) : null}
 
       {phase === "report" && report && session ? (
@@ -368,11 +370,11 @@ export function JamScreen() {
 
 function HintTray({ hints, used, languageCode }: { hints: JamHint[]; used: string[]; languageCode: string }) {
   if (hints.length === 0) {
-    return <p className="small muted">Learn words from your videos and they'll show up here as hints.</p>;
+    return <p className="small muted"><T>Learn words from your videos and they'll show up here as hints.</T></p>;
   }
   return (
     <div className="card stack tight">
-      <h3>Words you've learned · {used.length}/{hints.length} used</h3>
+      <h3><T length={used.length} length_={hints.length}>{"Words you've learned · {length}/{length_} used"}</T></h3>
       <ul className="hint-tray">
         {hints.map((hint) => (
           <li key={hint.id} className={used.includes(hint.id) ? "hint-chip used" : "hint-chip"}
@@ -403,20 +405,20 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
 
       {report.feedback_status === "ready" ? (
         <div className="card stack">
-          <h2>Coach feedback</h2>
+          <h2><T>Coach feedback</T></h2>
           {report.summary ? <p>{report.summary}</p> : null}
-          {report.on_topic === false ? <p className="banner error">Try to stay closer to the topic next time.</p> : null}
+          {report.on_topic === false ? <p className="banner error"><T>Try to stay closer to the topic next time.</T></p> : null}
           {report.strengths.length > 0 ? (
             <ul className="strength-list">{report.strengths.map((item) => <li key={item}>{item}</li>)}</ul>
           ) : null}
         </div>
       ) : (
-        <p className="banner error">Detailed feedback is unavailable right now, but your talk and metrics are below.</p>
+        <p className="banner error"><T>Detailed feedback is unavailable right now, but your talk and metrics are below.</T></p>
       )}
 
       {report.corrections.length > 0 ? (
         <div className="card stack">
-          <h2>Polish these</h2>
+          <h2><T>Polish these</T></h2>
           <ul className="correction-list">
             {report.corrections.map((item, index) => (
               <li key={index}>
@@ -430,7 +432,7 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
 
       {report.missed_opportunities.length > 0 ? (
         <div className="card stack">
-          <h2>Next time, try using</h2>
+          <h2><T>Next time, try using</T></h2>
           <ul className="correction-list">
             {report.missed_opportunities.map((item) => (
               <li key={item.hint_id}>
@@ -444,14 +446,14 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
 
       {report.pronunciation ? (
         <div className="card stack">
-          <h2>Pronunciation</h2>
+          <h2><T>Pronunciation</T></h2>
           <div className="row">
             <ScoreRing value={report.pronunciation.scores.pronunciation} label="Pronunciation" />
             <div className="stack tight">
               <strong>{BAND_COPY[report.pronunciation.band].title}</strong>
               {report.pronunciation.weak_words.length > 0 ? (
-                <span className="small">Practise: <span lang={session.language_code}>{report.pronunciation.weak_words.join(", ")}</span></span>
-              ) : <span className="small muted">No problem words detected.</span>}
+                <span className="small"><T>Practise:</T> <span lang={session.language_code}>{report.pronunciation.weak_words.join(", ")}</span></span>
+              ) : <span className="small muted"><T>No problem words detected.</T></span>}
             </div>
           </div>
           <ScoreBars scores={report.pronunciation.scores} />
@@ -459,13 +461,13 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
       ) : null}
 
       <details className="card">
-        <summary>What you said</summary>
+        <summary><T>What you said</T></summary>
         <p lang={session.language_code}>{report.transcript}</p>
       </details>
-      <p className="small muted">Speaking practice is feedback only — it doesn't change your mastery or review schedule.</p>
+      <p className="small muted"><T>Speaking practice is feedback only — it doesn't change your mastery or review schedule.</T></p>
       <div className="row">
-        <button type="button" className="btn primary" onClick={onRetry}>Try this topic again</button>
-        <button type="button" className="btn secondary" onClick={onNewTopic}>New topic</button>
+        <button type="button" className="btn primary" onClick={onRetry}><T>Try this topic again</T></button>
+        <button type="button" className="btn secondary" onClick={onNewTopic}><T>New topic</T></button>
       </div>
     </div>
   );
