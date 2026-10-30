@@ -97,4 +97,105 @@ const reviewVietnamese = <String, String>{
       "Lựa chọn ôn tập của bạn đã thay đổi. Hãy bắt đầu lại để tiếp tục.",
   "{title}: {correct} correct, {wrong} wrong":
       "{title}: {correct} đúng, {wrong} sai",
+  "A stage records evidence for a word, not an overall language score.": "Giai đoạn ghi nhận bằng chứng cho từng từ, không phải điểm ngôn ngữ tổng thể.",
+  "About {n} min": "Khoảng {n} phút",
+  "About {n} min · {title}": "Khoảng {n} phút · {title}",
+  "Add a video": "Thêm một video",
+  "All conversations": "Tất cả cuộc trò chuyện",
+  "Choose your learning language first": "Hãy chọn ngôn ngữ học trước",
+  "Clear video filter": "Bỏ lọc video",
+  "Confirmed word use from your speaking updates. An empty result does not mean your whole conversation was incorrect.": "Cách dùng từ được xác nhận từ cập nhật nói của bạn. Kết quả trống không có nghĩa là cả cuộc trò chuyện của bạn sai.",
+  "Durable": "Bền vững",
+  "English": "English",
+  "Good afternoon": "Chào buổi chiều",
+  "Good evening": "Chào buổi tối",
+  "Good morning": "Chào buổi sáng",
+  "History for video": "Lịch sử cho video",
+  "Home": "Trang chủ",
+  "Learning language": "Ngôn ngữ đang học",
+  "Learning progress": "Tiến độ học",
+  "Library": "Thư viện",
+  "Load older sessions": "Tải các buổi cũ hơn",
+  "Loading learning progress": "Đang tải tiến độ học",
+  "Loading speaking history…": "Đang tải lịch sử nói…",
+  "Loading word stages…": "Đang tải giai đoạn của từ…",
+  "Manage my words": "Quản lý từ của tôi",
+  "My words": "Từ của tôi",
+  "No reliable word use was confirmed in this session.":
+      "Phiên này chưa xác nhận được cách dùng từ đáng tin cậy nào.",
+  "No saved active or waiting words below that stage.":
+      "Không có từ đã lưu (đang học hoặc đang chờ) ở dưới giai đoạn đó.",
+  "No speaking updates yet for this selection.":
+      "Chưa có cập nhật nói cho lựa chọn này.",
+  "No tracked words yet.": "Chưa theo dõi từ nào.",
+  "No words are currently due on your review schedule.":
+      "Hiện không có từ nào đến hạn trong lịch ôn của bạn.",
+  "Not today": "Không phải hôm nay",
+  "Older updates could not be loaded. Please try again.":
+      "Không tải được các cập nhật cũ hơn. Hãy thử lại.",
+  "Practice suggestions appear when your word stages are available.":
+      "Gợi ý luyện tập xuất hiện khi có giai đoạn của từ.",
+  "Preparing your suggestions…": "Đang chuẩn bị gợi ý cho bạn…",
+  "Profile": "Hồ sơ",
+  "Progress": "Tiến độ",
+  "Recalled": "Đã nhớ lại",
+  "Recognised": "Đã nhận ra",
+  "Refresh progress": "Làm mới tiến độ",
+  "Retry learning language": "Thử lại ngôn ngữ đang học",
+  "Retry speaking history": "Thử lại lịch sử nói",
+  "Retry suggestions": "Thử lại gợi ý",
+  "Retry video names": "Thử lại tên video",
+  "Retry word stages": "Thử lại giai đoạn của từ",
+  "Reviewing word use…": "Đang xem xét cách dùng từ…",
+  "Saved words below the independent-use stage. Viewing this list keeps your word plan as it is.": "Các từ đã lưu chưa đạt giai đoạn tự dùng độc lập. Xem danh sách này không thay đổi kế hoạch học từ của bạn.",
+  "Seen": "Đã thấy",
+  "Show more practice words": "Hiện thêm từ để luyện",
+  "Speak with the agent": "Nói với trợ lý",
+  "Speaking history": "Lịch sử nói",
+  "Speaking practice": "Luyện nói",
+  "Speaking updates could not be refreshed. Loaded history may be out of date.":
+      "Không làm mới được các cập nhật nói. Lịch sử đã tải có thể đã cũ.",
+  "Start Quick review": "Bắt đầu Ôn nhanh",
+  "Talk about a topic": "Nói về một chủ đề",
+  "Talk with your companion": "Trò chuyện với bạn đồng hành",
+  "The video filter applies to history. Word stages above include all your practice in this language.": "Bộ lọc video chỉ áp dụng cho lịch sử. Giai đoạn của từ ở trên bao gồm mọi buổi luyện của bạn trong ngôn ngữ này.",
+  "This speaking update could not be completed. You can continue practising.": "Bản cập nhật buổi nói này chưa hoàn tất được. Bạn có thể tiếp tục luyện tập.",
+  "This speaking update expired. You can continue practising.":
+      "Bản cập nhật buổi nói này đã hết hạn. Bạn có thể tiếp tục luyện tập.",
+  "This suggestion could not be dismissed. Please try again.":
+      "Không bỏ qua được gợi ý này. Vui lòng thử lại.",
+  "This video filter is not valid. Clear it to see your history.":
+      "Bộ lọc video này không hợp lệ. Hãy bỏ lọc để xem lịch sử của bạn.",
+  "Used independently": "Dùng độc lập",
+  "Used on your own": "Tự dùng được",
+  "Used with a hint": "Dùng khi có gợi ý",
+  "Used with a hint records supported use. Used on your own records independent use. These stages do not mark a word known.": "Dùng có gợi ý ghi nhận cách dùng có hỗ trợ. Tự dùng ghi nhận cách dùng độc lập. Các giai đoạn này không đánh dấu từ là đã biết.",
+  "Used with support": "Dùng có hỗ trợ",
+  "Video names could not be loaded. Your history is still available.":
+      "Không tải được tên video. Lịch sử của bạn vẫn còn.",
+  "Video unavailable": "Video không khả dụng",
+  "Watch a video": "Xem một video",
+  "Watch this video": "Xem video này",
+  "What to practise next": "Nên luyện gì tiếp theo",
+  "Word stages could not be refreshed. Loaded stages may be out of date.":
+      "Không làm mới được giai đoạn của từ. Dữ liệu đã tải có thể đã cũ.",
+  "You are all set for today.": "Hôm nay bạn đã xong hết rồi.",
+  "Your learning language could not be loaded.":
+      "Không tải được ngôn ngữ đang học của bạn.",
+  "Your speaking history could not be loaded.":
+      "Không tải được lịch sử nói của bạn.",
+  "Your suggestions could not be loaded.": "Không tải được gợi ý cho bạn.",
+  "Your word stages": "Giai đoạn các từ của bạn",
+  "Your word stages could not be loaded.":
+      "Không tải được giai đoạn các từ của bạn.",
+  "Your word-use stages and speaking updates.":
+      "Giai đoạn dùng từ và cập nhật nói của bạn.",
+  "{greeting} — ready for a few minutes?":
+      "{greeting} — bạn sẵn sàng dành vài phút chứ?",
+  "{n} word is due on your existing review schedule.":
+      "{n} từ đến hạn theo lịch ôn tập hiện có của bạn.",
+  "{n} words are due on your existing review schedule.":
+      "{n} từ đến hạn theo lịch ôn tập hiện có của bạn.",
+  "{n}-day streak": "Chuỗi {n} ngày",
+  "中文": "中文",
 };

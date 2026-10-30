@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router.dart';
 import '../../../../core/auth/session_manager.dart';
 import '../../../../core/cache/revalidate_when_visible.dart';
+import '../../../../core/l10n/review_strings.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
 import '../../../../design_system/components/app_entrance.dart';
@@ -175,12 +177,13 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final hour = DateTime.now().hour;
     final greeting = hour < 12
-        ? 'Good morning'
+        ? s.t('Good morning')
         : hour < 18
-        ? 'Good afternoon'
-        : 'Good evening';
+        ? s.t('Good afternoon')
+        : s.t('Good evening');
     final items = _plan?.items
         .where(
           (item) =>
@@ -211,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                         child: Semantics(
                           header: true,
                           child: Text(
-                            'Home',
+                            s.t('Home'),
                             style: AppTypography.displayMedium.copyWith(
                               color: theme.textPrimary,
                               fontWeight: FontWeight.w800,
@@ -220,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Profile',
+                        tooltip: s.t('Profile'),
                         onPressed: () => context.go(AppRoutes.profile),
                         icon: const Icon(Icons.person_rounded),
                       ),
@@ -228,7 +231,10 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    _plan?.intro ?? '$greeting — ready for a few minutes?',
+                    _plan?.intro ??
+                        s.t('{greeting} — ready for a few minutes?', {
+                          'greeting': greeting,
+                        }),
                     key: _plan == null ? null : const Key('home-plan-intro'),
                     style: AppTypography.bodyLarge.copyWith(
                       color: theme.textPrimary,
@@ -237,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                   if (_calendar case final calendar?) ...[
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      '${calendar.currentStreakDays}-day streak',
+                      s.t('{n}-day streak', {'n': calendar.currentStreakDays}),
                       style: AppTypography.caption.copyWith(
                         color: theme.textSecondary,
                       ),
@@ -245,15 +251,15 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                   ],
                   const SizedBox(height: AppSpacing.lg),
                   if (_loading && _plan == null)
-                    const Text('Preparing your suggestions…'),
+                    Text(s.t('Preparing your suggestions…')),
                   if (_failed) ...[
                     AppCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Your suggestions could not be loaded.'),
+                          Text(s.t('Your suggestions could not be loaded.')),
                           AppTextButton(
-                            label: 'Retry suggestions',
+                            label: s.t('Retry suggestions'),
                             onPressed: _load,
                           ),
                         ],
@@ -263,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                   ],
                   if (_dismissError case final message?) ...[
                     Text(
-                      message,
+                      s.t(message),
                       style: AppTypography.bodySmall.copyWith(
                         color: theme.error,
                       ),
@@ -272,7 +278,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                   ],
                   if (items != null && items.isEmpty)
                     Text(
-                      'You are all set for today.',
+                      s.t('You are all set for today.'),
                       style: AppTypography.bodyMedium.copyWith(
                         color: theme.textSecondary,
                       ),
@@ -316,15 +322,15 @@ String _itemPath(PlanItem item) => switch (item.kind) {
   ),
 };
 
-String _itemLabel(PlanItem item) => switch (item.kind) {
-  PlanItemKind.review => 'Review',
-  PlanItemKind.videoPractice => 'Watch a video',
-  PlanItemKind.myWords => 'My words',
-  PlanItemKind.addVideo => 'Add a video',
+String _itemLabel(PlanItem item, ReviewStrings s) => switch (item.kind) {
+  PlanItemKind.review => s.t('Review'),
+  PlanItemKind.videoPractice => s.t('Watch a video'),
+  PlanItemKind.myWords => s.t('My words'),
+  PlanItemKind.addVideo => s.t('Add a video'),
   PlanItemKind.conversation =>
     item.companionEntry == PlanCompanionEntry.home
-        ? 'Talk about a topic'
-        : 'Talk with your companion',
+        ? s.t('Talk about a topic')
+        : s.t('Talk with your companion'),
 };
 
 class _SuggestionCard extends StatelessWidget {
@@ -344,13 +350,23 @@ class _SuggestionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
+    final start = ElevatedButton(
+      onPressed: busy ? null : onStart,
+      child: Text(s.t('Start')),
+    );
+    final dismiss = OutlinedButton(
+      onPressed: busy ? null : onDismiss,
+      child: Text(s.t('Not today')),
+    );
+    final largeText = MediaQuery.textScalerOf(context).scale(15) > 15 * 1.3;
     return AppCard(
       borderRadius: BorderRadius.circular(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _itemLabel(item),
+            _itemLabel(item, s),
             style: AppTypography.titleMedium.copyWith(
               color: theme.textPrimary,
               fontWeight: FontWeight.w700,
@@ -358,7 +374,12 @@ class _SuggestionCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'About ${item.minutes} min${item.videoTitle == null ? '' : ' · ${item.videoTitle}'}',
+            item.videoTitle == null
+                ? s.t('About {n} min', {'n': item.minutes})
+                : s.t('About {n} min · {title}', {
+                    'n': item.minutes,
+                    'title': item.videoTitle!,
+                  }),
             style: AppTypography.caption.copyWith(color: theme.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -367,23 +388,23 @@ class _SuggestionCard extends StatelessWidget {
             style: AppTypography.bodyMedium.copyWith(color: theme.textPrimary),
           ),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: AppPrimaryButton(
-                  label: 'Start',
-                  onPressed: busy ? null : onStart,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: AppSecondaryButton(
-                  label: 'Not today',
-                  onPressed: busy ? null : onDismiss,
-                ),
-              ),
-            ],
-          ),
+          if (largeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                start,
+                const SizedBox(height: AppSpacing.sm),
+                dismiss,
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: start),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: dismiss),
+              ],
+            ),
         ],
       ),
     );

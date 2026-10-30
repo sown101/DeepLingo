@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/auth/session_manager.dart';
 import '../../../core/cache/revalidate_when_visible.dart';
+import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_tab_bar.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -56,6 +58,8 @@ class _ProgressScreenState extends State<ProgressScreen>
   int _pollCount = 0;
   DateTime _started = DateTime.now();
   Timer? _poll;
+
+  ReviewStrings get s => ReviewStrings.of(context);
 
   LearningProgressRepository get _repository =>
       context.read<LearningProgressRepository>();
@@ -344,30 +348,30 @@ class _ProgressScreenState extends State<ProgressScreen>
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     if (_profileLoading) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
           child: CircularProgressIndicator(
-            semanticsLabel: 'Loading learning progress',
+            semanticsLabel: s.t('Loading learning progress'),
           ),
         ),
       );
     }
     if (_profileError) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Learning progress')),
+        appBar: AppBar(title: Text(s.t('Learning progress'))),
         body: _notice(
-          'Your learning language could not be loaded.',
-          'Retry learning language',
+          s.t('Your learning language could not be loaded.'),
+          s.t('Retry learning language'),
           _loadProfile,
         ),
       );
     }
     if (_language == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Learning progress')),
+        appBar: AppBar(title: Text(s.t('Learning progress'))),
         body: TextButton(
           onPressed: () => context.go(AppRoutes.onboarding),
-          child: const Text('Choose your learning language first'),
+          child: Text(s.t('Choose your learning language first')),
         ),
       );
     }
@@ -381,7 +385,7 @@ class _ProgressScreenState extends State<ProgressScreen>
     };
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: const Text('Learning progress')),
+      appBar: AppBar(title: Text(s.t('Learning progress'))),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: SingleChildScrollView(
@@ -390,38 +394,44 @@ class _ProgressScreenState extends State<ProgressScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Your word-use stages and speaking updates.'),
+              Text(s.t('Your word-use stages and speaking updates.')),
               TextButton(
                 onPressed: _wordsLoading || _historyLoading || _olderLoading
                     ? null
                     : _refresh,
-                child: const Text('Refresh progress'),
+                child: Text(s.t('Refresh progress')),
               ),
-              const Text('Learning language'),
+              Text(s.t('Learning language')),
               DropdownButton<String>(
                 key: const Key('progress-language'),
                 value: _language,
                 isExpanded: true,
-                items: const [
-                  DropdownMenuItem(value: 'en', child: Text('English')),
-                  DropdownMenuItem(value: 'zh', child: Text('中文')),
+                items: [
+                  DropdownMenuItem(value: 'en', child: Text(s.t('English'))),
+                  DropdownMenuItem(value: 'zh', child: Text(s.t('中文'))),
                 ],
                 onChanged: (value) {
                   if (value != null) _writeSelection(value, null);
                 },
               ),
-              _card('Your word stages', [
-                const Text(
-                  'A stage records evidence for a word, not an overall language score.',
+              _card(s.t('Your word stages'), [
+                Text(
+                  s.t(
+                    'A stage records evidence for a word, not an overall language score.',
+                  ),
                 ),
                 if (_wordsError)
                   _notice(
-                    _words == null ? 'Your word stages could not be loaded.' : 'Word stages could not be refreshed. Loaded stages may be out of date.',
-                    'Retry word stages',
+                    _words == null
+                        ? s.t('Your word stages could not be loaded.')
+                        : s.t(
+                            'Word stages could not be refreshed. Loaded stages may be out of date.',
+                          ),
+                    s.t('Retry word stages'),
                     _loadWords,
                   ),
                 if (_wordsLoading && _words == null)
-                  const Text('Loading word stages…'),
+                  Text(s.t('Loading word stages…')),
                 if (progress != null) ...[
                   Wrap(
                     spacing: AppSpacing.md,
@@ -433,7 +443,7 @@ class _ProgressScreenState extends State<ProgressScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('R$rung · ${wordStageLabels[rung]}'),
+                              Text('R$rung · ${_stage(rung)}'),
                               Text(
                                 '${progress.stages[rung]}',
                                 key: Key('word-stage-$rung'),
@@ -444,34 +454,50 @@ class _ProgressScreenState extends State<ProgressScreen>
                         ),
                     ],
                   ),
-                  if (_words!.isEmpty) const Text('No tracked words yet.'),
-                  const Text(
-                    'Used with a hint records supported use. Used on your own records independent use. These stages do not mark a word known.',
+                  if (_words!.isEmpty) Text(s.t('No tracked words yet.')),
+                  Text(
+                    s.t(
+                      'Used with a hint records supported use. Used on your own records independent use. These stages do not mark a word known.',
+                    ),
                   ),
                 ],
               ]),
-              _card('What to practise next', [
+              _card(s.t('What to practise next'), [
                 if (progress == null)
-                  const Text(
-                    'Practice suggestions appear when your word stages are available.',
+                  Text(
+                    s.t(
+                      'Practice suggestions appear when your word stages are available.',
+                    ),
                   )
                 else ...[
                   Text(
                     progress.due.isEmpty
-                        ? 'No words are currently due on your review schedule.'
-                        : '${progress.due.length} ${progress.due.length == 1 ? 'word is' : 'words are'} due on your existing review schedule.',
+                        ? s.t(
+                            'No words are currently due on your review schedule.',
+                          )
+                        : (progress.due.length == 1
+                              ? s.t(
+                                  '{n} word is due on your existing review schedule.',
+                                  {'n': progress.due.length},
+                                )
+                              : s.t(
+                                  '{n} words are due on your existing review schedule.',
+                                  {'n': progress.due.length},
+                                )),
                   ),
                   if (progress.due.isNotEmpty)
                     TextButton(
                       onPressed: () => context.go(AppRoutes.review),
-                      child: const Text('Start Quick review'),
+                      child: Text(s.t('Start Quick review')),
                     ),
-                  const Text(
-                    'Saved words below the independent-use stage. Viewing this list keeps your word plan as it is.',
+                  Text(
+                    s.t(
+                      'Saved words below the independent-use stage. Viewing this list keeps your word plan as it is.',
+                    ),
                   ),
                   if (progress.toPractise.isEmpty)
-                    const Text(
-                      'No saved active or waiting words below that stage.',
+                    Text(
+                      s.t('No saved active or waiting words below that stage.'),
                     ),
                   for (final word in progress.toPractise.take(_shownWords))
                     ListTile(
@@ -480,40 +506,42 @@ class _ProgressScreenState extends State<ProgressScreen>
                       subtitle: Text(
                         [
                           if (word.gloss != null) word.gloss!,
-                          'R${word.rung} · ${wordStageLabels[word.rung]}',
+                          'R${word.rung} · ${_stage(word.rung)}',
                         ].join(' · '),
                       ),
                     ),
                   if (progress.toPractise.length > _shownWords)
                     TextButton(
                       onPressed: () => setState(() => _shownWords += 8),
-                      child: const Text('Show more practice words'),
+                      child: Text(s.t('Show more practice words')),
                     ),
                   if (progress.toPractise.isNotEmpty)
                     TextButton(
                       onPressed: () =>
                           context.push('${AppRoutes.companion}?entry=home'),
-                      child: const Text('Speak with the agent'),
+                      child: Text(s.t('Speak with the agent')),
                     ),
                 ],
                 TextButton(
                   onPressed: () => context.push(AppRoutes.myWords),
-                  child: const Text('Manage my words'),
+                  child: Text(s.t('Manage my words')),
                 ),
               ]),
-              _card('Speaking history', [
-                const Text(
-                  'Confirmed word use from your speaking updates. An empty result does not mean your whole conversation was incorrect.',
+              _card(s.t('Speaking history'), [
+                Text(
+                  s.t(
+                    'Confirmed word use from your speaking updates. An empty result does not mean your whole conversation was incorrect.',
+                  ),
                 ),
-                const Text('History for video'),
+                Text(s.t('History for video')),
                 DropdownButton<String>(
                   key: const Key('progress-video'),
                   value: _video ?? '',
                   isExpanded: true,
                   items: [
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: '',
-                      child: Text('All conversations'),
+                      child: Text(s.t('All conversations')),
                     ),
                     for (final video in videos)
                       DropdownMenuItem(
@@ -527,7 +555,7 @@ class _ProgressScreenState extends State<ProgressScreen>
                         !videos.any((video) => video.libraryItemId == _video))
                       DropdownMenuItem(
                         value: _video,
-                        child: const Text('Video unavailable'),
+                        child: Text(s.t('Video unavailable')),
                       ),
                   ],
                   onChanged: (value) {
@@ -539,46 +567,56 @@ class _ProgressScreenState extends State<ProgressScreen>
                 if (_video != null)
                   TextButton(
                     onPressed: () => _writeSelection(_language!, null),
-                    child: const Text('Clear video filter'),
+                    child: Text(s.t('Clear video filter')),
                   ),
-                const Text(
-                  'The video filter applies to history. Word stages above include all your practice in this language.',
+                Text(
+                  s.t(
+                    'The video filter applies to history. Word stages above include all your practice in this language.',
+                  ),
                 ),
                 if (_videosError)
                   _notice(
-                    'Video names could not be loaded. Your history is still available.',
-                    'Retry video names',
+                    s.t(
+                      'Video names could not be loaded. Your history is still available.',
+                    ),
+                    s.t('Retry video names'),
                     _loadVideos,
                   ),
                 if (!_validVideo)
-                  const Text(
-                    'This video filter is not valid. Clear it to see your history.',
+                  Text(
+                    s.t(
+                      'This video filter is not valid. Clear it to see your history.',
+                    ),
                   )
                 else ...[
                   if (_historyLoading && _history == null)
-                    const Text('Loading speaking history…'),
+                    Text(s.t('Loading speaking history…')),
                   if (_historyError)
                     _notice(
                       _history == null
-                          ? 'Your speaking history could not be loaded.'
-                          : 'Speaking updates could not be refreshed. Loaded history may be out of date.',
-                      'Retry speaking history',
+                          ? s.t('Your speaking history could not be loaded.')
+                          : s.t(
+                              'Speaking updates could not be refreshed. Loaded history may be out of date.',
+                            ),
+                      s.t('Retry speaking history'),
                       () => _loadHistory(),
                     ),
                   if (_history != null && _history!.isEmpty)
-                    const Text('No speaking updates yet for this selection.'),
+                    Text(s.t('No speaking updates yet for this selection.')),
                   for (final item in _history ?? <SpeakingHistoryItem>[])
                     _historyCard(item, byId[item.libraryItemId]),
                   if (_olderError)
-                    const Text(
-                      'Older updates could not be loaded. Please try again.',
+                    Text(
+                      s.t(
+                        'Older updates could not be loaded. Please try again.',
+                      ),
                     ),
                   if (_nextCursor != null)
                     TextButton(
                       onPressed: _historyLoading || _olderLoading
                           ? null
                           : () => _loadHistory(older: true),
-                      child: const Text('Load older sessions'),
+                      child: Text(s.t('Load older sessions')),
                     ),
                 ],
               ]),
@@ -588,6 +626,16 @@ class _ProgressScreenState extends State<ProgressScreen>
       ),
     );
   }
+
+  String _stage(int rung) => switch (rung) {
+    0 => s.t('Seen'),
+    1 => s.t('Recognised'),
+    2 => s.t('Recalled'),
+    3 => s.t('Used with a hint'),
+    4 => s.t('Used on your own'),
+    5 => s.t('Durable'),
+    _ => '',
+  };
 
   Widget _card(String title, List<Widget> children) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -625,29 +673,35 @@ class _ProgressScreenState extends State<ProgressScreen>
         Text(
           video?.title ??
               (item.libraryItemId == null
-                  ? 'Speaking practice'
-                  : 'Video unavailable'),
+                  ? s.t('Speaking practice')
+                  : s.t('Video unavailable')),
           style: AppTypography.titleSmall,
         ),
         Text(item.occurredAt.toLocal().toString()),
         if (item.pending)
-          const Text('Reviewing word use…')
+          Text(s.t('Reviewing word use…'))
         else if (item.status == 'completed') ...[
           if (item.events.isEmpty)
-            const Text('No reliable word use was confirmed in this session.'),
+            Text(s.t('No reliable word use was confirmed in this session.')),
           for (final event in item.events)
             Text(
-              '${event.text} · ${event.kind == 'framed_use' ? 'Used with support' : 'Used independently'}',
+              '${event.text} · ${event.kind == 'framed_use' ? s.t('Used with support') : s.t('Used independently')}',
             ),
         ] else
           Text(
-            'This speaking update ${item.status == 'expired' ? 'expired' : 'could not be completed'}. You can continue practising.',
+            item.status == 'expired'
+                ? s.t(
+                    'This speaking update expired. You can continue practising.',
+                  )
+                : s.t(
+                    'This speaking update could not be completed. You can continue practising.',
+                  ),
           ),
         if (video != null)
           TextButton(
             onPressed: () =>
                 context.push(AppRoutes.libraryWatchPath(video.libraryItemId)),
-            child: const Text('Watch this video'),
+            child: Text(s.t('Watch this video')),
           ),
       ],
     ),

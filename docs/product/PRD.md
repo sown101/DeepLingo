@@ -690,7 +690,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 - **Onboarding** thêm một bước hỏi **trình độ tự khai** (có thể bỏ qua); độ phủ video và cảnh báo vượt trình độ dựa vào nó.
 - **Profile** gồm: đổi ngôn ngữ học và ngôn ngữ hỗ trợ; trình độ tự khai; bật hoặc tắt **đồng ý giọng nói** (FR-3.4); xem và xóa **những gì agent biết về bạn** (thay liên kết "Companion memory", FR-3.6); tải dữ liệu; quyền riêng tư.
 - **Xóa dữ liệu và tài khoản tự phục vụ:** xóa tín hiệu cá nhân hóa ngay; xóa toàn bộ tài khoản qua một yêu cầu có xác nhận. Phần pháp lý của việc xóa **chưa được rà**.
-- **Ngôn ngữ giao diện:** Việt hóa toàn bộ, mặc định tiếng Việt theo ngôn ngữ hỗ trợ; **làm sau** khi giao diện đã ổn định (đang đổi nhiều màn nên dịch bây giờ sẽ phải dịch lại).
+- **Ngôn ngữ giao diện (Q12):** giao diện theo ngôn ngữ hỗ trợ: `vi` dùng tiếng Việt, ngôn ngữ khác dùng tiếng Anh. Chữ gốc tiếng Anh là khóa; bản dịch tiếng Việt dùng chung câu chữ giữa web và app. Chữ do server trả giữ nguyên. Flutter đặt locale một lần ở cấp app bằng delegate sẵn có; phạm vi đã chuyển và bằng chứng kiểm tra ở [STATUS.md](STATUS.md). Các màn còn lại được Việt hóa khi chuyển từng tính năng đã ổn định.
 
 **Ngoài phạm vi.** Đăng nhập xã hội.
 
@@ -726,7 +726,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 **Phạm vi được giao (2026-10-30):** Home/Progress (PR #38), nhóm (a) Quick review (PR #50, đã merge `ddcc113`), tiếp theo riêng nhóm (b) ôn ngữ pháp theo yêu cầu chủ dự án. Mỗi nhóm một nhánh từ `origin/main` và một PR vào `main`. Nhóm (c) sổ tay/hồ sơ và Agent (d) chưa được giao; Agent còn chờ quyết định micro, âm thanh, Realtime.
 **Lưu ý.** Agent giọng nói là trung tâm nên chất lượng micro trên điện thoại (web di động và app) là rủi ro chưa kiểm chứng.
 **Đã chốt (Q6, 2026-10-29):** giữ hai codebase (React web và Flutter app); cập nhật app theo từng tính năng web đã hoàn thiện.
-**Trạng thái.** Tiến độ Home/Progress, Quick review, ôn ngữ pháp và bằng chứng kiểm tra ở [STATUS.md](STATUS.md); các nhóm còn lại chờ giao riêng. **Cần chốt.** Không cho nhóm ôn ngữ pháp.
+**Trạng thái.** Tiến độ Home/Progress, Quick review, ôn ngữ pháp, locale cấp app theo FR-6.1 và bằng chứng kiểm tra ở [STATUS.md](STATUS.md); các nhóm còn lại chờ giao riêng. **Cần chốt.** Không cho nhóm ôn ngữ pháp.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
