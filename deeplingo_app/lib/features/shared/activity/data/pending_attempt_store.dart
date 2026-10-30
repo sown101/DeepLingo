@@ -273,6 +273,14 @@ class PendingAttemptStore {
         );
         await _save(principal, generation, records);
       });
+  Future<void> discard(String context, String submissionId) =>
+      _run((principal, generation) async {
+        final records = await _load(principal, generation);
+        if ((records[context] as Map?)?['submission_id'] == submissionId) {
+          records.remove(context);
+          await _save(principal, generation, records);
+        }
+      });
   void dispose() => session.removeListener(_authChanged);
 }
 

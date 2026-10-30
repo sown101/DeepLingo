@@ -14,13 +14,25 @@ What the product is, its requirements and the owner's decisions are in [PRD.md](
 Phase 1, Phase 2 and the Phase 3 items below are merged into `main` (`8f13cc3`, 2026-10-30): stored-sentence cloze review (FR-5.3),
 transcript grammar (FR-8.2), the Chinese coverage warning, the grammar review bank (FR-8.3), notebook topic proposals confirmed by
 the learner, Flutter Home/Progress and the backend CI workflow. `main` runs on the development environment (below). The Vietnamese interface now covers every screen (below). The Home greeting can be read aloud with the device's own speech (a button; nothing is sent anywhere); the agent's own voice for it is not built (it costs AI budget and needs the owner's choice). Not done: Flutter features
-other than Home/Progress (outside the assigned scope), and everything that needs the owner or real learners (below).
+other than Home/Progress and the Quick review candidate below, and everything that needs the owner or real learners (below).
 
 Flutter Home/Progress is **code written**, **tested locally** and merged into `main` (PR #38; the Flutter app was not built or deployed). Home reads the server greeting and at most three suggestions,
 with the activity-calendar streak secondary. Progress reads word stages/review dates and cursor-paginated derived speaking
 history, with language/video filters, retry, stale-data notices and bounded polling. It does not compute grades or write word
 stages. The old skills/mastery UI and repository have been removed after the owner approved the named files and test changes.
-Review/Practice and the remaining Flutter features have not been migrated. No hosted environment has been changed.
+Practice and the remaining Flutter features have not been migrated. No hosted environment has been changed.
+
+Flutter Quick review, group (a), is **code written**, **tested locally**, on a branch from `origin/main` at `6f914ab`.
+Familiarize reads eligible saved words, notebook membership, skips and stored examples without grading or schedule writes;
+Review uses the existing server-graded MCQ/cloze endpoints, continues across batches, filters by notebook and supports
+removing/restoring words. A pending answer is persisted before sending and replays the same submission ID and body after
+a lost response or app restart; account changes clear private state and suppress late responses. Chinese cloze uses Hanzi,
+without a pinyin conversion. Flutter's localization delegates follow the support language; a catalog test checks the exact
+Vietnamese web strings and prevents untranslated UI literals in this screen. Legacy Review code/tests remain for the
+unmigrated activity infrastructure, but the Review route now opens Quick review. Groups (b), (c) and (d) have not started.
+This candidate has not been **verified in a real environment**; no dev API, provider, migration or deployment was used.
+The existing Watch screen does not consume the `at` timestamp: the context link opens the source video, without jumping
+to its sentence. This media limitation remains outside the Quick review migration.
 
 Chinese video coverage keeps its label and percentage with the visible warning "ước tính tiếng Trung chưa được hiệu chuẩn"
 beside it in the detail card and Library. The warning uses the language of the server's coverage response; the calculation
@@ -100,6 +112,14 @@ Not production. Only the owner's tester IPs reach the API; Realtime (voice) is o
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
+
+Flutter Quick review: `flutter analyze --no-pub` is clean; `flutter test --no-pub` passes the full unit/widget suite.
+The new widget regressions fail against the production Flutter source at `6f914ab` and pass with this candidate;
+the localization guard was also observed rejecting a missing web translation. A mocked Android `flutter drive` scenario
+passes at 320dp with 2x text, including read-only examples, notebook filtering, MCQ lost-response replay and Hanzi cloze.
+The three screenshots were visually checked. The owner approved changing only the existing router entry test;
+all other existing tests stay unchanged. Native media/Watch context seeking, iOS, the hosted API and the old live
+product-loop integration tests were not run for this group. Full commands and evidence belong in its PR.
 
 Phase 2 completion merged with `origin/main` at `4356a70` (2026-10-30, isolated worktree, fake AI/ticket settings): backend
 `python -m pytest -q` **2305 passed, 1 skipped, 1 failed** (`test_failed_reviewed_artifact_preserved_byte_for_byte`: a Windows checkout turns
