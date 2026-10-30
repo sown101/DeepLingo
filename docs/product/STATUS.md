@@ -222,6 +222,10 @@ linguistic correctness or complete level coverage. The migration `grammar_review
   only the sentence that holds the word and the check demanded the whole turn); reproduced with the real analysis model on synthetic text, fixed
   in PR #48, and the next Chinese session completed (the model credited 喝). The test learner and its rows were deleted. Not exercised: a human voice,
   mobile, Sound natural.
+- 2026-10-31, Flutter app (`main` at `4b8b87f`, a debug build on an Android emulator, not committed) against the development API through an SSH tunnel, with a disposable
+  learner (removed afterwards): sign-in with Supabase, Home, Quick review (flip cards that wrote nothing, a choice question graded by the server, "Đúng"), and the grammar review
+  (catalog, question, answer graded by the server with its explanation, in Vietnamese). No AI call. Seen: the bottom navigation and Home of the app are still English
+  (only the migrated Review screens are translated), mixed with Vietnamese text from the server. Not exercised: cloze, Chinese, a physical phone, iOS.
 - Speech in these sessions was offline synthesis, not a human. Every approved AI budget used so far is spent.
 
 ## Not verified
