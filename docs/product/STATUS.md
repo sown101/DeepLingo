@@ -60,9 +60,9 @@ Azure or Gemini path is **verified in a real environment**.
 | Account | Self-service account deletion (typed confirmation); export carries consent, signals and speaking sessions |
 
 Migrations applied to the development database on 2026-10-30 (ledger names `agent_consent_signals`, `speaking_activity`,
-`transcript_grammar_cache`, `quick_review_cloze`). **Not applied:** `20261030150000_drop_companion_memory.sql`, which drops
-`v3.learner_companion_memory` and `v3.learner_companion_settings` (development holds 4 memory and 3 settings rows). The new code no
-longer touches them. It needs the owner's explicit go-ahead for that destructive step.
+`transcript_grammar_cache`, `quick_review_cloze`, `drop_companion_memory`). The last one, applied after the new code was running
+and with the owner's explicit go-ahead, dropped `v3.learner_companion_memory` (4 rows) and `v3.learner_companion_settings` (3 rows)
+and removed the memory table from the retention purge; checked afterwards that both tables are gone.
 
 ## Development environment (as last recorded)
 
