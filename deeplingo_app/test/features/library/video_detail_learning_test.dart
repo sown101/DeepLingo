@@ -2,12 +2,6 @@ import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/library/domain/library_models.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
 import 'package:deeplingo_app/features/library/presentation/screens/video_detail_screen.dart';
-import 'package:deeplingo_app/features/learning_session/application/learning_session_bloc.dart';
-import 'package:deeplingo_app/features/learning_session/domain/learning_session_models.dart';
-import 'package:deeplingo_app/features/learning_session/domain/learning_session_repository.dart';
-import 'package:deeplingo_app/features/learning_session/presentation/learning_session_screen.dart';
-import 'package:deeplingo_app/features/shared/activity/domain/activity_execution.dart';
-import 'package:deeplingo_app/features/shared/activity/domain/activity_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,20 +21,13 @@ GoRouter _router(FakeLibraryRepository repository) => GoRouter(
         ),
       ),
     ),
-    GoRoute(
-      path: '/library/videos/:libraryItemId/practice',
-      builder: (context, state) => LearningSessionScreen(
-        libraryItemId: state.pathParameters['libraryItemId']!,
-      ),
-    ),
   ],
 );
 
-Future<_PracticeRepository> _pumpDetail(
+Future<void> _pumpDetail(
   WidgetTester tester,
-  LearningPreparationStatus learningStatus, {
-  _PracticeRepository? practiceRepository,
-}) async {
+  LearningPreparationStatus learningStatus,
+) async {
   final repository = FakeLibraryRepository()
     ..detailResponses.addAll([
       libraryDetail(
@@ -52,70 +39,13 @@ Future<_PracticeRepository> _pumpDetail(
         learningStatus: learningStatus,
       ),
     ]);
-  final practice = practiceRepository ?? _PracticeRepository();
   await tester.pumpWidget(
-    BlocProvider<LearningSessionBloc>(
-      create: (_) => LearningSessionBloc(repository: practice),
-      child: MaterialApp.router(
-        theme: AppTheme.lightTheme,
-        routerConfig: _router(repository),
-      ),
+    MaterialApp.router(
+      theme: AppTheme.lightTheme,
+      routerConfig: _router(repository),
     ),
   );
   await tester.pumpAndSettle();
-  return practice;
-}
-
-class _PracticeRepository implements LearningSessionRepository {
-  int startCalls = 0;
-  int nextCalls = 0;
-
-  @override
-  Future<LearningSessionSummary> startOrResumeVideoSession(
-    String libraryItemId,
-  ) async {
-    startCalls++;
-    return LearningSessionSummary(
-      sessionId: 'session-1',
-      sessionType: 'practice',
-      status: LearningSessionStatus.active,
-      created: startCalls == 1,
-      activityCount: 2,
-      nextSessionActivityId: 'activity-1',
-    );
-  }
-
-  @override
-  Future<LearningSessionSummary> startKnownCheck(
-    String libraryItemId,
-    String learningObjectId,
-  ) => throw UnimplementedError();
-
-  @override
-  Future<LearningSessionSummary> startExamplePractice(String conceptId) =>
-      throw UnimplementedError();
-
-  @override
-  Future<LearningSessionNext> loadNext(String sessionId) async {
-    nextCalls++;
-    return const LearningSessionNext(
-      sessionId: 'session-1',
-      status: LearningSessionStatus.active,
-      activityCount: 2,
-      completedCount: 0,
-      currentActivity: ClozeActivity('activity-1', 'en', 'I ______ it off.'),
-    );
-  }
-
-  @override
-  Future<ActivityAttemptReceipt> submitAttempt(
-    String sessionActivityId,
-    ActivityAnswer answer,
-  ) => throw UnimplementedError();
-
-  @override
-  Future<ActivityAssessmentFeedback> assessAttempt(String attemptId) =>
-      throw UnimplementedError();
 }
 
 void main() {
@@ -153,35 +83,14 @@ void main() {
   });
 
   testWidgets(
-    'Practice starts authoritatively and resumes same session after leaving',
+    'a ready video offers Watch, Dictation and Shadowing and no video Practice',
     (tester) async {
-      final practice = await _pumpDetail(
-        tester,
-        LearningPreparationStatus.ready,
-      );
-      expect(find.text('Practice'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Practice'));
-      await tester.tap(find.text('Practice'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Fill in the missing word'), findsOneWidget);
-      expect(practice.startCalls, 1);
-      expect(practice.nextCalls, 1);
-
-      await tester.tap(find.byTooltip('Leave practice'));
-      await tester.pumpAndSettle();
-      expect(find.text('Leave practice?'), findsOneWidget);
-      await tester.tap(find.text('Leave'));
-      await tester.pumpAndSettle();
-      expect(find.text('Video details'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Practice'));
-      await tester.tap(find.text('Practice'));
-      await tester.pumpAndSettle();
-      expect(find.text('Fill in the missing word'), findsOneWidget);
-      expect(practice.startCalls, 2);
-      expect(practice.nextCalls, 2);
+      await _pumpDetail(tester, LearningPreparationStatus.ready);
+      for (final action in ['Watch', 'Dictation', 'Shadowing']) {
+        expect(find.text(action), findsOneWidget, reason: action);
+      }
+      // The server no longer builds video practice sessions; words go to Quick review.
+      expect(find.text('Practice'), findsNothing);
     },
   );
 }

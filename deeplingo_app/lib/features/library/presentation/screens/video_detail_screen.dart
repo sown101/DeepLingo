@@ -230,15 +230,6 @@ class _DetailContent extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AppEntrance(
-                      index: 3,
-                      child: _PracticeButton(
-                        libraryItemId: detail.libraryItemId,
-                        onReturned: () =>
-                            context.read<VideoDetailCubit>().load(),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppEntrance(
                       index: 4,
                       child: _ActionTile(
                         title: 'Talk about it',
@@ -294,45 +285,6 @@ class _DetailContent extends StatelessWidget {
   }
 }
 
-class _PracticeButton extends StatefulWidget {
-  const _PracticeButton({
-    required this.libraryItemId,
-    required this.onReturned,
-  });
-
-  final String libraryItemId;
-  final VoidCallback onReturned;
-
-  @override
-  State<_PracticeButton> createState() => _PracticeButtonState();
-}
-
-class _PracticeButtonState extends State<_PracticeButton> {
-  bool _opening = false;
-
-  Future<void> _openPractice() async {
-    if (_opening) return;
-    setState(() => _opening = true);
-    try {
-      await context.push(AppRoutes.libraryPracticePath(widget.libraryItemId));
-    } finally {
-      if (mounted) {
-        setState(() => _opening = false);
-        widget.onReturned();
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => _ActionTile(
-    title: 'Practice',
-    subtitle: 'Words from this video',
-    icon: Icons.check_rounded,
-    loading: _opening,
-    onTap: _opening ? null : _openPractice,
-  );
-}
-
 /// A tappable row card: icon badge, title and a short description.
 class _ActionTile extends StatelessWidget {
   const _ActionTile({
@@ -342,7 +294,6 @@ class _ActionTile extends StatelessWidget {
     required this.onTap,
     this.iconColor,
     this.emphasized = false,
-    this.loading = false,
   });
 
   final String title;
@@ -351,7 +302,6 @@ class _ActionTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? iconColor;
   final bool emphasized;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -380,15 +330,7 @@ class _ActionTile extends StatelessWidget {
                     : (iconColor ?? theme.accent),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: loading
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Icon(icon, color: Colors.white, size: 22),
+              child: Icon(icon, color: Colors.white, size: 22),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(

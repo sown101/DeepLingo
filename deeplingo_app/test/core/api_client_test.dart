@@ -141,7 +141,7 @@ void main() {
       }),
     );
     await client.post(
-      '/learner/me/session-activities/activity-id/attempts',
+      '/learner/me/session-activities/activity-id/answer',
       body: {
         'raw_response': {'text': 'learner text'},
       },

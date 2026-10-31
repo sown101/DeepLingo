@@ -116,7 +116,7 @@ void main() {
     await tester.tap(find.text('Start').at(1));
     await tester.pumpAndSettle();
     expect(plans.accepted, [_practice['id']]);
-    expect(find.text('at /library/videos/$_item/practice'), findsOneWidget);
+    expect(find.text('at /library/videos/$_item/watch'), findsOneWidget);
   });
 
   testWidgets('a dismissed follow-up disappears', (tester) async {

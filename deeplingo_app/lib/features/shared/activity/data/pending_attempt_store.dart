@@ -48,24 +48,22 @@ class PendingAttempt {
     required this.sessionId,
     required this.submissionId,
     required this.answer,
-    this.attemptId,
   });
   final String activityId;
   final String sessionId;
   final String submissionId;
   final ActivityAnswer answer;
-  final String? attemptId;
   Map<String, Object?> toJson() => {
     'activity_id': activityId,
     'session_id': sessionId,
     'submission_id': submissionId,
     'raw_response': answer.toJson(),
-    if (attemptId != null) 'attempt_id': attemptId,
   };
   factory PendingAttempt.fromJson(Map<String, dynamic> value) {
     final raw = value['raw_response'];
     if (raw is! Map ||
         raw.length != 1 ||
+        // `attempt_id` was written by the two-step answer; it is read and dropped.
         !value.keys.every(
           {
             'activity_id',
@@ -98,7 +96,6 @@ class PendingAttempt {
       sessionId: value['session_id'] as String,
       submissionId: value['submission_id'] as String,
       answer: answer,
-      attemptId: value['attempt_id'] as String?,
     );
   }
 }
@@ -252,27 +249,6 @@ class PendingAttemptStore {
     await _save(principal, generation, records);
     return pending;
   });
-  Future<void> receipt(String context, String submissionId, String attemptId) =>
-      _run((principal, generation) async {
-        final records = await _load(principal, generation);
-        final value = records[context];
-        if (value == null || (value as Map)['submission_id'] != submissionId) {
-          throw const UnauthorizedFailure();
-        }
-        records[context] = {
-          ...Map<String, dynamic>.from(value),
-          'attempt_id': attemptId,
-        };
-        await _save(principal, generation, records);
-      });
-  Future<void> complete(String attemptId) =>
-      _run((principal, generation) async {
-        final records = await _load(principal, generation);
-        records.removeWhere(
-          (_, value) => (value as Map)['attempt_id'] == attemptId,
-        );
-        await _save(principal, generation, records);
-      });
   Future<void> discard(String context, String submissionId) =>
       _run((principal, generation) async {
         final records = await _load(principal, generation);

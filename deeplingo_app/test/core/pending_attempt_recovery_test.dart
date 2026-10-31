@@ -82,16 +82,7 @@ final _execution = {
     'execution': {'cloze_text': 'I ____ it.'},
   },
 };
-final _receipt = {
-  'status': 'submitted',
-  'attempt': {'attempt_id': 'attempt'},
-};
-final _feedback = {
-  'status': 'assessed',
-  'outcome': 'correct',
-  'correct': true,
-  'score': 1.0,
-};
+final _feedback = {'outcome': 'correct', 'correct': true, 'score': 1.0};
 http.Response _json(Object data) => http.Response(
   jsonEncode(data),
   200,
@@ -241,8 +232,7 @@ void main() {
       ),
       throwsA(isA<SubmissionConflictFailure>()),
     );
-    await store.receipt('review', p.submissionId, 'attempt');
-    await store.complete('attempt');
+    await store.discard('review', p.submissionId);
     expect(
       (await store.prepare(
         'review',
@@ -262,7 +252,6 @@ void main() {
             bodies = <Object>[];
         Future<http.Response> handler(http.Request request) async {
           if (request.url.path.endsWith('/execute')) return _json(_execution);
-          if (request.url.path.endsWith('/assess')) return _json(_feedback);
           final body = jsonDecode(request.body);
           bodies.add(body);
           expect(
@@ -273,7 +262,7 @@ void main() {
           if (bodies.length == 1) {
             throw http.ClientException('simulated fake commit/receipt loss');
           }
-          return _json(_receipt);
+          return _json(_feedback);
         }
 
         await expectLater(
@@ -287,50 +276,68 @@ void main() {
         );
         final restarted = _repo(s, storage, handler, context: context),
             restored = await restarted.recoverPending();
-        expect(restored!.receipt.attemptId, 'attempt');
-        expect(restored.sessionId, 'session');
+        expect(restored!.sessionId, 'session');
         expect(bodies[1], bodies[0]);
-        await restarted.assessAttempt('attempt');
+        expect(
+          (await restarted.assessAttempt(restored.receipt.attemptId)).correct,
+          isTrue,
+        );
         expect(storage.value, isNull);
       },
     );
   }
-  test(
-    'known receipt and Assessment timeout retry without another Attempt POST',
-    () async {
-      final s = _Session(), storage = MemoryPendingAttemptStorage();
-      var posts = 0, assesses = 0;
-      Future<http.Response> handler(http.Request request) async {
-        if (request.url.path.endsWith('/execute')) return _json(_execution);
-        if (request.url.path.endsWith('/assess')) {
-          if (++assesses == 1) {
-            throw http.ClientException('lost assessment receipt');
-          }
-          return _json(_feedback);
-        }
-        posts++;
-        return _json(_receipt);
-      }
+  test('a restart before the learner saw the feedback resends the same submission id', () async {
+    final s = _Session(), storage = MemoryPendingAttemptStorage();
+    final ids = <Object?>[];
+    Future<http.Response> handler(http.Request request) async {
+      if (request.url.path.endsWith('/execute')) return _json(_execution);
+      ids.add((jsonDecode(request.body) as Map)['submission_id']);
+      return _json(_feedback);
+    }
 
-      final first = _repo(s, storage, handler);
-      await first.submitAttempt('activity', const TextActivityAnswer('answer'));
-      await expectLater(
-        first.assessAttempt('attempt'),
-        throwsA(isA<NetworkFailure>()),
-      );
-      final restarted = _repo(s, storage, handler);
-      expect((await restarted.recoverPending())!.receipt.attemptId, 'attempt');
-      await restarted.assessAttempt('attempt');
-      expect(posts, 1);
-      expect(assesses, 2);
-      expect(storage.value, isNull);
-    },
-  );
+    // The answer was graded, but the app ended before `assessAttempt` ran.
+    await _repo(
+      s,
+      storage,
+      handler,
+    ).submitAttempt('activity', const TextActivityAnswer('answer'));
+    expect(storage.value, isNotNull);
+    final restarted = _repo(s, storage, handler);
+    final restored = (await restarted.recoverPending())!;
+    await restarted.assessAttempt(restored.receipt.attemptId);
+    expect(ids, hasLength(2));
+    expect(ids.first, ids.last);
+    expect(storage.value, isNull);
+  });
+  test('a record written by the two-step answer still loads and is resent as it was', () async {
+    final s = _Session(), storage = MemoryPendingAttemptStorage();
+    final first = PendingAttemptStore(session: s, storage: storage);
+    addTearDown(first.dispose);
+    final saved = await first.prepare(
+      'review',
+      'session',
+      'activity',
+      const TextActivityAnswer('kept'),
+    );
+    final file = jsonDecode(storage.value!) as Map<String, dynamic>;
+    (file['records']['review'] as Map)['attempt_id'] = 'attempt-from-before';
+    await storage.write(jsonEncode(file));
+
+    final reopened = PendingAttemptStore(session: s, storage: storage);
+    addTearDown(reopened.dispose);
+    final again = await reopened.prepare(
+      'review',
+      'session',
+      'activity',
+      const TextActivityAnswer('kept'),
+    );
+    expect(again.submissionId, saved.submissionId);
+  });
   test('storage failure sends no POST', () async {
     var calls = 0;
     final r = _repo(_Session(), _DeniedStorage(), (request) async {
       calls++;
-      return _json(_receipt);
+      return _json(_feedback);
     });
     await expectLater(
       r.submitAttempt('activity', const TextActivityAnswer('answer')),
@@ -355,7 +362,7 @@ void main() {
       );
       await sent.future;
       s.change('B');
-      response.complete(_json(_receipt));
+      response.complete(_json(_feedback));
       await expectLater(attempt, throwsA(isA<UnauthorizedFailure>()));
       final b = PendingAttemptStore(session: s, storage: storage);
       addTearDown(b.dispose);

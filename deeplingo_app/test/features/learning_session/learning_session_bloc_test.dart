@@ -52,9 +52,7 @@ class _Repository implements LearningSessionRepository {
   final assessmentAttemptIds = <String>[];
 
   @override
-  Future<LearningSessionSummary> startOrResumeVideoSession(
-    String libraryItemId,
-  ) async {
+  Future<LearningSessionSummary> startExamplePractice(String conceptId) async {
     startCalls++;
     if (startFailure case final failure?) {
       startFailure = null;
@@ -75,10 +73,6 @@ class _Repository implements LearningSessionRepository {
     String libraryItemId,
     String learningObjectId,
   ) => throw UnimplementedError();
-
-  @override
-  Future<LearningSessionSummary> startExamplePractice(String conceptId) =>
-      throw UnimplementedError();
 
   @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
@@ -137,7 +131,10 @@ void main() {
             completedCount: 2,
           ),
         ]);
-      final bloc = LearningSessionBloc(repository: repository);
+      final bloc = LearningSessionBloc(
+        repository: repository,
+        examplePracticeConceptId: 'word-1',
+      );
       final stages = <LearningSessionStage>[];
       final subscription = bloc.stream.listen(
         (state) => stages.add(state.stage),
@@ -218,7 +215,10 @@ void main() {
     () async {
       final repository = _Repository()
         ..nextResults.addAll([_active(_cloze), _active(_cloze)]);
-      final bloc = LearningSessionBloc(repository: repository);
+      final bloc = LearningSessionBloc(
+        repository: repository,
+        examplePracticeConceptId: 'word-1',
+      );
 
       bloc.add(const LearningSessionStarted('library-1'));
       final first = await _waitFor(
@@ -255,8 +255,10 @@ void main() {
             completedCount: 2,
           ),
         );
-      final bloc = LearningSessionBloc(repository: repository)
-        ..add(const LearningSessionStarted('library-1'));
+      final bloc = LearningSessionBloc(
+        repository: repository,
+        examplePracticeConceptId: 'word-1',
+      )..add(const LearningSessionStarted('library-1'));
 
       await _waitFor(
         bloc,
@@ -274,8 +276,10 @@ void main() {
       final repository = _Repository()
         ..nextResults.add(_active(_cloze))
         ..assessmentFailuresRemaining = 1;
-      final bloc = LearningSessionBloc(repository: repository)
-        ..add(const LearningSessionStarted('library-1'));
+      final bloc = LearningSessionBloc(
+        repository: repository,
+        examplePracticeConceptId: 'word-1',
+      )..add(const LearningSessionStarted('library-1'));
       await _waitFor(
         bloc,
         (state) => state.stage == LearningSessionStage.ready,
@@ -308,8 +312,10 @@ void main() {
       final repository = _Repository()
         ..nextResults.addAll([_active(_cloze), _active(_dictation)])
         ..assessmentFailuresRemaining = 1;
-      final bloc = LearningSessionBloc(repository: repository)
-        ..add(const LearningSessionStarted('library-1'));
+      final bloc = LearningSessionBloc(
+        repository: repository,
+        examplePracticeConceptId: 'word-1',
+      )..add(const LearningSessionStarted('library-1'));
       await _waitFor(
         bloc,
         (state) => state.stage == LearningSessionStage.ready,
@@ -354,8 +360,10 @@ void main() {
     final repository = _Repository()
       ..nextResults.add(_active(_cloze))
       ..attemptFailure = const NetworkFailure();
-    final bloc = LearningSessionBloc(repository: repository)
-      ..add(const LearningSessionStarted('library-1'));
+    final bloc = LearningSessionBloc(
+      repository: repository,
+      examplePracticeConceptId: 'word-1',
+    )..add(const LearningSessionStarted('library-1'));
     await _waitFor(bloc, (state) => state.stage == LearningSessionStage.ready);
 
     bloc.add(
@@ -382,7 +390,10 @@ void main() {
     final repository = _Repository()
       ..startFailure = const ServerFailure(statusCode: 503)
       ..nextResults.add(_active(_cloze));
-    final bloc = LearningSessionBloc(repository: repository);
+    final bloc = LearningSessionBloc(
+      repository: repository,
+      examplePracticeConceptId: 'word-1',
+    );
 
     bloc.add(const LearningSessionStarted('library-1'));
     expect(
@@ -399,8 +410,10 @@ void main() {
     final nextRepository = _Repository()
       ..nextFailures.add(const ServerFailure(statusCode: 503))
       ..nextResults.add(_active(_cloze));
-    final nextBloc = LearningSessionBloc(repository: nextRepository)
-      ..add(const LearningSessionStarted('library-1'));
+    final nextBloc = LearningSessionBloc(
+      repository: nextRepository,
+      examplePracticeConceptId: 'word-1',
+    )..add(const LearningSessionStarted('library-1'));
     final nextError = await _waitFor(
       nextBloc,
       (s) => s.stage == LearningSessionStage.error,
@@ -426,8 +439,10 @@ void main() {
           ),
           _active(_cloze),
         ]);
-      final bloc = LearningSessionBloc(repository: repository)
-        ..add(const LearningSessionStarted('library-1'));
+      final bloc = LearningSessionBloc(
+        repository: repository,
+        examplePracticeConceptId: 'word-1',
+      )..add(const LearningSessionStarted('library-1'));
       final error = await _waitFor(
         bloc,
         (state) => state.stage == LearningSessionStage.error,
@@ -458,8 +473,10 @@ void main() {
           currentActivity: UnknownActivity('activity-x', 'en', 'future_type'),
         ),
       );
-    final bloc = LearningSessionBloc(repository: repository)
-      ..add(const LearningSessionStarted('library-1'));
+    final bloc = LearningSessionBloc(
+      repository: repository,
+      examplePracticeConceptId: 'word-1',
+    )..add(const LearningSessionStarted('library-1'));
 
     final state = await _waitFor(
       bloc,

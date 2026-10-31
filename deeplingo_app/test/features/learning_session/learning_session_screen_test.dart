@@ -48,10 +48,26 @@ class _Repository implements LearningSessionRepository {
   final List<String> submittedActivityIds = [];
   final List<ActivityAnswer> submittedAnswers = [];
 
+  final List<(String, String)> knownChecks = [];
+  final List<String> examplePractices = [];
+  AppFailure? examplePracticeFailure;
+
+  /// False: the start answers a finished one-question session (the plain example practice cases).
+  bool sessionFlow = true;
+
   @override
-  Future<LearningSessionSummary> startOrResumeVideoSession(
-    String libraryItemId,
-  ) async {
+  Future<LearningSessionSummary> startExamplePractice(String conceptId) async {
+    examplePractices.add(conceptId);
+    if (examplePracticeFailure case final failure?) throw failure;
+    if (!sessionFlow) {
+      return const LearningSessionSummary(
+        sessionId: 'session-1',
+        sessionType: 'practice',
+        status: LearningSessionStatus.completed,
+        created: false,
+        activityCount: 1,
+      );
+    }
     startCalls++;
     if (startFailure case final failure?) {
       startFailure = null;
@@ -64,23 +80,6 @@ class _Repository implements LearningSessionRepository {
       created: startCalls == 1,
       activityCount: 2,
       nextSessionActivityId: 'activity-cloze',
-    );
-  }
-
-  final List<(String, String)> knownChecks = [];
-  final List<String> examplePractices = [];
-  AppFailure? examplePracticeFailure;
-
-  @override
-  Future<LearningSessionSummary> startExamplePractice(String conceptId) async {
-    examplePractices.add(conceptId);
-    if (examplePracticeFailure case final failure?) throw failure;
-    return const LearningSessionSummary(
-      sessionId: 'session-1',
-      sessionType: 'practice',
-      status: LearningSessionStatus.completed,
-      created: false,
-      activityCount: 1,
     );
   }
 
@@ -194,7 +193,10 @@ Future<LearningSessionBloc> _pumpSession(
   required _Repository repository,
   required _PlaybackFactory playbackFactory,
 }) async {
-  final bloc = LearningSessionBloc(repository: repository);
+  final bloc = LearningSessionBloc(
+    repository: repository,
+    examplePracticeConceptId: 'word-1',
+  );
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.lightTheme,
@@ -421,7 +423,7 @@ void main() {
   testWidgets(
     'example practice starts from the word id and never claims known',
     (tester) async {
-      final repository = _Repository();
+      final repository = _Repository()..sessionFlow = false;
       repository.nextResults.add(
         const LearningSessionNext(
           sessionId: 'session-1',
@@ -459,6 +461,7 @@ void main() {
     tester,
   ) async {
     final repository = _Repository()
+      ..sessionFlow = false
       ..examplePracticeFailure = const ValidationFailure(
         statusCode: 409,
         detail: {
