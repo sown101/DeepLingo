@@ -246,7 +246,7 @@ class _DetailContent extends StatelessWidget {
                         icon: Icons.forum_rounded,
                         iconColor: theme.primary,
                         onTap: () => context.push(
-                          AppRoutes.companionPath(
+                          AppRoutes.agentPath(
                             CompanionEntry.video,
                             libraryItemId: detail.libraryItemId,
                           ),

@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../../../app/router.dart';
 import '../../../core/audio/speech_recorder.dart';
+import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
@@ -19,11 +20,18 @@ import '../domain/companion_repository.dart';
 import '../../plan/presentation/follow_up_list.dart';
 import '../../../design_system/components/app_voice_orb.dart';
 
-/// Voice companion conversation, opened from a video, Review or Home.
+/// Turn-based voice conversation with the agent, opened from a video, Review or Home.
+///
+/// [scaffold] false is for hosts that draw their own page (the Agent screen and
+/// the dock). [autoStart] false waits for the learner to ask, as the dock does.
 class CompanionScreen extends StatelessWidget {
   const CompanionScreen({
     required this.entry,
     this.libraryItemId,
+    this.scaffold = true,
+    this.autoStart = true,
+    this.compact = false,
+    this.onLeave,
     this.recorders,
     this.player,
     super.key,
@@ -31,248 +39,260 @@ class CompanionScreen extends StatelessWidget {
 
   final CompanionEntry entry;
   final String? libraryItemId;
+  final bool scaffold;
+  final bool autoStart;
+
+  /// A small panel: no voice orb, so the controls fit a short space.
+  final bool compact;
+  final VoidCallback? onLeave;
   final SpeechRecorderFactory? recorders;
   final CompanionReplyPlayer? player;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (context) => CompanionCubit(
-      repository: context.read<CompanionRepository>(),
-      recorders: recorders ?? RecordSpeechRecorder.new,
-      player: player ?? JustAudioReplyPlayer(),
-      entry: entry,
-      libraryItemId: libraryItemId,
-    )..start(),
-    child: const CompanionView(),
+    create: (context) {
+      final cubit = CompanionCubit(
+        repository: context.read<CompanionRepository>(),
+        recorders: recorders ?? RecordSpeechRecorder.new,
+        player: player ?? JustAudioReplyPlayer(),
+        entry: entry,
+        libraryItemId: libraryItemId,
+        waitForLearner: !autoStart,
+      );
+      if (autoStart) cubit.start();
+      return cubit;
+    },
+    child: CompanionView(
+      scaffold: scaffold,
+      compact: compact,
+      onLeave: onLeave,
+    ),
   );
 }
 
 class CompanionView extends StatelessWidget {
-  const CompanionView({super.key});
+  const CompanionView({
+    this.scaffold = true,
+    this.compact = false,
+    this.onLeave,
+    super.key,
+  });
+
+  final bool scaffold;
+  final bool compact;
+  final VoidCallback? onLeave;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     return BlocBuilder<CompanionCubit, CompanionState>(
       builder: (context, state) {
         final cubit = context.read<CompanionCubit>();
         final latest = state.latest;
-        return Scaffold(
-          backgroundColor: theme.bg,
-          appBar: AppBar(
-            title: const Text('Talk with your companion'),
-            actions: [
-              IconButton(
-                key: const Key('companion-realtime'),
-                tooltip: 'Reflex practice (trial)',
-                icon: const Icon(Icons.bolt_rounded),
-                onPressed: () => context.push(
-                  AppRoutes.companionPath(
-                    cubit.entry,
-                    libraryItemId: cubit.libraryItemId,
-                    realtime: true,
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (latest != null) ...[
+                Text(
+                  s.t('Turn {turn} of {max_turns}', {
+                    'turn': latest.turn,
+                    'max_turns': latest.maxTurns,
+                  }),
+                  key: const Key('companion-turn-count'),
+                  style: AppTypography.caption.copyWith(
+                    color: theme.textTertiary,
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'What your companion remembers',
-                icon: const Icon(Icons.psychology_alt_rounded),
-                onPressed: () => context.push(AppRoutes.companionMemory),
-              ),
-              if (latest != null)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.base),
-                    child: Text(
-                      'Turn ${latest.turn}/${latest.maxTurns}',
-                      style: AppTypography.caption.copyWith(
-                        color: theme.textTertiary,
-                      ),
-                    ),
-                  ),
+                Text(
+                  s.t('Topic: {topic}', {'topic': latest.topic}),
+                  style: AppTypography.bodyMedium,
                 ),
+              ],
+              Text(
+                s.t(
+                  'Practice only: nothing here changes your scores or reviews.',
+                ),
+                style: AppTypography.caption.copyWith(
+                  color: theme.textTertiary,
+                ),
+              ),
             ],
           ),
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                    AppSpacing.lg,
-                    0,
-                  ),
-                  child: Text(
-                    latest == null
-                        ? 'Practice only: nothing here changes your scores or reviews.'
-                        : '${latest.topic}\nPractice only: nothing here changes your scores or reviews.',
-                    style: AppTypography.caption.copyWith(
-                      color: theme.textTertiary,
-                    ),
-                  ),
-                ),
-                if (state.asksForConsent)
-                  _ConsentCard(
-                    saving: state.consent == ConsentPhase.saving,
-                    onDecide: cubit.decideMemory,
-                  ),
-                if (state.turns.firstOrNull?.memoryUsed case final used?
-                    when used.isNotEmpty)
-                  ExpansionTile(
-                    key: const Key('companion-remembers'),
-                    title: Text(
-                      'Bạn đồng hành đang nhớ ${used.length} điều về bạn',
-                      style: AppTypography.bodySmall,
-                    ),
-                    children: [
-                      for (final note in used)
-                        ListTile(dense: true, title: Text(note.text)),
-                      TextButton(
-                        onPressed: () =>
-                            context.push(AppRoutes.companionMemory),
-                        child: const Text('Xem hoặc sửa ghi nhớ'),
+        );
+        final ready = state.phase == CompanionPhase.ready
+            ? Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      s.t(
+                        'Talk about your study part: what happens in it and your own experience.',
                       ),
-                    ],
-                  ),
-                Expanded(
-                  child: ListView(
-                    key: const Key('companion-log'),
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    children: [
-                      for (var index = 0; index < state.turns.length; index++)
-                        _TurnView(
-                          turn: state.turns[index],
-                          supportShown: state.supportShown.contains(index),
-                          onToggleSupport: () => cubit.toggleSupport(index),
-                          onReplay: () => cubit.replay(index),
-                        ),
-                      if (state.phase == CompanionPhase.starting)
-                        const _Status(text: 'Starting the conversation…'),
-                      if (state.phase == CompanionPhase.thinking)
-                        const _Status(text: 'Listening and thinking…'),
-                      if (state.message case final message?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.md),
-                          child: Text(
-                            message,
-                            key: const Key('companion-message'),
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: theme.error,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppPrimaryButton(
+                      key: const Key('companion-begin'),
+                      label: s.t('Start talking'),
+                      icon: Icons.mic_rounded,
+                      onPressed: cubit.start,
+                    ),
+                  ],
                 ),
-                if (latest != null &&
-                    !latest.finished &&
-                    (state.phase == CompanionPhase.idle ||
-                        state.phase == CompanionPhase.recording))
-                  _HintLadder(
-                    turn: latest,
-                    level: state.hintLevel,
-                    onNext: cubit.nextHint,
-                  ),
-                if (latest != null &&
-                    latest.finished &&
-                    latest.followUps.isNotEmpty)
-                  FollowUpList(items: latest.followUps),
-                Center(
-                  child: AppVoiceOrb(
-                    size: 64,
-                    state: switch (state.phase) {
-                      CompanionPhase.recording => AppVoiceOrbState.listening,
-                      CompanionPhase.thinking ||
-                      CompanionPhase.starting => AppVoiceOrbState.thinking,
-                      _ => AppVoiceOrbState.idle,
-                    },
-                  ),
+              )
+            : null;
+        final log = <Widget>[
+          for (var index = 0; index < state.turns.length; index++)
+            _TurnView(
+              turn: state.turns[index],
+              supportShown: state.supportShown.contains(index),
+              onToggleSupport: () => cubit.toggleSupport(index),
+              onReplay: () => cubit.replay(index),
+            ),
+          if (state.phase == CompanionPhase.starting)
+            _Status(text: s.t('Starting the conversation…')),
+          if (state.phase == CompanionPhase.thinking)
+            _Status(text: s.t('Listening and thinking…')),
+          if (state.message case final message?)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: Text(
+                s.t(message),
+                key: const Key('companion-message'),
+                style: AppTypography.bodyMedium.copyWith(color: theme.error),
+              ),
+            ),
+        ];
+        final help = <Widget>[
+          if (latest != null &&
+              !latest.finished &&
+              (state.phase == CompanionPhase.idle ||
+                  state.phase == CompanionPhase.recording))
+            _HintLadder(
+              turn: latest,
+              level: state.hintLevel,
+              onNext: cubit.nextHint,
+            ),
+          if (latest != null && latest.finished && latest.followUps.isNotEmpty)
+            FollowUpList(items: latest.followUps),
+        ];
+        final controls = <Widget>[
+          if (state.phase != CompanionPhase.ready) ...[
+            if (!compact)
+              Center(
+                child: AppVoiceOrb(
+                  size: 64,
+                  state: switch (state.phase) {
+                    CompanionPhase.recording => AppVoiceOrbState.listening,
+                    CompanionPhase.thinking ||
+                    CompanionPhase.starting => AppVoiceOrbState.thinking,
+                    _ => AppVoiceOrbState.idle,
+                  },
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: switch (state.phase) {
+              ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  switch (state.phase) {
                     CompanionPhase.idle => AppPrimaryButton(
-                      label: 'Tap to speak',
+                      label: s.t('Tap to speak'),
                       icon: Icons.mic_rounded,
                       fullWidth: true,
                       onPressed: cubit.startRecording,
                     ),
                     CompanionPhase.recording => AppPrimaryButton(
-                      label: 'Tap to send (${state.secondsLeft}s)',
+                      label: s.t('Tap to send ({v1}s)', {
+                        'v1': state.secondsLeft,
+                      }),
                       icon: Icons.send_rounded,
                       fullWidth: true,
                       onPressed: cubit.stopRecording,
                     ),
                     CompanionPhase.finished ||
                     CompanionPhase.failed => AppSecondaryButton(
-                      label: 'Start a new conversation',
+                      label: s.t('Start a new conversation'),
                       fullWidth: true,
                       onPressed: cubit.start,
                     ),
                     _ => const SizedBox.shrink(),
                   },
-                ),
-              ],
+                  AppTextButton(
+                    key: const Key('companion-leave'),
+                    label: s.t(scaffold ? 'Leave' : 'End conversation'),
+                    onPressed: () => _leave(context, cubit),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
+        ];
+        // A small panel scrolls as one piece; a full page keeps the controls in view.
+        final body = compact
+            ? ListView(
+                key: const Key('companion-log'),
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                children: [
+                  header,
+                  ?ready,
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: log,
+                    ),
+                  ),
+                  ...help,
+                  ...controls,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  ?ready,
+                  Expanded(
+                    child: ListView(
+                      key: const Key('companion-log'),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      children: log,
+                    ),
+                  ),
+                  ...help,
+                  ...controls,
+                ],
+              );
+        if (!scaffold) return body;
+        return Scaffold(
+          backgroundColor: theme.bg,
+          appBar: AppBar(title: Text(s.t('Talk with your companion'))),
+          body: SafeArea(child: body),
         );
       },
     );
   }
-}
 
-class _ConsentCard extends StatelessWidget {
-  const _ConsentCard({required this.saving, required this.onDecide});
-  final bool saving;
-  final ValueChanged<bool> onDecide;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.appTheme;
-    return Container(
-      key: const Key('companion-consent'),
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        0,
-      ),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: theme.surfaceSubtle,
-        borderRadius: AppRadius.borderLg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Cho phép bạn đồng hành ghi nhớ?',
-            style: AppTypography.titleSmall.copyWith(color: theme.textPrimary),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Bạn đồng hành có thể ghi lại vài ghi chú ngắn sau mỗi cuộc trò '
-            'chuyện: chủ đề bạn thích, lỗi bạn hay gặp, từ bạn đã dùng và cách '
-            'bạn muốn được giúp. Không lưu ghi âm hay toàn bộ cuộc trò chuyện. '
-            'Ghi chú tự xoá sau 180 ngày; bạn xem, xoá hoặc tắt bất cứ lúc nào.',
-            style: AppTypography.bodySmall.copyWith(color: theme.textSecondary),
-          ),
-          Row(
-            children: [
-              TextButton(
-                onPressed: saving ? null : () => onDecide(true),
-                child: const Text('Cho phép'),
-              ),
-              TextButton(
-                onPressed: saving ? null : () => onDecide(false),
-                child: const Text('Không, cảm ơn'),
-              ),
-            ],
-          ),
-        ],
-      ),
+  void _leave(BuildContext context, CompanionCubit cubit) {
+    if (onLeave != null) {
+      onLeave!();
+      return;
+    }
+    context.go(
+      cubit.libraryItemId == null
+          ? AppRoutes.home
+          : AppRoutes.libraryVideoPath(cubit.libraryItemId!),
     );
   }
 }
@@ -314,6 +334,7 @@ class _TurnView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final correction = turn.correction;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -357,7 +378,7 @@ class _TurnView extends StatelessWidget {
             alignment: Alignment.centerLeft,
             color: theme.primaryContainer,
             child: Semantics(
-              label: 'Dictionary: ${word.headword}',
+              label: word.headword,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -376,7 +397,7 @@ class _TurnView extends StatelessWidget {
                     ),
                   if (word.sourceName case final source?)
                     Text(
-                      'Source: $source'
+                      '${s.t('Source:')} $source'
                       '${word.sourceLicense == null ? '' : ', ${word.sourceLicense}'}',
                       style: AppTypography.caption.copyWith(
                         color: theme.textSecondary,
@@ -390,7 +411,9 @@ class _TurnView extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              'Nice! You used: ${turn.usedItems.map((item) => item.text).join(', ')}',
+              s.t('Nice! You used: {v1}', {
+                'v1': turn.usedItems.map((item) => item.text).join(', '),
+              }),
               style: AppTypography.caption.copyWith(color: theme.success),
             ),
           ),
@@ -422,13 +445,11 @@ class _TurnView extends StatelessWidget {
                     TextButton.icon(
                       onPressed: onReplay,
                       icon: const Icon(Icons.volume_up_rounded, size: 18),
-                      label: const Text('Play again'),
+                      label: Text(s.t('Play again')),
                     ),
                   TextButton(
                     onPressed: onToggleSupport,
-                    child: Text(
-                      supportShown ? 'Hide Vietnamese' : 'Vietnamese',
-                    ),
+                    child: Text(s.t('Vietnamese')),
                   ),
                 ],
               ),
@@ -484,6 +505,7 @@ class _HintLadder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final hints = turn.hints;
     if (hints.levels == 0) return const SizedBox.shrink();
     return Container(
@@ -520,12 +542,17 @@ class _HintLadder extends StatelessWidget {
           ],
           if (level >= 4 && hints.modelSentence != null) ...[
             Text(hints.modelSentence!),
-            Text('Now say it in your own words.', style: AppTypography.caption),
+            Text(
+              s.t('Now say it in your own words.'),
+              style: AppTypography.caption,
+            ),
           ],
           if (level < 4)
             TextButton(
               onPressed: onNext,
-              child: Text(level == 0 ? 'Need a hint?' : 'Another hint'),
+              child: Text(
+                level == 0 ? s.t('Need a hint?') : s.t('Another hint'),
+              ),
             ),
         ],
       ),

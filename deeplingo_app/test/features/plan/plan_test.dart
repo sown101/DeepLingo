@@ -118,7 +118,7 @@ void main() {
       final plan = decodeStudyPlan(_rawPlan());
       expect(plan.items.map(planItemPath).toList(), [
         '/review',
-        '/companion?entry=video&item=$_item',
+        '/agent?mode=conversation&entry=video&item=$_item',
         '/library/videos/$_item/practice',
       ]);
     });
@@ -174,7 +174,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.accepted, [_id(2)]);
       expect(
-        find.text('at /companion?entry=video&item=$_item'),
+        find.text('at /agent?mode=conversation&entry=video&item=$_item'),
         findsOneWidget,
       );
     });

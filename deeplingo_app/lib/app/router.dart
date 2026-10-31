@@ -7,9 +7,7 @@ import '../features/auth/presentation/screens/auth_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/companion/domain/companion_models.dart';
-import '../features/companion/presentation/companion_memory_screen.dart';
-import '../features/companion/presentation/companion_screen.dart';
-import '../features/companion/presentation/realtime_screen.dart';
+import '../features/companion/presentation/agent_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/privacy/presentation/privacy_screen.dart';
 import '../features/privacy/presentation/profile_screen.dart';
@@ -47,9 +45,7 @@ abstract final class AppRoutes {
   static const notebooks = '/words/lists';
   static const examplePractice = '/words/:conceptId/practice';
   static const speakingJam = '/speaking/jam';
-  static const companion = '/companion';
-  static const companionMemory = '/companion/memory';
-  static const companionRealtime = '/companion/realtime';
+  static const agent = '/agent';
   static const privacy = '/privacy';
   static const profile = '/profile';
 
@@ -63,19 +59,19 @@ abstract final class AppRoutes {
       '/words/${Uri.encodeComponent(conceptId)}/practice';
   static String libraryPracticePath(String libraryItemId) =>
       '${libraryVideoPath(libraryItemId)}/practice';
-  static String companionPath(
+  static String agentPath(
     CompanionEntry entry, {
     String? libraryItemId,
-    bool realtime = false,
-  }) =>
-      Uri(
-        path: realtime ? companionRealtime : companion,
-        queryParameters: {
-          'entry': entry.name,
-          if (entry == CompanionEntry.video && libraryItemId != null)
-            'item': libraryItemId,
-        },
-      ).toString();
+    bool voice = false,
+  }) => Uri(
+    path: agent,
+    queryParameters: {
+      'mode': voice ? 'voice' : 'conversation',
+      'entry': entry.name,
+      if (entry == CompanionEntry.video && libraryItemId != null)
+        'item': libraryItemId,
+    },
+  ).toString();
 }
 
 GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
@@ -130,33 +126,31 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           builder: (context, state) => const PrivacyScreen(),
         ),
         GoRoute(
-          path: AppRoutes.companionMemory,
-          builder: (context, state) => const CompanionMemoryScreen(),
-        ),
-        GoRoute(
-          path: AppRoutes.companionRealtime,
-          builder: (context, state) {
-            final (entry, item) = _companionEntry(state.uri.queryParameters);
-            return RealtimeScreen(entry: entry, libraryItemId: item);
-          },
-        ),
-        GoRoute(
-          path: AppRoutes.companion,
+          path: AppRoutes.agent,
           builder: (context, state) {
             final query = state.uri.queryParameters;
-            final entry = CompanionEntry.values.firstWhere(
-              (value) => value.name == query['entry'],
-              orElse: () => CompanionEntry.home,
-            );
-            final item = query['item'];
-            return CompanionScreen(
-              entry: entry == CompanionEntry.video && item == null
-                  ? CompanionEntry.home
-                  : entry,
-              libraryItemId: entry == CompanionEntry.video ? item : null,
+            final (entry, item) = _agentEntry(query);
+            return AgentScreen(
+              mode: query['mode'] == 'voice'
+                  ? AgentMode.voice
+                  : AgentMode.conversation,
+              entry: entry,
+              libraryItemId: item,
             );
           },
         ),
+        // Links from before the agent was one screen.
+        GoRoute(
+          path: '/companion',
+          redirect: (context, state) =>
+              _agentLink(state.uri.queryParameters, voice: false),
+        ),
+        for (final old in const ['/companion/realtime', '/companion/speak'])
+          GoRoute(
+            path: old,
+            redirect: (context, state) =>
+                _agentLink(state.uri.queryParameters, voice: true),
+          ),
         GoRoute(
           path: AppRoutes.knownCheck,
           builder: (context, state) => KnownCheckScreen(
@@ -273,7 +267,7 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
       ],
     );
 
-(CompanionEntry, String?) _companionEntry(Map<String, String> query) {
+(CompanionEntry, String?) _agentEntry(Map<String, String> query) {
   final entry = CompanionEntry.values.firstWhere(
     (value) => value.name == query['entry'],
     orElse: () => CompanionEntry.home,
@@ -283,4 +277,9 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
     return (CompanionEntry.home, null);
   }
   return (entry, entry == CompanionEntry.video ? item : null);
+}
+
+String _agentLink(Map<String, String> query, {required bool voice}) {
+  final (entry, item) = _agentEntry(query);
+  return AppRoutes.agentPath(entry, libraryItemId: item, voice: voice);
 }
