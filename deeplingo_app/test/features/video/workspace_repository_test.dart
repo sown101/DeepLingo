@@ -221,4 +221,25 @@ void main() {
       'scope': 'selection',
     });
   });
+
+  test('asks for the session summary with only the request id', () async {
+    const id = '44444444-4444-4444-4444-444444444444';
+    const segment = '22222222-2222-2222-2222-222222222222';
+    final s = _setup(
+      (_) => {
+        'id': id,
+        'part': {
+          'start_segment_id': segment,
+          'end_segment_id': segment,
+          'start_ms': 0,
+          'end_ms': 1000,
+          'segment_count': 1,
+        },
+      },
+    );
+    final summary = await s.repository.summarizeSession(_item, id);
+    expect(summary.lines, isEmpty);
+    expect(s.calls.single.url.path, '$base/session-summary');
+    expect(jsonDecode(s.calls.single.body), {'id': id});
+  });
 }

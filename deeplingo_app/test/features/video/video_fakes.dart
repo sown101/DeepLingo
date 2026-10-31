@@ -5,6 +5,7 @@ import 'package:deeplingo_app/features/video/application/video_media_controller.
 import 'package:deeplingo_app/features/video/domain/dictation.dart';
 import 'package:deeplingo_app/features/video/domain/grammar_explanation.dart';
 import 'package:deeplingo_app/features/video/domain/region_questions.dart';
+import 'package:deeplingo_app/features/video/domain/session_summary.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/domain/video_repository.dart';
 import 'package:deeplingo_app/features/video/domain/word_lookup.dart';
@@ -152,6 +153,21 @@ class FakeVideoRepository implements VideoRepository {
   ) async {
     if (recordError != null) throw recordError!;
     recordedDictations.add(check);
+  }
+
+  // The end-of-session summary.
+  final summaryIds = <String>[];
+  Object? summaryError;
+  SessionSummary Function(String id)? summaryFor;
+
+  @override
+  Future<SessionSummary> summarizeSession(
+    String libraryItemId,
+    String id,
+  ) async {
+    summaryIds.add(id);
+    if (summaryError != null) throw summaryError!;
+    return summaryFor!(id);
   }
 
   // Grammar explanations.

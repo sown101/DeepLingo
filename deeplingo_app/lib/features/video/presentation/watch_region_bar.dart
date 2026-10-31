@@ -11,9 +11,16 @@ import '../domain/workspace.dart';
 
 /// The study part of this video: choose it, see whether its words are ready, play it or change it.
 class WatchRegionBar extends StatelessWidget {
-  const WatchRegionBar({required this.onPlayPart, super.key});
+  const WatchRegionBar({
+    required this.onPlayPart,
+    required this.onFinish,
+    super.key,
+  });
 
   final void Function(StudyRegion region) onPlayPart;
+
+  /// The learner is done: the screen pauses the video and asks for the summary.
+  final VoidCallback onFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +88,13 @@ class WatchRegionBar extends StatelessWidget {
                     label: s.t('Change part'),
                     onPressed: cubit.startPicking,
                   ),
+                  AppTextButton(
+                    key: const Key('region-finish'),
+                    label: state.finishing
+                        ? s.t('Summarizing…')
+                        : s.t('Finish'),
+                    onPressed: state.finishing ? null : onFinish,
+                  ),
                   if (_canRetry(region.preparation))
                     AppTextButton(
                       key: const Key('region-retry'),
@@ -124,6 +138,12 @@ class WatchRegionBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               content,
+              if (state.finishError case final error?)
+                Text(
+                  s.t(error),
+                  key: const Key('finish-error'),
+                  style: AppTypography.bodySmall.copyWith(color: theme.error),
+                ),
               if (state.regionError case final error?)
                 Text(
                   s.t(error),

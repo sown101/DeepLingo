@@ -37,6 +37,8 @@ import 'grammar_sheet.dart';
 import 'occurrence_text.dart';
 import 'region_questions_panel.dart';
 import 'watch_region_bar.dart';
+import 'watch_summary_card.dart';
+import '../domain/session_summary.dart';
 import 'word_lookup_sheet.dart';
 
 /// What sits under the video: the transcript or one practice mode on the same player.
@@ -135,6 +137,35 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       if (held != null) unawaited(video?.seekTo(held));
     }
     setState(() => _mode = mode);
+  }
+
+  bool _summaryOpen = false;
+
+  /// The session summary: a sheet, so it never pushes the video off the screen. Closing it in
+  /// any way clears it; "Next" studies the part it points to.
+  Future<void> _showSummary(SessionSummary summary) async {
+    if (_summaryOpen || !mounted) return;
+    _summaryOpen = true;
+    final workspace = context.read<WatchWorkspaceCubit>();
+    SummaryPart? next;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.appTheme.surface,
+      showDragHandle: true,
+      builder: (sheet) => WatchSummarySheet(
+        summary: summary,
+        onNext: (part) {
+          next = part;
+          Navigator.of(sheet).pop();
+        },
+        onClose: () => Navigator.of(sheet).pop(),
+      ),
+    );
+    _summaryOpen = false;
+    // Cleared first, so the part saved for "Next" does not show this summary again.
+    workspace.closeSummary();
+    if (next != null) await workspace.studyNext(next!);
   }
 
   /// The player's state for the saved watch position; a deep link into a tool holds the saved point.
@@ -478,7 +509,12 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   Widget build(BuildContext context) => BlocListener<VideoCubit, VideoState>(
     listener: (_, state) => _syncWorkspace(state),
     child: BlocListener<WatchWorkspaceCubit, WatchWorkspaceState>(
-      listener: (_, _) => _syncWorkspace(context.read<VideoCubit>().state),
+      listener: (_, workspace) {
+        _syncWorkspace(context.read<VideoCubit>().state);
+        if (workspace.summary case final summary?) {
+          unawaited(_showSummary(summary));
+        }
+      },
       child: BlocConsumer<VideoCubit, VideoState>(
         listenWhen: (previous, current) =>
             previous.activeIndex != current.activeIndex ||
@@ -518,6 +554,12 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         onPlayPart: (region) => unawaited(
                           cubit.playClip(region.startMs, region.endMs),
                         ),
+                        onFinish: () {
+                          unawaited(cubit.pause());
+                          unawaited(
+                            context.read<WatchWorkspaceCubit>().finish(),
+                          );
+                        },
                       ),
                     Expanded(
                       child: Column(

@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/ids/uuid.dart';
 import '../../speaking/application/speaking_messages.dart';
+import '../domain/session_summary.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/workspace.dart';
@@ -22,6 +24,9 @@ class WatchWorkspaceState {
     this.pickedFirstId,
     this.regionSaving = false,
     this.regionError,
+    this.summary,
+    this.finishing = false,
+    this.finishError,
   });
 
   final WorkspaceRead read;
@@ -41,6 +46,11 @@ class WatchWorkspaceState {
   /// An English key of the web's catalog, translated where it is shown.
   final String? regionError;
 
+  /// The end-of-session summary, once the learner pressed Finish.
+  final SessionSummary? summary;
+  final bool finishing;
+  final String? finishError;
+
   StudyRegion? get region => workspace?.region;
 
   WatchWorkspaceState copyWith({
@@ -52,6 +62,9 @@ class WatchWorkspaceState {
     Object? pickedFirstId = _unset,
     bool? regionSaving,
     Object? regionError = _unset,
+    Object? summary = _unset,
+    bool? finishing,
+    Object? finishError = _unset,
   }) => WatchWorkspaceState(
     read: read ?? this.read,
     workspace: workspace ?? this.workspace,
@@ -69,6 +82,13 @@ class WatchWorkspaceState {
     regionError: identical(regionError, _unset)
         ? this.regionError
         : regionError as String?,
+    summary: identical(summary, _unset)
+        ? this.summary
+        : summary as SessionSummary?,
+    finishing: finishing ?? this.finishing,
+    finishError: identical(finishError, _unset)
+        ? this.finishError
+        : finishError as String?,
   );
 }
 
@@ -266,6 +286,43 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
     final region = state.region;
     if (region == null || state.regionSaving) return;
     await saveRegion(region.startSegmentId, region.endSegmentId);
+  }
+
+  // One id per Finish until it succeeds, so a retry is stored once.
+  String? _finishId;
+
+  /// The learner finished: the server summarizes the session from its own log.
+  Future<void> finish() async {
+    if (state.finishing) return;
+    emit(state.copyWith(finishing: true, finishError: null));
+    final id = _finishId ??= newUuid();
+    try {
+      final summary = await repository.summarizeSession(libraryItemId, id);
+      if (isClosed) return;
+      _finishId = null;
+      emit(state.copyWith(finishing: false, summary: summary));
+    } catch (error) {
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          finishing: false,
+          finishError: speakingFailureCode(error) == 'no_study_part'
+              ? 'Choose a part of the video first.'
+              : 'We could not make your summary. Please try again.',
+        ),
+      );
+    }
+  }
+
+  void closeSummary() => emit(state.copyWith(summary: null));
+
+  /// Study the part the summary points to next, and go to its start.
+  Future<void> studyNext(SummaryPart part) async {
+    if (state.regionSaving) return;
+    if (await saveRegion(part.startSegmentId, part.endSegmentId)) {
+      emit(state.copyWith(summary: null));
+      seek(part.startMs);
+    }
   }
 
   /// Saves the study part; false (with [WatchWorkspaceState.regionError]) when the server refused it.
