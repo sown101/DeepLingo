@@ -214,20 +214,30 @@ class VideoCubit extends Cubit<VideoState> {
   _Clip? _clip;
 
   /// Plays one sentence and pauses at its end (dictation and shadowing practice).
-  Future<void> playClip(int startMs, int endMs, {void Function()? onEnd}) async {
+  Future<void> playClip(
+    int startMs,
+    int endMs, {
+    void Function()? onEnd,
+  }) async {
     _clip = _Clip(endMs, onEnd);
-    await _command(
-      (player) async {
-        await player.seek(Duration(milliseconds: startMs));
-        if (!_background) await player.play();
-      },
-    );
+    await _command((player) async {
+      await player.seek(Duration(milliseconds: startMs));
+      if (!_background) await player.play();
+    });
   }
 
   /// Stops a clip without its end callback (switching mode, leaving practice).
   Future<void> stopClip() {
     _clip = null;
     return pause();
+  }
+
+  /// Moves the player to [ms]: the resume point, or back from a practice tool.
+  Future<void> seekTo(int ms) async {
+    _clip = null;
+    await _command(
+      (player) => player.seek(Duration(milliseconds: ms < 0 ? 0 : ms)),
+    );
   }
 
   Future<void> setRate(double rate) =>

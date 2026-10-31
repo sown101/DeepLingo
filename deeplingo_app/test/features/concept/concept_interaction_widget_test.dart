@@ -3,6 +3,7 @@ import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/concept/domain/concept_detail.dart';
 import 'package:deeplingo_app/features/concept/domain/concept_repository.dart';
 import 'package:deeplingo_app/features/video/application/video_cubit.dart';
+import 'package:deeplingo_app/features/video/application/watch_workspace_cubit.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/presentation/occurrence_text.dart';
@@ -94,6 +95,7 @@ void main() {
   late _Concepts concepts;
   late _PauseAwareMedia media;
   late VideoCubit video;
+  late WatchWorkspaceCubit workspace;
 
   setUp(() {
     videos = FakeVideoRepository();
@@ -104,9 +106,15 @@ void main() {
       libraryItemId: 'item',
       mediaFactory: (_) => media,
     );
+    workspace = WatchWorkspaceCubit(
+      repository: videos,
+      libraryItemId: 'item',
+      seek: (ms) => video.seekTo(ms),
+    );
   });
   tearDown(() async {
     if (!video.isClosed) await video.close();
+    if (!workspace.isClosed) await workspace.close();
   });
 
   Future<void> mount(WidgetTester tester) async {
@@ -120,8 +128,11 @@ void main() {
         value: concepts,
         child: MaterialApp(
           theme: AppTheme.lightTheme,
-          home: BlocProvider.value(
-            value: video,
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: video),
+              BlocProvider.value(value: workspace),
+            ],
             child: const VideoPlayerView(),
           ),
         ),

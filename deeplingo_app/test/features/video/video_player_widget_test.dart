@@ -5,6 +5,7 @@ import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/video/application/video_cubit.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
+import 'package:deeplingo_app/features/video/application/watch_workspace_cubit.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/presentation/occurrence_text.dart';
 import 'package:deeplingo_app/features/video/presentation/video_player_screen.dart';
@@ -15,6 +16,7 @@ void main() {
   late FakeVideoRepository repository;
   late FakeVideoMedia media;
   late VideoCubit cubit;
+  late WatchWorkspaceCubit workspace;
   setUp(() {
     repository = FakeVideoRepository();
     media = FakeVideoMedia();
@@ -23,9 +25,15 @@ void main() {
       libraryItemId: 'item',
       mediaFactory: (_) => media,
     );
+    workspace = WatchWorkspaceCubit(
+      repository: repository,
+      libraryItemId: 'item',
+      seek: (ms) => cubit.seekTo(ms),
+    );
   });
   tearDown(() async {
     if (!cubit.isClosed) await cubit.close();
+    if (!workspace.isClosed) await workspace.close();
   });
   Future<void> mount(WidgetTester tester, {bool load = true}) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -36,7 +44,13 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
-        home: BlocProvider.value(value: cubit, child: const VideoPlayerView()),
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: cubit),
+            BlocProvider.value(value: workspace),
+          ],
+          child: const VideoPlayerView(),
+        ),
       ),
     );
     await tester.pump();

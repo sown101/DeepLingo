@@ -2,32 +2,41 @@ import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/library/domain/library_models.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
 import 'package:deeplingo_app/features/library/presentation/screens/video_detail_screen.dart';
+import 'package:deeplingo_app/features/video/domain/video_repository.dart';
+import 'package:deeplingo_app/features/video/domain/workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../video/video_fakes.dart';
 import 'fakes.dart';
 
-GoRouter _router(FakeLibraryRepository repository) => GoRouter(
-  initialLocation: '/library/videos/library-1',
-  routes: [
-    GoRoute(
-      path: '/library/videos/:libraryItemId',
-      builder: (context, state) => RepositoryProvider<LibraryRepository>.value(
-        value: repository,
-        child: VideoDetailScreen(
-          libraryItemId: state.pathParameters['libraryItemId']!,
+GoRouter _router(FakeLibraryRepository repository, [VideoRepository? videos]) =>
+    GoRouter(
+      initialLocation: '/library/videos/library-1',
+      routes: [
+        GoRoute(
+          path: '/library/videos/:libraryItemId',
+          builder: (context, state) => MultiRepositoryProvider(
+            providers: [
+              RepositoryProvider<LibraryRepository>.value(value: repository),
+              if (videos != null)
+                RepositoryProvider<VideoRepository>.value(value: videos),
+            ],
+            child: VideoDetailScreen(
+              libraryItemId: state.pathParameters['libraryItemId']!,
+            ),
+          ),
         ),
-      ),
-    ),
-  ],
-);
+      ],
+    );
 
 Future<void> _pumpDetail(
   WidgetTester tester,
-  LearningPreparationStatus learningStatus,
-) async {
+  LearningPreparationStatus learningStatus, {
+  VideoRepository? videos,
+}) async {
   final repository = FakeLibraryRepository()
     ..detailResponses.addAll([
       libraryDetail(
@@ -42,7 +51,7 @@ Future<void> _pumpDetail(
   await tester.pumpWidget(
     MaterialApp.router(
       theme: AppTheme.lightTheme,
-      routerConfig: _router(repository),
+      routerConfig: _router(repository, videos),
     ),
   );
   await tester.pumpAndSettle();
@@ -93,4 +102,28 @@ void main() {
       expect(find.text('Practice'), findsNothing);
     },
   );
+
+  testWidgets('offers to continue where the learner stopped', (tester) async {
+    final videos = FakeVideoRepository()
+      ..workspace = const VideoWorkspace(
+        libraryItemId: 'library-1',
+        positionMs: 83000,
+        region: null,
+      );
+    await _pumpDetail(tester, LearningPreparationStatus.ready, videos: videos);
+    await tester.pumpAndSettle();
+    expect(find.text('Continue 01:23'), findsOneWidget);
+    expect(find.text('Pick up where you left off'), findsOneWidget);
+    expect(find.text('Watch'), findsNothing);
+  });
+
+  testWidgets('a failed position read leaves the plain Watch action', (
+    tester,
+  ) async {
+    final videos = FakeVideoRepository()..workspaceError = Exception('offline');
+    await _pumpDetail(tester, LearningPreparationStatus.ready, videos: videos);
+    await tester.pumpAndSettle();
+    expect(find.text('Watch'), findsOneWidget);
+    expect(find.text('With an interactive transcript'), findsOneWidget);
+  });
 }

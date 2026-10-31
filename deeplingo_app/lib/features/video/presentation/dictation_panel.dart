@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/ids/uuid.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_chip.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -30,6 +31,7 @@ class DictationPanel extends StatefulWidget {
     required this.unspaced,
     required this.startIndex,
     required this.player,
+    this.onChecked,
     super.key,
   });
 
@@ -37,6 +39,9 @@ class DictationPanel extends StatefulWidget {
   final bool unspaced;
   final int startIndex;
   final DictationPlayer player;
+
+  /// Reports each checked answer to the practice log (best effort, never a score).
+  final void Function(DictationCheck check)? onChecked;
 
   @override
   State<DictationPanel> createState() => _DictationPanelState();
@@ -120,6 +125,17 @@ class _DictationPanelState extends State<DictationPanel> {
         ? [for (final i in _picked) tokens[i]]
         : dictationTokens(_typed.text, unspaced: widget.unspaced);
     final items = diffAnswer(tokens, answered);
+    widget.onChecked?.call(
+      DictationCheck(
+        id: newUuid(),
+        segmentId: _segment.id,
+        level: _level,
+        answer: _level == DictationLevel.easy
+            ? answered.join(widget.unspaced ? '' : ' ')
+            : _typed.text,
+        hintShown: _hint,
+      ),
+    );
     setState(() {
       _diff = items;
       _results[_index] = (isPerfect(items), correctCount(items), tokens.length);

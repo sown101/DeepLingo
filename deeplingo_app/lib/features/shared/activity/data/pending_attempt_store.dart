@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/auth/session_manager.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../domain/activity_feedback.dart';
+import '../../../../core/ids/uuid.dart';
 
 const pendingAttemptStorageKey = 'deeplingo.pending-attempts.v1';
 
@@ -241,7 +241,7 @@ class PendingAttemptStore {
     final pending = PendingAttempt(
       activityId: activityId,
       sessionId: sessionId,
-      submissionId: _uuid(),
+      submissionId: newUuid(),
       answer: answer,
     );
     // Typed learner answer only; never persist execution/feedback/authority.
@@ -260,11 +260,3 @@ class PendingAttemptStore {
   void dispose() => session.removeListener(_authChanged);
 }
 
-String _uuid() {
-  final random = Random.secure();
-  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
-}
