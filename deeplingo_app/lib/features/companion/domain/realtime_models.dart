@@ -38,8 +38,31 @@ class RealtimeInterrupted extends RealtimeEvent {
 }
 
 class RealtimeHint extends RealtimeEvent {
-  const RealtimeHint(this.hints);
+  const RealtimeHint(this.hints, {this.level = 1});
   final CompanionHints hints;
+
+  /// The server's help step: 1 question and words, 2 adds a frame, 3 adds a model answer.
+  final int level;
+}
+
+class RealtimeIdea {
+  const RealtimeIdea({required this.sentence, required this.explanation});
+  final String sentence;
+  final String explanation;
+}
+
+/// Things the learner could say (Ideas) or more natural ways to say it (Sound natural).
+class RealtimeIdeas extends RealtimeEvent {
+  const RealtimeIdeas(this.items, {required this.natural});
+  final List<RealtimeIdea> items;
+  final bool natural;
+}
+
+/// An AI-written rule behind the learner's sentence; never from a checked grammar entry.
+class RealtimeGrammar extends RealtimeEvent {
+  const RealtimeGrammar({required this.explanation, this.example});
+  final String explanation;
+  final String? example;
 }
 
 class RealtimeCorrection extends RealtimeEvent {
@@ -52,15 +75,65 @@ class RealtimeLookedUp extends RealtimeEvent {
   final List<LookedUpWord> words;
 }
 
+/// Counts and word names only: no speech, no score.
+class SessionSummary {
+  const SessionSummary({
+    required this.spokenTurns,
+    required this.corrections,
+    required this.hints,
+    required this.suggestions,
+    required this.wordsToReuse,
+    this.weakWords = const [],
+    this.errorTypes = const [],
+    this.grammarNotes = const [],
+  });
+  final int spokenTurns;
+  final int corrections;
+  final int hints;
+  final int suggestions;
+  final List<String> wordsToReuse;
+
+  /// Words that sounded wrong: practice feedback only, no scores.
+  final List<String> weakWords;
+
+  /// Kinds of grammar mistake (codes like verb_tense), never the sentences.
+  final List<String> errorTypes;
+  final List<({String code, String note, String? example})> grammarNotes;
+}
+
+enum AnalysisStatus {
+  queued,
+  processing,
+  projecting,
+  completed,
+  failed,
+  expired,
+  unavailable;
+
+  bool get pending =>
+      this == queued || this == processing || this == projecting;
+}
+
+/// Where the post-session word analysis can be read.
+class AnalysisReference {
+  const AnalysisReference({required this.sessionId, required this.status});
+  final String sessionId;
+  final AnalysisStatus status;
+}
+
 class RealtimeEnded extends RealtimeEvent {
   const RealtimeEnded({
     required this.reason,
     required this.remembered,
     this.followUps = const [],
+    this.summary,
+    this.analysis,
   });
   final String reason;
   final bool remembered;
   final List<PlanItem> followUps;
+  final SessionSummary? summary;
+  final AnalysisReference? analysis;
 }
 
 class RealtimeError extends RealtimeEvent {
@@ -70,6 +143,79 @@ class RealtimeError extends RealtimeEvent {
 
 String? _str(Object? value) =>
     value is String && value.trim().isNotEmpty ? value : null;
+
+final _uuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+final _code = RegExp(r'^[a-z_]{1,32}$');
+
+int? _count(Object? value) =>
+    value is int && value >= 0 && value <= 1000 ? value : null;
+
+List<String> _names(Object? value, {int limit = 6}) => [
+  if (value is List)
+    for (final word in value)
+      if (word is String && word.trim().isNotEmpty && word.length <= 60) word,
+].take(limit).toList();
+
+/// A reference to the speaking-session analysis, or null when malformed.
+AnalysisReference? parseAnalysisReference(Object? raw) {
+  if (raw is! Map<String, Object?>) return null;
+  final id = raw['session_id'];
+  final status = AnalysisStatus.values.where((s) => s.name == raw['status']);
+  return id is String && _uuid.hasMatch(id) && status.isNotEmpty
+      ? AnalysisReference(sessionId: id, status: status.first)
+      : null;
+}
+
+SessionSummary? parseSessionSummary(Object? raw) {
+  if (raw is! Map<String, Object?>) return null;
+  final spoken = _count(raw['spoken_turns']);
+  final corrections = _count(raw['corrections']);
+  final hints = _count(raw['hints']);
+  final suggestions = _count(raw['suggestions']);
+  final words = raw['words_to_reuse'];
+  if (spoken == null ||
+      corrections == null ||
+      hints == null ||
+      suggestions == null ||
+      words is! List) {
+    return null;
+  }
+  final kinds = raw['error_types'];
+  final notes = raw['grammar_notes'];
+  return SessionSummary(
+    spokenTurns: spoken,
+    corrections: corrections,
+    hints: hints,
+    suggestions: suggestions,
+    wordsToReuse: _names(words),
+    weakWords: _names(raw['weak_words']),
+    errorTypes: [
+      if (kinds is List)
+        for (final kind in kinds)
+          if (kind is String && _code.hasMatch(kind)) kind,
+    ].take(6).toList(),
+    grammarNotes: [
+      if (notes is List)
+        for (final entry in notes)
+          if (entry is Map<String, Object?> &&
+              entry['code'] is String &&
+              _code.hasMatch(entry['code'] as String) &&
+              _str(entry['note']) != null &&
+              (entry['note'] as String).trim().length <= 300)
+            (
+              code: entry['code'] as String,
+              note: (entry['note'] as String).trim(),
+              example: switch (_str(entry['example'])) {
+                final example? when example.length <= 120 => example,
+                _ => null,
+              },
+            ),
+    ].take(3).toList(),
+  );
+}
 
 RealtimeEvent? parseRealtimeEvent(String raw) {
   final Object? decoded;
@@ -110,6 +256,11 @@ RealtimeEvent? parseRealtimeEvent(String raw) {
       case 'hint':
         final items = json['items'];
         return RealtimeHint(
+          level: switch (json['level']) {
+            2 => 2,
+            3 => 3,
+            _ => 1,
+          },
           CompanionHints(
             question: _str(json['question']),
             frame: _str(json['frame']),
@@ -125,6 +276,30 @@ RealtimeEvent? parseRealtimeEvent(String raw) {
             ],
           ),
         );
+      case 'suggestions' || 'natural':
+        final raw = json['items'];
+        final ideas = <RealtimeIdea>[
+          if (raw is List)
+            for (final item in raw)
+              if (item is Map<String, Object?> &&
+                  _str(item['sentence']) != null &&
+                  _str(item['explanation']) != null)
+                RealtimeIdea(
+                  sentence: item['sentence'] as String,
+                  explanation: item['explanation'] as String,
+                ),
+        ].take(3).toList();
+        return ideas.isEmpty
+            ? null
+            : RealtimeIdeas(ideas, natural: json['type'] == 'natural');
+      case 'grammar':
+        final explanation = _str(json['explanation']);
+        final example = _str(json['example']);
+        return explanation != null &&
+                explanation.length <= 600 &&
+                (example == null || example.length <= 300)
+            ? RealtimeGrammar(explanation: explanation, example: example)
+            : null;
       case 'correction':
         final quote = _str(json['quote']);
         final suggestion = _str(json['suggestion']);
@@ -168,6 +343,8 @@ RealtimeEvent? parseRealtimeEvent(String raw) {
           reason: _str(json['reason']) ?? 'ended',
           remembered: json['remembered'] == true,
           followUps: followUps,
+          summary: parseSessionSummary(json['summary']),
+          analysis: parseAnalysisReference(json['analysis']),
         );
       case 'error':
         return RealtimeError(_str(json['code']) ?? 'realtime_error');
@@ -194,6 +371,13 @@ String realtimeFailureMessage(String code) => switch (code) {
     'Reflex practice is not open for this account yet.',
   'realtime_limit' => "You have reached today's reflex practice time. Try the regular conversation.",
   'authentication_required' => 'Sign in again to start.',
+  'voice_consent_required' =>
+    'Allow voice processing in Profile to talk with the agent.',
+  'companion_topic_not_found' =>
+    'That topic is no longer in your notebooks. Choose another.',
+  'companion_video_not_found' => 'This video is no longer in your Library.',
+  'companion_video_not_ready' =>
+    'This video is not ready for conversation yet.',
   'companion_no_items' =>
     'Watch and prepare a video first, then come back to practise.',
   'language_profile_required' => 'Choose your learning language first.',

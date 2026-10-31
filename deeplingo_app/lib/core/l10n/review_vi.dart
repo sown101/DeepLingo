@@ -418,4 +418,89 @@ const reviewVietnamese = <String, String>{
       "Bạn đã đạt giới hạn số sổ tay. Hãy xóa bớt một sổ tay trước.",
   "Choose the language you are learning first.":
       "Hãy chọn ngôn ngữ bạn đang học trước.",
+  "Talk with your agent": "Trò chuyện với trợ lý của bạn",
+  "Time left": "Thời gian còn lại",
+  "Topic: {topic}": "Chủ đề: {topic}",
+  "Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.": "Cứ nói tự nhiên, trợ lý sẽ trả lời ngay. Các từ đã lưu mà bạn dùng đúng có thể cập nhật tiến độ học từ; ngoài ra không có gì ở đây thay đổi điểm của bạn. Hãy dùng tai nghe để trợ lý không nghe thấy chính nó.",
+  "Regular conversation": "Trò chuyện thường",
+  "Your voice settings could not be loaded.":
+      "Không tải được cài đặt giọng nói của bạn.",
+  "Retry voice settings": "Thử lại cài đặt giọng nói",
+  "Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.": "Trò chuyện bằng giọng nói cần bạn cho phép một lần. Trợ lý xử lý giọng nói của bạn trong thời gian ngắn, kể cả gửi âm thanh đến dịch vụ giọng nói để chấm phát âm, và không lưu âm thanh. Bạn có thể tắt bất cứ lúc nào trong Hồ sơ.",
+  "That could not be saved. Please try again.": "Không lưu được. Hãy thử lại.",
+  "Topic": "Chủ đề",
+  "Chosen for you": "Do agent chọn cho bạn",
+  "Hint": "Gợi ý",
+  "More help": "Trợ giúp thêm",
+  "Show a full example": "Xem một ví dụ đầy đủ",
+  "Ideas": "Ý tưởng",
+  "Explain": "Giải thích",
+  "Sound natural": "Nói tự nhiên",
+  "End": "Kết thúc",
+  "Connecting…": "Đang kết nối…",
+  "Start again": "Bắt đầu lại",
+  "Talk about this part": "Nói về đoạn này",
+  "Help from the companion": "Trợ giúp từ bạn đồng hành",
+  "Transcript": "Bản ghi",
+  "You": "Bạn",
+  "Companion": "Bạn đồng hành",
+  "Session summary": "Tóm tắt phiên",
+  "You spoke {v1}.": "Bạn đã nói {v1}.",
+  "Words to try again: {v1}": "Từ cần thử lại: {v1}",
+  "Words to practise saying: {v1}": "Từ cần luyện nói: {v1}",
+  "Grammar to review: {v1}": "Ngữ pháp cần ôn: {v1}",
+  "Short notes, not yet reviewed by an editor.":
+      "Ghi chú ngắn, chưa được biên tập viên duyệt.",
+  "Grammar explanation": "Giải thích ngữ pháp",
+  "Why": "Vì sao",
+  "AI explanation, not yet checked.":
+      "Giải thích do AI viết, chưa được kiểm tra.",
+  "More natural ways to say it": "Cách nói tự nhiên hơn",
+  "Things you could say": "Những điều bạn có thể nói",
+  "Try saying it this way": "Thử nói theo cách này",
+  "Example: {model_sentence}": "Ví dụ: {model_sentence}",
+  "Speaking practice update": "Cập nhật luyện nói",
+  "Reviewing how you used your selected words…":
+      "Đang xem lại cách bạn dùng các từ đã chọn…",
+  "Your speaking update could not be completed. You can continue practising.": "Cập nhật nói của bạn không hoàn thành được. Bạn có thể tiếp tục luyện tập.",
+  "Your speaking update could not be loaded.":
+      "Không tải được cập nhật nói của bạn.",
+  "View all learning progress": "Xem toàn bộ tiến độ học",
+  "The conversation has ended.": "Cuộc trò chuyện đã kết thúc.",
+  "You ended the conversation.": "Bạn đã kết thúc cuộc trò chuyện.",
+  "Time is up for this conversation.":
+      "Đã hết thời gian của cuộc trò chuyện này.",
+  "The conversation was stopped because a reply broke the practice rules.":
+      "Cuộc trò chuyện bị dừng vì một câu trả lời vi phạm quy tắc luyện tập.",
+  "The connection to the companion closed.": "Kết nối với trợ lý đã đóng.",
+  "The microphone sent audio we could not use.":
+      "Micro gửi âm thanh mà chúng tôi không dùng được.",
+  "Reflex practice is not open for this account yet.":
+      "Luyện phản xạ chưa mở cho tài khoản này.",
+  "You have reached today's reflex practice time. Try the regular conversation.": "Bạn đã dùng hết thời gian luyện phản xạ hôm nay. Hãy thử trò chuyện thông thường.",
+  "Reflex practice is unavailable right now. Try the regular conversation.":
+      "Luyện phản xạ hiện không dùng được. Hãy thử trò chuyện thông thường.",
+  "Sign in again to start.": "Hãy đăng nhập lại để bắt đầu.",
+  "Watch and prepare a video first, then come back to practise.":
+      "Hãy xem và chuẩn bị một video trước, rồi quay lại luyện tập.",
+  "Allow voice processing in Profile to talk with the agent.":
+      "Hãy cho phép xử lý giọng nói trong Hồ sơ để trò chuyện với agent.",
+  "That topic is no longer in your notebooks. Choose another.":
+      "Chủ đề đó không còn trong sổ tay của bạn. Hãy chọn chủ đề khác.",
+  "This video is no longer in your Library.":
+      "Video này không còn trong Thư viện của bạn.",
+  "This video is not ready for conversation yet.":
+      "Video này chưa sẵn sàng để trò chuyện.",
+  "Choose your learning language first.":
+      "Hãy chọn ngôn ngữ bạn đang học trước.",
+  "Allow microphone access to practise speaking.":
+      "Hãy cho phép dùng micro để luyện nói.",
+  "No microphone is available in this browser.":
+      "Trình duyệt này không có micro.",
+  "Reflex practice could not start. Please try again.":
+      "Không bắt đầu được buổi luyện phản xạ. Vui lòng thử lại.",
+  "Something went wrong.": "Đã xảy ra lỗi.",
+  "This conversation link is not valid.":
+      "Liên kết cuộc trò chuyện này không hợp lệ.",
+  "Back home": "Về trang chủ",
 };

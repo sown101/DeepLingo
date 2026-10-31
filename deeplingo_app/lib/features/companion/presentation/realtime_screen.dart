@@ -3,11 +3,14 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../../app/router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/audio/speech_recorder.dart';
 import '../../../core/auth/session_manager.dart';
+import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
@@ -18,8 +21,11 @@ import '../application/realtime_cubit.dart';
 import '../data/realtime_channel.dart';
 import '../domain/companion_models.dart';
 import '../domain/realtime_models.dart';
+import 'agent_preflight.dart';
+import 'session_report.dart';
 
-/// Reflex practice: realtime voice with the companion (trial).
+/// Talk with the agent: realtime voice. The server holds the learner's consent
+/// and checks every reply; this screen renders what it sends.
 class RealtimeScreen extends StatelessWidget {
   const RealtimeScreen({
     required this.entry,
@@ -57,14 +63,16 @@ class RealtimeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     return BlocBuilder<RealtimeCubit, RealtimeState>(
       builder: (context, state) {
         final cubit = context.read<RealtimeCubit>();
         final live = state.phase == RealtimePhase.live;
         final seconds = state.secondsLeft;
+        final ended = state.ended;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Reflex practice (trial)'),
+            title: Text(s.t('Talk with your agent')),
             actions: [
               if (live && seconds != null)
                 Center(
@@ -73,6 +81,7 @@ class RealtimeView extends StatelessWidget {
                     child: Text(
                       '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
                       key: const Key('realtime-clock'),
+                      semanticsLabel: s.t('Time left'),
                       style: AppTypography.caption,
                     ),
                   ),
@@ -84,54 +93,39 @@ class RealtimeView extends StatelessWidget {
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
               if (state.topic != null)
-                Text('Topic: ${state.topic}', style: AppTypography.bodyMedium),
+                Text(
+                  s.t('Topic: {topic}', {'topic': state.topic!}),
+                  style: AppTypography.bodyMedium,
+                ),
               Text(
-                'Speak freely and the companion answers right away. Practice '
-                'only: nothing here changes your scores or reviews. Use '
-                'headphones so the companion does not hear itself.',
+                s.t(
+                  'Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.',
+                ),
                 style: AppTypography.caption.copyWith(
                   color: theme.textSecondary,
                 ),
               ),
+              AppTextButton(
+                label: s.t('Regular conversation'),
+                onPressed: () => context.go(AppRoutes.companion),
+              ),
               const SizedBox(height: AppSpacing.md),
               if (state.message != null)
                 Text(
-                  state.message!,
+                  s.t(state.message!),
                   key: const Key('realtime-error'),
                   style: AppTypography.bodySmall.copyWith(color: theme.error),
                 ),
               const SizedBox(height: AppSpacing.md),
-              if (live)
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppSecondaryButton(
-                        label: 'Hint',
-                        icon: Icons.lightbulb_outline_rounded,
-                        onPressed: cubit.help,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: AppPrimaryButton(
-                        label: 'End',
-                        icon: Icons.stop_rounded,
-                        onPressed: cubit.end,
-                      ),
-                    ),
-                  ],
-                )
-              else
-                AppPrimaryButton(
-                  label: state.phase == RealtimePhase.idle
-                      ? 'Start'
-                      : 'Start again',
-                  icon: Icons.mic_rounded,
-                  isLoading: state.phase == RealtimePhase.connecting,
-                  onPressed: state.phase == RealtimePhase.connecting
-                      ? null
-                      : cubit.start,
-                ),
+              // Keyed: the lines above come and go, and the learner's choices must stay.
+              AgentPreflight(
+                key: const Key('agent-preflight'),
+                live: live,
+                showTopic: cubit.entry == CompanionEntry.home,
+                onTopic: (id) => cubit.topicId = id,
+                builder: (context, granted) =>
+                    _Controls(state: state, cubit: cubit, granted: granted),
+              ),
               for (final card in state.cards) _HelpCard(card),
               for (final line in state.lines)
                 Padding(
@@ -141,8 +135,8 @@ class RealtimeView extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: line.role == RealtimeRole.learner
-                              ? 'You: '
-                              : 'Companion: ',
+                              ? '${s.t('You')}: '
+                              : '${s.t('Companion')}: ',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         TextSpan(text: line.text.trim()),
@@ -155,20 +149,83 @@ class RealtimeView extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (state.ended case final ended?) ...[
+              if (ended != null) ...[
                 const SizedBox(height: AppSpacing.lg),
-                Text(realtimeEndMessage(ended.reason)),
-                if (ended.remembered)
-                  Text(
-                    'Your companion noted something to remember.',
-                    style: AppTypography.caption,
-                  ),
+                Text(s.t(realtimeEndMessage(ended.reason))),
+                if (ended.summary case final summary?) SummaryCard(summary),
                 FollowUpList(items: ended.followUps),
+                if (ended.analysis case final analysis?)
+                  SessionAnalysisSection(analysis: analysis),
+                AppTextButton(
+                  label: s.t('View all learning progress'),
+                  onPressed: () => context.push(AppRoutes.progress),
+                ),
               ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({
+    required this.state,
+    required this.cubit,
+    required this.granted,
+  });
+  final RealtimeState state;
+  final RealtimeCubit cubit;
+  final bool granted;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ReviewStrings.of(context);
+    if (state.phase == RealtimePhase.live) {
+      Widget button(String label, VoidCallback onPressed, {IconData? icon}) =>
+          AppSecondaryButton(
+            label: s.t(label),
+            icon: icon,
+            fullWidth: false,
+            onPressed: onPressed,
+          );
+      return Wrap(
+        spacing: AppSpacing.md,
+        runSpacing: AppSpacing.md,
+        children: [
+          button(
+            switch (state.helpStep) {
+              0 => 'Hint',
+              1 => 'More help',
+              _ => 'Show a full example',
+            },
+            cubit.help,
+            icon: Icons.lightbulb_outline_rounded,
+          ),
+          button('Ideas', cubit.suggest),
+          button('Explain', cubit.explain),
+          button('Sound natural', cubit.natural),
+          AppPrimaryButton(
+            label: s.t('End'),
+            icon: Icons.stop_rounded,
+            fullWidth: false,
+            onPressed: cubit.end,
+          ),
+        ],
+      );
+    }
+    if (!granted) return const SizedBox.shrink();
+    final connecting = state.phase == RealtimePhase.connecting;
+    return AppPrimaryButton(
+      label: connecting
+          ? s.t('Connecting…')
+          : state.phase == RealtimePhase.idle
+          ? s.t('Start')
+          : s.t('Start again'),
+      icon: Icons.mic_rounded,
+      isLoading: connecting,
+      onPressed: connecting ? null : cubit.start,
     );
   }
 }
@@ -180,11 +237,12 @@ class _HelpCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final (Color border, List<Widget> children) = switch (card) {
       RealtimeCorrection(:final correction) => (
         theme.error,
         [
-          Text('Try saying it this way', style: AppTypography.caption),
+          Text(s.t('Try saying it this way'), style: AppTypography.caption),
           Text(
             correction.quote,
             style: AppTypography.bodySmall.copyWith(
@@ -204,7 +262,7 @@ class _HelpCard extends StatelessWidget {
       RealtimeHint(:final hints) => (
         theme.primary,
         [
-          Text('Hint', style: AppTypography.caption),
+          Text(s.t('Hint'), style: AppTypography.caption),
           if (hints.question != null) Text(hints.question!),
           if (hints.items.isNotEmpty)
             Text(
@@ -227,7 +285,52 @@ class _HelpCard extends StatelessWidget {
           if (hints.frameReason != null)
             Text(hints.frameReason!, style: AppTypography.caption),
           if (hints.modelSentence != null)
-            Text('Example: ${hints.modelSentence}'),
+            Text(
+              s.t('Example: {model_sentence}', {
+                'model_sentence': hints.modelSentence!,
+              }),
+            ),
+        ],
+      ),
+      RealtimeIdeas(:final items, :final natural) => (
+        theme.primary,
+        [
+          Text(
+            natural
+                ? s.t('More natural ways to say it')
+                : s.t('Things you could say'),
+            style: AppTypography.caption,
+          ),
+          for (final item in items) ...[
+            Text(
+              item.sentence,
+              style: AppTypography.bodyMedium.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              item.explanation,
+              style: AppTypography.caption.copyWith(color: theme.textSecondary),
+            ),
+          ],
+        ],
+      ),
+      RealtimeGrammar(:final explanation, :final example) => (
+        theme.border,
+        [
+          Text(s.t('Why'), style: AppTypography.caption),
+          Text(explanation),
+          if (example != null)
+            Text(
+              example,
+              style: AppTypography.bodySmall.copyWith(
+                color: theme.textSecondary,
+              ),
+            ),
+          Text(
+            s.t('AI explanation, not yet checked.'),
+            style: AppTypography.caption.copyWith(color: theme.textSecondary),
+          ),
         ],
       ),
       RealtimeLookedUp(:final words) => (
@@ -249,7 +352,7 @@ class _HelpCard extends StatelessWidget {
               ),
             if (word.sourceName case final source?)
               Text(
-                'Source: $source'
+                '${s.t('Source:')} $source'
                 '${word.sourceLicense == null ? '' : ', ${word.sourceLicense}'}',
                 style: AppTypography.caption.copyWith(
                   color: theme.textSecondary,
