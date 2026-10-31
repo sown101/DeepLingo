@@ -86,6 +86,17 @@ class AccountSettingsRepository {
     return AgentPrivacySettings(values[0], values[1]);
   }
 
+  /// `ask`, `granted` or `revoked`: the one voice consent the server enforces.
+  Future<String> consentStatus() async {
+    final status = notebookText(
+      notebookObject(await api.get('/learner/me/agent/consent'))['status'],
+    );
+    if (!['ask', 'granted', 'revoked'].contains(status)) {
+      throw const FormatException('Invalid consent');
+    }
+    return status;
+  }
+
   Future<void> setConsent(bool granted) =>
       api.put('/learner/me/agent/consent', body: {'granted': granted});
   Future<void> deleteSignal(String? id) => api.request(

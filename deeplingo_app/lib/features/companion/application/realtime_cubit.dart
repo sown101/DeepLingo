@@ -31,7 +31,7 @@ class RealtimeLine {
   final bool closed;
 }
 
-/// One of RealtimeHint, RealtimeCorrection or RealtimeLookedUp.
+/// One of RealtimeHint, RealtimeIdeas, RealtimeGrammar, RealtimeCorrection or RealtimeLookedUp.
 typedef RealtimeCard = RealtimeEvent;
 
 const _unset = Object();
@@ -45,6 +45,7 @@ class RealtimeState {
     this.secondsLeft,
     this.ended,
     this.message,
+    this.helpStep = 0,
   });
 
   final RealtimePhase phase;
@@ -55,6 +56,9 @@ class RealtimeState {
   final RealtimeEnded? ended;
   final String? message;
 
+  /// The server's help step the learner has reached (0 before any hint).
+  final int helpStep;
+
   RealtimeState copyWith({
     RealtimePhase? phase,
     String? topic,
@@ -63,6 +67,7 @@ class RealtimeState {
     int? secondsLeft,
     RealtimeEnded? ended,
     Object? message = _unset,
+    int? helpStep,
   }) => RealtimeState(
     phase: phase ?? this.phase,
     topic: topic ?? this.topic,
@@ -71,6 +76,7 @@ class RealtimeState {
     secondsLeft: secondsLeft ?? this.secondsLeft,
     ended: ended ?? this.ended,
     message: identical(message, _unset) ? this.message : message as String?,
+    helpStep: helpStep ?? this.helpStep,
   );
 }
 
@@ -94,6 +100,9 @@ class RealtimeCubit extends Cubit<RealtimeState> {
   final PcmStreamPlayer player;
   final CompanionEntry entry;
   final String? libraryItemId;
+
+  /// A notebook the learner chose as the topic of a free conversation; the server checks it.
+  String? topicId;
 
   static const sendInterval = Duration(milliseconds: 100);
   static const maxFrameBytes = speechSampleRate * 2; // one second per frame
@@ -149,6 +158,8 @@ class RealtimeCubit extends Cubit<RealtimeState> {
           'day': localDay(),
           if (entry == CompanionEntry.video && libraryItemId != null)
             'library_item_id': libraryItemId,
+          if (entry == CompanionEntry.home && topicId != null)
+            'topic_id': topicId,
         }),
       );
     } on MicrophoneException catch (error) {
@@ -166,6 +177,12 @@ class RealtimeCubit extends Cubit<RealtimeState> {
   }
 
   void help() => _sendControl('help');
+
+  void suggest() => _sendControl('suggest');
+
+  void explain() => _sendControl('explain');
+
+  void natural() => _sendControl('natural');
 
   void end() => _sendControl('end');
 
@@ -201,7 +218,13 @@ class RealtimeCubit extends Cubit<RealtimeState> {
       case RealtimeAudioFormat(:final sampleRate):
         _sampleRate = sampleRate;
       case RealtimeTranscript(:final role, :final text):
-        emit(state.copyWith(lines: _append(state.lines, role, text)));
+        emit(
+          state.copyWith(
+            lines: _append(state.lines, role, text),
+            // A new question from the learner starts the help ladder again.
+            helpStep: role == RealtimeRole.learner ? 0 : null,
+          ),
+        );
       case RealtimeTurnComplete():
         player.endOfTurn();
         final lines = [...state.lines];
@@ -215,7 +238,12 @@ class RealtimeCubit extends Cubit<RealtimeState> {
         emit(state.copyWith(lines: lines));
       case RealtimeInterrupted():
         unawaited(player.flush());
-      case RealtimeHint() || RealtimeCorrection() || RealtimeLookedUp():
+      case RealtimeHint(:final level):
+        emit(state.copyWith(cards: [...state.cards, event], helpStep: level));
+      case RealtimeIdeas() ||
+          RealtimeGrammar() ||
+          RealtimeCorrection() ||
+          RealtimeLookedUp():
         emit(state.copyWith(cards: [...state.cards, event!]));
       case RealtimeEnded():
         _stopMedia();
