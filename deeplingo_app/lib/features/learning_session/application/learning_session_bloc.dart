@@ -60,7 +60,11 @@ class LearningSessionBloc
     this.session,
     this.knownCheckLearningObjectId,
     this.examplePracticeConceptId,
-  }) : super(const LearningSessionState.idle()) {
+  }) : assert(
+         knownCheckLearningObjectId != null || examplePracticeConceptId != null,
+         'A session is a known check or an example practice',
+       ),
+       super(const LearningSessionState.idle()) {
     on<LearningSessionStarted>(_onStart);
     on<LearningSessionAttemptSubmitted>(_onSubmit);
     on<LearningSessionContinued>(_onContinue);
@@ -73,7 +77,7 @@ class LearningSessionBloc
   final LearningSessionRepository repository;
   final SessionManager? session;
 
-  /// Set for a known check: this bloc then runs that check, not video practice.
+  /// Set for a known check: this bloc then runs that check on one occurrence.
   final String? knownCheckLearningObjectId;
 
   /// Set for example practice: this bloc then practises that saved word from its example.
@@ -150,9 +154,7 @@ class LearningSessionBloc
       final exampleWord = examplePracticeConceptId;
       final summary = exampleWord != null
           ? await repository.startExamplePractice(exampleWord)
-          : knownCheck == null
-          ? await repository.startOrResumeVideoSession(event.libraryItemId)
-          : await repository.startKnownCheck(event.libraryItemId, knownCheck);
+          : await repository.startKnownCheck(event.libraryItemId, knownCheck!);
       if (generation != _generation) return;
       final recovery = repository;
       if (recovery is PendingAttemptRecovery) {

@@ -33,12 +33,9 @@ abstract final class AppRoutes {
   static const home = '/home';
   static const progress = '/learning-progress';
   static const review = '/review';
-  static const reviewSession = '/review/session/:sessionId';
-  static const video = '/video/:videoId';
   static const library = '/library';
   static const libraryVideoDetail = '/library/videos/:libraryItemId';
   static const libraryVideoWatch = '/library/videos/:libraryItemId/watch';
-  static const libraryVideoPractice = '/library/videos/:libraryItemId/practice';
   static const knownCheck =
       '/library/videos/:libraryItemId/known-check/:learningObjectId';
   static const myWords = '/words';
@@ -57,8 +54,6 @@ abstract final class AppRoutes {
       '${libraryVideoPath(libraryItemId)}/known-check/${Uri.encodeComponent(learningObjectId)}';
   static String examplePracticePath(String conceptId) =>
       '/words/${Uri.encodeComponent(conceptId)}/practice';
-  static String libraryPracticePath(String libraryItemId) =>
-      '${libraryVideoPath(libraryItemId)}/practice';
   static String agentPath(
     CompanionEntry entry, {
     String? libraryItemId,
@@ -178,12 +173,6 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           path: AppRoutes.myWords,
           builder: (context, state) => const MyWordsScreen(),
         ),
-        GoRoute(
-          path: AppRoutes.libraryVideoPractice,
-          builder: (context, state) => LearningSessionScreen(
-            libraryItemId: state.pathParameters['libraryItemId']!,
-          ),
-        ),
         StatefulShellRoute.indexedStack(
           // Tabs keep their screens (and loaded data) alive across switches.
           builder: (context, state, navigationShell) =>
@@ -194,11 +183,6 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
                 GoRoute(
                   path: AppRoutes.home,
                   builder: (context, state) => const HomeScreen(),
-                ),
-                GoRoute(
-                  path: AppRoutes.video,
-                  builder: (context, state) =>
-                      const StructuralPage('Video · later'),
                 ),
               ],
             ),
@@ -215,10 +199,6 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
                     groupId: state.uri.queryParameters['group_id'],
                     questionType: state.uri.queryParameters['question_type'] ?? 'mcq',
                   ),
-                ),
-                GoRoute(
-                  path: AppRoutes.reviewSession,
-                  builder: (context, state) => const QuickReviewScreen(),
                 ),
               ],
             ),

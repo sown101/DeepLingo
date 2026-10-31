@@ -97,22 +97,19 @@ Map<String, Object?> _activity(String type, Map<String, Object?> execution) => {
 
 void main() {
   test(
-    'start/resume posts only Library identity and accepts same session',
+    'example practice posts only the word id and accepts the session',
     () async {
       var starts = 0;
       final repository = _repository((request) async {
         expect(request.method, 'POST');
-        expect(
-          request.url.path,
-          '/api/v1/v3/learner/me/library/videos/library-7/learning-sessions',
-        );
-        expect(request.body, isEmpty);
+        expect(request.url.path, '/api/v1/v3/learner/me/words/word-7/practice');
+        expect(jsonDecode(request.body), isEmpty);
         starts++;
         return _json(_start(created: starts == 1));
       });
 
-      final first = await repository.startOrResumeVideoSession('library-7');
-      final resumed = await repository.startOrResumeVideoSession('library-7');
+      final first = await repository.startExamplePractice('word-7');
+      final resumed = await repository.startExamplePractice('word-7');
 
       expect(first.created, isTrue);
       expect(resumed.created, isFalse);
@@ -121,6 +118,21 @@ void main() {
       expect(starts, 2);
     },
   );
+
+  test('a known check posts only the occurrence', () async {
+    final repository = _repository((request) async {
+      expect(
+        request.url.path,
+        '/api/v1/v3/learner/me/library/videos/library-7/known-checks',
+      );
+      expect(jsonDecode(request.body), {'learning_object_id': 'object-3'});
+      return _json(_start(created: true));
+    });
+
+    final started = await repository.startKnownCheck('library-7', 'object-3');
+
+    expect(started.sessionId, 'session-1');
+  });
 
   test('next decodes server-selected execution and completion', () async {
     var calls = 0;
@@ -156,66 +168,94 @@ void main() {
     expect(completed.currentActivity, isNull);
   });
 
+  test('an answer is one request with the learner input only and decodes safe feedback', () async {
+    final paths = <String>[];
+    final repository = _repository((request) async {
+      paths.add(request.url.path);
+      expect(request.method, 'POST');
+      final body = jsonDecode(request.body) as Map;
+      expect(body.keys.toSet(), {'raw_response', 'submission_id'});
+      expect(body['raw_response'], {'text': 'I put it off.'});
+      expect(body['submission_id'], matches(RegExp(r'^[0-9a-f-]{36}$')));
+      return _json({
+        'outcome': 'correct',
+        'correct': true,
+        'score': 1.0,
+        'feedback_text': 'Correct.',
+        'mastery': {'must_not_decode': true},
+        'expected_answer': 'must_not_decode',
+      });
+    });
+
+    final receipt = await repository.submitAttempt(
+      'activity-1',
+      const TextActivityAnswer('I put it off.'),
+    );
+    final feedback = await repository.assessAttempt(receipt.attemptId);
+
+    expect(paths, [
+      '/api/v1/v3/learner/me/session-activities/activity-1/answer',
+    ]);
+    expect(feedback.outcome, ActivityAssessmentOutcome.correct);
+    expect(feedback.feedbackText, 'Correct.');
+    expect(feedback.toString(), isNot(contains('mastery')));
+    // The result is read once; nothing asks the server a second time.
+    await expectLater(
+      repository.assessAttempt(receipt.attemptId),
+      throwsA(isA<ActivityUnavailable>()),
+    );
+  });
+
   test(
-    'Attempt submits learner input only and Assessment decodes safe feedback',
+    'a lost response is recovered by resending the same submission id',
     () async {
-      final paths = <String>[];
+      final ids = <String>[];
+      var calls = 0;
       final repository = _repository((request) async {
-        paths.add(request.url.path);
-        if (request.url.path.endsWith('/attempts')) {
-          expect(request.method, 'POST');
-          final body = jsonDecode(request.body) as Map;
-          expect(body.keys.toSet(), {'raw_response', 'submission_id'});
-          expect(body['raw_response'], {'text': 'I put it off.'});
-          expect(body['submission_id'], matches(RegExp(r'^[0-9a-f-]{36}$')));
-          return _json({
-            'status': 'submitted',
-            'attempt': {'attempt_id': 'attempt-9'},
-          });
-        }
-        expect(request.method, 'POST');
-        expect(request.body, isEmpty);
+        ids.add((jsonDecode(request.body) as Map)['submission_id'] as String);
+        if (++calls == 1) throw http.ClientException('connection lost');
         return _json({
-          'status': 'assessed',
           'outcome': 'correct',
           'correct': true,
           'score': 1.0,
           'feedback_text': 'Correct.',
-          'mastery': {'must_not_decode': true},
-          'expected_answer': 'must_not_decode',
         });
       });
 
+      await expectLater(
+        repository.submitAttempt('activity-1', const TextActivityAnswer('x')),
+        throwsA(isA<AppFailure>()),
+      );
       final receipt = await repository.submitAttempt(
         'activity-1',
-        const TextActivityAnswer('I put it off.'),
+        const TextActivityAnswer('x'),
       );
-      final feedback = await repository.assessAttempt(receipt.attemptId);
 
-      expect(receipt.attemptId, 'attempt-9');
-      expect(paths, [
-        '/api/v1/v3/learner/me/session-activities/activity-1/attempts',
-        '/api/v1/v3/learner/me/attempts/attempt-9/assess',
-      ]);
-      expect(feedback.outcome, ActivityAssessmentOutcome.correct);
-      expect(feedback.feedbackText, 'Correct.');
-      expect(feedback.toString(), isNot(contains('mastery')));
+      expect(ids, hasLength(2));
+      expect(ids.first, ids.last);
+      expect(
+        (await repository.assessAttempt(receipt.attemptId)).correct,
+        isTrue,
+      );
     },
   );
 
-  test('learning-not-ready response stays a safe product failure', () async {
-    final repository = _repository(
-      (_) async => _json({
-        'detail': {
-          'code': 'learning_not_ready',
-          'message': 'internal detail must not surface',
-        },
-      }, status: 409),
-    );
+  test('a closed question leaves nothing to resend', () async {
+    var calls = 0;
+    final repository = _repository((request) async {
+      calls++;
+      return _json({'detail': 'activity_closed'}, status: 409);
+    });
 
     await expectLater(
-      repository.startOrResumeVideoSession('library-7'),
-      throwsA(isA<ServerFailure>()),
+      repository.submitAttempt('activity-1', const TextActivityAnswer('x')),
+      throwsA(isA<AppFailure>()),
     );
+    // The next answer to the same question gets a new submission id.
+    await expectLater(
+      repository.submitAttempt('activity-1', const TextActivityAnswer('y')),
+      throwsA(isA<AppFailure>()),
+    );
+    expect(calls, 2);
   });
 }

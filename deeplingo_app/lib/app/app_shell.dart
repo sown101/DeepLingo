@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../design_system/theme/app_theme_extension.dart';
 import '../core/l10n/review_strings.dart';
-import '../design_system/components/app_buttons.dart';
 import '../design_system/components/app_tab_bar.dart';
 import '../features/companion/presentation/agent_dock.dart';
 
@@ -68,33 +67,4 @@ class AppShell extends StatelessWidget {
       ),
     );
   }
-}
-
-class StructuralPage extends StatelessWidget {
-  const StructuralPage(
-    this.label, {
-    this.actionLabel,
-    this.onAction,
-    super.key,
-  });
-  final String label;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label),
-        if (actionLabel != null && onAction != null) ...[
-          const SizedBox(height: 16),
-          AppSecondaryButton(
-            label: actionLabel!,
-            onPressed: onAction,
-            fullWidth: false,
-          ),
-        ],
-      ],
-    ),
-  );
 }

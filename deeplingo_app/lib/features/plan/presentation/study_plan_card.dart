@@ -33,7 +33,7 @@ String planItemPath(PlanItem item) => switch (item.kind) {
     },
     libraryItemId: item.libraryItemId,
   ),
-  PlanItemKind.videoPractice => AppRoutes.libraryPracticePath(
+  PlanItemKind.videoPractice => AppRoutes.libraryWatchPath(
     item.libraryItemId!,
   ),
   PlanItemKind.myWords => AppRoutes.myWords,

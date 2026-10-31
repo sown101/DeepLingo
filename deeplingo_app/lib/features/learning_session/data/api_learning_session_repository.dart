@@ -1,5 +1,4 @@
 import '../../../core/api/api_client.dart';
-import '../../../core/errors/app_failure.dart';
 import '../../shared/activity/data/api_activity_attempt_repository.dart';
 import '../../shared/activity/data/pending_attempt_store.dart';
 import '../../shared/activity/domain/activity_attempt_repository.dart';
@@ -20,39 +19,6 @@ class ApiLearningSessionRepository
   @override
   Future<RecoveredActivityAttempt?> recoverPending() =>
       _attempts.recoverPending();
-
-  @override
-  Future<LearningSessionSummary> startOrResumeVideoSession(
-    String libraryItemId,
-  ) async {
-    _attempts.setContext('practice:$libraryItemId');
-    try {
-      final summary = _decode(
-        await _api.post(
-          '/learner/me/library/videos/$libraryItemId/learning-sessions',
-        ),
-        LearningSessionSummary.fromJson,
-      );
-      _attempts.setContext('practice:$libraryItemId', summary.sessionId);
-      return summary;
-    } on AppFailure catch (failure) {
-      switch (learningSessionErrorCode(failure)) {
-        case 'learning_not_ready':
-        case 'learning_language_not_ready':
-          throw ServerFailure(
-            statusCode: failure.statusCode,
-            detail: {'code': learningSessionErrorCode(failure)},
-          );
-        case 'practice_unavailable':
-          throw ServerFailure(
-            statusCode: failure.statusCode,
-            detail: {'code': 'practice_unavailable'},
-          );
-        default:
-          rethrow;
-      }
-    }
-  }
 
   @override
   Future<LearningSessionSummary> startKnownCheck(

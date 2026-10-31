@@ -24,17 +24,6 @@ final class TextActivityAnswer extends ActivityAnswer {
 class ActivityAttemptReceipt {
   const ActivityAttemptReceipt({required this.attemptId});
   final String attemptId;
-
-  factory ActivityAttemptReceipt.fromJson(Map<String, Object?> json) {
-    final attempt = json['attempt'];
-    if (json['status'] != 'submitted' ||
-        attempt is! Map ||
-        attempt['attempt_id'] is! String ||
-        (attempt['attempt_id'] as String).isEmpty) {
-      throw const FormatException('Invalid attempt receipt');
-    }
-    return ActivityAttemptReceipt(attemptId: attempt['attempt_id'] as String);
-  }
 }
 
 enum ActivityAssessmentOutcome { correct, incorrect, partial, uncertain }

@@ -119,7 +119,7 @@ void main() {
       expect(plan.items.map(planItemPath).toList(), [
         '/review',
         '/agent?mode=conversation&entry=video&item=$_item',
-        '/library/videos/$_item/practice',
+        '/library/videos/$_item/watch',
       ]);
     });
 

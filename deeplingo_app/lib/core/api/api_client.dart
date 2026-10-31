@@ -184,8 +184,11 @@ class ApiClient {
         );
       }
       if (response.statusCode == 409) {
+        // The same submission id with a different answer: the first one stands.
         if (path.startsWith('/learner/me/session-activities/') &&
-            path.endsWith('/attempts')) {
+            path.endsWith('/answer') &&
+            decoded is Map &&
+            decoded['detail'] == 'submission_conflict') {
           throw const SubmissionConflictFailure();
         }
         throw ServerFailure(statusCode: 409, detail: decoded);
