@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../core/ids/uuid.dart';
+import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_chip.dart';
 import '../../../design_system/components/app_error_state.dart';
@@ -32,6 +33,7 @@ import '../domain/video_repository.dart';
 import '../domain/workspace.dart';
 import 'dictation_panel.dart';
 import 'occurrence_text.dart';
+import 'watch_region_bar.dart';
 import 'word_lookup_sheet.dart';
 
 /// What sits under the video: the transcript or one practice mode on the same player.
@@ -160,20 +162,27 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     );
   }
 
-  ShadowingCubit _shadowingCubit() => _shadowing ??= ShadowingCubit(
-    videos: context.read<VideoRepository>(),
-    speaking: context.read<SpeakingRepository>(),
-    recorders: widget.recorders,
-    libraryItemId: _video!.libraryItemId,
-  )..load(startSegmentId: _activeSegmentId());
+  String? _shadowingKey;
 
-  String? _activeSegmentId() {
-    final state = _video!.state;
-    final index = state.activeIndex;
-    final segments = state.transcript?.segments;
-    return index == null || segments == null || index >= segments.length
-        ? null
-        : segments[index].id;
+  /// One shadowing session per study part: a different part starts a new one.
+  ShadowingCubit _shadowingCubit(String key, Set<String>? only, String? start) {
+    final existing = _shadowing;
+    if (existing != null && _shadowingKey == key) return existing;
+    if (existing != null) unawaited(existing.close());
+    _shadowingKey = key;
+    return _shadowing = ShadowingCubit(
+      videos: context.read<VideoRepository>(),
+      speaking: context.read<SpeakingRepository>(),
+      recorders: widget.recorders,
+      libraryItemId: _video!.libraryItemId,
+    )..load(startSegmentId: start, only: only);
+  }
+
+  /// Practice starts at the sentence being watched, or the part's first one.
+  int _startAt(List<TranscriptSegmentView> list) {
+    final watched = _heldMs ?? _video!.state.media.position.inMilliseconds;
+    final index = list.indexWhere((segment) => segment.endMs > watched);
+    return index < 0 ? 0 : index;
   }
 
   /// Any tapped word: the server finds the dictionary word or phrase containing it.
@@ -400,6 +409,12 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                       ),
                     ),
                     const _ResumeNotes(),
+                    if (state.transcript != null)
+                      WatchRegionBar(
+                        onPlayPart: (region) => unawaited(
+                          cubit.playClip(region.startMs, region.endMs),
+                        ),
+                      ),
                     Expanded(
                       child: Column(
                         children: [
@@ -491,7 +506,16 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                 ],
                               ),
                             ),
-                          Expanded(child: _modeBody(context, state)),
+                          Expanded(
+                            child:
+                                BlocBuilder<
+                                  WatchWorkspaceCubit,
+                                  WatchWorkspaceState
+                                >(
+                                  builder: (context, workspace) =>
+                                      _modeBody(context, state, workspace),
+                                ),
+                          ),
                         ],
                       ),
                     ),
@@ -505,34 +529,83 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     ),
   );
 
-  Widget _modeBody(BuildContext context, VideoState state) {
+  Widget _modeBody(
+    BuildContext context,
+    VideoState state,
+    WatchWorkspaceState workspace,
+  ) {
     final transcript = state.transcript;
     if (_mode == WatchMode.transcript || transcript == null) {
-      return _transcript(context, state);
+      return _transcript(context, state, workspace);
     }
+    final s = ReviewStrings.of(context);
+    final region = workspace.region;
+    // Tools practise the study part when one is chosen, otherwise the whole transcript.
+    final scoped = regionSegments(transcript.segments, region);
+    final source = scoped.isNotEmpty ? scoped : transcript.segments;
+    final partKey = scoped.isEmpty
+        ? 'all'
+        : '${region!.startSegmentId}-${region.endSegmentId}';
+    final Widget panel;
     if (_mode == WatchMode.dictation) {
-      return DictationPanel(
-        key: const Key('watch-dictation'),
-        segments: transcript.segments,
+      final practice = source.where((s) => s.text.trim().isNotEmpty).toList();
+      final list = practice.isEmpty ? source : practice;
+      panel = DictationPanel(
+        key: ValueKey('watch-dictation-$partKey'),
+        segments: list,
         unspaced: transcript.isUnspaced,
-        startIndex: state.activeIndex ?? 0,
+        startIndex: _startAt(list),
         player: _clipPlayer!,
         onChecked: (check) => _record(
           (repository) =>
               repository.recordDictation(_video!.libraryItemId, check),
         ),
       );
+    } else {
+      final only = scoped.isEmpty ? null : {for (final s in scoped) s.id};
+      final startList = source
+          .where(
+            (s) => s.endMs - s.startMs <= 30000 && s.text.trim().isNotEmpty,
+          )
+          .toList();
+      final start = startList.isEmpty
+          ? null
+          : startList[_startAt(startList)].id;
+      panel = BlocProvider.value(
+        value: _shadowingCubit(partKey, only, start),
+        child: ShadowingPanel(
+          key: ValueKey('watch-shadowing-$partKey'),
+          player: _clipPlayer!,
+        ),
+      );
     }
-    return BlocProvider.value(
-      value: _shadowingCubit(),
-      child: ShadowingPanel(
-        key: const Key('watch-shadowing'),
-        player: _clipPlayer!,
-      ),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              region == null
+                  ? s.t('Practising the whole video')
+                  : s.t('Practising your study part'),
+              key: const Key('tool-scope'),
+              style: AppTypography.caption.copyWith(
+                color: context.appTheme.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: panel),
+      ],
     );
   }
 
-  Widget _transcript(BuildContext context, VideoState state) {
+  Widget _transcript(
+    BuildContext context,
+    VideoState state,
+    WatchWorkspaceState workspace,
+  ) {
     final cubit = context.read<VideoCubit>();
     final theme = context.appTheme;
     if (state.loadingTranscript) {
@@ -559,6 +632,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       );
     }
     final segments = state.transcript!.segments;
+    final inRegion = {
+      for (final segment in regionSegments(segments, workspace.region))
+        segment.id,
+    };
+    final picking = workspace.picking;
     return NotificationListener<ScrollStartNotification>(
       onNotification: (notification) {
         if (notification.dragDetails != null) cubit.setFollow(false);
@@ -576,18 +654,41 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         itemBuilder: (context, index) {
           final segment = segments[index];
           final active = state.activeIndex == index;
+          final picked = workspace.pickedFirstId == segment.id;
+          final partOfRegion = inRegion.contains(segment.id);
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             child: Semantics(
-              selected: active,
+              selected: active || picked,
               button: true,
               child: Material(
                 key: ValueKey('segment-$index'),
-                color: active ? theme.primary.withAlpha(24) : theme.surface,
-                borderRadius: AppRadius.borderMd,
+                color: active
+                    ? theme.primary.withAlpha(24)
+                    : partOfRegion
+                    ? theme.primary.withAlpha(10)
+                    : theme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.borderMd,
+                  side: BorderSide(
+                    color: picked
+                        ? theme.primary
+                        : partOfRegion
+                        ? theme.primary.withAlpha(90)
+                        : Colors.transparent,
+                    width: picked ? 2 : 1,
+                  ),
+                ),
                 child: InkWell(
                   borderRadius: AppRadius.borderMd,
-                  onTap: () => cubit.seekSegment(index),
+                  onTap: picking
+                      ? () => unawaited(
+                          context.read<WatchWorkspaceCubit>().pickSegment(
+                            segment,
+                            segments,
+                          ),
+                        )
+                      : () => cubit.seekSegment(index),
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     child: Column(
@@ -603,10 +704,21 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         OccurrenceText(
                           text: segment.text,
                           occurrences: segment.learningObjects,
-                          onOccurrenceTap: (covering) =>
-                              _inspectOccurrence(segment, covering),
-                          onWordTap: (start, end) =>
-                              _lookupWord(segment, start, end),
+                          // Choosing the part: a tap is a choice, not a lookup.
+                          onOccurrenceTap: (covering) => picking
+                              ? unawaited(
+                                  context
+                                      .read<WatchWorkspaceCubit>()
+                                      .pickSegment(segment, segments),
+                                )
+                              : _inspectOccurrence(segment, covering),
+                          onWordTap: (start, end) => picking
+                              ? unawaited(
+                                  context
+                                      .read<WatchWorkspaceCubit>()
+                                      .pickSegment(segment, segments),
+                                )
+                              : _lookupWord(segment, start, end),
                           unspaced: state.transcript?.isUnspaced ?? false,
                           accent: theme.primary,
                           style: AppTypography.bodyLarge.copyWith(

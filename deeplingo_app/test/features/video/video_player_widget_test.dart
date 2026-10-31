@@ -7,6 +7,7 @@ import 'package:deeplingo_app/features/video/application/video_cubit.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
 import 'package:deeplingo_app/features/video/application/watch_workspace_cubit.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
+import 'package:deeplingo_app/features/video/presentation/dictation_panel.dart';
 import 'package:deeplingo_app/features/video/presentation/occurrence_text.dart';
 import 'package:deeplingo_app/features/video/presentation/video_player_screen.dart';
 
@@ -92,6 +93,16 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('transcript-follow')), findsNothing);
       await tester.tap(find.text('0.75×'));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('dictation-start')),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(DictationPanel),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(find.byKey(const Key('dictation-start')));
       await tester.pump();
       expect(media.rate, .75);

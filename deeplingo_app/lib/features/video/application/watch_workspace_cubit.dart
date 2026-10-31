@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../speaking/application/speaking_messages.dart';
+import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/workspace.dart';
 
@@ -16,6 +18,10 @@ class WatchWorkspaceState {
     this.workspace,
     this.resumedAt,
     this.offeredAt,
+    this.picking = false,
+    this.pickedFirstId,
+    this.regionSaving = false,
+    this.regionError,
   });
 
   final WorkspaceRead read;
@@ -27,6 +33,14 @@ class WatchWorkspaceState {
   /// "You were at": the learner had already started, so the saved position is only offered.
   final int? offeredAt;
 
+  /// The learner is choosing the first and last sentence of the study part.
+  final bool picking;
+  final String? pickedFirstId;
+  final bool regionSaving;
+
+  /// An English key of the web's catalog, translated where it is shown.
+  final String? regionError;
+
   StudyRegion? get region => workspace?.region;
 
   WatchWorkspaceState copyWith({
@@ -34,6 +48,10 @@ class WatchWorkspaceState {
     VideoWorkspace? workspace,
     Object? resumedAt = _unset,
     Object? offeredAt = _unset,
+    bool? picking,
+    Object? pickedFirstId = _unset,
+    bool? regionSaving,
+    Object? regionError = _unset,
   }) => WatchWorkspaceState(
     read: read ?? this.read,
     workspace: workspace ?? this.workspace,
@@ -43,6 +61,14 @@ class WatchWorkspaceState {
     offeredAt: identical(offeredAt, _unset)
         ? this.offeredAt
         : offeredAt as int?,
+    picking: picking ?? this.picking,
+    pickedFirstId: identical(pickedFirstId, _unset)
+        ? this.pickedFirstId
+        : pickedFirstId as String?,
+    regionSaving: regionSaving ?? this.regionSaving,
+    regionError: identical(regionError, _unset)
+        ? this.regionError
+        : regionError as String?,
   );
 }
 
@@ -198,6 +224,77 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
     emit(state.copyWith(read: WorkspaceRead.loaded, workspace: workspace));
     if (workspace.region?.preparation?.inProgress == true) {
       _reloadLater(pollEvery);
+    }
+  }
+
+  void startPicking() => emit(
+    state.copyWith(picking: true, pickedFirstId: null, regionError: null),
+  );
+
+  void cancelPicking() => emit(
+    state.copyWith(picking: false, pickedFirstId: null, regionError: null),
+  );
+
+  /// A tap on a sentence while choosing: the first one, then the last (either order).
+  Future<void> pickSegment(
+    TranscriptSegmentView segment,
+    List<TranscriptSegmentView> all,
+  ) async {
+    if (!state.picking || state.regionSaving) return;
+    final firstId = state.pickedFirstId;
+    if (firstId == null) {
+      emit(state.copyWith(pickedFirstId: segment.id));
+      return;
+    }
+    final a = all.indexWhere((s) => s.id == firstId);
+    final b = all.indexWhere((s) => s.id == segment.id);
+    if (a < 0 || b < 0) {
+      emit(state.copyWith(pickedFirstId: null));
+      return;
+    }
+    final start = all[a <= b ? a : b];
+    final end = all[a <= b ? b : a];
+    if (await saveRegion(start.id, end.id)) {
+      emit(state.copyWith(picking: false, pickedFirstId: null));
+    } else {
+      emit(state.copyWith(pickedFirstId: null));
+    }
+  }
+
+  /// Asking again for the same part re-admits a failed, retryable preparation on the server.
+  Future<void> retryPreparation() async {
+    final region = state.region;
+    if (region == null || state.regionSaving) return;
+    await saveRegion(region.startSegmentId, region.endSegmentId);
+  }
+
+  /// Saves the study part; false (with [WatchWorkspaceState.regionError]) when the server refused it.
+  Future<bool> saveRegion(String startSegmentId, String endSegmentId) async {
+    if (state.regionSaving) return false;
+    emit(state.copyWith(regionSaving: true, regionError: null));
+    try {
+      final view = await repository.saveStudyRegion(
+        libraryItemId,
+        startSegmentId,
+        endSegmentId,
+      );
+      if (isClosed) return false;
+      emit(state.copyWith(regionSaving: false));
+      applyWorkspace(view);
+      return true;
+    } catch (error) {
+      if (isClosed) return false;
+      emit(
+        state.copyWith(
+          regionSaving: false,
+          regionError: switch (speakingFailureCode(error)) {
+            'region_invalid' => 'That part is too long. Choose up to 40 sentences (about 5 minutes).',
+            'region_unavailable' => 'The transcript has changed. Reload the page and choose the part again.',
+            _ => 'We could not save your part. Please try again.',
+          },
+        ),
+      );
+      return false;
     }
   }
 

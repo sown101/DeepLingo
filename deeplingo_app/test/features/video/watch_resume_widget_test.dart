@@ -3,6 +3,7 @@ import 'package:deeplingo_app/features/video/application/video_cubit.dart';
 import 'package:deeplingo_app/features/video/application/watch_workspace_cubit.dart';
 import 'package:deeplingo_app/features/video/domain/dictation.dart';
 import 'package:deeplingo_app/features/video/domain/workspace.dart';
+import 'package:deeplingo_app/features/video/presentation/dictation_panel.dart';
 import 'package:deeplingo_app/features/video/presentation/occurrence_text.dart';
 import 'package:deeplingo_app/features/video/presentation/video_player_screen.dart';
 import 'package:flutter/material.dart';
@@ -152,6 +153,16 @@ void main() {
     await mount(tester);
     await tester.tap(find.byKey(const Key('watch-mode-dictation')));
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('dictation-start')),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(DictationPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(find.byKey(const Key('dictation-start')));
     await tester.pump();
     media.update(1900);
@@ -181,6 +192,16 @@ void main() {
     await mount(tester);
     await tester.tap(find.byKey(const Key('watch-mode-dictation')));
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('dictation-start')),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(DictationPanel),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(find.byKey(const Key('dictation-start')));
     await tester.pump();
     media.update(1900);
