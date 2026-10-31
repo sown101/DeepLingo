@@ -33,6 +33,7 @@ import '../domain/video_repository.dart';
 import '../domain/workspace.dart';
 import 'dictation_panel.dart';
 import 'occurrence_text.dart';
+import 'region_questions_panel.dart';
 import 'watch_region_bar.dart';
 import 'word_lookup_sheet.dart';
 
@@ -40,7 +41,8 @@ import 'word_lookup_sheet.dart';
 enum WatchMode {
   transcript,
   dictation,
-  shadowing;
+  shadowing,
+  questions;
 
   static WatchMode parse(String? value) => WatchMode.values.firstWhere(
     (mode) => mode.name == value,
@@ -111,7 +113,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// Where a practice tool returns the player: its clips move the player, not the resume point.
   int? _heldMs;
 
-  static bool _isTool(WatchMode mode) => mode != WatchMode.transcript;
+  /// Dictation and Shadowing drive the player; the transcript and the questions leave it alone.
+  static bool _isTool(WatchMode mode) =>
+      mode == WatchMode.dictation || mode == WatchMode.shadowing;
 
   void _setMode(WatchMode mode) {
     if (mode == _mode) return;
@@ -431,9 +435,18 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                     AppChip(
                                       key: Key('watch-mode-${mode.name}'),
                                       label: switch (mode) {
-                                        WatchMode.transcript => 'Transcript',
-                                        WatchMode.dictation => 'Dictation',
-                                        WatchMode.shadowing => 'Shadowing',
+                                        WatchMode.transcript =>
+                                          ReviewStrings.of(context)
+                                              .t('Transcript'),
+                                        WatchMode.dictation => ReviewStrings.of(
+                                          context,
+                                        ).t('Dictation'),
+                                        WatchMode.shadowing => ReviewStrings.of(
+                                          context,
+                                        ).t('Shadowing'),
+                                        WatchMode.questions => ReviewStrings.of(
+                                          context,
+                                        ).t('Questions'),
                                       },
                                       isSelected: _mode == mode,
                                       onTap: () => _setMode(mode),
@@ -546,6 +559,20 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     final partKey = scoped.isEmpty
         ? 'all'
         : '${region!.startSegmentId}-${region.endSegmentId}';
+    if (_mode == WatchMode.questions) {
+      final preparation = region?.preparation;
+      return RegionQuestionsPanel(
+        // Another part, or its preparation moving on, asks the questions again.
+        key: ValueKey(
+          'questions-$partKey-${preparation?.status.name}-${preparation?.questionsStatus}',
+        ),
+        libraryItemId: _video!.libraryItemId,
+        repository: _video!.repository,
+        segments: source,
+        onPlaySentence: (segment) =>
+            unawaited(_video!.playClip(segment.startMs, segment.endMs)),
+      );
+    }
     final Widget panel;
     if (_mode == WatchMode.dictation) {
       final practice = source.where((s) => s.text.trim().isNotEmpty).toList();

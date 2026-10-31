@@ -1,5 +1,6 @@
 import '../../../core/api/api_client.dart';
 import '../domain/dictation.dart';
+import '../domain/region_questions.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/word_lookup.dart';
@@ -130,5 +131,25 @@ class ApiVideoRepository implements VideoRepository {
         'hint_shown': check.hintShown,
       },
     );
+  }
+
+  @override
+  Future<RegionQuestions> loadRegionQuestions(String libraryItemId) async {
+    final value = await api.get('${_base(libraryItemId)}/region-questions');
+    return decodeVideo(() => RegionQuestions.fromJson(value));
+  }
+
+  @override
+  Future<QuestionAnswer> answerRegionQuestion(
+    String libraryItemId,
+    String questionId, {
+    required String id,
+    required int selectedOption,
+  }) async {
+    final value = await api.post(
+      '${_base(libraryItemId)}/region-questions/${Uri.encodeComponent(questionId)}/answer',
+      body: {'id': id, 'selected_option': selectedOption},
+    );
+    return decodeVideo(() => QuestionAnswer.fromJson(value, questionId));
   }
 }

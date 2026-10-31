@@ -1,4 +1,5 @@
 import 'dictation.dart';
+import 'region_questions.dart';
 import 'video_models.dart';
 import 'workspace.dart';
 import 'word_lookup.dart';
@@ -41,4 +42,15 @@ abstract interface class VideoRepository {
   });
 
   Future<void> recordDictation(String libraryItemId, DictationCheck check);
+
+  /// Questions about the current study part, without their answers.
+  Future<RegionQuestions> loadRegionQuestions(String libraryItemId);
+
+  /// Only the chosen option: the server checks it and keeps it as practice. [id] makes a retry safe.
+  Future<QuestionAnswer> answerRegionQuestion(
+    String libraryItemId,
+    String questionId, {
+    required String id,
+    required int selectedOption,
+  });
 }

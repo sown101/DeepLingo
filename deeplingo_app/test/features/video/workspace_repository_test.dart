@@ -144,4 +144,41 @@ void main() {
     expect((body['answer']! as String).length, 600);
     expect(body['hint_shown'], isTrue);
   });
+
+  test(
+    'reads the questions of the part and sends only the chosen option',
+    () async {
+      const question = '22222222-2222-2222-2222-222222222222';
+      const evidence = '33333333-3333-3333-3333-333333333333';
+      final s = _setup(
+        (request) => request.method == 'GET'
+            ? {'status': 'none', 'questions': <Object>[]}
+            : {
+                'question_id': question,
+                'selected_option': 2,
+                'correct': false,
+                'correct_index': 1,
+                'evidence_segment_id': evidence,
+                'evidence_quote': 'q',
+                'explanation': 'e',
+              },
+      );
+      final view = await s.repository.loadRegionQuestions(_item);
+      expect(view.status.name, 'none');
+      expect(s.calls.single.url.path, '$base/region-questions');
+
+      final answer = await s.repository.answerRegionQuestion(
+        _item,
+        question,
+        id: 'event-1',
+        selectedOption: 2,
+      );
+      expect(answer.correct, isFalse);
+      expect(s.calls.last.url.path, '$base/region-questions/$question/answer');
+      expect(jsonDecode(s.calls.last.body), {
+        'id': 'event-1',
+        'selected_option': 2,
+      });
+    },
+  );
 }

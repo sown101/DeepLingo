@@ -618,4 +618,20 @@ const reviewVietnamese = <String, String>{
       "Video này không có trong Thư viện của bạn.",
   "We could not load this video. Please try again.":
       "Chúng tôi không tải được video này. Hãy thử lại.",
+  "Loading questions…": "Đang tải câu hỏi…",
+  "We could not load the questions.": "Chúng tôi không tải được các câu hỏi.",
+  "Choose a study part in the transcript to get a few questions about it.":
+      "Hãy chọn một đoạn học trong transcript để nhận vài câu hỏi về đoạn đó.",
+  "Questions come once this part is prepared. You can still watch and practise.": "Câu hỏi sẽ có khi đoạn này được chuẩn bị xong. Bạn vẫn có thể xem và luyện tập.",
+  "Questions for this part are being prepared…":
+      "Đang chuẩn bị câu hỏi cho đoạn này…",
+  "There are no questions for this part. Try Dictation or Shadowing instead.":
+      "Đoạn này chưa có câu hỏi. Hãy thử Nghe chép hoặc Nói theo.",
+  "Questions are not available for this part right now.":
+      "Hiện chưa có câu hỏi cho đoạn này.",
+  "Check what you understood. This is free practice: it does not change your scores or reviews. Each answer is noted for your companion for 90 days.": "Kiểm tra xem bạn hiểu gì. Đây là luyện tập tự do: không thay đổi điểm hay lịch ôn của bạn. Mỗi câu trả lời được ghi cho bạn đồng hành trong 90 ngày.",
+  "We could not check your answer. Choose again to retry.": "Chúng tôi không kiểm tra được câu trả lời của bạn. Hãy chọn lại để thử lại.",
+  "Right.": "Đúng.",
+  "In the video:": "Trong video:",
+  "Play this sentence": "Phát câu này",
 };

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
 import 'package:deeplingo_app/features/video/domain/dictation.dart';
+import 'package:deeplingo_app/features/video/domain/region_questions.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/domain/video_repository.dart';
 import 'package:deeplingo_app/features/video/domain/word_lookup.dart';
@@ -150,6 +151,36 @@ class FakeVideoRepository implements VideoRepository {
   ) async {
     if (recordError != null) throw recordError!;
     recordedDictations.add(check);
+  }
+
+  // Questions about the study part.
+  RegionQuestions questions = const RegionQuestions(
+    status: QuestionsState.noRegion,
+    questions: [],
+  );
+  Object? questionsError;
+  int questionLoads = 0;
+  final answered = <(String, String, int)>[];
+  QuestionAnswer Function(String questionId, int option)? answerFor;
+  Object? answerError;
+
+  @override
+  Future<RegionQuestions> loadRegionQuestions(String libraryItemId) async {
+    questionLoads++;
+    if (questionsError != null) throw questionsError!;
+    return questions;
+  }
+
+  @override
+  Future<QuestionAnswer> answerRegionQuestion(
+    String libraryItemId,
+    String questionId, {
+    required String id,
+    required int selectedOption,
+  }) async {
+    if (answerError != null) throw answerError!;
+    answered.add((id, questionId, selectedOption));
+    return answerFor!(questionId, selectedOption);
   }
 }
 
