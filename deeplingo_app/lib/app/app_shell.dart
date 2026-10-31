@@ -6,6 +6,7 @@ import '../design_system/theme/app_theme_extension.dart';
 import '../core/l10n/review_strings.dart';
 import '../design_system/components/app_buttons.dart';
 import '../design_system/components/app_tab_bar.dart';
+import '../features/companion/presentation/agent_dock.dart';
 
 /// Production Application Shell for DeepLingo Frontend V2.
 class AppShell extends StatelessWidget {
@@ -28,7 +29,12 @@ class AppShell extends StatelessWidget {
       backgroundColor: theme.bg,
       // The bar area is transparent; content scrolls behind the capsule.
       extendBody: true,
-      body: navigationShell,
+      body: Stack(
+        children: [
+          navigationShell,
+          AgentDock(path: GoRouterState.of(context).uri.path),
+        ],
+      ),
       bottomNavigationBar: AppTabBar(
         selectedIndex: navigationShell.currentIndex,
         onSelected: _onItemTapped,

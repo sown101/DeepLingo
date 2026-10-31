@@ -503,4 +503,55 @@ const reviewVietnamese = <String, String>{
   "This conversation link is not valid.":
       "Liên kết cuộc trò chuyện này không hợp lệ.",
   "Back home": "Về trang chủ",
+  "Agent": "Trợ lý",
+  "Agent modes": "Chế độ của trợ lý",
+  "Live voice": "Giọng nói trực tiếp",
+  "Speak for one minute": "Nói trong một phút",
+  "Agent conversation": "Trò chuyện với trợ lý",
+  "Open full conversation": "Mở toàn bộ cuộc trò chuyện",
+  "Close agent": "Đóng trợ lý",
+  "Turn {turn} of {max_turns}": "Lượt {turn} / {max_turns}",
+  "Practice only: nothing here changes your scores or reviews.":
+      "Chỉ để luyện tập: không có gì ở đây thay đổi điểm hay lịch ôn của bạn.",
+  "Reflex practice (trial)": "Luyện phản xạ (thử nghiệm)",
+  "Start talking": "Bắt đầu nói",
+  "Talk about your study part: what happens in it and your own experience.": "Nói về đoạn bạn đang học: chuyện gì xảy ra trong đó và trải nghiệm của riêng bạn.",
+  "You said:": "Bạn đã nói:",
+  "Nice! You used: {v1}": "Tốt lắm! Bạn đã dùng: {v1}",
+  "Play again": "Phát lại",
+  "Vietnamese": "Tiếng Việt",
+  "Practice suggestion": "Gợi ý luyện tập",
+  "Open {v1}": "Mở {v1}",
+  "Dictation": "Nghe chép",
+  "Shadowing": "Nhại theo",
+  "Starting the conversation…": "Đang bắt đầu cuộc trò chuyện…",
+  "Listening and thinking…": "Đang nghe và suy nghĩ…",
+  "Conversation controls": "Điều khiển cuộc trò chuyện",
+  "Hints": "Gợi ý",
+  "Now say it in your own words.": "Giờ hãy nói lại bằng lời của bạn.",
+  "Need a hint?": "Cần gợi ý?",
+  "Another hint": "Gợi ý khác",
+  "Tap to speak": "Chạm để nói",
+  "Tap to send ({v1}s)": "Chạm để gửi ({v1} giây)",
+  "Start a new conversation": "Bắt đầu cuộc trò chuyện mới",
+  "End conversation": "Kết thúc trò chuyện",
+  "Leave": "Rời đi",
+  "We could not hear you. Check your microphone and try again.":
+      "Chúng tôi không nghe thấy bạn. Hãy kiểm tra micro và thử lại.",
+  "Watch and prepare a video first, then come back to talk about it.":
+      "Hãy xem và chuẩn bị một video trước, rồi quay lại trò chuyện về nó.",
+  "This conversation has ended. Start a new one.":
+      "Cuộc trò chuyện này đã kết thúc. Hãy bắt đầu cuộc mới.",
+  "You're talking fast! Wait a few seconds and try again.":
+      "Bạn nói nhanh quá! Chờ vài giây rồi thử lại.",
+  "The companion could not answer. Please say it again.":
+      "Trợ lý chưa trả lời được. Hãy nói lại nhé.",
+  "Connection problem. Check your network and retry.":
+      "Lỗi kết nối. Hãy kiểm tra mạng và thử lại.",
+  "The companion is temporarily unavailable. Please try again.":
+      "Trợ lý tạm thời không dùng được. Vui lòng thử lại.",
+  "Microphone access was blocked. Allow the microphone in your browser settings and try again.": "Quyền dùng micro đang bị chặn. Hãy cho phép micro trong cài đặt trình duyệt rồi thử lại.",
+  "That was very short. Hold on a little longer while you speak.":
+      "Quá ngắn. Hãy giữ lâu hơn một chút khi nói.",
+  "Open agent": "Mở trợ lý",
 };

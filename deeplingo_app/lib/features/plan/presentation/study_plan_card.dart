@@ -25,7 +25,7 @@ String planKindLabel(PlanItemKind kind) => _kindLabel[kind]!;
 /// Where an accepted proposal leads: existing screens only.
 String planItemPath(PlanItem item) => switch (item.kind) {
   PlanItemKind.review => AppRoutes.review,
-  PlanItemKind.conversation => AppRoutes.companionPath(
+  PlanItemKind.conversation => AppRoutes.agentPath(
     switch (item.companionEntry) {
       PlanCompanionEntry.video => CompanionEntry.video,
       PlanCompanionEntry.review => CompanionEntry.review,

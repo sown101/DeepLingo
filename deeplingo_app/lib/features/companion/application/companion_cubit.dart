@@ -3,13 +3,20 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/audio/speech_recorder.dart';
+import '../../../core/errors/app_failure.dart';
 import '../../speaking/application/speaking_messages.dart';
 import '../domain/companion_models.dart';
 import '../domain/companion_repository.dart';
 
-enum CompanionPhase { starting, idle, recording, thinking, finished, failed }
-
-enum ConsentPhase { hidden, saving, decided }
+enum CompanionPhase {
+  ready,
+  starting,
+  idle,
+  recording,
+  thinking,
+  finished,
+  failed,
+}
 
 /// Plays a companion reply; failures must never block the text conversation.
 abstract interface class CompanionReplyPlayer {
@@ -28,7 +35,6 @@ class CompanionState {
     this.supportShown = const {},
     this.message,
     this.secondsLeft = 15,
-    this.consent = ConsentPhase.hidden,
   });
 
   final CompanionPhase phase;
@@ -37,13 +43,6 @@ class CompanionState {
   final Set<int> supportShown;
   final String? message;
   final int secondsLeft;
-  final ConsentPhase consent;
-
-  /// The first turn says whether the learner still has to decide about memory.
-  bool get asksForConsent =>
-      turns.isNotEmpty &&
-      turns.first.memoryStatus == MemoryStatus.ask &&
-      consent != ConsentPhase.decided;
 
   CompanionTurn? get latest => turns.isEmpty ? null : turns.last;
 
@@ -54,7 +53,6 @@ class CompanionState {
     Set<int>? supportShown,
     Object? message = _unset,
     int? secondsLeft,
-    ConsentPhase? consent,
   }) => CompanionState(
     phase: phase ?? this.phase,
     turns: turns ?? this.turns,
@@ -62,7 +60,6 @@ class CompanionState {
     supportShown: supportShown ?? this.supportShown,
     message: identical(message, _unset) ? this.message : message as String?,
     secondsLeft: secondsLeft ?? this.secondsLeft,
-    consent: consent ?? this.consent,
   );
 }
 
@@ -73,7 +70,14 @@ class CompanionCubit extends Cubit<CompanionState> {
     required this.player,
     required this.entry,
     this.libraryItemId,
-  }) : super(const CompanionState());
+    bool waitForLearner = false,
+  }) : super(
+         CompanionState(
+           phase: waitForLearner
+               ? CompanionPhase.ready
+               : CompanionPhase.starting,
+         ),
+       );
 
   final CompanionRepository repository;
   final SpeechRecorderFactory recorders;
@@ -160,7 +164,7 @@ class CompanionCubit extends Cubit<CompanionState> {
           phase: CompanionPhase.idle,
           message: ticket == null
               ? null
-              : 'That was very short. Keep talking a little longer.',
+              : 'That was very short. Hold on a little longer while you speak.',
         ),
       );
       return;
@@ -184,25 +188,8 @@ class CompanionCubit extends Cubit<CompanionState> {
     }
   }
 
-  Future<void> decideMemory(bool enabled) async {
-    emit(state.copyWith(consent: ConsentPhase.saving));
-    try {
-      await repository.setMemoryEnabled(enabled);
-      if (!isClosed) emit(state.copyWith(consent: ConsentPhase.decided));
-    } catch (_) {
-      if (!isClosed) {
-        emit(
-          state.copyWith(
-            consent: ConsentPhase.hidden,
-            message: 'We could not save your choice. Please try again.',
-          ),
-        );
-      }
-    }
-  }
-
-  /// Best effort: ends the server conversation so a consenting learner's notes
-  /// are kept. Only after the learner actually spoke.
+  /// Best effort: ends the server conversation and adds its follow-ups to today's
+  /// plan. Only after the learner actually spoke.
   void _finishOpenSession() {
     final ticket = state.latest?.sessionTicket;
     final spoke = state.turns.any((turn) => turn.learnerTranscript != null);
@@ -259,18 +246,25 @@ class CompanionCubit extends Cubit<CompanionState> {
   }
 }
 
+/// English keys of the web's catalog, translated where they are shown.
 String companionFailureMessage(Object error) {
+  if (error is MicrophoneException) return speakingFailureMessage(error);
   return switch (speakingFailureCode(error)) {
+    'no_speech_detected' =>
+      'We could not hear you. Check your microphone and try again.',
     'companion_no_items' =>
       'Watch and prepare a video first, then come back to talk about it.',
     'companion_video_not_ready' =>
       'This video is not ready for conversation yet.',
     'companion_session_invalid' =>
       'This conversation has ended. Start a new one.',
+    'language_profile_required' => 'Choose your learning language first.',
+    'speaking_rate_limited' =>
+      "You're talking fast! Wait a few seconds and try again.",
     'companion_turn_unavailable' =>
       'The companion could not answer. Please say it again.',
-    'companion_unavailable' =>
-      'The companion is temporarily unavailable. Please try again.',
-    _ => speakingFailureMessage(error),
+    _ when error is NetworkFailure =>
+      'Connection problem. Check your network and retry.',
+    _ => 'The companion is temporarily unavailable. Please try again.',
   };
 }

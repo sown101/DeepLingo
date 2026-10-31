@@ -30,12 +30,15 @@ class RealtimeScreen extends StatelessWidget {
   const RealtimeScreen({
     required this.entry,
     this.libraryItemId,
+    this.scaffold = true,
     this.connect,
     this.recorders,
     this.player,
     super.key,
   });
 
+  /// False when a host such as the Agent screen draws the page.
+  final bool scaffold;
   final CompanionEntry entry;
   final String? libraryItemId;
   final RealtimeConnector? connect;
@@ -53,12 +56,14 @@ class RealtimeScreen extends StatelessWidget {
       entry: entry,
       libraryItemId: libraryItemId,
     ),
-    child: const RealtimeView(),
+    child: RealtimeView(scaffold: scaffold),
   );
 }
 
 class RealtimeView extends StatelessWidget {
-  const RealtimeView({super.key});
+  const RealtimeView({this.scaffold = true, super.key});
+
+  final bool scaffold;
 
   @override
   Widget build(BuildContext context) {
@@ -70,99 +75,100 @@ class RealtimeView extends StatelessWidget {
         final live = state.phase == RealtimePhase.live;
         final seconds = state.secondsLeft;
         final ended = state.ended;
+        final clock = live && seconds != null
+            ? Text(
+                '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+                key: const Key('realtime-clock'),
+                semanticsLabel: s.t('Time left'),
+                style: AppTypography.caption,
+              )
+            : null;
+        final list = ListView(
+          key: const Key('realtime-log'),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            if (!scaffold && clock != null)
+              Align(alignment: Alignment.centerRight, child: clock),
+            if (state.topic != null)
+              Text(
+                s.t('Topic: {topic}', {'topic': state.topic!}),
+                style: AppTypography.bodyMedium,
+              ),
+            Text(
+              s.t(
+                'Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.',
+              ),
+              style: AppTypography.caption.copyWith(color: theme.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (state.message != null)
+              Text(
+                s.t(state.message!),
+                key: const Key('realtime-error'),
+                style: AppTypography.bodySmall.copyWith(color: theme.error),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            // Keyed: the lines above come and go, and the learner's choices must stay.
+            AgentPreflight(
+              key: const Key('agent-preflight'),
+              live: live,
+              showTopic: cubit.entry == CompanionEntry.home,
+              onTopic: (id) => cubit.topicId = id,
+              builder: (context, granted) =>
+                  _Controls(state: state, cubit: cubit, granted: granted),
+            ),
+            for (final card in state.cards) _HelpCard(card),
+            for (final line in state.lines)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: line.role == RealtimeRole.learner
+                            ? '${s.t('You')}: '
+                            : '${s.t('Companion')}: ',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(text: line.text.trim()),
+                    ],
+                  ),
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: line.role == RealtimeRole.learner
+                        ? theme.textPrimary
+                        : theme.textSecondary,
+                  ),
+                ),
+              ),
+            if (ended != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(s.t(realtimeEndMessage(ended.reason))),
+              if (ended.summary case final summary?) SummaryCard(summary),
+              FollowUpList(items: ended.followUps),
+              if (ended.analysis case final analysis?)
+                SessionAnalysisSection(analysis: analysis),
+              AppTextButton(
+                label: s.t('View all learning progress'),
+                onPressed: () => context.push(AppRoutes.progress),
+              ),
+            ],
+          ],
+        );
+        if (!scaffold) return list;
         return Scaffold(
           appBar: AppBar(
             title: Text(s.t('Talk with your agent')),
             actions: [
-              if (live && seconds != null)
+              if (clock != null)
                 Center(
                   child: Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.base),
-                    child: Text(
-                      '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-                      key: const Key('realtime-clock'),
-                      semanticsLabel: s.t('Time left'),
-                      style: AppTypography.caption,
-                    ),
+                    child: clock,
                   ),
                 ),
             ],
           ),
-          body: ListView(
-            key: const Key('realtime-log'),
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            children: [
-              if (state.topic != null)
-                Text(
-                  s.t('Topic: {topic}', {'topic': state.topic!}),
-                  style: AppTypography.bodyMedium,
-                ),
-              Text(
-                s.t(
-                  'Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.',
-                ),
-                style: AppTypography.caption.copyWith(
-                  color: theme.textSecondary,
-                ),
-              ),
-              AppTextButton(
-                label: s.t('Regular conversation'),
-                onPressed: () => context.go(AppRoutes.companion),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (state.message != null)
-                Text(
-                  s.t(state.message!),
-                  key: const Key('realtime-error'),
-                  style: AppTypography.bodySmall.copyWith(color: theme.error),
-                ),
-              const SizedBox(height: AppSpacing.md),
-              // Keyed: the lines above come and go, and the learner's choices must stay.
-              AgentPreflight(
-                key: const Key('agent-preflight'),
-                live: live,
-                showTopic: cubit.entry == CompanionEntry.home,
-                onTopic: (id) => cubit.topicId = id,
-                builder: (context, granted) =>
-                    _Controls(state: state, cubit: cubit, granted: granted),
-              ),
-              for (final card in state.cards) _HelpCard(card),
-              for (final line in state.lines)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: line.role == RealtimeRole.learner
-                              ? '${s.t('You')}: '
-                              : '${s.t('Companion')}: ',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        TextSpan(text: line.text.trim()),
-                      ],
-                    ),
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: line.role == RealtimeRole.learner
-                          ? theme.textPrimary
-                          : theme.textSecondary,
-                    ),
-                  ),
-                ),
-              if (ended != null) ...[
-                const SizedBox(height: AppSpacing.lg),
-                Text(s.t(realtimeEndMessage(ended.reason))),
-                if (ended.summary case final summary?) SummaryCard(summary),
-                FollowUpList(items: ended.followUps),
-                if (ended.analysis case final analysis?)
-                  SessionAnalysisSection(analysis: analysis),
-                AppTextButton(
-                  label: s.t('View all learning progress'),
-                  onPressed: () => context.push(AppRoutes.progress),
-                ),
-              ],
-            ],
-          ),
+          body: list,
         );
       },
     );

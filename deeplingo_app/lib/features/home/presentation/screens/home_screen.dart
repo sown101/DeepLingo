@@ -312,7 +312,7 @@ String _itemPath(PlanItem item) => switch (item.kind) {
   PlanItemKind.videoPractice => AppRoutes.libraryWatchPath(item.libraryItemId!),
   PlanItemKind.myWords => AppRoutes.myWords,
   PlanItemKind.addVideo => AppRoutes.library,
-  PlanItemKind.conversation => AppRoutes.companionPath(
+  PlanItemKind.conversation => AppRoutes.agentPath(
     switch (item.companionEntry) {
       PlanCompanionEntry.video => CompanionEntry.video,
       PlanCompanionEntry.review => CompanionEntry.review,

@@ -198,7 +198,7 @@ Future<GoRouter> _pump(
         builder: (_, _) => const Scaffold(body: Text('Existing Onboarding')),
       ),
       GoRoute(
-        path: AppRoutes.companion,
+        path: AppRoutes.agent,
         builder: (_, _) => const Scaffold(body: Text('Existing Agent')),
       ),
     ],

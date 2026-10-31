@@ -1,3 +1,5 @@
+import '../../companion/domain/companion_models.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -517,8 +519,9 @@ class _ProgressScreenState extends State<ProgressScreen>
                     ),
                   if (progress.toPractise.isNotEmpty)
                     TextButton(
-                      onPressed: () =>
-                          context.push('${AppRoutes.companion}?entry=home'),
+                      onPressed: () => context.push(
+                        AppRoutes.agentPath(CompanionEntry.home),
+                      ),
                       child: Text(s.t('Speak with the agent')),
                     ),
                 ],

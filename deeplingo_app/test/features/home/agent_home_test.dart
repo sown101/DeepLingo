@@ -268,7 +268,7 @@ void main() {
         kind: PlanItemKind.conversation,
         entry: PlanCompanionEntry.home,
       ),
-      '/companion?entry=home',
+      '/agent?mode=conversation&entry=home',
     ),
     (
       _item(
@@ -276,7 +276,7 @@ void main() {
         kind: PlanItemKind.conversation,
         entry: PlanCompanionEntry.video,
       ),
-      '/companion?entry=video&item=$_video',
+      '/agent?mode=conversation&entry=video&item=$_video',
     ),
   ]) {
     testWidgets('Start opens $destination when acceptance fails', (
