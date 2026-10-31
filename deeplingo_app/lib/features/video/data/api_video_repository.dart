@@ -2,6 +2,7 @@ import '../../../core/api/api_client.dart';
 import '../domain/dictation.dart';
 import '../domain/grammar_explanation.dart';
 import '../domain/region_questions.dart';
+import '../domain/session_summary.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/word_lookup.dart';
@@ -154,6 +155,18 @@ class ApiVideoRepository implements VideoRepository {
     return decodeVideo(
       () => GrammarExplanation.fromJson(value, segment.id, scope),
     );
+  }
+
+  @override
+  Future<SessionSummary> summarizeSession(
+    String libraryItemId,
+    String id,
+  ) async {
+    final value = await api.post(
+      '${_base(libraryItemId)}/session-summary',
+      body: {'id': id},
+    );
+    return decodeVideo(() => SessionSummary.fromJson(value, id));
   }
 
   @override

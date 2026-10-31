@@ -640,4 +640,10 @@ const reviewVietnamese = <String, String>{
   "This part could not be explained. Choose a shorter part or try again.": "Chưa giải thích được đoạn này. Bạn có thể chọn đoạn ngắn hơn hoặc thử lại.",
   "AI explanation, unverified": "AI giải thích, chưa kiểm chứng",
   "Prepared content, not yet approved": "Nội dung soạn sẵn, chưa duyệt",
+  "You practised {v1}–{v2}": "Bạn đã luyện {v1}–{v2}",
+  "Nothing practised in this session yet.": "Phiên này chưa luyện gì.",
+  "Practice only: this does not change your scores or reviews.":
+      "Chỉ để luyện tập: việc này không thay đổi điểm hay lịch ôn của bạn.",
+  "Next: {v1}–{v2}": "Tiếp theo: {v1}–{v2}",
+  "You reached the end of the video.": "Bạn đã xem đến cuối video.",
 };

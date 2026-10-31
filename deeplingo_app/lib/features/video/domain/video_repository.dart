@@ -1,6 +1,7 @@
 import 'dictation.dart';
 import 'grammar_explanation.dart';
 import 'region_questions.dart';
+import 'session_summary.dart';
 import 'video_models.dart';
 import 'workspace.dart';
 import 'word_lookup.dart';
@@ -52,6 +53,10 @@ abstract interface class VideoRepository {
     required int end,
     required GrammarScope scope,
   });
+
+  /// The learner finished: the server summarizes the session from its own log. Retrying with the
+  /// same [id] returns the same summary.
+  Future<SessionSummary> summarizeSession(String libraryItemId, String id);
 
   /// Questions about the current study part, without their answers.
   Future<RegionQuestions> loadRegionQuestions(String libraryItemId);
