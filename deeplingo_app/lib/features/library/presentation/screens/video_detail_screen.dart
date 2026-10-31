@@ -11,6 +11,8 @@ import '../../../../design_system/theme/app_theme_extension.dart';
 import '../../../../design_system/tokens/app_spacing.dart';
 import '../../../../design_system/tokens/app_typography.dart';
 import '../../../companion/domain/companion_models.dart';
+import '../../../video/domain/video_repository.dart';
+import '../../../video/domain/workspace.dart';
 import '../../application/video_detail_cubit.dart';
 import '../../domain/library_models.dart';
 import '../../domain/library_repository.dart';
@@ -24,10 +26,17 @@ class VideoDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (context) => VideoDetailCubit(
-      repository: context.read<LibraryRepository>(),
-      libraryItemId: libraryItemId,
-    )..load(),
+    create: (context) {
+      final videos = context.read<VideoRepository?>();
+      return VideoDetailCubit(
+        repository: context.read<LibraryRepository>(),
+        libraryItemId: libraryItemId,
+        loadResume: videos == null
+            ? null
+            : () async =>
+                  (await videos.loadWorkspace(libraryItemId)).positionMs,
+      )..load();
+    },
     child: const VideoDetailView(),
   );
 }
@@ -53,6 +62,7 @@ class VideoDetailView extends StatelessWidget {
             ),
             VideoDetailLoadStatus.loaded => _DetailContent(
               detail: state.detail!,
+              resumeMs: state.resumeMs,
             ),
           },
         ),
@@ -62,9 +72,10 @@ class VideoDetailView extends StatelessWidget {
 }
 
 class _DetailContent extends StatelessWidget {
-  const _DetailContent({required this.detail});
+  const _DetailContent({required this.detail, this.resumeMs});
 
   final LibraryVideoDetail detail;
+  final int? resumeMs;
 
   @override
   Widget build(BuildContext context) {
@@ -176,8 +187,12 @@ class _DetailContent extends StatelessWidget {
                 AppEntrance(
                   index: 1,
                   child: _ActionTile(
-                    title: 'Watch',
-                    subtitle: 'With an interactive transcript',
+                    title: resumeMs == null
+                        ? 'Watch'
+                        : 'Continue ${formatClock(resumeMs!)}',
+                    subtitle: resumeMs == null
+                        ? 'With an interactive transcript'
+                        : 'Pick up where you left off',
                     icon: Icons.play_arrow_rounded,
                     emphasized: true,
                     onTap: () => context.push(

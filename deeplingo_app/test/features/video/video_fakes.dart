@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
+import 'package:deeplingo_app/features/video/domain/dictation.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/domain/video_repository.dart';
 import 'package:deeplingo_app/features/video/domain/word_lookup.dart';
+import 'package:deeplingo_app/features/video/domain/workspace.dart';
 
 const video = PlayableVideo(
   libraryItemId: 'item',
@@ -59,6 +61,82 @@ class FakeVideoRepository implements VideoRepository {
     final result = lookupResult;
     if (result == null) throw StateError('no lookup configured');
     return result(segment, start, end);
+  }
+
+  // The saved position and study part.
+  VideoWorkspace? workspace;
+  Object? workspaceError;
+  Object? saveError;
+  Completer<VideoWorkspace>? pendingWorkspace;
+  int workspaceLoads = 0;
+  final savedPositions = <int>[];
+  final savedRegions = <(String, String)>[];
+  final recordedLookups = <(String, String, int, int)>[];
+  final recordedDictations = <DictationCheck>[];
+  Object? recordError;
+
+  @override
+  Future<VideoWorkspace> loadWorkspace(String libraryItemId) async {
+    workspaceLoads++;
+    if (workspaceError != null) throw workspaceError!;
+    if (pendingWorkspace != null) return pendingWorkspace!.future;
+    return workspace ??
+        VideoWorkspace(
+          libraryItemId: libraryItemId,
+          positionMs: null,
+          region: null,
+        );
+  }
+
+  @override
+  Future<VideoWorkspace> saveWatchPosition(
+    String libraryItemId,
+    int positionMs,
+  ) async {
+    if (saveError != null) throw saveError!;
+    savedPositions.add(positionMs);
+    return workspace = VideoWorkspace(
+      libraryItemId: libraryItemId,
+      positionMs: positionMs,
+      region: workspace?.region,
+    );
+  }
+
+  @override
+  Future<VideoWorkspace> saveStudyRegion(
+    String libraryItemId,
+    String startSegmentId,
+    String endSegmentId,
+  ) async {
+    if (saveError != null) throw saveError!;
+    savedRegions.add((startSegmentId, endSegmentId));
+    return workspace ??
+        VideoWorkspace(
+          libraryItemId: libraryItemId,
+          positionMs: null,
+          region: null,
+        );
+  }
+
+  @override
+  Future<void> recordLookup(
+    String libraryItemId, {
+    required String id,
+    required String segmentId,
+    required int start,
+    required int end,
+  }) async {
+    if (recordError != null) throw recordError!;
+    recordedLookups.add((id, segmentId, start, end));
+  }
+
+  @override
+  Future<void> recordDictation(
+    String libraryItemId,
+    DictationCheck check,
+  ) async {
+    if (recordError != null) throw recordError!;
+    recordedDictations.add(check);
   }
 }
 

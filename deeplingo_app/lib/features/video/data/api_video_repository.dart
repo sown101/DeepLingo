@@ -1,7 +1,9 @@
 import '../../../core/api/api_client.dart';
+import '../domain/dictation.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/word_lookup.dart';
+import '../domain/workspace.dart';
 
 class ApiVideoRepository implements VideoRepository {
   const ApiVideoRepository(this.api);
@@ -52,6 +54,81 @@ class ApiVideoRepository implements VideoRepository {
     );
     return decodeVideo(
       () => WordLookup.fromJson(videoObject(value), segment.text),
+    );
+  }
+
+  String _base(String libraryItemId) =>
+      '/learner/me/library/videos/${Uri.encodeComponent(libraryItemId)}';
+
+  @override
+  Future<VideoWorkspace> loadWorkspace(String libraryItemId) async {
+    final value = await api.get('${_base(libraryItemId)}/workspace');
+    return decodeVideo(() => VideoWorkspace.fromJson(value, libraryItemId));
+  }
+
+  @override
+  Future<VideoWorkspace> saveWatchPosition(
+    String libraryItemId,
+    int positionMs,
+  ) async {
+    final value = await api.put(
+      '${_base(libraryItemId)}/workspace/position',
+      body: {'position_ms': positionMs < 0 ? 0 : positionMs},
+    );
+    return decodeVideo(() => VideoWorkspace.fromJson(value, libraryItemId));
+  }
+
+  @override
+  Future<VideoWorkspace> saveStudyRegion(
+    String libraryItemId,
+    String startSegmentId,
+    String endSegmentId,
+  ) async {
+    final value = await api.put(
+      '${_base(libraryItemId)}/workspace/region',
+      body: {
+        'start_segment_id': startSegmentId,
+        'end_segment_id': endSegmentId,
+      },
+    );
+    return decodeVideo(() => VideoWorkspace.fromJson(value, libraryItemId));
+  }
+
+  @override
+  Future<void> recordLookup(
+    String libraryItemId, {
+    required String id,
+    required String segmentId,
+    required int start,
+    required int end,
+  }) async {
+    await api.post(
+      '${_base(libraryItemId)}/practice-events/lookup',
+      body: {
+        'id': id,
+        'segment_id': segmentId,
+        'start_codepoint': start,
+        'end_codepoint': end,
+      },
+    );
+  }
+
+  @override
+  Future<void> recordDictation(
+    String libraryItemId,
+    DictationCheck check,
+  ) async {
+    await api.post(
+      '${_base(libraryItemId)}/practice-events/dictation',
+      body: {
+        'id': check.id,
+        'segment_id': check.segmentId,
+        'level': check.level.name,
+        'answer': check.answer.length > 600
+            ? check.answer.substring(0, 600)
+            : check.answer,
+        'hint_shown': check.hintShown,
+      },
     );
   }
 }

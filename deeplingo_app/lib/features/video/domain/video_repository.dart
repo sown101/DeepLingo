@@ -1,4 +1,6 @@
+import 'dictation.dart';
 import 'video_models.dart';
+import 'workspace.dart';
 import 'word_lookup.dart';
 
 abstract interface class VideoRepository {
@@ -12,4 +14,31 @@ abstract interface class VideoRepository {
     required int start,
     required int end,
   });
+
+  /// The saved watch position and study part of this Library item.
+  Future<VideoWorkspace> loadWorkspace(String libraryItemId);
+
+  /// A resume point only; the server bounds it to the video and never treats it as progress.
+  Future<VideoWorkspace> saveWatchPosition(
+    String libraryItemId,
+    int positionMs,
+  );
+
+  /// Segment ids select the range; the server checks them against its current transcript.
+  Future<VideoWorkspace> saveStudyRegion(
+    String libraryItemId,
+    String startSegmentId,
+    String endSegmentId,
+  );
+
+  /// Practice log: best effort, a failed report never interrupts practice. [id] makes a retry safe.
+  Future<void> recordLookup(
+    String libraryItemId, {
+    required String id,
+    required String segmentId,
+    required int start,
+    required int end,
+  });
+
+  Future<void> recordDictation(String libraryItemId, DictationCheck check);
 }

@@ -10,6 +10,23 @@ final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
 enum DictationLevel { easy, hard }
 
+/// One checked answer, for the practice log: selectors and the raw answer only. The server
+/// re-checks it against its transcript; this is never a score. [id] makes a retry safe.
+class DictationCheck {
+  const DictationCheck({
+    required this.id,
+    required this.segmentId,
+    required this.level,
+    required this.answer,
+    required this.hintShown,
+  });
+  final String id;
+  final String segmentId;
+  final DictationLevel level;
+  final String answer;
+  final bool hintShown;
+}
+
 /// Words to write: whole words, or single characters in unspaced languages.
 List<String> dictationTokens(String text, {required bool unspaced}) {
   if (unspaced) {

@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../../core/ids/uuid.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_chip.dart';
 import '../../../design_system/components/app_error_state.dart';
@@ -21,12 +22,14 @@ import '../../speaking/application/shadowing_cubit.dart';
 import '../../speaking/domain/speaking_repository.dart';
 import '../../speaking/presentation/shadowing_panel.dart';
 import '../application/video_cubit.dart';
+import '../application/watch_workspace_cubit.dart';
 import '../application/video_media_controller.dart';
 import '../data/youtube_video_controller.dart';
 import '../domain/video_models.dart';
 import '../../../app/router.dart';
 import '../../words/domain/words.dart';
 import '../domain/video_repository.dart';
+import '../domain/workspace.dart';
 import 'dictation_panel.dart';
 import 'occurrence_text.dart';
 import 'word_lookup_sheet.dart';
@@ -47,18 +50,37 @@ class VideoPlayerScreen extends StatelessWidget {
   const VideoPlayerScreen({
     required this.libraryItemId,
     this.initialMode = WatchMode.transcript,
+    this.contextMs,
     super.key,
   });
   final String libraryItemId;
   final WatchMode initialMode;
 
+  /// "See in context" from Quick review: open at this sentence instead of the saved position.
+  final int? contextMs;
+
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => VideoCubit(
-      repository: context.read<VideoRepository>(),
-      libraryItemId: libraryItemId,
-      mediaFactory: YouTubeVideoController.new,
-    )..load(),
+  Widget build(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(
+        create: (context) => VideoCubit(
+          repository: context.read<VideoRepository>(),
+          libraryItemId: libraryItemId,
+          mediaFactory: YouTubeVideoController.new,
+        )..load(),
+      ),
+      BlocProvider(
+        create: (context) {
+          final video = context.read<VideoCubit>();
+          return WatchWorkspaceCubit(
+            repository: context.read<VideoRepository>(),
+            libraryItemId: libraryItemId,
+            contextMs: contextMs,
+            seek: (ms) => unawaited(video.seekTo(ms)),
+          )..load();
+        },
+      ),
+    ],
     child: VideoPlayerView(initialMode: initialMode),
   );
 }
@@ -84,11 +106,58 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   ShadowingCubit? _shadowing;
   _ClipPlayer? _clipPlayer;
 
+  /// Where a practice tool returns the player: its clips move the player, not the resume point.
+  int? _heldMs;
+
+  static bool _isTool(WatchMode mode) => mode != WatchMode.transcript;
+
   void _setMode(WatchMode mode) {
     if (mode == _mode) return;
-    unawaited(_video?.stopClip());
-    unawaited(_video?.setRate(1));
+    final video = _video;
+    unawaited(video?.stopClip());
+    unawaited(video?.setRate(1));
+    final workspace = context.read<WatchWorkspaceCubit>();
+    if (_isTool(mode) && !_isTool(_mode)) {
+      _heldMs = video?.state.media.position.inMilliseconds;
+      workspace.hold(_heldMs);
+    } else if (!_isTool(mode) && _isTool(_mode)) {
+      final held = _heldMs;
+      _heldMs = null;
+      workspace.hold(null);
+      if (held != null) unawaited(video?.seekTo(held));
+    }
     setState(() => _mode = mode);
+  }
+
+  /// The player's state for the saved watch position; a deep link into a tool holds the saved point.
+  void _syncWorkspace(VideoState state) {
+    if (!mounted) return;
+    final workspace = context.read<WatchWorkspaceCubit>();
+    final ready =
+        state.video != null &&
+        state.media.status != VideoMediaStatus.loading &&
+        state.media.status != VideoMediaStatus.error;
+    final position = state.media.position.inMilliseconds;
+    workspace.playback(
+      positionMs: position,
+      playing: state.media.status == VideoMediaStatus.playing,
+      ready: ready,
+    );
+    if (_isTool(_mode) &&
+        _heldMs == null &&
+        ready &&
+        workspace.state.read == WorkspaceRead.loaded) {
+      _heldMs = workspace.state.workspace?.positionMs ?? position;
+      workspace.hold(_heldMs);
+    }
+  }
+
+  /// The practice log is best effort: a failed report never interrupts practice.
+  void _record(Future<void> Function(VideoRepository repository) send) {
+    final repository = _video!.repository;
+    unawaited(
+      Future<void>.sync(() => send(repository)).catchError((Object _) {}),
+    );
   }
 
   ShadowingCubit _shadowingCubit() => _shadowing ??= ShadowingCubit(
@@ -120,6 +189,15 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     try {
       await video.pause();
       if (!mounted) return;
+      _record(
+        (repository) => repository.recordLookup(
+          video.libraryItemId,
+          id: newUuid(),
+          segmentId: segment.id,
+          start: start,
+          end: end,
+        ),
+      );
       final repository = video.repository;
       final runes = segment.text.runes.toList();
       await showModalBottomSheet<void>(
@@ -251,8 +329,12 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      _video?.setForeground(state == AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _video?.setForeground(state == AppLifecycleState.resumed);
+    if (state != AppLifecycleState.resumed) {
+      unawaited(context.read<WatchWorkspaceCubit>().flush());
+    }
+  }
 
   @override
   void dispose() {
@@ -280,130 +362,147 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   @override
-  Widget build(BuildContext context) => BlocConsumer<VideoCubit, VideoState>(
-    listenWhen: (previous, current) =>
-        previous.activeIndex != current.activeIndex ||
-        (!previous.follow && current.follow),
-    listener: (_, state) => _follow(state),
-    builder: (context, state) {
-      final theme = context.appTheme;
-      final cubit = context.read<VideoCubit>();
-      return Scaffold(
-        backgroundColor: theme.bg,
-        appBar: AppBar(
-          title: Text(
-            state.video?.title ?? 'Watch',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => Column(
-              children: [
-                SizedBox(
-                  height: math.min(
-                    constraints.maxWidth * 9 / 16,
-                    constraints.maxHeight * .43,
-                  ),
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: _MediaPane(state: state),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: 48,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                          ),
-                          child: Row(
-                            children: [
-                              for (final mode in WatchMode.values) ...[
-                                AppChip(
-                                  key: Key('watch-mode-${mode.name}'),
-                                  label: switch (mode) {
-                                    WatchMode.transcript => 'Transcript',
-                                    WatchMode.dictation => 'Dictation',
-                                    WatchMode.shadowing => 'Shadowing',
-                                  },
-                                  isSelected: _mode == mode,
-                                  onTap: () => _setMode(mode),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                              ],
-                            ],
-                          ),
+  Widget build(BuildContext context) => BlocListener<VideoCubit, VideoState>(
+    listener: (_, state) => _syncWorkspace(state),
+    child: BlocListener<WatchWorkspaceCubit, WatchWorkspaceState>(
+      listener: (_, _) => _syncWorkspace(context.read<VideoCubit>().state),
+      child: BlocConsumer<VideoCubit, VideoState>(
+        listenWhen: (previous, current) =>
+            previous.activeIndex != current.activeIndex ||
+            (!previous.follow && current.follow),
+        listener: (_, state) => _follow(state),
+        builder: (context, state) {
+          final theme = context.appTheme;
+          final cubit = context.read<VideoCubit>();
+          return Scaffold(
+            backgroundColor: theme.bg,
+            appBar: AppBar(
+              title: Text(
+                state.video?.title ?? 'Watch',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            body: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) => Column(
+                  children: [
+                    SizedBox(
+                      height: math.min(
+                        constraints.maxWidth * 9 / 16,
+                        constraints.maxHeight * .43,
+                      ),
+                      child: Center(
+                        child: AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: _MediaPane(state: state),
                         ),
                       ),
-                      if (_mode == WatchMode.transcript)
-                        Padding(
-                          padding: const EdgeInsets.only(right: AppSpacing.sm),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.lg,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      if (state.transcript?.hasTranslation ==
-                                          true)
-                                        AppChip(
-                                          label: 'Translation',
-                                          isSelected: state.showTranslation,
-                                          onTap: cubit.toggleTranslation,
-                                        ),
-                                      if (state.transcript?.hasRomanization ==
-                                          true) ...[
-                                        const SizedBox(width: AppSpacing.sm),
-                                        AppChip(
-                                          label: 'Romanization',
-                                          isSelected: state.showRomanization,
-                                          onTap: cubit.toggleRomanization,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
+                    ),
+                    const _ResumeNotes(),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 48,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
                               ),
-                              IconButton(
-                                key: const Key('transcript-follow'),
-                                tooltip: state.follow
-                                    ? 'Following the video'
-                                    : 'Follow the video',
-                                isSelected: state.follow,
-                                color: theme.textSecondary,
-                                selectedIcon: Icon(
-                                  Icons.my_location_rounded,
-                                  color: theme.primary,
-                                ),
-                                icon: const Icon(
-                                  Icons.location_searching_rounded,
-                                ),
-                                onPressed: () => cubit.setFollow(!state.follow),
+                              child: Row(
+                                children: [
+                                  for (final mode in WatchMode.values) ...[
+                                    AppChip(
+                                      key: Key('watch-mode-${mode.name}'),
+                                      label: switch (mode) {
+                                        WatchMode.transcript => 'Transcript',
+                                        WatchMode.dictation => 'Dictation',
+                                        WatchMode.shadowing => 'Shadowing',
+                                      },
+                                      isSelected: _mode == mode,
+                                      onTap: () => _setMode(mode),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                  ],
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      Expanded(child: _modeBody(context, state)),
-                    ],
-                  ),
+                          if (_mode == WatchMode.transcript)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                right: AppSpacing.sm,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.lg,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          if (state
+                                                  .transcript
+                                                  ?.hasTranslation ==
+                                              true)
+                                            AppChip(
+                                              label: 'Translation',
+                                              isSelected: state.showTranslation,
+                                              onTap: cubit.toggleTranslation,
+                                            ),
+                                          if (state
+                                                  .transcript
+                                                  ?.hasRomanization ==
+                                              true) ...[
+                                            const SizedBox(
+                                              width: AppSpacing.sm,
+                                            ),
+                                            AppChip(
+                                              label: 'Romanization',
+                                              isSelected:
+                                                  state.showRomanization,
+                                              onTap: cubit.toggleRomanization,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: const Key('transcript-follow'),
+                                    tooltip: state.follow
+                                        ? 'Following the video'
+                                        : 'Follow the video',
+                                    isSelected: state.follow,
+                                    color: theme.textSecondary,
+                                    selectedIcon: Icon(
+                                      Icons.my_location_rounded,
+                                      color: theme.primary,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.location_searching_rounded,
+                                    ),
+                                    onPressed: () =>
+                                        cubit.setFollow(!state.follow),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          Expanded(child: _modeBody(context, state)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-      );
-    },
+          );
+        },
+      ),
+    ),
   );
 
   Widget _modeBody(BuildContext context, VideoState state) {
@@ -418,6 +517,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         unspaced: transcript.isUnspaced,
         startIndex: state.activeIndex ?? 0,
         player: _clipPlayer!,
+        onChecked: (check) => _record(
+          (repository) =>
+              repository.recordDictation(_video!.libraryItemId, check),
+        ),
       );
     }
     return BlocProvider.value(
@@ -542,6 +645,64 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
           );
         },
       ),
+    );
+  }
+}
+
+/// Where the learner was: continued automatically, or offered once they have already started.
+class _ResumeNotes extends StatelessWidget {
+  const _ResumeNotes();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final cubit = context.read<WatchWorkspaceCubit>();
+    return BlocBuilder<WatchWorkspaceCubit, WatchWorkspaceState>(
+      builder: (context, state) {
+        final offered = state.offeredAt;
+        final resumed = state.resumedAt;
+        if (offered == null && resumed == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.sm,
+            0,
+          ),
+          child: Row(
+            key: const Key('resume-note'),
+            children: [
+              Expanded(
+                child: Text(
+                  offered != null
+                      ? 'You were at ${formatClock(offered)}'
+                      : 'Continuing from ${formatClock(resumed!)}',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ),
+              if (offered != null) ...[
+                AppTextButton(
+                  key: const Key('resume-accept'),
+                  label: 'Continue ${formatClock(offered)}',
+                  onPressed: cubit.acceptOffer,
+                ),
+                AppTextButton(
+                  key: const Key('resume-decline'),
+                  label: 'Stay here',
+                  onPressed: cubit.declineOffer,
+                ),
+              ] else
+                AppTextButton(
+                  key: const Key('resume-start-over'),
+                  label: 'Start over',
+                  onPressed: cubit.startOver,
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

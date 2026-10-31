@@ -110,6 +110,7 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
           builder: (context, state) => VideoPlayerScreen(
             libraryItemId: state.pathParameters['libraryItemId']!,
             initialMode: WatchMode.parse(state.uri.queryParameters['mode']),
+            contextMs: _contextStart(state.uri.queryParameters['at']),
           ),
         ),
         GoRoute(
@@ -262,4 +263,10 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
 String _agentLink(Map<String, String> query, {required bool voice}) {
   final (entry, item) = _agentEntry(query);
   return AppRoutes.agentPath(entry, libraryItemId: item, voice: voice);
+}
+
+/// "See in context": a start in milliseconds, or null when absent or not a plain number.
+int? _contextStart(String? raw) {
+  final value = raw == null ? null : int.tryParse(raw);
+  return value != null && value >= 0 ? value : null;
 }

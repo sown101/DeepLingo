@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:deeplingo_app/core/api/api_client.dart';
+import 'package:deeplingo_app/core/auth/session_manager.dart';
+import 'package:deeplingo_app/core/errors/app_failure.dart';
+import 'package:deeplingo_app/features/video/data/api_video_repository.dart';
+import 'package:deeplingo_app/features/video/domain/dictation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const _item = '11111111-1111-1111-1111-111111111111';
+
+class _Session extends SessionManager {
+  @override
+  String? get accessToken => 'jwt';
+  @override
+  SessionStatus get status => SessionStatus.authenticated;
+  @override
+  Future<void> invalidate() async {}
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> signOut() async {}
+  @override
+  Future<void> recoverPassword(String email) async {}
+  @override
+  Future<void> signIn({
+    required String email,
+    required String password,
+  }) async {}
+  @override
+  Future<SessionSignUpOutcome> signUp({
+    required String email,
+    required String password,
+  }) async => SessionSignUpOutcome.authenticated;
+}
+
+({ApiVideoRepository repository, List<http.Request> calls}) _setup(
+  Object Function(http.Request request) answer, {
+  int status = 200,
+}) {
+  final calls = <http.Request>[];
+  final repository = ApiVideoRepository(
+    ApiClient(
+      baseUrl: 'https://api.test/api/v1/v3',
+      session: _Session(),
+      httpClient: MockClient((request) async {
+        calls.add(request);
+        return http.Response(
+          jsonEncode(answer(request)),
+          status,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    ),
+  );
+  return (repository: repository, calls: calls);
+}
+
+Map<String, Object?> _workspace([int? position]) => {
+  'library_item_id': _item,
+  'position_ms': position,
+  'region': null,
+};
+
+void main() {
+  const base = '/api/v1/v3/learner/me/library/videos/$_item';
+
+  test('reads the workspace and saves only a non-negative position', () async {
+    final s = _setup((_) => _workspace(42000));
+    final read = await s.repository.loadWorkspace(_item);
+    expect(read.positionMs, 42000);
+    expect(s.calls.single.method, 'GET');
+    expect(s.calls.single.url.path, '$base/workspace');
+
+    await s.repository.saveWatchPosition(_item, -5);
+    final put = s.calls.last;
+    expect(put.method, 'PUT');
+    expect(put.url.path, '$base/workspace/position');
+    expect(jsonDecode(put.body), {'position_ms': 0});
+  });
+
+  test('saves the study part by segment ids only', () async {
+    final s = _setup((_) => _workspace());
+    await s.repository.saveStudyRegion(_item, 'a', 'b');
+    expect(s.calls.single.url.path, '$base/workspace/region');
+    expect(jsonDecode(s.calls.single.body), {
+      'start_segment_id': 'a',
+      'end_segment_id': 'b',
+    });
+  });
+
+  test('a workspace answer for another item is refused', () async {
+    final s = _setup(
+      (_) => {
+        ..._workspace(),
+        'library_item_id': '22222222-2222-2222-2222-222222222222',
+      },
+    );
+    await expectLater(
+      s.repository.loadWorkspace(_item),
+      throwsA(isA<UnknownFailure>()),
+    );
+  });
+
+  test('the practice log sends selectors and the raw answer only', () async {
+    final s = _setup((_) => <String, Object?>{});
+    await s.repository.recordLookup(
+      _item,
+      id: 'lookup-1',
+      segmentId: 'segment-1',
+      start: 3,
+      end: 7,
+    );
+    expect(s.calls.single.url.path, '$base/practice-events/lookup');
+    expect(jsonDecode(s.calls.single.body), {
+      'id': 'lookup-1',
+      'segment_id': 'segment-1',
+      'start_codepoint': 3,
+      'end_codepoint': 7,
+    });
+
+    await s.repository.recordDictation(
+      _item,
+      DictationCheck(
+        id: 'check-1',
+        segmentId: 'segment-1',
+        level: DictationLevel.hard,
+        answer: 'x' * 700,
+        hintShown: true,
+      ),
+    );
+    final body = jsonDecode(s.calls.last.body) as Map<String, Object?>;
+    expect(s.calls.last.url.path, '$base/practice-events/dictation');
+    expect(body.keys.toSet(), {
+      'id',
+      'segment_id',
+      'level',
+      'answer',
+      'hint_shown',
+    });
+    expect(body['level'], 'hard');
+    expect((body['answer']! as String).length, 600);
+    expect(body['hint_shown'], isTrue);
+  });
+}
