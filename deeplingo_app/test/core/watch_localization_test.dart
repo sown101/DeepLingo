@@ -13,19 +13,36 @@ void main() {
       jsonDecode(m[1]!) as String: jsonDecode(m[2]!) as String,
   };
 
-  test(
-    'the study part bar has exact web Vietnamese translations and no UI literals',
-    () {
-      const file = 'lib/features/video/presentation/watch_region_bar.dart';
+  for (final file in [
+    'lib/features/video/presentation/watch_region_bar.dart',
+    'lib/features/video/presentation/region_questions_panel.dart',
+  ]) {
+    test('$file has exact web Vietnamese translations and no UI literals', () {
       final source = File(file).readAsStringSync();
-      final keys = RegExp(
-        r"\.t\(\s*'([^']+)'",
-      ).allMatches(source).map((m) => m[1]!).toSet()
-        // Chosen by a condition, or passed through `note(...)`.
-        ..addAll(
-          RegExp(r"note\(\s*'([^']+)'").allMatches(source).map((m) => m[1]!),
-        )
-        ..addAll(['{n} sentence', '{n} sentences']);
+      final keys =
+          RegExp(r"\.t\(\s*'([^']+)'")
+              .allMatches(source)
+              .map((m) => m[1]!)
+              .toSet()
+            // Chosen by a condition, or passed through `note(...)`.
+            ..addAll(
+              RegExp(r"note\(\s*'([^']+)'")
+                  .allMatches(source)
+                  .map((m) => m[1]!),
+            )
+            ..addAll(['{n} sentence', '{n} sentences']);
+      if (file.endsWith('region_questions_panel.dart')) {
+        // The note for each state of the questions is chosen before it reaches `s.t`.
+        keys.addAll([
+          'Choose a study part in the transcript to get a few questions about it.',
+          'Questions come once this part is prepared. You can still watch and practise.',
+          'Questions for this part are being prepared…',
+          'There are no questions for this part. Try Dictation or Shadowing instead.',
+          'Questions are not available for this part right now.',
+        ]);
+        // The web leaves this template untranslated, so it shows in English on both clients.
+        keys.remove('Not quite. The answer is “{answer}”.');
+      }
       expect(keys, isNotEmpty);
       for (final key in keys) {
         expect(
@@ -47,6 +64,6 @@ void main() {
         isFalse,
         reason: 'Visible literals must use the catalog.',
       );
-    },
-  );
+    });
+  }
 }
