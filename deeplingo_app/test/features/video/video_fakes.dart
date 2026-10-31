@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:deeplingo_app/features/video/application/video_media_controller.dart';
 import 'package:deeplingo_app/features/video/domain/dictation.dart';
+import 'package:deeplingo_app/features/video/domain/grammar_explanation.dart';
 import 'package:deeplingo_app/features/video/domain/region_questions.dart';
 import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:deeplingo_app/features/video/domain/video_repository.dart';
@@ -151,6 +152,41 @@ class FakeVideoRepository implements VideoRepository {
   ) async {
     if (recordError != null) throw recordError!;
     recordedDictations.add(check);
+  }
+
+  // Grammar explanations.
+  final grammarCalls = <(String, int, int, GrammarScope)>[];
+  Object? grammarError;
+  Completer<GrammarExplanation>? grammarGate;
+
+  @override
+  Future<GrammarExplanation> explainGrammar(
+    String libraryItemId,
+    TranscriptSegmentView segment, {
+    required int start,
+    required int end,
+    required GrammarScope scope,
+  }) async {
+    grammarCalls.add((segment.id, start, end, scope));
+    if (grammarError != null) throw grammarError!;
+    if (grammarGate != null) return grammarGate!.future;
+    return GrammarExplanation(
+      segmentId: segment.id,
+      scope: scope,
+      sourceText: scope == GrammarScope.sentence
+          ? segment.text
+          : segment.text.substring(start, end),
+      aiUnverified: true,
+      sentenceStructure: const GrammarSection(
+        title: 'Sentence structure',
+        text: 'Subject then verb.',
+      ),
+      grammar: const GrammarSection(title: 'Grammar', text: 'Past tense.'),
+      importantWords: const GrammarSection(
+        title: 'Important words',
+        text: 'sentence',
+      ),
+    );
   }
 
   // Questions about the study part.

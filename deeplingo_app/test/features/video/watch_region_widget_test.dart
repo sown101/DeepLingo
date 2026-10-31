@@ -96,20 +96,20 @@ void main() {
       );
 
       // The later sentence first: the part is still saved first-to-last.
-      await tester.tap(find.byKey(const ValueKey('segment-3')));
+      await tester.tap(find.byKey(const ValueKey('segment-2')));
       await tester.pump();
       expect(
         find.text('Now choose the last sentence of the part.'),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('segment-1')));
+      await tester.tap(find.byKey(const ValueKey('segment-0')));
       await tester.pump();
       await tester.pump();
 
-      expect(repository.savedRegions, [('1', '3')]);
+      expect(repository.savedRegions, [('0', '2')]);
       expect(find.byKey(const Key('region-picking-hint')), findsNothing);
       expect(find.textContaining('Study part'), findsOneWidget);
-      expect(find.textContaining('00:02–00:08 · 3 sentences'), findsOneWidget);
+      expect(find.textContaining('00:00–00:06 · 3 sentences'), findsOneWidget);
       // Choosing never seeked the video or looked a word up.
       expect(media.sought, isNull);
       expect(repository.lookups, isEmpty);

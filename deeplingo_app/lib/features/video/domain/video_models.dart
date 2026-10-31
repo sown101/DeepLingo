@@ -120,11 +120,15 @@ class TranscriptOccurrence {
     required this.learningObjectId,
     required this.startCodepoint,
     required this.endCodepoint,
+    this.grammarKey,
   });
 
   final String learningObjectId;
   final int startCodepoint;
   final int endCodepoint;
+
+  /// Set when the span is a grammar pattern rather than vocabulary.
+  final String? grammarKey;
 
   factory TranscriptOccurrence.fromJson(Map<String, Object?> json) {
     final start = json['start_codepoint'];
@@ -136,6 +140,10 @@ class TranscriptOccurrence {
       learningObjectId: requiredText(json, 'learning_object_id'),
       startCodepoint: start,
       endCodepoint: end,
+      grammarKey: switch (json['grammar_key']) {
+        final String key when key.isNotEmpty => key,
+        _ => null,
+      },
     );
   }
 }

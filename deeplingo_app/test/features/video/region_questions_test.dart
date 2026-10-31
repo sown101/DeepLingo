@@ -38,6 +38,13 @@ QuestionAnswer _answer(String id, int option, {int correct = 1}) =>
       'explanation': 'He says so in the video.',
     }, id);
 
+/// Waits for something that must happen, however slow the machine is.
+Future<void> _until(bool Function() done) async {
+  for (var i = 0; i < 100 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+  }
+}
+
 void main() {
   group('questions parsing', () {
     test(
@@ -163,11 +170,11 @@ void main() {
       );
       await cubit.load();
       final first = repository.questionLoads;
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await _until(() => repository.questionLoads > first + 1);
       expect(repository.questionLoads, greaterThan(first + 1));
 
       repository.questions = _ready();
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await _until(() => cubit.state.view!.status == QuestionsState.ready);
       expect(cubit.state.view!.status, QuestionsState.ready);
       final settled = repository.questionLoads;
       await Future<void>.delayed(const Duration(milliseconds: 250));
