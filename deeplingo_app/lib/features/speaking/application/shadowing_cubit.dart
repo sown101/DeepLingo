@@ -98,8 +98,9 @@ class ShadowingCubit extends Cubit<ShadowingState> {
 
   static const _minimumAttempt = Duration(milliseconds: 400);
 
-  /// Loads the sentences; [startSegmentId] starts at the sentence the learner was watching.
-  Future<void> load({String? startSegmentId}) async {
+  /// Loads the sentences; [startSegmentId] starts at the sentence the learner was watching and
+  /// [only] limits them to the study part.
+  Future<void> load({String? startSegmentId, Set<String>? only}) async {
     emit(const ShadowingState());
     try {
       final results = await Future.wait([
@@ -109,7 +110,11 @@ class ShadowingCubit extends Cubit<ShadowingState> {
       if (isClosed) return;
       final transcript = results[1] as VideoTranscript;
       final segments = transcript.segments
-          .where((segment) => segment.endMs - segment.startMs <= 30000)
+          .where(
+            (segment) =>
+                (only == null || only.contains(segment.id)) &&
+                segment.endMs - segment.startMs <= 30000,
+          )
           .toList(growable: false);
       final start = segments.indexWhere(
         (segment) => segment.id == startSegmentId,

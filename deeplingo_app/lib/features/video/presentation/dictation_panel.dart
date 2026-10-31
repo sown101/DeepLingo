@@ -158,6 +158,8 @@ class _DictationPanelState extends State<DictationPanel> {
       return const Center(child: Text('This video has no sentences to write.'));
     }
     return ListView(
+      // A new step starts at the top, whatever the last one scrolled to.
+      key: ValueKey(_phase),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.sm,

@@ -102,6 +102,9 @@ class FakeVideoRepository implements VideoRepository {
     );
   }
 
+  /// The preparation the server reports for a part that was just saved.
+  RegionPreparation? preparationAfterSave;
+
   @override
   Future<VideoWorkspace> saveStudyRegion(
     String libraryItemId,
@@ -110,12 +113,22 @@ class FakeVideoRepository implements VideoRepository {
   ) async {
     if (saveError != null) throw saveError!;
     savedRegions.add((startSegmentId, endSegmentId));
-    return workspace ??
-        VideoWorkspace(
-          libraryItemId: libraryItemId,
-          positionMs: null,
-          region: null,
-        );
+    final all = transcript.segments;
+    final first = all.indexWhere((s) => s.id == startSegmentId);
+    final last = all.indexWhere((s) => s.id == endSegmentId);
+    return workspace = VideoWorkspace(
+      libraryItemId: libraryItemId,
+      positionMs: workspace?.positionMs,
+      region: StudyRegion(
+        transcriptId: 'transcript',
+        startSegmentId: startSegmentId,
+        endSegmentId: endSegmentId,
+        startMs: all[first].startMs,
+        endMs: all[last].endMs,
+        segmentCount: last - first + 1,
+        preparation: preparationAfterSave,
+      ),
+    );
   }
 
   @override
