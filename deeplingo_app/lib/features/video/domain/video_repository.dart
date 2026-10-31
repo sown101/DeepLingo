@@ -1,4 +1,5 @@
 import 'dictation.dart';
+import 'grammar_explanation.dart';
 import 'region_questions.dart';
 import 'video_models.dart';
 import 'workspace.dart';
@@ -42,6 +43,15 @@ abstract interface class VideoRepository {
   });
 
   Future<void> recordDictation(String libraryItemId, DictationCheck check);
+
+  /// The grammar of [start, end) code points of [segment], or of the whole sentence.
+  Future<GrammarExplanation> explainGrammar(
+    String libraryItemId,
+    TranscriptSegmentView segment, {
+    required int start,
+    required int end,
+    required GrammarScope scope,
+  });
 
   /// Questions about the current study part, without their answers.
   Future<RegionQuestions> loadRegionQuestions(String libraryItemId);

@@ -29,9 +29,11 @@ import '../data/youtube_video_controller.dart';
 import '../domain/video_models.dart';
 import '../../../app/router.dart';
 import '../../words/domain/words.dart';
+import '../domain/grammar_explanation.dart';
 import '../domain/video_repository.dart';
 import '../domain/workspace.dart';
 import 'dictation_panel.dart';
+import 'grammar_sheet.dart';
 import 'occurrence_text.dart';
 import 'region_questions_panel.dart';
 import 'watch_region_bar.dart';
@@ -189,12 +191,97 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     return index < 0 ? 0 : index;
   }
 
+  /// What selecting words in the transcript does: look them up, or explain their grammar.
+  bool _grammarOnSelect = false;
+
+  /// Explains the grammar of the chosen words or of the whole sentence; closing the sheet never
+  /// resumes the video.
+  Future<void> _explainGrammar(
+    TranscriptSegmentView segment,
+    int start,
+    int end,
+    GrammarScope scope,
+  ) async {
+    if (_openingConcept) return;
+    final video = _video;
+    if (video == null) return;
+    _openingConcept = true;
+    try {
+      await video.pause();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: context.appTheme.surface,
+        showDragHandle: true,
+        builder: (_) => GrammarSheet(
+          initialScope: scope,
+          load: (chosen) => video.repository.explainGrammar(
+            video.libraryItemId,
+            segment,
+            start: chosen == GrammarScope.sentence ? 0 : start,
+            end: chosen == GrammarScope.sentence
+                ? segment.text.runes.length
+                : end,
+            scope: chosen,
+          ),
+        ),
+      );
+    } finally {
+      _openingConcept = false;
+    }
+  }
+
+  /// What a selection does, and the whole sentence: chips that share the Translation row.
+  List<Widget> _selectionChips(BuildContext context, VideoState state) {
+    final s = ReviewStrings.of(context);
+    final active = state.activeIndex;
+    final segments = state.transcript?.segments;
+    final current =
+        active == null || segments == null || active >= segments.length
+        ? null
+        : segments[active];
+    return [
+      const SizedBox(width: AppSpacing.sm),
+      AppChip(
+        key: const Key('select-lookup'),
+        label: s.t('Look up a word'),
+        isSelected: !_grammarOnSelect,
+        onTap: () => setState(() => _grammarOnSelect = false),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      AppChip(
+        key: const Key('select-grammar'),
+        label: s.t('Grammar explanation'),
+        isSelected: _grammarOnSelect,
+        onTap: () => setState(() => _grammarOnSelect = true),
+      ),
+      AppTextButton(
+        key: const Key('analyse-sentence'),
+        label: s.t('Analyse the whole sentence'),
+        onPressed: current == null
+            ? null
+            : () => unawaited(
+                _explainGrammar(
+                  current,
+                  0,
+                  current.text.runes.length,
+                  GrammarScope.sentence,
+                ),
+              ),
+      ),
+    ];
+  }
+
   /// Any tapped word: the server finds the dictionary word or phrase containing it.
   Future<void> _lookupWord(
     TranscriptSegmentView segment,
     int start,
     int end,
   ) async {
+    if (_grammarOnSelect) {
+      return _explainGrammar(segment, start, end, GrammarScope.selection);
+    }
     if (_openingConcept) return;
     final video = _video;
     if (video == null) return;
@@ -246,6 +333,19 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     List<TranscriptOccurrence> covering,
   ) async {
     if (_openingConcept || covering.isEmpty) return;
+    // A grammar pattern is explained, not looked up as a word.
+    final grammar = covering.where((o) => o.grammarKey != null).firstOrNull;
+    final vocabulary = covering.where((o) => o.grammarKey == null).toList();
+    if (_grammarOnSelect || (grammar != null && vocabulary.isEmpty)) {
+      final chosen = grammar ?? covering.first;
+      return _explainGrammar(
+        segment,
+        chosen.startCodepoint,
+        chosen.endCodepoint,
+        GrammarScope.selection,
+      );
+    }
+    covering = vocabulary;
     final video = _video;
     if (video == null) return;
     _openingConcept = true;
@@ -495,6 +595,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                               onTap: cubit.toggleRomanization,
                                             ),
                                           ],
+                                          ..._selectionChips(context, state),
                                         ],
                                       ),
                                     ),

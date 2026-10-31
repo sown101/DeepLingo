@@ -5,6 +5,8 @@ import 'package:deeplingo_app/core/auth/session_manager.dart';
 import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/features/video/data/api_video_repository.dart';
 import 'package:deeplingo_app/features/video/domain/dictation.dart';
+import 'package:deeplingo_app/features/video/domain/grammar_explanation.dart';
+import 'package:deeplingo_app/features/video/domain/video_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -181,4 +183,42 @@ void main() {
       });
     },
   );
+
+  test('asks for grammar by sentence id, span and scope', () async {
+    final s = _setup(
+      (_) => {
+        'segment_id': 'segment-1',
+        'scope': 'selection',
+        'source_text': 'put it off',
+        'support_language_code': 'vi',
+        'source': 'ai_unverified',
+        'explanation': {
+          'sentence_structure': {'title': 'A', 'text': 'a'},
+          'grammar': {'title': 'B', 'text': 'b'},
+          'important_words': {'title': 'C', 'text': 'c'},
+        },
+      },
+    );
+    final explanation = await s.repository.explainGrammar(
+      _item,
+      const TranscriptSegmentView(
+        id: 'segment-1',
+        sequence: 1,
+        text: 'I put it off.',
+        startMs: 0,
+        endMs: 1000,
+      ),
+      start: 2,
+      end: 12,
+      scope: GrammarScope.selection,
+    );
+    expect(explanation.aiUnverified, isTrue);
+    expect(s.calls.single.url.path, '$base/grammar-explanations');
+    expect(jsonDecode(s.calls.single.body), {
+      'segment_id': 'segment-1',
+      'start_codepoint': 2,
+      'end_codepoint': 12,
+      'scope': 'selection',
+    });
+  });
 }

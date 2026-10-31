@@ -153,6 +153,13 @@ void main() {
     Future<void> longer() =>
         Future<void>.delayed(const Duration(milliseconds: 450));
 
+    /// Waits for something that must happen, however slow the machine is.
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+    }
+
     setUp(() {
       repository = FakeVideoRepository();
       seeks = [];
@@ -251,7 +258,7 @@ void main() {
 
         repository.workspaceError = null;
         repository.workspace = _workspace(position: 83000);
-        await longer();
+        await until(() => cubit.state.read == WorkspaceRead.loaded);
         expect(cubit.state.read, WorkspaceRead.loaded);
         expect(cubit.state.offeredAt, 83000);
         expect(repository.savedPositions, isEmpty);
@@ -266,11 +273,11 @@ void main() {
         cubit.playback(positionMs: 0, playing: false, ready: true);
         cubit.playback(positionMs: 3000, playing: true, ready: true);
         expect(repository.savedPositions, isEmpty);
-        await longer();
+        await until(() => repository.savedPositions.isNotEmpty);
         expect(repository.savedPositions, [3000]);
 
         cubit.playback(positionMs: 7000, playing: true, ready: true);
-        await longer();
+        await until(() => repository.savedPositions.length == 2);
         expect(repository.savedPositions, [3000, 7000]);
 
         cubit.playback(positionMs: 7400, playing: true, ready: true);
@@ -293,7 +300,7 @@ void main() {
 
         repository.saveError = null;
         cubit.playback(positionMs: 21000, playing: false, ready: true);
-        await longer();
+        await until(() => repository.savedPositions.isNotEmpty);
         expect(repository.savedPositions, [21000]);
       },
     );
@@ -348,7 +355,7 @@ void main() {
       final cubit = build()..load();
       await settle();
       final first = repository.workspaceLoads;
-      await longer();
+      await until(() => repository.workspaceLoads > first + 1);
       expect(repository.workspaceLoads, greaterThan(first + 1));
       expect(cubit.state.region!.preparation!.inProgress, isTrue);
     });

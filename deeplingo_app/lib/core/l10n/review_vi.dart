@@ -634,4 +634,10 @@ const reviewVietnamese = <String, String>{
   "Right.": "Đúng.",
   "In the video:": "Trong video:",
   "Play this sentence": "Phát câu này",
+  "Close grammar explanation": "Đóng giải thích ngữ pháp",
+  "Close": "Đóng",
+  "Analysing the selected part…": "Đang phân tích đoạn đã chọn…",
+  "This part could not be explained. Choose a shorter part or try again.": "Chưa giải thích được đoạn này. Bạn có thể chọn đoạn ngắn hơn hoặc thử lại.",
+  "AI explanation, unverified": "AI giải thích, chưa kiểm chứng",
+  "Prepared content, not yet approved": "Nội dung soạn sẵn, chưa duyệt",
 };

@@ -16,6 +16,7 @@ void main() {
   for (final file in [
     'lib/features/video/presentation/watch_region_bar.dart',
     'lib/features/video/presentation/region_questions_panel.dart',
+    'lib/features/video/presentation/grammar_sheet.dart',
   ]) {
     test('$file has exact web Vietnamese translations and no UI literals', () {
       final source = File(file).readAsStringSync();

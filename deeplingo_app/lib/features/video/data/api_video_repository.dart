@@ -1,5 +1,6 @@
 import '../../../core/api/api_client.dart';
 import '../domain/dictation.dart';
+import '../domain/grammar_explanation.dart';
 import '../domain/region_questions.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
@@ -130,6 +131,28 @@ class ApiVideoRepository implements VideoRepository {
             : check.answer,
         'hint_shown': check.hintShown,
       },
+    );
+  }
+
+  @override
+  Future<GrammarExplanation> explainGrammar(
+    String libraryItemId,
+    TranscriptSegmentView segment, {
+    required int start,
+    required int end,
+    required GrammarScope scope,
+  }) async {
+    final value = await api.post(
+      '${_base(libraryItemId)}/grammar-explanations',
+      body: {
+        'segment_id': segment.id,
+        'start_codepoint': start,
+        'end_codepoint': end,
+        'scope': scope.name,
+      },
+    );
+    return decodeVideo(
+      () => GrammarExplanation.fromJson(value, segment.id, scope),
     );
   }
 
