@@ -817,7 +817,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/library");
     await expect(page.getByText("Me at the zoo")).toBeVisible();
     await expect(page.getByText("Ready for practice")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open" })).toHaveAttribute("href", `/library/videos/${LIB_ID}`);
+    await expect(page.getByRole("link", { name: "Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}`);
     await expect(page.getByText("The video is unavailable")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
   });
