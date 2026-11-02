@@ -26,7 +26,7 @@ for (const width of [390, 700, 1180, 1440]) for (const theme of ["light", "dark"
     await page.goto("/words/lists");
     const nav = page.getByRole("navigation", { name: "Chính", exact: true });
     await expect(nav).toHaveCount(1);
-    for (const label of ["Trang chủ", "Thư viện", "Sổ tay", "Ôn tập", "Tiến độ"]) {
+    for (const label of ["Trang chủ", "Thư viện", "Sổ tay", "Ôn tập", "Tiến bộ"]) {
       const item = nav.getByRole("link", { name: label, exact: true });
       await expect(item.locator(".nav-label")).toBeVisible();
       await expect(item.locator("svg")).toBeVisible();
