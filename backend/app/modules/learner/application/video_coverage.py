@@ -88,6 +88,17 @@ class RecommendationView(BaseModel):
     words_to_target: int | None = None
 
 
+class VocabularyView(BaseModel):
+    """How many different dictionary words of the learner's own videos they probably know (an estimate)."""
+    model_config = ConfigDict(extra="forbid")
+
+    language_code: str
+    is_estimate: bool = True
+    known_words: int
+    library_words: int
+    videos: int
+
+
 @dataclass
 class _Measure:
     declared_level: str | None
@@ -146,6 +157,26 @@ class VideoCoverageService:
             ))
         rank = {"suitable": 0, "challenging": 1, "hard": 2, None: 3}
         return sorted(views, key=lambda view: (rank[view.label], abs((view.coverage or 0) - TARGET_COVERAGE)))
+
+    def vocabulary(self, user: CurrentUser) -> list[VocabularyView]:
+        """Per language, the distinct dictionary words across the learner's already profiled videos and how many of
+        them count as known under the same rule as video coverage. Videos without a profile are left out (nothing is
+        built here)."""
+        words: dict[str, set[str]] = {}
+        known: dict[str, set[str]] = {}
+        videos: dict[str, int] = {}
+        for _, profile in self.profiles.for_library(user, build_budget=0):
+            if profile is None or profile.token_count == 0:
+                continue
+            language = profile.language_code
+            measure = self._measure(user.id, profile)
+            matched = [item.lexeme for item in profile.lexemes if item.matched]
+            words.setdefault(language, set()).update(matched)
+            known.setdefault(language, set()).update(lexeme for lexeme in matched if measure.known[lexeme])
+            videos[language] = videos.get(language, 0) + 1
+        return [VocabularyView(language_code=language, known_words=len(known[language]),
+                               library_words=len(words[language]), videos=videos[language])
+                for language in sorted(words)]
 
     def _measure(self, user_id: UUID, profile: VideoProfile) -> _Measure:
         language = profile.language_code

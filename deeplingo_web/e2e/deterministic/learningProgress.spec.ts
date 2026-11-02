@@ -34,7 +34,7 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
         let body: unknown;
         if (path.endsWith("/learner/me/language-profile")) body = { learning_language: scenario.language, support_language: "vi", is_complete: true };
         else if (path.endsWith("/learner/me/library/videos")) body = [video(scenario.language), video(scenario.language === "en" ? "zh" : "en")];
-        else if (path.endsWith("/learner/me/video-coverage")) body = [];
+        else if (path.endsWith("/learner/me/video-coverage") || path.endsWith("/learner/me/vocabulary-estimate")) body = [];
         else if (path.endsWith("/learner/me/activity-calendar")) body = {
           days: [{ date: "2026-10-27", attempts: 2 }], active_days: 1, current_streak_days: 1,
         };
@@ -122,7 +122,7 @@ test("L4 same SPA sign-out isolates history, word stages and delayed prior-user 
         body = { sessions: [{ session_id: owner === "A" ? id(40) : id(41), language_code: "en", library_item_id: source,
           occurred_at: "2026-10-27T10:00:00Z", status: "completed", targets: [{ concept_id: owner === "A" ? WORD : id(30), text: `${owner} private word` }], events: [] }], next_cursor: null };
         if (owner === "A" && holdA) { heldA = true; await new Promise<void>(resolve => { releaseA = resolve; }); }
-      } else if (["/learner/me/activity-calendar", "/learner/me/quick-review", "/learner/me/continue-learning", "/learner/me/video-coverage", "/learner/me/plan"].some(p => path.endsWith(p))) {
+      } else if (["/learner/me/activity-calendar", "/learner/me/quick-review", "/learner/me/continue-learning", "/learner/me/video-coverage", "/learner/me/vocabulary-estimate", "/learner/me/plan"].some(p => path.endsWith(p))) {
         return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
       } else { unexpected.push(path); return route.abort(); }
       // A's browser request is expected to be aborted on sign-out.

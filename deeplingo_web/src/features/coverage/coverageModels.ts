@@ -125,6 +125,24 @@ export function parseCoverageSummaries(raw: unknown): CoverageSummary[] {
   });
 }
 
+// How many different words of the learner's profiled videos they probably know, per language (an estimate).
+export interface VocabularyEstimate { languageCode: string; knownWords: number; libraryWords: number; videos: number }
+
+export function parseVocabularyEstimates(raw: unknown): VocabularyEstimate[] {
+  if (!Array.isArray(raw)) fail();
+  return raw.map(item => {
+    const r = record(item);
+    const known = num(r.known_words), library = num(r.library_words);
+    if (known > library || !Number.isInteger(known) || !Number.isInteger(library)) fail();
+    return { languageCode: text(r.language_code), knownWords: known, libraryWords: library, videos: num(r.videos) };
+  });
+}
+
+// "About 1,200": exact below a hundred, otherwise to the nearest ten, so the figure never claims precision.
+export function roughly(value: number): number {
+  return value < 100 ? value : Math.round(value / 10) * 10;
+}
+
 export function percent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }

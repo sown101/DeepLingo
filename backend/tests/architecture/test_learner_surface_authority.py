@@ -111,6 +111,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
+    ("GET", "/learner/me/vocabulary-estimate"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
@@ -196,6 +197,7 @@ CLIENT_CONTRACT = {
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
+    ("GET", "/learner/me/vocabulary-estimate"),
     ("GET", "/learner/me/dictionary/search"),
     ("POST", "/learner/me/library/videos/{library_item_id}/known-checks"),
     ("GET", "/learner/me/words/{concept_id}/examples"),
