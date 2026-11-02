@@ -2361,5 +2361,22 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "6f9bc0bc07d919d1010099d1f1531054d081a080e510e65bc0e41b34e28e0567",
+  "sample_question_ids": [
+   "zh.hsk2.le_completion.01",
+   "zh.hsk2.guo_experience.01",
+   "zh.hsk2.zai_progressive.01",
+   "zh.hsk2.yao_le_soon.01",
+   "zh.hsk2.bi_comparison.01",
+   "zh.hsk2.de_complement.01",
+   "zh.hsk2.modal_verbs.01",
+   "zh.hsk2.conjunctions.01",
+   "zh.hsk2.prepositions.01",
+   "zh.hsk2.sequence_and_degree.01"
+  ]
+ }
 }

@@ -2360,5 +2360,22 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "43f351d632efa17fae02d2308e2be43b88d81b46c098619c3604d92bceff69b2",
+  "sample_question_ids": [
+   "zh.hsk3.ba_construction.01",
+   "zh.hsk3.bei_passive.01",
+   "zh.hsk3.result_complement.01",
+   "zh.hsk3.direction_complement.01",
+   "zh.hsk3.potential_complement.01",
+   "zh.hsk3.shi_de.01",
+   "zh.hsk3.conditions_concession.01",
+   "zh.hsk3.yue_yue_yi_jiu.01",
+   "zh.hsk3.zhe_and_diar.01",
+   "zh.hsk3.cai_jiu_gang_ci.01"
+  ]
+ }
 }

@@ -1886,5 +1886,20 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "0f684a3f229f6e27d887cdf6af815b73ad4766668d639395ba3389a4b06a8158",
+  "sample_question_ids": [
+   "zh.hsk6.guran_danshi.01",
+   "zh.hsk6.tangruo_naipa.01",
+   "zh.hsk6.buzhiyu_weimian.01",
+   "zh.hsk6.nandao_hechang.01",
+   "zh.hsk6.yi_wei.01",
+   "zh.hsk6.wufei_zhibuguo.01",
+   "zh.hsk6.fanshi_renhe.01",
+   "zh.hsk6.yin_er_wei_er.01"
+  ]
+ }
 }

@@ -2352,5 +2352,22 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "62a75c73725e0a0d5438ba9958b993fe43ff0acfde4d99100c9e087e9abe93f8",
+  "sample_question_ids": [
+   "zh.hsk5.zhisuoyi.01",
+   "zh.hsk5.youyu_yincier.01",
+   "zh.hsk5.yidan_jiu.01",
+   "zh.hsk5.chufei.01",
+   "zh.hsk5.hekuang.01",
+   "zh.hsk5.yibian_yimian.01",
+   "zh.hsk5.nanmian_weibi.01",
+   "zh.hsk5.bushi_jiushi_yaome.01",
+   "zh.hsk5.suizhe_tongguo.01",
+   "zh.hsk5.ba_dangzuo_yingxiang.01"
+  ]
+ }
 }

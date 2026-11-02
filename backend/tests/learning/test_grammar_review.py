@@ -92,8 +92,8 @@ def test_client_cannot_send_authority_fields(setup, field):
 def test_owner_approved_banks_are_served_and_unsupported_languages_do_not_become_paths():
     banks = GrammarBanks()
     # Each language serves exactly the levels the owner has approved so far.
-    assert [bank.level for bank in banks.for_language("en", "vi")] == ["A1", "A2"]
-    assert [bank.level for bank in banks.for_language("zh", "vi")] == ["HSK1"]
+    assert [bank.level for bank in banks.for_language("en", "vi")] == ["A1", "A2", "B1", "B2", "C1", "C2"]
+    assert [bank.level for bank in banks.for_language("zh", "vi")] == [f"HSK{n}" for n in range(1, 7)]
     assert banks.for_language("zh", "en") == []
     assert banks.for_language("../../", "vi") == []
 

@@ -2840,5 +2840,24 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "0833f2998ec6988e3d8606d06873ba8bcb767b707acabd16586b0438c94ece93",
+  "sample_question_ids": [
+   "en.c1.inversion_adverbials.01",
+   "en.c1.cleft_sentences.01",
+   "en.c1.participle_clauses.01",
+   "en.c1.hypothetical_inversion.01",
+   "en.c1.subjunctive_formal.01",
+   "en.c1.advanced_passives.01",
+   "en.c1.ellipsis_substitution.01",
+   "en.c1.emphatic_do.01",
+   "en.c1.reduced_relative_clauses.01",
+   "en.c1.future_in_the_past_about_to.01",
+   "en.c1.would_rather_habit.01",
+   "en.c1.concessive_clauses.01"
+  ]
+ }
 }
