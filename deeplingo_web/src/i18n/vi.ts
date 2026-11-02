@@ -572,6 +572,8 @@ export const VI: Record<string, string> = {
   "Vietnamese": "Tiếng Việt",
   "View all learning progress": "Xem toàn bộ tiến độ học",
   "Voice and personalization": "Giọng nói và cá nhân hóa",
+  "Voice": "Giọng nói",
+  "Personalization signals": "Tín hiệu cá nhân hóa",
   "Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.": "Trò chuyện bằng giọng nói cần bạn cho phép một lần. Trợ lý xử lý giọng nói của bạn trong thời gian ngắn, kể cả gửi âm thanh đến dịch vụ giọng nói để chấm phát âm, và không lưu âm thanh. Bạn có thể tắt bất cứ lúc nào trong Hồ sơ.",
   "Voice processing is off.": "Xử lý giọng nói đang tắt.",
   "Voice processing is on.": "Xử lý giọng nói đang bật.",
