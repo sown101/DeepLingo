@@ -9,6 +9,9 @@ import "./styles.css";
 import "./design/tokens.css";
 import "./design/components.css";
 import "./design/app.css";
+import { applyTheme, storedTheme } from "./design/theme";
+
+applyTheme(storedTheme());
 
 // Only learner-independent catalog reads use this outer cache.
 const queryClient = createAppQueryClient();

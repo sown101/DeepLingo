@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
 import { AgentPrivacyCard } from "./AgentPrivacyCard";
+import { AppearanceCard } from "./AppearanceCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { YourDataCard } from "../privacy/YourDataCard";
 import { DECLARED_LEVELS } from "../words/wordsModels";
@@ -54,6 +55,8 @@ export function AccountScreen() {
           ) : null}
         </div>
       </div>
+
+      <AppearanceCard />
 
       <AgentPrivacyCard />
 

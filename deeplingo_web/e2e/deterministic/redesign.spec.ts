@@ -142,3 +142,23 @@ test("inline library import sends only the pasted URL", async ({ page }) => {
   await page.locator(".library-import-bar").getByRole("button").click();
   await expect.poll(() => sent).toEqual({ url: "https://www.youtube.com/watch?v=jNQXAC9IVRw" });
 });
+
+test("Profile theme choice overrides the device setting and survives a reload", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await fixture(page, true);
+  await page.goto("/account");
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(page.getByRole("button", { name: VI["Match device"] })).toHaveAttribute("aria-pressed", "true");
+  const dark = await background();
+  await page.getByRole("button", { name: VI["Light"], exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await background()).not.toBe(dark);
+  await page.screenshot({ path: info.outputPath("theme-light-over-dark-device.png") });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: VI["Light"], exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: VI["Match device"] }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
+  expect(await background()).toBe(dark);
+});

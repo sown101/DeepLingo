@@ -273,3 +273,6 @@
   select option::checkmark { content: "✓"; order: 1; margin-inline-start: auto; color: var(--blue-text); }
   @media (prefers-reduced-motion: reduce) { select::picker-icon { transition: none; } }
 }
+
+.theme-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
+.theme-choices .dl-chip[aria-pressed="true"] { background:var(--blue-strong); color:var(--on-blue); }
