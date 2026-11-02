@@ -154,12 +154,12 @@ test("Profile theme choice overrides the device setting and survives a reload", 
   const dark = await background();
   await page.getByRole("button", { name: VI["Light"], exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  expect(await background()).not.toBe(dark);
+  await expect.poll(background).not.toBe(dark);
   await page.screenshot({ path: info.outputPath("theme-light-over-dark-device.png") });
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.getByRole("button", { name: VI["Light"], exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: VI["Match device"] }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.*/);
-  expect(await background()).toBe(dark);
+  await expect.poll(background).toBe(dark);
 });
