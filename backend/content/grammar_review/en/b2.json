@@ -3302,5 +3302,26 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "895e1340a9bc10cbfa64a641e47178d625dcfddd3761cb40d8c4b9d660bd228c",
+  "sample_question_ids": [
+   "en.b2.third_conditional.01",
+   "en.b2.wish_if_only.01",
+   "en.b2.causative_have_get.01",
+   "en.b2.passive_reporting_verbs.01",
+   "en.b2.reporting_verbs.01",
+   "en.b2.future_continuous_perfect.01",
+   "en.b2.past_modals.01",
+   "en.b2.non_defining_relative.01",
+   "en.b2.meaning_change_verbs.01",
+   "en.b2.determiners.01",
+   "en.b2.comparison_structures.01",
+   "en.b2.linking_contrast.01",
+   "en.b2.purpose_clauses.01",
+   "en.b2.dependent_prepositions.01"
+  ]
+ }
 }

@@ -2353,5 +2353,22 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "cc04815e6795a8d84f0a899322007972b448e3af8b04f164b24e0640cdd64273",
+  "sample_question_ids": [
+   "zh.hsk4.causative_rang_shi.01",
+   "zh.hsk4.jishi_ye.01",
+   "zh.hsk4.jiran_jiu.01",
+   "zh.hsk4.wulun_dou.01",
+   "zh.hsk4.jinguan_que.01",
+   "zh.hsk4.yuqi_buru.01",
+   "zh.hsk4.fouze_buran.01",
+   "zh.hsk4.fan_er_bing.01",
+   "zh.hsk4.prepositions_formal.01",
+   "zh.hsk4.lian_dou_shenzhi.01"
+  ]
+ }
 }

@@ -3771,5 +3771,28 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "749314a6d9ded65fd49ed7705cdf5000d41b058e201687949e7610491cd2fe2f",
+  "sample_question_ids": [
+   "en.b1.present_perfect_vs_past_simple.01",
+   "en.b1.present_perfect_continuous.01",
+   "en.b1.past_perfect.01",
+   "en.b1.zero_first_conditional.01",
+   "en.b1.second_conditional.01",
+   "en.b1.passive_present_past.01",
+   "en.b1.reported_statements.01",
+   "en.b1.indirect_questions.01",
+   "en.b1.relative_clauses.01",
+   "en.b1.modals_of_deduction.01",
+   "en.b1.used_to.01",
+   "en.b1.gerund_infinitive.01",
+   "en.b1.question_tags.01",
+   "en.b1.too_enough_so_such.01",
+   "en.b1.future_time_clauses.01",
+   "en.b1.phrasal_verbs.01"
+  ]
+ }
 }

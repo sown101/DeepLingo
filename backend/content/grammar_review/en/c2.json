@@ -1892,5 +1892,20 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "7b670b3aa2fcdd9ae49630cfe0be4bb930d7cab399b79d709e37ed7ff9ce3593",
+  "sample_question_ids": [
+   "en.c2.inversion_fronting.01",
+   "en.c2.formal_connectors.01",
+   "en.c2.hedging_modality.01",
+   "en.c2.formal_conditions.01",
+   "en.c2.complex_prepositions.01",
+   "en.c2.but_for_otherwise.01",
+   "en.c2.raising_verbs.01",
+   "en.c2.subject_verb_agreement.01"
+  ]
+ }
 }
