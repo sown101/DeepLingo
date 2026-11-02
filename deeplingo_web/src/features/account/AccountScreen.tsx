@@ -32,6 +32,7 @@ export function AccountScreen() {
 
   return (
     <section className="stack account-screen">
+      <Link className="back-link" to="/home"><T>Home</T></Link>
       <div className="page-head">
         <h1><T>Profile</T></h1>
       </div>

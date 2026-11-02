@@ -38,8 +38,9 @@ export function AgentPrivacyCard() {
   const busy = setConsent.isPending || removeOne.isPending || removeAll.isPending;
   const data = query.data;
 
-  return <div className="card stack">
-    <h2><T>Voice and personalization</T></h2>
+  return <>
+  <div className="card stack">
+    <h2><T>Voice</T></h2>
     <p className="small muted">
       <T>One setting for every conversation with the agent. It lets the agent process your speech briefly, including sending audio to a speech service to score pronunciation. Audio is not stored.</T>
     </p>
@@ -62,20 +63,21 @@ export function AgentPrivacyCard() {
               <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Not now</T></button>
             </>}
       </div>
-      <h3><T>What the agent knows about you</T></h3>
-      {data.signals.length === 0 ? <p className="muted"><T>The agent has not noted anything about you yet.</T></p> : <>
-        <ul className="memory-notes">
-          {data.signals.map((signal: AgentSignal) => <li key={signal.id} className="card">
-            <span className="small muted">{t(KIND_LABEL[signal.kind])} · {signal.language_code}</span>
-            <span>{t(label(signal.code))}</span>
-            <div className="row">
-              <button type="button" className="btn ghost small" disabled={busy}
-                aria-label={t("Delete signal: {name}", { name: t(label(signal.code)) })} onClick={() => removeOne.mutate(signal.id)}><T>Delete</T></button>
-            </div>
-          </li>)}
-        </ul>
-        <button type="button" className="btn secondary small" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete everything the agent knows</T></button>
-      </>}
     </> : null}
-  </div>;
+  </div>
+  {data ? <div className="card stack">
+    <div className="row between"><h2><T>Personalization signals</T></h2>
+      {data.signals.length > 0 ? <button type="button" className="btn ghost small" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete everything the agent knows</T></button> : null}
+    </div>
+    {data.signals.length === 0 ? <p className="muted"><T>The agent has not noted anything about you yet.</T></p> : <ul className="signal-chips">
+      {data.signals.map((signal: AgentSignal) => <li key={signal.id} className="dl-chip dl-chip--neutral">
+        <span title={`${t(KIND_LABEL[signal.kind])} · ${signal.language_code}`}>{t(label(signal.code))}</span>
+        <button type="button" className="dl-icon-btn" disabled={busy}
+          aria-label={t("Delete signal: {name}", { name: t(label(signal.code)) })} onClick={() => removeOne.mutate(signal.id)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" /></svg>
+        </button>
+      </li>)}
+    </ul>}
+  </div> : null}
+  </>;
 }

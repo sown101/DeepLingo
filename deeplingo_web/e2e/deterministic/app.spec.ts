@@ -1071,7 +1071,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("/agent?mode=voice");
     await page.getByRole("link", { name: "What the agent knows about you", exact: true }).click();
     await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByRole("heading", { name: "Voice and personalization", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();
   });
 
 
