@@ -131,6 +131,7 @@ def make_service(*, outputs=(turn_output(),), texts=(), synthesizer=None, video_
         transcripts=transcripts, segments=segments, due=due_reader, model=FakeModel(outputs),
         transcriber=FakeTranscriber(texts), synthesizer=synthesizer or FakeSynthesizer(),
         tickets=codec or SignedCompanionTicketCodec(b"k" * 32),
+        consent=SimpleNamespace(has_consent=lambda _: True),
     )
     return service
 

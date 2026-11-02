@@ -14,11 +14,12 @@ export interface ActivityRendererProps {
   activity: ParsedActivity;
   busy: boolean;
   onSubmit: (answer: ActivityAnswer) => void;
+  feedback?: { correct: boolean } | null;
 }
 
 // All renderers submit ONLY learner responses. Expected answers never appear
 // in these components; the backend owns grading.
-export function McqRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
+export function McqRenderer({ activity, busy, onSubmit, feedback }: ActivityRendererProps) {
   const t = useT();
   const [selected, setSelected] = useState<number | null>(null);
   if (activity.payload.kind !== "mcq") return null;
@@ -34,26 +35,27 @@ export function McqRenderer({ activity, busy, onSubmit }: ActivityRendererProps)
             role="radio"
             aria-checked={selected === index}
             className={selected === index ? "option selected" : "option"}
-            disabled={busy}
+            disabled={busy || !!feedback}
+            data-result={feedback && selected === index ? feedback.correct ? "correct" : "incorrect" : undefined}
             onClick={() => setSelected(index)}
           >
-            {option}
+            {feedback && selected === index ? <span aria-hidden="true">{feedback.correct ? "✓" : "×"}</span> : null}{option}
           </button>
         ))}
       </div>
-      <button
+      {!feedback ? <button
         type="button"
         className="btn primary"
         disabled={busy || selected === null}
         onClick={() => selected !== null && onSubmit({ selected_option: selected })}
       >
         {busy ? <T>Submitting…</T> : <T>Check</T>}
-      </button>
+      </button> : null}
     </div>
   );
 }
 
-export function ClozeRenderer({ activity, busy, onSubmit }: ActivityRendererProps) {
+export function ClozeRenderer({ activity, busy, onSubmit, feedback }: ActivityRendererProps) {
   const t = useT();
   const [text, setText] = useState("");
   if (activity.payload.kind !== "cloze") return null;
@@ -70,20 +72,20 @@ export function ClozeRenderer({ activity, busy, onSubmit }: ActivityRendererProp
         type="text"
         autoComplete="off"
         value={text}
-        disabled={busy}
+        disabled={busy || !!feedback}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing && text.trim()) onSubmit({ text: text.trim() });
+          if (e.key === "Enter" && !busy && !feedback && !e.nativeEvent.isComposing && text.trim()) onSubmit({ text: text.trim() });
         }}
       />
-      <button
+      {!feedback ? <button
         type="button"
         className="btn primary"
         disabled={busy || !text.trim()}
         onClick={() => onSubmit({ text: text.trim() })}
       >
         {busy ? <T>Submitting…</T> : <T>Check</T>}
-      </button>
+      </button> : null}
     </div>
   );
 }

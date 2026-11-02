@@ -67,16 +67,16 @@ describe("Familiarize", () => {
     const c = environment();
     mount(c);
     const card = await screen.findByRole("button", { name: "Flip card" });
-    expect(card).toHaveTextContent("put off");
-    expect(card).not.toHaveTextContent("Meaning of put off.");
+    expect(card.querySelector('[aria-hidden="false"]')).toHaveTextContent("put off");
+    expect(card.querySelector('[aria-hidden="false"]')).not.toHaveTextContent("Meaning of put off.");
     await userEvent.click(card);
-    expect(card).toHaveTextContent("Meaning of put off.");
+    expect(card.querySelector('[aria-hidden="false"]')).toHaveTextContent("Meaning of put off.");
     expect(await screen.findByText(example.text)).toBeVisible();
     expect(screen.getByText(/CC BY/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Meaning first" }));
-    expect(screen.getByRole("button", { name: "Flip card" })).toHaveTextContent("Meaning of put off.");
+    expect(screen.getByRole("button", { name: "Flip card" }).querySelector('[aria-hidden="false"]')).toHaveTextContent("Meaning of put off.");
     await userEvent.click(screen.getByRole("button", { name: "Flip card" }));
-    expect(screen.getByRole("button", { name: "Flip card" })).toHaveTextContent("put off");
+    expect(screen.getByRole("button", { name: "Flip card" }).querySelector('[aria-hidden="false"]')).toHaveTextContent("put off");
     expect(c.words.examples).toHaveBeenCalledWith(uuid(1), true);
     expect(c.learningSession.startQuickReview).not.toHaveBeenCalled();
     expect(c.learningSession.attempts.submitAnswer).not.toHaveBeenCalled();
@@ -93,10 +93,10 @@ describe("Familiarize", () => {
     const c = environment(rows);
     c.learningSession.listQuickReviewSkips.mockResolvedValue({ conceptIds: [uuid(9)], words: [] });
     mount(c);
-    expect(await screen.findByRole("button", { name: "Flip card" })).toHaveTextContent("due");
+    expect((await screen.findByRole("button", { name: "Flip card" })).querySelector('[aria-hidden="false"]')).toHaveTextContent("due");
     for (const expected of ["newer", "older", "due"]) {
       await userEvent.click(screen.getByRole("button", { name: "Next card" }));
-      expect(screen.getByRole("button", { name: "Flip card" })).toHaveTextContent(expected);
+      expect(screen.getByRole("button", { name: "Flip card" }).querySelector('[aria-hidden="false"]')).toHaveTextContent(expected);
     }
     expect(screen.getByRole("progressbar", { name: "Cards viewed" })).toHaveAttribute("max", "3");
     expect(c.learningSession.startQuickReview).not.toHaveBeenCalled();
@@ -105,9 +105,9 @@ describe("Familiarize", () => {
   it("changes notebooks without showing words from the previous selection", async () => {
     const c = environment([word(uuid(1), "inside A", "2020-01-01"), word(uuid(3), "inside B", "2026-01-01")]);
     mount(c, `/review/quick?mode=familiarize&group_id=${A}`);
-    expect(await screen.findByRole("button", { name: "Flip card" })).toHaveTextContent("inside A");
+    expect((await screen.findByRole("button", { name: "Flip card" })).querySelector('[aria-hidden="false"]')).toHaveTextContent("inside A");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Notebook" }), B);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Flip card" })).toHaveTextContent("inside B"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Flip card" }).querySelector('[aria-hidden="false"]')).toHaveTextContent("inside B"));
     expect(c.lists.detail).toHaveBeenCalledWith(B);
     expect(c.learningSession.startQuickReview).not.toHaveBeenCalled();
   });

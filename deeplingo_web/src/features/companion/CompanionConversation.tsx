@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -6,8 +6,13 @@ import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/a
 import { pcmDurationMs } from "../../lib/audio/wav";
 import type { CompanionEntry, CompanionTurn, PracticeSuggestion } from "./companionModels";
 import { T, useT, tr } from "../../i18n/i18n";
+import { Mascot } from "../../design/Mascot";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CompanionFeedback } from "./companionModels";
+import type { WatchingVideo } from "./RealtimeScreen";
+import { SessionAnalysis } from "./SessionAnalysis";
 
-type Phase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
+export type CompanionPhase = "ready" | "starting" | "idle" | "recording" | "thinking" | "finished" | "failed";
 
 const MAX_UTTERANCE_MS = 15_000;
 const MIN_UTTERANCE_MS = 400;
@@ -15,6 +20,8 @@ const MIN_UTTERANCE_MS = 400;
 export function companionErrorMessage(error: unknown): string {
   const code = error instanceof ApiError ? error.detail.code : undefined;
   switch (code) {
+    case "voice_consent_required":
+      return tr("Allow voice processing in Profile to talk with the agent.");
     case "no_speech_detected":
       return tr("We could not hear you. Check your microphone and try again.");
     case "companion_no_items":
@@ -69,13 +76,27 @@ export interface CompanionConversationProps {
   embedded?: boolean;
   onPractice?: (suggestion: PracticeSuggestion) => void;
   onLeave?: () => void;
+  readyActions?: ReactNode;
+  onPhaseChange?: (phase: CompanionPhase) => void;
+  watching?: WatchingVideo;
+  topicId?: string;
+  scenarioId?: string;
+  swapRoles?: boolean;
 }
 
 // One conversation with the companion: practice only, nothing here changes scores or reviews.
-export function CompanionConversation({ entry, item, embedded = false, onPractice, onLeave }: CompanionConversationProps) {
+export function CompanionConversation({ entry, item, embedded = false, onPractice, onLeave, readyActions, onPhaseChange, watching, topicId, scenarioId, swapRoles }: CompanionConversationProps) {
   const t = useT();
   const { companion } = useContainer();
-  const [phase, setPhase] = useState<Phase>(embedded ? "ready" : "starting");
+  const cache = useQueryClient();
+  const consent = useQuery({ queryKey: ["agent-consent"], queryFn: () => companion.getAgentConsent(), retry: false });
+  const allow = useMutation({ mutationFn: () => companion.setAgentConsent(true),
+    onSuccess: value => cache.setQueryData(["agent-consent"], value) });
+  const granted = consent.data?.status === "granted";
+  const [feedback, setFeedback] = useState<CompanionFeedback | null>(null);
+  const autoStarted = useRef(false);
+  const [phase, setPhase] = useState<CompanionPhase>(embedded ? "ready" : "starting");
+  useEffect(() => { onPhaseChange?.(phase); }, [phase, onPhaseChange]);
   const [turns, setTurns] = useState<CompanionTurn[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
@@ -95,19 +116,26 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   }, [latest, turns]);
 
   const accept = (turn: CompanionTurn) => {
+    openTicketRef.current = turn.session_ticket ? { ticket: turn.session_ticket, spoke: turn.turn > 0 } : null;
     setTurns((previous) => [...previous, turn]);
     setHintLevel(0);
     setPhase(turn.finished ? "finished" : "idle");
+    if (turn.finished) setFeedback(turn);
     playAudio(turn, playerRef.current);
   };
 
   async function begin() {
+    if (!granted) return;
     const generation = ++generationRef.current;
     setPhase("starting");
     setError(null);
     setTurns([]);
+    setFeedback(null);
     try {
-      const turn = await companion.start(entry, item);
+      const segment = watching?.segmentId();
+      const context = { ...(segment ? { segment_id: segment } : {}), ...(topicId ? { topic_id: topicId } : {}),
+        ...(scenarioId ? { scenario_id: scenarioId, swap_roles: swapRoles ?? false } : {}) };
+      const turn = await (Object.keys(context).length ? companion.start(entry, item, context) : companion.start(entry, item));
       if (generation === generationRef.current) accept(turn);
     } catch (cause) {
       if (generation !== generationRef.current) return;
@@ -117,7 +145,6 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   }
 
   useEffect(() => {
-    if (!embedded) void begin();
     const player = playerRef.current;
     return () => {
       finishOpenSession();
@@ -130,6 +157,36 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     // Start once per mount; the parent keys this component by its entry selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (!embedded && granted && !autoStarted.current) {
+      autoStarted.current = true;
+      void begin();
+    } else if (!embedded && !granted) setPhase("ready");
+    // Auto-start only once, after permission has been obtained; retries are explicit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [granted, embedded]);
+
+  async function endConversation() {
+    let open = openTicketRef.current;
+    if (!open || phase === "thinking") return;
+    if (phase === "recording") {
+      const turn = await stopRecording();
+      if (!turn || turn.finished || !turn.session_ticket) return;
+      open = { ticket: turn.session_ticket, spoke: true };
+    }
+    openTicketRef.current = null;
+    const generation = ++generationRef.current;
+    recorderRef.current?.dispose(); recorderRef.current = null;
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    playerRef.current.audio?.pause();
+    setPhase("thinking");
+    try {
+      const result = await companion.finish(open.ticket);
+      if (generation === generationRef.current) { setFeedback(result); setPhase("finished"); }
+    } catch (cause) {
+      if (generation === generationRef.current) { setError(companionErrorMessage(cause)); setPhase("failed"); }
+    }
+  }
 
   // Best effort: ends the server conversation so a consenting learner's notes are kept.
   function finishOpenSession() {
@@ -154,7 +211,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   }
 
   async function startRecording() {
-    if (phase !== "idle" || recorderRef.current) return;
+    if (phase !== "idle" || recorderRef.current || !granted) return;
+    watching?.onTalk();
     setError(null);
     playerRef.current.audio?.pause();
     const generation = generationRef.current;
@@ -199,7 +257,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setPhase("thinking");
     try {
       const turn = await companion.turn(ticket, samples);
-      if (generation === generationRef.current) accept(turn);
+      if (generation === generationRef.current) { accept(turn); return turn; }
     } catch (cause) {
       if (generation !== generationRef.current) return;
       setError(companionErrorMessage(cause));
@@ -210,14 +268,22 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
 
   const Heading = embedded ? "h2" : "h1";
   return (
-    <div className={embedded ? "companion-conversation embedded" : "companion-conversation"}>
+    <div className={embedded ? "companion-conversation embedded" : "companion-conversation"} data-phase={phase}>
+      {consent.isPending ? <p role="status"><T>Loading agent settings…</T></p> : null}
+      {consent.isError ? <div role="alert"><T>Your agent settings could not be loaded.</T><button className="dl-btn dl-btn--plain" onClick={() => void consent.refetch()}><T>Retry agent settings</T></button></div> : null}
+      {consent.isSuccess && !granted ? <div className="dl-card stack">
+        <p><T>Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.</T></p>
+        <button className="dl-btn dl-btn--primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>
+        {allow.isError ? <p role="alert"><T>That change could not be saved. Please try again.</T></p> : null}
+      </div> : null}
+      {!embedded ? <>
       <div className="row between">
         <Heading>{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
         {latest ? <span className="muted small"><T turn={latest.turn} max_turns={latest.max_turns}>{"Turn {turn} of {max_turns}"}</T></span> : null}
       </div>
       {latest ? <p className="muted"><T topic={latest.topic}>{"Topic: {topic}"}</T></p> : null}
       <p className="muted small">
-        <T>Practice only: nothing here changes your scores or reviews.</T>
+        <T>Saved words you use correctly can update your word progress.</T>
         {embedded ? null : (
           <>
             {" · "}
@@ -226,10 +292,13 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
         )}
       </p>
 
+      </> : null}
       {phase === "ready" ? (
-        <div className="workspace-card">
-          <p className="muted"><T>Talk about your study part: what happens in it and your own experience.</T></p>
-          <button type="button" className="btn primary" onClick={() => void begin()}>
+        <div className={embedded ? "ag-choices" : "workspace-card"}>
+          {!embedded ? <p className="muted"><T>Talk about your study part: what happens in it and your own experience.</T></p> : null}
+          {readyActions}
+          <button type="button" disabled={!granted} className={embedded ? "dl-chip dl-chip--neutral" : "btn primary"} onClick={() => void begin()}>
+            {embedded ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" /></svg> : null}
             <T>Start talking</T>
           </button>
         </div>
@@ -311,16 +380,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
 
         {phase !== "ready" ? (
           <aside className="companion-stage" data-phase={phase} aria-label={t("Conversation controls")}>
-            <div className="voice-orb" aria-hidden="true">
-              <span className="voice-orb-ring" />
-              <span className="voice-orb-core">
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
-              </span>
-            </div>
+            <Mascot state={phase === "finished" ? "happy" : phase === "recording" ? "listen" : "idle"} className="conversation-mascot" />
             {latest && !latest.finished && (phase === "idle" || phase === "recording") ? (
               <section className="companion-hints" aria-label={t("Hints")}>
                 {hintLevel >= 1 && latest.hints.question ? <p>{latest.hints.question}</p> : null}
@@ -364,13 +424,18 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   <T>Start a new conversation</T>
                 </button>
               ) : null}
-              <button type="button" className="btn ghost" onClick={leave}>
+              {!embedded && latest?.session_ticket && phase === "idle" ? <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void endConversation()}><T>End conversation</T></button> : null}
+              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="btn ghost" onClick={embedded ? () => void endConversation() : leave}>
                 {embedded ? <T>End conversation</T> : <T>Leave</T>}
               </button>
             </div>
           </aside>
         ) : null}
       </div>
+      {phase === "finished" && feedback && (feedback.analysis || feedback.weak_words?.length) ? <section className="dl-card stack" aria-label={t("Session summary")}>
+        {feedback.weak_words?.length ? <p><T v1={feedback.weak_words.join(", ")}>{"Words to practise saying: {v1}"}</T></p> : null}
+        {feedback.analysis ? <SessionAnalysis analysis={feedback.analysis} /> : null}
+      </section> : null}
     </div>
   );
 }

@@ -108,8 +108,8 @@ describe("companion turn parsing", () => {
   });
 });
 
-function renderAt(path: string, companion: object) {
-  const container = { companion } as unknown as AppContainer;
+function renderAt(path: string, companion: object, client: object = {}) {
+  const container = { client, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted" }), ...companion } } as unknown as AppContainer;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -132,7 +132,7 @@ describe("CompanionScreen", () => {
     expect(await screen.findByText("Have you ever had a difficult job?")).toBeInTheDocument();
     expect(start).toHaveBeenCalledWith("video", ITEM);
     expect(screen.getByText("Turn 0 of 20")).toBeInTheDocument();
-    expect(screen.getByText(/Practice only/)).toBeInTheDocument();
+    expect(screen.getByText(/Saved words you use correctly can update/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tap to speak" })).toBeInTheDocument();
   });
 
@@ -184,6 +184,19 @@ describe("CompanionScreen", () => {
 });
 
 describe("leaving a conversation", () => {
+  it("shows final pronunciation and server-confirmed word use without deciding correctness locally", async () => {
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+    const conceptId = "22222222-2222-4222-8222-222222222222";
+    const get = vi.fn().mockResolvedValue({ session_id: sessionId, status: "completed",
+      events: [{ concept_id: conceptId, text: "reservation", kind: "framed_use" }] });
+    renderAt("/companion?entry=home", { start: vi.fn().mockResolvedValue(parseCompanionTurn({ ...companionTurn,
+      finished: true, session_ticket: null, expires_at: null, weak_words: ["reservation"],
+      analysis: { session_id: sessionId, status: "queued" } })) }, { get });
+    expect(await screen.findByText("Words to practise saying: reservation")).toBeVisible();
+    expect(await screen.findByText(/Used with support/)).toBeVisible();
+    expect(get).toHaveBeenCalledWith(`/learner/me/speaking-sessions/${sessionId}`);
+  });
+
   it("leaving before speaking does not finish a session on the server", async () => {
     const user = userEvent.setup();
     const finish = vi.fn().mockResolvedValue(undefined);

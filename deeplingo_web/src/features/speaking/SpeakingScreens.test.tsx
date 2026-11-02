@@ -161,7 +161,7 @@ describe("JamScreen", () => {
     } as unknown as Partial<AppContainer>;
   }
 
-  it("runs a full minute with live hints and shows the grounded report", async () => {
+  it("records locally until finish and shows the grounded report", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "performance"] });
     recorder.startPcmRecorder.mockImplementation(async () => fakeRecorder());
     const deps = container();
@@ -171,15 +171,15 @@ describe("JamScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: /Mùa bạn thích nhất/ }));
     await act(async () => { await vi.runOnlyPendingTimersAsync(); });
     expect(screen.getByText("What is your favourite season?")).toBeInTheDocument();
-    expect(screen.getByText("golden leaves")).toBeInTheDocument();
+    expect(screen.queryByText("golden leaves")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Start speaking/ }));
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
     expect(screen.getByRole("timer")).toHaveTextContent("60s");
 
     await act(async () => { await vi.advanceTimersByTimeAsync(6100); });
-    expect(screen.getByText("My favourite season is autumn")).toBeInTheDocument();
-    expect(screen.getByText("Try using")).toBeInTheDocument();
+    expect(screen.getByText("Need a hint?")).toBeInTheDocument();
+    expect(screen.queryByText("My favourite season is autumn")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
     await act(async () => { await vi.runOnlyPendingTimersAsync(); });
@@ -187,7 +187,7 @@ describe("JamScreen", () => {
     expect(screen.getByText("they turn")).toBeInTheDocument();
     expect(screen.getByText("1/2")).toBeInTheDocument();
     const speaking = deps.speaking as unknown as Record<string, ReturnType<typeof vi.fn>>;
-    expect(speaking.sendJamChunk).toHaveBeenCalledWith(expect.objectContaining({ ticket: "header.payload.signature" }), 0, expect.any(Int16Array));
+    expect(speaking.sendJamChunk).not.toHaveBeenCalled();
     expect(speaking.finishJam).toHaveBeenCalledTimes(1);
   });
 

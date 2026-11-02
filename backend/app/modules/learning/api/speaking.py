@@ -20,7 +20,7 @@ from app.bootstrap.wiring.speaking import (
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.companion import CompanionService
-from app.modules.learning.application.companion_views import CompanionFinishView, CompanionTurnView
+from app.modules.learning.application.companion_views import CompanionFinishView, CompanionTurnView, CompanionScenarioView
 from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
@@ -54,6 +54,10 @@ class CompanionStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     entry: CompanionEntry
     library_item_id: UUID | None = None
+    segment_id: UUID | None = None
+    topic_id: UUID | None = None
+    scenario_id: str | None = Field(default=None, min_length=1, max_length=40)
+    swap_roles: bool = False
 
 
 def _read_audio(upload: UploadFile, *, max_duration_ms: int, min_duration_ms: int = 300) -> SpeechAudio:
@@ -156,7 +160,17 @@ def start_companion_session(
     limiter: SlidingWindowLimiter = Depends(get_speaking_rate_limiter),
 ):
     _limit(limiter, user, "companion_start")
-    return _call(lambda: service.start(user, request.entry, request.library_item_id))
+    return _call(lambda: service.start(user, request.entry, request.library_item_id,
+        request.segment_id, request.topic_id,
+        **({"scenario_id": request.scenario_id, "swap_roles": request.swap_roles} if request.scenario_id else {})))
+
+
+@router.get("/learner/me/companion/scenarios", response_model=list[CompanionScenarioView])
+def list_companion_scenarios(
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: CompanionService = Depends(get_companion_service),
+):
+    return _call(lambda: service.scenarios(user))
 
 
 @router.post("/learner/me/companion/turns", response_model=CompanionTurnView)

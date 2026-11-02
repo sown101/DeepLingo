@@ -545,6 +545,8 @@ def execute_companion_case(
         ticket_codec = SignedCompanionTicketCodec(b"eval-mock-ticket-codec-key-32-b!")
 
         service = CompanionService(
+            # This runner uses a synthetic learner and no persistence, STT or TTS services.
+            consent=SimpleNamespace(has_consent=lambda _: True),
             preferences=preferences,
             catalog=catalog,
             library=library,

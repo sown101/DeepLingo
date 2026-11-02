@@ -1,0 +1,8 @@
+.learning-progress { max-width:calc(var(--content-max) + var(--space-8) * 4); margin-inline:auto; width:100%; gap:var(--space-3); }
+.learning-progress > .row h1 { margin:0; }
+.learning-progress > label { max-width:calc(var(--space-8) * 5); }
+.learning-progress .card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2); }
+.learning-progress .card-grid .card { padding:var(--space-2); background:var(--fill); box-shadow:none; border-radius:var(--radius-md); }
+.learning-progress .card-grid dt { font:400 13px/18px var(--font-sans); color:var(--label-3); }
+.learning-progress .card-grid dd { margin:var(--space-1) 0 0; font:700 28px/34px var(--font-display); color:var(--label); }
+@media (max-width:699px) { .learning-progress .card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

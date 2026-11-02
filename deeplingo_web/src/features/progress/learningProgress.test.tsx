@@ -86,14 +86,16 @@ describe("L4 learning progress screen", () => {
     expect(within(summary).getByText("Used with a hint").parentElement).toHaveTextContent("0");
     expect(await screen.findByText(/Used with support/)).toBeVisible();
     expect(api.list).toHaveBeenCalledWith("en"); expect(api.writes).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Practise with your agent" })).toHaveAttribute("href", "/agent?mode=voice&entry=home");
+    expect(screen.queryByRole("link", { name: "Practise with your agent" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Watch this video" })).toHaveAttribute("href", `/library/videos/${ITEM}/watch`);
   });
 
   it("does not call a completed empty result incorrect or upgrade a word from it", async () => {
     mount({ history: async () => parseSpeakingHistory(page([rawSession(3, { events: [] })])) });
     expect(await screen.findByText("No reliable word use was confirmed in this session.")).toBeVisible();
-    expect(screen.getByText(/does not mean your whole conversation was incorrect/)).toBeVisible();
+    expect(screen.queryByText("About these results")).not.toBeInTheDocument();
+    expect(screen.queryByText(/does not mean your whole conversation was incorrect/)).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("Word stages")).getByText("Seen").parentElement).toHaveTextContent("1");
   });
 
   it("loads older pages with a cursor and preserves the currently visible page", async () => {
@@ -118,7 +120,8 @@ describe("L4 learning progress screen", () => {
     const api = mount(); await screen.findByRole("heading", { name: "A real video" });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "History for video" }), ITEM);
     await waitFor(() => expect(api.load).toHaveBeenLastCalledWith("en", ITEM, undefined));
-    expect(screen.getByText(/video filter applies to history/)).toBeVisible();
+    expect(screen.queryByText("About these results")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Word stages")).toBeVisible();
     expect(api.list.mock.calls.every(args => args[0] === "en" && args.length === 1)).toBe(true);
   });
 
@@ -156,7 +159,7 @@ describe("L4 learning progress screen", () => {
     let completed = false;
     const api = mount({ list: async () => ({ words: [word(completed ? 3 : 0)], summary: null }),
       history: async () => parseSpeakingHistory(page([rawSession(3, { status: completed ? "completed" : "processing", events: completed ? rawSession().events : [] })])) });
-    await screen.findByText("Reviewing selected word use…");
+    await screen.findByText("Reviewing saved word use…");
     await waitFor(() => expect(screen.getByLabelText("Word stages")).toHaveTextContent("Seen1"));
     completed = true;
     await act(async () => { await api.query.invalidateQueries({ queryKey: ["speaking-history"] }); });

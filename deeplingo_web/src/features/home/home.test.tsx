@@ -51,15 +51,17 @@ function mount({ items = [REVIEW, WATCH, TOPIC], plan, calendar, yesterday = nul
 }
 
 describe("Home led by the agent (FR-4.2)", () => {
-  it("greets, offers at most the server's three suggestions and a small streak, and nothing else", async () => {
+  it("renders server suggestions without the legacy greeting, speech button, or streak footer", async () => {
     mount();
-    expect(await screen.findByText("Chào bạn!")).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Suggestions for today" });
+    expect(screen.queryByText("Chào bạn!")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Listen to the greeting" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByText("Review")).toBeInTheDocument();
     expect(screen.getByText("Watch a video")).toBeInTheDocument();
     expect(screen.getByText("Talk about a topic")).toBeInTheDocument();
     expect(screen.getByText(/7 mục đã đến lúc ôn/)).toBeInTheDocument();
-    expect(await screen.findByText("3-day streak")).toBeInTheDocument();
+    expect(screen.queryByText("3-day streak")).not.toBeInTheDocument();
     for (const gone of ["Continue learning", "Quick review", "Continue watching", "Talk with your companion"]) {
       expect(screen.queryByText(gone)).not.toBeInTheDocument();
     }
@@ -67,7 +69,7 @@ describe("Home led by the agent (FR-4.2)", () => {
 
   it("never moves the learner on its own: it records the choice and opens the screen only on Start", async () => {
     const { planApi } = mount();
-    await screen.findByText("Chào bạn!");
+    await screen.findByRole("list", { name: "Suggestions for today" });
     expect(screen.queryByTestId("where")).not.toBeInTheDocument();
     expect(planApi.accept).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Start: Watch a video" }));
@@ -92,42 +94,46 @@ describe("Home led by the agent (FR-4.2)", () => {
 
   it("only shows suggestions still open", async () => {
     mount({ items: [{ ...REVIEW, status: "accepted" }, TOPIC] });
-    await screen.findByText("Chào bạn!");
+    await screen.findByRole("list", { name: "Suggestions for today" });
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("falls back to a plain greeting with a retry when the plan cannot load, and the streak still shows", async () => {
+  it("keeps the design heading and safe retry when the plan cannot load, without the old footer", async () => {
     const { planApi } = mount({ plan: async () => { throw new Error("private detail"); } });
     expect(await screen.findByText("Your suggestions could not be loaded.")).toBeInTheDocument();
     expect(screen.queryByText("private detail")).not.toBeInTheDocument();
     expect(screen.getByText(/Good (morning|afternoon|evening)/)).toBeInTheDocument();
-    expect(await screen.findByText("3-day streak")).toBeInTheDocument();
+    expect(screen.queryByText("3-day streak")).not.toBeInTheDocument();
     planApi.today.mockResolvedValueOnce({ plan_id: "p1", day: "2026-10-29", language_code: "en", intro: "Chào lại!", items: [TOPIC] });
     await userEvent.click(screen.getByRole("button", { name: "Retry suggestions" }));
-    expect(await screen.findByText("Chào lại!")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Start: Talk about a topic" });
+    expect(screen.queryByText("Chào lại!")).not.toBeInTheDocument();
   });
 
   it("keeps the suggestions when the streak cannot load", async () => {
     mount({ calendar: async () => { throw new Error("down"); } });
-    expect(await screen.findByText("Chào bạn!")).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Suggestions for today" });
+    expect(screen.queryByText("Chào bạn!")).not.toBeInTheDocument();
     expect(screen.queryByText(/-day streak/)).not.toBeInTheDocument();
   });
 
-  it("greets with a line about yesterday's speaking, made of counts and the learner's own word names", async () => {
+  it("omits yesterday's prose even when the API returns speaking counts and words", async () => {
     mount({ yesterday: { sessions: 2, minutes: 7, turns: 9, reuse_words: ["fly", "airport"] } });
-    expect(await screen.findByText("Yesterday you spoke in 2 sessions for 7 minutes.")).toBeInTheDocument();
-    expect(screen.getByText("Words to use again: fly, airport")).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Suggestions for today" });
+    expect(screen.queryByText("Yesterday you spoke in 2 sessions for 7 minutes.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Words to use again: fly, airport")).not.toBeInTheDocument();
   });
 
   it("says nothing about yesterday when there was no speaking, and one session reads naturally", async () => {
     mount();
-    await screen.findByText("Chào bạn!");
+    await screen.findByRole("list", { name: "Suggestions for today" });
     expect(screen.queryByText(/Yesterday you spoke/)).not.toBeInTheDocument();
   });
 
-  it("uses the singular for one session of one minute and omits an empty word list", async () => {
+  it("omits the old one-session summary as well as an empty reuse-word list", async () => {
     mount({ yesterday: { sessions: 1, minutes: 1, turns: 1, reuse_words: [] } });
-    expect(await screen.findByText("Yesterday you spoke in 1 session for 1 minute.")).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Suggestions for today" });
+    expect(screen.queryByText("Yesterday you spoke in 1 session for 1 minute.")).not.toBeInTheDocument();
     expect(screen.queryByText(/Words to use again/)).not.toBeInTheDocument();
   });
 

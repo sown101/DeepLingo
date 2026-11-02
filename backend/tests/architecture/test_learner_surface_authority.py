@@ -70,6 +70,7 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/speaking-sessions/{session_id}"),
     ("GET", "/learner/me/speaking-sessions"),
     ("POST", "/learner/me/companion/sessions"),
+    ("GET", "/learner/me/companion/scenarios"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),
     # Agent voice consent and personalization signals (closed codes only; no text from the client).

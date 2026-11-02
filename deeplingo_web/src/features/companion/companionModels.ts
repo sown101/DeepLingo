@@ -1,5 +1,17 @@
 import { ApiError } from "../../lib/api/errors";
 import { parsePlanItem, type PlanItem } from "../plan/planModels";
+import { parseAnalysisReference, type AnalysisReference } from "./sessionAnalysisModels";
+
+export interface CompanionFeedback { analysis?: AnalysisReference; weak_words: string[] }
+
+export function parseCompanionFeedback(value: unknown): CompanionFeedback {
+  const r = obj(value, "conversation feedback");
+  const weak = r.weak_words ?? [];
+  if (!Array.isArray(weak) || weak.length > 6 || weak.some(word => typeof word !== "string" || !word.trim() || word.length > 200)) fail("Invalid pronunciation feedback");
+  const analysis = parseAnalysisReference(r.analysis);
+  if (r.analysis != null && !analysis) fail("Invalid speaking analysis");
+  return { analysis, weak_words: weak as string[] };
+}
 
 // Voice companion turn. Practice only: the backend builds the context,
 // validates the model turn and returns text, hints and reply audio. Nothing here
@@ -7,6 +19,22 @@ import { parsePlanItem, type PlanItem } from "../plan/planModels";
 
 export type CompanionEntry = "video" | "review" | "home";
 export type CompanionNext = "continue" | "retry" | "close";
+
+export interface RoleplayScenario { id: string; title: string; context: string; roles: [string, string]; goals: [string, string] }
+export function parseRoleplayScenarios(raw: unknown): RoleplayScenario[] {
+  if (!Array.isArray(raw) || raw.length > 30) fail("Invalid situations");
+  const ids = new Set<string>();
+  return raw.map(value => {
+    const r = obj(value, "situation"), id = text(r.id, "situation id");
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(id) || ids.has(id)) fail("Invalid situation id");
+    ids.add(id);
+    function pair(value: unknown): [string, string] {
+      if (!Array.isArray(value) || value.length !== 2) fail("Invalid situation roles");
+      return [text(value[0], "role"), text(value[1], "role")];
+    }
+    return { id, title: text(r.title, "title"), context: text(r.context, "context"), roles: pair(r.roles), goals: pair(r.goals) };
+  });
+}
 
 export interface CompanionItem {
   id: string;
@@ -47,7 +75,7 @@ export interface PracticeSuggestion {
   reason: string;
 }
 
-export interface CompanionTurn {
+export interface CompanionTurn extends CompanionFeedback {
   session_ticket: string | null;
   turn: number;
   max_turns: number;
@@ -136,6 +164,7 @@ export function parseCompanionTurn(raw: unknown): CompanionTurn {
   if (audio && !BASE64_RE.test(audio.base64)) fail("Invalid audio");
 
   return {
+    ...parseCompanionFeedback(r),
     session_ticket: ticket,
     turn,
     max_turns: maxTurns,

@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+import { verifyProductHome } from "./m1_runtime_helpers.mjs";
 
 // Resolved once against this process's CWD so later cleanup spawns (which
 // use their own cwd) always see the same absolute state file.
@@ -58,6 +59,8 @@ async function withTimeout(promise, ms) {
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+// Pin only the test UI locale; learning/support languages and identity still come from the server.
+await page.addInitScript(() => localStorage.setItem("deeplingo.ui_language", "en"));
 // The external-integration environment (hosted Supabase over a development
 // network) routinely exhibits 5-20s latencies with intermittent resets;
 // individual waits remain condition-based, with explicit per-step budgets.
@@ -94,17 +97,14 @@ try {
   record("onboarding", "PASS", "server-verified complete profile (learning=en support=vi via real APIs on first run)");
 
   // 3. Home renders server projections
-  await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
-  await page.getByRole("heading", { name: "Continue learning" }).waitFor();
-  await page.getByRole("heading", { name: "Review" }).waitFor();
-  record("home", "PASS");
+  await verifyProductHome(page, BASE);
+  record("home", "PASS", "rendered suggestions, weekly activity and saved words match server projections");
 
   // 4. Library: import the shared public video
   await page.getByRole("link", { name: "Library" }).first().click();
   await page.waitForURL("**/library");
-  await page.getByRole("button", { name: "Add video" }).click();
-  await page.fill("#video-url", IMPORT_URL);
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Paste a YouTube link").fill(IMPORT_URL);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   // Poll the card until ready (server-driven processing status)
   let readySeen = false;

@@ -20,17 +20,18 @@ function groupsFrom(value: unknown, selected: Set<string>): Group[] {
   return groups;
 }
 
-export function NotebookTopicSuggestions({ language }: { language: string }) {
+export function NotebookTopicSuggestions({ language, initialConceptId }: { language: string; initialConceptId?: string }) {
   const t = useT();
   const { words, client } = useContainer();
   const queries = useQueryClient();
   const ownWords = useQuery({ queryKey: ["my-words", language], queryFn: () => words.list(language), retry: false });
   const choices = (ownWords.data?.words ?? []).filter(word => word.saved && word.languageCode === language);
-  const [selected, setSelected] = useState(new Set<string>());
+  const [selected, setSelected] = useState(new Set<string>(initialConceptId ? [initialConceptId] : []));
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
+  const selectedOwned = new Set([...selected].filter(id => choices.some(word => word.conceptId === id)));
   const propose = useMutation({ retry: false, mutationFn: async () => groupsFrom(await client.post<unknown>(
-    "/learner/me/lists/topic-proposals", { concept_ids: [...selected] }), selected),
+    "/learner/me/lists/topic-proposals", { concept_ids: [...selectedOwned] }), selectedOwned),
   onSuccess: value => { setGroups(value); setConfirmed({}); } });
   const apply = useMutation({ retry: false, mutationFn: async (group: Group) => {
     const raw = await client.post<unknown>("/learner/me/lists/apply-topic-proposal", { name: group.name, concept_ids: group.concept_ids });
@@ -43,8 +44,6 @@ export function NotebookTopicSuggestions({ language }: { language: string }) {
     void queries.invalidateQueries({ queryKey: ["word-list"] });
   } });
   return <section className="card stack" aria-label={t("Agent proposes word groups")}>
-    <h2>{t("Agent proposes word groups")}</h2>
-    <p>{t("Choose up to 50 saved words. The agent only proposes; confirm each group to create or add to a notebook of the same name.")}</p>
     {ownWords.isPending ? <p role="status">{t("Loading saved words…")}</p> : null}
     {ownWords.isError ? <p role="alert">{t("The words could not be loaded.")} <button onClick={() => void ownWords.refetch()}>{t("Retry")}</button></p> : null}
     {!groups ? <div className="stack">
@@ -55,7 +54,7 @@ export function NotebookTopicSuggestions({ language }: { language: string }) {
           {word.text}{word.gloss ? ` — ${word.gloss}` : ""}</label>)}
       </fieldset>
       {ownWords.isSuccess && !choices.length ? <p>{t("You have no saved words for this language yet.")}</p> : null}
-      <button className="btn secondary" disabled={!selected.size || propose.isPending} onClick={() => propose.mutate()}>{t("Propose groups")}</button>
+      <button className="btn secondary" disabled={!selectedOwned.size || propose.isPending} onClick={() => propose.mutate()}>{t("Propose groups")}</button>
       {propose.isError ? <p role="alert">{t("No valid proposal yet. You can try again.")}</p> : null}
     </div> : <div className="stack">
       {groups.map(group => <article className="card stack" key={group.name}>

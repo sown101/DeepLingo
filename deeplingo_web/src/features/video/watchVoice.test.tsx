@@ -7,6 +7,8 @@ import { ContainerProvider, type AppContainer } from "../../app/container";
 import { YOUTUBE_EMBED_ORIGIN } from "../../lib/media";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { WatchScreen } from "./WatchScreen";
+import { AppShell } from "../../app/AppShell";
+vi.mock("../../app/AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 
 const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
 
@@ -64,7 +66,7 @@ function mount() {
     <QueryClientProvider client={client}>
       <ContainerProvider container={{ playback, companion, gateway, config: { apiBaseUrl: "https://api.example.com" } } as unknown as AppContainer}>
         <MemoryRouter initialEntries={[`/library/videos/${LIB}/watch`]}>
-          <Routes><Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} /></Routes>
+          <Routes><Route element={<AppShell />}><Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} /></Route></Routes>
         </MemoryRouter>
       </ContainerProvider>
     </QueryClientProvider>,
@@ -73,6 +75,7 @@ function mount() {
 
 async function connectPlayer() {
   const frame = (await screen.findByTitle("Long talk")) as HTMLIFrameElement;
+  await userEvent.click(screen.getByRole("button", { name: "Open agent" }));
   const target = frame.contentWindow!;
   const posted = vi.spyOn(target, "postMessage").mockImplementation(() => {});
   const send = (data: object) => act(() => {
@@ -83,6 +86,7 @@ async function connectPlayer() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("WebSocket", FakeSocket);
   FakeSocket.last = null;
   startPcmRecorder.mockReset();
@@ -92,10 +96,28 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("agent on the watch screen", () => {
+  it("releases live audio when the shared Tata panel is closed", async () => {
+    mount();
+    await connectPlayer();
+    recorder.dispose.mockClear();
+    player.close.mockClear();
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+    await vi.waitFor(() => expect(FakeSocket.last).not.toBeNull());
+    act(() => {
+      FakeSocket.last!.open();
+      FakeSocket.last!.receive({ type: "ready", max_seconds: 600, language_code: "en", topic: "Long talk" });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Close agent" }));
+    expect(screen.queryByRole("dialog", { name: "Agent conversation" })).not.toBeInTheDocument();
+    expect(recorder.dispose).toHaveBeenCalledTimes(1);
+    expect(player.close).toHaveBeenCalled();
+    expect(FakeSocket.last!.readyState).toBe(3);
+  });
+
   it("does not open the microphone or a connection until the learner asks to talk", async () => {
     mount();
     await connectPlayer();
-    await screen.findByRole("button", { name: "Talk about this part" });
+    await screen.findByRole("button", { name: "Start talking" });
     expect(startPcmRecorder).not.toHaveBeenCalled();
     expect(FakeSocket.last).toBeNull();
     expect(screen.queryByRole("button", { name: "Resume video" })).not.toBeInTheDocument();
@@ -106,7 +128,7 @@ describe("agent on the watch screen", () => {
     const frame = await connectPlayer();
     frame.send({ event: "onReady" });
     frame.send({ event: "infoDelivery", info: { currentTime: 9, playerState: 1 } });  // inside sentence 3
-    await userEvent.click(await screen.findByRole("button", { name: "Talk about this part" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     expect(frame.commands().map((command) => command.func)).toContain("pauseVideo");
     await screen.findByRole("button", { name: "Connecting…" });
     await vi.waitFor(() => expect(FakeSocket.last).not.toBeNull());
@@ -120,7 +142,7 @@ describe("agent on the watch screen", () => {
     const frame = await connectPlayer();
     frame.send({ event: "onReady" });
     frame.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
-    await userEvent.click(await screen.findByRole("button", { name: "Talk about this part" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await vi.waitFor(() => expect(FakeSocket.last).not.toBeNull());
     act(() => {
       FakeSocket.last!.open();
@@ -141,7 +163,7 @@ describe("agent on the watch screen", () => {
     const frame = await connectPlayer();
     frame.send({ event: "onReady" });
     frame.send({ event: "infoDelivery", info: { currentTime: 5, playerState: 1 } });
-    await userEvent.click(await screen.findByRole("button", { name: "Talk about this part" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await vi.waitFor(() => expect(FakeSocket.last).not.toBeNull());
     act(() => {
       FakeSocket.last!.open();

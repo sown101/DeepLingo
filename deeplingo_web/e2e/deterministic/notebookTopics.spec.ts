@@ -18,6 +18,7 @@ for (const language of ["en", "zh"]) test(`notebook topics ${language}: proposal
     if (url.pathname.startsWith("/api/v1/v3/")) {
       const path = url.pathname.replace("/api/v1/v3", "");
       if (path === "/learner/me/language-profile") return json({ learning_language: language, support_language: "vi", is_complete: true });
+      if (path === "/learner/me/agent/consent") return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (path === "/learner/me/lists") return json([]);
       if (path === "/learner/me/words") return json({ words: [{ concept_id: id, language_code: language,
         text: language === "en" ? "apple" : "苹果", kind: "vocabulary", gloss: null, list: "saved", saved: true,
@@ -35,7 +36,9 @@ for (const language of ["en", "zh"]) test(`notebook topics ${language}: proposal
     return url.origin === "http://localhost:5173" ? route.continue() : route.abort();
   });
   await page.goto("/words/lists");
-  await page.getByRole("button", { name: "Agent suggests word groups" }).click();
+  await expect(page.getByRole("button", { name: "Agent suggests word groups" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open agent", exact: true }).click();
+  await page.getByRole("button", { name: "Organise saved words", exact: true }).click();
   const word = page.getByRole("checkbox", { name: language === "en" ? "apple" : "苹果" });
   await expect(word).toBeVisible(); expect(proposals).toBe(0); expect(confirmations).toBe(0);
   await word.check(); await page.getByRole("button", { name: "Propose groups" }).click();

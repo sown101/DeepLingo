@@ -1,34 +1,44 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
 import { RouteContentLoading } from "./RouteSuspense";
 import { T, useT } from "../i18n/i18n";
+import { Mascot } from "../design/Mascot";
+import { PrimaryNavigation } from "./PrimaryNavigation";
+import { Icon } from "../design/Icon";
+import "./navigation.css";
+import { AgentPanelContext } from "./AgentPanelContext";
+import type { CompanionPhase } from "../features/companion/CompanionConversation";
 
 const AgentDock = lazy(() => import("../features/companion/AgentDock").then(module => ({ default: module.AgentDock })));
-
-const NAV_ITEMS = [
-  { to: "/home", label: "Home", icon: "M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z" },
-  { to: "/library", label: "Library", icon: "M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM10 9.5v5l4.5-2.5z" },
-  { to: "/words", label: "Words", icon: "M5 4.5h11A2.5 2.5 0 0 1 18.5 7v12.5H7.5A2.5 2.5 0 0 1 5 17zM5 17a2.5 2.5 0 0 1 2.5-2.5h11M9 8.5h6" },
-  { to: "/review/quick", label: "Review", icon: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h3" },
-  { to: "/learning-progress", label: "Progress", icon: "M4 20h16M6 16v-5M12 16V7M18 16V3" },
-  // The former mastery-based /progress route remains retired.
-] as const;
 
 export function AppShell() {
   const t = useT();
   const { signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const navRef = useRef<HTMLElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const [agentHost, setAgentHost] = useState<HTMLDivElement | null>(null);
+  const [videoPhase, setVideoPhase] = useState<CompanionPhase>("ready");
+  const [topicSeed, setTopicSeed] = useState<string | null>(null);
+  const openTopics = useMemo(() => (conceptId = "") => { setTopicSeed(conceptId); setAgentOpen(true); }, []);
+  const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase, openTopics }), [agentHost, openTopics]);
   const onAgentPage = location.pathname === "/agent";
+  const showAgentLauncher = !onAgentPage && !["/library", "/learning-progress"].includes(location.pathname);
+  const item = location.pathname.match(/^\/library\/videos\/([0-9a-f-]{36})(?:\/|$)/i)?.[1];
+  const agentParams = new URLSearchParams({ mode: "voice", entry: item ? "video" : location.pathname.startsWith("/review") ? "review" : "home" });
+  if (item) agentParams.set("item", item);
 
   function closeAgent() {
     setAgentOpen(false);
-    launcherRef.current?.focus();
+    setVideoPhase("ready");
+    setTopicSeed(null);
   }
 
   useEffect(() => {
@@ -36,12 +46,10 @@ export function AppShell() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l" && !onAgentPage) {
         event.preventDefault();
         if (!event.repeat) {
-          if (agentOpen) launcherRef.current?.focus();
           setAgentOpen(!agentOpen);
         }
       } else if (event.key === "Escape" && agentOpen) {
         setAgentOpen(false);
-        launcherRef.current?.focus();
       }
     }
     window.addEventListener("keydown", shortcut);
@@ -50,60 +58,57 @@ export function AppShell() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    setAgentOpen(false);
+    setAccountOpen(false);
+    setTopicSeed(null);
   }, [location.pathname]);
 
-  // Slide the capsule highlight under the active link. Purely presentational:
-  // NavLink still owns which item is active.
+  useEffect(() => {
+    if (!accountOpen) return;
+    function dismiss(event: PointerEvent) {
+      if (!accountRef.current?.contains(event.target as Node)) setAccountOpen(false);
+    }
+    function keyboard(event: KeyboardEvent) {
+      if (event.key === "Escape") { setAccountOpen(false); accountButton.current?.focus(); }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const items = [...(accountRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+        if (!items.length) return;
+        event.preventDefault();
+        const current = items.indexOf(document.activeElement as HTMLElement);
+        items[current < 0 ? event.key === "ArrowDown" ? 0 : items.length - 1 : (current + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", keyboard);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", keyboard); };
+  }, [accountOpen]);
+
   useLayoutEffect(() => {
-    const nav = navRef.current;
-    if (!nav) return;
-    const place = () => {
-      const active = nav.querySelector<HTMLElement>("a.active");
-      nav.style.setProperty("--pill-w", active ? `${active.offsetWidth}px` : "0px");
-      nav.style.setProperty("--pill-x", active ? `${active.offsetLeft}px` : "0px");
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [location.pathname]);
+    if (!agentOpen && wasOpen.current) launcherRef.current?.focus();
+    wasOpen.current = agentOpen;
+  }, [agentOpen]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell dl-app${location.pathname === "/home" ? " home-design" : ""}${onAgentPage ? " agent-page" : ""}${agentOpen && !onAgentPage ? " agent-is-open" : ""}`}>
       <header className="topbar">
         <NavLink to="/home" className="brand">
-          <span className="brand-mark" aria-hidden="true" />
+          <Mascot className="dl-brand-mascot" />
           DeepLingo
         </NavLink>
-        <div className="topnav-wrap">
-          <nav className="topnav" aria-label={t("Primary")} ref={navRef}>
-            <span className="topnav-pill" aria-hidden="true" />
-            {NAV_ITEMS.map((item) => (
-              <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "active" : "")}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d={item.icon} />
-                </svg>
-                {t(item.label)}
-              </NavLink>
-            ))}
-          </nav>
+        <PrimaryNavigation />
+        <div className="account-menu" ref={accountRef}>
+          <button ref={accountButton} type="button" className="dl-icon-btn account-trigger" aria-label={t("Account menu")} title={t("Account menu")}
+            aria-haspopup="menu" aria-expanded={accountOpen} aria-controls="account-menu" onClick={() => setAccountOpen(value => !value)}><Icon name="profile" /></button>
+          {accountOpen ? <nav id="account-menu" role="menu" aria-label={t("Account menu")}>
+            <NavLink role="menuitem" to="/account" onClick={() => setAccountOpen(false)}><Icon name="profile" /><T>Profile</T></NavLink>
+            <NavLink role="menuitem" to="/account#learning-preferences" onClick={() => setAccountOpen(false)}><Icon name="settings" /><T>Settings</T></NavLink>
+            <button type="button" role="menuitem" onClick={() => {
+              signOut().then(() => navigate("/signin", { replace: true })).catch(() => {});
+            }}><Icon name="logout" /><T>Sign out</T></button>
+          </nav> : null}
         </div>
-        <NavLink to="/account" className="account-chip" aria-label={t("Profile")}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0" />
-          </svg>
-        </NavLink>
-        <button
-          type="button"
-          className="btn ghost"
-          onClick={() => {
-            // AuthProvider handles failure visibly while the learner scope stays closed.
-            signOut().then(() => navigate("/signin", { replace: true })).catch(() => {});
-          }}
-        >
-          <T>Sign out</T>
-        </button>
       </header>
-      <div className={agentOpen && !onAgentPage ? "agent-layout with-agent" : "agent-layout"}>
+      <AgentPanelContext.Provider value={panelContext}><div className="agent-layout">
         <main className="content">
           {/* Lazy screens suspend here, so the shell and nav stay mounted. */}
           <Suspense fallback={<RouteContentLoading />}>
@@ -111,15 +116,19 @@ export function AppShell() {
           </Suspense>
         </main>
         {agentOpen && !onAgentPage ? <Suspense fallback={<p role="status"><T>Opening agent…</T></p>}>
-          <AgentDock key={location.pathname} onClose={closeAgent} />
+          <AgentDock key={location.pathname} onClose={closeAgent} onVideoHost={setAgentHost} videoPhase={videoPhase} topicSeed={topicSeed} onTopics={setTopicSeed} />
         </Suspense> : null}
-      </div>
-      {!onAgentPage ? <button ref={launcherRef} type="button" className="btn primary agent-launcher" aria-label={t("Open agent")}
-        aria-expanded={agentOpen} aria-controls="agent-panel" aria-keyshortcuts="Control+L Meta+L" onClick={() => setAgentOpen(open => !open)}>
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z" /><path d="M7 10h10M7 14h6" />
-        </svg>
-      </button> : null}
+      </div></AgentPanelContext.Provider>
+      {showAgentLauncher ? <div className="agent-launcher dl-agent dl-glass" role="group" aria-label="Tata">
+        <NavLink to={`/agent?${agentParams}`} className="ag-open" aria-label={t("Talk with Tata")} title={t("Open agent page")}>
+          <span className="agent-face"><Mascot className="dl-dock-mascot" /></span>
+          <span className="dl-agent__txt"><span className="dl-agent__title"><T>Talk with Tata</T></span><span className="dl-agent__sub"><T>Tap to talk with your agent</T></span></span>
+        </NavLink>
+        <button ref={launcherRef} type="button" className="dl-icon-btn dl-icon-btn--primary" aria-label={t("Open agent")}
+          aria-expanded={agentOpen} aria-controls="agent-panel" aria-keyshortcuts="Control+L Meta+L" onClick={() => setAgentOpen(true)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 15.4 12 9.8l5.6 5.6 1.4-1.4-7-7-7 7z" /></svg>
+        </button>
+      </div> : null}
     </div>
   );
 }

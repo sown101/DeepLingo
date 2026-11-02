@@ -3,7 +3,6 @@ import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./app/AuthProvider";
 import { RequireAuth } from "./app/RequireAuth";
 import { RequireOnboarding } from "./app/RequireOnboarding";
-import { AppShell } from "./app/AppShell";
 import { RouteSuspense } from "./app/RouteSuspense";
 import { ContainerProvider, buildContainer } from "./app/container";
 import { loadConfig, isConfigured } from "./lib/config";
@@ -11,10 +10,13 @@ import { createSupabaseGateway } from "./lib/auth/authGateway";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { ForgotPasswordScreen } from "./features/auth/ForgotPasswordScreen";
 import { ResetPasswordScreen } from "./features/auth/ResetPasswordScreen";
-import { T } from "./i18n/i18n";
+import { I18nProvider, T } from "./i18n/i18n";
 
 // Feature screens load on demand per route (see RouteSuspense). Auth stays
 // eager: it is the first surface every visitor reaches.
+const AppShell = lazy(() =>
+  import("./app/AppShell").then((m) => ({ default: m.AppShell })),
+);
 const OnboardingScreen = lazy(() =>
   import("./features/onboarding/OnboardingScreen").then((m) => ({ default: m.OnboardingScreen })),
 );
@@ -41,9 +43,6 @@ const QuickReviewScreen = lazy(() =>
 const ShadowingScreen = lazy(() =>
   import("./features/speaking/ShadowingScreen").then((m) => ({ default: m.ShadowingScreen })),
 );
-const JamScreen = lazy(() =>
-  import("./features/speaking/JamScreen").then((m) => ({ default: m.JamScreen })),
-);
 const WordListsScreen = lazy(() =>
   import("./features/words/WordListsScreen").then((m) => ({ default: m.WordListsScreen })),
 );
@@ -64,11 +63,13 @@ const AccountScreen = lazy(() =>
 );
 
 const AgentScreen = lazy(() => import("./features/companion/AgentScreen").then(module => ({ default: module.AgentScreen })));
+const LandingScreen = lazy(() => import("./features/landing/LandingScreen").then(module => ({ default: module.LandingScreen })));
 
-function AgentRedirect({ mode }: { mode: string }) {
+function AgentRedirect({ mode, practice }: { mode: string; practice?: string }) {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   params.set("mode", mode);
+  if (practice) params.set("practice", practice);
   return <Navigate replace to={{ pathname: "/agent", search: `?${params}`, hash: location.hash }} state={location.state} />;
 }
 
@@ -92,6 +93,14 @@ function ConfigGate({ children }: { children: React.ReactNode }) {
 }
 
 export function App() {
+  return <Routes>
+    <Route path="/" element={<RouteSuspense><LandingScreen /></RouteSuspense>} />
+    <Route path="/landing" element={<RouteSuspense><LandingScreen /></RouteSuspense>} />
+    <Route path="*" element={<ConfiguredApp />} />
+  </Routes>;
+}
+
+function ConfiguredApp() {
   const gateway = useMemo(() => createSupabaseGateway(loadConfig()), []);
   return (
     <ConfigGate>
@@ -110,10 +119,10 @@ function AppRoutesWithContainer() {
     <ContainerProvider container={container}>
       <RouteSuspense>
         <Routes>
-          <Route path="/signin" element={<AuthGate />} />
-          <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
-          <Route path="/privacy" element={<PrivacyScreen />} />
-          <Route path="/reset-password" element={<ResetPasswordScreen />} />
+          <Route path="/signin" element={<I18nProvider language="vi"><AuthGate /></I18nProvider>} />
+          <Route path="/forgot-password" element={<I18nProvider language="vi"><ForgotPasswordScreen /></I18nProvider>} />
+          <Route path="/privacy" element={<I18nProvider language="vi"><PrivacyScreen /></I18nProvider>} />
+          <Route path="/reset-password" element={<I18nProvider language="vi"><ResetPasswordScreen /></I18nProvider>} />
           <Route element={<RequireAuth />}>
             <Route path="/onboarding" element={<OnboardingGate />} />
             <Route element={<RequireOnboarding />}>
@@ -134,7 +143,7 @@ function AppRoutesWithContainer() {
                 <Route path="/review/quick" element={<QuickReviewScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
                 <Route path="/agent" element={<AgentScreen />} />
-                <Route path="/speaking/jam" element={<JamScreen />} />
+                <Route path="/speaking/jam" element={<AgentRedirect mode="voice" practice="jam" />} />
                 <Route path="/speaking" element={<AgentRedirect mode="conversation" />} />
                 <Route path="/companion" element={<AgentRedirect mode="conversation" />} />
                 <Route path="/companion/realtime" element={<AgentRedirect mode="voice" />} />

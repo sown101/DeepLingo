@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
-import { useModalDialog } from "../../lib/modalA11y";
 import type { LibraryVideoSummary } from "../../lib/api/dto";
 import { CoverageBadge } from "../coverage/CoverageViews";
 import type { CoverageSummary } from "../coverage/coverageModels";
 import { T, useT, tr } from "../../i18n/i18n";
+import { Mascot } from "../../design/Mascot";
 
 const POLL_INTERVAL_MS = 4_000;
 
@@ -15,7 +15,7 @@ export function LibraryScreen() {
   const t = useT();
   const { library, coverage } = useContainer();
   const queryClient = useQueryClient();
-  const [importOpen, setImportOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const libraryQuery = useQuery({
@@ -27,8 +27,7 @@ export function LibraryScreen() {
   // recompute on every render of the polling loop.
   const videos = useMemo(() => libraryQuery.data ?? [], [libraryQuery.data]);
 
-  // L1c: an estimate of how much of each video the learner can follow. It only decorates the cards:
-  // while it loads, or if it fails, the Library looks exactly as before.
+  // Coverage decorates and orders cards; unavailable estimates preserve the server order.
   const hasReadyVideo = videos.some((video) => video.processing_status === "ready");
   const coverageQuery = useQuery({
     queryKey: ["video-coverage"],
@@ -41,6 +40,15 @@ export function LibraryScreen() {
     () => new Map((coverageQuery.data ?? []).map((item) => [item.libraryItemId, item] as const)),
     [coverageQuery.data],
   );
+  const rankedVideos = useMemo(() => {
+    const rank = { suitable: 0, challenging: 1, hard: 2 };
+    return [...videos].sort((a, b) => {
+      const left = coverageById.get(a.library_item_id), right = coverageById.get(b.library_item_id);
+      const difference = (left?.label ? rank[left.label] : 3) - (right?.label ? rank[right.label] : 3);
+      return difference || (left?.coverage != null && right?.coverage != null
+        ? Math.abs(left.coverage - 0.95) - Math.abs(right.coverage - 0.95) : 0);
+    });
+  }, [videos, coverageById]);
   const activeIds = useMemo(
     () =>
       videos
@@ -77,7 +85,7 @@ export function LibraryScreen() {
   const importMutation = useMutation({
     mutationFn: (url: string) => library.importVideo(url),
     onSuccess: () => {
-      setImportOpen(false);
+      setImportUrl("");
       setActionError(null);
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
@@ -108,25 +116,33 @@ export function LibraryScreen() {
     },
   });
 
-  const [filter, setFilter] = useState<FilterKey>("all");
-
   function refresh() {
     libraryQuery.refetch();
   }
 
+  const validImportUrl = importUrl.trim().length <= 2048 && /^https?:\/\/[^\s]+$/i.test(importUrl.trim());
+
   return (
-    <section className="stack">
+    <section className="stack library-screen">
       <div className="page-head">
-        <div className="stack tight">
-          <h1><T>Library</T></h1>
-          <p className="muted page-sub"><T>Import a YouTube video to start learning from real content.</T></p>
-        </div>
-        <div className="row">
-          <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
-            <T>Add video</T>
-          </button>
-        </div>
+        <h1><T>Library</T></h1>
       </div>
+
+      <form className="library-import-bar" onSubmit={event => {
+        event.preventDefault();
+        if (validImportUrl && !importMutation.isPending) {
+          setActionError(null);
+          importMutation.mutate(importUrl.trim());
+        }
+      }}>
+        <label className="sr-only" htmlFor="library-inline-url"><T>Paste a YouTube link</T></label>
+        <input id="library-inline-url" type="url" required maxLength={2048} value={importUrl} disabled={importMutation.isPending}
+          placeholder={t("Paste a YouTube link")}
+          onChange={event => setImportUrl(event.target.value)} />
+        <button className="btn primary" disabled={importMutation.isPending || !validImportUrl}>
+          {importMutation.isPending ? <T>Importing…</T> : <T>Add</T>}
+        </button>
+      </form>
 
       {actionError ? (
         <div className="banner error" role="alert">
@@ -147,37 +163,13 @@ export function LibraryScreen() {
 
       {!libraryQuery.isLoading && !libraryQuery.isError && videos.length === 0 ? (
         <div className="card empty-state">
+          <Mascot state="listen" />
           <h2><T>Your Library is empty</T></h2>
-          <p className="muted"><T>Import a YouTube video to start learning from real content.</T></p>
-          <button type="button" className="btn primary" onClick={() => setImportOpen(true)}>
-            <T>Add your first video</T>
-          </button>
-        </div>
-      ) : null}
-
-      {videos.length > 0 ? (
-        <div className="segmented" role="group" aria-label={t("Filter videos")}>
-          <span
-            className="segmented-thumb"
-            aria-hidden="true"
-            style={{ transform: `translateX(${FILTERS.findIndex((f) => f.key === filter) * 100}%)` }}
-          />
-          {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              aria-pressed={filter === f.key}
-              className={filter === f.key ? "active" : ""}
-              onClick={() => setFilter(f.key)}
-            >
-              {t(f.label)}
-            </button>
-          ))}
         </div>
       ) : null}
 
       <ul className="library-list">
-        {videos.filter((video) => matchesFilter(video, filter)).map((video) => (
+        {rankedVideos.map((video) => (
           <LibraryCard
             key={video.library_item_id}
             video={video}
@@ -191,16 +183,6 @@ export function LibraryScreen() {
         ))}
       </ul>
 
-      {importOpen ? (
-        <ImportDialog
-          busy={importMutation.isPending}
-          onCancel={() => {
-            setImportOpen(false);
-            setActionError(null);
-          }}
-          onSubmit={(url) => importMutation.mutate(url)}
-        />
-      ) : null}
     </section>
   );
 }
@@ -335,59 +317,6 @@ function formatDuration(durationMs: number | null): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-function ImportDialog({
-  busy,
-  onSubmit,
-  onCancel,
-}: {
-  busy: boolean;
-  onSubmit: (url: string) => void;
-  onCancel: () => void;
-}) {
-  const t = useT();
-  const [url, setUrl] = useState("");
-  const dialogRef = useModalDialog<HTMLFormElement>(onCancel);
-  const valid = /^https?:\/\/[^\s]+$/i.test(url.trim());
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (valid) onSubmit(url.trim());
-  }
-  return (
-    <div className="dialog-backdrop">
-      <form
-        ref={dialogRef}
-        className="card dialog"
-        onSubmit={submit}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="import-dialog-title"
-        tabIndex={-1}
-      >
-        <h2 id="import-dialog-title"><T>Import YouTube video</T></h2>
-        <p className="muted"><T>Paste a YouTube link. Processing may take a few minutes.</T></p>
-        <label htmlFor="video-url"><T>Video URL</T></label>
-        <input
-          id="video-url"
-          type="url"
-          required
-          placeholder={t("https://www.youtube.com/watch?v=…")}
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          autoFocus
-        />
-        <div className="row end">
-          <button type="button" className="btn ghost" onClick={onCancel}>
-            <T>Cancel</T>
-          </button>
-          <button type="submit" className="btn primary" disabled={busy || !valid}>
-            {busy ? <T>Importing…</T> : <T>Import</T>}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
 export function importErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.detail.code === "invalid_video_url") {
@@ -409,25 +338,4 @@ export function importErrorMessage(error: unknown): string {
     return tr("The video could not be imported. Please check the link and try again.");
   }
   return tr("The video could not be imported. Please try again.");
-}
-
-type FilterKey = "all" | "ready" | "preparing";
-
-const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "ready", label: "Ready" },
-  { key: "preparing", label: "Preparing" },
-];
-
-// Presentation-only filter over server statuses; it never changes them.
-function matchesFilter(video: LibraryVideoSummary, filter: FilterKey): boolean {
-  if (filter === "all") return true;
-  const ready = video.processing_status === "ready" && video.learning_status === "ready";
-  if (filter === "ready") return ready;
-  return (
-    video.processing_status === "pending" ||
-    video.processing_status === "processing" ||
-    (video.processing_status === "ready" &&
-      (video.learning_status === "processing" || video.learning_status === "not_started"))
-  );
 }

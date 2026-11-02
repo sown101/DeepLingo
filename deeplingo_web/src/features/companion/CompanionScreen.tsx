@@ -38,6 +38,9 @@ export function CompanionScreen() {
         key={params.toString()}
         entry={selected.entry}
         item={selected.item}
+        topicId={params.get("topic") ?? undefined}
+        scenarioId={params.get("scenario") ?? undefined}
+        swapRoles={params.get("swap") === "1"}
         onLeave={() => navigate(selected.item ? `/library/videos/${selected.item}` : "/home")}
       />
     </div>

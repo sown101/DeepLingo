@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -52,6 +52,16 @@ function fakeLibraryApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
 }
 
 describe("Library", () => {
+  it.each([false, true])("has only one import form, including when videos exist: %s", async (hasVideo) => {
+    renderWithProviders(<LibraryScreen />, { library: fakeLibraryApi({ listVideos: vi.fn().mockResolvedValue(hasVideo ? [readyItem] : []) }) });
+    await screen.findByText(hasVideo ? "Me at the zoo" : "Your Library is empty");
+    expect(screen.queryByRole("button", { name: "Add video" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add your first video" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Add" })).toHaveLength(1);
+    expect(screen.getByLabelText("Paste a YouTube link")).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("shows ready items with an Open link", async () => {
     renderWithProviders(<LibraryScreen />, { library: fakeLibraryApi() });
     expect(await screen.findByText("Me at the zoo")).toBeInTheDocument();
@@ -68,11 +78,45 @@ describe("Library", () => {
     const library = fakeLibraryApi();
     renderWithProviders(<LibraryScreen />, { library });
     await screen.findByText("Me at the zoo");
-    await userEvent.click(screen.getByRole("button", { name: "Add video" }));
-    await userEvent.type(screen.getByLabelText("Video URL"), "https://youtu.be/jNQXAC9IVRw");
-    await userEvent.click(screen.getByRole("button", { name: "Import" }));
+    await userEvent.type(screen.getByLabelText("Paste a YouTube link"), "https://youtu.be/jNQXAC9IVRw{Enter}");
     await vi.waitFor(() => expect(library.importVideo).toHaveBeenCalled());
     expect(library.importVideo).toHaveBeenCalledWith("https://youtu.be/jNQXAC9IVRw");
+    expect(library.importVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks invalid input and duplicate submissions while an import is pending", async () => {
+    let complete!: (value: LearnerVideoImportResponse) => void;
+    const pending = new Promise<LearnerVideoImportResponse>(resolve => { complete = resolve; });
+    const library = fakeLibraryApi({ importVideo: vi.fn().mockReturnValue(pending) });
+    renderWithProviders(<LibraryScreen />, { library });
+    await screen.findByText("Me at the zoo");
+    const input = screen.getByLabelText("Paste a YouTube link");
+    const submit = screen.getByRole("button", { name: "Add" });
+    expect(submit).toBeDisabled();
+    await userEvent.type(input, "not-a-url");
+    expect(submit).toBeDisabled();
+    expect(library.importVideo).not.toHaveBeenCalled();
+    await userEvent.clear(input);
+    await userEvent.type(input, "https://youtu.be/jNQXAC9IVRw{Enter}");
+    await vi.waitFor(() => expect(input).toBeDisabled());
+    expect(submit).toBeDisabled();
+    fireEvent.submit(input.closest("form")!);
+    expect(library.importVideo).toHaveBeenCalledTimes(1);
+    await act(async () => { complete({ command_status: "accepted", item: readyItem }); });
+    expect(input).toHaveValue("");
+  });
+
+  it("shows a safe API error in the same form and retains the URL for retry", async () => {
+    const { ApiError } = await import("../../lib/api/errors");
+    const library = fakeLibraryApi({ importVideo: vi.fn().mockRejectedValue(new ApiError("validation", 400, { code: "invalid_video_url", message: "private diagnostic" })) });
+    renderWithProviders(<LibraryScreen />, { library });
+    await screen.findByText("Me at the zoo");
+    const input = screen.getByLabelText("Paste a YouTube link");
+    await userEvent.type(input, "https://example.test/video{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That link is not a valid YouTube URL.");
+    expect(input).toHaveValue("https://example.test/video");
+    expect(screen.queryByText("private diagnostic")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
   });
 
   it("offers Retry only when failure.retryable is true", async () => {

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useInRouterContext, useLocation } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
 import type { SaveWordRequest } from "./wordsApi";
 import { aboveLevelNotice, type AboveLevelNotice } from "./wordsModels";
+import { AgentPanelContext } from "../../app/AgentPanelContext";
 import { T, tr } from "../../i18n/i18n";
 
 // "Add to my words" and, for a prepared occurrence, "I know this". Saving sends
@@ -17,6 +18,7 @@ export function WordActions({
   save: SaveWordRequest;
   knownCheckPath?: string;
 }) {
+  const agent = useContext(AgentPanelContext);
   const inRouter = useInRouterContext();
   const { words } = useContainer();
   const queryClient = useQueryClient();
@@ -50,9 +52,7 @@ export function WordActions({
         ) : null}
       </div>
       {saved && videoPath && inRouter ? <SavedVideoLink to={videoPath} /> : null}
-      {knownCheckPath ? (
-        <p className="small muted"><T>“I know this” starts a short check. Get every answer right and the word leaves new practice.</T></p>
-      ) : null}
+      {saved && agent?.openTopics ? <button type="button" className="btn secondary small" onClick={() => agent.openTopics?.(saved.conceptId)}><T>Organise with Tata</T></button> : null}
       {notice ? (
         <div role="alert" className="above-level-confirm stack">
           <p className="small">

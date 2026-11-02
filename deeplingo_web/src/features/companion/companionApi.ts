@@ -4,6 +4,9 @@ import {
   parseAgentConsent,
   parseAgentSignals,
   parseCompanionTurn,
+  parseCompanionFeedback,
+  parseRoleplayScenarios,
+  type CompanionFeedback,
   type AgentConsent,
   type AgentSignal,
   type CompanionEntry,
@@ -19,10 +22,12 @@ const TURN_TIMEOUT_MS = 45_000;
 export class CompanionApi {
   constructor(private readonly client: ApiClient) {}
 
-  async start(entry: CompanionEntry, libraryItemId: string | null): Promise<CompanionTurn> {
+  async scenarios() { return parseRoleplayScenarios(await this.client.get<unknown>("/learner/me/companion/scenarios")); }
+
+  async start(entry: CompanionEntry, libraryItemId: string | null, context?: { segment_id?: string; topic_id?: string; scenario_id?: string; swap_roles?: boolean }): Promise<CompanionTurn> {
     const body = entry === "video" && libraryItemId ? { entry, library_item_id: libraryItemId } : { entry };
     return parseCompanionTurn(
-      await this.client.post<unknown>("/learner/me/companion/sessions", body, { timeoutMs: TURN_TIMEOUT_MS }),
+      await this.client.post<unknown>("/learner/me/companion/sessions", { ...body, ...context }, { timeoutMs: TURN_TIMEOUT_MS }),
     );
   }
 
@@ -38,11 +43,11 @@ export class CompanionApi {
   }
 
   /** The learner left: the server closes the conversation and adds its follow-ups to today's plan. */
-  async finish(sessionTicket: string): Promise<void> {
+  async finish(sessionTicket: string): Promise<CompanionFeedback> {
     const form = new FormData();
     form.append("session_ticket", sessionTicket);
     form.append("day", localDay());
-    await this.client.postForm<unknown>("/learner/me/companion/finish", form, { timeoutMs: TURN_TIMEOUT_MS });
+    return parseCompanionFeedback(await this.client.postForm<unknown>("/learner/me/companion/finish", form, { timeoutMs: TURN_TIMEOUT_MS }));
   }
 
   async getAgentConsent(): Promise<AgentConsent> {

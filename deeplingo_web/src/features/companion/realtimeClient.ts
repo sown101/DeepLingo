@@ -227,7 +227,7 @@ export class RealtimeSession {
 
   constructor(private readonly url: string, private readonly handlers: RealtimeHandlers) {}
 
-  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; topic_id?: string; segment_id?: string }): void {
+  open(token: string, start: { entry: CompanionEntry; library_item_id: string | null; day: string; topic_id?: string; segment_id?: string; scenario_id?: string; swap_roles?: boolean }): void {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -238,6 +238,7 @@ export class RealtimeSession {
         ...(start.entry === "video" && start.library_item_id ? { library_item_id: start.library_item_id } : {}),
         ...(start.topic_id ? { topic_id: start.topic_id } : {}),
         ...(start.segment_id ? { segment_id: start.segment_id } : {}),
+        ...(start.scenario_id ? { scenario_id: start.scenario_id, swap_roles: start.swap_roles ?? false } : {}),
       }));
     };
     socket.onmessage = (message: MessageEvent) => {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
+import { SelectField } from "../../design/Controls";
 import { useT } from "../../i18n/i18n";
 
 type Question = { id: string; grammar_key: string; prompt: string; options: { id: string; text: string }[] };
@@ -57,41 +58,41 @@ export function GrammarReview({ scope = "current" }: { scope?: string }) {
     return raw as Grade;
   }, onSuccess: data => { setGrade(data); void catalog.refetch(); } });
   function next() { setIndex(value => value + 1); setChoice(""); setGrade(null); setAttempt(crypto.randomUUID()); answer.reset(); }
-  return <section className="stack" aria-label={t("Grammar review")}>
-    <h2>{t("Grammar review")}</h2>
-    <p>{t("Right and wrong answers are saved separately for each grammar point.")}</p>
+  return <section className="stack grammar-review" aria-label={t("Grammar review")}>
     {catalog.isPending ? <p role="status">{t("Loading…")}</p> : null}
-    {catalog.isError ? <div role="alert">{t("The practice could not be loaded.")} <button onClick={() => void catalog.refetch()}>{t("Retry")}</button></div> : null}
+    {catalog.isError ? <div role="alert">{t("The practice could not be loaded.")} <button className="btn secondary" onClick={() => void catalog.refetch()}>{t("Retry")}</button></div> : null}
     {catalog.data?.levels.length === 0 ? <p>{t("Content for your language is being prepared.")}</p> : null}
-    {!batch && !!catalog.data?.levels.length ? <div className="stack">
-      <label>{t("Level")} <select value={level || catalog.data.levels[0]} onChange={e => setLevel(e.target.value)}>
+    {!batch && !!catalog.data?.levels.length ? <div className="card stack grammar-setup">
+      <div className="grammar-filters">
+      <SelectField id="grammar-level" label={t("Level")} inset value={level || catalog.data.levels[0]} onChange={e => setLevel(e.target.value)}>
         {catalog.data.levels.map(v => <option key={v}>{v}</option>)}
-      </select></label>
-      <label>{t("Grammar group")} <select value={topic} onChange={e => { setTopic(e.target.value); setPoint(""); }}>
+      </SelectField>
+      <SelectField id="grammar-topic" label={t("Grammar group")} inset value={topic} onChange={e => { setTopic(e.target.value); setPoint(""); }}>
         <option value="">{t("All groups")}</option>{catalog.data.topics.map(t => <option key={t.key} value={t.key}>{t.title}</option>)}
-      </select></label>
-      <label>{t("Grammar point")} <select value={point} onChange={e => setPoint(e.target.value)}>
+      </SelectField>
+      <SelectField id="grammar-point" label={t("Grammar point")} inset value={point} onChange={e => setPoint(e.target.value)}>
         <option value="">{t("All points")}</option>{catalog.data.points.filter(p => !topic || p.topic_key === topic).map(p =>
           <option key={p.key} value={p.key}>{p.title}</option>)}
-      </select></label>
+      </SelectField>
+      </div>
       <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate()}>{t("Start")}</button>
       {start.isError ? <p role="alert">{t("The questions could not be loaded. Please try again.")}</p> : null}
-      <ul>{catalog.data.points.map(p => <li key={p.key}>{t("{title}: {correct} correct, {wrong} wrong", { title: p.title, correct: p.correct_count, wrong: p.incorrect_count })}</li>)}</ul>
+      <ul className="grammar-points">{catalog.data.points.map(p => <li key={p.key}>{t("{title}: {correct} correct, {wrong} wrong", { title: p.title, correct: p.correct_count, wrong: p.incorrect_count })}</li>)}</ul>
     </div> : null}
-    {batch && question ? <div className="card stack">
-      <p>{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>
-      <fieldset disabled={answer.isPending || answer.isError || !!grade}><legend>{t("Choose an answer")}</legend>
-        {question.options.map(o => <label key={o.id} className="row"><input type="radio" name="grammar-choice"
+    {batch && question ? <div className="card stack grammar-question">
+      <p className="small muted">{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>
+      <fieldset className="grammar-options" disabled={answer.isPending || answer.isError || !!grade}><legend>{t("Choose an answer")}</legend>
+        {question.options.map(o => <label key={o.id} className="grammar-option" data-result={grade ? o.id === grade.correct_option_id ? "correct" : o.id === choice ? "incorrect" : undefined : undefined}><input type="radio" name="grammar-choice"
           value={o.id} checked={choice === o.id} onChange={() => setChoice(o.id)} />{o.text}</label>)}
       </fieldset>
       {!grade ? <button className="btn primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>{t("Check")}</button> : null}
       {answer.isError ? <p role="alert">{t("The result was not received. Press Check to send it again.")}</p> : null}
-      {grade ? <div role="status"><strong>{grade.is_correct ? t("Correct") : t("Not quite")}</strong>
+      {grade ? <div role="status" className="stack grammar-feedback"><strong>{grade.is_correct ? t("Correct") : t("Not quite")}</strong>
         <p>{t("Answer: {answer}", { answer: question.options.find(o => o.id === grade.correct_option_id)?.text ?? "" })}</p><p>{grade.explanation}</p>
         <button className="btn primary" onClick={next}>{t("Next question")}</button></div> : null}
-      <button disabled={answer.isPending} onClick={() => { setBatch(null); answer.reset(); }}>{t("Choose another set")}</button>
+      <button className="btn ghost" disabled={answer.isPending} onClick={() => { setBatch(null); answer.reset(); }}>{t("Choose another set")}</button>
     </div> : null}
     {batch && !question ? <div role="status"><p>{t("Practice round complete.")}</p>
-      <button onClick={() => setBatch(null)}>{t("Choose another set")}</button></div> : null}
+      <button className="btn secondary" onClick={() => setBatch(null)}>{t("Choose another set")}</button></div> : null}
   </section>;
 }

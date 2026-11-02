@@ -51,9 +51,6 @@ export function VideoDetailScreen() {
             <button type="button" className="btn secondary" onClick={() => detailQuery.refetch()}>
               <T>Retry</T>
             </button>
-            <Link className="btn ghost" to="/library">
-              <T>Back to Library</T>
-            </Link>
           </div>
         </div>
       </section>
@@ -64,10 +61,6 @@ export function VideoDetailScreen() {
 
   return (
     <section className="stack video-detail">
-      <Link className="back-link" to="/library">
-        <T>Back to Library</T>
-      </Link>
-
       <div className="detail-layout">
         <Link
           className="detail-hero-link"
@@ -91,7 +84,7 @@ export function VideoDetailScreen() {
           <p className="muted">
             {video.language_code}
             {video.duration_ms && video.duration_ms > 0
-              ? ` · ${Math.floor(video.duration_ms / 60000)} min`
+              ? <> · <T n={Math.floor(video.duration_ms / 60000)}>{"{n} min"}</T></>
               : ""}
           </p>
 
@@ -99,7 +92,7 @@ export function VideoDetailScreen() {
             <Link className="action-card primary" aria-describedby={`${libraryItemId}-watch-desc`} to={`/library/videos/${libraryItemId}/watch`}>
               <span className="action-icon watch" aria-hidden="true" />
               <span className="action-text">
-                <strong>{resumeMs > 0 ? `Continue ${formatClock(resumeMs)}` : <T>Watch</T>}</strong>
+                <strong>{resumeMs > 0 ? <T v1={formatClock(resumeMs)}>{"Continue {v1}"}</T> : <T>Watch</T>}</strong>
                 <span id={`${libraryItemId}-watch-desc`} aria-hidden="true">
                   {resumeMs > 0 ? <T>Pick up where you left off</T> : <T>With an interactive transcript</T>}
                 </span>

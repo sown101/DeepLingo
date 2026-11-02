@@ -4,7 +4,7 @@ import type { FeedbackBand, SpeakingScores, SpeakingWord } from "./speakingModel
 import { T, useT, tr } from "../../i18n/i18n";
 
 export const BAND_COPY: Record<FeedbackBand, { title: string; hint: string }> = {
-  excellent: { title: "Excellent!", hint: "Native-like. Try a longer sentence next." },
+  excellent: { title: "Excellent!", hint: "Clear and steady. Try a longer sentence next." },
   good: { title: "Good job", hint: "Clear overall — polish the highlighted words." },
   fair: { title: "Getting there", hint: "Listen again and copy the rhythm." },
   retry: { title: "Let's try again", hint: "Play the original, then repeat slowly and clearly." },

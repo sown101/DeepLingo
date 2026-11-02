@@ -33,6 +33,9 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
           if (cold) { libraryHeld = true; await libraryGate; }
           body = [video];
         } else if (path.endsWith("/video-coverage")) body = [];
+        else if (path.endsWith("/activity-calendar")) body = {
+          days: [{ date: "2026-10-27", attempts: 2 }], active_days: 1, current_streak_days: 1,
+        };
         else if (path.endsWith("/words")) body = { words: [], summary: null };
         else if (path.endsWith("/speaking-sessions")) {
           const selected = url.searchParams.get("library_item_id"); historySelectors.push(selected);

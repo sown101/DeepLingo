@@ -20,7 +20,7 @@ describe("Vietnamese interface on the newest screens (FR-6.1)", () => {
       points: [{ key: "en.a1.t", title: "Điểm", topic_key: "t", correct_count: 2, incorrect_count: 1 }], questions: [] };
     mount({ client: { get: async () => catalog } }, <GrammarReview />);
     expect(await screen.findByRole("button", { name: "Bắt đầu" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Ôn tập ngữ pháp" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Ôn tập ngữ pháp" })).toBeInTheDocument();
     expect(screen.getByText("Điểm: 2 đúng, 1 sai")).toBeInTheDocument();
     expect(screen.getByText("Tất cả nhóm")).toBeInTheDocument();
   });
@@ -28,7 +28,7 @@ describe("Vietnamese interface on the newest screens (FR-6.1)", () => {
   it("shows the notebook proposals in Vietnamese", async () => {
     const words = { list: vi.fn().mockResolvedValue({ words: [] }) };
     mount({ words, client: { post: vi.fn() } }, <NotebookTopicSuggestions language="en" />);
-    expect(await screen.findByRole("heading", { name: "Agent đề xuất gom từ" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Agent đề xuất gom từ" })).toBeInTheDocument();
     expect(await screen.findByText("Bạn chưa có từ đã lưu cho ngôn ngữ này.")).toBeInTheDocument();
     expect(screen.getByText("Chọn từ đã lưu (0/50)")).toBeInTheDocument();
   });

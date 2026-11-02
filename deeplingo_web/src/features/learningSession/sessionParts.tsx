@@ -93,7 +93,7 @@ export function SessionErrorCard({
   onRetrySubmission,
 }: {
   state: LearningSessionState;
-  exit: { to: string; label: string };
+  exit?: { to: string; label: string };
   onRestart: () => void;
   onContinue: () => void;
   onRetrySubmission: () => void;
@@ -119,9 +119,9 @@ export function SessionErrorCard({
             <T>Retry submission</T>
           </button>
         ) : null}
-        <Link className="btn ghost" to={exit.to}>
+        {exit ? <Link className="btn ghost" to={exit.to}>
           <T>{exit.label}</T>
-        </Link>
+        </Link> : null}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
@@ -12,6 +12,9 @@ import {
   type MyWord,
   type WordStatus,
 } from "./wordsModels";
+import "./words.css";
+import { Icon } from "../../design/Icon";
+import { AgentPanelContext } from "../../app/AgentPanelContext";
 import { T, useT, tr } from "../../i18n/i18n";
 
 type Filter = "all" | Exclude<WordStatus, "backlog">;
@@ -59,8 +62,6 @@ export function MyWordsScreen() {
   });
 
   const all = (wordsQuery.data?.words ?? []).map(word => word.status === "backlog" ? { ...word, status: "active" as const } : word);
-  const summary = wordsQuery.data?.summary ?? null;
-  const declaredLevel = profileQuery.data?.declared_level !== undefined ? profileQuery.data.declared_level : summary?.declaredLevel;
   const shown = filter === "all" ? all : all.filter((word) => word.status === filter);
   const count = (value: Filter) => (value === "all" ? all.length : all.filter((word) => word.status === value).length);
   const busy = remove.isPending || restore.isPending || changeStatus.isPending;
@@ -69,19 +70,7 @@ export function MyWordsScreen() {
     <section className="stack my-words">
       <div className="row between">
         <h1><T>My words</T></h1>
-        <div className="row">
-          <Link className="btn secondary small" to="/agent?mode=voice&entry=home"><T>Speak with your agent</T></Link>
-          <Link className="btn secondary small" to="/words/lists"><T>Notebooks</T></Link>
-          <Link className="btn secondary small" to="/learning-progress"><T>Learning progress</T></Link>
-        </div>
       </div>
-      <p className="muted">
-        <T>Saved words are ready for review right away. Pause a word when you want a break. A quick check is the only way to mark a word known.</T>
-      </p>
-
-      {language && declaredLevel === null ? <p className="muted small">
-        <Link to="/account"><T>Set your level in Profile</T></Link> <T>for word-level warnings and video coverage estimates.</T>
-      </p> : null}
 
       {language ? <AddWord languageCode={language} /> : null}
 
@@ -108,13 +97,7 @@ export function MyWordsScreen() {
         </div>
       ) : null}
       {wordsQuery.isSuccess && shown.length === 0 ? (
-        <p className="muted">
-          {filter === "known"
-            ? <T>No known words yet. Tap a highlighted word while watching and choose “I know this”.</T>
-            : filter === "all"
-              ? <T>No words yet. Tap any word in a transcript and choose “Add to my words”, or add one above.</T>
-              : <T>No words here.</T>}
-        </p>
+        <div className="empty-state words-empty"><Icon name="book" /><p><T>No words here.</T></p></div>
       ) : null}
 
       <ul className="word-list">
@@ -152,16 +135,15 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
           {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
           {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
         </div>
-        <button type="button" className="btn ghost small" onClick={onRemove} disabled={busy}
+        <button type="button" className="dl-icon-btn word-remove" onClick={onRemove} disabled={busy}
                 aria-label={t("Remove {word}", { word: word.text })}>
-          <T>Remove</T>
+          <Icon name="trash" />
         </button>
       </div>
       {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
       <p className="small muted">
         {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
-        {word.nextReviewAt ? `Next review ${new Date(word.nextReviewAt).toLocaleDateString()}` : <T>Not reviewed yet</T>}
-        {" · "}
+        {word.nextReviewAt ? <T date={new Date(word.nextReviewAt).toLocaleDateString()}>{"Next review {date}"}</T> : null}
         <span className="rung" title={t("How far you have got with this word")}>
           {t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}
         </span>
@@ -169,15 +151,15 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
       {!known ? (
         <p className="row small">
           {word.status === "suspended" ? (
-            <button type="button" className="btn secondary small" disabled={busy} onClick={() => onStatus("active")}
+            <button type="button" className="dl-icon-btn" disabled={busy} onClick={() => onStatus("active")}
                     aria-label={t("Resume {word}", { word: word.text })}>
-              <T>Resume</T>
+              <Icon name="play" />
             </button>
           ) : null}
           {word.status !== "suspended" ? (
-            <button type="button" className="btn ghost small" disabled={busy} onClick={() => onStatus("suspended")}
+            <button type="button" className="dl-icon-btn" disabled={busy} onClick={() => onStatus("suspended")}
                     aria-label={t("Pause {word}", { word: word.text })}>
-              <T>Pause</T>
+              <Icon name="pause" />
             </button>
           ) : null}
         </p>
@@ -212,9 +194,9 @@ function WordExamples({ word }: { word: MyWord }) {
   const items = examples.data ?? [];
   return (
     <div className="word-examples">
-      <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)}
-              aria-label={t("Examples for {word}", { word: word.text })}>
-        {open ? <T>Hide examples</T> : <T>Examples</T>}
+      <button type="button" className="dl-icon-btn word-examples-toggle" aria-expanded={open} onClick={() => setOpen(!open)}
+              aria-label={t("Examples for {word}", { word: word.text })} title={t("Examples for {word}", { word: word.text })}>
+        <Icon name="book" />
       </button>
       {open && examples.isLoading ? <p role="status" className="small muted"><T>Loading examples…</T></p> : null}
       {open && examples.isError ? <p role="alert" className="error small"><T>Examples could not be loaded.</T></p> : null}
@@ -245,6 +227,7 @@ function WordExamples({ word }: { word: MyWord }) {
 }
 
 function ExampleItem({ example }: { example: ExampleSentence }) {
+  const t = useT();
   const { text, startCodepoint: start, endCodepoint: end } = example;
   const chars = Array.from(text);
   const marked = start !== null && end !== null && end <= chars.length;
@@ -268,7 +251,7 @@ function ExampleItem({ example }: { example: ExampleSentence }) {
           {example.licenseName ? (
             <>, {example.licenseUrl ? <a href={example.licenseUrl} target="_blank" rel="noopener noreferrer">{example.licenseName}</a> : example.licenseName}</>
           ) : null}
-          {example.sourceKind === "corpus" ? `, sentence by ${example.author ?? "Tatoeba contributors"}` : ""}
+          {example.sourceKind === "corpus" ? <>, <T author={example.author ?? t("Tatoeba contributors")}>{"sentence by {author}"}</T></> : null}
         </small>
       ) : null}
     </li>
@@ -289,12 +272,13 @@ interface Pick {
 }
 
 function AddWord({ languageCode }: { languageCode: string }) {
+  const agent = useContext(AgentPanelContext);
   const t = useT();
   const { words } = useContainer();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<DictionaryEntryResult[] | null>(null);
-  const [added, setAdded] = useState<string | null>(null);
+  const [added, setAdded] = useState<MyWord | null>(null);
   // A word above the learner's declared level is added only after one confirmation.
   const [pending, setPending] = useState<{ pick: Pick; notice: AboveLevelNotice } | null>(null);
   const search = useMutation({
@@ -308,7 +292,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
         ...(pick.acknowledged ? { acknowledge_above_level: true } : {}),
       }),
     onSuccess: (word) => {
-      setAdded(word.text);
+      setAdded(word);
       setPending(null);
       void queryClient.invalidateQueries({ queryKey: ["my-words"] });
     },
@@ -339,12 +323,13 @@ function AddWord({ languageCode }: { languageCode: string }) {
           maxLength={80}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <button type="submit" className="btn secondary" disabled={!query.trim() || search.isPending}>
-          {search.isPending ? <T>Searching…</T> : <T>Search</T>}
+        <button type="submit" className="dl-icon-btn dl-icon-btn--primary" aria-label={t("Search")} title={t("Search")} disabled={!query.trim() || search.isPending}>
+          <Icon name="search" />
         </button>
       </form>
       {search.isError ? <p className="error" role="alert">{searchError(search.error)}</p> : null}
-      {added ? <p role="status" className="feedback correct"><T added={added}>{"“{added}” was added to your words."}</T></p> : null}
+      {added ? <p role="status" className="feedback correct"><T added={added.text}>{"“{added}” was added to your words."}</T></p> : null}
+      {added && agent?.openTopics ? <button type="button" className="btn secondary small" onClick={() => agent.openTopics?.(added.conceptId)}><T>Organise with Tata</T></button> : null}
       {pending ? (
         <div role="alert" className="above-level-confirm stack">
           <p>
@@ -371,7 +356,6 @@ function AddWord({ languageCode }: { languageCode: string }) {
             <span className="expression">{entry.headword}</span>
             {entry.level ? <span className="level-badge"> {entry.level}</span> : null}
           </p>
-          <p className="small muted"><T>Choose the meaning you want to learn:</T></p>
           <ul className="sense-list">
             {entry.senses.map((sense) => (
               <li key={sense.senseId} className="row between">
@@ -420,7 +404,6 @@ function OutOfQuickReview({ words, busy, onRestore }: {
   return (
     <section className="stack" aria-labelledby="out-of-quick-review">
       <h2 id="out-of-quick-review"><T>Out of Quick review</T></h2>
-      <p className="muted small"><T>Words you looked up and removed with “Remove this word from Quick review”.</T></p>
       <ul className="word-list">
         {words.map((word) => (
           <li key={word.conceptId} className="card word-row row between">

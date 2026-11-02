@@ -204,6 +204,8 @@ class _Start(BaseModel):
     topic_id: UUID | None = None
     # The transcript part the learner is watching; the server re-checks that it belongs to their video.
     segment_id: UUID | None = None
+    scenario_id: str | None = Field(default=None, min_length=1, max_length=40)
+    swap_roles: bool = False
 
 
 @dataclass
@@ -329,7 +331,8 @@ class RealtimeCompanionService:
         try:
             try:
                 prepared = await asyncio.to_thread(self.companion.prepare, user, start.entry, start.library_item_id,
-                                                   start.segment_id, start.topic_id)
+                    start.segment_id, start.topic_id,
+                    **({"scenario_id": start.scenario_id, "swap_roles": start.swap_roles} if start.scenario_id else {}))
             except SpeakingPracticeError as exc:
                 await self._refuse(channel, 4400, exc.code, str(exc))
                 return
@@ -373,6 +376,8 @@ class RealtimeCompanionService:
             learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
             excerpt=ticket.excerpt,
             support_language=ticket.support_language_code, recurring_errors=session.recurring_errors)
+        from app.modules.learning.domain.roleplay import roleplay_instruction
+        instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         try:
             connection = await self.voice.open(language_code=ticket.language_code, instruction=instruction,
                                                silence_ms=self.policy.limits.end_of_turn_silence_ms)

@@ -93,8 +93,11 @@ describe("Transcript grammar", () => {
     expect(playback.recordLookup).not.toHaveBeenCalled();
     expect(playback.getConcept).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Close grammar explanation" }));
-    await userEvent.selectOptions(screen.getByLabelText("When selecting text"), "grammar");
-    await userEvent.click(within(transcript).getByText("happy", { selector: ".word" }));
+    expect(screen.queryByLabelText("When selecting text")).not.toBeInTheDocument();
+    const range = document.createRange();
+    range.selectNodeContents(within(transcript).getByText("happy", { selector: ".word" }).firstChild!);
+    window.getSelection()?.removeAllRanges(); window.getSelection()?.addRange(range);
+    await userEvent.click(within(transcript).getByRole("button", { name: /^Analyse sentence$/ }));
     await waitFor(() => expect(playback.explainGrammar).toHaveBeenLastCalledWith(ITEM, SEG, { start: 5, end: 10 }, "selection"));
     expect(playback.lookup).not.toHaveBeenCalled();
     expect(playback.recordLookup).not.toHaveBeenCalled();

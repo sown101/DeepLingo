@@ -6,6 +6,7 @@ import { MicrophoneError, startPcmRecorder, type PcmRecorder } from "../../lib/a
 import { createPcmPlayer, type PcmPlayer } from "../../lib/audio/pcmPlayer";
 import { FollowUpList } from "../plan/FollowUpList";
 import { SessionAnalysis } from "./SessionAnalysis";
+import { RoleplaySetup } from "./RoleplaySetup";
 import type { AnalysisReference } from "./sessionAnalysisModels";
 import { localDay, type PlanItem } from "../plan/planModels";
 import type { CompanionEntry } from "./companionModels";
@@ -21,8 +22,8 @@ import {
   type RealtimeLookup,
 } from "./realtimeClient";
 import { T, useT, tr } from "../../i18n/i18n";
-
-type Phase = "idle" | "connecting" | "live" | "ended" | "failed";
+import { Mascot } from "../../design/Mascot";
+import { AgentVoiceStage, type AgentVoicePhase } from "./AgentVoiceStage";
 
 interface Line {
   role: "learner" | "companion";
@@ -102,12 +103,15 @@ export interface WatchingVideo {
   onTalk: () => void;
 }
 
-export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
+export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, context, onFallback }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; context?: { entry: "video" | "home" | "review"; item: string | null }; onFallback?: () => void }) {
   const t = useT();
   const [params] = useSearchParams();
-  const selected = watching ? { entry: "video" as const, item: watching.item } : entryFrom(params);
-  const { config, gateway, companion, lists } = useContainer();
+  const selected = watching ? { entry: "video" as const, item: watching.item } : context ?? entryFrom(params);
+  const { config, gateway, companion, lists, words } = useContainer();
   const queryClient = useQueryClient();
+  const language = queryClient.getQueryData<{ learning_language: string }>(["language-profile"])?.learning_language;
+  const previewWords = useQuery({ queryKey: ["agent", "saved-words", language, selected?.item],
+    queryFn: () => words.list(language, selected?.item ?? undefined), enabled: fullPage, retry: false });
   // The learner's one voice consent is read before any conversation; the server enforces it as well.
   const consentQuery = useQuery({ queryKey: ["agent-consent"], queryFn: () => companion.getAgentConsent(), retry: false });
   const allow = useMutation({
@@ -116,10 +120,18 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   });
   const granted = consentQuery.data?.status === "granted";
   // Free conversation only: the agent picks the words, the learner may change the topic.
-  const [topicId, setTopicId] = useState("");
+  const [topicId, setTopicId] = useState(params.get("topic") ?? "");
+  const [scenarioId, setScenarioId] = useState(params.get("scenario") ?? "hotel");
+  const [swapRoles, setSwapRoles] = useState(params.get("swap") === "1");
+  const scenarios = useQuery({ queryKey: ["agent-scenarios"], queryFn: () => companion.scenarios(), enabled: topicPicker, retry: false });
+  const scenarioReady = !topicPicker || scenarios.data?.some(item => item.id === scenarioId) === true;
   const wantsTopic = !watching && selected?.entry === "home";
   const notebooks = useQuery({ queryKey: ["agent-topics"], queryFn: () => lists.list(), retry: false, enabled: wantsTopic });
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [phase, setPhase] = useState<AgentVoicePhase>("idle");
+  useEffect(() => { onPhaseChange?.(phase); }, [phase, onPhaseChange]);
+  const [paused, setPaused] = useState(false);
+  const muted = useRef(false);
+  const serverEnded = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [topic, setTopic] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
@@ -163,7 +175,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
         }, 1000));
         timers.current.push(window.setInterval(() => {
           const chunk = recorder.current?.takeChunk();
-          if (chunk && chunk.length > 0) session.current?.sendAudio(chunk);
+          if (!muted.current && chunk && chunk.length > 0) session.current?.sendAudio(chunk);
         }, SEND_INTERVAL_MS));
         break;
       case "audio_format":
@@ -203,6 +215,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
         setCards((current) => [...current, { kind: "lookup", lookup: event.lookup }]);
         break;
       case "ended":
+        serverEnded.current = true;
         setEnded({ reason: event.reason, followUps: event.follow_ups, analysis: event.analysis,
           summary: event.summary });
         setPhase("ended");
@@ -217,7 +230,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   }
 
   async function start() {
-    if (!selected) return;
+    if (!selected || !scenarioReady) return;
     const currentAttempt = ++attempt.current;
     const isCurrent = () => attempt.current === currentAttempt;
     const segmentId = watching?.segmentId() ?? null;
@@ -231,6 +244,9 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
     setHelpStep(0);
     setEnded(null);
     setPhase("connecting");
+    serverEnded.current = false;
+    muted.current = false;
+    setPaused(false);
     try {
       const auth = await gateway.currentSession();
       if (!isCurrent()) return;
@@ -255,6 +271,10 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
           if (!isCurrent()) return;
           session.current = null;
           stopMedia();
+          if (serverEnded.current) {
+            setPhase("ended");
+            return;
+          }
           setPhase((current) => {
             if (current === "connecting" || current === "live") {
               setError((existing) => existing ?? realtimeErrorMessage("realtime_unavailable"));
@@ -266,7 +286,8 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
       });
       session.current = live;
       live.open(auth.accessToken, { entry: selected.entry, library_item_id: selected.item, day: localDay(),
-        ...(topicId && wantsTopic ? { topic_id: topicId } : {}), ...(segmentId ? { segment_id: segmentId } : {}) });
+        ...(topicId && wantsTopic ? { topic_id: topicId } : {}), ...(segmentId ? { segment_id: segmentId } : {}),
+        ...(topicPicker ? { scenario_id: scenarioId, swap_roles: swapRoles } : {}) });
     } catch (cause) {
       if (!isCurrent()) return;
       stopMedia();
@@ -290,25 +311,12 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
   }
 
   const live = phase === "live";
-  return (
-    <div className="stack">
-      <div className="row between">
-        {watching ? <h2><T>Talk about this part</T></h2>
-          : <h1><T>Talk with your agent</T></h1>}
-        {live && remaining !== null ? (
-          <span className="muted small" aria-label={t("Time left")}>
-            {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
-          </span>
-        ) : null}
-      </div>
-      {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
-      <p className="muted small">
-        <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>{" "}
-        <Link to="/companion"><T>Regular conversation</T></Link>
-      </p>
-
-      {error ? <p className="error" role="alert">{error}</p> : null}
-
+  const permissions = <>
+      {topicPicker && !live ? <>
+        {scenarios.isPending ? <p role="status"><T>Loading situations…</T></p> : null}
+        {scenarios.isError ? <div role="alert"><T>Situations could not be loaded.</T><button className="dl-btn dl-btn--plain" onClick={() => void scenarios.refetch()}><T>Retry</T></button></div> : null}
+        {scenarios.data ? <RoleplaySetup scenarios={scenarios.data} value={scenarioId} swapped={swapRoles} onScenario={setScenarioId} onSwap={setSwapRoles} /> : null}
+      </> : null}
       {consentQuery.isError ? (
         <div role="alert">
           <p><T>Your voice settings could not be loaded.</T></p>
@@ -324,7 +332,7 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
           {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
         </div>
       ) : null}
-      {wantsTopic && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
+      {wantsTopic && (!fullPage || topicPicker) && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
         <label className="stack tight"><T>Topic</T>
           <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
             <option value="">{t("Chosen for you")}</option>
@@ -333,25 +341,8 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
         </label>
       ) : null}
 
-      <div className="row">
-        {live ? (
-          <>
-            <button type="button" className="btn secondary" onClick={() => session.current?.help()}>
-              {helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-            <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
-          </>
-        ) : (
-          granted ? (
-            <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
-              {phase === "connecting" ? <T>Connecting…</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
-            </button>
-          ) : null
-        )}
-      </div>
-
+  </>;
+  const feedback = <>
       {cards.length > 0 ? (
         <section className="stack" aria-label={t("Help from the companion")}>
           {cards.map((card, index) => <HelpCard key={index} card={card} />)}
@@ -379,7 +370,80 @@ export function RealtimeScreen({ watching }: { watching?: WatchingVideo }) {
             <Link className="btn secondary" to={`/library/videos/${selected.item}/watch`}
                   ><T>Watch this video</T></Link> : null}
         </section>
-      ) : null}
+      ) : null}  </>;
+  if (fullPage) {
+    const saved = previewWords.data?.words.filter(word => word.saved && word.status === "active").slice(0, 5) ?? [];
+    const latestHint = [...cards].reverse().find(card => card.kind === "hint");
+    const activeHint = helpStep > 0 && latestHint?.kind === "hint" ? latestHint.hint : null;
+    const hintWord = activeHint?.items[0]?.text ?? null;
+    const regular = new URLSearchParams(params);
+    regular.set("mode", "conversation");
+    if (topicId) regular.set("topic", topicId);
+    if (topicPicker) { regular.set("scenario", scenarioId); regular.set("swap", swapRoles ? "1" : "0"); }
+    return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
+      wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
+      permissions={permissions} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
+      utterance={activeHint?.question ?? lines.at(-1)?.text.trim() ?? null}
+      hint={activeHint && activeHint.level >= 3 ? activeHint.model_sentence ?? activeHint.frame
+        : activeHint && activeHint.level >= 2 ? activeHint.frame
+        : hintWord ? t("Try using {word}", { word: hintWord }) : null}
+      hintWord={hintWord} helping={activeHint !== null}
+      errorActions={<Link className="dl-btn dl-btn--plain" to={`/agent?${regular}`}><T>Use recorded turns</T></Link>}
+      feedback={ended ? <div className="agent-feedback">{feedback}</div> : null}
+      helpLabel={t(helpStep === 0 ? "Hint" : helpStep === 1 ? "More help" : "Show a full example")}
+      onStart={() => void start()} onPause={() => { muted.current = !muted.current; setPaused(muted.current); }}
+      onEnd={() => { stopMedia(); session.current?.end(); }} onHelp={() => session.current?.help()}
+      onRetryWords={() => void previewWords.refetch()}
+      tools={<>
+        <button type="button" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
+        <button type="button" onClick={() => session.current?.explain()}><T>Explain</T></button>
+        <button type="button" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
+        {cards.length || lines.length ? <details><summary><T>Conversation details</T></summary>{feedback}</details> : null}
+      </>} />;
+  }
+  return (
+    <div className="stack realtime-screen" data-phase={phase}>
+      {!compact ? <div className="realtime-mascot"><Mascot state={ended ? "happy" : live ? "listen" : "idle"} /></div> : null}
+      <div className="row between">
+        {!compact ? watching ? <h2><T>Talk about this part</T></h2>
+          : <h1><T>Talk with your agent</T></h1> : null}
+        {live && remaining !== null ? (
+          <span className="muted small" aria-label={t("Time left")}>
+            {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+          </span>
+        ) : null}
+      </div>
+      {topic ? <p className="muted"><T topic={topic}>{"Topic: {topic}"}</T></p> : null}
+      {!compact ? <p className="muted small">
+        <T>Speak freely and the agent answers right away. Saved words you use correctly can update your word progress; nothing else here changes your scores. Use headphones so the agent does not hear itself.</T>{" "}
+        <Link to="/companion"><T>Regular conversation</T></Link>
+      </p> : null}
+
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      {error && onFallback ? <button type="button" className="dl-btn dl-btn--secondary" onClick={onFallback}><T>Use recorded turns</T></button> : null}
+
+      {permissions}
+
+      <div className="row">
+        {live ? (
+          <>
+            <button type="button" className="btn secondary" onClick={() => session.current?.help()}>
+              {helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
+            <button type="button" className="btn secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
+            <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
+          </>
+        ) : (
+          granted ? (
+            <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
+              {phase === "connecting" ? <T>Connecting…</T> : compact ? <T>Start talking</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
+            </button>
+          ) : null
+        )}
+      </div>
+
+      {feedback}
     </div>
   );
 }

@@ -35,6 +35,9 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
         if (path.endsWith("/learner/me/language-profile")) body = { learning_language: scenario.language, support_language: "vi", is_complete: true };
         else if (path.endsWith("/learner/me/library/videos")) body = [video(scenario.language), video(scenario.language === "en" ? "zh" : "en")];
         else if (path.endsWith("/learner/me/video-coverage")) body = [];
+        else if (path.endsWith("/learner/me/activity-calendar")) body = {
+          days: [{ date: "2026-10-27", attempts: 2 }], active_days: 1, current_streak_days: 1,
+        };
         else if (path.endsWith("/learner/me/words")) {
           const language = url.searchParams.get("language_code")!;
           body = { words: [{ concept_id: WORD, language_code: language, text: word(language), kind: "vocabulary", gloss: "to share",
@@ -57,7 +60,7 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
     await expect(page.getByRole("heading", { name: "Learning progress", exact: true })).toBeVisible();
     const stages = page.getByRole("definition");
     await expect(page.getByLabel("Word stages", { exact: true })).toContainText("Seen");
-    await expect(page.getByText("Reviewing selected word use…", { exact: true })).toBeVisible();
+    await expect(page.getByText("Reviewing saved word use…", { exact: true })).toBeVisible();
     await expect(page.getByText("No reliable word use was confirmed in this session.", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     completed = true;
@@ -70,7 +73,7 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
     await expect(page.getByText("This speaking update could not be completed. You can continue practising.", { exact: true })).toHaveCount(0);
     expect(historyRequests.at(-1)).toMatchObject({ language: scenario.language, video: VIDEO, cursor: null });
     await expect(page.getByRole("link", { name: "Watch this video" }).first()).toHaveAttribute("href", `/library/videos/${VIDEO}/watch`);
-    await expect(page.getByRole("link", { name: "Practise with your agent", exact: true })).toHaveAttribute("href", "/agent?mode=voice&entry=home");
+    await expect(page.getByRole("link", { name: "Practise with your agent", exact: true })).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: info.outputPath("learning-progress.png"), fullPage: true, animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -133,7 +136,8 @@ test("L4 same SPA sign-out isolates history, word stages and delayed prior-user 
   holdA = true;
   await page.getByRole("button", { name: "Refresh progress", exact: true }).click();
   await expect.poll(() => heldA).toBe(true);
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await page.locator("#email").fill("B@ci.invalid"); await page.locator("#password").fill("synthetic-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click(); await page.waitForURL("**/home");
