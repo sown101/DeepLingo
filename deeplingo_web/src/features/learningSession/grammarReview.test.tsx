@@ -64,3 +64,30 @@ describe("grammar review", () => {
     }
   });
 });
+
+describe("grammar roadmap", () => {
+  const lesson = { summary: "Short summary.", rules: ["Rule one."], examples: [{ text: "She works.", meaning: "Cô ấy làm việc." }, { text: "He runs.", meaning: "Anh ấy chạy." }],
+    mistakes: [{ wrong: "She work.", right: "She works.", why: "Add -s." }] };
+  it("shows a lesson for a point that has one and starts just that point", async () => {
+    const withLesson = { ...catalog, points: [{ ...catalog.points[0], lesson }] };
+    const get = vi.fn().mockImplementation(async (_path, options) => ({ ...withLesson, questions: options ? [question] : [] }));
+    mount({ get, post: vi.fn() }); const user = userEvent.setup();
+    await user.click(await screen.findByText("View lesson"));
+    expect(screen.getByText("Short summary.")).toBeVisible();
+    expect(screen.getByText("Rule one.")).toBeVisible();
+    expect(screen.getByText("She works.", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("Add -s.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Practise: Test point" }));
+    expect(await screen.findByText("Synthetic question")).toBeInTheDocument();
+    expect(get).toHaveBeenLastCalledWith("/learner/me/grammar-review", { query: { level: "A1", grammar_key: "en.a1.test" } });
+  });
+  it("offers no lesson link for a point without one and reads another level when chosen", async () => {
+    const get = vi.fn().mockImplementation(async (_path, options) => ({ ...catalog, levels: ["A1", "A2"], questions: options ? [question] : [] }));
+    mount({ get, post: vi.fn() }); const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: "A2" })).toBeVisible();
+    expect(screen.queryByText("View lesson")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "A2" }));
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/learner/me/grammar-review", { query: { level: "A2" } }));
+    expect(screen.getByRole("button", { name: "A2" })).toHaveAttribute("aria-pressed", "true");
+  });
+});

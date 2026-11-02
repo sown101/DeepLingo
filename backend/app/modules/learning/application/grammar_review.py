@@ -71,7 +71,8 @@ class GrammarReviewService:
         view["topics"] = [topic.model_dump() for topic in bank.topics]
         view["points"] = [{"key": point.key, "title": point.title, "topic_key": point.topic_key,
                            "correct_count": int(totals.get(point.key, {}).get("correct_count", 0)),
-                           "incorrect_count": int(totals.get(point.key, {}).get("incorrect_count", 0))}
+                           "incorrect_count": int(totals.get(point.key, {}).get("incorrect_count", 0)),
+                           **({"lesson": point.lesson.model_dump(mode="json")} if point.lesson else {})}
                           for point in bank.points]
         if level is not None:
             view["questions"] = [{"id": q.id, "grammar_key": point.key, "prompt": q.prompt,

@@ -4,9 +4,11 @@ import { useContainer } from "../../app/container";
 import { useT } from "../../i18n/i18n";
 
 type Question = { id: string; grammar_key: string; prompt: string; options: { id: string; text: string }[] };
+type Lesson = { summary: string; rules: string[]; examples: { text: string; meaning: string }[];
+  mistakes?: { wrong: string; right: string; why: string }[] };
 type Catalog = { language: string; support_language: string; levels: string[]; bank_hash: string | null;
   topics: { key: string; title: string }[];
-  points: { key: string; title: string; topic_key: string; correct_count: number; incorrect_count: number }[];
+  points: { key: string; title: string; topic_key: string; correct_count: number; incorrect_count: number; lesson?: Lesson }[];
   questions: Question[] };
 type Grade = { attempt_id: string; question_id: string; is_correct: boolean; correct_option_id: string; explanation: string };
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -25,6 +27,24 @@ export function parseGrammarCatalog(value: unknown): Catalog {
       && q.options.every(o => object(o) && text(o.id) && text(o.text))
       && new Set(q.options.map(o => o.id)).size === 4)) throw new Error("Invalid grammar review response");
   return value as Catalog;
+}
+
+function LessonView({ lesson, title }: { lesson: Lesson; title: string }) {
+  const t = useT();
+  return <details className="grammar-lesson">
+    <summary aria-label={t("View lesson: {title}", { title })}>{t("View lesson")}</summary>
+    <div className="stack tight">
+      <p>{lesson.summary}</p>
+      <h3>{t("Rules")}</h3>
+      <ul>{lesson.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
+      <h3>{t("Examples")}</h3>
+      <ul>{lesson.examples.map(example => <li key={example.text}><span lang={undefined}>{example.text}</span> <span className="muted">{example.meaning}</span></li>)}</ul>
+      {lesson.mistakes?.length ? <>
+        <h3>{t("Common mistakes")}</h3>
+        <ul>{lesson.mistakes.map(mistake => <li key={mistake.wrong}><s>{mistake.wrong}</s> → <strong>{mistake.right}</strong> <span className="muted">{mistake.why}</span></li>)}</ul>
+      </> : null}
+    </div>
+  </details>;
 }
 
 export function GrammarReview({ scope = "current" }: { scope?: string }) {
@@ -84,6 +104,7 @@ export function GrammarReview({ scope = "current" }: { scope?: string }) {
             {done ? <span className="grammar-split" aria-hidden="true"><i style={{ width: `${p.correct_count / (p.correct_count + p.incorrect_count) * 100}%` }} /></span> : null}
           </div>
           <button className="btn secondary small" disabled={start.isPending} aria-label={t("Practise: {title}", { title: p.title })} onClick={() => start.mutate(p.key)}>{t("Practise")}</button>
+          {p.lesson ? <LessonView lesson={p.lesson} title={p.title} /> : null}
         </li>;
       })}</ol>
     </div> : null}
