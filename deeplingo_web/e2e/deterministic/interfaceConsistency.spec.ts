@@ -25,6 +25,7 @@ async function fixture(page: Page) {
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
       if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });
+      if (path === `${API}/vocabulary-estimate`) return json([]);
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
       if (path === `${API}/grammar-review`) return json({ language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
         topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", correct_count: 1, incorrect_count: 0 }], questions: [] });

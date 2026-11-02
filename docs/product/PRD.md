@@ -266,6 +266,8 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
+**Ước tính từ vựng (2026-11-02).** Màn Tiến bộ có thẻ "Từ vựng trong video của bạn": số từ khác nhau (có trong từ điển) trong các video đã có hồ sơ từ vựng mà người học có thể đã biết, làm tròn đến chục từ ở mức từ 100 trở lên, có nhãn "Ước tính" và nêu cơ sở (x trong số y từ ở z video). Dùng đúng quy tắc "biết" của độ phủ theo video (trình độ khai báo cùng thang + từ người học đã chứng minh); không tạo hồ sơ mới, không hiện phần trăm. API: `GET /learner/me/vocabulary-estimate`.
+
 #### FR-1.5 Làm mới hồ sơ từ vựng khi transcript đổi
 **Mục đích.** Là người học, tôi muốn độ phủ và danh sách từ luôn khớp với transcript hiện tại.
 
