@@ -807,6 +807,8 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Đã chốt.** Bài tập **thiết kế sẵn** và **đầy đủ ngữ pháp**; server chấm theo đáp án đã lưu như Quick review, không gọi mô hình khi người học làm bài; **không** lịch FSRS và **không** bậc R0–R5.
 
+**Giao diện đã chốt (2026-11-02).** Màn Ôn tập ngữ pháp là một lộ trình theo chặng (lấy ý tưởng từ trang lộ trình của một sản phẩm khác, thiết kế riêng): chọn chặng trình độ (A1–C2 cho tiếng Anh, HSK cho tiếng Trung; chỉ hiện các chặng đã có bài), thanh "x/y điểm đã luyện", rồi danh sách điểm ngữ pháp có số thứ tự, nhóm, kết quả đúng/sai của người học và nút Luyện cho từng điểm; nút Bắt đầu luyện cả chặng. **Không khóa** theo thứ tự; **chưa làm** bài kiểm tra vượt cấp; "bài học" của một điểm là lời giải sau mỗi câu, chưa có trang bài học riêng. Hiện chỉ có chặng A1 (tiếng Anh) và HSK1 (tiếng Trung).
+
 **Quy tắc đề xuất.**
 - Ngân hàng bài tập theo ngôn ngữ, trình độ và điểm ngữ pháp; mỗi điểm có nhiều câu khác nhau; mỗi câu có đáp án đúng, các đáp án nhiễu hợp lý và giải thích ngắn.
 - Soạn bằng AI rồi **kiểm tra trước khi phát hành** (bộ kiểm tra tự động và người duyệt mẫu), giống cách đã làm cho câu hỏi theo đoạn; không tạo lúc người học bấm.
