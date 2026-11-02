@@ -185,3 +185,16 @@ def test_every_level_is_accepted_for_its_own_language(language, level):
 def test_a_level_of_the_other_language_is_rejected(language, level):
     with pytest.raises(ValidationError, match="English banks use"):
         GrammarBank.model_validate(draft(language, level))
+
+
+def test_every_bank_file_in_the_repository_is_valid_and_only_approved_ones_are_served():
+    from app.modules.content.infrastructure.grammar_banks import GrammarBanks
+    root = Path(__file__).resolve().parents[2] / "content/grammar_review"
+    files = sorted(root.glob("*/*.json"))
+    assert files
+    served = {(bank.language, bank.level) for language in ("en", "zh") for bank in GrammarBanks().for_language(language, "vi")}
+    for path in files:
+        bank = read_bank(path)
+        assert path.parent.name == bank.language and path.stem == bank.level.lower(), path
+        assert all(point.lesson for point in bank.points) or bank.level in ("A1", "HSK1"), path
+        assert ((bank.language, bank.level) in served) == (bank.approval is not None), path
