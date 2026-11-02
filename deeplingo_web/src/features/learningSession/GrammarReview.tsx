@@ -81,6 +81,7 @@ export function GrammarReview({ scope = "current" }: { scope?: string }) {
             <span className="small muted grammar-node-topic">{topics.get(p.topic_key) ?? ""}</span>
             <strong>{p.title}</strong>
             <span className="small muted">{done ? t("{correct} correct, {wrong} wrong", { correct: p.correct_count, wrong: p.incorrect_count }) : t("Not practised yet")}</span>
+            {done ? <span className="grammar-split" aria-hidden="true"><i style={{ width: `${p.correct_count / (p.correct_count + p.incorrect_count) * 100}%` }} /></span> : null}
           </div>
           <button className="btn secondary small" disabled={start.isPending} aria-label={t("Practise: {title}", { title: p.title })} onClick={() => start.mutate(p.key)}>{t("Practise")}</button>
         </li>;

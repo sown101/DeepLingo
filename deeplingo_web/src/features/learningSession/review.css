@@ -66,3 +66,6 @@
   .review-screen .review-flashcard, .review-screen .activity-card { animation-name:review-feedback-in; animation-duration:var(--dur-quick); animation-timing-function:linear; }
   .review-flip-inner { transition:none; }
 }
+
+.grammar-split { display:block; height:var(--space-1); border-radius:var(--radius-pill); background:var(--separator); overflow:hidden; }
+.grammar-split i { display:block; height:100%; border-radius:0 4px 4px 0; background:var(--blue); }
