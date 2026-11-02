@@ -253,3 +253,23 @@
   ::view-transition-group(*) { animation-name: none; }
   ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--dur-quick); animation-timing-function: linear; }
 }
+
+/* Chromium's customizable select: the open list follows the design tokens instead of the system menu.
+   Other browsers keep the native select and its system list. */
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select::picker-icon { color: var(--label-3); transition: rotate var(--dur-quick) var(--ease-out); }
+  select:open::picker-icon { rotate: 180deg; }
+  select::picker(select) {
+    margin-block: var(--space-1); padding: var(--space-1); border: 0; border-radius: var(--radius-md);
+    background: var(--card); color: var(--label); box-shadow: var(--shadow-float); max-height: min(60vh, 22rem);
+  }
+  select option {
+    display: flex; align-items: center; gap: var(--space-1); min-height: var(--touch-min);
+    padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: var(--label); font: 400 17px/24px var(--font-sans);
+  }
+  select option:is(:hover, :focus-visible) { background: var(--blue-tint); color: var(--blue-text); }
+  select option:checked { color: var(--blue-text); font-weight: 600; }
+  select option::checkmark { content: "✓"; order: 1; margin-inline-start: auto; color: var(--blue-text); }
+  @media (prefers-reduced-motion: reduce) { select::picker-icon { transition: none; } }
+}
