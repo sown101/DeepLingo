@@ -21,8 +21,8 @@ describe("Vietnamese interface on the newest screens (FR-6.1)", () => {
     mount({ client: { get: async () => catalog } }, <GrammarReview />);
     expect(await screen.findByRole("button", { name: "Bắt đầu" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Ôn tập ngữ pháp" })).toBeInTheDocument();
-    expect(screen.getByText("Điểm: 2 đúng, 1 sai")).toBeInTheDocument();
-    expect(screen.getByText("Tất cả nhóm")).toBeInTheDocument();
+    expect(screen.getByText("2 đúng, 1 sai")).toBeInTheDocument();
+    expect(screen.getByText("1/1 điểm đã luyện")).toBeInTheDocument();
   });
 
   it("shows the notebook proposals in Vietnamese", async () => {

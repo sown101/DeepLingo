@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
-import { SelectField } from "../../design/Controls";
 import { useT } from "../../i18n/i18n";
 
 type Question = { id: string; grammar_key: string; prompt: string; options: { id: string; text: string }[] };
@@ -31,20 +30,19 @@ export function parseGrammarCatalog(value: unknown): Catalog {
 export function GrammarReview({ scope = "current" }: { scope?: string }) {
   const t = useT();
   const { client } = useContainer();
-  const catalog = useQuery({ queryKey: ["grammar-review", scope], queryFn: async () =>
-    parseGrammarCatalog(await client.get<unknown>("/learner/me/grammar-review")), retry: false });
   const [level, setLevel] = useState("");
-  const [topic, setTopic] = useState("");
-  const [point, setPoint] = useState("");
+  const catalog = useQuery({ queryKey: ["grammar-review", scope, level], queryFn: async () =>
+    parseGrammarCatalog(await client.get<unknown>("/learner/me/grammar-review", level ? { query: { level } } : undefined)), retry: false });
   const [batch, setBatch] = useState<Catalog | null>(null);
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState(() => crypto.randomUUID());
   const [choice, setChoice] = useState("");
   const [grade, setGrade] = useState<Grade | null>(null);
   const question = batch?.questions[index];
-  const start = useMutation({ mutationFn: async () => {
+  const topics = new Map((catalog.data?.topics ?? []).map(topic => [topic.key, topic.title]));
+  const practised = (catalog.data?.points ?? []).filter(point => point.correct_count + point.incorrect_count > 0).length;
+  const start = useMutation({ mutationFn: async (point?: string) => {
     const query: Record<string, string> = { level: level || catalog.data!.levels[0] };
-    if (topic) query.topic_key = topic;
     if (point) query.grammar_key = point;
     return parseGrammarCatalog(await client.get<unknown>("/learner/me/grammar-review", { query }));
   }, onSuccess: data => { setBatch(data); setIndex(0); setChoice(""); setGrade(null); setAttempt(crypto.randomUUID()); } });
@@ -62,22 +60,31 @@ export function GrammarReview({ scope = "current" }: { scope?: string }) {
     {catalog.isPending ? <p role="status">{t("Loading…")}</p> : null}
     {catalog.isError ? <div role="alert">{t("The practice could not be loaded.")} <button className="btn secondary" onClick={() => void catalog.refetch()}>{t("Retry")}</button></div> : null}
     {catalog.data?.levels.length === 0 ? <p>{t("Content for your language is being prepared.")}</p> : null}
-    {!batch && !!catalog.data?.levels.length ? <div className="card stack grammar-setup">
-      <div className="grammar-filters">
-      <SelectField id="grammar-level" label={t("Level")} inset value={level || catalog.data.levels[0]} onChange={e => setLevel(e.target.value)}>
-        {catalog.data.levels.map(v => <option key={v}>{v}</option>)}
-      </SelectField>
-      <SelectField id="grammar-topic" label={t("Grammar group")} inset value={topic} onChange={e => { setTopic(e.target.value); setPoint(""); }}>
-        <option value="">{t("All groups")}</option>{catalog.data.topics.map(t => <option key={t.key} value={t.key}>{t.title}</option>)}
-      </SelectField>
-      <SelectField id="grammar-point" label={t("Grammar point")} inset value={point} onChange={e => setPoint(e.target.value)}>
-        <option value="">{t("All points")}</option>{catalog.data.points.filter(p => !topic || p.topic_key === topic).map(p =>
-          <option key={p.key} value={p.key}>{p.title}</option>)}
-      </SelectField>
+    {!batch && !!catalog.data?.levels.length ? <div className="stack grammar-roadmap">
+      <div className="card stack grammar-setup">
+        <div className="grammar-levels" role="group" aria-label={t("Level")}>
+          {catalog.data.levels.map(v => <button key={v} type="button" className="dl-chip dl-chip--neutral" aria-pressed={(level || catalog.data!.levels[0]) === v}
+            onClick={() => setLevel(v)}>{v}</button>)}
+        </div>
+        <div className="row between">
+          <strong>{t("{done}/{total} points practised", { done: practised, total: catalog.data.points.length })}</strong>
+          <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate(undefined)}>{t("Start")}</button>
+        </div>
+        <div className="dl-progress" aria-hidden="true"><i style={{ width: `${catalog.data.points.length ? practised / catalog.data.points.length * 100 : 0}%` }} /></div>
+        {start.isError ? <p role="alert">{t("The questions could not be loaded. Please try again.")}</p> : null}
       </div>
-      <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate()}>{t("Start")}</button>
-      {start.isError ? <p role="alert">{t("The questions could not be loaded. Please try again.")}</p> : null}
-      <ul className="grammar-points">{catalog.data.points.map(p => <li key={p.key}>{t("{title}: {correct} correct, {wrong} wrong", { title: p.title, correct: p.correct_count, wrong: p.incorrect_count })}</li>)}</ul>
+      <ol className="grammar-path" aria-label={t("Grammar roadmap")}>{catalog.data.points.map((p, index) => {
+        const done = p.correct_count + p.incorrect_count > 0;
+        return <li key={p.key} className={`card grammar-node${done ? " done" : ""}`}>
+          <span className="grammar-node-no" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+          <div className="stack tight grammar-node-body">
+            <span className="small muted grammar-node-topic">{topics.get(p.topic_key) ?? ""}</span>
+            <strong>{p.title}</strong>
+            <span className="small muted">{done ? t("{correct} correct, {wrong} wrong", { correct: p.correct_count, wrong: p.incorrect_count }) : t("Not practised yet")}</span>
+          </div>
+          <button className="btn secondary small" disabled={start.isPending} aria-label={t("Practise: {title}", { title: p.title })} onClick={() => start.mutate(p.key)}>{t("Practise")}</button>
+        </li>;
+      })}</ol>
     </div> : null}
     {batch && question ? <div className="card stack grammar-question">
       <p className="small muted">{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>

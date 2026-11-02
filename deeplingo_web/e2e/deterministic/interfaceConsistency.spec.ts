@@ -103,7 +103,7 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await expect(page.getByRole("heading", { name: "What to practise next" })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("progress.png"), fullPage: true });
     await page.goto("/review/quick?mode=grammar");
-    await expect(page.getByRole("combobox", { name: "Grammar point" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Grammar roadmap" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Grammar review", exact: true })).toHaveCount(1);
     await expect(page.getByText("Right and wrong answers are saved separately for each grammar point.")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("grammar-review.png"), fullPage: true });
