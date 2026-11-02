@@ -199,3 +199,32 @@ def test_an_inferred_level_counts_as_known_and_is_reported_as_inferred():
     unknown = service(FakeProfiles({ITEM: profile(ProfileLexeme("聊天", "HSK6", True, 5, True), lexeme("我", "HSK1", 95),
                                                   language="zh")}), declared="HSK2").coverage(USER, ITEM)
     assert [(word.text, word.level, word.level_derived) for word in unknown.top_unknown] == [("聊天", "HSK6", True)]
+
+
+# --- Vocabulary estimate --------------------------------------------------------------------------
+
+def test_the_vocabulary_estimate_counts_distinct_matched_words_across_profiled_videos_per_language():
+    second = profile(lexeme("the", "A1", 50), lexeme("river", "B1", 30), lexeme("bank", "B2", 10), lexeme("qq", None, 2, matched=False))
+    zh = profile(lexeme("我", "HSK1", 60), lexeme("聊天", "HSK6", 5), language="zh")
+    profiles = FakeProfiles({ITEM: VIDEO, uuid4(): second, uuid4(): None, uuid4(): zh})
+    views = service(profiles, FakeKnown("bank"), declared="A2").vocabulary(USER)
+    by_language = {view.language_code: view for view in views}
+    # English: the, go, nice, bank, ubiquitous, river are matched (xyz and qq are not); A1/A2 words and the proved
+    # "bank" are known; "river" (B1) and "ubiquitous" (unlisted) are not.
+    assert (by_language["en"].known_words, by_language["en"].library_words, by_language["en"].videos) == (4, 6, 2)
+    # The declared level here is A2, which is never read as HSK, so no Chinese word counts as known.
+    assert (by_language["zh"].known_words, by_language["zh"].library_words, by_language["zh"].videos) == (0, 2, 1)
+    assert [view.language_code for view in views] == ["en", "zh"] and all(view.is_estimate for view in views)
+    assert profiles.budgets == [0]  # nothing is built just to answer this
+
+
+def test_the_vocabulary_estimate_is_empty_without_profiled_videos_and_never_shows_another_learners_words():
+    assert service(FakeProfiles({ITEM: None})).vocabulary(USER) == []
+    assert service().vocabulary(OTHER) == []
+
+
+def test_the_vocabulary_route_needs_a_signed_in_learner_and_ignores_an_identity_query(api):
+    url = "/api/v1/v3/learner/me/vocabulary-estimate"
+    assert api.client.get(url).status_code == 401
+    body = api.client.get(f"{url}?user_id={uuid4()}", headers=api.headers).json()
+    assert body == [{"language_code": "en", "is_estimate": True, "known_words": 4, "library_words": 5, "videos": 1}]

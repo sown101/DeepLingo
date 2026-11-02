@@ -32,7 +32,7 @@ for (const scenario of [{ language: "en", width: 1280 }, { language: "zh", width
         else if (path.endsWith("/library/videos")) {
           if (cold) { libraryHeld = true; await libraryGate; }
           body = [video];
-        } else if (path.endsWith("/video-coverage")) body = [];
+        } else if (path.endsWith("/video-coverage") || path.endsWith("/vocabulary-estimate")) body = [];
         else if (path.endsWith("/activity-calendar")) body = {
           days: [{ date: "2026-10-27", attempts: 2 }], active_days: 1, current_streak_days: 1,
         };

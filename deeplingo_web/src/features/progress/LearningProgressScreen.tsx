@@ -10,6 +10,7 @@ import { Icon } from "../../design/Icon";
 import { ProgressOverview } from "./ProgressOverview";
 import { EvidenceTimeline } from "./EvidenceTimeline";
 import { StageBars } from "./StageBars";
+import { VocabularyCard } from "./VocabularyCard";
 
 export function LearningProgressScreen() {
   const { onboarding } = useContainer();
@@ -69,6 +70,7 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
     <SelectField id="progress-language" label={t("Learning language")} value={language} onChange={event => chooseLanguage(event.target.value)}><option value="en">English</option><option value="zh">中文</option>
     </SelectField>
     <ProgressOverview independent={targets.isSuccess ? summary.stages[4] + summary.stages[5] : undefined} tracked={targets.isSuccess ? current.length : undefined} />
+    <VocabularyCard language={language} />
     {targets.isSuccess ? <EvidenceTimeline words={current} sessions={sessions} /> : null}
     <section className="card stack" aria-labelledby="word-stages-title">
       <h2 id="word-stages-title"><T>Your word stages</T></h2>
