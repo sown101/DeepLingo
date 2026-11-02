@@ -37,6 +37,7 @@ from app.modules.learner.application.video_coverage import (
     RecommendationView,
     VideoCoverageError,
     VideoCoverageService,
+    VocabularyView,
 )
 from app.modules.learner.application.word_lists import (
     ImportReport,
@@ -395,6 +396,15 @@ def recommend_videos(
     """L1c: the learner's own videos ordered by how close they are to the 95% comfort line (an estimate).
     Videos without a word profile yet are listed last; a few are profiled on each call."""
     return _coverage_call(service.recommendations, current_user)
+
+
+@router.get("/learner/me/vocabulary-estimate", response_model=list[VocabularyView])
+def vocabulary_estimate(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: VideoCoverageService = Depends(get_video_coverage_service),
+) -> list[VocabularyView]:
+    """How many different words of the learner's profiled videos they probably know, per language (an estimate)."""
+    return _coverage_call(service.vocabulary, current_user)
 
 
 @router.get("/learner/me/video-coverage/{library_item_id}", response_model=CoverageView)
