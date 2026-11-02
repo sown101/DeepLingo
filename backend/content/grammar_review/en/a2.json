@@ -3770,5 +3770,28 @@
     ]
    }
   }
- ]
+ ],
+ "approval": {
+  "reviewer": "owner",
+  "approved_on": "2026-11-02",
+  "content_sha256": "f564769160eacb599ca3b02603bdf656f29e9fef31c0772df621e80593ee3d04",
+  "sample_question_ids": [
+   "en.a2.past_simple_regular.01",
+   "en.a2.past_simple_irregular.01",
+   "en.a2.past_simple_negatives_questions.01",
+   "en.a2.past_continuous.01",
+   "en.a2.present_continuous_plans.01",
+   "en.a2.be_going_to.01",
+   "en.a2.will_future.01",
+   "en.a2.comparatives.01",
+   "en.a2.superlatives.01",
+   "en.a2.as_as.01",
+   "en.a2.can_could.01",
+   "en.a2.should_must_have_to.01",
+   "en.a2.present_perfect_experience.01",
+   "en.a2.quantifiers.01",
+   "en.a2.linking_words.01",
+   "en.a2.to_infinitive.01"
+  ]
+ }
 }
