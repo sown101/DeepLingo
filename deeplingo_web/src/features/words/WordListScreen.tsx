@@ -7,7 +7,6 @@ import {
   addReports,
   emptyReport,
   listErrorCode,
-  MAX_LIST_ROWS,
   splitIntoBatches,
   type ImportReport,
   type WaitingLine,
@@ -63,13 +62,13 @@ export function WordListScreen() {
     <section className="stack word-list-detail">
       <div className="row between">
         <h1>{list.name}</h1>
-        <Link className="btn ghost small" to="/words/lists"><T>All notebooks</T></Link>
       </div>
       <p className="muted small">
-        <T n={list.wordCount} max={MAX_LIST_ROWS}>{list.wordCount === 1 ? "{n} word · up to {max} per notebook" : "{n} words · up to {max} per notebook"}</T>
+        <T n={list.wordCount}>{list.wordCount === 1 ? "{n} word" : "{n} words"}</T>
       </p>
 
       <Link className="btn primary" to={`/review/quick?group_id=${encodeURIComponent(listId)}`}><T>Review this notebook</T></Link>
+      <Link className="dl-btn dl-btn--secondary" to={`/agent?mode=voice&practice=roleplay&entry=home&topic=${encodeURIComponent(listId)}`}><T>Practise with Tata</T></Link>
 
       <ImportBox listId={listId} onDone={refresh} />
 
@@ -161,9 +160,6 @@ function ImportBox({ listId, onDone }: { listId: string; onDone: () => void }) {
       <textarea id="import-text" rows={6} value={text} disabled={running}
                 placeholder={t("airport\nrely on\ngive up, to stop trying")}
                 onChange={(event) => setText(event.target.value)} />
-      <p className="small muted">
-        <T>Add your own meaning after a comma or tab if you like. Lines starting with # are ignored.</T>
-      </p>
       <button type="button" className="btn secondary" disabled={!text.trim() || running} onClick={() => void run()}>
         {running ? <T>Adding…</T> : <T>Add words</T>}
       </button>

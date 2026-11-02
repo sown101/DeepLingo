@@ -104,7 +104,8 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await expect(page.getByLabel("80 percent")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
-  await page.getByRole("button",{name:"Sign out",exact:true}).click();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
   await login(page,"B");
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
@@ -126,7 +127,8 @@ test("W01 B onboarding is rechecked rather than inheriting A's complete profile"
   await page.goto("/signin");
   await login(page,"A");
   await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Sign out",exact:true}).click();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
   await login(page,"B");
   await expect(page.getByRole("heading",{name:"Choose your languages"})).toBeVisible();

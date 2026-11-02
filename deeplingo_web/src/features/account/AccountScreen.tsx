@@ -1,5 +1,5 @@
-import { Link } from "react-router-dom";
-import { useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
@@ -8,17 +8,24 @@ import { DeleteAccountCard } from "./DeleteAccountCard";
 import { YourDataCard } from "../privacy/YourDataCard";
 import { DECLARED_LEVELS } from "../words/wordsModels";
 import { T, useT } from "../../i18n/i18n";
+import { Mascot } from "../../design/Mascot";
 
 // Learner account page: who is signed in, learning languages, own data and
 // privacy links and the learner's own language choices.
 export function AccountScreen() {
   const t = useT();
+  const location = useLocation();
   const { onboarding } = useContainer();
   const profileQuery = useQuery({
     queryKey: ["language-profile"],
     queryFn: () => onboarding.loadProfile(),
   });
   const profile = profileQuery.data;
+  useEffect(() => {
+    if (location.hash === "#learning-preferences" && profile) {
+      requestAnimationFrame(() => document.getElementById("learning-preferences")?.scrollIntoView({ block: "start" }));
+    }
+  }, [location.hash, profile]);
   const languagesQuery = useQuery({ queryKey: ["languages"], queryFn: () => onboarding.loadLanguages(), retry: false });
   // The account line names the languages instead of showing their codes.
   const languageName = (code: string | null) => (code ? languagesQuery.data?.find(language => language.code === code)?.name_en ?? code : "—");
@@ -36,7 +43,7 @@ export function AccountScreen() {
       {profile && languagesQuery.data ? <LanguageSettings profile={profile} languages={languagesQuery.data.filter(language => language.is_active)} /> : null}
 
       <div className="account-card">
-        <span className="account-avatar" aria-hidden="true" />
+        <Mascot className="account-avatar-art" />
         <div className="stack tight">
           <strong><T>Your account</T></strong>
           {profile ? (
@@ -86,7 +93,7 @@ function LanguageSettings({ profile, languages }: { profile: LearnerLanguageProf
     },
   });
   function submit(event: FormEvent) { event.preventDefault(); if (valid) save.mutate(); }
-  return <form className="card stack" onSubmit={submit}>
+  return <form id="learning-preferences" className="card stack" onSubmit={submit}>
     <h2><T>Learning preferences</T></h2>
     <div className="stack tight"><label htmlFor="profile-learning-language"><T>Learning language</T></label>
       <select id="profile-learning-language" value={learning} disabled={save.isPending} onChange={event => {

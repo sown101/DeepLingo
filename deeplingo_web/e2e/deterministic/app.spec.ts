@@ -90,6 +90,9 @@ async function mockBackend(page: Page): Promise<string[]> {
       seen.push(`${route.request().method()} ${url.pathname}${url.search}`);
       const auth = route.request().headers()["authorization"];
       expect.soft(auth, "learner APIs must receive the seeded bearer JWT").toBe(`Bearer ${JWT}`);
+      if (url.pathname === `${API}/learner/me/agent/consent` && route.request().method() === "GET") {
+        return json(route, { status: "granted", decided_at: "2026-10-29T10:00:00Z" });
+      }
       if (url.pathname === `${API}/learner/me/language-profile`) {
         return json(route, { learning_language: "en", support_language: "vi", is_complete: true });
       }
@@ -292,12 +295,13 @@ test.describe("deterministic browser gate — signed in", () => {
     await mockBackend(page);
   });
 
-  test("Home is led by the agent: a greeting, the server's suggestions and a small streak", async ({ page }) => {
+  test("Home shows server suggestions without the removed greeting and footer", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-    await expect(page.getByText("Chào bạn! Hôm nay mình có vài gợi ý nhỏ.")).toBeVisible();
+    await expect(page.getByText("Chào bạn! Hôm nay mình có vài gợi ý nhỏ.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Listen to the greeting" })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Suggestions for today" }).getByRole("listitem")).toHaveCount(3);
-    await expect(page.getByText("3-day streak")).toBeVisible();
+    await expect(page.getByText("3-day streak")).toHaveCount(0);
     // The old cards are gone: the suggestions already cover them.
     await expect(page.getByRole("heading", { name: "Quick review" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Continue learning" })).toHaveCount(0);
@@ -319,7 +323,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("link", { name: "Progress" })).toHaveAttribute("href", "/learning-progress");
   });
 
-  test("Profile changes languages and declared level, while My words only reminds when unset", async ({ page }, info) => {
+  test("Profile menu changes languages and declared level without reminders in My words", async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 900 });
     let learning = "en", support = "vi", declared: string | null = null;
     const writes: unknown[] = [];
@@ -340,16 +344,19 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.route(`**${API}/learner/me/words?**`, route => json(route, { words: [], summary: null }));
     await page.route(`**${API}/learner/me/quick-review/skips`, route => json(route, { concept_ids: [], words: [] }));
     await page.goto("/words");
-    await page.getByRole("link", { name: "Set your level in Profile", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByLabel("My level", { exact: true }).selectOption("B1");
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "en", support_language: "vi", declared_level: "B1" });
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Words", exact: true }).click();
+    await page.goto("/words");
     await expect(page.getByRole("heading", { name: "My words", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("New words per day", { exact: true })).toHaveCount(0);
-    await page.getByRole("link", { name: "Profile", exact: true }).click();
+    await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
     await page.getByLabel("Learning language", { exact: true }).selectOption("zh");
     await expect(page.getByLabel("My level", { exact: true })).toHaveValue("");
     await page.getByLabel("Support language", { exact: true }).selectOption("en");
@@ -365,8 +372,8 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "zh", support_language: "en", declared_level: "" });
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Words", exact: true }).click();
-    await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toBeVisible();
+    await page.goto("/words");
+    await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
   });
 
   test("Notebooks share a saved word and keep their own Review selection", async ({ page }, info) => {
@@ -400,7 +407,7 @@ test.describe("deterministic browser gate — signed in", () => {
       await expect(page).toHaveURL(new RegExp(`group_id=${notebook.id}`));
       await expect(page.getByText("What does “elephant” mean?", { exact: true })).toBeVisible();
       await page.getByRole("link", { name: "Back to notebook" }).click();
-      await page.getByRole("link", { name: "All notebooks" }).click();
+      await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Notebook", exact: true }).click();
     }
     // StrictMode replays each mount; duplicate start calls have the same selector and are idempotent.
     expect(scopes.filter((scope, index) => scope !== scopes[index - 1])).toEqual([groupA, groupB]);
@@ -431,7 +438,7 @@ test.describe("deterministic browser gate — signed in", () => {
       });
       await page.goto("/review/quick?mode=familiarize");
       const card = page.getByRole("button", { name: "Flip card" });
-      await expect(card).toContainText("put off");
+      await expect(card.locator('[aria-hidden="false"]')).toContainText("put off");
       const nextCard = page.getByRole("button", { name: "Next card" });
       await nextCard.scrollIntoViewIfNeeded();
       expect(await nextCard.evaluate(element => {
@@ -440,16 +447,16 @@ test.describe("deterministic browser gate — signed in", () => {
       })).toBe(true);
       await page.screenshot({ path: info.outputPath("familiarize-front.png"), fullPage: true, animations: "disabled" });
       await card.click();
-      await expect(card).toContainText("Meaning of put off.");
-      await expect(card).toContainText("We put off the trip.");
+      await expect(card.locator('[aria-hidden="false"]')).toContainText("Meaning of put off.");
+      await expect(card.locator('[aria-hidden="false"]')).toContainText("We put off the trip.");
       await expect(page.getByText(/CC BY/)).toBeVisible();
       await page.screenshot({ path: info.outputPath("familiarize-back.png"), fullPage: true, animations: "disabled" });
       await page.getByRole("button", { name: "Meaning first" }).click();
-      await expect(card).toContainText("Meaning of put off.");
+      await expect(card.locator('[aria-hidden="false"]')).toContainText("Meaning of put off.");
       await card.press("Space");
-      await expect(card).toContainText("put off");
+      await expect(card.locator('[aria-hidden="false"]')).toContainText("put off");
       await page.getByRole("button", { name: "Next card" }).click();
-      await expect(card).toContainText("Meaning of newest.");
+      await expect(card.locator('[aria-hidden="false"]')).toContainText("Meaning of newest.");
       expect(writes).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
@@ -657,7 +664,8 @@ test.describe("deterministic browser gate — signed in", () => {
     // Direct navigation when no items due completes cleanly without crashing
     await page.goto("/review/quick");
     await expect(page.getByRole("heading", { name: "Quick review done" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: "Home" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Home" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home", exact: true })).toBeVisible();
   });
 
   test("a lost answer response shows retry and resends the same submission without fabricating a score", async ({ page }) => {
@@ -864,8 +872,9 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page).toHaveURL(/mode=shadowing/);
     await expect(page.getByRole("button", { name: "Record" })).toBeVisible();
     await expect(page.locator(".player-frame iframe")).toHaveCount(1);
-    await page.getByRole("button", { name: "Close Shadowing" }).click();
-    await expect(page.getByRole("tab", { name: "Companion", selected: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Transcript", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Companion" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Transcript" })).toBeVisible();
     await expect(page.locator(".transcript-row")).toHaveCount(2);
     await expect(page.locator(".player-frame iframe")).toHaveCount(1);
   });
@@ -909,6 +918,34 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.screenshot({ path: "test-results/watch-session-summary.png" });
   });
 
+  for (const width of [390, 1180, 1440]) {
+    test(`Watch uses one Tata and the reference subtitle placement at ${width}px`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/library/videos/${LIB_ID}/watch`);
+      await page.locator(".transcript-row").first().waitFor();
+      const player = await page.locator(".player-frame").boundingBox();
+      const transcript = await page.getByRole("region", { name: "Transcript", exact: true }).boundingBox();
+      if (width >= 700) {
+        expect(transcript!.x).toBeGreaterThanOrEqual(player!.x + player!.width);
+        const tabs = await page.getByRole("tablist", { name: "Workspace tools" }).boundingBox();
+        expect(tabs!.y).toBeCloseTo(player!.y, 0);
+        expect(transcript!.y).toBeGreaterThanOrEqual(tabs!.y + tabs!.height);
+      } else expect(transcript!.y).toBeGreaterThanOrEqual(player!.y + player!.height);
+      await expect(page.getByRole("tab", { name: "Companion" })).toHaveCount(0);
+      await expect(page.locator(".watch-layout .companion-conversation, .watch-layout .realtime-screen")).toHaveCount(0);
+      await expect(page.locator(".agent-launcher")).toHaveCount(1);
+      await page.screenshot({ path: info.outputPath("watch-reference-layout.png"), fullPage: true });
+      await page.getByRole("button", { name: "Open agent", exact: true }).click();
+      const panel = page.getByRole("dialog", { name: "Agent conversation" });
+      await expect(panel.getByRole("button", { name: "Start talking", exact: true })).toBeVisible();
+      await expect(page.locator(".realtime-screen")).toHaveCount(1);
+      await page.getByRole("button", { name: "Close agent", exact: true }).click();
+      await expect(page.locator(".companion-conversation, .realtime-screen")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+
   test("desktop Watch columns align bottom edges (density)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/library/videos/${LIB_ID}/watch`);
@@ -944,25 +981,40 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.locator(".occurrence")).toBeFocused();
   });
 
-  test("Import dialog is a modal: autofocus, Escape cancels, focus restores", async ({ page }) => {
-    await page.goto("/library");
-    await page.getByRole("button", { name: "Add video" }).click();
-    const dialog = page.getByRole("dialog", { name: "Import YouTube video" });
-    await expect(dialog).toBeVisible();
-    // Focus is inside the dialog when it opens (container or the URL field).
-    const focusInside = await page.evaluate(() => {
-      const dialog = document.querySelector('[role="dialog"]');
-      return dialog !== null && dialog.contains(document.activeElement);
+  test("Library has one import form, supports Enter and preserves the URL after an API error", async ({ page }) => {
+    const sent: unknown[] = [];
+    await page.route("**" + API + "/learner/me/library/videos", route => {
+      expect(route.request().headers().authorization).toBe(`Bearer ${JWT}`);
+      if (route.request().method() === "GET") return json(route, [readyVideo, failedVideo]);
+      sent.push(route.request().postDataJSON());
+      if (sent.length === 1) return route.fulfill({ status: 400, contentType: "application/json",
+        body: JSON.stringify({ detail: { code: "invalid_video_url", message: "private diagnostic" } }) });
+      return route.fulfill({ status: 202, contentType: "application/json",
+        body: JSON.stringify({ command_status: "accepted", item: { ...readyVideo, description: null, transcript_available: true } }) });
     });
-    expect(focusInside).toBe(true);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add video" })).toBeFocused();
+    await page.goto("/library");
+    await expect(page.getByRole("button", { name: "Add video" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const input = page.getByLabel("Paste a YouTube link");
+    await input.fill("https://youtu.be/jNQXAC9IVRw");
+    await input.press("Enter");
+    await expect(page.getByRole("alert").filter({ hasText: "That link is not a valid YouTube URL." }))
+      .toHaveText("That link is not a valid YouTube URL.");
+    await expect(input).toHaveValue("https://youtu.be/jNQXAC9IVRw");
+    await expect(page.getByText("private diagnostic")).toHaveCount(0);
+    await expect(input).toBeEnabled();
+    await input.press("Enter");
+    await expect(input).toHaveValue("");
+    expect(sent).toEqual([{ url: "https://youtu.be/jNQXAC9IVRw" }, { url: "https://youtu.be/jNQXAC9IVRw" }]);
   });
 
   test("learner statistics render from read-only server projections", async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 9, 14, 12));
     await page.goto("/home");
-    await expect(page.getByText("3-day streak")).toBeVisible();
+    await expect(page.getByText("6 practice attempts this week.")).toBeVisible();
+    await expect(page.getByRole("img", { name: /Monday: 2.*Tuesday: 2.*Wednesday: 2/ })).toBeVisible();
+    await expect(page.getByText("3-day streak")).toHaveCount(0);
   });
 
   test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
@@ -983,15 +1035,21 @@ test.describe("deterministic browser gate — signed in", () => {
   }
 
   for (const [width, path] of [[1280, "/home"], [390, "/home"], [1280, `/library/videos/${LIB_ID}/watch`], [390, `/library/videos/${LIB_ID}/watch`]] as const) {
-    test(`agent panel stays outside ${path} at ${width}px`, async ({ page }, info) => {
+    test(`Tata panel follows the reference sheet and side panel at ${path}, ${width}px`, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       await page.getByRole("button", { name: "Open agent", exact: true }).click();
-      const panel = page.getByRole("complementary", { name: "Agent conversation" });
+      const panel = page.getByRole("dialog", { name: "Agent conversation" });
       await expect(panel.getByRole("button", { name: "Start talking", exact: true })).toBeVisible();
+      await expect(panel).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
       const content = await page.getByRole("main").boundingBox(), box = await panel.boundingBox();
       expect(content).not.toBeNull(); expect(box).not.toBeNull();
-      expect(width > 900 ? content!.x + content!.width <= box!.x : content!.y + content!.height <= box!.y).toBe(true);
+      expect(box!.width).toBe(width > 900 ? 384 : width);
+      expect(box!.x).toBe(width > 900 ? width - 24 - 384 : 0);
+      expect(box!.y + box!.height).toBeCloseTo(width > 900 ? 876 : 900, 0);
+      if (width > 900) expect(box!.y).toBe(84);
+      else expect(box!.height).toBeGreaterThanOrEqual(360);
+      await expect(panel.getByRole("link", { name: "Open full conversation" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath("agent-panel.png"), fullPage: true });
       await page.keyboard.press("Escape"); await expect(panel).toHaveCount(0);
@@ -1005,8 +1063,11 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.route("**/learner/me/lists", route => json(route, []));
     await page.goto("/agent?mode=voice");
     await page.getByRole("link", { name: "Speak for one minute", exact: true }).click();
-    await expect(page).toHaveURL(/\/speaking\/jam$/);
-    await expect(page.getByRole("heading", { name: "Speak for one minute", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/agent\?mode=voice&practice=jam$/);
+    await expect(page.getByRole("link", { name: "Speak for one minute", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("navigation", { name: "Agent modes" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary" })).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "Surprise me" })).toBeVisible();
     await page.goto("/agent?mode=voice");
     await page.getByRole("link", { name: "What the agent knows about you", exact: true }).click();
     await expect(page).toHaveURL(/\/account$/);
@@ -1074,15 +1135,13 @@ test.describe("narrow viewport (mobile web)", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
-    // Topbar wraps into two clean rows: brand and Sign out share the first.
-    const rows = await page.evaluate(() => {
-      const brand = document.querySelector(".brand")?.getBoundingClientRect().top ?? 0;
-      const signout = [...document.querySelectorAll(".topbar button")].find((b) => b.textContent.trim() === "Sign out")?.getBoundingClientRect().top ?? 0;
-      const nav = document.querySelector(".topnav")?.getBoundingClientRect().top ?? 0;
-      return { brandSignoutSameRow: Math.abs(brand - signout) < 24, navBelow: nav > brand + 24 };
-    });
-    expect(rows.brandSignoutSameRow).toBe(true);
-    expect(rows.navBelow).toBe(true);
+    const account = await page.getByRole("button", { name: "Account menu", exact: true }).boundingBox();
+    const nav = await page.getByRole("navigation", { name: "Primary" }).boundingBox();
+    expect(account!.y).toBeLessThan(64);
+    expect(nav!.y).toBeGreaterThan(account!.y + account!.height);
+    await expect(page.getByRole("menuitem", { name: "Sign out" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
   });
 
 });
@@ -1187,6 +1246,7 @@ test.describe("live harness Companion helper (fake microphone)", () => {
         gloss: "con voi", list: "saved", saved: true, save_source: "occurrence" }));
     await page.route("**" + API + "/learner/me/companion/sessions", (route) => {
       expect(route.request().method()).toBe("POST");
+      // The embed has not started: the selected study region supplies context on the server.
       expect(route.request().postDataJSON()).toEqual({ entry: "video", library_item_id: LIB_ID });
       log.push("sessions");
       return json(route, turnBody(0, null));

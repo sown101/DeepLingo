@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../app/AuthProvider";
 import { AuthActionFailure } from "../../lib/auth/authGateway";
 import { safeInternalLocation } from "../../lib/navigation";
@@ -10,7 +10,13 @@ export function AuthScreen() {
   const { gateway } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [params, setParams] = useSearchParams();
+  const mode = params.get("mode") === "signup" ? "signup" : "signin";
+  function setMode(nextMode: "signin" | "signup") {
+    const next = new URLSearchParams(params);
+    if (nextMode === "signup") next.set("mode", "signup"); else next.delete("mode");
+    setParams(next, { replace: true, state: location.state });
+  }
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);

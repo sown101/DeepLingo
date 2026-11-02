@@ -1,10 +1,12 @@
 """Ports for the voice companion. Implementations are chosen in bootstrap."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
+
+from app.modules.learning.application.session_events import LearnerTurn
 
 from app.modules.learning.domain.companion import (
     CompanionEntry,
@@ -109,6 +111,15 @@ class CompanionTicket:
     # M1 S3: the study-region lines the excerpt shows, so a practice suggestion can be checked
     # against them (by ref) without re-reading the transcript.
     region_lines: tuple[RegionLine, ...] = ()
+    session_id: UUID = field(default_factory=uuid4)
+    observations: tuple[LearnerTurn, ...] = ()
+    examples: tuple[str, ...] = ()
+    weak_words: tuple[str, ...] = ()
+    analysis_incomplete: bool = False
+    speech_ms: int = 0
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    scenario_id: str | None = None
+    swap_roles: bool = False
 
 
 class InvalidCompanionTicket(Exception):

@@ -63,9 +63,6 @@ export function QuestionsPanel({
         </p>
       ) : (
         <>
-          <p className="muted small">
-            <T>Check what you understood. This is free practice: it does not change your scores or reviews. Each answer is noted for your companion for 90 days.</T>
-          </p>
           {view.questions.map((question, index) => (
             <QuestionCard
               key={question.id}

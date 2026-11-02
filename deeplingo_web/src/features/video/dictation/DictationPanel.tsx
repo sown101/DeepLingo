@@ -153,9 +153,6 @@ export function DictationPanel({
     return (
       <div className="stack dictation-panel">
         <h2><T>Dictation</T></h2>
-        <p className="muted small">
-          <T>The video plays one sentence and stops. Write what you heard, then check it. This is free practice: it does not change your scores. A short note of each check (how many words you got) is kept for your companion for 90 days.</T>
-        </p>
         <fieldset className="choice-row">
           <legend><T>Level</T></legend>
           <ChoiceButton active={level === "easy"} onClick={() => setLevel("easy")}><T>Easy · arrange the words</T></ChoiceButton>

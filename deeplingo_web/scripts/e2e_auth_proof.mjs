@@ -93,7 +93,8 @@ try {
   record("lazy-routes-authenticated", "PASS", "Library + Progress load under restored session");
 
   // 8. Logout from the shell
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await page.waitForURL("**/signin", { timeout: 15_000 });
   record("logout", "PASS", "sign-out returns to sign-in");
 

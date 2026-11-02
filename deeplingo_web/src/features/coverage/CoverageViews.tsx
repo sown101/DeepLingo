@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { LABEL_TEXT, levelName, percent, type CoverageLabel, type VideoCoverage } from "./coverageModels";
 import { T, useT } from "../../i18n/i18n";
@@ -53,11 +52,6 @@ export function CoverageDetails({ view }: { view: VideoCoverage }) {
       {view.speechRateWpm !== null ? <p className="small muted"><T v1={Math.round(view.speechRateWpm)}>{"Speaking speed: about {v1} words per minute."}</T></p> : null}
       {view.derivedShare > 0 ? (
         <p className="small muted"><T v1={percent(view.derivedShare)}>{"For {v1} of the words the level is inferred from their characters (marked ≈)."}</T></p>
-      ) : null}
-      {view.declaredLevel === null ? (
-        <p className="small muted">
-          <T>Tell us your level in</T> <Link to="/words"><T>My words</T></Link> <T>for a better estimate.</T>
-        </p>
       ) : null}
       {view.distribution.length > 0 ? (
         <ul className="level-mix small" aria-label={t("Words by level")}>

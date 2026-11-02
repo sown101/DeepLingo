@@ -77,6 +77,61 @@ export async function signIn(page, base, learner) {
     throw new Error("Home is running the retired Review entry");
 }
 
+export async function verifyProductHome(page, base) {
+  // Observe the application's reads; this proof never seeds learner state or accepts suggestions.
+  const projections = Promise.all(["plan", "activity-calendar", "words"].map(async (name) => {
+    const response = await page.waitForResponse(r => r.request().method() === "GET" &&
+      new URL(r.url()).pathname.endsWith("/learner/me/" + name));
+    if (!response.ok()) throw new Error("Home projection unavailable: " + name);
+    if (!/^Bearer\s+\S+$/i.test(response.request().headers().authorization ?? ""))
+      throw new Error("Home projection request was not authenticated");
+    const body = await response.json();
+    if (!Array.isArray(body?.[name === "plan" ? "items" : name === "words" ? "words" : "days"]))
+      throw new Error("Invalid Home projection: " + name);
+    return body;
+  }));
+  projections.catch(() => {}); // Navigation failure must not leave rejected response waiters unhandled.
+  await page.goto(base + "/home");
+  await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+  const [plan, calendar, words] = await projections;
+  await page.getByRole("heading", { name: "This week", level: 2, exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Words in practice", level: 2, exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const home = document.querySelector(".home-screen");
+    return home?.getAttribute("aria-busy") === "false" && !home.querySelector(".home-skeleton");
+  });
+  const matches = await page.evaluate(({ plan, calendar, words }) => {
+    const home = document.querySelector(".home-screen");
+    const open = plan.items.filter(item => item.status === "open");
+    const featured = open.find(item => item.kind === "video_practice");
+    const labels = { review: "Review", video_practice: "Watch a video", my_words: "My words", add_video: "Add a video" };
+    const label = item => item.kind === "conversation"
+      ? item.companion_entry === "home" ? "Talk about a topic" : "Talk with your companion" : labels[item.kind];
+    const expectedSuggestions = open.filter(item => item !== featured).map(item => "Start: " + label(item));
+    const actualSuggestions = [...home.querySelectorAll(".home-suggestion-open")].map(el => el.getAttribute("aria-label"));
+    const monday = new Date();
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+    const dates = new Set(Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(monday); date.setDate(date.getDate() + index);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    }));
+    const attempts = calendar.days.filter(day => dates.has(day.date)).reduce((sum, day) => sum + day.attempts, 0);
+    const expectedWords = words.words.filter(word => word.saved && word.status === "active").slice(0, 3).map(word => word.text.trim());
+    const actualWords = [...home.querySelectorAll(".home-word-chips a")].map(el => el.textContent.trim());
+    return home.querySelectorAll(".home-evidence-card").length === 2 &&
+      home.querySelectorAll(".home-week-bar").length === 7 &&
+      home.querySelector('.home-evidence-card[aria-label="This week"] .home-evidence-note')?.textContent.trim() === `${attempts} practice attempts this week.` &&
+      JSON.stringify(actualWords) === JSON.stringify(expectedWords) &&
+      JSON.stringify(actualSuggestions) === JSON.stringify(expectedSuggestions) &&
+      Boolean(home.querySelector(".home-empty")) === (open.length === 0) &&
+      home.querySelectorAll(".home-featured").length === (featured ? 1 : 0) &&
+      (!featured || home.querySelector(".home-featured h2")?.textContent.trim() === (featured.video_title || label(featured)));
+  }, { plan, calendar, words });
+  // Keep learner words, video titles and projection payloads out of failure logs.
+  if (!matches) throw new Error("Home does not match server projections");
+}
+
 async function waitForQuestion(page, body) {
   const question = body.current_activity?.activity?.execution?.question;
   if (typeof question !== "string") throw new Error("Missing ready question");
@@ -163,11 +218,10 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   if (!["dictation", "companion", "shadowing", "questions", "all"].includes(tool))
     throw new Error("Unsupported M1 practice tool");
   await page.getByRole("link", { name: "Library", exact: true }).first().click();
-  await page.getByRole("button", { name: "Add video", exact: true }).click();
-  await page.fill("#video-url", videoUrl);
+  await page.getByLabel("Paste a YouTube link").fill(videoUrl);
   const imported = page.waitForResponse((r) => r.request().method() === "POST" &&
     new URL(r.url()).pathname.endsWith("/learner/me/library/videos"));
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const importResponse = await imported;
   if (!importResponse.ok()) throw new Error("Video import failed");
   const libraryId = (await importResponse.json()).item?.library_item_id;
@@ -214,7 +268,9 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
     if (activeTool === "companion") {
       // Same requests the product client sends (companionApi.ts): open the conversation, then one real
       // learner turn. Opening alone records nothing, so the summary below must see a turn.
-      await page.getByRole("tab", { name: "Companion", exact: true }).click();
+      await page.getByRole("button", { name: "Open agent", exact: true }).click();
+      await page.getByLabel("More conversation tools", { exact: true }).click();
+      await page.getByRole("button", { name: "Use recorded turns", exact: true }).click();
       const opened = page.waitForResponse((r) => r.request().method() === "POST" &&
         new URL(r.url()).pathname.endsWith("/learner/me/companion/sessions"));
       await page.getByRole("button", { name: "Start talking", exact: true }).click();
@@ -242,6 +298,7 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
         new URL(r.url()).pathname.endsWith("/learner/me/companion/finish"));
       await page.getByRole("button", { name: "End conversation", exact: true }).click();
       if (!(await finished).ok()) throw new Error("Companion finish did not complete");
+      await page.getByRole("button", { name: "Close agent", exact: true }).click();
     } else if (activeTool === "shadowing") {
       await page.getByRole("tab", { name: "Shadowing", exact: true }).click();
       const scored = page.waitForResponse((r) => r.request().method() === "POST" &&
@@ -270,6 +327,7 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
       if (!(await logged).ok()) throw new Error("Server did not record Dictation practice");
     }
   }
+  await page.getByRole("tab", { name: "Transcript", exact: true }).click();
   const summaryResponse = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/session-summary"));
   await page.locator(".region-bar").getByRole("button", { name: "Finish", exact: true }).click();
   const response = await summaryResponse;

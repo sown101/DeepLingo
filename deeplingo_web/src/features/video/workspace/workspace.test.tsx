@@ -1,12 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../../app/container";
 import { ApiError } from "../../../lib/api/errors";
 import { YOUTUBE_EMBED_ORIGIN } from "../../../lib/media";
 import type { TranscriptSegmentView } from "../../../lib/api/dto";
 import { WatchScreen } from "../WatchScreen";
+import { AppShell } from "../../../app/AppShell";
+vi.mock("../../../app/AuthProvider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
+// These cases exercise the retained turn-based transport after Live is unavailable.
+vi.mock("../../companion/RealtimeScreen", () => ({ RealtimeScreen: () => <p>Live unavailable</p> }));
+beforeEach(() => vi.stubGlobal("scrollTo", vi.fn()));
+afterEach(() => vi.unstubAllGlobals());
 import { parseCompanionTurn } from "../../companion/companionModels";
 import {
   formatClock,
@@ -98,7 +104,7 @@ function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`
       <ContainerProvider container={{ playback, companion: { getAgentConsent: vi.fn().mockResolvedValue({ status: "granted", decided_at: "2026-10-29T10:00:00Z" }), ...companion } } as unknown as AppContainer}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path={WATCH} element={<WatchScreen />} />
+            <Route element={<AppShell />}><Route path={WATCH} element={<WatchScreen />} /></Route>
           </Routes>
         </MemoryRouter>
       </ContainerProvider>
@@ -166,13 +172,13 @@ describe("video workspace (M1 S1)", () => {
     player.send({ event: "infoDelivery", info: { currentTime: 4.2, playerState: 1 } });
     fireEvent.click(screen.getByRole("tab", { name: "Shadowing" }));
     fireEvent.click(screen.getByRole("tab", { name: "Questions" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
     expect(screen.getAllByTitle("Long talk")).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
     player.send({ event: "infoDelivery", info: { currentTime: 9, playerState: 1 } });
-    fireEvent.click(screen.getByRole("button", { name: "Close Dictation" }));
-    expect(screen.getByRole("tab", { name: "Companion", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+    expect(screen.queryByRole("tab", { name: "Companion" })).not.toBeInTheDocument();
     expect(player.seeks().at(-1)).toBe(30);
     // While a tool held the player, the resume point stayed where the learner was watching.
     player.send({ event: "onStateChange", info: 2 });
@@ -195,7 +201,8 @@ describe("video workspace (M1 S1)", () => {
 
     // Tools practise only the chosen part.
     fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
-    expect(screen.getByText("Practising your study part")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Dictation" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Transcript", { selector: ".transcript-scroll" })).not.toBeVisible();
 
     view.unmount();
     renderWorkspace(server.playback);
@@ -291,7 +298,7 @@ describe("video workspace (M1 S1)", () => {
     await screen.findByText("Continuing from 00:12");
     player.send({ event: "onReady" });
     player.send({ event: "infoDelivery", info: { currentTime: 80, playerState: 1 } });
-    fireEvent.click(screen.getByRole("tab", { name: "Companion" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
     expect(player.seeks().at(-1)).toBe(12);
   });
 });
@@ -339,18 +346,21 @@ describe("companion in the workspace (M1 S3)", () => {
     const companion = { start: vi.fn().mockResolvedValue(companionOpening()), turn: vi.fn(),
                         finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
     renderWorkspace(server.playback, undefined, companion);
+    fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use recorded turns" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start talking" })).toBeEnabled());
     fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await screen.findByText("What happens in this part?");
-    expect(companion.start).toHaveBeenCalledWith("video", LIB);
+    expect(companion.start).toHaveBeenCalledWith("video", LIB, { segment_id: segments[0].segment_id });
 
     // A suggestion is only a button: nothing opens until the learner chooses it.
-    expect(screen.getByRole("tab", { name: "Companion", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Agent conversation" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Open Dictation" }));
     expect(screen.getByRole("tab", { name: "Dictation", selected: true })).toBeInTheDocument();
     expect(screen.getByText("Starting from sentence 12 of 30.")).toBeInTheDocument();
 
     // Closing the tool returns to the same conversation; it was not restarted.
-    fireEvent.click(screen.getByRole("button", { name: "Close Dictation" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
     expect(screen.getByText("What happens in this part?")).toBeVisible();
     expect(companion.start).toHaveBeenCalledTimes(1);
     // Opening Dictation by hand afterwards starts at the watched sentence again.
@@ -362,7 +372,9 @@ describe("companion in the workspace (M1 S3)", () => {
     const server = fakeServer();
     const companion = { start: vi.fn(), turn: vi.fn(), finish: vi.fn(), setMemoryEnabled: vi.fn() };
     renderWorkspace(server.playback, undefined, companion);
-    await screen.findByRole("button", { name: "Start talking" });
+    expect(screen.queryByRole("button", { name: "Start talking" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
+    await screen.findByRole("button", { name: "Use recorded turns" });
     expect(companion.start).not.toHaveBeenCalled();
   });
 });
@@ -522,6 +534,9 @@ describe("pilot fixes (M1 S7b)", () => {
     renderWorkspace(server.playback, undefined, companion);
     await choosePart("Sentence number 3.", "Sentence number 5.");
     await screen.findByRole("button", { name: "Change part" });  // saved: the companion is about this part
+    fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use recorded turns" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start talking" })).toBeEnabled());
     fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await screen.findByText("What happens in this part?");
     fireEvent.click(screen.getByRole("button", { name: "Change part" }));
@@ -529,7 +544,7 @@ describe("pilot fixes (M1 S7b)", () => {
     fireEvent.click(within(transcript).getByText("Sentence number 8."));
     fireEvent.click(within(transcript).getByText("Sentence number 9."));
     await waitFor(() => expect(screen.queryByText("What happens in this part?")).toBeNull());
-    expect(screen.getByRole("button", { name: "Start talking" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Use recorded turns" })).toBeInTheDocument();
     expect(companion.start).toHaveBeenCalledTimes(1);
   });
 

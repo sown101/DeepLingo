@@ -406,10 +406,11 @@ describe("My words targets: screen", () => {
     expect(screen.queryByRole("button", { name: "Pause airport" })).not.toBeInTheDocument();
   });
 
-  it("only reminds an undeclared learner to set their level in Profile", async () => {
+  it("keeps level settings out of My words even when the learner has not declared one", async () => {
     const profile = { ...onboarding, loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true, declared_level: null })) };
     mount(<MyWordsScreen />, { words: api(), onboarding: profile, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
-    expect(await screen.findByRole("link", { name: "Set your level in Profile" })).toHaveAttribute("href", "/account");
+    await screen.findByText("give up");
+    expect(screen.queryByRole("link", { name: "Set your level in Profile" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("My level")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("New words per day")).not.toBeInTheDocument();
   });

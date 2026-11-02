@@ -71,6 +71,14 @@ class CompanionAudioView(_View):
     base64: str
 
 
+class CompanionScenarioView(_View):
+    id: str
+    title: str
+    context: str
+    roles: list[str] = Field(min_length=2, max_length=2)
+    goals: list[str] = Field(min_length=2, max_length=2)
+
+
 class CompanionTurnView(_View):
     session_ticket: str | None = Field(description="Send back with the next turn; null when the session ended.")
     expires_at: datetime | None
@@ -97,7 +105,11 @@ class CompanionTurnView(_View):
         default_factory=list, description="Dictionary entries for a word the learner used.")
     practice_suggestion: CompanionPracticeSuggestionView | None = Field(
         default=None, description="A practice tool on one line of the study region (M1 S3); opens only on request.")
+    analysis: dict | None = None
+    weak_words: list[str] = Field(default_factory=list, max_length=6)
 
 
 class CompanionFinishView(_View):
     follow_ups: list[StudyPlanItemView] = Field(default_factory=list)
+    analysis: dict | None = None
+    weak_words: list[str] = Field(default_factory=list, max_length=6)

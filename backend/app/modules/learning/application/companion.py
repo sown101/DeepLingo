@@ -1,17 +1,17 @@
-"""Voice companion, phase 1: turn-based conversation for beginners.
+"""Consented turn-based voice fallback using the same word-use evidence rules as Live.
 
 Flow: start (entry point + selectors -> server-built context, opening turn, signed ticket)
 -> turn (WAV + ticket -> transcript, validated model turn, synthesised reply, new ticket).
-Practice only: nothing here creates Attempts or Evidence or changes learner state, and no
-audio, transcript or reply is stored or logged.
+Audio stays transient. Server-signed bounded context records prior support; ending a consented
+session can submit saved-word evidence for verification, never grant credit from model replies.
 """
 from __future__ import annotations
 
 import base64
 import logging
 import secrets
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from functools import wraps
 from uuid import UUID
 
@@ -60,6 +60,11 @@ from app.modules.learning.application.speaking_ports import (
     StructuredTextModel,
 )
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
+from app.modules.learning.application.session_events import LearnerTurn, SelectedWord, SessionText
+from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
+from app.modules.learning.application.conversation_pronunciation import MAX_SCORED_TURNS, MAX_TURN_AUDIO_MS, MAX_TURN_TEXT_CHARS, weak_words
+from app.modules.learning.application.speaking_activity import record_activity
+from app.modules.learning.domain.roleplay import SCENARIOS, find_scenario, roleplay_instruction
 from app.modules.learning.domain.companion import (
     MAX_EXCERPT_CHARS,
     MAX_HISTORY_MESSAGES,
@@ -136,6 +141,7 @@ class CompanionService:
         lookups: LookupRecorder | None = None,
         regions: StudyRegionReader | None = None, practice=None,
         target_catalog: SelectedTargetCatalog | None = None, focus=None,
+        consent=None, session_events=None, pronunciation=None, activity=None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -157,14 +163,39 @@ class CompanionService:
         self.practice = practice
         self.target_catalog = target_catalog
         self.focus = focus
+        self.consent, self.session_events = consent, session_events
+        self.pronunciation, self.activity = pronunciation, activity
 
     # --- Start -----------------------------------------------------------------
 
+    def scenarios(self, user) -> list[dict]:
+        _, support = self._languages(user)
+        return [scenario.view(support) for scenario in SCENARIOS]
+
     def prepare(self, user, entry: CompanionEntry, library_item_id: UUID | None,
-                segment_id: UUID | None = None, topic_id: UUID | None = None) -> PreparedConversation:
+                segment_id: UUID | None = None, topic_id: UUID | None = None,
+                scenario_id: str | None = None, swap_roles: bool = False) -> PreparedConversation:
         """Server-built context for a new conversation, shared by the turn-based and
         the realtime mode: languages, topic and offered items."""
         language, support = self._languages(user)
+        if scenario_id is not None:
+            scenario = find_scenario(scenario_id)
+            if scenario is None:
+                raise SpeakingPracticeError("invalid_input", "companion_scenario_invalid", "Choose an available situation.")
+            items, excerpt, lines = [], None, ()
+            if entry == CompanionEntry.VIDEO:
+                _, excerpt, items, lines = self._context(user, entry, library_item_id, language, support,
+                                                        segment_id=segment_id)
+            elif self.focus is not None:
+                choice = self.focus.choose(user.id, language_code=language, support_language_code=support, topic_id=topic_id)
+                if choice is not None and (topic_id is None or choice.topic_id == topic_id):
+                    items = [CompanionItem(item_id=word.concept_id, text=word.text, meaning=word.meaning,
+                                           forms=word.forms, practiced=False) for word in choice.items]
+            ticket = CompanionTicket(user_id=user.id, language_code=language, support_language_code=support,
+                entry=entry, library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,
+                topic=scenario.title[0], items=tuple(items), history=(), turn=0, excerpt=excerpt,
+                region_lines=lines, scenario_id=scenario.id, swap_roles=swap_roles)
+            return PreparedConversation(ticket=ticket, focused=bool(items))
         if entry == CompanionEntry.HOME and library_item_id is None and segment_id is None and self.focus is not None:
             choice = self.focus.choose(user.id, language_code=language, support_language_code=support, topic_id=topic_id)
             if choice is not None and choice.items:
@@ -206,16 +237,21 @@ class CompanionService:
             raise SpeakingPracticeError(*_EXPIRED)
         return CompanionFinishView(follow_ups=self._follow_ups(user, ticket, history, day))
 
-    def start(self, user, entry: CompanionEntry, library_item_id: UUID | None) -> CompanionTurnView:
+    def start(self, user, entry: CompanionEntry, library_item_id: UUID | None,
+              segment_id: UUID | None = None, topic_id: UUID | None = None,
+              scenario_id: str | None = None, swap_roles: bool = False) -> CompanionTurnView:
+        self._require_consent(user.id)
         with traced("start", entry=entry.value) as trace:
             if self.model is None or self.tickets is None or self.transcriber is None:
                 raise SpeakingPracticeError(*_UNAVAILABLE)
             with trace.timed("context"):
-                prepared = self.prepare(user, entry, library_item_id)
+                prepared = self.prepare(user, entry, library_item_id, segment_id, topic_id,
+                                        scenario_id=scenario_id, swap_roles=swap_roles)
             ticket = prepared.ticket
             language = ticket.language_code
             trace.language = language
             output, _ = self._model_turn(ticket, learner_said=None, trace=trace)
+            self._require_consent(user.id)
             view = self._respond(ticket, output, learner_said=None, trace=trace)
             _record(trace, view, language)
             return view
@@ -229,13 +265,19 @@ class CompanionService:
             trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, ticket.turn
             if not self.tickets.consume(ticket):
                 raise SpeakingPracticeError(*_EXPIRED)
-            return CompanionFinishView(follow_ups=self._follow_ups(user, ticket, list(ticket.history), day))
+            if not self._has_consent(user.id):
+                return CompanionFinishView()
+            if ticket.library_item_id is not None:
+                self._recheck_owner(user, ticket.library_item_id)
+            return CompanionFinishView(follow_ups=self._follow_ups(user, ticket, list(ticket.history), day),
+                                       **self._finish_feedback(ticket))
 
     # --- Turn ------------------------------------------------------------------
 
     def turn(self, user, token: str, audio: SpeechAudio, *, day: date | None = None) -> CompanionTurnView:
         with traced("turn") as trace:
             ticket = self._ticket(user, token)
+            self._require_consent(user.id)
             trace.entry, trace.language, trace.turn = ticket.entry.value, ticket.language_code, ticket.turn
             if self.model is None or self.transcriber is None:
                 raise SpeakingPracticeError(*_UNAVAILABLE)
@@ -258,6 +300,14 @@ class CompanionService:
             # learner simply try again with the same ticket; a replayed ticket is refused.
             if not self.tickets.consume(ticket):
                 raise SpeakingPracticeError(*_EXPIRED)
+            # A revocation while transcription/model work was in flight suppresses the result too.
+            self._require_consent(user.id)
+            observed = LearnerTurn(text=clip_message(said), occurred_at=datetime.now(UTC),
+                                   examples_seen=len(ticket.examples), truncated=len(said) > 300)
+            ticket = replace(ticket, observations=(*ticket.observations, observed),
+                             weak_words=self._score_turn(ticket, audio, said),
+                             speech_ms=min(600_000, ticket.speech_ms + voice_activity(audio).speech_ms))
+            self._require_consent(user.id)
             view = self._respond(ticket, output, learner_said=said, trace=trace, looked_up=looked_up)
             if view.finished:
                 view.follow_ups = self._follow_ups(user, ticket, [*ticket.history, CompanionMessage(
@@ -266,6 +316,60 @@ class CompanionService:
             self._record_turn(ticket)
             self._record_lookup(ticket, looked_up)
             return view
+
+    def _has_consent(self, user_id: UUID) -> bool:
+        try:
+            return self.consent is not None and self.consent.has_consent(user_id) is True
+        except Exception:
+            return False
+
+    def _require_consent(self, user_id: UUID) -> None:
+        if not self._has_consent(user_id):
+            raise SpeakingPracticeError("conflict", "voice_consent_required",
+                                        "Allow voice processing in Profile to talk with the agent.")
+
+    def _score_turn(self, ticket: CompanionTicket, audio: SpeechAudio, text: str) -> tuple[str, ...]:
+        assessor = self.pronunciation
+        if assessor is None or not assessor.supports(ticket.language_code) or ticket.turn >= MAX_SCORED_TURNS \
+                or audio.duration_ms > MAX_TURN_AUDIO_MS or len(text) > MAX_TURN_TEXT_CHARS:
+            return ticket.weak_words
+        try:
+            result = assessor.assess(audio, reference_text=text, language_code=ticket.language_code)
+            return tuple(dict.fromkeys([*ticket.weak_words, *weak_words([result])]))[:6]
+        except Exception as exc:
+            logger.warning("fallback pronunciation unavailable error=%s", type(exc).__name__)
+            return ticket.weak_words
+
+    def _finish_feedback(self, ticket: CompanionTicket) -> dict:
+        if not self._has_consent(ticket.user_id):
+            return {}
+        feedback = {"weak_words": list(ticket.weak_words)}
+        if not ticket.observations:
+            return feedback
+        record_activity(self.activity, ticket.user_id, language_code=ticket.language_code,
+                        source="conversation", seconds=ticket.speech_ms // 1000,
+                        turns=len(ticket.observations))
+        unavailable = {"session_id": str(ticket.session_id), "status": "unavailable"}
+        if ticket.analysis_incomplete or self.session_events is None or self.target_catalog is None:
+            return {**feedback, "analysis": unavailable}
+        try:
+            saved = self.target_catalog.saved_items(ticket.user_id, language_code=ticket.language_code,
+                                                    support_language_code=ticket.support_language_code)
+            targets = saved_word_targets(saved, ticket.observations, ticket.language_code)
+            if targets:
+                data = SessionText(id=ticket.session_id, user_id=ticket.user_id,
+                    language_code=ticket.language_code, library_item_id=ticket.library_item_id,
+                    context_key=("video:" + str(ticket.library_item_id) if ticket.library_item_id
+                                 else "home:" + ticket.topic[:100].casefold()), ended_at=datetime.now(UTC),
+                    targets=[SelectedWord(concept_id=UUID(word.concept_id), text=word.text,
+                                          meaning=word.meaning, forms=list(word.forms)) for word in targets],
+                    turns=turns_with_server_support(ticket.observations, ticket.examples, targets, ticket.language_code),
+                    examples=list(ticket.examples))
+                feedback["analysis"] = self.session_events.submit(data)
+        except Exception as exc:
+            logger.warning("fallback analysis unavailable error=%s", type(exc).__name__)
+            feedback["analysis"] = unavailable
+        return feedback
 
     def _record_lookup(self, ticket: CompanionTicket, looked_up: "_Lookup | None") -> None:
         """M1 S7d: only an unambiguous word (one entry, one sense) is recorded. Never fails a turn."""
@@ -313,6 +417,7 @@ class CompanionService:
             items=list(ticket.items), history=list(ticket.history), learner_said=learner_said,
             practice_lines=self._practice_lines(ticket),
         )
+        prompt += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         if self.word_lookup is not None and learner_said is not None:
             stepped = self._agent_step(prompt, ticket, learner_said, trace)
             if stepped is not None:
@@ -396,16 +501,18 @@ class CompanionService:
         turn = ticket.turn + (1 if learner_said is not None else 0)
         finished = output.next == CompanionNext.CLOSE or turn >= MAX_TURNS
         all_used = tuple(dict.fromkeys([*ticket.used_item_ids, *used]))
+        # All support delivered to this client is conservatively treated as exposed. The client
+        # cannot claim to have hidden a model answer in order to obtain independent-use credit.
+        support = [output.reply, output.hint_model_sentence,
+                   output.hint_frame.frame if output.hint_frame else None,
+                   *(items[item_id].text for item_id in output.hint_item_ids)]
+        examples = (*ticket.examples, *(clip_message(text) for text in support if text))
+        updated = replace(ticket, history=tuple(history[-MAX_HISTORY_MESSAGES:]), turn=turn,
+                          used_item_ids=all_used, examples=examples[:80],
+                          analysis_incomplete=ticket.analysis_incomplete or len(examples) > 80)
         token, expires_at = (None, None)
         if not finished:
-            token, expires_at = self.tickets.issue(CompanionTicket(
-                user_id=ticket.user_id, language_code=ticket.language_code,
-                support_language_code=ticket.support_language_code, entry=ticket.entry,
-                library_item_id=ticket.library_item_id, topic=ticket.topic, items=ticket.items,
-                history=tuple(history[-MAX_HISTORY_MESSAGES:]), turn=turn,
-                used_item_ids=all_used,
-                excerpt=ticket.excerpt, region_lines=ticket.region_lines,
-            ))
+            token, expires_at = self.tickets.issue(updated)
         with trace.timed("synth"):
             audio, audio_status = self._speak(output.reply, ticket.language_code)
         correction = output.correction
@@ -435,6 +542,7 @@ class CompanionService:
             next=output.next.value, audio=audio, audio_status=audio_status,
             looked_up=[_word_view(looked_up.word, entry) for entry in looked_up.entries] if looked_up else [],
             practice_suggestion=suggestion,
+            **(self._finish_feedback(updated) if finished else {}),
         )
 
     def _speak(self, text: str, language: str) -> tuple[CompanionAudioView | None, str]:

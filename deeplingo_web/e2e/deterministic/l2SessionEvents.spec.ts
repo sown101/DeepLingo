@@ -32,6 +32,7 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
         };
         else if (url.pathname.endsWith("/learner/me/agent/consent")) body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
         else if (url.pathname.endsWith("/learner/me/lists")) body = [];
+        else if (url.pathname.endsWith("/learner/me/words")) body = { words: [{ concept_id: CONCEPT, language_code: scenario.language, text: scenario.word, kind: "word", list: "saved", saved: true, status: "active", rung: 0 }], summary: null };
         else if (url.pathname.endsWith("/speaking-sessions/" + SESSION)) body = {
           session_id: SESSION, status: ++analysisReads === 1 ? "projecting" : "completed",
           events: analysisReads > 1 ? [{ concept_id: CONCEPT, text: scenario.word, kind: "framed_use" }] : [],
@@ -71,7 +72,7 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
     });
     await page.goto(`/agent?mode=voice&entry=${scenario.entry}${scenario.entry === "video" ? "&item=" + ITEM : ""}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await page.getByRole("button", { name: "Start talking", exact: true }).click();
     await expect(page.getByLabel("Transcript")).toContainText(scenario.language === "zh" ? "机场" : "airport");
     await expect.poll(() => microphoneFrames).toBeGreaterThan(0);
     const framesAtEnd = microphoneFrames;

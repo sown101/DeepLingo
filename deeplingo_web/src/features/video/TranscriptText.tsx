@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { partitionText } from "../../lib/unicode/codePoints";
 import type { LearningObjectOccurrenceView } from "../../lib/api/dto";
 
@@ -30,6 +30,16 @@ export function TranscriptText({
   onOccurrenceTap: (learningObjectIds: string[]) => void;
   onWordTap?: (span: CodePointSpan) => void;
 }) {
+  const anchor = useRef<CodePointSpan | null>(null);
+  const [selected, setSelected] = useState<CodePointSpan | null>(null);
+  useEffect(() => { anchor.current = null; setSelected(null); }, [text]);
+  function tap(span: CodePointSpan, extend = false) {
+    if (extend && anchor.current) {
+      const range = { start: Math.min(anchor.current.start, span.start), end: Math.max(anchor.current.end, span.end) };
+      anchor.current = null; setSelected(range); onWordTap?.(range);
+    } else if (extend) { anchor.current = span; setSelected(span); }
+    else { anchor.current = span; setSelected(null); onWordTap?.(span); }
+  }
   const pieces = useMemo(
     () =>
       partitionText(
@@ -47,7 +57,7 @@ export function TranscriptText({
     <p className="segment-text" data-segment-text="">
       {pieces.map((piece, index) =>
         piece.covering.length === 0 ? (
-          <PlainRun key={index} text={piece.text} start={piece.startCodepoint} unspaced={unspaced} onWordTap={onWordTap} />
+          <PlainRun key={index} text={piece.text} start={piece.startCodepoint} unspaced={unspaced} onWordTap={onWordTap ? tap : undefined} selected={selected} />
         ) : (
           <span
             key={index}
@@ -55,15 +65,21 @@ export function TranscriptText({
             role="button"
             tabIndex={0}
             data-cp={piece.startCodepoint}
+            data-range-selected={selected !== null && piece.startCodepoint >= selected.start && piece.startCodepoint + [...piece.text].length <= selected.end}
+            onMouseDown={e => { if (e.shiftKey) e.preventDefault(); }}
             onClick={(e) => {
-              if (hasSelection()) return;
+              if (hasSelection() && !e.shiftKey) return;
               e.stopPropagation();
+              const span = { start: piece.startCodepoint, end: piece.startCodepoint + [...piece.text].length };
+              if (e.shiftKey && onWordTap) { tap(span, true); return; }
+              anchor.current = span; setSelected(null);
               onOccurrenceTap(piece.covering);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 e.stopPropagation();
+                if (e.shiftKey && onWordTap) { tap({ start: piece.startCodepoint, end: piece.startCodepoint + [...piece.text].length }, true); return; }
                 onOccurrenceTap(piece.covering);
               }
             }}
@@ -81,11 +97,13 @@ function PlainRun({
   start,
   unspaced,
   onWordTap,
+  selected,
 }: {
   text: string;
   start: number;
   unspaced: boolean;
-  onWordTap?: (span: CodePointSpan) => void;
+  onWordTap?: (span: CodePointSpan, extend?: boolean) => void;
+  selected?: CodePointSpan | null;
 }) {
   if (!onWordTap) return <span data-cp={start}>{text}</span>;
   const parts: { text: string; start: number; word: boolean }[] = [];
@@ -116,10 +134,15 @@ function PlainRun({
             key={i}
             className="word"
             data-cp={part.start}
+            role="button"
+            tabIndex={0}
+            data-range-selected={selected != null && part.start >= selected.start && part.start + [...part.text].length <= selected.end}
+            onMouseDown={e => { if (e.shiftKey) e.preventDefault(); }}
+            onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onWordTap({ start: part.start, end: part.start + [...part.text].length }, e.shiftKey); } }}
             onClick={(e) => {
-              if (hasSelection()) return;
+              if (hasSelection() && !e.shiftKey) return;
               e.stopPropagation();
-              onWordTap({ start: part.start, end: part.start + [...part.text].length });
+              onWordTap({ start: part.start, end: part.start + [...part.text].length }, e.shiftKey);
             }}
           >
             {part.text}
@@ -143,7 +166,7 @@ function hasSelection(): boolean {
 // selection is empty or leaves the segment text.
 export function selectionSpan(container: HTMLElement): CodePointSpan | null {
   const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !selection.toString().trim()) return null;
   const range = selection.getRangeAt(0);
   const start = pointToCodePoint(container, range.startContainer, range.startOffset);
   const end = pointToCodePoint(container, range.endContainer, range.endOffset);
@@ -153,10 +176,8 @@ export function selectionSpan(container: HTMLElement): CodePointSpan | null {
 
 function pointToCodePoint(container: HTMLElement, node: Node, offset: number): number | null {
   if (!container.contains(node)) return null;
-  const run = (node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element))?.closest("[data-cp]");
-  if (!run || !container.contains(run)) return null;
-  const base = Number(run.getAttribute("data-cp"));
-  if (!Number.isSafeInteger(base)) return null;
-  if (node.nodeType !== Node.TEXT_NODE) return base;
-  return base + [...(node.textContent ?? "").slice(0, offset)].length;
+  const prefix = document.createRange();
+  prefix.selectNodeContents(container);
+  prefix.setEnd(node, offset);
+  return [...prefix.toString()].length;
 }

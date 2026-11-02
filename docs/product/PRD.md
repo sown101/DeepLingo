@@ -4,7 +4,7 @@
 |---|---|
 | **Trạng thái** | Bản nháp v0.7. Chủ dự án đã duyệt nội dung từng nhóm chức năng và chốt các quyết định mở ngày 2026-10-29; còn việc rà pháp lý, duyệt mẫu nội dung ngữ pháp và nội dung chưa được kiểm chứng với người học thật. |
 | **Chủ sở hữu sản phẩm** | Chủ dự án (owner) |
-| **Cập nhật** | 2026-10-30 |
+| **Cập nhật** | 2026-11-01 |
 | **Đối chiếu với code** | nhánh `main` tại `ceb5646`, sau L1–L4 |
 | **Người đọc** | Chủ dự án, người thiết kế, lập trình viên, các agent |
 
@@ -98,7 +98,7 @@ Chưa đặt mục tiêu phần trăm. Mọi ngưỡng cần dữ liệu thật 
 4. **Máy chủ là nguồn sự thật.** Client chỉ gửi lựa chọn của người học; không bao giờ tự ghi điểm, bậc hay đáp án chuẩn.
 5. **Riêng tư theo mặc định.** Không lưu audio và nội dung cuộc nói; chỉ lưu kết quả và các tín hiệu cá nhân hóa có cấu trúc, người học xem và xóa được (Đã chốt).
 6. **Người học kiểm soát.** Từ vượt trình độ chỉ cảnh báo, không chặn; không có giới hạn số từ mới mỗi ngày (Đã chốt).
-7. **Agent là trung tâm, chỉ một agent.** Có một màn hội thoại toàn màn; ở các màn khác (Home, xem video, ôn tập, sổ tay) agent hiện bằng biểu tượng và khung nhỏ không che nội dung. Agent *đề xuất*, người học chọn, server quyết định (Đã chốt).
+7. **Agent là trung tâm, chỉ một agent.** Có một màn hội thoại toàn màn; ở các màn khác (Home, xem video, ôn tập, sổ tay) agent hiện bằng biểu tượng và khung nhỏ có thể thu gọn (theo FR-3.1). Agent *đề xuất*, người học chọn, server quyết định (Đã chốt).
 8. **Lật để xem, làm bài để tính.** Chỉ câu trả lời server chấm được (chọn, điền) hoặc việc tự dùng từ khi nói với agent mới đổi lịch ôn và bậc từ; lật thẻ thì không (Đã chốt).
 
 ## 7. Hành trình người học
@@ -154,9 +154,9 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.7 | Kết quả và lịch sử nói | Dev |
 | FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: code written, tested locally (Azure giả) |
 | FR-3.9 | Gợi ý câu trả lời khi người học bí | Dev (nút Ideas và Explain chạy với model thật, 2026-10-30) |
-| FR-3.10 | Tổng kết cuối phiên | code written, tested locally; "cuối ngày" = một dòng ở Home từ số liệu hôm qua (số buổi, số phút, từ nên dùng lại) |
+| FR-3.10 | Tổng kết cuối phiên | code written, tested locally; dòng tổng kết hôm qua không còn hiển thị trên Home theo cập nhật giao diện 2026-10-31 |
 | FR-4.1 | Trang Learning progress | Dev |
-| FR-4.2 | Home do agent dẫn | code written, tested locally; migration chuỗi ngày đã áp dụng trên development (2026-10-30); lời chào đọc thành tiếng bằng giọng của thiết bị: code written, tested locally; giọng của agent (Gemini Live): chưa làm |
+| FR-4.2 | Home do agent dẫn | code written, tested locally; Home theo mẫu, bỏ intro/nút đọc và dòng tổng kết; API kế hoạch và lịch luyện hiện có giữ nguyên |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
 | FR-5.2 | Lịch ôn FSRS và nguồn thẻ | Mọi từ lưu có chủ ý, thứ tự thẻ mới và lọc sổ tay: code written, tested locally |
 | FR-5.3 | Câu điền | code written, tested locally; migration đã áp dụng trên development (2026-10-30); chưa chạy một phiên Cloze thật |
@@ -174,6 +174,8 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 
 #### FR-1.1 Thêm video vào thư viện
 **Mục đích.** Là người học, tôi muốn thêm một video YouTube tôi thích để học từ chính nội dung đó.
+
+**Giao diện đã chốt (2026-11-01; làm rõ 2026-11-02).** Hiển thị toàn bộ video trong một danh sách; bỏ ba lựa chọn Tất cả/Sẵn sàng/Đang chuẩn bị. Chỉ có một form dán link và nút Thêm, dùng cả khi thư viện rỗng; bỏ nút Thêm video trên tiêu đề, nút thêm video trong trạng thái rỗng và hộp thoại nhập trùng lặp. Enter gửi cùng form; đang gửi thì không tạo yêu cầu trùng; lỗi giữ đường dẫn để thử lại.
 
 **Luồng.**
 1. Người học dán đường dẫn video vào Library.
@@ -222,7 +224,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 **Mục đích.** Là người học, tôi muốn chạm vào một từ hoặc cụm từ trong câu và hiểu nghĩa của nó *trong câu đó*.
 
 **Luồng.**
-1. Người học chạm hoặc chọn một đoạn chữ trong transcript: chạm một từ, hoặc giữ Shift rồi chạm để chọn cả cụm (**Đã chốt 2026-10-29**).
+1. Người học chạm/bấm một từ để tra nghĩa, hoặc bôi đen một đoạn trong cùng câu để tra từ/cụm từ trong ngữ cảnh (**làm rõ theo chủ dự án 2026-11-01**). Không cần giữ Shift. Shift-click chỉ là phím tắt bổ sung trên thiết bị có bàn phím, không phải một chức năng tra nghĩa riêng. Việc bôi đen không tự khẳng định đoạn đó là một cụm từ cố định; server xác định đơn vị từ/cụm từ phù hợp.
 2. Server nhận vị trí chọn theo **số ký tự Unicode (code point)** trong câu, mở rộng vùng chọn ra đơn vị từ điển dài nhất chứa nó (từ hoặc cụm).
 3. Giao diện hiện: từ gốc, cách đọc, từ loại, nghĩa trong ngôn ngữ hỗ trợ, ghi chú ngắn, cấp độ, nguồn từ điển kèm giấy phép, và nút lưu từ (FR-2.1).
 4. Với từ đã được chuẩn bị sẵn trong nội dung, người học mở "Concept sheet" của đúng lần xuất hiện đó.
@@ -255,7 +257,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 - Có từ không có trong từ điển thì không nói được cần học bao nhiêu từ để đạt ngưỡng.
 - Với video tiếng Trung (`zh` theo phản hồi độ phủ của server), giữ nhãn và phần trăm nhưng hiện cảnh báo "ước tính tiếng Trung chưa được hiệu chuẩn" ngay cạnh nhãn ở thẻ độ phủ và Library. Không đổi thuật toán, ngưỡng hay cách xếp gợi ý; không hiện cảnh báo khi chưa có ước tính.
 
-**Lỗi và biên.** Người học chưa khai báo trình độ → giao diện nhắc khai báo ở My words để ước tính tốt hơn.
+**Lỗi và biên.** Trình độ do người học đặt trong Hồ sơ; không nhắc đặt trình độ lần nữa ở Từ của tôi hoặc thẻ độ phủ. Thiếu trình độ không chặn xem video hoặc lưu từ.
 
 **Ngoài phạm vi.** Dự đoán điểm hiểu, xếp hạng người học.
 
@@ -333,7 +335,7 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 - Đề xuất cách làm cho phần agent gom: agent *đề xuất* nhóm chủ đề, người học xác nhận bằng một chạm (không tự đổi sổ tay của người học). Chủ đề này cũng là cách agent chọn từ trọng tâm khi thực hành (FR-3.1).
 - Từ nhập từ danh sách vào lịch ôn ngay như mọi từ lưu (FR-2.1).
 
-**Luồng được duyệt thêm (2026-10-30).** Trong Sổ tay, người học mở gợi ý của agent, chọn tối đa 50 từ đã lưu cho ngôn ngữ hiện tại, rồi bấm đề xuất. Server lấy chữ và nghĩa đã lưu, không nhận văn bản/nghĩa/trạng thái từ client. Agent trả tối đa năm nhóm; mỗi mã từ phải thuộc lựa chọn hợp lệ, mỗi từ được xếp ít nhất một nhóm và có thể thuộc nhiều nhóm. Chỉ xem, bỏ hoặc đóng đề xuất không thay đổi sổ tay. Từng nhóm có nút xác nhận một chạm; khi xác nhận, server tạo hoặc dùng lại sổ tay cùng tên trong ngôn ngữ đó và thêm thành viên. Không chuyển/xóa thành viên cũ, không tạo từ mới, không đổi trạng thái từ, FSRS hay bậc R. Gửi lại cùng tên và thành viên không tạo bản sao.
+**Luồng được duyệt thêm (2026-10-30, vị trí cập nhật 2026-11-01).** Trong Tata, người học mở thao tác gom từ (cũng có sau khi lưu từ), chọn tối đa 50 từ đã lưu cho ngôn ngữ hiện tại, rồi bấm đề xuất. Server lấy chữ và nghĩa đã lưu, không nhận văn bản/nghĩa/trạng thái từ client. Agent trả tối đa năm nhóm; mỗi mã từ phải thuộc lựa chọn hợp lệ, mỗi từ được xếp ít nhất một nhóm và có thể thuộc nhiều nhóm. Chỉ xem, bỏ hoặc đóng đề xuất không thay đổi sổ tay. Từng nhóm có nút xác nhận một chạm; khi xác nhận, server tạo hoặc dùng lại sổ tay cùng tên trong ngôn ngữ đó và thêm thành viên. Không chuyển/xóa thành viên cũ, không tạo từ mới, không đổi trạng thái từ, FSRS hay bậc R. Gửi lại cùng tên và thành viên không tạo bản sao.
 
 Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (chỉ trả gợi ý) và `POST /learner/me/lists/apply-topic-proposal` (chỉ dùng sau xác nhận). Bước ghi dùng RPC `v3.apply_notebook_topic_proposal`, backend service_role, kiểm tra lại quyền sở hữu/ngôn ngữ và giới hạn sổ tay hiện có trong một transaction. Chỉ duyệt **viết migration nháp**, chưa áp database/deploy; kiểm tra dùng AI giả, không gọi AI thật trong đợt triển khai này.
 
@@ -366,32 +368,39 @@ Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (ch
 
 **Đã chốt (2026-10-29): chỉ có một agent.** Có **một màn hội thoại toàn màn riêng**; ở các màn khác agent hiện bằng **biểu tượng**, bấm vào mở khung trò chuyện nhỏ không che nội dung. Không có các trang agent riêng cho từng cách bắt đầu. Cùng một agent ở mọi nơi: cùng hồ sơ cá nhân hóa, cùng cài đặt đồng ý, cùng quy tắc ghi bằng chứng.
 
-**Hiện có (sẽ gộp):** các trang riêng `/companion`, `/companion/realtime`, `/companion/speak` (chọn từ để nói), `/speaking` (JAM, "Speak for one minute"), `/companion/memory`; tab Companion trên màn xem video; hai thẻ "Speak with words" và "Talk" ở trang chi tiết video (sẽ bỏ, FR-2.4). Shadowing, Dictation và Questions là **công cụ trên màn xem video**, không phải màn agent.
+**Hiện có.** Một màn Agent dùng chung; các đường dẫn agent cũ chuyển về đây. Shadowing, Dictation và Questions là công cụ của màn xem video, dùng chung cột với Phụ đề và ẩn phụ đề khi công cụ được mở.
 
 #### FR-3.1 Một agent: một màn hội thoại và biểu tượng ở các màn khác
-**Mục đích.** Là người học, tôi muốn gặp cùng một agent dù ở màn nào, có một nơi để nói chuyện thoải mái, và không bị che mất nội dung đang xem.
+**Mục đích.** Là người học, tôi muốn gặp cùng một agent dù ở màn nào, có một nơi để nói chuyện thoải mái, và có thể thu gọn khung trò chuyện để quay lại nội dung đang xem.
 
 **Hình thức (Đã chốt 2026-10-29).**
-- **Một màn hội thoại toàn màn riêng:** nơi nói chuyện tự do không gắn video (ví dụ nói về một chủ đề) và nơi thực hành từ vựng với agent.
-- **Ở các màn khác** (Home, xem video, ôn tập, sổ tay), agent hiện bằng **một biểu tượng**. Bấm vào mở khung trò chuyện nhỏ **in lời agent nói và lời người học nói**, nhưng **không che nội dung** của màn đó. Cách bố trí (cạnh bên, phía dưới, kích thước) do thiết kế quyết định.
+- **Một màn hội thoại toàn màn riêng:** nơi nói chuyện tự do không gắn video (ví dụ nói về một chủ đề) và nơi thực hành từ vựng với agent. Theo `Agent.dc.html` chủ dự án giao: mặc định mở giao diện giọng nói, ẩn thanh điều hướng chung; có nút đóng và ba lối vào Nói tự do, JAM 1 phút, Chủ đề. Dùng linh vật gốc và nút Bắt đầu nói; không tự mở micro khi vào trang. Khi nói, hiển thị trạng thái, câu hiện tại, gợi ý và cụm nút trợ giúp/tạm dừng micro/kết thúc. Tạm dừng ngừng gửi âm thanh, bật lại mới tiếp tục gửi. Linh vật co theo chiều cao còn lại khi nội dung dài để giữ nút thao tác trong màn hình. Nhóm từ trên giao diện đọc tối đa năm từ đã lưu, ghi rõ là từ trong sổ tay; không giả làm danh sách từ trọng tâm do server chọn và không gửi danh sách này để thay đổi cách chấm. Quyền đồng ý, trợ giúp nâng cao, bằng chứng và kết quả phiên giữ nguyên; nhánh hội thoại chữ vẫn có khi cần chuyển sang. Dòng riêng tư chỉ nói không lưu bản ghi âm, không khẳng định toàn bộ nội dung hội thoại không được lưu.
+- **Ở các màn khác** (Home, xem video, ôn tập, sổ tay), theo mẫu `agent1.html` do chủ dự án giao triển khai ngày 2026-10-31: thanh Tata cao 56px; trên tablet/laptop rộng 448px, căn giữa theo chiều ngang và cách đáy 24px; trên điện thoại nằm trên thanh điều hướng. Bấm phần mặt/tên vào màn Agent riêng; nút mũi tên mở khung nhỏ. Khung nhỏ là panel phủ bên phải rộng 384px, từ y=84px tới cách đáy 24px trên tablet/laptop; điện thoại là sheet ở đáy, cao tối thiểu 40% viewport. Có nút toàn màn và thu gọn; Escape đóng, trả focus về nút mở. Quyết định này thay bố cục không chồng lên nội dung trước đây.
 - Cùng một agent ở mọi nơi: chung hồ sơ cá nhân hóa (FR-3.6), chung cài đặt đồng ý (FR-3.4), chung quy tắc ghi bằng chứng (FR-3.5).
+- **Dọn giao diện theo yêu cầu 2026-11-01:** trên các màn có thanh điều hướng chung, bỏ cụm nút chuyển trang trùng lặp (Agent, Sổ tay, Tiến bộ, về Home/Thư viện, rời ôn tập). Dùng thanh Tata hiện có để vào Agent, không thêm lối vào thay thế. Giữ thao tác theo dữ liệu/ngữ cảnh như ôn một sổ tay, xem đúng video, thêm từ. Bỏ lời nhắc đặt trình độ ở Từ của tôi (đặt trong Hồ sơ), các đoạn hướng dẫn dài trên Từ của tôi/Sổ tay/Thư viện/Ôn tập và cả mục Cách đọc kết quả ở Tiến bộ. Trạng thái tải, lỗi và nguồn câu ví dụ vẫn gắn với dữ liệu thật.
 
-**Luồng.** Agent có mặt ở Home (chào, gợi ý: FR-4.2), màn xem video (hỏi đáp và nói về đoạn đang xem: FR-3.3), ôn tập (FR-5.1) và sổ tay (đề xuất gom từ theo chủ đề: FR-2.3). Người học chọn một đề xuất hoặc tự hỏi, bằng giọng nói hoặc chữ. Khi cần trò chuyện dài thì mở màn hội thoại toàn màn.
+**Luồng.** Agent có mặt ở Home (gợi ý: FR-4.2), màn xem video (hỏi đáp và nói về đoạn đang xem: FR-3.3), ôn tập (FR-5.1) và sổ tay (đề xuất gom từ theo chủ đề: FR-2.3). Người học chọn một đề xuất hoặc tự hỏi, bằng giọng nói hoặc chữ. Khi cần trò chuyện dài thì mở màn hội thoại toàn màn.
 
 **Quy tắc.**
-- Không có trang agent riêng cho từng cách bắt đầu: bỏ thẻ/trang "Speak with words" (chọn từ để nói) và "Talk"; JAM trở thành **chủ đề hoặc cách bắt đầu** trong agent và **báo cáo phát âm của JAM được giữ** (FR-3.8).
+- Không có trang agent riêng cho từng cách bắt đầu: bỏ thẻ/trang "Speak with words" (chọn từ để nói) và "Talk"; JAM trở thành **chủ đề hoặc cách bắt đầu** trong agent và **báo cáo phát âm của JAM được giữ** (FR-3.8). JAM mở bằng chế độ `/agent?mode=voice&practice=jam`, dùng chung khung Agent và ba nút chế độ; đường dẫn cũ `/speaking/jam` chuyển về đây, giữ tham số và không thêm một trang riêng. Chọn chủ đề hoặc chọn ngẫu nhiên, đọc đề rồi bắt đầu ghi âm; giữ đếm ngược, phiên một phút, gợi ý theo yêu cầu và báo cáo cuối phiên (quy tắc JAM cập nhật bên dưới). Bấm lại chế độ JAM đang chọn không tạo lại phiên; đổi chế độ hoặc đóng Agent thu hồi micro và bộ đếm, kể cả khi quyền micro được cấp muộn. Không tự bật micro khi vào JAM.
 - **Thực hành từ vựng với agent (Đã chốt hướng):** agent chọn **từ trọng tâm theo chủ đề**, lấy trong các **từ đã đến lịch ôn**, vì học theo chủ đề dễ hơn. Chủ đề lấy từ sổ tay theo chủ đề (FR-2.3); từ chưa thuộc sổ tay nào thì agent gom tạm theo chủ đề khi chọn (Đề xuất). Người học có thể đổi chủ đề. Việc thực hành này ảnh hưởng lịch ôn và bậc từ (FR-3.5, FR-5.1).
 - **Giới hạn mặc định (Đã chốt 2026-10-29):** giữ trần **12** từ trọng tâm mỗi phiên, 600 giây mỗi phiên và 1800 giây mỗi ngày mỗi người; chỉnh bằng cấu hình khi cần. Quick review không giới hạn (FR-5.1). Mọi từ đã lưu mà người học tự dùng đúng vẫn được tính (FR-3.5), không chỉ từ trọng tâm.
 - Hồ sơ cá nhân hóa và kiểm soát dữ liệu của agent nằm ở phần cài đặt của agent (FR-3.4, FR-3.6).
 
-**Ngoài phạm vi (Đã chốt 2026-10-29, Q17).** Người dùng tự tạo agent; nhiều agent, nhiều vai hoặc nhiều nhân vật. **Chỉ có một agent.**
+**Ngoài phạm vi (Đã chốt 2026-10-29, Q17; làm rõ theo cập nhật 2026-11-01).** Người dùng tự tạo agent hoặc nhiều agent/nhân vật có hồ sơ riêng. **Chỉ có một agent.** Việc Tata tạm đóng một vai trong tình huống thực hành không tạo agent mới.
 
-**Hiện có (code written, tested locally).** Một màn `/agent`, biểu tượng và khung nhỏ. Trong hội thoại tự do (không gắn video) **agent chọn từ trọng tâm**: lấy các từ đã đến lịch ôn của ngôn ngữ đang học, chọn sổ tay có nhiều từ đến hạn nhất, dùng tối đa 12 từ đến hạn của sổ tay đó, từ quá hạn lâu nhất trước; từ tạm dừng hoặc đã đánh dấu biết bị loại. Người học đổi chủ đề bằng ô chọn **Topic** (chỉ sổ tay của chính họ; server kiểm tra). Không có từ nào đến hạn thì hội thoại vẫn bắt đầu từ các video như trước. Màn "Choose words" và việc chọn từ từng cái đã bỏ; liên kết cũ `/companion/speak` chuyển sang hội thoại giọng nói. **Chưa làm:** từ chưa thuộc sổ tay nào được gom tạm theo chủ đề (mục Đề xuất): hiện chúng thành một nhóm chung "Words you are reviewing today". **Cần chốt.** Cách bố trí khung trò chuyện trên từng màn.
+**Đã chốt bổ sung (2026-11-01).** Ba cách thực hành trong cùng Agent: Nói tự do, JAM và Đóng vai. Đóng vai khác Nói tự do ở tình huống, hai vai và mục tiêu riêng của mỗi vai; người học chọn tình huống, chọn/đổi vai trước khi bắt đầu. Tata phản ứng theo cuộc nói, không đưa kịch bản bắt người học đọc, không nói thay lời người học hoặc tự nhận mục tiêu đã hoàn thành. Danh mục tình huống do server quản lý; client chỉ gửi mã và cờ đổi vai. Có thể mở từ một sổ tay, giữ giới hạn từ trọng tâm và kiểm tra sở hữu hiện có. Live mặc định, thu âm từng lượt dự phòng; hội thoại chữ tiếp tục hoãn. Không hiện thanh Tata thường trực trên Thư viện và Tiến độ; giữ Tata ở Home, video, ôn tập và sổ tay.
+
+**JAM (cập nhật 2026-11-01).** Ghi âm cục bộ một phút, không truyền từng đoạn trong lúc nói; gửi một lần khi kết thúc để nhận báo cáo hiện có. Nút gợi ý dùng dữ liệu đã chuẩn bị, đi từng bước: câu hỏi khơi ý → từ khóa/nghĩa → khung câu → câu mẫu khi người học yêu cầu thêm. Khoảng im lặng năm giây chỉ hiện lời mời xin gợi ý, không tự phát đáp án, không dừng đồng hồ hay coi là nói sai. Đây không phải trợ lý đang nghe/hiểu trực tiếp nội dung JAM. Không cấp bằng chứng dùng từ độc lập từ câu mẫu hoặc thay đổi FSRS bằng điểm phát âm.
+
+**Hiện có (code written, tested locally).** Một màn `/agent`, biểu tượng và khung nhỏ. Trong hội thoại tự do (không gắn video) **agent chọn từ trọng tâm**: lấy các từ đã đến lịch ôn của ngôn ngữ đang học, chọn sổ tay có nhiều từ đến hạn nhất, dùng tối đa 12 từ đến hạn của sổ tay đó, từ quá hạn lâu nhất trước; từ tạm dừng hoặc đã đánh dấu biết bị loại. Trong Đóng vai hoặc khung Tata thu gọn, người học có thể đổi sổ tay bằng bộ chọn chủ đề (chỉ sổ tay của chính họ; server kiểm tra); tab Nói tự do toàn màn không có bộ chọn này. Có thể mở Đóng vai trực tiếp từ một sổ tay. Không có từ nào đến hạn thì hội thoại vẫn bắt đầu từ các video như trước. Màn "Choose words" và việc chọn từ từng cái đã bỏ; liên kết cũ `/companion/speak` chuyển sang hội thoại giọng nói. **Hiện có:** từ đến hạn chưa thuộc sổ tay được gom tạm theo tiêu đề video nguồn; khi không tìm được video hoặc đọc nguồn lỗi thì dùng nhóm chung "Words you are reviewing today". Đây là nhóm trọng tâm của phiên nói, không tự tạo sổ tay mới. **Cần chốt.** Cách bố trí khung trò chuyện trên từng màn.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-3.2 Hội thoại giọng nói và chữ
 **Mục đích.** Là người học, tôi muốn nói chuyện thật với agent, dùng những từ tôi đang học, trong chủ đề tôi quan tâm.
+
+**Đã chốt (2026-11-01, sau rà soát Agent).** Live là cách hội thoại giọng nói mặc định của Tata, cả trong màn Agent riêng và khi mở từ hoạt động học. Giữ thu âm từng lượt làm phương án dự phòng khi Live không dùng được; đây là cùng một Tata, không phải một chế độ trợ lý riêng. Hai cách truyền âm thanh phải dùng chung quyền giọng nói, ngữ cảnh và quy tắc ghi nhận học tập/phát âm; không coi phương án dự phòng đã hoàn thành khi còn thiếu các cơ chế này. Hội thoại nhập chữ là một luồng cần triển khai thêm, hiện chưa có trên web; tạm hoãn khỏi phạm vi triển khai trước mắt theo chủ dự án. Quyết định này thay các mô tả cũ cho rằng hội thoại chữ đã có sẵn, nhưng không tự bật Live cho tài khoản hay môi trường thật.
 
 **Hiện có (giọng nói).**
 1. Trình duyệt mở kết nối WebSocket; **tin nhắn đầu tiên** gửi mã xác thực (không đặt mã trong URL vì URL vào log), sau đó là tin nhắn bắt đầu kèm ngữ cảnh và cờ đồng ý phân tích.
@@ -406,22 +415,22 @@ Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (ch
 - Mỗi phiên kết thúc kèm lý do: `learner_ended`, `learner_left`, `time_limit`, `provider_unavailable`, `provider_closed`, `invalid_audio`, hoặc `policy`.
 - **Đã chốt:** chưa tính ngân sách lúc này; làm đủ tính năng rồi mới đo và tối ưu chi phí (rủi ro ghi ở mục 13). Thử gọi dịch vụ AI thật vẫn cần bạn duyệt từng lần theo `AGENTS.md`.
 
-**Ngoài phạm vi.** Thi thử; lưu bản ghi để nghe lại. Chấm phát âm trong hội thoại với agent: đã chốt, chưa làm (FR-3.8).
+**Ngoài phạm vi.** Thi thử; lưu bản ghi để nghe lại. Phản hồi phát âm luyện tập được mô tả tại FR-3.8, không phải điểm trình độ.
 
-**Trạng thái.** Dev, mới thử bằng giọng tổng hợp và hai phiên ngắn mỗi vòng; chưa thử giọng người thật, chưa thử micro điện thoại. Hội thoại bằng chữ: có sẵn (tab Companion).
+**Trạng thái.** Live mặc định trong panel Tata ở video và các màn học, cùng một component dùng chung; người học có thể chọn gửi từng lượt trong công cụ bổ sung hoặc khi Live lỗi. Luồng dự phòng kiểm tra quyền trước khi mở phiên và nhận audio, kiểm tra lại sau xử lý và khi kết thúc; giữ ngữ cảnh câu đang xem/chủ đề khi có selector hợp lệ. Kết thúc phiên gửi bằng chứng từ đã lưu sang cùng bộ phân tích và trả trạng thái để web đọc kết quả; chấm phát âm trả từ nên luyện ở cuối phiên. **code written**, **tested locally** với dịch vụ giả; chưa **verified in a real environment** cho thay đổi này, không tự bật Live/Azure hay thay cờ môi trường thật. Hội thoại nhập chữ chưa có trên web và đang tạm hoãn theo quyết định 2026-11-01. Chưa thử giọng người thật hay micro điện thoại.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-3.3 Agent khi đang xem video
 **Mục đích.** Là người học, tôi muốn hỏi agent về chủ đề, từ vựng và ngữ pháp của **đoạn tôi đang xem**, và video dừng lại để tôi nói.
 
-**Luồng (hướng đã nêu, chưa làm cho giọng nói).**
+**Luồng.**
 1. Trên màn xem, người học bấm nói hoặc gõ câu hỏi.
 2. Video **tự dừng** khi bắt đầu nói; agent trả lời dựa trên đoạn đang xem.
 3. Sau khi agent trả lời, video **chờ người học**: người học bấm **"Phát tiếp"** hoặc tiếp tục trò chuyện (**Đã chốt 2026-10-29**).
 
-**Hiện có.** Tab Companion bằng chữ nhận ngữ cảnh vùng học (sẽ được thay bằng biểu tượng agent và khung nhỏ, FR-3.1); điều khiển player (dừng, tua, phát) đã dùng cho Dictation và Shadowing.
-**Hiện có (code written, tested locally).** Trong tab Companion của màn xem có nút "Talk about this part" (giọng nói). Tin nhắn bắt đầu mang `segment_id` của câu đang phát; server kiểm tra lại chuỗi Library → video → transcript gốc → đoạn trước khi đưa câu đó và hai câu lân cận cho model, và ưu tiên từ của các câu đó. Bấm nói thì mới mở micro và video dừng; sau khi nói video vẫn dừng đến khi người học bấm "Resume video" ("Phát tiếp" khi Việt hóa). Video cũng dừng lại lần nữa khi người học bắt đầu nói (lời đầu tiên của lượt nói đến), kể cả khi họ đã bấm phát. Hội thoại chữ vẫn là tab cũ và chưa biết đoạn đang xem.
+**Giao diện đã chốt (2026-11-01, cập nhật theo phản hồi chủ dự án).** Tablet/laptop có video bên trái và vùng nội dung bên phải với bốn lựa chọn Phụ đề/Nghe chép/Nhại theo/Câu hỏi; mỗi lần chỉ hiện một nội dung ở bên phải. Điện thoại xếp vùng nội dung sau video. Biểu tượng quay lại đặt trước tiêu đề; chọn vùng học dùng biểu tượng cắt đoạn. Chạm từ để tra nghĩa; biểu tượng phân tích trên từng câu dùng phần chữ đang bôi chọn, hoặc cả câu nếu không chọn chữ. Bỏ bộ chọn “Khi chọn chữ” và nút phân tích rời. Bỏ tab/khung Companion riêng trong nội dung trang; hội thoại chỉ nằm trong panel/sheet Tata dùng chung. Đổi công cụ vẫn giữ một player và vị trí đang xem.
+**Hiện có (code written, tested locally).** Hội thoại thường và giọng nói trực tiếp dùng chung khung Tata, chỉ hiện một bộ điều khiển mỗi lần; tùy chọn giọng trực tiếp nằm trong công cụ hội thoại bổ sung. Hội thoại thường giữ ngữ cảnh vùng học và gợi ý mở đúng câu trong công cụ. Giọng trực tiếp giữ nút "Talk about this part": tin nhắn bắt đầu mang `segment_id` của câu đang phát; server kiểm tra lại chuỗi Library → video → transcript gốc → đoạn trước khi đưa câu đó và hai câu lân cận cho model, và ưu tiên từ của các câu đó. Chỉ mở micro sau thao tác nói, video tự dừng và chờ người học bấm "Resume video" ("Phát tiếp" khi Việt hóa). Video dừng lại khi bắt đầu lượt nói mới, kể cả khi người học đã bấm phát. Đóng Tata hoặc rời màn thu hồi micro; đổi vùng học kết thúc hội thoại về vùng cũ. Đợt đổi giao diện này chỉ kiểm tra với API/âm thanh giả.
 
 **Quy tắc đề xuất.** Dừng video khi bắt đầu nói (tránh dội tiếng; khuyến nghị tai nghe; chưa thử hiện tượng này); mở micro khi bấm nói, không mở liên tục. Hỏi agent về ngữ pháp của câu đang xem là được.
 
@@ -468,8 +477,6 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - Hết hạn 15 phút → trạng thái `expired`, văn bản bị bỏ. Phân tích từ vựng này không dùng để chấm phát âm (phát âm có luồng riêng qua Azure, FR-3.8) và không cấp chứng nhận trình độ.
 
 **Ngoài phạm vi (Đã chốt 2026-10-29):** từ người học dùng nhưng chưa lưu thì không làm gì; agent không đề xuất lưu.
-
-**Cần đổi.** Đối chiếu lời nói với **mọi từ đã lưu** của ngôn ngữ (không chỉ từ chọn trước); giới hạn hiện tại 12 từ và 40 lượt mỗi phân tích phải xem lại. Gợi ý kỹ thuật (chưa chốt): lọc trước bằng khớp dạng từ, rồi mô hình mới kiểm tra nghĩa, để giữ chi phí và tránh nhận nhầm.
 
 **Trạng thái.** Dev (cho từ chọn trước): một ca đúng tiếng Anh (R0 lên R3), một ca chép lại lời agent tiếng Trung không ra sự kiện, ba ca tiếng Anh trong vòng học thật. Chưa thử: ca đúng tiếng Trung; R4 trong phiên thật. Mở rộng cho mọi từ đã lưu: **code written, tested locally** (kể cả từ tạm dừng; từ đã đánh dấu biết thì không). **Đã chốt (2026-10-29):** giữ ngưỡng bậc hiện có (R5, hạ bậc) cho đến khi có dữ liệu người học thật (Q2).
 
@@ -524,7 +531,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Việc còn lại của mục này.** Chấm phát âm trong **hội thoại với agent**, bản thiết kế ban đầu: Việc cần làm: giữ tạm phần giọng của người học trong bộ nhớ (không lưu) để gửi Azure; cách gọi Azure hiện cần một văn bản mẫu (reference text), nên cần xác minh cách chấm cho lời nói tự do; chi phí Azure tăng theo thời lượng giọng (ngân sách hoãn, xem mục 13). Cách hiển thị trong hội thoại: đề xuất tóm tắt cuối phiên kèm các từ yếu, **không ngắt lời giữa chừng**.
 
-**Trạng thái.** Shadowing và JAM: hiện có trong code (tôi chưa kiểm tra môi trường development đã cấu hình khóa Azure và đã thử thật chưa). Hội thoại với agent: **code written, tested locally** (Azure giả). **Cần chốt.** Cách hiển thị phản hồi phát âm trong hội thoại (đề xuất: tóm tắt cuối phiên).
+**Hiện có bổ sung (2026-11-01).** Hội thoại dự phòng dùng cùng bộ lọc từ phát âm cần luyện như Live, tối đa sáu từ, chỉ hiện khi kết thúc; lỗi dịch vụ phát âm không ngăn cuộc nói hoặc tự tạo bằng chứng dùng từ. Bằng chứng học từ chỉ xét từ đã lưu thuộc người học, giữ thời điểm của từng lượt và hỗ trợ đã gửi trước lượt đó; không dùng điểm phát âm để nâng bậc. Vì luồng dự phòng cũ gửi sẵn các gợi ý trong DTO, server coi phần hỗ trợ đã gửi là đã tiếp cận, không tin client khai đã ẩn gợi ý để cấp bằng chứng độc lập. Ticket giữ ngữ cảnh ký bởi server, có hạn tuyệt đối 15 phút; quá giới hạn dữ liệu thì không cấp bằng chứng từ ngữ cảnh bị thiếu. Web đọc trạng thái phân tích server và không coi dịch vụ tắt/lỗi là đã ghi nhận. Bỏ câu phản hồi tự nhận là "Native-like".
+
+**Trạng thái.** Shadowing và JAM: hiện có trong code; chưa kiểm tra môi trường development đã cấu hình Azure và thử thật hay chưa. Hội thoại Live và dự phòng: **code written**, **tested locally** với Azure giả, phản hồi từ nên luyện nằm ở cuối phiên. Chưa **verified in a real environment** chất lượng chấm giọng thật. Việc chia bài JAM 60 giây và kiểm chứng chất lượng theo ngôn ngữ vẫn cần làm trước khi khẳng định độ tin cậy; không tự bật dịch vụ thật.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -566,10 +575,11 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 #### FR-4.1 Trang Learning progress
 **Mục đích.** Là người học, tôi muốn thấy rõ mình đang ở đâu với từng từ và nên luyện gì tiếp.
 
-**Luồng.** Trang `/learning-progress` có ba khối:
+**Luồng (cập nhật 2026-11-01).** Trang `/learning-progress` có tổng quan luyện tập và hai khối dữ liệu:
 1. **Your word stages:** số từ ở mỗi bậc R0–R5 của ngôn ngữ đang xem.
-2. **What to practise next:** các từ đã lưu (hiện là từ chờ hoặc đang học; sau thay đổi ở FR-2.1 là mọi từ đã lưu) chưa tới bậc dùng độc lập (dưới R4), kèm liên kết để luyện; số thẻ đến hạn và liên kết tới Quick review.
-3. **Speaking history:** lịch sử nói (FR-3.7) có bộ lọc ngôn ngữ/video và nút tải trang cũ. **Đã chốt (2026-10-29):** vì mọi cuộc nói đều tính vào bậc từ (FR-3.5), mỗi mục hiện **các từ được ghi nhận dùng đúng** (có hỗ trợ hay độc lập), không còn hiện "từ đã chọn trước".
+2. **Speaking history:** lịch sử nói (FR-3.7) có bộ lọc ngôn ngữ/video và nút tải trang cũ. **Đã chốt (2026-10-29):** vì mọi cuộc nói đều tính vào bậc từ (FR-3.5), mỗi mục hiện **các từ được ghi nhận dùng đúng** (có hỗ trợ hay độc lập), không còn hiện "từ đã chọn trước".
+
+**Giao diện (2026-11-01).** Bỏ khối đề xuất “Nên luyện gì tiếp theo” và mục “Cách đọc kết quả”; đề xuất luyện thuộc Tata. Giữ số liệu, trạng thái thiếu dữ liệu/lỗi và bộ lọc lịch sử.
 
 **Quy tắc.**
 - Bộ lọc video **chỉ lọc lịch sử**; khối bậc từ phía trên luôn là toàn ngôn ngữ.
@@ -590,25 +600,27 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 **Mục đích.** Là người học, tôi muốn mở ứng dụng là được chào và biết ngay nên làm gì tiếp, rồi chuyển thẳng tới việc đó.
 
 **Luồng (Đã chốt).**
-1. Người học mở app hoặc web. Agent chào bằng một hai câu.
+1. Người học mở app hoặc web. Home hiện các khối theo mẫu, không còn đoạn chào dài, nút đọc lời chào hoặc phần chữ tổng kết dưới các card.
 2. Agent đưa ra vài lựa chọn: tiếp tục video đang xem dở, đến giờ ôn từ (kèm số thẻ đến hạn), bắt đầu nói về một chủ đề, thêm video mới.
 3. Người học chọn; agent đưa họ tới màn hình tương ứng. Agent **không** tự chuyển màn khi người học chưa chọn.
 
 **Hiện có.**
 - API `/learner/me/plan` soạn tối đa 3 đề xuất mỗi ngày (ôn tập, trò chuyện, luyện video, từ của tôi, thêm video) theo ngân sách 15 phút; thứ tự do server quyết định, mô hình chỉ viết lại lời giải thích; người học chấp nhận hoặc bỏ qua từng đề xuất.
-- Home hiển thị lời chào, các đề xuất của kế hoạch và chuỗi ngày nhỏ. Lỗi đọc chuỗi ngày không chặn đề xuất; khi chưa đọc được đề xuất thì hiện lỗi có thể thử lại, không suy ra người học đã hoàn thành mọi việc.
+- Home hiển thị các đề xuất của kế hoạch, lịch tuần và từ đang luyện; không hiển thị đoạn intro, nút đọc lời chào và chuỗi ngày dạng dòng chữ. Lỗi đọc chuỗi ngày không chặn đề xuất; khi chưa đọc được đề xuất thì hiện lỗi có thể thử lại, không suy ra người học đã hoàn thành mọi việc.
 
 **Đã chốt (2026-10-29).**
-- **Home tối giản:** chỉ có lời chào, **tối đa 3 đề xuất** và chuỗi ngày luyện (hiển thị nhỏ). Bỏ thẻ Continue learning, thẻ Quick review và danh sách Continue watching, vì các đề xuất đã gồm việc đó.
+- **Home (thiết kế cập nhật được chủ dự án giao triển khai 2026-10-31):** áp dụng token và bố cục Home từ Claude Design, có sáng/tối và bố cục điện thoại/tablet/laptop. Theo cập nhật của chủ dự án 2026-10-31: bỏ lời chào dài, nút đọc lời chào, dòng chuỗi ngày và tổng kết hôm qua; giữ tối đa 3 đề xuất từ server cùng thao tác bắt đầu/bỏ qua. Đề xuất video đang mở được trình bày thành card nổi bật; bổ sung lịch tuần và tối đa 3 từ đã lưu đang hoạt động, dẫn tới sổ tay. Lịch hiện số lượt luyện do API trả về, không diễn giải thành số phút; trạng thái từ lấy từ bậc thật, không dùng dữ liệu mẫu trong thiết kế. Lỗi tải lịch hoặc từ không chặn các đề xuất. Các thẻ Continue learning và Quick review riêng vẫn bỏ.
 - **Chuỗi ngày luyện (Q11):** giữ khái niệm chuỗi. Một ngày được tính khi người học có **buổi nói được ghi nhận** hoặc làm **Quick review ở chế độ Ôn tập**. **Không tính** chế độ Làm quen (nhất quán với "lật thẻ không tính").
 
-**Quy tắc đề xuất.** Lời chào dùng mẫu hoặc câu đã lưu, chỉ gọi mô hình khi cần; giọng nói chỉ bật khi người học bấm. Chuyển màn bằng nút bấm không cần mô hình. Cần thêm loại đề xuất "nói về một chủ đề" (hiện chưa có trong kế hoạch).
+**Bố cục Home theo bản thiết kế (2026-10-31).** Đầu trang chỉ có ngày, lời chào ngắn và lối vào Hồ sơ. Card video nổi bật dùng mascot 96px và nút "Xem tiếp"; thao tác "Not today" nằm ở nút đóng có nhãn truy cập. Hai card lịch tuần và từ đang luyện đặt tiếp theo, rồi tới gợi ý dạng card ngang. Không có phần chữ/nút phụ dưới các card. Thanh điều hướng giữ năm mục Home/Thư viện/Sổ tay/Ôn tập/Tiến bộ dù mẫu lược bỏ Sổ tay; Sổ tay dẫn tới trang chủ đề hiện có tại `/words/lists`, trang từ vựng `/words` vẫn mở được từ đó. Tiêu đề chào ngắn ở đầu trang vẫn theo mẫu. Giữ nút đăng xuất dạng biểu tượng. Thời gian trên card vẫn là ước lượng từ kế hoạch, không đổi thành thời gian video còn lại khi chưa có dữ liệu đó; các gợi ý vẫn đúng loại do server trả về, không thay bằng video minh họa.
+
+**Quy tắc đề xuất.** Home không hiển thị hoặc đọc intro; trường intro trong API kế hoạch cũ chưa thay đổi ở đợt giao diện này. Giọng nói trong Agent chỉ bật khi người học chủ động bắt đầu. Chuyển màn bằng nút bấm không cần mô hình. Cần thêm loại đề xuất "nói về một chủ đề" (hiện chưa có trong kế hoạch).
 
 **Ngoài phạm vi.** Huy hiệu, điểm kinh nghiệm hay xếp hạng.
 
-**Hiện có (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` đã áp dụng trên development (2026-10-30); ở môi trường chưa áp dụng thì buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). Lời chào đọc thành tiếng: xem bên dưới.
+**Hành vi nền trước cập nhật giao diện 2026-10-31 (code written, tested locally).** Home chỉ còn lời chào (câu `intro` của kế hoạch ngày), tối đa 3 đề xuất do server chọn và chuỗi ngày nhỏ. Thứ tự đề xuất: thêm video (khi chưa có video), đến giờ ôn kèm số thẻ, tiếp tục xem video dở (loại `video_practice`, mở màn Watch), nói về một chủ đề (loại `conversation` với `companion_entry=home`; không cần migration), rồi các đề xuất cũ nếu còn chỗ. Bấm Start mới mở màn hình, "Not today" ẩn đề xuất. Chuỗi ngày tính **mọi buổi nói**: hội thoại có lời người học, Shadowing đã chấm và JAM đã có báo cáo, mỗi buổi ghi một hàng `learner_speaking_activity` (thời điểm, ngôn ngữ, loại, số giây; không có nội dung), cùng các câu trả lời Quick review chế độ Ôn tập; chế độ Làm quen không ghi gì nên không tính. Migration `20261029140000_speaking_activity.sql` đã áp dụng trên development (2026-10-30); ở môi trường chưa áp dụng thì buổi nói chưa được đếm (ứng dụng chịu được bảng thiếu). Lời chào đọc thành tiếng: xem bên dưới.
 
-**Trạng thái.** Dữ liệu và API: hiện có. Home tối giản và chuỗi ngày tính mọi buổi nói: **code written, tested locally**; lời chào đọc thành tiếng: **code written, tested locally** (nút "Nghe lời chào" ở Home dùng giọng đọc có sẵn của trình duyệt; chỉ đọc khi bấm, không gửi gì đi, không gọi mô hình, không tốn phí; không có nút nếu thiết bị không hỗ trợ). Đây là cách hiểu của tôi về "lời chào bằng giọng nói" đã chốt; **giọng của agent qua Gemini Live chưa làm** vì tốn phí AI và cần bạn duyệt riêng. **Cần chốt.** Có dùng giọng agent cho lời chào hay giữ giọng thiết bị.
+**Trạng thái.** Home theo mẫu và bỏ lời chào/đọc lời chào theo yêu cầu chủ dự án 2026-10-31: **code written**, **tested locally**. Chưa thay đổi API kế hoạch hoặc gọi giọng agent cho lời chào.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
@@ -623,6 +635,8 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Đã chốt (2026-10-29).**
 - Giao diện giống Quizlet (ít nhất về giao diện): thẻ, lật thẻ, thanh tiến độ.
+- Các thao tác không có trong artboard (chọn sổ tay, đổi chiều, thẻ trước, ôn ngữ pháp) vẫn dùng kiểu chữ, màu, kích thước, bo góc và trạng thái của bộ component đã gửi; không kế thừa hiệu ứng nút cũ. Các bộ chọn nằm dưới thanh chế độ; nút chuyển thẻ không chừa khoảng trống cho nút Agent cũ.
+- **Chuyển động và phản hồi (2026-11-01):** thẻ Làm quen có hai mặt, lật 3D và chuyển thẻ theo `--dur-nav`/`--spring-nav` của bộ component (420 ms); tắt chuyển động lật khi người học bật giảm chuyển động. Mặt ẩn không đọc bằng công cụ trợ năng. Không để thanh Tata che nút chuyển thẻ trên điện thoại. Ở Ôn tập, giữ câu hỏi sau khi chấm, tô lựa chọn đã gửi theo kết quả server và hiện thao tác tiếp tục tại câu hỏi; không dùng khung phản hồi phủ đáy cũ. Không suy đáp án đúng của những lựa chọn khác nếu API chỉ trả kết quả đúng/sai. Lật và chuyển thẻ vẫn chỉ đọc, không đổi lịch hay bậc từ.
 - **Hai chế độ:**
   - **Làm quen:** lật thẻ để xem. **Không ảnh hưởng lịch ôn và không đổi bậc** (nhìn thì nhớ nhưng chưa chắc). Dùng để quen mặt chữ, nhất là với từ mới.
   - **Ôn tập:** người học trả lời câu **chọn đáp án** hoặc **điền từ** do server chấm; **đổi lịch ôn**, ghi `recognition` (R1) cho câu chọn hoặc `recall` (R2) cho câu điền (FR-5.3).
@@ -633,9 +647,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Quy tắc.** Lật thẻ không làm thẻ hết hạn: một thẻ đến hạn chỉ hết hạn khi người học trả lời ở chế độ Ôn tập (chọn, sau này là điền) hoặc thực hành với agent.
 
-**Hiện có.** Bộ câu hỏi dựng sẵn (mặc định 10, tối đa 20) trước khi hiện câu đầu, không gọi mô hình trên đường tương tác; chỉ có câu chọn nghĩa và chọn nghĩa trong câu; thẻ đến hạn trước, rồi từ **đang học** và từ vừa tra nghĩa. Câu ngữ cảnh lấy từ lần xuất hiện thật hoặc từ câu ví dụ có nhãn nguồn; đáp án nhiễu lấy từ nghĩa của từ khác cùng ngôn ngữ, ưu tiên cùng từ loại, loại các nghĩa khác của chính từ đó; không đủ phương án tốt thì bỏ câu, không bịa. Mở lại bộ đang dở thì tiếp tục đúng bộ đó. Trả lời một bước, gửi lại không chấm hai lần. Có thể bỏ một mục khỏi Quick review (có danh sách bỏ để khôi phục), không đánh dấu đã biết.
-
-**Cần đổi.** Bỏ trần 10–20 và điều kiện chỉ lấy từ đang học (mọi từ đã lưu có thẻ, FR-2.1); thêm chế độ Làm quen và lật thẻ; thêm ôn theo chủ đề; đổi chiều thẻ; giao diện mới.
+**Cơ chế từng bộ phía server.** Bộ câu hỏi dựng sẵn (mặc định 10, tối đa 20 mỗi bộ; đây không phải trần số thẻ cả phiên, web tự nối bộ tiếp theo theo phản hồi server) trước khi hiện câu đầu, không gọi mô hình trên đường tương tác; chỉ có câu chọn nghĩa và chọn nghĩa trong câu; thẻ đến hạn trước, rồi từ **đang học** và từ vừa tra nghĩa. Câu ngữ cảnh lấy từ lần xuất hiện thật hoặc từ câu ví dụ có nhãn nguồn; đáp án nhiễu lấy từ nghĩa của từ khác cùng ngôn ngữ, ưu tiên cùng từ loại, loại các nghĩa khác của chính từ đó; không đủ phương án tốt thì bỏ câu, không bịa. Mở lại bộ đang dở thì tiếp tục đúng bộ đó. Trả lời một bước, gửi lại không chấm hai lần. Có thể bỏ một mục khỏi Quick review (có danh sách bỏ để khôi phục), không đánh dấu đã biết.
 
 **Ngoài phạm vi (để sau).** Các kiểu khác của Quizlet như ghép cặp, học tuần tự, kiểm tra: mỗi kiểu là một mục riêng.
 
@@ -710,6 +722,15 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 #### FR-7.1 Web
 **Mô tả.** Client chính: React + TypeScript.
 
+**Thiết kế web được giao triển khai (2026-10-31).** Chủ dự án cung cấp HTML/CSS, các bản xuất PNG theo màn và ba ảnh Tata (idle/listen/happy), yêu cầu áp dụng cho Home và các màn còn lại: Landing, đăng nhập/đăng ký, Thư viện, Sổ tay, Ôn tập, Agent, Hồ sơ, Tiến bộ và Xem video. Dùng chung token màu sáng/tối, kiểu chữ, khoảng cách, bo góc và thanh điều hướng kính; bố cục thích ứng điện thoại/tablet/laptop. Giữ các API, quyền truy cập, đồng ý giọng nói, cách chấm và lịch ôn hiện có.
+
+**Điều hướng (chủ dự án yêu cầu 2026-11-01).** Thanh điều hướng laptop gọn, căn giữa, tối đa 960 px; mọi mục luôn hiện cả biểu tượng lẫn tên; thu gọn bề ngang và khoảng cách, không ẩn tên của mục chưa chọn. Tooltip/nhãn trợ năng vẫn đầy đủ. Giữ năm đích, gồm Sổ tay. Biểu tượng tài khoản góc phải mở menu Hồ sơ/Cài đặt/Đăng xuất; bỏ nút đăng xuất rời. Cài đặt dẫn đến phần tùy chọn trong Hồ sơ. Thanh Tata căn giữa; panel hội thoại vẫn dùng kích thước mẫu. Màn ôn ngữ pháp dùng cùng card, bộ chọn và kiểu đáp án với hệ thiết kế; bỏ tiêu đề/chú thích lặp.
+
+- Landing công khai tại `/` và `/landing`, không cần cấu hình hay phiên đăng nhập để xem; nút đăng ký mở `/signin?mode=signup`. Các màn xác thực công khai mặc định tiếng Việt, vẫn tôn trọng lựa chọn ngôn ngữ giao diện đã lưu.
+- Thư viện có ô dán URL ngay trên trang, dùng cùng thao tác nhập hiện có; hộp thoại nhập vẫn được giữ. Sổ tay hiện các nhóm thành lưới chủ đề, vẫn giữ tạo nhóm, nhập từ và quản lý từ.
+- Tiến bộ dùng lịch lượt luyện theo tuần và số từ có bằng chứng dùng độc lập. Không đổi lượt luyện thành phút, không lấy số từ đã lưu làm ước tính độ phủ và không dùng con số minh họa trong thiết kế. Các bậc từ, lịch ôn và lịch sử nói hiện có được giữ.
+- Thiết kế không tự bổ sung API hội thoại chữ, nút tạm dừng micro hay kiểu đánh giá mới chưa có hợp đồng; các chế độ hội thoại và quyền micro giữ hành vi hiện có.
+
 **Điều hướng đã chốt (2026-10-29).** Thanh điều hướng: **Home**, **Library**, **Sổ tay** (Words), **Ôn tập** (Quick review và ôn ngữ pháp), **Progress**, cộng chip **Profile**. Agent là **biểu tượng nổi** ở mọi màn (mở khung nhỏ hoặc màn hội thoại toàn màn, FR-3.1). Mục "Speaking" trong thanh hiện nay bị bỏ vì chỉ còn một agent; mục "Ôn tập" là lối vào mới của Quick review vì Home tối giản không còn thẻ Quick review (FR-4.2).
 
 **Phím tắt (Đã chốt 2026-10-29).** Mở agent bằng **Ctrl hoặc Cmd + L** (cùng với biểu tượng nổi); màn xem video có các phím tắt cơ bản (ví dụ phát hoặc dừng, chọn cụm). Danh sách cụ thể do thiết kế quyết định.
@@ -747,7 +768,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 3. Người học có thể nhờ agent **nói tự nhiên hơn** cho câu vừa nói: vài cách diễn đạt tự nhiên hơn kèm giải thích (**Đã chốt 2026-10-29**); việc này không đổi bậc từ.
 
 **Quy tắc.**
-- **Hiện có (code written, tested locally, chưa thử model thật):** agent sửa nhẹ một dòng khi lỗi rõ ràng, kèm tên loại lỗi nếu thuộc danh sách đóng (thì quá khứ, hòa hợp chủ-vị, mạo từ, giới từ, trật tự từ, số nhiều, đại từ, liên từ, chọn từ, lượng từ, trợ từ thể, bổ ngữ). Người học bấm **Explain** để nghe quy tắc và một ví dụ, bấm **Sound natural** để xem tối đa 3 cách nói tự nhiên hơn; cả hai chỉ hiện khi người học đã bấm, giải thích gắn nhãn "AI explanation, not yet checked". Cuối phiên, loại lỗi (mã, không kèm câu) được lưu thành tín hiệu cá nhân hóa **chỉ khi đồng ý giọng nói đang ở trạng thái đã cho** (server kiểm tra bản ghi đồng ý), mỗi loại một lần mỗi phiên; loại lỗi đã gặp từ hai phiên trở lên được đưa vào chỉ dẫn của agent để chú ý hơn. Thẻ tổng kết cuối phiên liệt kê tên các loại lỗi **kèm một ghi chú ngắn cố định** cho mỗi loại (tối đa ba; tiếng Việt hoặc tiếng Anh theo ngôn ngữ hỗ trợ, có ví dụ theo ngôn ngữ đang học), gắn nhãn "chưa được biên tập viên duyệt"; đây là văn bản viết sẵn, không gọi model. **Chưa làm:** nhận ra "hãy giải thích" từ lời nói (chỉ có nút Explain).
+- **Hiện có (code written, tested locally, chưa thử model thật):** agent sửa nhẹ một dòng khi lỗi rõ ràng, kèm tên loại lỗi nếu thuộc danh sách đóng (thì quá khứ, hòa hợp chủ-vị, mạo từ, giới từ, trật tự từ, số nhiều, đại từ, liên từ, chọn từ, lượng từ, trợ từ thể, bổ ngữ). Người học bấm **Explain** để nghe quy tắc và một ví dụ, bấm **Sound natural** để xem tối đa 3 cách nói tự nhiên hơn; cả hai chỉ hiện khi người học đã bấm, giải thích gắn nhãn "AI explanation, not yet checked". Cuối phiên, loại lỗi (mã, không kèm câu) được lưu thành tín hiệu cá nhân hóa **chỉ khi đồng ý giọng nói đang ở trạng thái đã cho** (server kiểm tra bản ghi đồng ý), mỗi loại một lần mỗi phiên; loại lỗi đã gặp từ hai phiên trở lên được đưa vào chỉ dẫn của agent để chú ý hơn. Thẻ tổng kết cuối phiên liệt kê tên các loại lỗi **kèm một ghi chú ngắn cố định** cho mỗi loại (tối đa ba; tiếng Việt hoặc tiếng Anh theo ngôn ngữ hỗ trợ, có ví dụ theo ngôn ngữ đang học), gắn nhãn "chưa được biên tập viên duyệt"; đây là văn bản viết sẵn, không gọi model. **Hiện có trong Live:** nhận các lời yêu cầu giải thích ngữ pháp rõ ràng từ lời người học theo ngôn ngữ đang học, gửi cùng chỉ dẫn như nút Explain một lần mỗi lượt; câu nói thông thường có từ "explain" không tự kích hoạt. Đã có test provider giả; chưa xác minh chất lượng với giọng người thật.
 - Loại lỗi lặp lại được lưu như tín hiệu cá nhân hóa (FR-3.6), **không kèm câu gốc**, để agent chú ý hơn tới đúng lỗi của người đó.
 - Lỗi ngữ pháp **không** hạ bậc từ vựng; hai thứ độc lập. Agent không tuyên bố điểm hay trình độ ngữ pháp tổng thể.
 - Giải thích do AI mà không dựa trên mục ngữ pháp soạn sẵn thì gắn nhãn "AI giải thích, chưa kiểm chứng" như nghĩa từ ở FR-1.3.
@@ -766,7 +787,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 **Hiện có.**
 - Khi chuẩn bị video, backend có một bước chọn **điểm ngữ pháp theo giáo trình** cho từng câu (`grammar_selection.py`, dữ liệu ở `backend/content/curriculum/`), nhưng giáo trình hiện chỉ có **tiếng Anh A1 và tiếng Trung HSK1**.
 - Đã xác nhận bằng kiểm thử hồi quy: bộ lọc "nghĩa đã chuẩn bị" loại annotation ngữ pháp khỏi transcript. Bản triển khai giữ annotation ngữ pháp hợp lệ theo tham chiếu giáo trình, không yêu cầu nghĩa từ vựng; client nhận được tham chiếu để mở giải thích đúng loại.
-- Màn xem có lựa chọn **Tra từ / Giải thích ngữ pháp** khi chọn chữ, cùng nút **Phân tích cả câu**. Luồng ngữ pháp không gọi tra từ hay ghi sự kiện tra từ. Server nối các segment liền nhau khi câu bị tách trong phụ đề.
+- Màn xem dùng biểu tượng **Phân tích câu** trên từng câu phụ đề; có chữ được bôi chọn thì phân tích khoảng đó, không có thì phân tích cả câu. Chạm từ vẫn tra từ, không cần bộ chọn chế độ chữ. Luồng ngữ pháp không gọi tra từ hay ghi sự kiện tra từ. Server nối các segment liền nhau khi câu bị tách trong phụ đề.
 
 **Quy tắc đã chốt trong giao việc.**
 - Có điểm ngữ pháp soạn sẵn cho đoạn đó bằng ngôn ngữ hỗ trợ thì dùng. Hai file giáo trình hiện bằng tiếng Việt và vẫn ghi `DRAFT`, chưa ghi nhận duyệt trong dữ liệu: giữ nhãn **"Nội dung soạn sẵn, chưa duyệt"**. Chưa có phần phù hợp thì giải thích bằng AI khi người học yêu cầu, **lưu cache dùng chung** theo văn bản nguồn, phạm vi chọn, phiên bản và ngôn ngữ hỗ trợ, gắn nhãn **"AI giải thích, chưa kiểm chứng"**.
@@ -951,7 +972,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q14 | **Đã chốt (2026-10-29):** đồng ý giọng nói một lần có thể thu hồi (FR-3.4) | Trải nghiệm khi nói lúc xem video |
 | Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn; giữ trần 12 từ trọng tâm. **Còn lại:** cách bố trí khung trò chuyện trên từng màn (việc của thiết kế) | Trải nghiệm agent |
 | Q16 | **Đã chốt, bổ sung 2026-10-30:** dùng danh mục DeepLingo tự xây; phạm vi lô nháp và quy trình duyệt nằm tại FR-8.3. **Còn lại:** chủ dự án duyệt mẫu trước phát hành; rà giấy phép nếu sau này thêm danh mục bên ngoài | Nội dung ngữ pháp |
-| Q17 | **Đã chốt (2026-10-29):** chỉ có **một agent**, không nhiều vai hay nhiều nhân vật (FR-3.1) | Trải nghiệm agent |
+| Q17 | **Đã chốt (2026-10-29), làm rõ 2026-11-01:** chỉ có **một agent**; không tạo nhiều agent/nhân vật có hồ sơ riêng. Tata có thể đóng một vai tạm thời trong Đóng vai (FR-3.1) | Trải nghiệm agent |
 
 ## 15. Phụ lục
 

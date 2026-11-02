@@ -31,9 +31,6 @@ export function LearningSessionScreen(
     <section className="stack session-screen">
       <div className="page-head">
         <h1>{examplePractice ? <T>Practise a word</T> : <T>Quick check</T>}</h1>
-        <Link className="btn ghost" to={examplePractice ? "/words" : `/library/videos/${libraryItemId}`}>
-          <T>Leave practice</T>
-        </Link>
       </div>
       <SessionProgress state={state} />
       <SessionStatus state={state} />

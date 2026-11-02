@@ -15,6 +15,9 @@ import {
   UnknownActivityCard,
 } from "./sessionParts";
 import { T, useT, tr } from "../../i18n/i18n";
+import "./review.css";
+import { SelectField, SegmentedControl } from "../../design/Controls";
+import { Icon } from "../../design/Icon";
 
 // Familiarize reads existing words/examples. Review uses stored choice/cloze questions and the answer pipeline;
 // only the server chooses questions, grades answers and changes the review schedule.
@@ -34,35 +37,28 @@ export function QuickReviewScreen() {
     setParams(next);
   }
   return <section className="stack session-screen review-screen">
-    <div className="page-head"><h1><T>Quick review</T></h1><Link className="btn ghost" to="/home"><T>Leave practice</T></Link></div>
+    <div className="page-head"><h1><T>Quick review</T></h1></div>
     <div className="review-controls">
-      <div className="mode-tabs" role="tablist" aria-label={t("Review mode")}>
-        {(["familiarize", "review"] as const).map(value => <button key={value} type="button" role="tab"
-          id={`review-tab-${value}`} aria-selected={mode === value} aria-controls="review-panel"
-          className={mode === value ? "mode-tab active" : "mode-tab"} onClick={() => select("mode", value)}>
-          {value === "familiarize" ? <T>Familiarize</T> : <T>Review</T>}
-        </button>)}
-      </div>
-      <label className="stack tight" htmlFor="review-notebook"><T>Notebook</T>
-        <select id="review-notebook" value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
-          <option value="">{t("All saved words")}</option>
-          {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
-          {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>{t("Current notebook")}</option> : null}
-        </select>
-      </label>
-      {mode === "review" ? <label className="stack tight" htmlFor="review-question-type">{t("Question type")}
-        <select id="review-question-type" value={questionType}
-          onChange={event => select("question_type", event.target.value)}>
-          <option value="mcq">{t("Choose an answer")}</option>
-          <option value="cloze">{t("Fill in the blank")}</option>
-        </select>
-      </label> : null}
+      <SegmentedControl label={t("Review mode")} value={mode} onChange={value => select("mode", value)}
+        idPrefix="review-tab" panelId={() => "review-panel"}
+        items={[{ value: "familiarize", label: t("Familiarize") }, { value: "review", label: t("Review") }]} />
+      <SelectField id="review-notebook" label={t("Notebook")} value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
+        <option value="">{t("All saved words")}</option>
+        {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
+        {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>{t("Current notebook")}</option> : null}
+      </SelectField>
+      {mode === "review" ? <SelectField id="review-question-type" label={t("Question type")} value={questionType}
+        onChange={event => select("question_type", event.target.value)}>
+        <option value="mcq">{t("Choose an answer")}</option>
+        <option value="cloze">{t("Fill in the blank")}</option>
+      </SelectField> : null}
     </div>
     {profile.isError || notebooks.isError ? <div role="alert" className="row">
       <p><T>Notebooks could not be loaded.</T></p>
       <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}><T>Retry notebooks</T></button>
     </div> : null}
-    {groupId ? <Link className="small" to={`/words/lists/${encodeURIComponent(groupId)}`}><T>Back to notebook</T></Link> : null}
+    {groupId ? <Link className="dl-icon-btn" to={`/words/lists/${encodeURIComponent(groupId)}`}
+      aria-label={t("Back to notebook")} title={t("Back to notebook")}><Icon name="back" /></Link> : null}
     <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
       {mode === "review" && questionType === "cloze" && language?.split("-")[0] === "zh"
         ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}
@@ -89,6 +85,10 @@ function QuickReviewSession({ groupId, questionType }: { groupId?: string; quest
     next: (sessionId) => learningSession.nextQuickReview(sessionId),
   });
   const { state, busy, dispatch } = runner;
+  const feedbackAnchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.phase === "feedback") feedbackAnchor.current?.scrollIntoView?.({ block: "end", behavior: "auto" });
+  }, [state.phase]);
   useEffect(() => {
     if (state.phase !== "completed" || !state.sessionId || lastCompleted.current === state.sessionId) return;
     lastCompleted.current = state.sessionId;
@@ -96,7 +96,7 @@ function QuickReviewSession({ groupId, questionType }: { groupId?: string; quest
     dispatch({ type: "START" });
   }, [state.phase, state.sessionId, state.completedCount, dispatch]);
   const exhausted = completed > 0 && state.phase === "failure" && state.error?.code === "quick_review_empty";
-  const activity = state.phase === "ready" ? state.activity : null;
+  const activity = state.phase === "ready" || state.phase === "submitting" || state.phase === "feedback" ? state.activity : null;
 
   return (
     <div className="stack review-session">
@@ -105,19 +105,19 @@ function QuickReviewSession({ groupId, questionType }: { groupId?: string; quest
       <SessionStatus state={state} />
 
       {activity?.payload.kind === "mcq" || activity?.payload.kind === "cloze" ? (
-        <div className="card activity-card">
+        <div className="card activity-card" key={activity.sessionActivityId} data-result={state.phase === "feedback" ? state.feedback?.correct ? "correct" : "incorrect" : undefined}>
           {activity.payload.kind === "cloze"
-            ? <ClozeRenderer key={activity.sessionActivityId} activity={activity} busy={busy}
+            ? <ClozeRenderer key={activity.sessionActivityId} activity={activity} busy={busy} feedback={state.phase === "feedback" ? state.feedback : null}
                 onSubmit={answer => void runner.submit(activity, answer)} />
-            : <McqRenderer activity={activity} busy={busy} onSubmit={(answer) => void runner.submit(activity, answer)} />}
-          <QuickReviewActions
+            : <McqRenderer activity={activity} busy={busy} feedback={state.phase === "feedback" ? state.feedback : null} onSubmit={(answer) => void runner.submit(activity, answer)} />}
+          {state.phase !== "feedback" ? <QuickReviewActions
             activity={activity}
             busy={busy}
             onSkip={() => void runner.runThenContinue(
               (sessionId) => learningSession.skipQuickReviewItem(sessionId, activity.sessionActivityId),
               tr("We could not remove this word. Please try again."),
             )}
-          />
+          /> : null}
         </div>
       ) : activity ? (
         // Only stored choice and cloze questions are answered here.
@@ -125,29 +125,17 @@ function QuickReviewSession({ groupId, questionType }: { groupId?: string; quest
       ) : null}
 
       {state.phase === "feedback" && state.feedback ? (
-        <FeedbackCard feedback={state.feedback} onContinue={() => void runner.continueNext()} busy={busy} />
+        <div ref={feedbackAnchor} className="review-feedback-wrap"><FeedbackCard feedback={state.feedback} onContinue={() => void runner.continueNext()} busy={busy} /></div>
       ) : null}
 
       {exhausted ? (
         <div className="card complete-card" aria-live="polite">
           <h2><T>Quick review done</T></h2>
-          <p>
-            <T>Your answers set when each word comes back. Practice only: they do not change any score.</T>
-          </p>
-          <div className="row">
-            <Link className="btn primary" to="/home">
-              <T>Home</T>
-            </Link>
-            <Link className="btn secondary" to="/words">
-              <T>My words</T>
-            </Link>
-          </div>
         </div>
       ) : null}
 
       {!exhausted ? <SessionErrorCard
         state={state}
-        exit={{ to: "/home", label: "Home" }}
         onRestart={() => runner.dispatch({ type: "START" })}
         onContinue={() => void runner.continueNext()}
         onRetrySubmission={() => void runner.retrySubmission()}

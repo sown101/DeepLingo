@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
-import { localDay, planItemPath, type PlanItem, type YesterdaySpeaking } from "../plan/planModels";
-import { T, useT, type Translate } from "../../i18n/i18n";
-import { ReadAloud } from "./ReadAloud";
+import { localDay, planItemPath, type PlanItem } from "../plan/planModels";
+import { T, useT } from "../../i18n/i18n";
+import { HomeEvidence } from "./HomeEvidence";
+import type { ActivityCalendar } from "../progress/progressApi";
+import "./home.css";
+import { Mascot } from "../../design/Mascot";
 
-// FR-4.2: Home is led by the agent. It greets, offers the few suggestions the server chose for
-// today and shows the streak small. It never opens a screen until the learner presses Start.
+// Suggestions come from the server; navigation starts only when the learner chooses.
 export function HomeScreen() {
   const { plan, progress } = useContainer();
   const t = useT();
@@ -19,55 +21,51 @@ export function HomeScreen() {
     queryFn: () => progress.loadActivityCalendar(35),
     retry: false,
   });
-  const streak = calendarQuery.data?.current_streak_days;
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning — ready for a few minutes?" : hour < 18 ? "Good afternoon — ready for a few minutes?" : "Good evening — ready for a few minutes?";
 
   return (
-    <section className="stack home-screen">
-      <div className="page-head home-head">
-        <div className="stack tight">
-          <h1><T>Home</T></h1>
-          <p className="home-greeting" lang={planQuery.data ? "vi" : undefined}>
-            {planQuery.data ? planQuery.data.intro : t(greeting)}
-          </p>
-          <ReadAloud text={planQuery.data ? planQuery.data.intro : t(greeting)}
-            lang={planQuery.data || t(greeting) !== greeting ? "vi" : "en"} />
-          {streak !== undefined ? (
-            <span className="muted small"><T n={streak}>{"{n}-day streak"}</T></span>
-          ) : null}
+    <section className="home-screen" aria-busy={planQuery.isPending}>
+      <header className="home-head">
+        <div className="home-head-text">
+          <span className="home-date">{new Intl.DateTimeFormat(t("en-US"), { weekday: "long", day: "numeric", month: "long" }).format(new Date())}</span>
+          <h1 aria-label={t("Home")}>{t(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening")}</h1>
         </div>
-      </div>
 
-      {planQuery.data?.yesterday ? <YesterdayLine yesterday={planQuery.data.yesterday} /> : null}
+      </header>
 
-      {planQuery.isPending ? <p role="status"><T>Preparing your suggestions…</T></p> : null}
+      {planQuery.isPending ? <HomeLoading /> : null}
       {planQuery.isError ? (
-        <div className="card error-card" role="alert">
+        <div className="home-error" role="alert">
           <p><T>Your suggestions could not be loaded.</T></p>
-          <button type="button" className="btn secondary" onClick={() => void planQuery.refetch()}><T>Retry suggestions</T></button>
+          <button type="button" className="dl-btn dl-btn--sm" onClick={() => void planQuery.refetch()}><T>Retry suggestions</T></button>
         </div>
       ) : null}
-      {planQuery.data ? <Suggestions items={planQuery.data.items} /> : null}
+      {planQuery.data ? <Suggestions items={planQuery.data.items} calendar={calendarQuery.data} calendarFailed={calendarQuery.isError} retryCalendar={() => void calendarQuery.refetch()} languageCode={planQuery.data.language_code} /> : null}
     </section>
   );
 }
 
-function yesterdaySentence(t: Translate, y: YesterdaySpeaking): string {
-  const sessions = y.sessions === 1 ? "session" : "sessions";
-  const minutes = y.minutes === 1 ? "minute" : "minutes";
-  return t(`Yesterday you spoke in {n} ${sessions} for {m} ${minutes}.`, { n: y.sessions, m: y.minutes });
-}
-
-// FR-3.10: the "end of day" greeting the next day: counts and the learner's own word names only.
-function YesterdayLine({ yesterday }: { yesterday: YesterdaySpeaking }) {
-  const t = useT();
-  return (
-    <section className="stack tight" aria-label={t("Yesterday")}>
-      <p>{yesterdaySentence(t, yesterday)}</p>
-      {yesterday.reuse_words.length > 0 ? <p className="muted">{t("Words to use again: {words}", { words: yesterday.reuse_words.join(", ") })}</p> : null}
-    </section>
-  );
+function HomeLoading() {
+  return <div role="status">
+    <span className="sr-only"><T>Preparing your suggestions…</T></span>
+    <div className="home-loading" aria-hidden="true">
+      <div className="dl-card home-featured">
+        <div className="home-featured-row"><div className="dl-skel home-hero-mascot home-loading-avatar" />
+          <div className="home-loading-copy"><div className="dl-skel" /><div className="dl-skel" /><div className="dl-skel" /></div>
+        </div>
+        <div className="dl-skel home-loading-button" />
+      </div>
+      <div className="home-evidence">
+        {[0, 1].map(index => <div className="dl-card home-loading-evidence" key={index}>
+          <div className="dl-skel" /><div className="dl-skel" /><div className="dl-skel" />
+        </div>)}
+      </div>
+      <div className="dl-skel home-loading-heading" />
+      <div className="home-loading-suggestions">{[0, 1, 2].map(index => <div className="dl-card dl-card--compact home-loading-suggestion" key={index}>
+        <div className="dl-skel home-thumbnail" /><div className="home-loading-copy"><div className="dl-skel" /><div className="dl-skel" /></div>
+      </div>)}</div>
+    </div>
+  </div>;
 }
 
 function labelOf(item: PlanItem): string {
@@ -80,14 +78,19 @@ function labelOf(item: PlanItem): string {
   }
 }
 
-function Suggestions({ items }: { items: PlanItem[] }) {
+function Suggestions({ items, calendar, calendarFailed, retryCalendar, languageCode }: { items: PlanItem[]; calendar?: ActivityCalendar; calendarFailed: boolean; retryCalendar: () => void; languageCode: string }) {
   const { plan } = useContainer();
   const t = useT();
   const navigate = useNavigate();
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const visible = items.filter((item) => item.status === "open" && !hidden.has(item.id));
-  if (visible.length === 0) return <p className="muted"><T>You are all set for today.</T></p>;
+  const featured = visible.find((item) => item.kind === "video_practice");
+  const evidence = <HomeEvidence calendar={calendar} calendarFailed={calendarFailed} retryCalendar={retryCalendar} languageCode={languageCode} />;
+  if (visible.length === 0) return <>
+    <section className="dl-card home-empty"><Mascot state="listen" /><h2><T>You are all set for today.</T></h2><Link className="dl-btn dl-btn--primary" to="/library"><T>Add a video</T></Link></section>
+    {evidence}
+  </>;
 
   async function start(item: PlanItem) {
     setBusy(true);
@@ -111,25 +114,48 @@ function Suggestions({ items }: { items: PlanItem[] }) {
     }
   }
 
-  return (
-    <ul className="plan-items" aria-label={t("Suggestions for today")}>
-      {visible.map((item) => (
-        <li key={item.id} className="plan-item card">
-          <div className="plan-item-body">
-            <strong>{t(labelOf(item))}</strong>
-            <span className="muted small">
-              {t("About {n} min", { n: item.minutes })}{item.video_title ? ` · ${item.video_title}` : ""}
-            </span>
-            <span className="plan-reason" lang="vi">{item.reason}</span>
-          </div>
-          <div className="plan-item-actions">
-            <button type="button" className="btn small" disabled={busy} aria-label={`${t("Start")}: ${t(labelOf(item))}`}
-              onClick={() => void start(item)}><T>Start</T></button>
-            <button type="button" className="btn ghost small" disabled={busy} aria-label={`${t("Not today")}: ${t(labelOf(item))}`}
-              onClick={() => void later(item)}><T>Not today</T></button>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
+  function dismiss(item: PlanItem) {
+    return <button type="button" className="home-dismiss" disabled={busy}
+      aria-label={`${t("Not today")}: ${t(labelOf(item))}`} title={t("Not today")} onClick={() => void later(item)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m8 8 8 8m0-8-8 8" /></svg>
+    </button>;
+  }
+
+  const suggestions = visible.filter(item => item !== featured);
+  return <ul className="home-dashboard" aria-label={t("Suggestions for today")}>
+    {featured ? <li className="dl-card home-featured">
+      <div className="home-featured-row">
+        <Mascot className="home-hero-mascot" />
+        <div className="home-card-text">
+          <span className="dl-card__eyebrow"><T>Resume watching</T></span>
+          <h2 className="dl-card__title">{featured.video_title || t(labelOf(featured))}</h2>
+          <span className="dl-card__meta">{t("About {n} min", { n: featured.minutes })}</span>
+          <span className="sr-only" id={`home-reason-${featured.id}`}><span>{featured.video_title ? t(labelOf(featured)) : ""}</span> {featured.reason}</span>
+        </div>
+      </div>
+      <button type="button" className="dl-btn dl-btn--primary dl-btn--lg home-resume" disabled={busy}
+        aria-label={`${t("Start")}: ${t(labelOf(featured))}`} aria-describedby={`home-reason-${featured.id}`}
+        onClick={() => void start(featured)}><T>Resume this video</T></button>
+      {dismiss(featured)}
+    </li> : null}
+    <li role="presentation" className="home-context">{evidence}</li>
+    {suggestions.length ? <li role="presentation" className="home-suggestions-heading"><h2><T>Suggested for you</T></h2></li> : null}
+    {suggestions.map(item => <li key={item.id} className="dl-card dl-card--compact home-suggestion">
+      <button type="button" className="home-suggestion-open" disabled={busy}
+        aria-label={`${t("Start")}: ${t(labelOf(item))}`} aria-describedby={`home-reason-${item.id}`}
+        onClick={() => void start(item)}>
+        <span className="home-thumbnail"><HomeIcon kind={item.kind} /></span>
+        <span className="home-card-text"><strong>{item.video_title || t(labelOf(item))}</strong>
+          <span className="dl-card__meta">{t("About {n} min", { n: item.minutes })}</span>
+        </span>
+      </button>
+      <span id={`home-reason-${item.id}`} className="sr-only" lang="vi">{item.reason}</span>
+      {dismiss(item)}
+    </li>)}
+  </ul>;
+}
+
+function HomeIcon({ kind }: { kind: PlanItem["kind"] }) {
+  const path = kind === "video_practice" ? "M8 5v14l11-7z" : kind === "review" ? "M5 4h14v16H5zM9 8h6M9 12h6M9 16h3" : kind === "conversation" ? "M4 4h16v12H9l-5 4zM8 9h8M8 12h5" : kind === "add_video" ? "M12 5v14M5 12h14" : "M5 4h14v16H5zM8 8h8M8 12h8";
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={path} /></svg>;
 }

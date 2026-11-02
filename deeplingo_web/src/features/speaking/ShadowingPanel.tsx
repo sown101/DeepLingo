@@ -168,7 +168,6 @@ export function ShadowingPanel({
           <button type="button" className="btn ghost small" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}><T>Next</T></button>
         </div>
       </div>
-      <p className="small muted"><T>Listen to the sentence, then repeat it out loud — copy the rhythm and intonation, not just the words.</T></p>
 
       <p className="shadowing-sentence" lang={languageCode}>{segment.text}</p>
       {segment.translation ? (

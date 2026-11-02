@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { MyWord } from "../words/wordsModels";
 import { T, useT } from "../../i18n/i18n";
+import { Mascot } from "../../design/Mascot";
 
 // Browsing reads existing words and examples only. No session, answer or learner-state write.
 export function FamiliarizationCards({ language, groupId }: { language?: string; groupId?: string }) {
@@ -31,12 +32,11 @@ export function FamiliarizationCards({ language, groupId }: { language?: string;
   const members = groupId ? new Set(notebook.data?.words.map(word => word.conceptId)) : null;
   const skipped = new Set(skips.data.conceptIds);
   const cards = orderedCards(wordQuery.data.words, language, members, skipped, Date.now());
-  if (cards.length === 0) return <div className="card"><p><T>No due or new words to browse. Save words to see them here.</T></p></div>;
+  if (cards.length === 0) return <div className="card empty-state"><Mascot state="happy" /><p><T>No due or new words to browse. Save words to see them here.</T></p></div>;
   const position = index % cards.length;
   const word = cards[position];
 
   return <div className="stack familiarization-cards">
-    <p className="muted"><T>Flip to explore. This does not change your review schedule or word stages.</T></p>
     <div className="row between">
       <span className="small"><T>Card</T> {position + 1} <T>of</T> {cards.length}</span>
       <button type="button" className="btn ghost small" onClick={() => setMeaningFirst(!meaningFirst)}>
@@ -75,17 +75,24 @@ function Flashcard({ word, meaningFirst }: { word: MyWord; meaningFirst: boolean
     queryFn: () => words.examples(word.conceptId, true) });
   const showWord = flipped === meaningFirst;
   const example = examples.data?.[0];
-  return <div className="stack">
-    <button type="button" className="review-flashcard" aria-label={t("Flip card")} aria-pressed={flipped}
-      onClick={() => setFlipped(!flipped)}>
-      <span className="review-card-label">{showWord ? <T>Word</T> : <T>Meaning</T>}</span>
-      {showWord ? <span className="review-card-word">{word.text}</span> : <>
+  function face(wordSide: boolean) {
+    return <>
+      <span className="review-card-label">{wordSide ? <T>Word</T> : <T>Meaning</T>}</span>
+      {wordSide ? <span className="review-card-word">{word.text}</span> : <>
         <span className="review-card-meaning">{word.gloss || <T>Meaning not available.</T>}</span>
         <span className="review-card-example">{example?.text ?? (examples.isPending ? <T>Loading example…</T> :
           examples.isError ? <T>Example could not be loaded.</T> : <T>No saved example available.</T>)}</span>
         {example?.translation ? <span className="small muted">{example.translation}</span> : null}
       </>}
-      <span className="review-card-hint"><T>Click or press Space to flip</T></span>
+    </>;
+  }
+  return <div className="stack">
+    <button type="button" className="review-flashcard" aria-label={t("Flip card")} aria-pressed={flipped}
+      onClick={() => setFlipped(!flipped)}>
+      <span className="review-flip-inner">
+        <span className="review-card-face review-card-front" aria-hidden={flipped}>{face(!meaningFirst)}</span>
+        <span className="review-card-face review-card-back" aria-hidden={!flipped}>{face(meaningFirst)}</span>
+      </span>
     </button>
     {!showWord && examples.isError ? <div role="alert" className="row">
       <span><T>Example could not be loaded.</T></span>

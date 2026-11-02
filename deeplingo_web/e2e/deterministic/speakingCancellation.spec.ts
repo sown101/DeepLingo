@@ -41,6 +41,7 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
         if (path.endsWith("/learner/me/language-profile")) body = { learning_language: scenario.language, support_language: "vi", is_complete: true };
         else if (path.endsWith("/learner/me/agent/consent")) body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
         else if (path.endsWith("/learner/me/library/videos")) body = [];
+        else if (path.endsWith("/learner/me/words")) body = { words: [], summary: null };
         else { unexpected.push(path); return route.abort(); }
         return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       }
@@ -49,10 +50,13 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
     });
     await page.routeWebSocket("**/learner/me/companion/realtime", socket => { sockets++; socket.close(); });
     await page.goto(`http://localhost:5173/agent?mode=voice&entry=video&scope=video&item=${ITEM}`);
-    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await page.getByRole("button", { name: "Start talking", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { captureProbe: CaptureProbe }).captureProbe.requests)).toBe(1);
     if (scenario.leave) {
-      await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Library", exact: true }).click();
+      await page.evaluate(() => {
+        window.history.pushState({}, "", "/library");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
       await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
     } else {
       // Another video: the agent screen starts a new conversation and the pending capture is dropped.
@@ -60,7 +64,7 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
         window.history.pushState({}, "", `/agent?mode=voice&entry=video&scope=video&item=${item}`);
         window.dispatchEvent(new PopStateEvent("popstate"));
       }, OTHER);
-      await expect(page.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Start talking", exact: true })).toBeEnabled();
     }
     await page.evaluate(() => (window as unknown as { captureProbe: CaptureProbe }).captureProbe.grant());
     await expect.poll(() => page.evaluate(() => {

@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { listErrorCode } from "./listsModels";
 import { T, useT, tr } from "../../i18n/i18n";
-import { NotebookTopicSuggestions } from "./NotebookTopicSuggestions";
+import "./words.css";
+import { Icon } from "../../design/Icon";
+import { Mascot } from "../../design/Mascot";
 
 // L1b: the learner's named lists ("Travel", "IELTS Part 2"). A list only groups words; deleting
 // one never removes a word from My words.
@@ -14,7 +16,6 @@ export function WordListsScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({
@@ -40,16 +41,9 @@ export function WordListsScreen() {
     <section className="stack word-lists">
       <div className="row between">
         <h1><T>Notebooks</T></h1>
-        <Link className="btn ghost small" to="/words"><T>Back to my words</T></Link>
+        <Link className="dl-icon-btn" to="/words" aria-label={t("My words")} title={t("My words")}><Icon name="book" /></Link>
       </div>
-      <p className="muted">
-        <T>Group words by topic or exam, then paste many at once. A word can belong to more than one notebook. The app finds each word in the dictionary and asks you only when a word has more than one meaning.</T>
-      </p>
 
-      <button className="btn secondary" disabled={!language} onClick={() => setShowSuggestions(value => !value)}>
-        {showSuggestions ? t("Close suggestions") : t("Agent suggests word groups")}
-      </button>
-      {showSuggestions && language ? <NotebookTopicSuggestions key={language} language={language} /> : null}
       <form className="card row" onSubmit={submit}>
         <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
         <input id="new-list-name" type="text" placeholder={t("New notebook, e.g. “Travel”")} value={name} maxLength={60}
@@ -68,17 +62,18 @@ export function WordListsScreen() {
         </div>
       ) : null}
       {listsQuery.isSuccess && listsQuery.data.length === 0 ? (
-        <p className="muted"><T>No notebooks yet. Create one above to start adding words.</T></p>
+        <div className="card empty-state"><Mascot state="listen" /><p className="muted"><T>No notebooks yet.</T></p></div>
       ) : null}
       <ul className="word-list">
         {(listsQuery.data ?? []).map((list) => (
-          <li key={list.id} className="card word-row">
+          <li key={list.id} className="card word-row notebook-tile">
             <Link to={`/words/lists/${encodeURIComponent(list.id)}`}>
+              <span className="notebook-topic-icon" aria-hidden="true">▤</span>
               <span className="expression">{list.name}</span>
             </Link>
             <p className="small muted">
               <T n={list.wordCount}>{list.wordCount === 1 ? "{n} word" : "{n} words"}</T>
-              {list.waitingCount > 0 ? ` · ${list.waitingCount} waiting for you` : ""}
+              {list.waitingCount > 0 ? <> · <T n={list.waitingCount}>{"{n} waiting for you"}</T></> : null}
             </p>
           </li>
         ))}

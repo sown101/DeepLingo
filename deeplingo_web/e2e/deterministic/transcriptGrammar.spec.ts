@@ -74,8 +74,12 @@ for (const scenario of [
     await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Cấu trúc câu", "Ngữ pháp", "Từ và cụm quan trọng"]);
     await dialog.getByRole("button", { name: "Close grammar explanation" }).click();
 
-    await page.getByLabel("When selecting text").selectOption("grammar");
-    await transcript.getByText(scenario.plain, { exact: true }).click();
+    await expect(page.getByLabel("When selecting text")).toHaveCount(0);
+    await transcript.getByText(scenario.plain, { exact: true }).evaluate(element => {
+      const range = document.createRange(); range.selectNodeContents(element.firstChild!);
+      window.getSelection()?.removeAllRanges(); window.getSelection()?.addRange(range);
+    });
+    await transcript.getByRole("button", { name: "Analyse sentence", exact: true }).click();
     dialog = page.getByRole("dialog");
     await expect(dialog.getByText("AI explanation, unverified")).toBeVisible();
     await dialog.getByRole("button", { name: "Analyse the whole sentence" }).click();

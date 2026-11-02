@@ -239,7 +239,7 @@ def companion_ticket_secret() -> bytes | None:
 @lru_cache(maxsize=1)
 def _companion_ticket_codec() -> SignedCompanionTicketCodec | None:
     secret = companion_ticket_secret()
-    return SignedCompanionTicketCodec(secret) if secret else None
+    return SignedCompanionTicketCodec(secret, ttl_seconds=900) if secret else None
 
 
 @lru_cache(maxsize=1)
@@ -373,6 +373,9 @@ class _VideoTopics:
 
 
 def get_companion_service() -> CompanionService:
+    from app.bootstrap.wiring.learner import get_agent_signals_service
+    from app.bootstrap.wiring.session_events import get_session_events_service
+    from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
     from app.modules.learning.application.selected_targets import SelectedTargetCatalog
     from app.modules.content.application.library_occurrences import LibraryOccurrenceService
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
@@ -392,6 +395,8 @@ def get_companion_service() -> CompanionService:
         ),
     )
     return CompanionService(
+        consent=get_agent_signals_service(), session_events=get_session_events_service(),
+        pronunciation=_pronunciation_assessor(), activity=SpeakingActivityRepository(client),
         preferences=UserLanguagePreferenceRepository(client),
         target_catalog=target_catalog,
         focus=FocusWordChooser(

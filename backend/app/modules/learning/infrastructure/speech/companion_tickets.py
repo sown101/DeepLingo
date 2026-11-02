@@ -16,6 +16,7 @@ import jwt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.learning.application.companion_ports import CompanionTicket, InvalidCompanionTicket
+from app.modules.learning.application.session_events import LearnerTurn
 from app.modules.learning.domain.companion import (
     MAX_COMPANION_TICKET_CHARS,
     MAX_EXCERPT_CHARS,
@@ -81,6 +82,15 @@ class _Payload(BaseModel):
     used: list[str] = Field(default_factory=list, max_length=MAX_ITEMS)
     ex: str | None = Field(default=None, max_length=max(MAX_EXCERPT_CHARS, MAX_REGION_EXCERPT_CHARS))
     reg: list[_RegionLine] = Field(default_factory=list, max_length=MAX_REGION_LINES)
+    sid: UUID | None = None
+    obs: list[LearnerTurn] = Field(default_factory=list, max_length=40)
+    examples: list[str] = Field(default_factory=list, max_length=80)
+    weak: list[str] = Field(default_factory=list, max_length=6)
+    incomplete: bool = False
+    speech_ms: int = Field(default=0, ge=0, le=600_000)
+    began: int | None = None
+    scenario: str | None = Field(default=None, max_length=40)
+    swapped: bool = False
 
 
 class SignedCompanionTicketCodec:
@@ -96,7 +106,7 @@ class SignedCompanionTicketCodec:
 
     def issue(self, ticket: CompanionTicket) -> tuple[str, datetime]:
         now = self._clock()
-        expires_at = now + self._ttl
+        expires_at = min(now + self._ttl, ticket.started_at + timedelta(seconds=900))
         payload = {
             "iss": ISSUER, "aud": AUDIENCE, "sub": str(ticket.user_id),
             "iat": int(now.timestamp()), "exp": int(expires_at.timestamp()), "jti": uuid4().hex, "v": 1,
@@ -108,12 +118,23 @@ class SignedCompanionTicketCodec:
             "hist": [{"r": "c" if message.role == "companion" else "l", "x": message.text[:MAX_MESSAGE_CHARS]}
                      for message in ticket.history],
             "turn": ticket.turn,
+            "sid": str(ticket.session_id),
+            "obs": [turn.model_dump(mode="json") for turn in ticket.observations],
+            "examples": list(ticket.examples), "weak": list(ticket.weak_words),
+            "incomplete": ticket.analysis_incomplete,
+            "speech_ms": ticket.speech_ms,
+            "began": int(ticket.started_at.timestamp()),
+            "scenario": ticket.scenario_id, "swapped": ticket.swap_roles,
             "used": list(dict.fromkeys(ticket.used_item_ids))[:MAX_ITEMS],
             "ex": ticket.excerpt[:max(MAX_EXCERPT_CHARS, MAX_REGION_EXCERPT_CHARS)] if ticket.excerpt else None,
             "reg": [{"r": line.ref, "id": str(line.segment_id), "a": line.start_ms, "b": line.end_ms}
                     for line in ticket.region_lines[:MAX_REGION_LINES]],
         }
         token = jwt.encode(payload, self._secret, algorithm="HS256")
+        # If evidence exceeds the ticket budget, drop it rather than give credit from partial context.
+        if len(token) > MAX_TOKEN_CHARS and (payload["obs"] or payload["examples"]):
+            payload.update(obs=[], examples=[], incomplete=True)
+            token = jwt.encode(payload, self._secret, algorithm="HS256")
         while len(token) > MAX_TOKEN_CHARS and len(payload["hist"]) > 2:
             del payload["hist"][1]  # keep the opening; drop the oldest exchange first
             token = jwt.encode(payload, self._secret, algorithm="HS256")
@@ -147,6 +168,11 @@ class SignedCompanionTicketCodec:
             history=tuple(CompanionMessage(role="companion" if message.r == "c" else "learner", text=message.x)
                           for message in payload.hist),
             turn=payload.turn, ticket_id=f"{payload.jti}:{payload.exp}",
+            session_id=payload.sid or uuid4(), observations=tuple(payload.obs), examples=tuple(payload.examples),
+            weak_words=tuple(payload.weak), analysis_incomplete=payload.incomplete or payload.sid is None,
+            speech_ms=payload.speech_ms,
+            started_at=datetime.fromtimestamp(payload.began or payload.iat, UTC),
+            scenario_id=payload.scenario, swap_roles=payload.swapped,
             used_item_ids=tuple(payload.used),
             excerpt=payload.ex,
             region_lines=tuple(RegionLine(ref=line.r, segment_id=str(line.id), start_ms=line.a, end_ms=line.b)

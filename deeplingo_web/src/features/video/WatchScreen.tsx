@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { createPortal } from "react-dom";
+import { AgentPanelContext } from "../../app/AgentPanelContext";
+import { VideoAgentPanel } from "./VideoAgentPanel";
+import "./watch.css";
+import { SegmentedControl } from "../../design/Controls";
+import { Icon } from "../../design/Icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { SegmentResolver } from "./segmentResolver";
@@ -16,8 +22,6 @@ import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { useWatchPlayer } from "./useWatchPlayer";
 import { DictationPanel, type DictationCheck } from "./dictation/DictationPanel";
 import { ShadowingPanel, shadowingSegments } from "../speaking/ShadowingPanel";
-import { CompanionConversation } from "../companion/CompanionConversation";
-import { RealtimeScreen } from "../companion/RealtimeScreen";
 import { QuestionsPanel } from "./questions/QuestionsPanel";
 import type { PracticeSuggestion } from "../companion/companionModels";
 import {
@@ -39,15 +43,15 @@ const PREPARATION_POLL_MS = 5_000;
 // The workspace panel. Dictation and Shadowing are tools: they drive the shared player and,
 // when closed, return it to where the learner was watching.
 const TABS = [
-  { id: "companion", label: "Companion", tool: false },
+  { id: "watch", label: "Transcript", tool: false },
   { id: "dictation", label: "Dictation", tool: true },
   { id: "shadowing", label: "Shadowing", tool: true },
   { id: "questions", label: "Questions", tool: false },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
+type Tab = (typeof TABS)[number]["id"] | "watch";
 
 function tabOf(value: string | null): Tab {
-  return TABS.some((tab) => tab.id === value) ? (value as Tab) : "companion";
+  return TABS.some((tab) => tab.id === value) ? (value as Tab) : "watch";
 }
 
 function isTool(tab: Tab): boolean {
@@ -69,6 +73,7 @@ type Picking = { first: TranscriptSegmentView | null };
 function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const t = useT();
   const { playback } = useContainer();
+  const agentPanel = useContext(AgentPanelContext);
   const queryClient = useQueryClient();
 
   const playableQuery = useQuery({
@@ -124,7 +129,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [manualScroll, setManualScroll] = useState(false);
   const [conceptFor, setConceptFor] = useState<{ segment: TranscriptSegmentView; learningObjectId: string } | null>(null);
   const [lookupFor, setLookupFor] = useState<{ segment: TranscriptSegmentView; span: CodePointSpan } | null>(null);
-  const [selectionAction, setSelectionAction] = useState<"lookup" | "grammar">("lookup");
   const [grammarFor, setGrammarFor] = useState<{
     segment: TranscriptSegmentView; span: CodePointSpan; scope: GrammarScope;
   } | null>(null);
@@ -192,7 +196,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
         behavior: resolveScrollBehavior(prefersReducedMotion()),
       });
     }
-  }, [activeSegment, following, manualScroll]);
+  }, [activeSegment, following, manualScroll, tab]);
 
   // Changing tabs never reloads the player. Opening a tool remembers the video position;
   // closing it returns the player there, paused.
@@ -207,7 +211,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
       if (heldMs !== null) seek(heldMs);
       setHeldMs(null);
     }
-    setSearchParams(next === "companion" ? {} : { mode: next }, { replace: true });
+    setSearchParams(next === "watch" ? {} : { mode: next }, { replace: true });
   }
 
   const unspaced = transcript ? UNSPACED.has(transcript.language_code) : false;
@@ -328,6 +332,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   function startPicking() {
+    selectTab("watch");
     setRegionError(null);
     setPicking({ first: null });
   }
@@ -339,10 +344,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   function handleLookup(segment: TranscriptSegmentView, span: CodePointSpan) {
     if (picking) return;
-    if (selectionAction === "grammar") {
-      handleGrammar(segment, span, "selection");
-      return;
-    }
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor({ segment, span });
@@ -363,7 +364,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     const occurrences = segment.learning_objects.filter(item => learningObjectIds.includes(item.learning_object_id));
     const grammar = occurrences.find(item => item.grammar_key);
     const vocabulary = occurrences.filter(item => !item.grammar_key);
-    if (selectionAction === "grammar" || (grammar && vocabulary.length === 0)) {
+    if (grammar && vocabulary.length === 0) {
       const selected = grammar ?? occurrences[0];
       if (selected) handleGrammar(segment, { start: selected.start_codepoint, end: selected.end_codepoint }, "selection");
       return;
@@ -378,7 +379,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     setConceptFor({ segment, learningObjectId: learningObjectIds.join("|") });
   }
 
-  const tabLabel = TABS.find((item) => item.id === tab)?.label ?? "";
   function handleGrammar(segment: TranscriptSegmentView, span: CodePointSpan, scope: GrammarScope) {
     if (picking) return;
     pause();
@@ -389,15 +389,14 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   return (
-    <section className="watch-layout">
-      <div className="watch-left stack">
+    <section className="stack watch-screen">
         <div className="page-head">
+          <Link className="dl-icon-btn" to={`/library/videos/${libraryItemId}`} aria-label={t("Back to detail")} title={t("Back to detail")}><Icon name="back" /></Link>
           <h1>{video ? video.title : <T>Watch</T>}</h1>
-          <Link className="btn ghost" to={`/library/videos/${libraryItemId}`}>
-            <T>Back to detail</T>
-          </Link>
         </div>
 
+      <div className="watch-layout">
+      <div className="watch-left stack">
         {playableQuery.isLoading ? <p role="status"><T>Loading video…</T></p> : null}
         {playableQuery.isError ? (
           <div className="card error-card" role="alert">
@@ -451,6 +450,49 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           </div>
         ) : null}
 
+        {agentHold && !player.playing ? <button type="button" className="btn secondary" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button> : null}
+      </div>
+      <div className="watch-right stack">
+        <SegmentedControl label={t("Workspace tools")} value={tab} onChange={selectTab} idPrefix="mode"
+          panelId={value => value === "watch" ? "transcript-panel" : "mode-panel"}
+          items={TABS.map(item => ({ value: item.id, label: t(item.label),
+            icon: <Icon name={item.id === "watch" ? "subtitles" : item.id === "dictation" ? "dictation" : item.id === "shadowing" ? "mic" : "questions"} /> }))} />
+        <div className="watch-toolbar">
+          {transcript ? <button type="button" className="dl-icon-btn" aria-label={t("Choose part")} title={t("Choose part")} disabled={regionSaving} onClick={startPicking}><Icon name="scissors" /></button> : null}
+        </div>
+        {tab !== "watch" ? <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${tab}`} className="mode-panel">
+          {tab === "dictation" && transcript ? (
+            <DictationPanel
+              key={`dictation-${toolKey}`}
+              segments={practiceSegments}
+              languageCode={transcript.language_code}
+              unspaced={unspaced}
+              startIndex={startAt(practiceSegments)}
+              player={player}
+              onChecked={recordDictation}
+            />
+          ) : tab === "shadowing" && transcript ? (
+            <ShadowingPanel
+              key={`shadowing-${toolKey}`}
+              libraryItemId={libraryItemId}
+              segments={shadowable}
+              languageCode={transcript.language_code}
+              startIndex={startAt(shadowable)}
+              player={player}
+            />
+          ) : tab === "questions" && transcript ? (
+            <QuestionsPanel
+              libraryItemId={libraryItemId}
+              regionKey={`${toolKey}-${region?.preparation?.status ?? ""}-${region?.preparation?.questions_status ?? ""}`}
+              segments={toolSource}
+              languageCode={transcript.language_code}
+              onPlaySentence={(segment) => player.playClip(segment.start_ms, segment.end_ms)}
+            />
+          ) : (
+            <p role="status"><T>Loading transcript…</T></p>
+          )}
+        </div> : null}
+        <div id="transcript-panel" role="tabpanel" aria-labelledby="mode-watch" className="watch-transcript stack" hidden={tab !== "watch"}>
         {transcriptQuery.isLoading ? <p role="status"><T>Loading transcript…</T></p> : null}
         {transcriptQuery.isError ? (
           <div className="card error-card" role="alert">
@@ -463,6 +505,36 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
         {transcript ? (
           <>
+            <div
+              className={picking ? "transcript-scroll picking" : "transcript-scroll"}
+              ref={transcriptScrollRef}
+              role="region"
+              aria-label={t("Transcript")}
+              onWheel={handleSuspension}
+              onTouchMove={handleSuspension}
+            >
+              {transcript.segments.map((segment) => (
+                <TranscriptRow
+                  key={segment.segment_id}
+                  segment={segment}
+                  active={activeSegment?.segment_id === segment.segment_id}
+                  inRegion={inRegion.has(segment.segment_id)}
+                  picked={picking?.first?.segment_id === segment.segment_id}
+                  picking={picking !== null}
+                  showTranslation={showTranslation}
+                  showRomanization={showRomanization}
+                  registerRef={(node) => {
+                    if (node) segmentRefs.current.set(segment.segment_id, node);
+                    else segmentRefs.current.delete(segment.segment_id);
+                  }}
+                  unspaced={unspaced}
+                  onTap={() => handleSegmentTap(segment)}
+                  onOccurrenceTap={(ids) => handleOccurrenceTap(segment, ids)}
+                  onLookup={(span) => handleLookup(segment, span)}
+                  onGrammar={(span) => handleGrammar(segment, span ?? { start: 0, end: [...segment.text].length }, span ? "selection" : "sentence")}
+                />
+              ))}
+            </div>
             <div className="region-bar" aria-label={t("Study part")}>
               {picking ? (
                 <>
@@ -498,10 +570,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 </>
               ) : (
                 <>
-                  <span className="muted"><T>Choose a few sentences to study.</T></span>
-                  <button type="button" className="btn secondary small" onClick={startPicking}>
-                    <T>Choose part</T>
-                  </button>
+
                 </>
               )}
             </div>
@@ -553,129 +622,17 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 </button>
               ) : null}
             </div>
-            <div className="row">
-              <label className="stack tight" htmlFor="transcript-selection-action">{t("When selecting text")}
-                <select id="transcript-selection-action" value={selectionAction} disabled={picking !== null}
-                  onChange={event => setSelectionAction(event.target.value === "grammar" ? "grammar" : "lookup")}>
-                  <option value="lookup">{t("Look up a word")}</option>
-                  <option value="grammar">{t("Grammar explanation")}</option>
-                </select>
-              </label>
-              <button type="button" className="btn secondary small" disabled={picking !== null || !activeSegment}
-                onClick={() => { if (activeSegment) handleGrammar(activeSegment,
-                  { start: 0, end: [...activeSegment.text].length }, "sentence"); }}>{t("Analyse the whole sentence")}</button>
-            </div>
-            <div
-              className={picking ? "transcript-scroll picking" : "transcript-scroll"}
-              ref={transcriptScrollRef}
-              role="region"
-              aria-label={t("Transcript")}
-              onWheel={handleSuspension}
-              onTouchMove={handleSuspension}
-            >
-              {transcript.segments.map((segment) => (
-                <TranscriptRow
-                  key={segment.segment_id}
-                  segment={segment}
-                  active={activeSegment?.segment_id === segment.segment_id}
-                  inRegion={inRegion.has(segment.segment_id)}
-                  picked={picking?.first?.segment_id === segment.segment_id}
-                  picking={picking !== null}
-                  showTranslation={showTranslation}
-                  showRomanization={showRomanization}
-                  registerRef={(node) => {
-                    if (node) segmentRefs.current.set(segment.segment_id, node);
-                    else segmentRefs.current.delete(segment.segment_id);
-                  }}
-                  unspaced={unspaced}
-                  onTap={() => handleSegmentTap(segment)}
-                  onOccurrenceTap={(ids) => handleOccurrenceTap(segment, ids)}
-                  onLookup={(span) => handleLookup(segment, span)}
-                />
-              ))}
-            </div>
+
           </>
         ) : null}
+        </div>
       </div>
+      </div>
+      {agentPanel?.host ? createPortal(<VideoAgentPanel
+        key={region ? `${region.start_segment_id}-${region.end_segment_id}` : "no-part"}
+        watching={watching} onPractice={openPractice} onPhaseChange={agentPanel.onPhaseChange}
+      />, agentPanel.host) : null}
 
-      <div className="watch-right">
-        <div className="mode-tabs" role="tablist" aria-label={t("Workspace tools")}>
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              id={`mode-${item.id}`}
-              aria-selected={tab === item.id}
-              aria-controls="mode-panel"
-              className={tab === item.id ? "mode-tab active" : "mode-tab"}
-              onClick={() => selectTab(item.id)}
-            >
-              {t(item.label)}
-            </button>
-          ))}
-        </div>
-        <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${tab}`} className="mode-panel">
-          {isTool(tab) ? (
-            <div className="row between tool-head">
-              <span className="muted small">
-                {region ? <T>Practising your study part</T> : <T>Practising the whole video</T>}
-              </span>
-              <button type="button" className="btn ghost small" onClick={() => selectTab("companion")}>
-                <T tabLabel={tabLabel}>{"Close {tabLabel}"}</T>
-              </button>
-            </div>
-          ) : null}
-          {tab === "dictation" && transcript ? (
-            <DictationPanel
-              key={`dictation-${toolKey}`}
-              segments={practiceSegments}
-              languageCode={transcript.language_code}
-              unspaced={unspaced}
-              startIndex={startAt(practiceSegments)}
-              player={player}
-              onChecked={recordDictation}
-            />
-          ) : tab === "shadowing" && transcript ? (
-            <ShadowingPanel
-              key={`shadowing-${toolKey}`}
-              libraryItemId={libraryItemId}
-              segments={shadowable}
-              languageCode={transcript.language_code}
-              startIndex={startAt(shadowable)}
-              player={player}
-            />
-          ) : tab === "questions" && transcript ? (
-            <QuestionsPanel
-              libraryItemId={libraryItemId}
-              regionKey={`${toolKey}-${region?.preparation?.status ?? ""}-${region?.preparation?.questions_status ?? ""}`}
-              segments={toolSource}
-              languageCode={transcript.language_code}
-              onPlaySentence={(segment) => player.playClip(segment.start_ms, segment.end_ms)}
-            />
-          ) : tab === "companion" ? null : (
-            <p role="status"><T>Loading transcript…</T></p>
-          )}
-          {/* M1 S3: kept mounted while a tool is open, so the conversation continues afterwards.
-              M1 S7b: a different study part is a new conversation; the old one is finished (and its
-              memory kept) when it unmounts, so the companion never talks about the previous part. */}
-          <div hidden={tab !== "companion"}>
-            <section className="stack" aria-label={t("Talk with the agent")}>
-              {agentHold && !player.playing ? (
-                <button type="button" className="btn" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button>
-              ) : null}
-              <RealtimeScreen watching={watching} />
-            </section>
-            <CompanionConversation
-              key={region ? `${region.start_segment_id}-${region.end_segment_id}` : "no-part"}
-              embedded
-              entry="video"
-              item={libraryItemId}
-              onPractice={openPractice}
-            />
-          </div>
-        </div>
-      </div>
 
       {conceptFor ? (
         <ConceptSheet
@@ -787,6 +744,7 @@ function TranscriptRow({
   onTap,
   onOccurrenceTap,
   onLookup,
+  onGrammar,
 }: {
   segment: TranscriptSegmentView;
   active: boolean;
@@ -800,7 +758,9 @@ function TranscriptRow({
   onTap: () => void;
   onOccurrenceTap: (learningObjectIds: string[]) => void;
   onLookup: (span: CodePointSpan) => void;
+  onGrammar: (span: CodePointSpan | null) => void;
 }) {
+  const t = useT();
   const textRef = useRef<HTMLDivElement | null>(null);
   // A text selection inside this sentence is looked up instead of seeking the video.
   function lookupSelection(): boolean {
@@ -822,17 +782,13 @@ function TranscriptRow({
       onClick={() => {
         if (!lookupSelection()) onTap();
       }}
-      role="button"
-      tabIndex={0}
-      aria-pressed={picking ? picked : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onTap();
-        }
-      }}
+      role="group"
     >
-      <div ref={textRef}>
+      <button type="button" className="dl-icon-btn sentence-analysis" aria-label={t("Analyse sentence")} title={t("Analyse sentence")} disabled={picking}
+        onMouseDown={event => event.preventDefault()}
+        onClick={event => { event.stopPropagation(); onGrammar(textRef.current ? selectionSpan(textRef.current) : null); }}><Icon name="analyze" /></button>
+      <div ref={textRef} role="button" tabIndex={0} aria-label={segment.text} aria-pressed={picking ? picked : undefined}
+        onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onTap(); } }}>
         <TranscriptText
           text={segment.text}
           occurrences={segment.learning_objects}

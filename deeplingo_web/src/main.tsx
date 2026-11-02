@@ -6,6 +6,9 @@ import { App } from "./App";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { createAppQueryClient } from "./app/queryClient";
 import "./styles.css";
+import "./design/tokens.css";
+import "./design/components.css";
+import "./design/app.css";
 
 // Only learner-independent catalog reads use this outer cache.
 const queryClient = createAppQueryClient();

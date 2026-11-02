@@ -68,11 +68,11 @@ describe("coverage views", () => {
     expect(forVideo).toHaveBeenCalledWith(ITEM);
   });
 
-  it("the detail card asks for a level when the learner has not set one, and hides on a failed read", async () => {
+  it("keeps coverage without a duplicate level reminder, and hides on a failed read", async () => {
     const forVideo = vi.fn(async () => parseVideoCoverage({ ...rawCoverage, declared_level: null, words_to_target: null }));
     const { unmount } = mount(<VideoCoverageCard libraryItemId={ITEM} />, { coverage: { forVideo } });
-    expect(await screen.findByRole("link", { name: "My words" })).toHaveAttribute("href", "/words");
-    expect(screen.getByText(/not in the dictionary, so we cannot say how many words would be enough/)).toBeInTheDocument();
+    expect(await screen.findByText(/not in the dictionary, so we cannot say how many words would be enough/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "My words" })).not.toBeInTheDocument();
     unmount();
     const failing = vi.fn(async () => { throw new ApiError("not_found", 404, { code: "profile_unavailable" }); });
     const { container } = mount(<VideoCoverageCard libraryItemId={ITEM} />, { coverage: { forVideo: failing } });
