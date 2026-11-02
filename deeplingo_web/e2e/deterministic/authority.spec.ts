@@ -96,7 +96,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(nav(page,"Progress")).toHaveAttribute("href","/learning-progress");
   await nav(page,"Library").click();
   await expect(page.getByText("A private video")).toBeVisible();
-  await page.getByRole("link",{name:"Open",exact:true}).click();
+  await page.getByRole("link",{name:"A private video",exact:true}).click();
   await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   await expect(page.getByText("A private",{exact:false}).first()).toBeVisible();
   await page.getByLabel("Your answer for the blank").fill("A private answer");
@@ -114,7 +114,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(page.getByText("A private video")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
   await nav(page,"Library").click();
-  await page.getByRole("link",{name:"Open",exact:true}).click();
+  await page.getByRole("link",{name:"B private video",exact:true}).click();
   await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   await expect(page.getByText("B private",{exact:false}).first()).toBeVisible();
   await expect(page.getByLabel("Your answer for the blank")).toHaveValue("");
@@ -142,7 +142,7 @@ test("W02 materialization/error/loading never complete; only explicit /next comp
   await page.goto("/signin");
   await login(page,"A");
   await nav(page,"Library").click();
-  await page.getByRole("link",{name:"Open",exact:true}).click();
+  await page.getByRole("link",{name:"A private video",exact:true}).click();
   await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   await expect(page.getByRole("alert")).toContainText("could not be prepared");
   const startCount = f.calls.filter((c) => c.path.endsWith("/practice")).length;
@@ -177,7 +177,7 @@ for (const flow of ["Practice"] as const) {
   const f=await fixture(page);
   await page.goto("/signin");await login(page,"A");
   await nav(page,"Library").click();
-  await page.getByRole("link",{name:"Open",exact:true}).click();
+  await page.getByRole("link",{name:"A private video",exact:true}).click();
   await expect(page.getByRole("link",{name:"Practice",exact:true})).toHaveCount(0); await spaGo(page,"/words/"+CONCEPT+"/practice");
   f.loseNextReceipt();
   await page.getByLabel("Your answer for the blank").fill("learner answer");

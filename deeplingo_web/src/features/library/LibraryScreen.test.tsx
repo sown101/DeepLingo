@@ -62,13 +62,13 @@ describe("Library", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("shows ready items with an Open link", async () => {
+  it("shows ready items as a link to the video", async () => {
     renderWithProviders(<LibraryScreen />, { library: fakeLibraryApi() });
     expect(await screen.findByText("Me at the zoo")).toBeInTheDocument();
     expect(screen.getByText("Ready for practice")).toBeInTheDocument();
     // Card titles are h2: valid h1 (page) -> h2 (card) heading order.
     expect(screen.getByRole("heading", { name: "Me at the zoo", level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Me at the zoo" })).toHaveAttribute(
       "href",
       "/library/videos/11111111-1111-1111-1111-111111111111",
     );

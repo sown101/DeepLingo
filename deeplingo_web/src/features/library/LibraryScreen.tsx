@@ -212,11 +212,12 @@ function LibraryCard({
         ) : (
           <div className="thumb-fallback" aria-hidden="true" />
         )}
+        {video.duration_ms !== null && video.duration_ms > 0 ? <span className="library-dur">{formatDuration(video.duration_ms)}</span> : null}
       </div>
       <div className="library-body">
-        <h2>{video.title}</h2>
+        <h2>{ready ? <Link to={`/library/videos/${video.library_item_id}`}>{video.title}</Link> : video.title}</h2>
         <p className="muted">
-          {t(formatDuration(video.duration_ms))} · {video.language_code}
+          {video.language_code}
           {ready && video.learning_status === "ready"
             ? ` · ${t(video.learning_object_count === 1 ? "{n} learning item" : "{n} learning items", { n: video.learning_object_count })}`
             : ""}
@@ -227,11 +228,6 @@ function LibraryCard({
         ) : null}
       </div>
       <div className="library-actions">
-        {ready ? (
-          <Link className="btn primary" to={`/library/videos/${video.library_item_id}`}>
-            <T>Open</T>
-          </Link>
-        ) : null}
         {video.processing_status === "failed" && retryable ? (
           <button type="button" className="btn secondary" onClick={onRetry} disabled={busy}>
             {busy ? <T>Retrying…</T> : <T>Retry</T>}
