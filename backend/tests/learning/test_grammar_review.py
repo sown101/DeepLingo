@@ -143,3 +143,39 @@ def test_real_routes_auth_strict_body_and_sanitized_storage_errors(setup):
     finally:
         app.dependency_overrides.pop(get_grammar_review_service, None)
         app.dependency_overrides.pop(require_authenticated_user, None)
+
+
+def test_loader_serves_only_approved_banks_lowest_level_first_and_skips_drafts(tmp_path):
+    import json
+    from tests.content.test_grammar_bank import approved
+    (tmp_path / "en").mkdir()
+    for name, level, ready in (("b1.json", "B1", True), ("a2.json", "A2", True), ("b2.json", "B2", False)):
+        value = approved() if ready else draft()
+        value["level"] = level
+        for point in value["points"]:
+            point["key"] = f"en.{level.lower()}.test_point"
+            for number, question in enumerate(point["questions"], 1):
+                question["id"] = f"{point['key']}.{number}"
+        if ready:
+            from app.modules.content.domain.grammar_bank import GrammarBank
+            value["approval"]["content_sha256"] = GrammarBank.model_validate({**value, "approval": None}).content_hash()
+            value["approval"]["sample_question_ids"] = [value["points"][0]["questions"][0]["id"]]
+        (tmp_path / "en" / name).write_text(json.dumps(value), encoding="utf-8")
+    assert [bank.level for bank in GrammarBanks(tmp_path).for_language("en", "vi")] == ["A2", "B1"]
+    assert GrammarBanks(tmp_path).for_language("zh", "vi") == []
+
+
+def test_catalog_carries_a_points_lesson_and_never_an_answer(setup):
+    import copy
+    from tests.content.test_grammar_bank import lesson
+    user, _, store, service = setup
+    value = copy.deepcopy(approved())
+    value["points"][0]["lesson"] = lesson()
+    value["approval"]["content_sha256"] = GrammarBank.model_validate({**value, "approval": None}).content_hash()
+    taught = GrammarBank.model_validate(value)
+    service.banks.for_language = lambda *args: [taught]
+    view = service.catalog(user)
+    assert view["points"][0]["lesson"]["summary"] == "Synthetic summary."
+    assert "correct_option_id" not in str(view) and "explanation" not in str(view)
+    assert "lesson" not in GrammarReviewService(profiles=service.profiles, banks=SimpleNamespace(
+        for_language=lambda *a: [GrammarBank.model_validate(approved())]), results=store).catalog(user)["points"][0]

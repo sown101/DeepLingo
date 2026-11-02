@@ -64,7 +64,7 @@ def test_hash_is_independent_of_json_key_order_and_approval_metadata():
 
 @pytest.mark.parametrize("change, expected", [
     (lambda v: v.update(language="fr"), "literal_error"),
-    (lambda v: v.update(level="HSK1"), "en/A1 and zh/HSK1"),
+    (lambda v: v.update(level="HSK1"), "English banks use A1 to C2"),
     (lambda v: v.update(catalogue_source="cefrj-grammar-profile-20180315"), "literal_error"),
     (lambda v: v.update(version=True), "int_type"),
     (lambda v: v.update(user_id="not-content"), "extra_forbidden"),
@@ -141,3 +141,47 @@ def test_repository_banks_stay_within_the_owner_approved_batch(language, level, 
     bank.require_approval()
     assert bank.approval.reviewer == "owner"
     assert set(bank.approval.sample_question_ids) == {point.questions[0].id for point in bank.points}
+
+
+def lesson():
+    return {"summary": "Synthetic summary.", "rules": ["Synthetic rule."],
+            "examples": [{"text": "Synthetic example one.", "meaning": "Meaning one."},
+                         {"text": "Synthetic example two.", "meaning": "Meaning two."}],
+            "mistakes": [{"wrong": "Wrong form", "right": "Right form", "why": "Because."}]}
+
+
+def test_a_lesson_is_part_of_the_content_but_a_bank_without_one_keeps_its_hash():
+    plain = GrammarBank.model_validate(draft())
+    with_lesson = draft()
+    with_lesson["points"][0]["lesson"] = lesson()
+    taught = GrammarBank.model_validate(with_lesson)
+    assert taught.content_hash() != plain.content_hash()
+    assert taught.points[0].lesson.examples[0].text == "Synthetic example one."
+    assert "lesson" not in json.dumps(plain.model_dump(mode="json", exclude={"approval"}, exclude_none=True))
+
+
+@pytest.mark.parametrize("change", [
+    lambda v: v.update(rules=[]),
+    lambda v: v.update(examples=v["examples"][:1]),
+    lambda v: v.update(rules=["x"] * 7),
+    lambda v: v.update(mistakes=v["mistakes"] * 5),
+    lambda v: v.update(summary=""),
+    lambda v: v.update(extra="not allowed"),
+])
+def test_invalid_lessons_are_rejected(change):
+    value = draft()
+    value["points"][0]["lesson"] = lesson()
+    change(value["points"][0]["lesson"])
+    with pytest.raises(ValidationError):
+        GrammarBank.model_validate(value)
+
+
+@pytest.mark.parametrize("language,level", [("en", "C2"), ("zh", "HSK6")])
+def test_every_level_is_accepted_for_its_own_language(language, level):
+    assert GrammarBank.model_validate(draft(language, level)).level == level
+
+
+@pytest.mark.parametrize("language,level", [("en", "HSK2"), ("zh", "B1")])
+def test_a_level_of_the_other_language_is_rejected(language, level):
+    with pytest.raises(ValidationError, match="English banks use"):
+        GrammarBank.model_validate(draft(language, level))

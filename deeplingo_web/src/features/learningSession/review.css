@@ -69,3 +69,8 @@
 
 .grammar-split { display:block; height:var(--space-1); border-radius:var(--radius-pill); background:var(--separator); overflow:hidden; }
 .grammar-split i { display:block; height:100%; border-radius:0 4px 4px 0; background:var(--blue); }
+
+.grammar-node .grammar-lesson { grid-column:1 / -1; }
+.grammar-lesson summary { cursor:pointer; color:var(--blue-text); min-height:var(--touch-min); display:flex; align-items:center; }
+.grammar-lesson h3 { font:600 15px/20px var(--font-sans); margin:var(--space-1) 0 0; }
+.grammar-lesson ul { margin:0; padding-left:var(--space-3); }

@@ -44,11 +44,37 @@ class GrammarTopic(_Strict):
     title: str = Field(min_length=1, max_length=120)
 
 
+class GrammarExample(_Strict):
+    text: str = Field(min_length=1, max_length=240)
+    meaning: str = Field(min_length=1, max_length=240)
+
+
+class GrammarMistake(_Strict):
+    wrong: str = Field(min_length=1, max_length=200)
+    right: str = Field(min_length=1, max_length=200)
+    why: str = Field(min_length=1, max_length=300)
+
+
+class GrammarLesson(_Strict):
+    """Short lesson text DeepLingo writes itself for one point; shown before or between questions."""
+    summary: str = Field(min_length=1, max_length=400)
+    rules: tuple[str, ...] = Field(min_length=1, max_length=6)
+    examples: tuple[GrammarExample, ...] = Field(min_length=2, max_length=6)
+    mistakes: tuple[GrammarMistake, ...] = Field(default=(), max_length=4)
+
+    @model_validator(mode="after")
+    def _rule_length(self) -> "GrammarLesson":
+        if any(not rule.strip() or len(rule) > 300 for rule in self.rules):
+            raise ValueError("each rule must be 1 to 300 characters")
+        return self
+
+
 class GrammarBankPoint(_Strict):
     key: str = Field(pattern=r"^[a-z]{2,3}\.[a-z0-9_]+\.[a-z0-9_]+$")
     title: str = Field(min_length=1, max_length=120)
     topic_key: str = Field(min_length=1, max_length=60)
     questions: tuple[GrammarQuestion, ...] = Field(min_length=2, max_length=100)
+    lesson: GrammarLesson | None = None
 
     @model_validator(mode="after")
     def _question_keys(self) -> "GrammarBankPoint":
@@ -69,7 +95,7 @@ class GrammarBank(_Strict):
     catalogue_source: Literal["deeplingo"]
     authorship: Literal["ai_draft"]
     language: Literal["en", "zh"]
-    level: Literal["A1", "HSK1"]
+    level: Literal["A1", "A2", "B1", "B2", "C1", "C2", "HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"]
     support_language: str = Field(pattern=r"^[a-z]{2,3}$")
     version: int = Field(strict=True, ge=1)
     topics: tuple[GrammarTopic, ...] = Field(min_length=1, max_length=60)
@@ -78,8 +104,8 @@ class GrammarBank(_Strict):
 
     @model_validator(mode="after")
     def _consistent(self) -> "GrammarBank":
-        if (self.language, self.level) not in {("en", "A1"), ("zh", "HSK1")}:
-            raise ValueError("initial banks support en/A1 and zh/HSK1 only")
+        if (self.language == "en") != (not self.level.startswith("HSK")):
+            raise ValueError("English banks use A1 to C2 and Chinese banks use HSK1 to HSK6")
         _distinct([topic.key for topic in self.topics], "topic key")
         _distinct([_fold(topic.title) for topic in self.topics], "topic title")
         _distinct([point.key for point in self.points], "grammar point key")
@@ -103,8 +129,11 @@ class GrammarBank(_Strict):
         return self
 
     def content_hash(self) -> str:
-        content = json.dumps(self.model_dump(mode="json", exclude={"approval"}),
-                             sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        dumped = self.model_dump(mode="json", exclude={"approval"})
+        for point in dumped["points"]:
+            if point["lesson"] is None:  # banks approved before lessons existed keep their hash
+                del point["lesson"]
+        content = json.dumps(dumped, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
     def require_approval(self) -> None:
