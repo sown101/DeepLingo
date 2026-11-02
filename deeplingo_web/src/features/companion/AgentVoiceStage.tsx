@@ -25,7 +25,7 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
       {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
     </span> : null}
     <div className="agent-stage">
-      {!error ? <Mascot state={phase === "ended" ? "happy" : live && !paused ? "listen" : "idle"} className={live || connecting ? "agent-stage-mascot session" : "agent-stage-mascot"} /> : null}
+      {!error ? <Mascot state={phase === "ended" ? "happy" : live && paused ? "sleepy" : live && helping ? "think" : live ? "listen" : "idle"} className={live || connecting ? "agent-stage-mascot session" : "agent-stage-mascot"} /> : null}
       {connecting ? <p className="agent-status" role="status"><T>Connecting to Tata…</T></p> : null}
       {live ? <div className="agent-status" aria-live="polite">
         <span>{paused ? t("Microphone paused") : helping ? t("Tata is giving a hint") : t("Listening to you")}</span>
