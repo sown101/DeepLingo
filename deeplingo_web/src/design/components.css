@@ -276,3 +276,6 @@
 
 .theme-choices { display:flex; flex-wrap:wrap; gap:var(--space-1); }
 .theme-choices .dl-chip[aria-pressed="true"] { background:var(--blue-strong); color:var(--on-blue); }
+
+.ag-heading .ag-alert-text { display:inline-flex; align-items:center; gap:var(--space-half); color:var(--danger-text); }
+.ag-heading .ag-alert { width:16px; height:16px; fill:currentColor; flex:none; }
