@@ -103,7 +103,7 @@ export interface WatchingVideo {
   onTalk: () => void;
 }
 
-export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, context, onFallback }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; context?: { entry: "video" | "home" | "review"; item: string | null }; onFallback?: () => void }) {
+export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onFallback }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; onMicError?: (blocked: boolean) => void; context?: { entry: "video" | "home" | "review"; item: string | null }; onFallback?: () => void }) {
   const t = useT();
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : context ?? entryFrom(params);
@@ -239,6 +239,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     session.current = null;
     stopMedia();
     setError(null);
+    onMicError?.(false);
     setLines([]);
     setCards([]);
     setHelpStep(0);
@@ -291,6 +292,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     } catch (cause) {
       if (!isCurrent()) return;
       stopMedia();
+      if (cause instanceof MicrophoneError) onMicError?.(true);
       setError(cause instanceof MicrophoneError
         ? cause.kind === "denied"
           ? tr("Allow microphone access to practise speaking.")

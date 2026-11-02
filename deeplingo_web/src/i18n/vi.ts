@@ -240,6 +240,8 @@ export const VI: Record<string, string> = {
   "Listen to each sentence and write it": "Nghe từng câu và viết lại",
   "Listen to the sentence, then repeat it out loud — copy the rhythm and intonation, not just the words.": "Nghe câu rồi đọc lại thành tiếng — bắt chước nhịp điệu và ngữ điệu, không chỉ các từ.",
   "Listening and thinking…": "Đang nghe và suy nghĩ…",
+  "Answering…": "Đang trả lời…",
+  "Microphone unavailable": "Không dùng được micro",
   "Listening…": "Đang nghe…",
   "Live hints are lagging. Keep talking — your report will still be complete.": "Gợi ý trực tiếp đang chậm. Cứ tiếp tục nói — báo cáo của bạn vẫn đầy đủ.",
   "Load older sessions": "Tải các buổi cũ hơn",

@@ -9,10 +9,10 @@ const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ d
 const CompanionConversation = lazy(() => import("./CompanionConversation").then(module => ({ default: module.CompanionConversation })));
 
 // One entry for embedded Tata: live first, explicit turn-based fallback after a live error.
-export function AgentConversation({ entry, item, watching, onPractice, onLeave, onPhaseChange, readyActions }: {
+export function AgentConversation({ entry, item, watching, onPractice, onLeave, onPhaseChange, onMicError, readyActions }: {
   entry: CompanionEntry; item: string | null; watching?: WatchingVideo;
   onPractice?: (suggestion: PracticeSuggestion) => void; onLeave?: () => void;
-  onPhaseChange?: (phase: CompanionPhase) => void; readyActions?: ReactNode;
+  onPhaseChange?: (phase: CompanionPhase) => void; onMicError?: (blocked: boolean) => void; readyActions?: ReactNode;
 }) {
   const [fallback, setFallback] = useState(false);
   const t = useT();
@@ -33,7 +33,7 @@ export function AgentConversation({ entry, item, watching, onPractice, onLeave, 
       <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setFallback(true)}><T>Use recorded turns</T></button>
     </details> : null}
     <Suspense fallback={<p role="status"><T>Loading your conversation…</T></p>}>
-      <RealtimeScreen compact context={{ entry, item }} watching={watching} onPhaseChange={notify}
+      <RealtimeScreen compact context={{ entry, item }} watching={watching} onPhaseChange={notify} onMicError={onMicError}
         onFallback={() => setFallback(true)} />
     </Suspense>
   </>;

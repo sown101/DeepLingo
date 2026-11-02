@@ -453,3 +453,25 @@ describe("grammar notes in the summary (FR-8.1)", () => {
   });
 });
 
+
+describe("RealtimeScreen microphone signal", () => {
+  it("tells its host when the microphone is blocked and clears it on the next try", async () => {
+    const pcm = await import("../../lib/audio/pcmRecorder");
+    vi.mocked(pcm.startPcmRecorder).mockRejectedValueOnce(new pcm.MicrophoneError("denied"));
+    const onMicError = vi.fn();
+    const container = {
+      config: { apiBaseUrl: "https://api.example.com" },
+      gateway: { currentSession: vi.fn().mockResolvedValue({ userId: "u1", accessToken: "a.b.c" }) },
+      plan: {}, companion: { getAgentConsent: vi.fn().mockResolvedValue(GRANTED) }, lists: { list: vi.fn().mockResolvedValue([]) },
+    } as unknown as AppContainer;
+    render(<QueryClientProvider client={new QueryClient()}><ContainerProvider container={container}>
+      <MemoryRouter initialEntries={["/companion/realtime?entry=home"]}>
+        <Routes><Route path="/companion/realtime" element={<RealtimeScreen onMicError={onMicError} />} /></Routes>
+      </MemoryRouter></ContainerProvider></QueryClientProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await vi.waitFor(() => expect(onMicError).toHaveBeenLastCalledWith(true));
+    expect(await screen.findByText(/Allow microphone access/)).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "Start again" }));
+    await vi.waitFor(() => expect(onMicError).toHaveBeenCalledWith(false));
+  });
+});
