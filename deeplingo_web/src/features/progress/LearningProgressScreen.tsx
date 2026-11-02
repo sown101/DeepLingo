@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
-import { RUNG_LABELS } from "../words/wordsModels";
 import { pendingAnalysis, UUID, wordProgress, type SpeakingHistoryItem } from "./learningProgressModels";
 import { T, useT } from "../../i18n/i18n";
 import "./progress.css";
@@ -10,6 +9,7 @@ import { SelectField } from "../../design/Controls";
 import { Icon } from "../../design/Icon";
 import { ProgressOverview } from "./ProgressOverview";
 import { EvidenceTimeline } from "./EvidenceTimeline";
+import { StageBars } from "./StageBars";
 
 export function LearningProgressScreen() {
   const { onboarding } = useContainer();
@@ -74,9 +74,7 @@ function Progress({ language, videoId }: { language: "en" | "zh"; videoId: strin
       <h2 id="word-stages-title"><T>Your word stages</T></h2>
       {targets.isPending ? <p role="status"><T>Loading word stages…</T></p> : targets.isError ? <div role="alert"><p><T>Your word stages could not be loaded.</T></p>
         <button className="btn secondary" onClick={() => void targets.refetch()}><T>Retry word stages</T></button></div> : <>
-        <dl className="card-grid" aria-label={t("Word stages")}>{summary.stages.map((count, rung) => <div className="card" key={rung}>
-          <dt>{t(RUNG_LABELS[rung])}</dt><dd className="expression">{count}</dd>
-        </div>)}</dl>
+        <StageBars stages={summary.stages} />
         {current.length === 0 ? <p><T>No tracked words yet.</T></p> : null}
       </>}
     </section>

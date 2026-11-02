@@ -27,6 +27,7 @@ export function ProgressOverview({ independent, tracked }: { independent?: numbe
         <span className="muted small"><T n={calendar.data.current_streak_days}>{"{n}-day streak"}</T></span>
       </>}
     </section>
-    <section className="card stack progress-word-total"><h2><T>Words used independently</T></h2><strong>{independent === undefined ? "—" : independent.toLocaleString(t("en-US"))}</strong>{tracked !== undefined ? <span className="small muted"><T n={tracked}>{"{n} tracked words"}</T></span> : null}</section>
+    <section className="card stack progress-word-total"><h2><T>Words used independently</T></h2><strong>{independent === undefined ? "—" : independent.toLocaleString(t("en-US"))}</strong>{tracked !== undefined ? <span className="small muted"><T n={tracked}>{"{n} tracked words"}</T></span> : null}
+      {independent !== undefined && tracked ? <span className="ratio-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, independent / tracked * 100)}%` }} /></span> : null}</section>
   </div>;
 }
