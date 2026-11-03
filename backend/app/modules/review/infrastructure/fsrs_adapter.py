@@ -6,6 +6,7 @@ from app.modules.review.domain.scheduling import FSRSTransition
 from app.modules.review.domain.models import (
     FSRSState,
     REVIEW_RATING_TO_FSRS_VALUE,
+    ReviewEvent,
     ReviewGrade,
     ReviewState,
 )
@@ -32,6 +33,33 @@ class FSRSAdapter:
             ),
             reviewed_at=reviewed_at,
         )
+
+
+    def recall_before(self, event: ReviewEvent) -> float | None:
+        """The recall probability the scheduler expected just before `event`, from its stored "before" snapshot.
+
+        None for the first review of a card (nothing was scheduled yet) or when the snapshot lacks what the
+        forgetting curve needs. Read-only: nothing is scheduled or stored.
+        """
+        before = event.previous_scheduling_state
+        stability = float(before.get("stability") or 0)
+        state = {"learning": State.Learning, "review": State.Review,
+                 "relearning": State.Relearning}.get(str(before.get("fsrs_state")))
+        last_reviewed = _utc_or_none(before.get("last_reviewed_at"))
+        reviewed_at = _utc_or_none(event.reviewed_at)
+        if state is None or stability <= 0 or last_reviewed is None or reviewed_at is None \
+                or reviewed_at < last_reviewed:
+            return None
+        card = Card(state=state, stability=stability, difficulty=float(before.get("difficulty") or 0) or None,
+                    due=_utc_or_none(before.get("due_at")), last_review=last_reviewed)
+        return float(self.scheduler.get_card_retrievability(card, reviewed_at))
+
+
+def _utc_or_none(value) -> datetime | None:
+    if value is None:
+        return None
+    parsed = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    return _ensure_utc(parsed)
 
 
 def _card_from_review_state(state: ReviewState) -> Card:

@@ -236,6 +236,37 @@ def companion_ticket_secret() -> bytes | None:
     return hmac.new(jam_secret, b"deeplingo/speaking-companion-ticket/v1", hashlib.sha256).digest()
 
 
+_BRIEF_SECONDS = 300
+_BRIEF_MAX_ENTRIES = 1000
+_brief_cache: dict[tuple, tuple[float, str]] = {}
+
+
+def _learner_profile_brief():
+    """(user_id, language_code) -> the learner profile brief for a prompt (counts and closed codes only).
+
+    Cached for a few minutes per learner and language so a conversation does not rebuild the picture on every turn.
+    """
+    import time
+
+    from app.bootstrap.wiring.learner_profile import get_learner_profile_snapshot_service
+    from app.modules.identity.contracts import CurrentUser
+
+    service = get_learner_profile_snapshot_service()
+
+    def brief(user_id, language_code):
+        key, now = (user_id, language_code), time.monotonic()
+        cached = _brief_cache.get(key)
+        if cached is not None and now - cached[0] < _BRIEF_SECONDS:
+            return cached[1]
+        text = service.snapshot(CurrentUser(id=user_id), language_code).brief()
+        if len(_brief_cache) >= _BRIEF_MAX_ENTRIES:
+            _brief_cache.clear()
+        _brief_cache[key] = (now, text)
+        return text
+
+    return brief
+
+
 @lru_cache(maxsize=1)
 def _companion_ticket_codec() -> SignedCompanionTicketCodec | None:
     secret = companion_ticket_secret()
@@ -423,6 +454,7 @@ def get_companion_service() -> CompanionService:
         tickets=_companion_ticket_codec(),
         word_lookup=_DictionaryLookup(get_word_concept_service()) if settings.COMPANION_AGENT_TOOLS else None,
         lookups=_CompanionLookups(get_looked_up_word_recorder()) if settings.COMPANION_AGENT_TOOLS else None,
+        profile_brief=_learner_profile_brief() if settings.COMPANION_PROFILE_BRIEF else None,
         follow_ups=ConversationFollowUpService(
             preferences=UserLanguagePreferenceRepository(client), library=LearnerVideoRepository(client),
             videos=VideoRepository(client),

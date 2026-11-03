@@ -117,6 +117,10 @@ class Settings(BaseSettings):
     COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
     # One read-only dictionary lookup per turn (`lookup_word`). Off by default.
     COMPANION_AGENT_TOOLS: bool = False
+    # A short server-built learner profile (counts and closed codes only) added to each turn's prompt. Off by default.
+    COMPANION_PROFILE_BRIEF: bool = False
+    # In realtime "why?", the agent may name an approved grammar lesson and the app shows that lesson. Off by default.
+    COMPANION_GRAMMAR_LESSONS: bool = False
     # Realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
     # listed learner IDs (comma-separated UUIDs). Refused outside development and test.
     # L2 extraction needs the forward migration and a separate non-persistent Redis instance.

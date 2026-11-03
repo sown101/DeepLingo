@@ -240,6 +240,7 @@ class _Session:
     help_level: int = 0
     suggest_pending: bool = False
     explain_pending: bool = False
+    lesson_menu: object | None = None  # a LessonMenu, or False once it could not be built
     explain_asked: bool = False
     natural_pending: bool = False
     error_codes: list[str] = field(default_factory=list)
@@ -295,7 +296,9 @@ class RealtimeCompanionService:
     def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: RealtimePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, activity=None):
+                 consent=None, activity=None, lessons=None):
+        # (user_id, language_code, support_language_code) -> LessonMenu | None; None when switched off.
+        self.lessons = lessons
         self.consent = consent
         self.activity = activity
         self.pronunciation = pronunciation
@@ -429,7 +432,7 @@ class RealtimeCompanionService:
                         session.explain_pending = True
                     else:
                         session.natural_pending = True
-                    await connection.send_text(EXPLAIN_CUE if action == "explain" else NATURAL_CUE)
+                    await connection.send_text(await self._explain_cue(session) if action == "explain" else NATURAL_CUE)
                 if action == "suggest" and session.help_requests < 20:
                     session.help_requests += 1
                     session.suggest_pending = True
@@ -483,7 +486,7 @@ class RealtimeCompanionService:
                         # They asked why in words: the same as pressing Explain, once per turn.
                         session.explain_asked = session.explain_pending = True
                         session.help_requests += 1
-                        await connection.send_text(EXPLAIN_CUE)
+                        await connection.send_text(await self._explain_cue(session))
                     if text:
                         await channel.send_json({"type": "transcript", "role": event.role, "text": text})
                 elif isinstance(event, ToolCall):
@@ -502,6 +505,20 @@ class RealtimeCompanionService:
         except RealtimeUnavailable as exc:
             logger.warning("realtime provider closed error=%s", type(exc).__name__)
         session.end_reason = session.end_reason or "provider_closed"
+
+    async def _explain_cue(self, session: _Session) -> str:
+        """The Explain cue; when approved lessons are switched on it also lists the points the agent may name."""
+        if self.lessons is None:
+            return EXPLAIN_CUE
+        if session.lesson_menu is None:
+            ticket = session.prepared.ticket
+            try:
+                session.lesson_menu = await asyncio.to_thread(
+                    self.lessons, ticket.user_id, ticket.language_code, ticket.support_language_code) or False
+            except Exception as exc:
+                logger.warning("approved lessons unavailable error=%s", type(exc).__name__)
+                session.lesson_menu = False
+        return EXPLAIN_CUE + session.lesson_menu.cue() if session.lesson_menu else EXPLAIN_CUE
 
     async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session,
                          call: ToolCall) -> None:
@@ -537,9 +554,16 @@ class RealtimeCompanionService:
                 for item in items:
                     self._note_support(session, item["sentence"])
         elif call.name == "explain_grammar":
-            shown = valid_grammar_explanation(args.get("explanation"), args.get("example"), ticket.language_code) \
+            lesson = session.lesson_menu.card(args.get("grammar_point"))                 if session.explain_pending and session.lesson_menu else None
+            shown = None if lesson else valid_grammar_explanation(args.get("explanation"), args.get("example"), ticket.language_code) \
                 if session.explain_pending else None
-            if shown:
+            if lesson:
+                # The agent only named a point; what the learner reads is the lesson the owner approved for it.
+                session.explain_pending = False
+                await channel.send_json({"type": "grammar", **lesson})
+                response = {"shown": True}
+                self._note_support(session, lesson["example"])
+            elif shown:
                 session.explain_pending = False
                 await channel.send_json({"type": "grammar", "explanation": shown[0], "example": shown[1],
                                          "unverified": True})  # AI-written, not from a checked grammar entry

@@ -95,6 +95,24 @@ class PersonalizationSignals:
         return [row.code for row in sorted(rows, key=lambda row: -row.usage_count)][:3]
 
 
+def _grammar_lessons():
+    """(user_id, language_code, support_language_code) -> the approved grammar lessons the agent may name,
+    up to the learner's declared level (a LessonMenu, or None)."""
+    from app.bootstrap.wiring.clients import service_client
+    from app.modules.content.infrastructure.grammar_banks import GrammarBanks
+    from app.modules.learner.infrastructure.user_language_preferences import UserLanguagePreferenceRepository
+    from app.modules.learning.domain.lesson_menu import build_lesson_menu
+
+    preferences, banks = UserLanguagePreferenceRepository(service_client()), GrammarBanks()
+
+    def menu(user_id, language_code, support_language_code):
+        preference = preferences.get_by_language_for_user(user_id=user_id, language_code=language_code)
+        return build_lesson_menu(banks.for_language(language_code, support_language_code or "vi"),
+                                 preference.declared_level if preference else None)
+
+    return menu
+
+
 def get_realtime_companion_service() -> RealtimeCompanionService:
     from app.bootstrap.wiring.session_events import get_session_events_service
     from app.bootstrap.wiring.clients import service_client
@@ -108,4 +126,5 @@ def get_realtime_companion_service() -> RealtimeCompanionService:
         activity=SpeakingActivityRepository(service_client()),
         companion=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=realtime_policy(),
+        lessons=_grammar_lessons() if settings.COMPANION_GRAMMAR_LESSONS else None,
     )

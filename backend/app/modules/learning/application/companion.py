@@ -141,7 +141,7 @@ class CompanionService:
         lookups: LookupRecorder | None = None,
         regions: StudyRegionReader | None = None, practice=None,
         target_catalog: SelectedTargetCatalog | None = None, focus=None,
-        consent=None, session_events=None, pronunciation=None, activity=None,
+        consent=None, session_events=None, pronunciation=None, activity=None, profile_brief=None,
     ):
         self.preferences = preferences
         self.catalog = catalog
@@ -163,6 +163,8 @@ class CompanionService:
         self.practice = practice
         self.target_catalog = target_catalog
         self.focus = focus
+        # (user_id, language_code) -> short plain text of server facts about the learner; None when off.
+        self.profile_brief = profile_brief
         self.consent, self.session_events = consent, session_events
         self.pronunciation, self.activity = pronunciation, activity
 
@@ -418,11 +420,23 @@ class CompanionService:
             practice_lines=self._practice_lines(ticket),
         )
         prompt += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
+        prompt += self._profile_brief(ticket)
         if self.word_lookup is not None and learner_said is not None:
             stepped = self._agent_step(prompt, ticket, learner_said, trace)
             if stepped is not None:
                 return stepped
         return self._turn_attempts(prompt, ticket, learner_said, trace), None
+
+    def _profile_brief(self, ticket: CompanionTicket) -> str:
+        """Server facts about this learner for the prompt; any failure means none, never a failed turn."""
+        if self.profile_brief is None:
+            return ""
+        try:
+            text = self.profile_brief(ticket.user_id, ticket.language_code)
+        except Exception as exc:
+            logger.warning("companion profile brief unavailable error=%s", type(exc).__name__)
+            return ""
+        return "\n\n" + text if text else ""
 
     def _agent_step(self, prompt: str, ticket: CompanionTicket, learner_said: str,
                     trace: CompanionTrace) -> tuple[CompanionTurnOutput, _Lookup | None] | None:
