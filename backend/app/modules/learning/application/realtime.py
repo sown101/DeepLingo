@@ -505,13 +505,29 @@ class RealtimeCompanionService:
 
     async def _tool_call(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session,
                          call: ToolCall) -> None:
-        """Validate a function call like the turn-based contract; only valid content reaches the learner."""
+        """Validate a function call like the turn-based contract; only valid content reaches the learner.
+
+        Every call gets a response: arguments of the wrong type are refused instead of stalling the
+        conversation (Codex review, 2026-11-05).
+        """
+        try:
+            response = await self._handle_tool(channel, session, call)
+        except (TypeError, ValueError, AttributeError) as exc:
+            logger.warning("realtime tool arguments rejected tool=%s error=%s", call.name, type(exc).__name__)
+            response = {"error": "invalid arguments"}
+        if response.get("shown") is False and "error" not in response:
+            session.rejected_calls += 1
+        await connection.send_tool_response(call.id, call.name, response)
+
+    async def _handle_tool(self, channel: ClientChannel, session: _Session, call: ToolCall) -> dict:
         ticket = session.prepared.ticket
         args = call.args if isinstance(call.args, dict) else {}
         learner_said = " ".join("".join(session.learner_turn).split()) or _last_learner(session)
         response: dict = {"shown": False}
         if call.name == "show_hint":
-            items = hint_items([str(word) for word in args.get("words") or [] if isinstance(word, str)], ticket.items)
+            words = args.get("words")
+            items = hint_items([word for word in words if isinstance(word, str)] if isinstance(words, list) else [],
+                               ticket.items)
             # The server owns the ladder; a hint nobody asked for stays at the first step.
             level = max(1, session.help_level)
             fields = hint_fields_for_level(level, {key: _text(args.get(key)) for key in (
@@ -576,9 +592,7 @@ class RealtimeCompanionService:
             response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
         else:
             response = {"error": "unknown function"}
-        if response.get("shown") is False and "error" not in response:
-            session.rejected_calls += 1
-        await connection.send_tool_response(call.id, call.name, response)
+        return response
 
     async def _lookup(self, channel: ClientChannel, session: _Session, word: str | None, learner_said: str) -> dict:
         ticket = session.prepared.ticket
