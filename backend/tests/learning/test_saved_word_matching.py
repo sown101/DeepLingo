@@ -53,13 +53,37 @@ def test_chinese_words_match_inside_unspaced_text():
         or ids(saved_word_targets(zh, turns("我喜欢旅行，也常去银行。"), "zh")) == [str(TRAVEL), str(BANK)]
 
 
-def test_selected_words_are_kept_first_and_the_total_is_capped_at_twelve():
+def test_said_words_come_before_an_unsaid_selected_word_and_the_total_is_capped_at_twelve():
+    # Was "selected words are kept first": an unsaid selected word took a slot from a said one
+    # (Codex review, 2026-11-05). Said words now come first; an unsaid selected word only fills a free slot.
     many = [item(uuid4(), f"word{index}") for index in range(20)]
     said = turns(" ".join(entry.text for entry in many))
     selected = [item(BANK, "bank")]
     found = saved_word_targets(many, said, "en", selected=selected)
-    assert ids(found)[0] == str(BANK) and len(found) == 12
+    assert str(BANK) not in ids(found) and len(found) == 12
+    assert ids(saved_word_targets(many[:3], turns("word0"), "en", selected=selected)) == [many[0].concept_id, str(BANK)]
     assert ids(saved_word_targets(many, said, "en"))[:2] == [many[0].concept_id, many[1].concept_id]
+
+
+def test_a_said_saved_word_is_checked_even_when_twelve_words_were_selected():
+    # Codex review (2026-11-05): twelve selected words used to fill every slot, so a saved word the
+    # learner really said was never checked. Words that were said come first.
+    selected = [item(uuid4(), f"focus{index}") for index in range(12)]
+    found = saved_word_targets(SAVED, turns("I went to the bank."), "en", selected=selected)
+    assert ids(found)[0] == str(BANK) and len(found) == 12
+
+
+def test_thirteen_said_saved_words_keep_the_first_twelve_said():
+    many = [item(uuid4(), f"word{index}") for index in range(13)]
+    selected = [item(BANK, "bank")]
+    found = saved_word_targets(many, turns(" ".join(entry.text for entry in many)), "en", selected=selected)
+    assert ids(found) == [entry.concept_id for entry in many[:12]]
+
+
+def test_a_said_selected_word_comes_before_a_later_said_saved_word():
+    selected = [item(TRAVEL, "travel")]
+    found = saved_word_targets(SAVED, turns("I travel.", "Then I go to the bank."), "en", selected=selected)
+    assert ids(found) == [str(TRAVEL), str(BANK)]
 
 
 def test_a_word_the_companion_already_said_before_the_turn_is_assisted_for_that_turn_only():

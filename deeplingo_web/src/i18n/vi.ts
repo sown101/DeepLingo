@@ -102,6 +102,7 @@ export const VI: Record<string, string> = {
   "Another hint": "Gợi ý khác",
   "Answer options": "Các lựa chọn trả lời",
   "Splitting the video into parts…": "Đang chia video thành các phần…",
+  "Allow voice processing in Profile to practise speaking.": "Hãy cho phép xử lý giọng nói trong Hồ sơ để luyện nói.",
   "Back home": "Về trang chủ",
   "Back to Library": "Về Thư viện",
   "Back to Sign in": "Về trang đăng nhập",

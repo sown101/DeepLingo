@@ -49,10 +49,28 @@ def scores_view(result: PronunciationResult) -> SpeakingScoresView:
     )
 
 
+
+def require_voice_consent(consent, user_id) -> None:
+    """PRD FR-3.4: audio is sent to a speech service only with the learner's voice consent.
+
+    `consent` is the learner's consent reader; None means the composition root gave none (tests only).
+    A failed read refuses rather than sends audio.
+    """
+    if consent is None:
+        return
+    try:
+        granted = consent.has_consent(user_id) is True
+    except Exception:
+        granted = False
+    if not granted:
+        raise SpeakingPracticeError("conflict", "voice_consent_required",
+                                    "Allow voice processing in Profile to practise speaking.")
+
 class ShadowingPracticeService:
     def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None,
-                 practice_log=None, activity=None):
+                 practice_log=None, activity=None, consent=None):
         self.library = library
+        self.consent = consent  # Codex review 2026-11-05: voice consent before any audio is assessed
         self.videos = videos
         self.transcripts = transcripts
         self.segments = segments
@@ -63,6 +81,7 @@ class ShadowingPracticeService:
         self.activity = activity
 
     def assess(self, user, library_item_id: UUID, segment_id: UUID, audio: SpeechAudio) -> ShadowingAssessmentView:
+        require_voice_consent(self.consent, user.id)
         association = self.library.get_for_user(library_item_id=library_item_id, user_id=user.id)
         video = self.videos.get_by_id(association.video_id) if association is not None else None
         if video is None:

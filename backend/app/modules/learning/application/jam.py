@@ -10,7 +10,7 @@ import logging
 import random
 
 from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
-from app.modules.learning.application.shadowing import provider_failure_error, scores_view
+from app.modules.learning.application.shadowing import provider_failure_error, require_voice_consent, scores_view
 from app.modules.learning.application.speaking_activity import record_activity
 from app.modules.learning.application.speaking_ports import (
     InvalidJamTicket,
@@ -77,8 +77,9 @@ class JamPracticeService:
     def __init__(
         self, *, preferences, catalog: LearnedItemCatalog, coach: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, assessor: PronunciationAssessor | None,
-        tickets: JamTicketCodec | None, rng: random.Random | None = None, activity=None,
+        tickets: JamTicketCodec | None, rng: random.Random | None = None, activity=None, consent=None,
     ):
+        self.consent = consent  # Codex review 2026-11-05: voice consent before any audio is processed
         self.preferences = preferences
         self.catalog = catalog
         self.coach = coach
@@ -98,6 +99,7 @@ class JamPracticeService:
         ])
 
     def start(self, user, topic_id: str | None) -> JamSessionView:
+        require_voice_consent(self.consent, user.id)
         language, support = self._languages(user)
         if self.tickets is None or self.transcriber is None:
             raise SpeakingPracticeError(*_UNAVAILABLE)
@@ -198,6 +200,7 @@ class JamPracticeService:
 
     def report(self, user, token: str, audio: SpeechAudio) -> JamReportView:
         ticket = self._ticket(user, token)
+        require_voice_consent(self.consent, user.id)
         if self.transcriber is None:
             raise SpeakingPracticeError(*_UNAVAILABLE)
         topic = find_topic(ticket.topic_id)

@@ -16,19 +16,31 @@ from app.modules.learning.domain.companion import MAX_ITEMS
 
 def saved_word_targets(saved: Iterable[LearnedItem], turns: Sequence[LearnerTurn], language_code: str, *,
                        selected: Sequence[LearnedItem] = (), limit: int = MAX_ITEMS) -> list[LearnedItem]:
-    """Selected words first, then saved words (with a meaning) said in a turn, in the order first said."""
-    chosen = list(selected)[:limit]
-    seen = {item.concept_id for item in chosen}
-    saved = list(saved)
+    """Words the learner said first, in the order first said; then selected words that were not said.
+
+    Only a word that was said can become evidence, so selected words must not take the place of a
+    saved word the learner really used (Codex review, 2026-11-05). Selected words count as said
+    on their forms alone; other saved words also need a meaning.
+    """
+    selected = list(selected)
+    candidates = [*selected, *(word for word in saved if word.meaning)]
+    chosen: list[LearnedItem] = []
+    seen: set[str] = set()
     for turn in turns:
-        for word in saved:
+        for word in candidates:
             if len(chosen) >= limit:
                 return chosen
-            if word.concept_id in seen or not word.meaning:
+            if word.concept_id in seen:
                 continue
             if any(contains_form(turn.text, form, language_code) for form in word.forms):
                 chosen.append(word)
                 seen.add(word.concept_id)
+    for word in selected:
+        if len(chosen) >= limit:
+            break
+        if word.concept_id not in seen:
+            chosen.append(word)
+            seen.add(word.concept_id)
     return chosen
 
 
