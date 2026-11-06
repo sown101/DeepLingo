@@ -176,3 +176,12 @@ describe("Import limits", () => {
       .toContain("could not be imported");
   });
 });
+
+describe("coverage without a declared level (2026-11-06)", () => {
+  it("points to Profile when the learner has not set a level", async () => {
+    const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi", is_complete: true, declared_level: null })) };
+    renderWithProviders(<VideoLibrary />, { library: fakeLibraryApi(), onboarding: onboarding as never });
+    expect(await screen.findByRole("link", { name: "Set your level in Profile to see how much of each video you may know." }))
+      .toHaveAttribute("href", "/account#learning-preferences");
+  });
+});

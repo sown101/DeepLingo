@@ -257,6 +257,7 @@ export const VI: Record<string, string> = {
   "{n} too long": "{n} dòng quá dài",
   "{n} over the limit": "{n} dòng vượt giới hạn",
   "{n} above your level": "{n} từ cao hơn trình độ của bạn",
+  "Set your level in Profile to see how much of each video you may know.": "Đặt trình độ trong Hồ sơ để xem bạn có thể biết bao nhiêu từ trong mỗi video.",
   "Back home": "Về trang chủ",
   "Back to Sign in": "Về trang đăng nhập",
   "Back": "Quay lại",

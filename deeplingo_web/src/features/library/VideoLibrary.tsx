@@ -13,7 +13,10 @@ const POLL_INTERVAL_MS = 4_000;
 // The learner's videos, shown on Home: one link form and every video, ranked by how well it fits.
 export function VideoLibrary() {
   const t = useT();
-  const { library, coverage } = useContainer();
+  const { library, coverage, onboarding } = useContainer();
+  // Coverage needs a declared level; without one the server sends no estimate, so say where to set it.
+  const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile(), retry: false });
+  const needsLevel = profileQuery.isSuccess && !profileQuery.data.declared_level;
   const queryClient = useQueryClient();
   const [importUrl, setImportUrl] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
@@ -125,6 +128,7 @@ export function VideoLibrary() {
   return (
     <section className="stack library-screen" aria-labelledby="home-videos-title">
       <h2 id="home-videos-title"><T>Your videos</T></h2>
+      {needsLevel ? <p className="small muted"><Link to="/account#learning-preferences"><T>Set your level in Profile to see how much of each video you may know.</T></Link></p> : null}
 
       <form className="library-import-bar" onSubmit={event => {
         event.preventDefault();
