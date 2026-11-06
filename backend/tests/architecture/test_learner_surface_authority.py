@@ -37,6 +37,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/playback"),
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
+    # 2026-11-05: study parts cut by AI once per transcript (shared content); the client sends only a Library item id.
+    ("GET", "/learner/me/library/videos/{library_item_id}/parts"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
 

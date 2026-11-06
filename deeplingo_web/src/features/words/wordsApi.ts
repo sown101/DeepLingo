@@ -38,7 +38,12 @@ export class WordsApi {
   }
 
   async save(request: SaveWordRequest): Promise<MyWord> {
-    return parseMyWord(await this.client.post<unknown>("/learner/me/words", request));
+    const saved = parseMyWord(await this.client.post<unknown>("/learner/me/words", request));
+    // 2026-11-05: a saved word gets its examples written in the background right away, so cards and
+    // questions have context without the learner asking. Best effort: the server writes only when the word
+    // has none, shares the examples rate limit, and a failure leaves "Find an example" available.
+    if (saved.saved) void this.client.post<unknown>(`/learner/me/words/${encodeURIComponent(saved.conceptId)}/examples`, {}).catch(() => undefined);
+    return saved;
   }
 
   async remove(conceptId: string): Promise<void> {

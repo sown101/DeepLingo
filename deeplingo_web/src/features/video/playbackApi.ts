@@ -10,6 +10,7 @@ import {
 } from "./videoModels";
 import { parseVideoWorkspace, type VideoWorkspaceView } from "./workspace/workspaceModels";
 import { parseSessionSummary, type SessionSummary } from "./workspace/sessionSummary";
+import { parseVideoParts, type VideoParts } from "./workspace/videoParts";
 import {
   parseQuestionAnswer,
   parseRegionQuestions,
@@ -130,6 +131,11 @@ export class PlaybackApi {
 
   // M1 S7: the learner finished; the server summarizes the session from its own log. Only an ID
   // is sent, so retrying with the same ID returns the same summary.
+  // Study parts cut by AI on the server, once per transcript (the first call may take a few seconds).
+  async getParts(libraryItemId: string): Promise<VideoParts> {
+    return parseVideoParts(await this.client.get<unknown>(`/learner/me/library/videos/${libraryItemId}/parts`));
+  }
+
   async summarizeSession(libraryItemId: string, id: string): Promise<SessionSummary> {
     return parseSessionSummary(
       await this.client.post<unknown>(`/learner/me/library/videos/${libraryItemId}/session-summary`, { id }),

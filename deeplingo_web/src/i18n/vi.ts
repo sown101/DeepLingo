@@ -90,6 +90,7 @@ export const VI: Record<string, string> = {
   "Analysing your talk…": "Đang phân tích phần nói của bạn…",
   "Another hint": "Gợi ý khác",
   "Answer options": "Các lựa chọn trả lời",
+  "Splitting the video into parts…": "Đang chia video thành các phần…",
   "Your videos": "Video của bạn",
   "Loading your videos…": "Đang tải video của bạn…",
   "Your videos could not be loaded.": "Không tải được video của bạn.",

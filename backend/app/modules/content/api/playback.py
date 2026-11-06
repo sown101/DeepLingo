@@ -16,6 +16,7 @@ from app.modules.content.application.playback import VideoPlaybackService
 from app.modules.content.application.transcript_grammar import (
     TranscriptGrammarRequest, TranscriptGrammarService, TranscriptGrammarView,
 )
+from app.modules.content.application.transcript_parts import TranscriptPartsService, TranscriptPartsView
 from app.modules.content.application.example_sentences import ExampleSentenceService, ExampleSentencesView
 from app.modules.content.application.word_concepts import (
     DictionarySearchEntryView,
@@ -32,6 +33,7 @@ from app.modules.content.application.workspace import (
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
     get_transcript_grammar_service,
+    get_transcript_parts_service,
     get_concept_interaction_service,
     get_example_sentence_service,
     get_video_playback_service,
@@ -87,6 +89,25 @@ def explain_transcript_grammar(
     except Exception:
         raise HTTPException(503, {"code": "grammar_explanation_unavailable",
                                   "message": "Grammar explanation is temporarily unavailable."}) from None
+
+
+@router.get("/learner/me/library/videos/{library_item_id}/parts", response_model=TranscriptPartsView)
+def get_transcript_parts(
+    library_item_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: TranscriptPartsService = Depends(get_transcript_parts_service),
+    limiter: SlidingWindowLimiter = Depends(get_word_lookup_limiter),
+):
+    """Study parts of an owned video, cut by AI once per transcript and shared (2026-11-05)."""
+    if not limiter.allow(str(user.id), "lookup"):
+        raise HTTPException(429, {"code": "parts_rate_limited", "message": "Please wait before requesting again."})
+    try:
+        return service.parts(user, library_item_id)
+    except LearnerLibraryError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+    except Exception:
+        raise HTTPException(503, {"code": "parts_unavailable",
+                                  "message": "Study parts are temporarily unavailable."}) from None
 
 
 @router.get("/learner/me/library/videos/{library_item_id}/workspace", response_model=VideoWorkspaceView)

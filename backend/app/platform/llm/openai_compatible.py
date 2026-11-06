@@ -12,6 +12,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from app.platform.config import settings
+from app.platform.llm.ledger import record_usage
 from app.platform.llm.usage import current_usage_scope
 from app.platform.llm.port import (
     LLMProvider,
@@ -323,6 +324,10 @@ def _log_usage(response, *, provider, response_model: type[BaseModel]) -> None:
         current_usage_scope(),
         datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
+    record_usage(provider=provider.provider_name, model=provider.model_name, response_model=response_model.__name__,
+                 scope=current_usage_scope(), prompt_tokens=getattr(usage, "prompt_tokens", None),
+                 completion_tokens=getattr(usage, "completion_tokens", None),
+                 reasoning_tokens=getattr(details, "reasoning_tokens", None) if details is not None else None)
 
 
 def _log_provider_failure(
