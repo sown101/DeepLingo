@@ -12,7 +12,7 @@ import { Mascot } from "../../design/Mascot";
 // one never removes a word from My words.
 export function WordListsScreen() {
   const t = useT();
-  const { lists, onboarding } = useContainer();
+  const { lists, onboarding, words } = useContainer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
@@ -22,6 +22,12 @@ export function WordListsScreen() {
     queryKey: ["word-lists", language],
     queryFn: () => lists.list(language ?? undefined),
     enabled: profileQuery.isSuccess,
+  });
+  const allWords = useQuery({
+    queryKey: ["my-words", language],
+    queryFn: () => words.list(language ?? ""),
+    enabled: !!language,
+    retry: false,
   });
   const create = useMutation({
     mutationFn: (listName: string) => lists.create(language ?? "", listName),
@@ -41,8 +47,14 @@ export function WordListsScreen() {
     <section className="stack word-lists">
       <div className="row between">
         <h1><T>Notebooks</T></h1>
-        <Link className="dl-icon-btn" to="/words" aria-label={t("My words")} title={t("My words")}><Icon name="book" /></Link>
       </div>
+
+      {/* "All words" is a set like any notebook: open it to study every saved word. */}
+      <Link className="dl-card dl-card--compact dl-card--tap notebook-all" to="/words">
+        <span className="notebook-all__icon" aria-hidden="true"><Icon name="book" /></span>
+        <span><strong><T>All words</T></strong>
+          {allWords.isSuccess ? <span className="small muted"> · <T n={allWords.data.words.length}>{allWords.data.words.length === 1 ? "{n} word" : "{n} words"}</T></span> : null}</span>
+      </Link>
 
       <form className="card row" onSubmit={submit}>
         <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>

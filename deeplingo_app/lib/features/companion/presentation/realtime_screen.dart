@@ -3,10 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:just_audio/just_audio.dart';
 
-import '../../../app/router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/audio/speech_recorder.dart';
 import '../../../core/auth/session_manager.dart';
@@ -147,10 +145,6 @@ class RealtimeView extends StatelessWidget {
               FollowUpList(items: ended.followUps),
               if (ended.analysis case final analysis?)
                 SessionAnalysisSection(analysis: analysis),
-              AppTextButton(
-                label: s.t('View all learning progress'),
-                onPressed: () => context.push(AppRoutes.progress),
-              ),
             ],
           ],
         );

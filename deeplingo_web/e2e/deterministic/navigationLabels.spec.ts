@@ -18,6 +18,8 @@ for (const width of [390, 700, 1180, 1440]) for (const theme of ["light", "dark"
         if (route.request().method() === "GET") {
           if (url.pathname.endsWith("/language-profile")) return json({ learning_language: "en", support_language: "vi", is_complete: true });
           if (url.pathname.endsWith("/lists")) return json([]);
+          // The notebook page counts every saved word for its "All words" set.
+          if (url.pathname.endsWith("/words")) return json({ words: [], summary: null });
         }
         unexpected.push(url.pathname); return route.abort();
       }
@@ -26,7 +28,7 @@ for (const width of [390, 700, 1180, 1440]) for (const theme of ["light", "dark"
     await page.goto("/words/lists");
     const nav = page.getByRole("navigation", { name: "Chính", exact: true });
     await expect(nav).toHaveCount(1);
-    for (const label of ["Trang chủ", "Thư viện", "Sổ tay", "Ôn tập", "Tiến bộ"]) {
+    for (const label of ["Trang chủ", "Sổ tay"]) {
       const item = nav.getByRole("link", { name: label, exact: true });
       await expect(item.locator(".nav-label")).toBeVisible();
       await expect(item.locator("svg")).toBeVisible();

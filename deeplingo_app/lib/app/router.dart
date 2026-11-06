@@ -16,7 +16,6 @@ import '../features/library/presentation/screens/video_detail_screen.dart';
 import '../features/learning_session/presentation/learning_session_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
-import '../features/progress/presentation/progress_screen.dart';
 import '../features/review/presentation/screens/quick_review_screen.dart';
 import '../features/review/presentation/screens/grammar_review_screen.dart';
 import '../features/speaking/presentation/jam_screen.dart';
@@ -52,8 +51,6 @@ abstract final class AppRoutes {
       '${libraryVideoPath(libraryItemId)}/watch${mode == null ? '' : '?mode=$mode'}';
   static String knownCheckPath(String libraryItemId, String learningObjectId) =>
       '${libraryVideoPath(libraryItemId)}/known-check/${Uri.encodeComponent(learningObjectId)}';
-  static String examplePracticePath(String conceptId) =>
-      '/words/${Uri.encodeComponent(conceptId)}/practice';
   static String agentPath(
     CompanionEntry entry, {
     String? libraryItemId,
@@ -154,11 +151,15 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
             learningObjectId: state.pathParameters['learningObjectId']!,
           ),
         ),
+        // The one-word example practice was removed (2026-11-05); an old link lands on My words.
+        // The Progress screen was removed (2026-11-05), as on web: an old link lands on Home.
+        GoRoute(
+          path: AppRoutes.progress,
+          redirect: (context, state) => AppRoutes.home,
+        ),
         GoRoute(
           path: AppRoutes.examplePractice,
-          builder: (context, state) => ExamplePracticeScreen(
-            conceptId: state.pathParameters['conceptId']!,
-          ),
+          redirect: (context, state) => AppRoutes.myWords,
         ),
         GoRoute(
           path: AppRoutes.notebooks,
@@ -217,17 +218,6 @@ GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: AppRoutes.progress,
-                  builder: (context, state) => ProgressScreen(
-                    languageCode: state.uri.queryParameters['language'],
-                    libraryItemId: state.uri.queryParameters['video'],
-                  ),
                 ),
               ],
             ),

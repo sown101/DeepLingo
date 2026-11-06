@@ -802,14 +802,6 @@ class _WordExamplesState extends State<_WordExamples> {
           ),
         if (_open && items != null) ...[
           for (final item in items) _ExampleView(example: item),
-          if (items.isNotEmpty)
-            TextButton(
-              key: Key('practise-${widget.word.conceptId}'),
-              onPressed: () => context.push(
-                AppRoutes.examplePracticePath(widget.word.conceptId),
-              ),
-              child: Text(s.t('Practise this word')),
-            ),
           if (items.isEmpty) ...[
             Text(
               s.t('This word has no example yet.'),

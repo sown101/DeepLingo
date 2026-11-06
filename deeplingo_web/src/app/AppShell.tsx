@@ -26,11 +26,9 @@ export function AppShell() {
   const accountButton = useRef<HTMLButtonElement>(null);
   const [agentHost, setAgentHost] = useState<HTMLDivElement | null>(null);
   const [videoPhase, setVideoPhase] = useState<CompanionPhase>("ready");
-  const [topicSeed, setTopicSeed] = useState<string | null>(null);
-  const openTopics = useMemo(() => (conceptId = "") => { setTopicSeed(conceptId); setAgentOpen(true); }, []);
-  const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase, openTopics }), [agentHost, openTopics]);
+  const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
-  const showAgentLauncher = !onAgentPage && !["/library", "/learning-progress"].includes(location.pathname);
+  const showAgentLauncher = !onAgentPage;
   const item = location.pathname.match(/^\/library\/videos\/([0-9a-f-]{36})(?:\/|$)/i)?.[1];
   const agentParams = new URLSearchParams({ mode: "voice", entry: item ? "video" : location.pathname.startsWith("/review") ? "review" : "home" });
   if (item) agentParams.set("item", item);
@@ -38,7 +36,6 @@ export function AppShell() {
   function closeAgent() {
     setAgentOpen(false);
     setVideoPhase("ready");
-    setTopicSeed(null);
   }
 
   useEffect(() => {
@@ -60,7 +57,6 @@ export function AppShell() {
     window.scrollTo(0, 0);
     setAgentOpen(false);
     setAccountOpen(false);
-    setTopicSeed(null);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -116,7 +112,7 @@ export function AppShell() {
           </Suspense>
         </main>
         {agentOpen && !onAgentPage ? <Suspense fallback={<p role="status"><T>Opening agent…</T></p>}>
-          <AgentDock key={location.pathname} onClose={closeAgent} onVideoHost={setAgentHost} videoPhase={videoPhase} topicSeed={topicSeed} onTopics={setTopicSeed} />
+          <AgentDock key={location.pathname} onClose={closeAgent} onVideoHost={setAgentHost} videoPhase={videoPhase} />
         </Suspense> : null}
       </div></AgentPanelContext.Provider>
       {showAgentLauncher ? <div className="agent-launcher dl-agent dl-glass" role="group" aria-label="Tata">

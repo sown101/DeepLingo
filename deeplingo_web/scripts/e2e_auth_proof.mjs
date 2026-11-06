@@ -84,13 +84,13 @@ try {
 
   // 7. Navigate through protected lazy routes in the same session
   for (const [path, marker] of [
-    ["/library", "Library"],
-    ["/progress", "Progress"],
+    ["/words/lists", "Notebooks"],
+    ["/account", "Profile"],
   ]) {
     await page.goto(`${BASE}${path}`);
     await page.getByRole("heading", { name: marker, level: 1 }).waitFor();
   }
-  record("lazy-routes-authenticated", "PASS", "Library + Progress load under restored session");
+  record("lazy-routes-authenticated", "PASS", "Notebooks + Profile load under restored session");
 
   // 8. Logout from the shell
   await page.getByRole("button", { name: "Account menu", exact: true }).click();

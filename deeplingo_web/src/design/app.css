@@ -39,7 +39,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .btn:hover { background: var(--blue-text); }
 .btn.secondary { background: var(--blue-tint); color: var(--blue-text); }
 .btn.ghost, .btn.link { background: transparent; color: var(--blue-text); }
-.btn.danger { background: var(--danger-tint); color: var(--danger-text); }
 .btn:disabled { background: var(--fill); color: var(--label-disabled); transform: none; }
 .btn {
   font: 600 17px/22px var(--font-sans);
@@ -63,7 +62,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .error { color: var(--danger-text); }
 .notice, .feedback.correct { color: var(--success-text); background: var(--success-tint); }
 .error-card, .banner.error, .feedback.incorrect { background: var(--danger-tint); color: var(--danger-text); }
-.dialog-backdrop, .modal-backdrop { background: var(--scrim); }
+.dialog-backdrop { background: var(--scrim); }
 .dialog, .modal, .lookup-sheet, .concept-sheet { background: var(--card-raised); color: var(--label); border-radius: var(--radius-xl); box-shadow: var(--shadow-dialog); }
 .dl-mascot-art { display: block; object-fit: contain; width: var(--mascot-empty); height: var(--mascot-empty); flex: none; }
 .dl-brand-mascot { width: var(--mascot-icon); height: var(--mascot-icon); }
@@ -75,20 +74,12 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .dl-app .topnav { background: transparent; border: 0; box-shadow: none; }
 .dl-app .topnav a { min-height: var(--touch-min); color: var(--label); font-size: 15px; }
 .dl-app .topnav a.active { color: var(--blue-text); }
-.dl-app .account-chip { color: var(--blue-text); background: var(--blue-tint); border: 0; }
 .dl-app .topbar > .btn { background: transparent; box-shadow: none; border: 0; color: var(--blue-text); }
 .dl-app .agent-launcher { left: 50%; right: auto; bottom: var(--space-3); transform: translateX(-50%); width: calc(var(--space-8) * 6); max-width: calc(100% - var(--space-4)); height: var(--agentbar-h); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-half) var(--space-1); border: 1px solid var(--glass-edge); border-radius: var(--radius-pill); background: var(--glass); color: var(--label); box-shadow: var(--shadow-float); backdrop-filter: blur(var(--blur-glass)); }
 .dl-app .agent-launcher:hover { background: var(--glass-solid); }
-.dl-app .home-agent-label { display: flex; flex: 1; flex-direction: column; align-items: flex-start; font-size: 13px; }
-.dl-app .home-agent-label small { color: var(--label-3); font-size: 11px; font-weight: 400; }
-.dl-dock-chevron { display: grid; place-items: center; width: var(--space-4); height: var(--space-4); border-radius: var(--radius-pill); background: var(--blue-strong); color: var(--on-blue); font-size: 22px; }
-.dl-app .agent-layout.with-agent .content { padding-inline: var(--space-3); }
 .dl-app .agent-panel { background: var(--card); }
 .library-import-bar { display: flex; align-items: center; gap: var(--space-1); }
 .library-import-bar input[type="url"] { flex: 1; min-width: 0; border-color: transparent; border-radius: var(--radius-pill); background: var(--card); box-shadow: var(--shadow-card); }
-.library-screen .segmented { align-self: flex-start; width: min(100%, 400px); background: var(--fill); }
-.library-screen .segmented button { min-height: var(--touch-min); }
-.library-screen .segmented-thumb { background: var(--card); box-shadow: var(--shadow-card); }
 .library-screen .library-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .library-screen .library-card { display: flex; flex-direction: column; padding: var(--space-2); min-width: 0; gap: var(--space-2); }
 .library-screen .library-thumb, .library-screen .thumb-fallback { width: 100%; height: auto; aspect-ratio: 16 / 9; background-color: var(--blue-tint); border-radius: var(--radius-sm); }
@@ -116,9 +107,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .notebook-tile > a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
 .notebook-tile .expression { font: 600 17px/22px var(--font-sans); overflow-wrap: anywhere; }
 .notebook-topic-icon { display: grid; place-items: center; width: var(--mascot-icon); height: var(--mascot-icon); border-radius: var(--radius-pill); background: var(--blue-tint); color: var(--blue); font-size: 24px; }
-.notebook-tile:nth-child(4n + 2) .notebook-topic-icon { background: var(--accent-tint); color: var(--accent-text); }
-.notebook-tile:nth-child(4n + 3) .notebook-topic-icon { background: var(--success-tint); color: var(--success-text); }
-.notebook-tile:nth-child(4n) .notebook-topic-icon { background: var(--fill); color: var(--label-2); }
 .word-lists > form { padding: var(--space-2); }
 .word-lists > form input { flex: 1; min-width: 0; }
 .word-lists > .btn, .word-list-detail > .btn { align-self: flex-start; }
@@ -132,10 +120,9 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .account-screen > .account-card { order: 1; }
 .account-screen > form, .account-screen > .card { order: 2; }
 .account-screen > .account-group { order: 3; grid-column: 1 / -1; }
-.account-screen > .back-link, .account-screen > .page-head, .account-screen > .account-card, .account-screen > [role="status"], .account-screen > [role="alert"] { grid-column: 1 / -1; }
+.account-screen > .page-head, .account-screen > .account-card, .account-screen > [role="status"], .account-screen > [role="alert"] { grid-column: 1 / -1; }
 .account-screen h2 { margin-top: 0; font-size: 20px; }
 .account-screen .account-card { padding: var(--space-2); gap: var(--space-2); }
-.account-screen > .back-link { order: -1; }
 .signal-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
 .signal-chips .dl-chip { gap: var(--space-half); padding-right: var(--space-half); }
 .signal-chips .dl-icon-btn { width: var(--space-4); height: var(--space-4); background: transparent; }
@@ -166,7 +153,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .activity-card .option { min-height: calc(var(--space-6) + var(--space-1)); border: 1px solid var(--border-control); border-radius: var(--radius-md); padding: var(--space-2); text-align: center; background: var(--card); color: var(--label); }
 .activity-card .option.selected { border-color: var(--blue-strong); background: var(--blue-tint); color: var(--blue-text); }
 .agent-screen { max-width: 960px; margin-inline: auto; }
-.agent-page-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .agent-screen > nav { align-self: center; padding: var(--space-half); border-radius: var(--radius-pill); background: var(--fill); }
 .agent-screen > nav .btn { background: transparent; color: var(--label-2); }
 .agent-screen > nav [aria-current="page"] { background: var(--card); color: var(--blue-text); box-shadow: var(--shadow-card); }
@@ -188,17 +174,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .conversation-mascot { width: var(--mascot-empty); height: var(--mascot-empty); align-self: center; }
 .companion-controls .btn.primary { background: var(--blue-strong); color: var(--on-blue); }
 .learning-progress > .card { padding: var(--space-3); }
-.progress-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-2); }
-.progress-overview h2, .progress-overview p { margin: 0; }
-.progress-weeks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
-.progress-week { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; color: var(--label-3); font-size: 12px; text-align: center; }
-.progress-week-track { display: flex; align-items: end; height: var(--space-6); }
-.progress-week-track > span { width: 100%; min-height: var(--space-half); border-radius: var(--radius-pill); background: var(--blue-tint); }
-.progress-week-track > span.current { background: var(--blue-strong); }
-.progress-word-total > strong { font: 700 34px/41px var(--font-display); }
-.learning-progress .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); margin: 0; }
-.learning-progress .card-grid .card { background: var(--fill); box-shadow: none; padding: var(--space-2); }
-.learning-progress .card-grid dd { margin: var(--space-1) 0 0; color: var(--blue-text); font: 700 34px/40px var(--font-display); }
 .learning-progress .word-list > .card { border: 1px solid var(--separator); box-shadow: none; }
 .learning-progress time { color: var(--label-3); font-size: 13px; }
 .watch-layout { gap: var(--space-3); }
@@ -207,9 +182,8 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .watch-layout .companion-thread { min-height: 0; }
 .watch-layout .companion-stage { min-height: 0; padding: var(--space-2); }
 .player-frame { background: var(--fill); border-radius: var(--radius-lg); overflow: hidden; }
-.transcript-panel, .watch-workspace, .watch-tools { background: var(--card); border-radius: var(--radius-lg); border-color: transparent; }
-.watch-layout .tab-list, .watch-layout .workspace-tabs { border-color: var(--separator); }
-.transcript-line.active, .transcript-segment.active { background: var(--blue-tint); color: var(--blue-text); }
+.transcript-panel { background: var(--card); border-radius: var(--radius-lg); border-color: transparent; }
+.watch-layout .tab-list { border-color: var(--separator); }
 .dl-auth { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: var(--space-6) var(--space-2); background: var(--bg); position: relative; }
 .auth-home { position: absolute; left: var(--space-3); top: var(--space-2); min-height: var(--touch-min); display: flex; align-items: center; font-weight: 700; text-decoration: none; }
 .dl-auth .auth-panel { background: transparent; padding: 0; display: block; width: 100%; }
@@ -236,7 +210,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
   .dl-app .content { padding: var(--space-8) var(--space-2) calc(var(--space-8) * 3); }
   .dl-app .topbar { position: static; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; backdrop-filter: none; }
   .dl-app .topbar .brand { display: none; }
-  .dl-app .topbar .account-chip { position: absolute; top: var(--space-1); left: var(--space-2); }
   .dl-app .topbar > .btn { position: absolute; top: var(--space-1); right: var(--space-2); font-size: 12px; }
   .dl-app .topnav-wrap { position: fixed; bottom: var(--space-3); left: var(--space-2); right: var(--space-2); z-index: 10; }
   .dl-app .topnav { width: 100%; gap: 0; justify-content: space-between; padding: var(--space-half); background: var(--glass); border: 1px solid var(--glass-edge); backdrop-filter: blur(var(--blur-glass)); box-shadow: var(--shadow-float); }
@@ -246,8 +219,6 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
   .word-lists > form { flex-wrap: wrap; }
   .word-lists > form input { flex-basis: 100%; }
   .account-screen { grid-template-columns: minmax(0, 1fr); }
-  .progress-overview { grid-template-columns: minmax(0, 1fr); }
-  .learning-progress .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card, .learning-progress > .card, .activity-card { padding: var(--space-2); }
   .realtime-mascot .dl-mascot-art { width: var(--mascot-empty); height: var(--mascot-empty); }
   .review-card-word { font-size: 36px; }
@@ -260,3 +231,30 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { color-scheme: dark; }
 }
+
+/* Links styled as buttons or cards never look like inline links. */
+a.dl-btn, a.dl-btn:hover, a.dl-card, a.dl-card:hover { text-decoration: none; }
+
+/* Page title with a back button on its left (Watch, Profile, Privacy). */
+.page-head--back { justify-content: flex-start; flex-wrap: nowrap; gap: var(--space-1); }
+.page-head--back h1 { margin: 0; min-width: 0; }
+/* A segment label never breaks onto two lines; a narrow screen scrolls the segments instead. */
+.mode-tabs { scrollbar-width: none; }
+.mode-tabs .mode-tab, .mode-tabs .choice { flex: none; white-space: nowrap; }
+
+/* In the lookup sheet, saving the word is the one primary action. */
+.lookup-sheet .word-actions > .row > .btn:first-child:not(:disabled) { background: var(--blue-strong); color: var(--on-blue); }
+
+/* Dictation word chips follow the design chip: pill, filled, no outline; a placed word is tinted blue. */
+.chip-pool .word-chip, .chip-answer .word-chip { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--label); font: 400 17px/22px var(--font-sans); }
+.chip-answer .word-chip.picked { background: var(--blue-tint); color: var(--blue-text); }
+.chip-answer { border: 2px dashed var(--border-control); border-radius: var(--radius-md); }
+
+/* A graded answer shows its state in one colour family: the number badge follows the row, never stays blue. */
+.activity-card .option[data-result="incorrect"] { border-color: var(--danger-text); background: var(--danger-tint); color: var(--danger-text); }
+.activity-card .option[data-result="incorrect"]::before { background: var(--danger-text); color: var(--card); }
+.activity-card .option[data-result="correct"] { border-color: var(--success-text); background: var(--success-tint); color: var(--success-text); }
+.activity-card .option[data-result="correct"]::before { background: var(--success-text); color: var(--card); }
+/* Speaking report figures are solid cards like every other card, not outlined boxes. */
+.metric { border: 0; border-radius: var(--radius-md); background: var(--card); box-shadow: var(--shadow-card); }
+.metric-value { font: 700 22px/28px var(--font-display); font-variant-numeric: tabular-nums; }

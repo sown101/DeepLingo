@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/api/errors";
 import type { TranscriptSegmentView } from "../../lib/api/dto";
 import { WordActions } from "../words/WordActions";
 import { T, useT, tr } from "../../i18n/i18n";
+import { Icon } from "../../design/Icon";
 
 // Meaning of any word or phrase the learner tapped or selected: the server derives the
 // text from the segment, finds the longest dictionary unit containing the selection and
@@ -43,9 +44,9 @@ export function LookupSheet({
         tabIndex={-1}
       >
         <div className="row between">
-          <h2 id="lookup-sheet-title" className="expression">{data ? data.unit_text : selected}</h2>
-          <button type="button" className="btn ghost" onClick={onClose} aria-label={t("Close")}>
-            <T>Close</T>
+          <h2 id="lookup-sheet-title" className="title-2">{data ? data.unit_text : selected}</h2>
+          <button type="button" className="dl-icon-btn" onClick={onClose} aria-label={t("Close")} title={t("Close")}>
+            <Icon name="close" />
           </button>
         </div>
 
@@ -93,7 +94,8 @@ export function LookupSheet({
                 <>
                   <dt><T>Dictionary</T></dt>
                   <dd className="dictionary-sense">
-                    {data.headword ? <span className="expression">{data.headword}</span> : null}
+                    {/* The title already shows the unit; repeat the headword only when it differs (went → go). */}
+                    {data.headword && data.headword !== data.unit_text ? <span className="expression">{data.headword}</span> : null}
                     {data.reading ? <span className="muted"> [{data.reading}]</span> : null}
                     {data.part_of_speech ? <span className="muted"> ({data.part_of_speech})</span> : null}
                     {data.level ? <span className="level-badge"> {data.level}</span> : null}

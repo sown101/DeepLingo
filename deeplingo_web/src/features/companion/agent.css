@@ -76,3 +76,4 @@
   .agent-jam .agent-jam-mascot { width:var(--mascot-empty); height:var(--mascot-empty); }
   .agent-jam .agent-jam-context { align-items:flex-start; }
 }
+.agent-jam .topic-grid { justify-content:safe center; } /* centred like the rest of the stage; scrolls when it overflows */

@@ -30,8 +30,6 @@ export interface RequestScope {
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 
-export type FetchLike = typeof fetch;
-
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly auth: AuthGateway;

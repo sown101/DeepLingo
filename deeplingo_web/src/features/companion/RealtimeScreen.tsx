@@ -367,7 +367,6 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
-          <Link to="/learning-progress"><T>View all learning progress</T></Link>
           {selected.entry === "video" && params.get("scope") === "video" ?
             <Link className="btn secondary" to={`/library/videos/${selected.item}/watch`}
                   ><T>Watch this video</T></Link> : null}

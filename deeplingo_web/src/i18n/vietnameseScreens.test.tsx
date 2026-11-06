@@ -1,9 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ContainerProvider, type AppContainer } from "../app/container";
 import { GrammarReview } from "../features/learningSession/GrammarReview";
-import { NotebookTopicSuggestions } from "../features/words/NotebookTopicSuggestions";
 import { I18nProvider } from "./i18n";
 
 // The screens that used to hold Vietnamese text now take English keys: a Vietnamese learner must still see the same words.
@@ -23,13 +22,5 @@ describe("Vietnamese interface on the newest screens (FR-6.1)", () => {
     expect(screen.getByRole("region", { name: "Ôn tập ngữ pháp" })).toBeInTheDocument();
     expect(screen.getByText("2 đúng, 1 sai")).toBeInTheDocument();
     expect(screen.getByText("1/1 điểm đã luyện")).toBeInTheDocument();
-  });
-
-  it("shows the notebook proposals in Vietnamese", async () => {
-    const words = { list: vi.fn().mockResolvedValue({ words: [] }) };
-    mount({ words, client: { post: vi.fn() } }, <NotebookTopicSuggestions language="en" />);
-    expect(await screen.findByRole("region", { name: "Agent đề xuất gom từ" })).toBeInTheDocument();
-    expect(await screen.findByText("Bạn chưa có từ đã lưu cho ngôn ngữ này.")).toBeInTheDocument();
-    expect(screen.getByText("Chọn từ đã lưu (0/50)")).toBeInTheDocument();
   });
 });

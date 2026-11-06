@@ -14,7 +14,6 @@ class NotebooksProfileFixture extends AppLocaleFixture {
   String consent = 'ask';
   String wordStatus = 'active';
   bool failImport = false,
-      failApply = false,
       failDelete = false,
       failSettings = false;
   Completer<http.Response>? delayedConsent, delayedExport;
@@ -38,7 +37,6 @@ class NotebooksProfileFixture extends AppLocaleFixture {
       'usage_count': 2,
     },
   ];
-  List<Map<String, Object?>>? proposal;
   bool waiting = true, member = true;
   Map<String, Object?> get summary => {
     'id': reviewId(700),
@@ -167,31 +165,6 @@ class NotebooksProfileFixture extends AppLocaleFixture {
         'kind': 'word',
         'list': 'saved',
         'saved': true,
-      };
-    } else if (path == '/learner/me/lists/topic-proposals') {
-      result = {
-        'groups':
-            proposal ??
-            [
-              {
-                'name': 'Food',
-                'concept_ids': [reviewId(20)],
-              },
-              {
-                'name': 'Travel',
-                'concept_ids': [reviewId(20)],
-              },
-            ],
-      };
-    } else if (path == '/learner/me/lists/apply-topic-proposal') {
-      if (failApply) {
-        failApply = false;
-        throw http.ClientException('Lost fixture response');
-      }
-      result = {
-        'group_id': reviewId(700),
-        'name': body['name'],
-        'added_count': 1,
       };
     } else if (path == '/learner/me/lists') {
       if (request.method == 'POST' && createErrorCode != null) {

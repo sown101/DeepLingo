@@ -59,10 +59,9 @@ class LearningSessionBloc
     required this.repository,
     this.session,
     this.knownCheckLearningObjectId,
-    this.examplePracticeConceptId,
   }) : assert(
-         knownCheckLearningObjectId != null || examplePracticeConceptId != null,
-         'A session is a known check or an example practice',
+         knownCheckLearningObjectId != null,
+         'A session is a known check',
        ),
        super(const LearningSessionState.idle()) {
     on<LearningSessionStarted>(_onStart);
@@ -80,8 +79,6 @@ class LearningSessionBloc
   /// Set for a known check: this bloc then runs that check on one occurrence.
   final String? knownCheckLearningObjectId;
 
-  /// Set for example practice: this bloc then practises that saved word from its example.
-  final String? examplePracticeConceptId;
   final Map<String, _PendingAssessment> _pendingAssessments = {};
   final Set<String> _ambiguousAttemptKeys = {};
   bool _startInFlight = false;
@@ -150,11 +147,10 @@ class LearningSessionBloc
       ),
     );
     try {
-      final knownCheck = knownCheckLearningObjectId;
-      final exampleWord = examplePracticeConceptId;
-      final summary = exampleWord != null
-          ? await repository.startExamplePractice(exampleWord)
-          : await repository.startKnownCheck(event.libraryItemId, knownCheck!);
+      final summary = await repository.startKnownCheck(
+        event.libraryItemId,
+        knownCheckLearningObjectId!,
+      );
       if (generation != _generation) return;
       final recovery = repository;
       if (recovery is PendingAttemptRecovery) {
@@ -176,20 +172,7 @@ class LearningSessionBloc
           return;
         }
       }
-      if (summary.status == LearningSessionStatus.completed &&
-          knownCheck == null) {
-        _clearAmbiguousForSession(summary.sessionId);
-        emit(
-          LearningSessionState(
-            stage: LearningSessionStage.completed,
-            libraryItemId: event.libraryItemId,
-            sessionId: summary.sessionId,
-            sessionCreated: summary.created,
-            activityCount: summary.activityCount,
-          ),
-        );
-        return;
-      }
+      // A completed known check still asks the server for its decision (next).
       _startInFlight = false;
       await _loadNext(
         emit,

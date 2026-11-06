@@ -47,6 +47,8 @@ async function fixture(page: import("@playwright/test").Page, state: string, fai
     const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
     if (url.pathname === `${API}/language-profile`) return json({ learning_language: "en", support_language: "vi", is_complete: true });
     if (url.pathname === `${API}/${failing}`) return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    // Home also lists the learner's videos (the Library was folded into Home).
+    if (url.pathname === `${API}/library/videos`) return json([]);
     if (url.pathname === `${API}/plan`) return json({ plan_id: "home-fixture", day: "2026-11-02", language_code: "en", intro: "Fixture", items:
       state === "empty" ? [] : state === "without-video" ? [item(1, "review")] : [item(1, "video_practice"), item(2, "review"), item(3, "review", "dismissed")] });
     if (url.pathname === `${API}/activity-calendar`) {

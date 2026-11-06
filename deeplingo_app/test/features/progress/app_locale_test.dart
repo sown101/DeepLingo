@@ -8,14 +8,14 @@ import '../../support/quick_review_fixture.dart';
 
 void main() {
   for (final support in ['vi', 'en', 'zh']) {
-    testWidgets('Home, nav and Progress use support $support', (tester) async {
+    testWidgets('Home and nav use support $support', (tester) async {
       final f = AppLocaleFixture()..support = support;
       final s = ReviewStrings(Locale(support));
       await f.pump(tester);
       addTearDown(() => f.dispose(tester));
       f.router.go('/home');
       await tester.pumpAndSettle();
-      for (final key in ['Home', 'Review', 'Library', 'Progress', 'Profile']) {
+      for (final key in ['Home', 'Review', 'Library', 'Profile']) {
         expect(find.text(s.t(key)), findsWidgets);
       }
       expect(find.text(s.t('Start')), findsNWidgets(3));
@@ -25,21 +25,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Ôn những từ đã đến hạn.'), findsOneWidget);
+      // The Progress screen was removed (2026-11-05): its old address lands on Home.
       f.router.go('/learning-progress');
       await tester.pumpAndSettle();
-      expect(find.text(s.t('Your word stages')), findsOneWidget);
-      expect(find.text('R3 · ${s.t('Used with a hint')}'), findsWidgets);
-      expect(find.text('English'), findsOneWidget);
-      final older = find.text(s.t('Load older sessions'));
-      await tester.ensureVisible(older);
-      await tester.tap(older);
-      await tester.pumpAndSettle();
-      expect(find.text('tea · ${s.t('Used with support')}'), findsNWidgets(2));
+      expect(f.router.routeInformationProvider.value.uri.path, '/home');
       expect(tester.takeException(), isNull);
     });
   }
   for (final support in ['vi', 'en']) {
-    testWidgets('Home and Progress fit 320dp at 2x in $support', (
+    testWidgets('Home fits 320dp at 2x in $support', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(320, 740);
@@ -49,7 +43,7 @@ void main() {
       final f = AppLocaleFixture()..support = support;
       await f.pump(tester, textScale: 2);
       addTearDown(() => f.dispose(tester));
-      for (final path in ['/home', '/learning-progress']) {
+      for (final path in ['/home']) {
         f.router.go(path);
         await tester.pumpAndSettle();
         final context = tester.element(find.byType(Scaffold).last);

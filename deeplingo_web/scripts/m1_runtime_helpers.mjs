@@ -146,10 +146,12 @@ async function waitForQuestion(page, body) {
 }
 
 export async function quickReview(page, { strict = false, onStep = () => {} } = {}) {
-  // Home no longer carries a Quick review card (FR-4.2): the Review entry in the navigation opens it.
+  // Review is a study mode of a word set (2026-11-05): Notebook -> All words -> Learn opens it.
+  await page.getByRole("link", { name: "Notebook", exact: true }).first().click();
+  await page.getByRole("link", { name: /^All words/ }).click();
   const started = performance.now();
   const firstResponse = page.waitForResponse((r) => /\/quick-review\/sessions\/[^/]+\/next$/.test(new URL(r.url()).pathname));
-  await page.getByRole("link", { name: "Review", exact: true }).first().click();
+  await page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }).click();
   const first = await firstResponse;
   if (!first.ok()) throw new Error("Quick review first next failed");
   const firstBody = await first.json();
@@ -217,7 +219,8 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   if (!videoUrl) throw new Error("E2E_VIDEO_URL must name the approved prepared video");
   if (!["dictation", "companion", "shadowing", "questions", "all"].includes(tool))
     throw new Error("Unsupported M1 practice tool");
-  await page.getByRole("link", { name: "Library", exact: true }).first().click();
+  // The Library was folded into Home (2026-11-05): the link form and the video list are there.
+  await page.getByRole("link", { name: "Home", exact: true }).first().click();
   await page.getByLabel("Paste a YouTube link").fill(videoUrl);
   const imported = page.waitForResponse((r) => r.request().method() === "POST" &&
     new URL(r.url()).pathname.endsWith("/learner/me/library/videos"));
@@ -226,12 +229,11 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   if (!importResponse.ok()) throw new Error("Video import failed");
   const libraryId = (await importResponse.json()).item?.library_item_id;
   if (!/^[0-9a-f-]{36}$/i.test(libraryId ?? "")) throw new Error("Missing imported Library identity");
-  const open = page.locator('a[href="/library/videos/' + libraryId + '"]');
+  const open = page.locator('a[href="/library/videos/' + libraryId + '/watch"]');
   // The run package must select an already prepared video/part. Import or admission
   // can schedule AI work; do not run this gate without the approved runtime budget.
   await open.waitFor({ timeout: 120000 });
   await open.click();
-  await page.getByRole("link", { name: "Watch", exact: true }).click();
   await page.waitForURL("**/watch");
   await page.locator(".transcript-row").first().waitFor();
   const index = Number(process.env.E2E_SEGMENT_INDEX ?? "0");

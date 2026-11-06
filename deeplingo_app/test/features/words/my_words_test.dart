@@ -271,7 +271,8 @@ void main() {
     expect(find.text('Source: Wiktionary, CC BY-SA 4.0'), findsOneWidget);
     expect(find.text('Example written by AI'), findsNothing);
     expect(find.byKey(const Key('examples-write')), findsNothing);
-    expect(find.byKey(const Key('practise-c1')), findsOneWidget);
+    // The one-word practice was removed (2026-11-05).
+    expect(find.byKey(const Key('practise-c1')), findsNothing);
     expect(words.writes, isEmpty);
   });
 

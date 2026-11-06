@@ -1,4 +1,3 @@
-from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
@@ -45,14 +44,6 @@ def require_authenticated_user(
     current_user: CurrentUser = Depends(get_current_user),
 ) -> CurrentUser:
     return current_user
-
-
-def assert_user_owns_resource(current_user: CurrentUser, owner_id: UUID | str) -> None:
-    if str(current_user.id) != str(owner_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden",
-        )
 
 
 def require_self_scoped_user(

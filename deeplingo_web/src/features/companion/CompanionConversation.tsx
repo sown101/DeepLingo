@@ -278,7 +278,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       </div> : null}
       {!embedded ? <>
       <div className="row between">
-        <Heading>{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
+        {/* The agent screen's mode switch already names this screen; the heading stays for screen readers. */}
+        <Heading className="sr-only">{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
         {latest ? <span className="muted small"><T turn={latest.turn} max_turns={latest.max_turns}>{"Turn {turn} of {max_turns}"}</T></span> : null}
       </div>
       {latest ? <p className="muted"><T topic={latest.topic}>{"Topic: {topic}"}</T></p> : null}
