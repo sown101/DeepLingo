@@ -41,3 +41,12 @@ describe("speaking decoders", () => {
     expect(() => parseJamReport({ ...reportPayload, corrections: [{ ...reportPayload.corrections[0], kind: "style" }] })).toThrow();
   });
 });
+
+describe("voice consent (Codex review 2026-11-05)", () => {
+  it("tells the learner where to allow voice processing", async () => {
+    const { speakingErrorMessage } = await import("./SpeakingFeedback");
+    const { ApiError } = await import("../../lib/api/errors");
+    expect(speakingErrorMessage(new ApiError("conflict", 409, { code: "voice_consent_required" })))
+      .toBe("Allow voice processing in Profile to practise speaking.");
+  });
+});

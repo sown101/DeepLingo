@@ -196,6 +196,7 @@ def get_practice_log_limiter() -> SlidingWindowLimiter:
 
 
 def get_shadowing_practice_service() -> ShadowingPracticeService:
+    from app.bootstrap.wiring.learner import get_agent_signals_service
     client = _require_database()
     return ShadowingPracticeService(
         library=LearnerVideoRepository(client),
@@ -205,10 +206,12 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         assessor=_pronunciation_assessor(),
         practice_log=_practice_log(client),
         activity=SpeakingActivityRepository(client),
+        consent=get_agent_signals_service(),
     )
 
 
 def get_jam_practice_service() -> JamPracticeService:
+    from app.bootstrap.wiring.learner import get_agent_signals_service
     client = _require_database()
     audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
     return JamPracticeService(
@@ -224,6 +227,7 @@ def get_jam_practice_service() -> JamPracticeService:
         assessor=_pronunciation_assessor(),
         tickets=_ticket_codec(),
         activity=SpeakingActivityRepository(client),
+        consent=get_agent_signals_service(),
     )
 
 
