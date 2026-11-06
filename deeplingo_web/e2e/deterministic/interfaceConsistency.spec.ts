@@ -34,6 +34,8 @@ async function fixture(page: Page) {
       if (path === `${API}/library/videos/${VIDEO}/transcript`) return json({ library_item_id: VIDEO, language_code: "en", translation_language_code: "vi", segments: [{
         segment_id: SEGMENT, sequence: 1, text: "I need a reservation.", start_ms: 0, end_ms: 5000, translation: null, romanizations: [], learning_objects: [],
       }] });
+      // AI study parts are covered by aiStudyParts.spec; here they are unavailable so the screen stays read-only.
+      if (path === `${API}/library/videos/${VIDEO}/parts`) return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
       if (path === `${API}/library/videos/${VIDEO}/workspace`) return json({ library_item_id: VIDEO, position_ms: null, region: null, updated_at: null });
       if (path.endsWith("/region-questions")) return json({ status: "no_region", questions: [] });
       if (path.endsWith("/grammar-explanations")) return json({ segment_id: SEGMENT, scope: "sentence", source_text: "I need a reservation.", support_language_code: "vi", source: "ai_unverified", explanation: {

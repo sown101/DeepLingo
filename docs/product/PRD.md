@@ -186,7 +186,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 **Quy tắc.**
 - Đường dẫn tối đa 2048 ký tự. Chỉ nguồn được hệ thống hỗ trợ (hiện là YouTube).
 - Video là nội dung dùng chung; mục thư viện là liên kết riêng của người học. Thêm video đã có thì dùng lại, không gọi AI lại chỉ vì nhiều người lưu cùng video.
-- Hạn mức mặc định: **5 video mới trong 24 giờ cho mỗi người**. Chỉ video *chưa ai chuẩn bị xong* mới bị tính; video đã chuẩn bị thì không. Ngoài ra có giới hạn tần suất gửi yêu cầu nhập.
+- Hạn mức mặc định: **20 video mới trong 24 giờ cho mỗi người** (nâng từ 5 ngày 2026-11-05 để đo chi phí thật; vùng học được chuẩn bị nâng từ 20 lên 60 mỗi ngày). Chỉ video *chưa ai chuẩn bị xong* mới bị tính; video đã chuẩn bị thì không. Ngoài ra có giới hạn tần suất gửi yêu cầu nhập.
 - Môi trường chạy trên cloud lấy transcript bằng Gemini (vì YouTube chặn IP máy chủ), chỉ cho các ngôn ngữ đã qua đánh giá (hiện `en`, `zh`) và video không quá độ dài tối đa (mặc định 20 phút; runbook ghi môi trường development giữ 15 phút).
 - Dữ liệu chuẩn bị không đáng tin tuyệt đối: transcript, nghĩa, tách từ và cấp độ đều có thể sai.
 
@@ -203,7 +203,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 
 **Luồng.**
 1. Từ Library hoặc Home ("Continue watching"), người học mở video: player YouTube nhúng và transcript theo từng câu.
-2. Có thể chọn một **vùng học** (khoảng câu liên tiếp của transcript).
+2. **Vùng học do AI cắt (đã chốt 2026-11-05).** Lần đầu có người mở video, model chia transcript thành các phần theo nội dung (mỗi phần một chủ đề/tình huống, khoảng 30–120 giây, tối đa 40 câu/5 phút) kèm tên ngắn bằng ngôn ngữ hỗ trợ; server đổi thành khoảng câu chính xác, kiểm tra liền mạch và phủ hết transcript, rồi lưu dùng chung theo phiên bản transcript (mỗi video gọi model một lần). Mở màn xem khi chưa có vùng thì vùng học tự đặt vào phần chứa vị trí đã lưu; học xong thì "phần tiếp theo" là phần AI kế tiếp. Model lỗi hoặc trả lời không dùng được thì server cắt theo số câu (khoảng một phút) và không lưu, để lần sau hỏi lại. Người học vẫn có thể tự chọn lại vùng (khoảng câu liên tiếp của transcript). API: `GET /learner/me/library/videos/{id}/parts`; bảng `v3.transcript_parts` (migration nháp, chưa áp).
 3. Vị trí xem được lưu tự động; lần sau hiện thông báo tiếp tục từ vị trí đã lưu.
 
 **Quy tắc.**
@@ -416,6 +416,7 @@ Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (ch
 - Không lưu audio. Hủy khi đang xin quyền micro, đổi video hoặc rời màn hình: dừng micro và đóng kết nối; kết quả quyền micro đến muộn không được khởi động lại phiên.
 - Mỗi phiên kết thúc kèm lý do: `learner_ended`, `learner_left`, `time_limit`, `provider_unavailable`, `provider_closed`, `invalid_audio`, hoặc `policy`.
 - **Đã chốt:** chưa tính ngân sách lúc này; làm đủ tính năng rồi mới đo và tối ưu chi phí (rủi ro ghi ở mục 13). Thử gọi dịch vụ AI thật vẫn cần bạn duyệt từng lần theo `AGENTS.md`.
+- **Đã chốt (2026-11-05):** dùng AI ở chỗ làm tính năng tốt hơn, trong khoảng 40 USD tín dụng khi xây dựng, đo chi phí thật rồi tối ưu sau. Sổ chi phí AI: mỗi lần gọi model có cấu trúc ghi nhà cung cấp, model, tính năng (loại scope) và số token vào `v3.ai_usage_events` (không có dữ liệu người học; migration nháp, chưa áp); `scripts/ai_cost_report.py` tổng hợp theo tính năng và model với bảng giá do người chạy cung cấp. Chưa gồm Gemini Live (âm thanh) và Azure Speech. Câu ví dụ được viết ở nền ngay khi lưu từ (cùng API và hạn mức với nút "Tìm ví dụ"); công cụ tra từ của agent bật mặc định.
 
 **Ngoài phạm vi.** Thi thử; lưu bản ghi để nghe lại. Phản hồi phát âm luyện tập được mô tả tại FR-3.8, không phải điểm trình độ.
 
@@ -803,6 +804,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
 #### FR-8.3 Ôn tập ngữ pháp (trắc nghiệm soạn sẵn)
+**Cập nhật (2026-11-06).** A1 và HSK1 mở rộng từ 4 lên 8 điểm (48 câu mỗi trình độ), mỗi điểm có bài học; chủ dự án duyệt, mẫu duyệt là câu đầu của mỗi điểm.
 **Mục đích.** Là người học, tôi muốn có một mục riêng để luyện ngữ pháp bằng bài trắc nghiệm đã được thiết kế sẵn, bao phủ đầy đủ ngữ pháp.
 
 **Luồng.** Người học vào mục "Ôn tập ngữ pháp" (riêng, không phải Quick review); chọn trình độ hoặc một điểm ngữ pháp (hoặc theo loại lỗi mình hay mắc, nếu có); làm câu trắc nghiệm; xem đáp án kèm giải thích ngắn.

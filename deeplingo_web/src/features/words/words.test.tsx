@@ -479,6 +479,21 @@ describe("Shared video word actions", () => {
     view.unmount(); query.clear();
   });
 
+  it("asks for the saved word's examples in the background, and a failure there never fails the save", async () => {
+    const saved = { concept_id: CONCEPT, language_code: "en", text: "give up", kind: "phrase", gloss: "stop",
+      list: "saved", saved: true, save_source: "lookup" };
+    const post = vi.fn(async (path: string) => {
+      if (path.endsWith("/examples")) throw new Error("rate limited");
+      return saved;
+    });
+    const word = await new WordsApi({ post } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
+    expect(word.conceptId).toBe(CONCEPT);
+    expect(post.mock.calls.map(call => call[0])).toEqual(["/learner/me/words", `/learner/me/words/${CONCEPT}/examples`]);
+    const known = vi.fn(async () => ({ ...saved, list: "known", saved: false }));
+    await new WordsApi({ post: known } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
+    expect(known).toHaveBeenCalledTimes(1);
+  });
+
   it("serializes only an optional owned-video selector in the existing word-list request", async () => {
     const get = vi.fn(async (_path: string) => ({ words: [], summary: null }));
     const api = new WordsApi({ get } as never);

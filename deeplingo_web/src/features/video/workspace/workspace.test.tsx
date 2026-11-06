@@ -22,6 +22,7 @@ import {
   type VideoWorkspaceView,
 } from "./workspaceModels";
 import { parseSessionSummary, summaryLines } from "./sessionSummary";
+import { parseVideoParts, partAfter, partAt } from "./videoParts";
 
 const LIB = "aaaaaaaa-2222-3333-4444-555555555555";
 const TRACK = "bbbbbbbb-2222-3333-4444-555555555555";
@@ -583,5 +584,54 @@ describe("Xem ngữ cảnh (M1 S7d)", () => {
     await screen.findByText("Continuing from 00:08");
     player.send({ event: "onReady" });
     expect(player.seeks()).toEqual([8]);
+  });
+});
+
+// 2026-11-05: the study region opens on a part cut by AI on the server.
+describe("AI study parts", () => {
+  const part = (from: number, to: number, title: string) => ({
+    start_segment_id: segments[from].segment_id, end_segment_id: segments[to].segment_id,
+    start_ms: segments[from].start_ms, end_ms: segments[to].end_ms, segment_count: to - from + 1, title,
+  });
+  const aiParts = { transcript_id: TRACK, source: "ai", parts: [part(0, 9, "Chào hỏi"), part(10, 19, "Gọi món"), part(20, 29, "Thanh toán")] };
+
+  it("opens the part holding the saved position, shows its title and never moves the video", async () => {
+    const server = fakeServer({ position_ms: 50_000 });
+    const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(aiParts)) };
+    renderWorkspace(playback);
+    await waitFor(() => expect(playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[10].segment_id, segments[19].segment_id));
+    expect(playback.saveStudyRegion).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Gọi món")).toBeInTheDocument();
+  });
+
+  it("keeps a region the learner already has", async () => {
+    const server = fakeServer();
+    await server.playback.saveStudyRegion(LIB, segments[2].segment_id, segments[4].segment_id);
+    server.playback.saveStudyRegion.mockClear();
+    const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(aiParts)) };
+    renderWorkspace(playback);
+    await waitFor(() => expect(playback.getParts).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Change part" });
+    expect(playback.saveStudyRegion).not.toHaveBeenCalled();
+  });
+
+  it("without parts the learner can still choose a part by hand", async () => {
+    const server = fakeServer();
+    const playback = { ...server.playback, getParts: vi.fn(async () => { throw new ApiError("server", 503, {}); }) };
+    renderWorkspace(playback);
+    await waitFor(() => expect(playback.getParts).toHaveBeenCalled());
+    expect(playback.saveStudyRegion).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Choose part" })).toBeInTheDocument();
+  });
+
+  it("accepts the server parts and finds the part at a position and the part after a region", () => {
+    const parsed = parseVideoParts(aiParts);
+    expect(partAt(parsed.parts, 0)?.title).toBe("Chào hỏi");
+    expect(partAt(parsed.parts, 999_999)?.title).toBe("Chào hỏi");
+    expect(partAfter(parsed.parts, { end_segment_id: segments[9].segment_id })?.title).toBe("Gọi món");
+    expect(partAfter(parsed.parts, { end_segment_id: segments[29].segment_id })).toBeNull();
+    expect(() => parseVideoParts({ ...aiParts, parts: [] })).toThrow(ApiError);
+    expect(() => parseVideoParts({ ...aiParts, source: "guess" })).toThrow(ApiError);
+    expect(() => parseVideoParts({ ...aiParts, parts: [{ ...aiParts.parts[0], end_ms: 0 }] })).toThrow(ApiError);
   });
 });
