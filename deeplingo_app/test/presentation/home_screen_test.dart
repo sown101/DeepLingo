@@ -33,7 +33,6 @@ Widget _buildTestApp(
             (AppRoutes.home, 'Home'),
             (AppRoutes.review, 'Review'),
             (AppRoutes.library, 'Library'),
-            (AppRoutes.progress, 'Progress'),
             (AppRoutes.profile, 'Profile'),
           ])
             StatefulShellBranch(
@@ -142,7 +141,7 @@ void main() {
   );
 
   testWidgets(
-    'Home omits the retired skills card and keeps Progress in navigation',
+    'Home omits the retired skills card and has no Progress tab',
     (tester) async {
       await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
       await tester.pumpAndSettle();
@@ -152,14 +151,12 @@ void main() {
         findsNothing,
       );
       expect(find.text('Your progress'), findsNothing);
-      await tester.tap(find.byIcon(Icons.insights_outlined));
-      await tester.pumpAndSettle();
-      expect(find.text('Progress Flow'), findsOneWidget);
+      expect(find.byIcon(Icons.insights_outlined), findsNothing);
     },
   );
 
   testWidgets(
-    'Navigation Shell renders all 5 destinations and updates selected state',
+    'Navigation Shell renders all 4 destinations and updates selected state',
     (tester) async {
       await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
       await tester.pumpAndSettle();
@@ -167,15 +164,15 @@ void main() {
         'Home',
         'Review',
         'Library',
-        'Progress',
         'Profile',
       ]) {
         expect(find.text(label), findsWidgets);
       }
+      // The Progress tab was removed (2026-11-05), as on web.
+      expect(find.text('Progress'), findsNothing);
       for (final (icon, label) in [
         (Icons.local_library_outlined, 'Library'),
         (Icons.auto_stories_outlined, 'Review'),
-        (Icons.insights_outlined, 'Progress'),
         (Icons.person_outline_rounded, 'Profile'),
       ]) {
         await tester.tap(find.byIcon(icon));

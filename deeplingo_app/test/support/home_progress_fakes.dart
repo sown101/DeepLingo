@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:deeplingo_app/core/errors/app_failure.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_models.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
-import 'package:deeplingo_app/features/progress/domain/learning_progress.dart';
 import 'package:deeplingo_app/features/progress/domain/learner_stats.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -82,50 +81,4 @@ class HomeTestCalendar extends Fake implements LearnerStatsRepository {
       pending == null
       ? const ActivityCalendar(days: [], activeDays: 4, currentStreakDays: 4)
       : pending!.future;
-}
-
-ProgressWord progressWord(
-  int id, {
-  int rung = 0,
-  String text = 'tea',
-  DateTime? nextReviewAt,
-}) => ProgressWord(
-  conceptId: progressIdentity(id),
-  languageCode: 'en',
-  text: text,
-  saved: true,
-  status: 'active',
-  rung: rung,
-  nextReviewAt: nextReviewAt,
-);
-
-class ProgressTestRepository implements LearningProgressRepository {
-  List<ProgressWord> words = [];
-  SpeakingHistoryPage history = const SpeakingHistoryPage(
-    sessions: [],
-    nextCursor: null,
-  );
-  int wordCalls = 0;
-  int historyCalls = 0;
-  bool failWordsOnce = false;
-
-  @override
-  Future<List<ProgressWord>> loadWords(String languageCode) async {
-    wordCalls++;
-    if (failWordsOnce) {
-      failWordsOnce = false;
-      throw const NetworkFailure();
-    }
-    return words;
-  }
-
-  @override
-  Future<SpeakingHistoryPage> loadSpeakingHistory(
-    String languageCode, {
-    String? libraryItemId,
-    String? cursor,
-  }) async {
-    historyCalls++;
-    return history;
-  }
 }

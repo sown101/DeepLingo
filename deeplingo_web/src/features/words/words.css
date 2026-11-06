@@ -24,9 +24,16 @@
 .my-words .word-row .word-remove:hover { color:var(--danger-text); background:var(--danger-tint); }
 .my-words .words-empty { display:flex; align-items:center; flex-direction:column; gap:var(--space-2); padding:var(--space-6); color:var(--label-3); }
 .my-words .words-empty > svg { width:var(--space-5); height:var(--space-5); }
-.agent-notebook-topics > .card { padding:0; background:transparent; box-shadow:none; }
-.agent-notebook-topics fieldset { border:0; padding:0; margin:0; }
-.agent-notebook-topics fieldset legend { margin-bottom:var(--space-2); color:var(--label-3); font:400 13px/18px var(--font-sans); }
-.agent-notebook-topics fieldset label { padding:var(--space-1); border-bottom:1px solid var(--separator); font:400 15px/20px var(--font-sans); }
-.agent-focus > .agent-notebook-topics { max-width:var(--content-max); width:100%; margin-inline:auto; }
 @media (max-width:699px) { .my-words .mode-tabs .choice { font-size:13px; } }
+
+/* Quizlet-style study modes at the top of a word set (2026-11-05). */
+.study-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-1); }
+.study-mode { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); color: var(--label); text-decoration: none; }
+.study-mode__icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--radius-md); background: var(--blue-tint); color: var(--blue-text); }
+.study-mode__icon svg { width: 24px; height: 24px; }
+.study-mode__text { display: flex; flex-direction: column; min-width: 0; }
+.study-mode__text strong { font: 600 17px/22px var(--font-sans); }
+.study-mode__text span { color: var(--label-2); font: 400 13px/18px var(--font-sans); }
+.notebook-all { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); color: var(--label); text-decoration: none; }
+.notebook-all__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--blue-tint); color: var(--blue-text); }
+.notebook-all__icon svg { width: 22px; height: 22px; }

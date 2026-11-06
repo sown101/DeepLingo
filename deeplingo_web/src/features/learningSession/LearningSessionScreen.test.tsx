@@ -18,12 +18,12 @@ const decoded = (snapshot: unknown) => {
 };
 function setup() {
   const api = {
-    startExamplePractice:vi.fn(async () => ({session_id:ids.session,session_type:"practice",status:"planned",activity_count:2,created:false,next_session_activity_id:ids.sessionActivity})),
+    startKnownCheck:vi.fn(async () => ({session_id:ids.session,session_type:"practice",status:"planned",activity_count:2,created:false,next_session_activity_id:ids.sessionActivity})),
     next:vi.fn(),
     attempts:{submitAnswer:vi.fn(async (): Promise<AssessmentFeedback> => ({outcome:"correct",correct:true,score:1,feedbackText:"Correct."}))},
   };
-  return {api, mount:() => render(<MemoryRouter initialEntries={["/words/c1/practice"]}><Routes><Route path="/words/:conceptId/practice" element={
-    <ContainerProvider container={{learningSession:api} as unknown as AppContainer}><LearningSessionScreen examplePractice /></ContainerProvider>
+  return {api, mount:() => render(<MemoryRouter initialEntries={["/library/videos/v1/known-check/lo1"]}><Routes><Route path="/library/videos/:libraryItemId/known-check/:learningObjectId" element={
+    <ContainerProvider container={{learningSession:api} as unknown as AppContainer}><LearningSessionScreen /></ContainerProvider>
   } /></Routes></MemoryRouter>)};
 }
 
@@ -35,12 +35,12 @@ describe("W02 mounted Practice progression", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be prepared");
     expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
     expect(screen.queryByText(/Activity \d+ of \d+/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Practice complete")).not.toBeInTheDocument();
+    expect(screen.queryByText("Keep practising this word")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button",{name:"Retry"}));
     await screen.findByLabelText("Your answer for the blank");
     expect(screen.getByText("Practice progress")).toBeVisible();
     expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
-    expect(api.startExamplePractice).toHaveBeenCalledTimes(1);
+    expect(api.startKnownCheck).toHaveBeenCalledTimes(1);
     expect(api.next.mock.calls).toEqual([[ids.session],[ids.session]]);
     expect(screen.getByText("0 of 2")).toBeInTheDocument();
     expect(api.attempts.submitAnswer).not.toHaveBeenCalled();
@@ -60,11 +60,11 @@ describe("W02 mounted Practice progression", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading");
     expect(screen.getByText("Practice progress")).toBeVisible();
     expect(screen.getByText("0 of 2")).toHaveClass("session-progress-count");
-    expect(screen.queryByText("Practice complete")).not.toBeInTheDocument();
+    expect(screen.queryByText("Keep practising this word")).not.toBeInTheDocument();
     resolve(decoded({...raw,status:"completed",completed_count:2}));
-    await screen.findByText("Practice complete");
+    await screen.findByText("Keep practising this word");
     expect(screen.getByText("2 of 2")).toHaveClass("session-progress-count");
-    expect(api.startExamplePractice).toHaveBeenCalledTimes(1);
+    expect(api.startKnownCheck).toHaveBeenCalledTimes(1);
     expect(api.attempts.submitAnswer).not.toHaveBeenCalled();
   });
 
@@ -80,7 +80,7 @@ describe("W02 mounted Practice progression", () => {
     expect(screen.getByText("0 of 2")).toBeInTheDocument();
     expect(api.attempts.submitAnswer).toHaveBeenCalledWith(ids.sessionActivity,{text:"walked"});
     await userEvent.click(screen.getByRole("button",{name:"Continue"}));
-    await screen.findByText("Practice complete");
+    await screen.findByText("Keep practising this word");
     await waitFor(() => expect(api.next).toHaveBeenCalledTimes(2));
     expect(api.attempts.submitAnswer).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { localDay, planItemPath, type PlanItem } from "../plan/planModels";
 import { T, useT } from "../../i18n/i18n";
@@ -8,6 +8,7 @@ import { HomeEvidence } from "./HomeEvidence";
 import type { ActivityCalendar } from "../progress/progressApi";
 import "./home.css";
 import { Mascot } from "../../design/Mascot";
+import { VideoLibrary } from "../library/VideoLibrary";
 
 // Suggestions come from the server; navigation starts only when the learner chooses.
 export function HomeScreen() {
@@ -41,6 +42,8 @@ export function HomeScreen() {
         </div>
       ) : null}
       {planQuery.data ? <Suggestions items={planQuery.data.items} calendar={calendarQuery.data} calendarFailed={calendarQuery.isError} retryCalendar={() => void calendarQuery.refetch()} languageCode={planQuery.data.language_code} /> : null}
+      {/* The Library screen was folded into Home: the learner's videos and the link form live here. */}
+      <VideoLibrary />
     </section>
   );
 }
@@ -88,7 +91,7 @@ function Suggestions({ items, calendar, calendarFailed, retryCalendar, languageC
   const featured = visible.find((item) => item.kind === "video_practice");
   const evidence = <HomeEvidence calendar={calendar} calendarFailed={calendarFailed} retryCalendar={retryCalendar} languageCode={languageCode} />;
   if (visible.length === 0) return <>
-    <section className="dl-card home-empty"><Mascot state="listen" /><h2><T>You are all set for today.</T></h2><Link className="dl-btn dl-btn--primary" to="/library"><T>Add a video</T></Link></section>
+    <section className="dl-card home-empty"><Mascot state="listen" /><h2><T>You are all set for today.</T></h2></section>
     {evidence}
   </>;
 

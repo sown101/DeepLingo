@@ -56,7 +56,7 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await page.goto(`/library/videos/${VIDEO}/watch`);
     const transcript = page.getByRole("region", { name: "Transcript" });
     await expect(transcript).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to detail" })).toContainText("");
+    await expect(page.getByRole("link", { name: "Back home" })).toContainText("");
     expect(writes).toEqual([]);
     const player = page.locator(".player-frame");
     for (const tab of ["Dictation", "Shadowing", "Questions"]) {
@@ -94,17 +94,11 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await page.goto("/words/lists");
     await expect(page.getByRole("button", { name: "Agent suggests word groups" })).toHaveCount(0);
     await page.getByRole("button", { name: "Open agent" }).click();
-    await page.getByRole("button", { name: "Organise saved words" }).click();
-    const agent = page.getByRole("dialog", { name: "Agent conversation" });
-    await expect(agent.getByRole("checkbox", { name: /reservation/ })).toBeVisible();
-    await expect(agent.getByRole("button", { name: "Propose groups" })).toBeDisabled();
+    // Tata no longer groups saved words into notebooks; the learner makes notebooks.
+    await expect(page.getByRole("dialog", { name: "Agent conversation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Organise saved words" })).toHaveCount(0);
     expect(writes).toHaveLength(1);
     await page.getByRole("button", { name: "Close agent" }).click();
-    await page.goto("/learning-progress");
-    await expect(page.getByRole("heading", { name: "Your word stages" })).toBeVisible();
-    await expect(page.getByText("About these results")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "What to practise next" })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath("progress.png"), fullPage: true });
     await page.goto("/review/quick?mode=grammar");
     await expect(page.getByRole("list", { name: "Grammar roadmap" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Grammar review", exact: true })).toHaveCount(1);

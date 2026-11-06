@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
-import { LibraryScreen } from "./LibraryScreen";
+import { VideoLibrary } from "./VideoLibrary";
 
 it("orders suitable videos near 95 percent first, then challenging, hard and unprofiled", async () => {
   const titles = ["Hard", "Unprofiled", "Very familiar", "Near 95", "Challenge"];
@@ -20,8 +20,8 @@ it("orders suitable videos near 95 percent first, then challenging, hard and unp
     ]),
   } } as unknown as AppContainer;
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <ContainerProvider container={container}><MemoryRouter><LibraryScreen /></MemoryRouter></ContainerProvider>
+    <ContainerProvider container={container}><MemoryRouter><VideoLibrary /></MemoryRouter></ContainerProvider>
   </QueryClientProvider>);
-  await waitFor(() => expect(screen.getAllByRole("heading", { level: 2 }).map(item => item.textContent))
+  await waitFor(() => expect(screen.getAllByRole("heading", { level: 3 }).map(item => item.textContent))
     .toEqual(["Near 95", "Very familiar", "Challenge", "Hard", "Unprofiled"]));
 });

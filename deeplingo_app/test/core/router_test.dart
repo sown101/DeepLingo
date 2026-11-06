@@ -8,7 +8,6 @@ import 'package:deeplingo_app/features/onboarding/application/onboarding_bloc.da
 import 'package:deeplingo_app/features/onboarding/domain/language_selection.dart';
 import 'package:deeplingo_app/features/library/domain/library_repository.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_repository.dart';
-import 'package:deeplingo_app/features/progress/domain/learning_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,9 +108,6 @@ void main() {
             value: FakeLibraryRepository(),
           ),
           RepositoryProvider<StudyPlanRepository>.value(value: HomeTestPlan()),
-          RepositoryProvider<LearningProgressRepository>.value(
-            value: ProgressTestRepository(),
-          ),
         ],
         child: MultiBlocProvider(
           providers: [

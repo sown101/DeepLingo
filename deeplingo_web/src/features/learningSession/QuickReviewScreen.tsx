@@ -37,7 +37,12 @@ export function QuickReviewScreen() {
     setParams(next);
   }
   return <section className="stack session-screen review-screen">
-    <div className="page-head"><h1><T>Quick review</T></h1></div>
+    {/* A study mode of one set (a notebook or all words): its back button returns to that set. */}
+    <div className="page-head page-head--back">
+      <Link className="dl-icon-btn" to={groupId ? `/words/lists/${encodeURIComponent(groupId)}` : "/words"}
+        aria-label={t(groupId ? "Back to notebook" : "Back to all words")} title={t(groupId ? "Back to notebook" : "Back to all words")}><Icon name="back" /></Link>
+      <h1><T>Quick review</T></h1>
+    </div>
     <div className="review-controls">
       <SegmentedControl label={t("Review mode")} value={mode} onChange={value => select("mode", value)}
         idPrefix="review-tab" panelId={() => "review-panel"}
@@ -57,8 +62,6 @@ export function QuickReviewScreen() {
       <p><T>Notebooks could not be loaded.</T></p>
       <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}><T>Retry notebooks</T></button>
     </div> : null}
-    {groupId ? <Link className="dl-icon-btn" to={`/words/lists/${encodeURIComponent(groupId)}`}
-      aria-label={t("Back to notebook")} title={t("Back to notebook")}><Icon name="back" /></Link> : null}
     <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
       {mode === "review" && questionType === "cloze" && language?.split("-")[0] === "zh"
         ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}

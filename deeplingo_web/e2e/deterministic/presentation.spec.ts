@@ -38,7 +38,7 @@ async function setup(page: Page) {
       if (url.pathname === `${API}/learner/me/library/videos/${ids.libraryItem}`) {
         return json(route, libraryDetail);
       }
-      if (url.pathname.endsWith("/practice")) return json(route, practiceStart);
+      if (url.pathname.endsWith("/known-checks")) return json(route, practiceStart);
       if (url.pathname === `${API}/learner/me/video-learning-sessions/${ids.session}/next`) {
         return json(route, practiceNext.active);
       }
@@ -50,12 +50,13 @@ async function setup(page: Page) {
 }
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`Practice remains readable without horizontal overflow at ${width}px`, async ({ page }) => {
+  test(`A session remains readable without horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await setup(page);
 
-    await page.goto("/words/66666666-6666-6666-6666-666666666666/practice");
-    await expect(page.getByRole("heading", { name: "Practise a word", level: 1 })).toBeVisible();
+    // The one-word practice session was removed (2026-11-05); the "I know this" check runs the same session screen.
+    await page.goto(`/library/videos/${ids.libraryItem}/known-check/${ids.learningObject}`);
+    await expect(page.getByRole("heading", { name: "Quick check", level: 1 })).toBeVisible();
     await expect(page.getByText("Practice progress")).toBeVisible();
     await expect(page.locator(".session-progress-count")).toHaveText("0 of 2");
     await expect(page.getByLabel("Your answer for the blank")).toBeVisible();

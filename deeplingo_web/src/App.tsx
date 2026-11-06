@@ -1,5 +1,5 @@
 ﻿import { lazy, useCallback, useMemo } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "./app/AuthProvider";
 import { RequireAuth } from "./app/RequireAuth";
 import { RequireOnboarding } from "./app/RequireOnboarding";
@@ -23,19 +23,8 @@ const OnboardingScreen = lazy(() =>
 const HomeScreen = lazy(() =>
   import("./features/home/HomeScreen").then((m) => ({ default: m.HomeScreen })),
 );
-const LibraryScreen = lazy(() =>
-  import("./features/library/LibraryScreen").then((m) => ({ default: m.LibraryScreen })),
-);
-const VideoDetailScreen = lazy(() =>
-  import("./features/video/VideoDetailScreen").then((m) => ({ default: m.VideoDetailScreen })),
-);
 const WatchScreen = lazy(() =>
   import("./features/video/WatchScreen").then((m) => ({ default: m.WatchScreen })),
-);
-const LearningSessionScreen = lazy(() =>
-  import("./features/learningSession/LearningSessionScreen").then((m) => ({
-    default: m.LearningSessionScreen,
-  })),
 );
 const QuickReviewScreen = lazy(() =>
   import("./features/learningSession/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
@@ -52,9 +41,6 @@ const WordListScreen = lazy(() =>
 const MyWordsScreen = lazy(() =>
   import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
 );
-const LearningProgressScreen = lazy(() =>
-  import("./features/progress/LearningProgressScreen").then((m) => ({ default: m.LearningProgressScreen })),
-);
 const PrivacyScreen = lazy(() =>
   import("./features/privacy/PrivacyScreen").then((m) => ({ default: m.PrivacyScreen })),
 );
@@ -62,6 +48,9 @@ const AccountScreen = lazy(() =>
   import("./features/account/AccountScreen").then((m) => ({ default: m.AccountScreen })),
 );
 
+const LearningSessionScreen = lazy(() =>
+  import("./features/learningSession/LearningSessionScreen").then((m) => ({ default: m.LearningSessionScreen })),
+);
 const AgentScreen = lazy(() => import("./features/companion/AgentScreen").then(module => ({ default: module.AgentScreen })));
 const LandingScreen = lazy(() => import("./features/landing/LandingScreen").then(module => ({ default: module.LandingScreen })));
 
@@ -71,6 +60,12 @@ function AgentRedirect({ mode, practice }: { mode: string; practice?: string }) 
   params.set("mode", mode);
   if (practice) params.set("practice", practice);
   return <Navigate replace to={{ pathname: "/agent", search: `?${params}`, hash: location.hash }} state={location.state} />;
+}
+
+// The video detail page was removed: a video opens straight into Watch, which has every practice tool.
+function VideoRedirect() {
+  const { libraryItemId } = useParams();
+  return <Navigate replace to={`/library/videos/${libraryItemId}/watch`} />;
 }
 
 function ConfigGate({ children }: { children: React.ReactNode }) {
@@ -124,22 +119,26 @@ function AppRoutesWithContainer() {
           <Route path="/privacy" element={<I18nProvider language="vi"><PrivacyScreen /></I18nProvider>} />
           <Route path="/reset-password" element={<I18nProvider language="vi"><ResetPasswordScreen /></I18nProvider>} />
           <Route element={<RequireAuth />}>
-            <Route path="/onboarding" element={<OnboardingGate />} />
+            {/* Like sign-in, set-up speaks Vietnamese before the learner has chosen a support language. */}
+            <Route path="/onboarding" element={<I18nProvider language="vi"><OnboardingGate /></I18nProvider>} />
             <Route element={<RequireOnboarding />}>
               <Route element={<AppShell />}>
                 <Route path="/home" element={<HomeScreen />} />
-                <Route path="/library" element={<LibraryScreen />} />
-                <Route path="/library/videos/:libraryItemId" element={<VideoDetailScreen />} />
+                {/* The Library screen was folded into Home. */}
+                <Route path="/library" element={<Navigate to="/home" replace />} />
+                <Route path="/library/videos/:libraryItemId" element={<VideoRedirect />} />
                 <Route path="/library/videos/:libraryItemId/watch" element={<WatchScreen />} />
                 <Route
                   path="/library/videos/:libraryItemId/known-check/:learningObjectId"
-                  element={<LearningSessionScreen knownCheck />}
+                  element={<LearningSessionScreen />}
                 />
-                <Route path="/learning-progress" element={<LearningProgressScreen />} />
+                {/* The Progress screen was folded into Home's weekly card and the notebook's word stages. */}
+                <Route path="/learning-progress" element={<Navigate to="/home" replace />} />
                 <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/words/lists" element={<WordListsScreen />} />
                 <Route path="/words/lists/:listId" element={<WordListScreen />} />
-                <Route path="/words/:conceptId/practice" element={<LearningSessionScreen examplePractice />} />
+                {/* The one-word practice was removed (2026-11-05): the notebook's Learn mode asks the same questions. */}
+                <Route path="/words/:conceptId/practice" element={<Navigate to="/words" replace />} />
                 <Route path="/review/quick" element={<QuickReviewScreen />} />
                 <Route path="/library/videos/:libraryItemId/shadowing" element={<ShadowingScreen />} />
                 <Route path="/agent" element={<AgentScreen />} />

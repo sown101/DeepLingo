@@ -100,9 +100,7 @@ try {
   await verifyProductHome(page, BASE);
   record("home", "PASS", "rendered suggestions, weekly activity and saved words match server projections");
 
-  // 4. Library: import the shared public video
-  await page.getByRole("link", { name: "Library" }).first().click();
-  await page.waitForURL("**/library");
+  // 4. Home holds the video list and link form (the Library screen was folded into Home)
   await page.getByLabel("Paste a YouTube link").fill(IMPORT_URL);
   await page.getByRole("button", { name: "Add", exact: true }).click();
 
@@ -122,15 +120,8 @@ try {
   if (!readySeen) throw new Error("Library item never became ready");
   record("library-import", "PASS", IMPORT_URL);
 
-  // 5. Video Detail
-  await page.getByRole("link", { name: "Open" }).click();
-  await page.waitForURL("**/library/videos/**");
-  await page.getByRole("heading", { name: "Me at the zoo" }).waitFor();
-  const practiceVisible = (await page.getByRole("link", { name: "Practice" }).count()) > 0;
-  record("video-detail", "PASS", practiceVisible ? "learning_status=ready (Practice CTA shown)" : "no Practice CTA yet");
-
-  // 6. Watch: player + transcript synchronization surface
-  await page.getByRole("link", { name: "Watch" }).click();
+  // 5-6. A video opens straight into Watch (the detail page was removed): player + transcript
+  await page.getByRole("link", { name: "Me at the zoo" }).first().click();
   await page.waitForURL("**/watch");
   await page.locator(".player-frame iframe").waitFor({ state: "visible" });
   await page.locator(".transcript-row").first().waitFor();

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { RouteContentLoading } from "../../app/RouteSuspense";
 import { T, useT } from "../../i18n/i18n";
 import "./agent.css";
@@ -7,12 +7,10 @@ import "./agent.css";
 const CompanionScreen = lazy(() => import("./CompanionScreen").then(module => ({ default: module.CompanionScreen })));
 const RealtimeScreen = lazy(() => import("./RealtimeScreen").then(module => ({ default: module.RealtimeScreen })));
 const JamScreen = lazy(() => import("../speaking/JamScreen").then(module => ({ default: module.JamScreen })));
-const AgentNotebookTopics = lazy(() => import("./AgentNotebookTopics").then(module => ({ default: module.AgentNotebookTopics })));
 
 export function AgentScreen() {
   const t = useT();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const mode = params.get("mode") ?? "voice";
   const topicPicker = ["topic", "roleplay"].includes(params.get("practice") ?? "");
   const jam = params.get("practice") === "jam";
@@ -47,7 +45,7 @@ export function AgentScreen() {
       <p className="agent-privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z" /></svg><T>Audio recordings are not stored.</T></p>
     </header>
     <Suspense fallback={<RouteContentLoading />}>
-      {params.get("practice") === "organise" ? <AgentNotebookTopics initialConceptId={params.get("word") ?? ""} onBack={() => navigate(path("free"))} /> : jam ? <JamScreen /> : mode === "voice" ? <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker} /> : <CompanionScreen />}
+      {jam ? <JamScreen /> : mode === "voice" ? <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker} /> : <CompanionScreen />}
     </Suspense>
   </section>;
 }

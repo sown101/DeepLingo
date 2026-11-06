@@ -68,20 +68,4 @@ class ApiNotebooksRepository {
       api.request('DELETE', '${_path(id)}/lines/${notebookId(line)}');
   Future<void> removeMember(String id, String concept) =>
       api.request('DELETE', '${_path(id)}/words/${notebookId(concept)}');
-  Future<List<NotebookTopicGroup>> propose(Set<String> ids) async =>
-      NotebookTopicGroup.proposal(
-        await api.post(
-          '/learner/me/lists/topic-proposals',
-          body: {'concept_ids': ids.toList()},
-        ),
-        ids,
-      );
-  Future<String> apply(NotebookTopicGroup group) async => notebookId(
-    notebookObject(
-      await api.post(
-        '/learner/me/lists/apply-topic-proposal',
-        body: group.toJson(),
-      ),
-    )['group_id'],
-  );
 }

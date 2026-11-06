@@ -17,7 +17,6 @@ void main() {
     'lib/features/words/presentation/my_words_screen.dart',
     'lib/features/words/presentation/notebooks_screen.dart',
     'lib/features/words/presentation/notebook_screen.dart',
-    'lib/features/words/presentation/notebook_topic_suggestions.dart',
     'lib/features/privacy/presentation/profile_screen.dart',
     'lib/features/privacy/presentation/profile_settings.dart',
   ]) {

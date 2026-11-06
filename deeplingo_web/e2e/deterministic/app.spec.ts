@@ -312,15 +312,18 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page).toHaveURL(new RegExp(`/library/videos/${LIB_ID}/watch$`));
   });
 
-  test("Review is reached from the navigation, which links to Quick review's two modes", async ({ page }) => {
+  test("Review is a study mode of a word set, reached from the notebook", async ({ page }) => {
     await page.goto("/home");
-    // The old Review session stays retired.
+    // The old Review session stays retired, and Review is no longer a tab (2026-11-05).
     await expect(page.getByRole("link", { name: "Open Review" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Review", exact: true })).toHaveAttribute("href", "/review/quick");
+    await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
+    await page.goto("/words");
+    await expect(page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }))
+      .toHaveAttribute("href", "/review/quick?mode=review");
     // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Progress" })).toHaveAttribute("href", "/learning-progress");
+    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
   });
 
   test("Profile menu changes languages and declared level without reminders in My words", async ({ page }, info) => {
@@ -352,7 +355,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "en", support_language: "vi", declared_level: "B1" });
     await page.goto("/words");
-    await expect(page.getByRole("heading", { name: "My words", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "All words", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("New words per day", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Account menu", exact: true }).click();
@@ -403,7 +406,7 @@ test.describe("deterministic browser gate — signed in", () => {
     for (const notebook of notebooks) {
       await page.getByRole("link", { name: notebook.name, exact: true }).click();
       await expect(page.getByText("elephant", { exact: true })).toBeVisible();
-      await page.getByRole("link", { name: "Review this notebook" }).click();
+      await page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }).click();
       await expect(page).toHaveURL(new RegExp(`group_id=${notebook.id}`));
       await expect(page.getByText("What does “elephant” mean?", { exact: true })).toBeVisible();
       await page.getByRole("link", { name: "Back to notebook" }).click();
@@ -813,13 +816,15 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("We could not make your summary. Please try again.")).toBeVisible();
   });
 
-  test("Library shows ready navigation and retry only for retryable failures", async ({ page }) => {
+  test("Home lists the videos, opens a ready one in Watch and retries only retryable failures", async ({ page }) => {
     await page.goto("/library");
-    await expect(page.getByText("Me at the zoo")).toBeVisible();
-    await expect(page.getByText("Ready for practice")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}`);
-    await expect(page.getByText("The video is unavailable")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/home$/);
+    const videos = page.getByRole("region", { name: "Your videos" });
+    await expect(videos.getByText("Me at the zoo")).toBeVisible();
+    await expect(videos.getByText("Ready for practice")).toBeVisible();
+    await expect(videos.getByRole("link", { name: "Me at the zoo" })).toHaveAttribute("href", `/library/videos/${LIB_ID}/watch`);
+    await expect(videos.getByText("The video is unavailable")).toBeVisible();
+    await expect(videos.getByRole("button", { name: /^Retry$/ })).toHaveCount(0);
   });
 
   test("retired Learn route no longer opens the video learning page", async ({ page }) => {
@@ -828,12 +833,11 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("heading", { name: "Learn from this video", exact: true })).toHaveCount(0);
   });
 
-  test("Video Detail shows server learning states and no new video Practice (M1 Q1)", async ({ page }) => {
+  test("the retired video detail page opens Watch, with no new video Practice (M1 Q1)", async ({ page }) => {
     await page.goto(`/library/videos/${LIB_ID}`);
-    await expect(page.getByRole("heading", { name: "Me at the zoo" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Ready for practice" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/library/videos/${LIB_ID}/watch$`));
+    await expect(page.locator(".player-frame iframe")).toBeVisible();
     await expect(page.getByRole("link", { name: "Practice", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Watch" })).toBeVisible();
   });
 
   test("Watch renders the player and trusted transcript synchronization surface", async ({ page }) => {
@@ -1128,9 +1132,9 @@ test.describe("narrow viewport (mobile web)", () => {
     expect(overflow).toBeLessThanOrEqual(1);
   });
 
-  test("Library cards stack without horizontal overflow", async ({ page }) => {
-    await page.goto("/library");
-    await expect(page.getByText("Me at the zoo")).toBeVisible();
+  test("Home video cards stack without horizontal overflow", async ({ page }) => {
+    await page.goto("/home");
+    await expect(page.getByRole("region", { name: "Your videos" }).getByText("Me at the zoo")).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

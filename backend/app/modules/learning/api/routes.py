@@ -3,8 +3,6 @@ from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, status
-from app.bootstrap.wiring.notebook_topics import get_notebook_topics_service
-from app.modules.learning.application.notebook_topics import NotebookTopicsService, TopicError, TopicGroup, TopicProposal, TopicSelection
 
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
@@ -36,28 +34,6 @@ from app.modules.learning.application.views import ActivityExecutionResult
 from app.modules.learning.api.grammar_review import router as grammar_review_router
 
 router = APIRouter()
-
-
-@router.post("/learner/me/lists/topic-proposals", response_model=TopicProposal)
-def propose_notebook_topics(body: TopicSelection, current_user: CurrentUser = Depends(require_authenticated_user),
-                            service: NotebookTopicsService = Depends(get_notebook_topics_service)):
-    try:
-        return service.propose(current_user, body)
-    except TopicError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Notebook suggestions unavailable") from exc
-
-
-@router.post("/learner/me/lists/apply-topic-proposal", response_model=dict)
-def apply_notebook_topic(body: TopicGroup, current_user: CurrentUser = Depends(require_authenticated_user),
-                         service: NotebookTopicsService = Depends(get_notebook_topics_service)):
-    try:
-        return service.apply(current_user, body)
-    except TopicError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Notebook update unavailable") from exc
 
 
 @router.get("/learner/me/session-activities/{session_activity_id}/execute", response_model=ActivityExecutionResult)
