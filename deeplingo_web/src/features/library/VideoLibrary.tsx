@@ -7,11 +7,11 @@ import type { LibraryVideoSummary } from "../../lib/api/dto";
 import { CoverageBadge } from "../coverage/CoverageViews";
 import type { CoverageSummary } from "../coverage/coverageModels";
 import { T, useT, tr } from "../../i18n/i18n";
-import { Mascot } from "../../design/Mascot";
 
 const POLL_INTERVAL_MS = 4_000;
 
-export function LibraryScreen() {
+// The learner's videos, shown on Home: one link form and every video, ranked by how well it fits.
+export function VideoLibrary() {
   const t = useT();
   const { library, coverage } = useContainer();
   const queryClient = useQueryClient();
@@ -123,10 +123,8 @@ export function LibraryScreen() {
   const validImportUrl = importUrl.trim().length <= 2048 && /^https?:\/\/[^\s]+$/i.test(importUrl.trim());
 
   return (
-    <section className="stack library-screen">
-      <div className="page-head">
-        <h1><T>Library</T></h1>
-      </div>
+    <section className="stack library-screen" aria-labelledby="home-videos-title">
+      <h2 id="home-videos-title"><T>Your videos</T></h2>
 
       <form className="library-import-bar" onSubmit={event => {
         event.preventDefault();
@@ -150,11 +148,11 @@ export function LibraryScreen() {
         </div>
       ) : null}
 
-      {libraryQuery.isLoading ? <p role="status"><T>Loading your Library…</T></p> : null}
+      {libraryQuery.isLoading ? <p role="status"><T>Loading your videos…</T></p> : null}
 
       {libraryQuery.isError ? (
         <div className="card error-card" role="alert">
-          <p><T>Your Library could not be loaded.</T></p>
+          <p><T>Your videos could not be loaded.</T></p>
           <button type="button" className="btn secondary" onClick={refresh}>
             <T>Retry</T>
           </button>
@@ -162,10 +160,7 @@ export function LibraryScreen() {
       ) : null}
 
       {!libraryQuery.isLoading && !libraryQuery.isError && videos.length === 0 ? (
-        <div className="card empty-state">
-          <Mascot state="listen" />
-          <h2><T>Your Library is empty</T></h2>
-        </div>
+        <p className="muted"><T>Paste a YouTube link to start learning from it.</T></p>
       ) : null}
 
       <ul className="library-list">
@@ -215,7 +210,7 @@ function LibraryCard({
         {video.duration_ms !== null && video.duration_ms > 0 ? <span className="library-dur">{formatDuration(video.duration_ms)}</span> : null}
       </div>
       <div className="library-body">
-        <h2>{ready ? <Link to={`/library/videos/${video.library_item_id}`}>{video.title}</Link> : video.title}</h2>
+        <h3>{ready ? <Link to={`/library/videos/${video.library_item_id}/watch`}>{video.title}</Link> : video.title}</h3>
         <p className="muted">
           {video.language_code}
           {ready && video.learning_status === "ready"

@@ -17,7 +17,6 @@ import '../features/concept/domain/concept_repository.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
 import '../features/onboarding/domain/onboarding_repository.dart';
 import '../features/progress/data/api_learner_stats_repository.dart';
-import '../features/progress/domain/learning_progress.dart';
 import '../features/progress/domain/learner_stats.dart';
 import '../features/review/domain/review_forecast.dart';
 import '../features/library/domain/library_repository.dart';
@@ -49,7 +48,6 @@ class DeepLingoV2App extends StatelessWidget {
     required this.onboardingBloc,
     required this.libraryRepository,
     required this.learningSessionRepository,
-    required this.learningProgressRepository,
     this.pendingAttempts,
     super.key,
   });
@@ -63,7 +61,6 @@ class DeepLingoV2App extends StatelessWidget {
   final OnboardingBloc onboardingBloc;
   final LibraryRepository libraryRepository;
   final LearningSessionRepository learningSessionRepository;
-  final LearningProgressRepository learningProgressRepository;
   final PendingAttemptStore? pendingAttempts;
 
   @override
@@ -92,9 +89,6 @@ class DeepLingoV2App extends StatelessWidget {
       ),
       RepositoryProvider<LearningSessionRepository>.value(
         value: learningSessionRepository,
-      ),
-      RepositoryProvider<LearningProgressRepository>.value(
-        value: learningProgressRepository,
       ),
       RepositoryProvider<ConceptRepository>(
         create: (_) => ApiConceptRepository(api),

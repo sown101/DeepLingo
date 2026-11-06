@@ -1,16 +1,8 @@
 import type { ApiClient } from "../../lib/api/apiClient";
 import { ApiError } from "../../lib/api/errors";
-import { parseSpeakingHistory, type SpeakingHistoryPage } from "./learningProgressModels";
 
 export class ProgressApi {
   constructor(private readonly client: ApiClient) {}
-
-  async loadSpeakingHistory(languageCode: "en" | "zh", libraryItemId?: string, cursor?: string): Promise<SpeakingHistoryPage> {
-    const query: Record<string, string> = { language_code: languageCode, limit: "20" };
-    if (libraryItemId) query.library_item_id = libraryItemId;
-    if (cursor) query.cursor = cursor;
-    return parseSpeakingHistory(await this.client.get<unknown>("/learner/me/speaking-sessions", { query }));
-  }
 
   async loadActivityCalendar(days = 84): Promise<ActivityCalendar> {
     return parseActivityCalendar(

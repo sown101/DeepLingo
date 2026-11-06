@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { LibraryScreen } from "./LibraryScreen";
+import { VideoLibrary } from "./VideoLibrary";
 import type { LibraryApi } from "./libraryApi";
 import type { LibraryVideoDetail, LearnerVideoImportResponse } from "../../lib/api/dto";
 import { ContainerProvider } from "../../app/container";
@@ -53,8 +53,8 @@ function fakeLibraryApi(overrides: Partial<LibraryApi> = {}): LibraryApi {
 
 describe("Library", () => {
   it.each([false, true])("has only one import form, including when videos exist: %s", async (hasVideo) => {
-    renderWithProviders(<LibraryScreen />, { library: fakeLibraryApi({ listVideos: vi.fn().mockResolvedValue(hasVideo ? [readyItem] : []) }) });
-    await screen.findByText(hasVideo ? "Me at the zoo" : "Your Library is empty");
+    renderWithProviders(<VideoLibrary />, { library: fakeLibraryApi({ listVideos: vi.fn().mockResolvedValue(hasVideo ? [readyItem] : []) }) });
+    await screen.findByText(hasVideo ? "Me at the zoo" : "Paste a YouTube link to start learning from it.");
     expect(screen.queryByRole("button", { name: "Add video" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add your first video" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Add" })).toHaveLength(1);
@@ -62,21 +62,22 @@ describe("Library", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("shows ready items as a link to the video", async () => {
-    renderWithProviders(<LibraryScreen />, { library: fakeLibraryApi() });
+  it("shows ready items as a link straight into Watch", async () => {
+    renderWithProviders(<VideoLibrary />, { library: fakeLibraryApi() });
     expect(await screen.findByText("Me at the zoo")).toBeInTheDocument();
     expect(screen.getByText("Ready for practice")).toBeInTheDocument();
-    // Card titles are h2: valid h1 (page) -> h2 (card) heading order.
-    expect(screen.getByRole("heading", { name: "Me at the zoo", level: 2 })).toBeInTheDocument();
+    // On Home: h1 (greeting) -> h2 (Your videos) -> h3 (card).
+    expect(screen.getByRole("heading", { name: "Your videos", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Me at the zoo", level: 3 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Me at the zoo" })).toHaveAttribute(
       "href",
-      "/library/videos/11111111-1111-1111-1111-111111111111",
+      "/library/videos/11111111-1111-1111-1111-111111111111/watch",
     );
   });
 
   it("import submits only the learner-pasted URL", async () => {
     const library = fakeLibraryApi();
-    renderWithProviders(<LibraryScreen />, { library });
+    renderWithProviders(<VideoLibrary />, { library });
     await screen.findByText("Me at the zoo");
     await userEvent.type(screen.getByLabelText("Paste a YouTube link"), "https://youtu.be/jNQXAC9IVRw{Enter}");
     await vi.waitFor(() => expect(library.importVideo).toHaveBeenCalled());
@@ -88,7 +89,7 @@ describe("Library", () => {
     let complete!: (value: LearnerVideoImportResponse) => void;
     const pending = new Promise<LearnerVideoImportResponse>(resolve => { complete = resolve; });
     const library = fakeLibraryApi({ importVideo: vi.fn().mockReturnValue(pending) });
-    renderWithProviders(<LibraryScreen />, { library });
+    renderWithProviders(<VideoLibrary />, { library });
     await screen.findByText("Me at the zoo");
     const input = screen.getByLabelText("Paste a YouTube link");
     const submit = screen.getByRole("button", { name: "Add" });
@@ -109,7 +110,7 @@ describe("Library", () => {
   it("shows a safe API error in the same form and retains the URL for retry", async () => {
     const { ApiError } = await import("../../lib/api/errors");
     const library = fakeLibraryApi({ importVideo: vi.fn().mockRejectedValue(new ApiError("validation", 400, { code: "invalid_video_url", message: "private diagnostic" })) });
-    renderWithProviders(<LibraryScreen />, { library });
+    renderWithProviders(<VideoLibrary />, { library });
     await screen.findByText("Me at the zoo");
     const input = screen.getByLabelText("Paste a YouTube link");
     await userEvent.type(input, "https://example.test/video{Enter}");
@@ -139,7 +140,7 @@ describe("Library", () => {
         },
       ]),
     });
-    renderWithProviders(<LibraryScreen />, { library });
+    renderWithProviders(<VideoLibrary />, { library });
     expect(await screen.findByText("Dead video")).toBeInTheDocument();
     const retryButtons = screen.getAllByRole("button", { name: /^Retry$/ });
     expect(retryButtons).toHaveLength(1);
@@ -156,7 +157,7 @@ describe("Library", () => {
         },
       ]),
     });
-    renderWithProviders(<LibraryScreen />, { library });
+    renderWithProviders(<VideoLibrary />, { library });
     expect(await screen.findByText(/The video is unavailable/)).toBeInTheDocument();
     expect(screen.queryByText(/internal trace/)).toBeNull();
   });
@@ -164,7 +165,7 @@ describe("Library", () => {
 
 describe("Import limits", () => {
   it("explains the new-video budget and the request rate limit without echoing server text", async () => {
-    const { importErrorMessage } = await import("./LibraryScreen");
+    const { importErrorMessage } = await import("./VideoLibrary");
     const { ApiError } = await import("../../lib/api/errors");
     const budget = importErrorMessage(new ApiError("unknown" as never, 429, { code: "new_video_budget_exhausted", message: "internal" }));
     expect(budget).toContain("limit for importing new videos");

@@ -1,4 +1,5 @@
-import { useContext, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { StudyModes } from "./StudyModes";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
@@ -14,7 +15,6 @@ import {
 } from "./wordsModels";
 import "./words.css";
 import { Icon } from "../../design/Icon";
-import { AgentPanelContext } from "../../app/AgentPanelContext";
 import { T, useT, tr } from "../../i18n/i18n";
 
 type Filter = "all" | Exclude<WordStatus, "backlog">;
@@ -68,9 +68,12 @@ export function MyWordsScreen() {
 
   return (
     <section className="stack my-words">
-      <div className="row between">
-        <h1><T>My words</T></h1>
+      <div className="page-head page-head--back">
+        <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
+        <h1><T>All words</T></h1>
       </div>
+
+      <StudyModes />
 
       {language ? <AddWord languageCode={language} /> : null}
 
@@ -205,11 +208,6 @@ function WordExamples({ word }: { word: MyWord }) {
           <ul className="example-list">
             {items.map((item) => <ExampleItem key={item.id} example={item} />)}
           </ul>
-          {items.length > 0 ? (
-            <Link className="btn secondary small" to={`/words/${encodeURIComponent(word.conceptId)}/practice`}>
-              <T>Practise this word</T>
-            </Link>
-          ) : null}
           {items.length === 0 ? (
             <div>
               <p className="small muted"><T>This word has no example yet.</T></p>
@@ -272,7 +270,6 @@ interface Pick {
 }
 
 function AddWord({ languageCode }: { languageCode: string }) {
-  const agent = useContext(AgentPanelContext);
   const t = useT();
   const { words } = useContainer();
   const queryClient = useQueryClient();
@@ -329,7 +326,6 @@ function AddWord({ languageCode }: { languageCode: string }) {
       </form>
       {search.isError ? <p className="error" role="alert">{searchError(search.error)}</p> : null}
       {added ? <p role="status" className="feedback correct"><T added={added.text}>{"“{added}” was added to your words."}</T></p> : null}
-      {added && agent?.openTopics ? <button type="button" className="btn secondary small" onClick={() => agent.openTopics?.(added.conceptId)}><T>Organise with Tata</T></button> : null}
       {pending ? (
         <div role="alert" className="above-level-confirm stack">
           <p>

@@ -6,7 +6,6 @@ import { parseMyWord, type WordStatus } from "./wordsModels";
 
 // The server reads at most this many lines per request; a longer paste is sent in batches.
 export const MAX_BATCH_LINES = 50;
-export const MAX_LIST_ROWS = 500;
 
 export interface ListSummary {
   id: string;

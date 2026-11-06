@@ -10,7 +10,6 @@ import '../../onboarding/domain/onboarding_repository.dart';
 import '../../shared/learner_scope.dart';
 import '../data/api_notebooks_repository.dart';
 import '../domain/notebooks.dart';
-import 'notebook_topic_suggestions.dart';
 
 class NotebooksScreen extends StatefulWidget {
   const NotebooksScreen({super.key});
@@ -23,7 +22,7 @@ class _NotebooksScreenState extends State<NotebooksScreen>
   final _name = TextEditingController();
   String? _language;
   List<NotebookSummary>? _items;
-  bool _failed = false, _busy = false, _showSuggestions = false;
+  bool _failed = false, _busy = false;
   int _loadVersion = 0;
   String? _createError;
   ReviewStrings get s => ReviewStrings.of(context);
@@ -44,7 +43,6 @@ class _NotebooksScreenState extends State<NotebooksScreen>
       _name.clear();
       _failed = false;
       _busy = false;
-      _showSuggestions = false;
       _createError = null;
     });
     if (authenticated) _load();
@@ -68,7 +66,6 @@ class _NotebooksScreenState extends State<NotebooksScreen>
       setState(() {
         if (_language != null && _language != language) {
           _name.clear();
-          _showSuggestions = false;
           _createError = null;
         }
         _language = language;
@@ -137,22 +134,6 @@ class _NotebooksScreenState extends State<NotebooksScreen>
             onPressed: () => context.go(AppRoutes.myWords),
             child: Text(s.t('Back to my words')),
           ),
-          OutlinedButton(
-            key: const Key('topic-suggestions'),
-            onPressed: _language == null
-                ? null
-                : () => setState(() => _showSuggestions = !_showSuggestions),
-            child: Text(
-              _showSuggestions
-                  ? s.t('Close suggestions')
-                  : s.t('Agent suggests word groups'),
-            ),
-          ),
-          if (_showSuggestions && _language != null)
-            NotebookTopicSuggestions(
-              key: ValueKey(_language),
-              language: _language!,
-            ),
           TextField(
             key: const Key('notebook-name'),
             controller: _name,

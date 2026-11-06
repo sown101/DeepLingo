@@ -66,18 +66,6 @@ void main() {
           expect(find.text(s.t('Notebooks')), findsWidgets);
           expect(tester.takeException(), isNull);
           await binding.takeScreenshot('group-c-$support-notebooks-320-2x');
-          await press(tester, 'topic-suggestions');
-          await press(tester, 'topic-word-${reviewId(20)}');
-          await press(tester, 'propose-groups');
-          expect(f.requests('POST', '/apply-topic-proposal'), isEmpty);
-          await tester.ensureVisible(find.byKey(const Key('confirm-group-0')));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-          await binding.takeScreenshot('group-c-$support-proposal-320-2x');
-          await press(tester, 'confirm-group-0');
-          expect(f.requests('POST', '/apply-topic-proposal'), hasLength(1));
-          await press(tester, 'discard-proposal');
-          expect(f.requests('POST', '/apply-topic-proposal'), hasLength(1));
           f.router.go('/words/lists/${reviewId(700)}');
           await tester.pumpAndSettle();
           await tester.enterText(

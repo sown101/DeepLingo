@@ -30,7 +30,6 @@ void main() {
             'Home',
             'Review',
             'Library',
-            'Progress',
             'Profile',
           ]) {
             expect(find.text(s.t(key)), findsWidgets);

@@ -11,7 +11,6 @@ import 'package:deeplingo_app/features/library/data/api_library_repository.dart'
 import 'package:deeplingo_app/features/onboarding/application/onboarding_bloc.dart';
 import 'package:deeplingo_app/features/onboarding/data/api_onboarding_repository.dart';
 import 'package:deeplingo_app/features/plan/domain/plan_models.dart';
-import 'package:deeplingo_app/features/progress/data/api_learning_progress_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -221,7 +220,6 @@ void main() {
           onboardingBloc: bloc,
           libraryRepository: ApiLibraryRepository(api, cache: cache),
           learningSessionRepository: _UnusedLearning(),
-          learningProgressRepository: ApiLearningProgressRepository(api),
         ),
       );
       await tester.pumpAndSettle();

@@ -41,7 +41,7 @@ export function CompanionScreen() {
         topicId={params.get("topic") ?? undefined}
         scenarioId={params.get("scenario") ?? undefined}
         swapRoles={params.get("swap") === "1"}
-        onLeave={() => navigate(selected.item ? `/library/videos/${selected.item}` : "/home")}
+        onLeave={() => navigate(selected.item ? `/library/videos/${selected.item}/watch` : "/home")}
       />
     </div>
   );

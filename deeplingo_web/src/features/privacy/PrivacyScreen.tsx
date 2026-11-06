@@ -1,5 +1,6 @@
-import { Link } from "react-router-dom";
-import { T } from "../../i18n/i18n";
+import { Link, useNavigate } from "react-router-dom";
+import { T, useT } from "../../i18n/i18n";
+import { Icon } from "../../design/Icon";
 
 // Mirrors docs/product/PRIVACY_NOTICE.md (draft). Update both together.
 const PROVIDERS: [string, string, string][] = [
@@ -13,9 +14,16 @@ const PROVIDERS: [string, string, string][] = [
 ];
 
 export function PrivacyScreen() {
+  const t = useT();
+  const navigate = useNavigate();
+  // Opened from sign-in or from Profile: go back there; a direct visit goes to the start page.
+  const back = () => (window.history.length > 1 ? navigate(-1) : navigate("/"));
   return (
     <div className="page privacy-screen">
-      <h1><T>Quyền riêng tư</T></h1>
+      <div className="page-head page-head--back">
+        <button type="button" className="dl-icon-btn" onClick={back} aria-label={t("Back")} title={t("Back")}><Icon name="back" /></button>
+        <h1><T>Quyền riêng tư</T></h1>
+      </div>
       <p className="muted small"><T>Bản nháp cập nhật ngày 29/10/2026, áp dụng cho bản thử nghiệm.</T></p>
 
       <h2><T>1. Chúng tôi thu thập gì</T></h2>

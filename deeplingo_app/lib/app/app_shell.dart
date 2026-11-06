@@ -54,11 +54,6 @@ class AppShell extends StatelessWidget {
             label: s.t('Library'),
           ),
           AppTabItem(
-            icon: Icons.insights_outlined,
-            selectedIcon: Icons.insights_rounded,
-            label: s.t('Progress'),
-          ),
-          AppTabItem(
             icon: Icons.person_outline_rounded,
             selectedIcon: Icons.person_rounded,
             label: s.t('Profile'),

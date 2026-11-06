@@ -2,8 +2,6 @@
 // No authority fields (expected answers, mastery, review state, provider
 // diagnostics) are modeled; unknown fields are ignored defensively.
 
-export type Uuid = string;
-
 export type ProcessingStatus = "pending" | "processing" | "ready" | "failed";
 export type LearningPreparationStatus =
   | "not_started"
@@ -204,72 +202,6 @@ export interface VideoLearningSessionNext {
   // Known checks only: whether the finished check marked the word known.
   known?: boolean | null;
 }
-
-export interface AttemptRecord {
-  attempt_id: string;
-  session_activity_id: string;
-  attempt_number: number;
-  activity_type: ActivityType;
-  status: string;
-  submitted_at: string | null;
-}
-
-export interface AttemptSubmissionResult {
-  status: string;
-  attempt: AttemptRecord;
-  metadata: Record<string, unknown>;
-}
-
-export type LearnerAssessmentOutcome = "correct" | "incorrect";
-
-export interface LearnerAssessmentFeedback {
-  outcome: LearnerAssessmentOutcome;
-  correct: boolean;
-  score: number;
-  feedback_text: string;
-}
-
-export type ReviewMode =
-  | "concept_to_meaning"
-  | "meaning_to_concept"
-  | "audio_to_text"
-  | "text_to_meaning"
-  | "production_prompt"
-  | "shadowing_prompt";
-
-export interface ReviewQueuePreview {
-  available_count: number;
-  due_count: number;
-  overdue_count: number;
-  new_count: number;
-}
-
-export interface ReviewSessionProgress {
-  total: number;
-  completed: number;
-  pending: number;
-  ready: number;
-  failed: number;
-  remaining: number;
-  current_position: number | null;
-}
-
-export interface ReviewSessionState {
-  status: "nothing_due" | "active" | "completed" | "materialization_failed";
-  progress: ReviewSessionProgress;
-  session: { id: string } | null;
-  current_activity: ActivityExecutionResult | null;
-  created?: boolean;
-  messages?: string[];
-}
-
-export type SkillType =
-  | "listening"
-  | "reading"
-  | "vocabulary"
-  | "grammar"
-  | "speaking"
-  | "pronunciation";
 
 export interface Language {
   code: string;

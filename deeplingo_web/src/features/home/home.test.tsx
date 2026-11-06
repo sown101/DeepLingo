@@ -146,7 +146,7 @@ describe("Home led by the agent (FR-4.2)", () => {
 describe("plan models for Home", () => {
   it("opens a video suggestion on Watch, where the old practice page no longer exists", () => {
     expect(planItemPath(WATCH)).toBe(`/library/videos/${LIB}/watch`);
-    expect(planItemPath(ADD)).toBe("/library");
+    expect(planItemPath(ADD)).toBe("/home");
     expect(planItemPath(TOPIC)).toBe("/agent?mode=voice&entry=home");
   });
 

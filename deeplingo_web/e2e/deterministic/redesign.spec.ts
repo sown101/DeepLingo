@@ -75,13 +75,11 @@ const screens = [
   { name: "landing", path: "/", heading: "Learn from real videos, then talk with Tata.", signedIn: false },
   { name: "signin", path: "/signin", heading: "Welcome back", signedIn: false },
   { name: "signup", path: "/signin?mode=signup", heading: "Create your account", signedIn: false },
-  { name: "library", path: "/library", heading: "Library", signedIn: true },
   { name: "notebooks", path: "/words/lists", heading: "Notebooks", signedIn: true },
   { name: "notebook", path: `/words/lists/${GROUP}`, heading: "Du lịch", signedIn: true },
-  { name: "words", path: "/words", heading: "My words", signedIn: true },
+  { name: "words", path: "/words", heading: "All words", signedIn: true },
   { name: "review", path: "/review/quick?mode=familiarize", heading: "Quick review", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
-  { name: "progress", path: "/learning-progress", heading: "Learning progress", signedIn: true },
   { name: "agent", path: "/agent", heading: "Agent", signedIn: true },
   { name: "voice", path: "/agent?mode=voice", heading: "Agent", signedIn: true },
   { name: "video", path: `/library/videos/${VIDEO}/watch`, heading: "Du lịch Đà Nẵng", signedIn: true },
@@ -130,7 +128,7 @@ test("registration mode follows the URL when switching back to sign in", async (
   await expect(page.getByRole("button", { name: VI["Sign in"], exact: true })).toBeVisible();
 });
 
-test("inline library import sends only the pasted URL", async ({ page }) => {
+test("inline import on Home sends only the pasted URL", async ({ page }) => {
   await fixture(page, true);
   let sent: unknown;
   await page.route(`**${API}/library/videos`, route => {
@@ -138,7 +136,7 @@ test("inline library import sends only the pasted URL", async ({ page }) => {
     sent = route.request().postDataJSON();
     return route.fulfill({ contentType: "application/json", body: JSON.stringify(video) });
   });
-  await page.goto("/library");
+  await page.goto("/home");
   await page.getByLabel(VI["Paste a YouTube link"]).fill("https://www.youtube.com/watch?v=jNQXAC9IVRw");
   await page.locator(".library-import-bar").getByRole("button").click();
   await expect.poll(() => sent).toEqual({ url: "https://www.youtube.com/watch?v=jNQXAC9IVRw" });

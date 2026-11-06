@@ -11,18 +11,15 @@ import {
 } from "./sessionParts";
 import { T } from "../../i18n/i18n";
 
-// The "I know this" check on one occurrence (knownCheck), or a saved word's example (examplePractice). All run the same server-graded session; only the server decides whether
-// a word is known. Quick review has its own screen (QuickReviewScreen).
-export function LearningSessionScreen(
-  { knownCheck = false, examplePractice = false }: { knownCheck?: boolean; examplePractice?: boolean } = {},
-) {
-  const { libraryItemId = "", learningObjectId = "", conceptId = "" } = useParams();
+// The "I know this" check on one occurrence: a short server-graded session; only the server decides
+// whether a word is known. Quick review has its own screen (QuickReviewScreen). The one-word example
+// practice that also ran here was removed on 2026-11-05.
+export function LearningSessionScreen() {
+  const { libraryItemId = "", learningObjectId = "" } = useParams();
   const { learningSession } = useContainer();
   const runner = useSessionRunner({
-    key: [knownCheck, examplePractice, libraryItemId, learningObjectId, conceptId].join(":"),
-    start: () => examplePractice
-      ? learningSession.startExamplePractice(conceptId)
-      : learningSession.startKnownCheck(libraryItemId, learningObjectId),
+    key: `known:${libraryItemId}:${learningObjectId}`,
+    start: () => learningSession.startKnownCheck(libraryItemId, learningObjectId),
     next: (sessionId) => learningSession.next(sessionId),
   }, libraryItemId);
   const { state, busy } = runner;
@@ -30,7 +27,7 @@ export function LearningSessionScreen(
   return (
     <section className="stack session-screen">
       <div className="page-head">
-        <h1>{examplePractice ? <T>Practise a word</T> : <T>Quick check</T>}</h1>
+        <h1><T>Quick check</T></h1>
       </div>
       <SessionProgress state={state} />
       <SessionStatus state={state} />
@@ -55,7 +52,7 @@ export function LearningSessionScreen(
         <FeedbackCard feedback={state.feedback} onContinue={() => void runner.continueNext()} busy={busy} />
       ) : null}
 
-      {state.phase === "completed" && knownCheck ? (
+      {state.phase === "completed" ? (
         <div className="card complete-card" aria-live="polite">
           <h2>{state.known ? <T>Marked as known</T> : <T>Keep practising this word</T>}</h2>
           <p>
@@ -68,18 +65,6 @@ export function LearningSessionScreen(
               <T>Back to video</T>
             </Link>
             <Link className="btn secondary" to="/words">
-              <T>My words</T>
-            </Link>
-          </div>
-        </div>
-      ) : null}
-
-      {state.phase === "completed" && examplePractice ? (
-        <div className="card complete-card" aria-live="polite">
-          <h2><T>Practice complete</T></h2>
-          <p><T>Your answer was saved. This word comes back in your reviews.</T></p>
-          <div className="row">
-            <Link className="btn primary" to="/words">
               <T>My words</T>
             </Link>
           </div>

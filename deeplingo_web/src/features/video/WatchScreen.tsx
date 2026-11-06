@@ -391,7 +391,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   return (
     <section className="stack watch-screen">
         <div className="page-head">
-          <Link className="dl-icon-btn" to={`/library/videos/${libraryItemId}`} aria-label={t("Back to detail")} title={t("Back to detail")}><Icon name="back" /></Link>
+          <Link className="dl-icon-btn" to="/home" aria-label={t("Back home")} title={t("Back home")}><Icon name="back" /></Link>
           <h1>{video ? video.title : <T>Watch</T>}</h1>
         </div>
 

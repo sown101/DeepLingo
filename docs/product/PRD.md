@@ -175,6 +175,8 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 #### FR-1.1 Thêm video vào thư viện
 **Mục đích.** Là người học, tôi muốn thêm một video YouTube tôi thích để học từ chính nội dung đó.
 
+**Đã chốt (2026-11-05): bỏ màn Thư viện riêng và trang chi tiết video.** Mục "Video của bạn" (form dán link và danh sách video) nằm trên Home, dưới các gợi ý; tab Thư viện bị gỡ, `/library` chuyển về Home. Bấm một video mở thẳng màn xem; `/library/videos/:id` chuyển sang `.../watch`. Nhãn độ phủ vẫn hiện trên thẻ video; thẻ độ phủ chi tiết của trang chi tiết đã bỏ (API còn giữ cho Flutter). Quy tắc form bên dưới giữ nguyên.
+
 **Giao diện đã chốt (2026-11-01; làm rõ 2026-11-02).** Hiển thị toàn bộ video trong một danh sách; bỏ ba lựa chọn Tất cả/Sẵn sàng/Đang chuẩn bị. Chỉ có một form dán link và nút Thêm, dùng cả khi thư viện rỗng; bỏ nút Thêm video trên tiêu đề, nút thêm video trong trạng thái rỗng và hộp thoại nhập trùng lặp. Enter gửi cùng form; đang gửi thì không tạo yêu cầu trùng; lỗi giữ đường dẫn để thử lại.
 
 **Luồng.**
@@ -266,7 +268,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
-**Ước tính từ vựng (2026-11-02).** Màn Tiến bộ có thẻ "Từ vựng trong video của bạn": số từ khác nhau (có trong từ điển) trong các video đã có hồ sơ từ vựng mà người học có thể đã biết, làm tròn đến chục từ ở mức từ 100 trở lên, có nhãn "Ước tính" và nêu cơ sở (x trong số y từ ở z video). Dùng đúng quy tắc "biết" của độ phủ theo video (trình độ khai báo cùng thang + từ người học đã chứng minh); không tạo hồ sơ mới, không hiện phần trăm. API: `GET /learner/me/vocabulary-estimate`.
+**Ước tính từ vựng (2026-11-02; thẻ đã bỏ trên web cùng màn Tiến bộ 2026-11-05, API còn giữ).** Màn Tiến bộ có thẻ "Từ vựng trong video của bạn": số từ khác nhau (có trong từ điển) trong các video đã có hồ sơ từ vựng mà người học có thể đã biết, làm tròn đến chục từ ở mức từ 100 trở lên, có nhãn "Ước tính" và nêu cơ sở (x trong số y từ ở z video). Dùng đúng quy tắc "biết" của độ phủ theo video (trình độ khai báo cùng thang + từ người học đã chứng minh); không tạo hồ sơ mới, không hiện phần trăm. API: `GET /learner/me/vocabulary-estimate`.
 
 #### FR-1.5 Làm mới hồ sơ từ vựng khi transcript đổi
 **Mục đích.** Là người học, tôi muốn độ phủ và danh sách từ luôn khớp với transcript hiện tại.
@@ -333,13 +335,13 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 **Quy tắc hiện có.** 50 dòng đọc mỗi lần nhập (client có thể chia lô, mỗi yêu cầu ≤8000 ký tự); 500 mục (từ cộng dòng chờ) mỗi danh sách; 50 danh sách mỗi người; từ ≤120 ký tự, ghi chú nghĩa ≤300; tên danh sách không trùng. Ghi chú của người học **không** thành nghĩa chuẩn; dòng không có mục từ điển không tự thành từ. Xóa danh sách **không** xóa từ đã lưu.
 
 **Đã chốt.**
-- Danh sách trở thành **sổ tay theo chủ đề**. Người học tự tạo sổ tay; **agent cũng có thể gom từ theo chủ đề**.
+- Danh sách trở thành **sổ tay theo chủ đề**. Người học tự tạo sổ tay. **Đã chốt (2026-11-05):** bỏ việc agent gom từ theo chủ đề (web và backend); app Flutter đang tạm dừng vẫn còn nút này và sẽ lỗi nếu bật lại.
 - Đề xuất cách làm cho phần agent gom: agent *đề xuất* nhóm chủ đề, người học xác nhận bằng một chạm (không tự đổi sổ tay của người học). Chủ đề này cũng là cách agent chọn từ trọng tâm khi thực hành (FR-3.1).
 - Từ nhập từ danh sách vào lịch ôn ngay như mọi từ lưu (FR-2.1).
 
-**Luồng được duyệt thêm (2026-10-30, vị trí cập nhật 2026-11-01).** Trong Tata, người học mở thao tác gom từ (cũng có sau khi lưu từ), chọn tối đa 50 từ đã lưu cho ngôn ngữ hiện tại, rồi bấm đề xuất. Server lấy chữ và nghĩa đã lưu, không nhận văn bản/nghĩa/trạng thái từ client. Agent trả tối đa năm nhóm; mỗi mã từ phải thuộc lựa chọn hợp lệ, mỗi từ được xếp ít nhất một nhóm và có thể thuộc nhiều nhóm. Chỉ xem, bỏ hoặc đóng đề xuất không thay đổi sổ tay. Từng nhóm có nút xác nhận một chạm; khi xác nhận, server tạo hoặc dùng lại sổ tay cùng tên trong ngôn ngữ đó và thêm thành viên. Không chuyển/xóa thành viên cũ, không tạo từ mới, không đổi trạng thái từ, FSRS hay bậc R. Gửi lại cùng tên và thành viên không tạo bản sao.
+**Luồng được duyệt thêm (2026-10-30, vị trí cập nhật 2026-11-01; đã bỏ 2026-11-05).** Trong Tata, người học mở thao tác gom từ (cũng có sau khi lưu từ), chọn tối đa 50 từ đã lưu cho ngôn ngữ hiện tại, rồi bấm đề xuất. Server lấy chữ và nghĩa đã lưu, không nhận văn bản/nghĩa/trạng thái từ client. Agent trả tối đa năm nhóm; mỗi mã từ phải thuộc lựa chọn hợp lệ, mỗi từ được xếp ít nhất một nhóm và có thể thuộc nhiều nhóm. Chỉ xem, bỏ hoặc đóng đề xuất không thay đổi sổ tay. Từng nhóm có nút xác nhận một chạm; khi xác nhận, server tạo hoặc dùng lại sổ tay cùng tên trong ngôn ngữ đó và thêm thành viên. Không chuyển/xóa thành viên cũ, không tạo từ mới, không đổi trạng thái từ, FSRS hay bậc R. Gửi lại cùng tên và thành viên không tạo bản sao.
 
-Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (chỉ trả gợi ý) và `POST /learner/me/lists/apply-topic-proposal` (chỉ dùng sau xác nhận). Bước ghi dùng RPC `v3.apply_notebook_topic_proposal`, backend service_role, kiểm tra lại quyền sở hữu/ngôn ngữ và giới hạn sổ tay hiện có trong một transaction. Chỉ duyệt **viết migration nháp**, chưa áp database/deploy; kiểm tra dùng AI giả, không gọi AI thật trong đợt triển khai này.
+Đã gỡ 2026-11-05: hai endpoint `POST /learner/me/lists/topic-proposals` (chỉ trả gợi ý) và `POST /learner/me/lists/apply-topic-proposal` (chỉ dùng sau xác nhận). Bước ghi dùng RPC `v3.apply_notebook_topic_proposal`, backend service_role, kiểm tra lại quyền sở hữu/ngôn ngữ và giới hạn sổ tay hiện có trong một transaction. Hàm `v3.apply_notebook_topic_proposal` vẫn còn trong database; gỡ nó cần một migration riêng được duyệt.
 
 **Ngoài phạm vi.** Danh sách dùng chung giữa người học; nhập CSV; danh sách "dự đoán đề IELTS" của bên thứ ba (không chính thức; đề xuất tự soạn bộ chủ đề và cho người học tự nhập riêng tư).
 
@@ -381,7 +383,7 @@ Chủ dự án duyệt hai endpoint `POST /learner/me/lists/topic-proposals` (ch
 - Cùng một agent ở mọi nơi: chung hồ sơ cá nhân hóa (FR-3.6), chung cài đặt đồng ý (FR-3.4), chung quy tắc ghi bằng chứng (FR-3.5).
 - **Dọn giao diện theo yêu cầu 2026-11-01:** trên các màn có thanh điều hướng chung, bỏ cụm nút chuyển trang trùng lặp (Agent, Sổ tay, Tiến bộ, về Home/Thư viện, rời ôn tập). Dùng thanh Tata hiện có để vào Agent, không thêm lối vào thay thế. Giữ thao tác theo dữ liệu/ngữ cảnh như ôn một sổ tay, xem đúng video, thêm từ. Bỏ lời nhắc đặt trình độ ở Từ của tôi (đặt trong Hồ sơ), các đoạn hướng dẫn dài trên Từ của tôi/Sổ tay/Thư viện/Ôn tập và cả mục Cách đọc kết quả ở Tiến bộ. Trạng thái tải, lỗi và nguồn câu ví dụ vẫn gắn với dữ liệu thật.
 
-**Luồng.** Agent có mặt ở Home (gợi ý: FR-4.2), màn xem video (hỏi đáp và nói về đoạn đang xem: FR-3.3), ôn tập (FR-5.1) và sổ tay (đề xuất gom từ theo chủ đề: FR-2.3). Người học chọn một đề xuất hoặc tự hỏi, bằng giọng nói hoặc chữ. Khi cần trò chuyện dài thì mở màn hội thoại toàn màn.
+**Luồng.** Agent có mặt ở Home (gợi ý: FR-4.2), màn xem video (hỏi đáp và nói về đoạn đang xem: FR-3.3), ôn tập (FR-5.1) và sổ tay. Người học chọn một đề xuất hoặc tự hỏi, bằng giọng nói hoặc chữ. Khi cần trò chuyện dài thì mở màn hội thoại toàn màn.
 
 **Quy tắc.**
 - Không có trang agent riêng cho từng cách bắt đầu: bỏ thẻ/trang "Speak with words" (chọn từ để nói) và "Talk"; JAM trở thành **chủ đề hoặc cách bắt đầu** trong agent và **báo cáo phát âm của JAM được giữ** (FR-3.8). JAM mở bằng chế độ `/agent?mode=voice&practice=jam`, dùng chung khung Agent và ba nút chế độ; đường dẫn cũ `/speaking/jam` chuyển về đây, giữ tham số và không thêm một trang riêng. Chọn chủ đề hoặc chọn ngẫu nhiên, đọc đề rồi bắt đầu ghi âm; giữ đếm ngược, phiên một phút, gợi ý theo yêu cầu và báo cáo cuối phiên (quy tắc JAM cập nhật bên dưới). Bấm lại chế độ JAM đang chọn không tạo lại phiên; đổi chế độ hoặc đóng Agent thu hồi micro và bộ đếm, kể cả khi quyền micro được cấp muộn. Không tự bật micro khi vào JAM.
@@ -577,7 +579,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 #### FR-4.1 Trang Learning progress
 **Mục đích.** Là người học, tôi muốn thấy rõ mình đang ở đâu với từng từ và nên luyện gì tiếp.
 
-**Luồng (cập nhật 2026-11-01).** Trang `/learning-progress` có tổng quan luyện tập và hai khối dữ liệu:
+**Đã chốt (2026-11-05): bỏ màn này trên web** để sản phẩm gọn hơn. Tab Tiến bộ bị gỡ khỏi thanh điều hướng, `/learning-progress` chuyển về Home. Home giữ thẻ "Tuần này" và "Từ đang luyện"; bậc từ xem trong sổ tay; kết quả dùng từ của mỗi cuộc nói hiện ở cuối phiên. Phần dưới mô tả màn cũ, còn trong app Flutter đang tạm dừng.
+
+**Luồng (cập nhật 2026-11-01, đã bỏ trên web 2026-11-05).** Trang `/learning-progress` có tổng quan luyện tập và hai khối dữ liệu:
 1. **Your word stages:** số từ ở mỗi bậc R0–R5 của ngôn ngữ đang xem.
 2. **Speaking history:** lịch sử nói (FR-3.7) có bộ lọc ngôn ngữ/video và nút tải trang cũ. **Đã chốt (2026-10-29):** vì mọi cuộc nói đều tính vào bậc từ (FR-3.5), mỗi mục hiện **các từ được ghi nhận dùng đúng** (có hỗ trợ hay độc lập), không còn hiện "từ đã chọn trước".
 
@@ -634,6 +638,8 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 #### FR-5.1 Quick review kiểu thẻ
 **Mục đích.** Là người học, tôi muốn ôn nhanh nhiều từ với giao diện quen thuộc như Quizlet, và tách rõ việc *làm quen mặt chữ* với việc *được tính vào trí nhớ*.
+
+**Đã chốt (2026-11-05): Ôn tập là cách học của một bộ từ, không còn là tab riêng.** Như Quizlet, đầu mỗi sổ tay và bộ "Tất cả từ" (trang `/words`) có các nút học: **Thẻ ghi nhớ** (Làm quen, không đổi lịch ôn), **Học** (Ôn tập do server chấm, có đổi lịch) và, với sổ tay, **Luyện cùng Tata**. Trang Sổ tay mở đầu bằng ô "Tất cả từ" rồi tới các sổ tay. Thanh điều hướng còn Trang chủ và Sổ tay; `/review/quick` vẫn là màn học, nút quay lại về đúng bộ từ. Ôn ngữ pháp giữ lối vào ở màn học (mọi trình độ đã được duyệt; A1/HSK1 còn mỏng, bản nháp mở rộng chờ duyệt).
 
 **Đã chốt (2026-10-29).**
 - Giao diện giống Quizlet (ít nhất về giao diện): thẻ, lật thẻ, thanh tiến độ.
@@ -737,7 +743,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Phím tắt (Đã chốt 2026-10-29).** Mở agent bằng **Ctrl hoặc Cmd + L** (cùng với biểu tượng nổi); màn xem video có các phím tắt cơ bản (ví dụ phát hoặc dừng, chọn cụm). Danh sách cụ thể do thiết kế quyết định.
 
-**Các màn hiện có.** `/onboarding`, `/home`, `/library`, `/library/videos/:id` (chi tiết), `.../watch`, `.../learn` (sẽ bỏ, FR-2.4), `/words`, `/words/lists`, `/companion/speak` (sẽ gộp vào agent), `/review/quick`, `/learning-progress`, `/account`, cùng các màn còn trong code ở mục 8.8.
+**Các màn hiện có.** `/onboarding`, `/home` (gồm video của bạn), `.../watch`, `.../learn` (sẽ bỏ, FR-2.4), `/words`, `/words/lists`, `/companion/speak` (sẽ gộp vào agent), `/review/quick` (mở từ sổ tay), `/account` (`/library`, trang chi tiết video và `/learning-progress` đã bỏ 2026-11-05), cùng các màn còn trong code ở mục 8.8.
 
 **Trạng thái.** Dev; điều hướng Review và agent: **code written, tested locally**. Mọi thay đổi bề mặt API phải đối chiếu danh sách cho phép trong `backend/tests/architecture`.
 
@@ -849,8 +855,8 @@ Không coi chính sách cũ của các phần sau là đã duyệt; làm việc 
 | Phần | Còn ở đâu | Ghi chú |
 |---|---|---|
 | Nghe chép (Dictation), câu hỏi theo đoạn (Questions), Shadowing | Ba tab công cụ trên màn xem video | Công cụ video, không phải màn agent; chưa quyết định chúng có tính vào bậc từ hay tiến bộ không. Shadowing có chấm phát âm qua Azure (FR-3.8) |
-| Known check (dấu "đã biết") | `/library/videos/:id/known-check/...` | Nguồn duy nhất của "đã biết" |
-| Luyện câu ví dụ | `/words/:conceptId/practice` | Chưa duyệt lại |
+| Known check (dấu "đã biết") | `/library/videos/:id/known-check/...` | Nguồn duy nhất của "đã biết". **Đã rà 2026-11-05: giữ** (dùng cho độ phủ và loại từ khỏi lượt học mới); các phép thử quyền server của phiên học (tách người dùng, lỗi chuẩn bị câu, gửi lại sau khi tải lại) chạy qua luồng này |
+| Luyện câu ví dụ | Đã bỏ trên web 2026-11-05 (`/words/:conceptId/practice` chuyển về `/words`) | Trùng với chế độ Học của sổ tay; API backend còn giữ cho Flutter |
 | Kế hoạch học hằng ngày (study plan) | API "Study Plan"; thư mục `plan` ở web | Là nền cho Home do agent dẫn (FR-4.2) |
 | Các màn companion, JAM, bộ nhớ companion | `/companion`, `/companion/realtime`, `/companion/speak`, `/speaking`, `/companion/memory` | **Sẽ gộp thành một agent** (FR-3.1); báo cáo phát âm của JAM được giữ (FR-3.8); bộ nhớ thay bằng tín hiệu cá nhân hóa (FR-3.6) |
 

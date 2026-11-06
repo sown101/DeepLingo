@@ -22,7 +22,7 @@ describe("plan item parsing", () => {
       "/review/quick", `/companion?entry=video&item=${ITEM}`, `/library/videos/${ITEM}/watch`,
     ]);
     expect(planItemPath({ ...items[0], kind: "my_words" })).toBe("/words");
-    expect(planItemPath({ ...items[0], kind: "add_video" })).toBe("/library");
+    expect(planItemPath({ ...items[0], kind: "add_video" })).toBe("/home");
   });
 
   it("rejects unknown or inconsistent proposals", () => {

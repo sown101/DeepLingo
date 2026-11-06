@@ -10,6 +10,7 @@ import { YourDataCard } from "../privacy/YourDataCard";
 import { DECLARED_LEVELS } from "../words/wordsModels";
 import { T, useT } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
+import { Icon } from "../../design/Icon";
 
 // Learner account page: who is signed in, learning languages, own data and
 // privacy links and the learner's own language choices.
@@ -33,8 +34,8 @@ export function AccountScreen() {
 
   return (
     <section className="stack account-screen">
-      <Link className="back-link" to="/home"><T>Home</T></Link>
-      <div className="page-head">
+      <div className="page-head page-head--back">
+        <Link className="dl-icon-btn" to="/home" aria-label={t("Home")} title={t("Home")}><Icon name="back" /></Link>
         <h1><T>Profile</T></h1>
       </div>
 
