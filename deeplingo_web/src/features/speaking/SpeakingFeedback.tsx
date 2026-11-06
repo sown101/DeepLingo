@@ -24,6 +24,8 @@ const ERROR_LABELS: Record<SpeakingWord["error_type"], string> = {
 export function speakingErrorMessage(error: ApiError | null): string {
   const code = error?.detail.code;
   switch (code) {
+    case "voice_consent_required":
+      return tr("Allow voice processing in Profile to practise speaking.");
     case "no_speech_detected":
       return tr("We could not hear any speech. Check your microphone and speak a little louder.");
     case "audio_too_long":

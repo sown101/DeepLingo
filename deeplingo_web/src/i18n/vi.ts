@@ -110,6 +110,8 @@ export const VI: Record<string, string> = {
   "Back to video": "Về video",
   "Add your own meaning after a comma or tab if you like. Lines starting with # are ignored.": "Bạn có thể thêm nghĩa riêng sau dấu phẩy hoặc dấu tab. Dòng bắt đầu bằng # sẽ bị bỏ qua.",
   "All notebooks": "Tất cả sổ tay",
+  "Allow voice processing in Profile to practise speaking.": "Hãy cho phép xử lý giọng nói trong Hồ sơ để luyện nói.",
+  "Back home": "Về trang chủ",
   "Back to Library": "Về Thư viện",
   "Back to detail": "Về chi tiết",
   "Back to my words": "Về từ của tôi",
