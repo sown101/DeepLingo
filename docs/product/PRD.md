@@ -811,12 +811,12 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 **Luồng.** Người học bấm chọn một khoảng chữ hoặc cả câu trong transcript. Giải thích gồm **ba phần ngắn** bằng ngôn ngữ hỗ trợ (**Đã chốt 2026-10-29**): **Cấu trúc câu → Ngữ pháp → Từ và cụm quan trọng**, kèm nhãn "chưa kiểm chứng" khi do AI giải thích và bộ nhớ đệm dùng chung.
 
 **Hiện có.**
-- Khi chuẩn bị video, backend có một bước chọn **điểm ngữ pháp theo giáo trình** cho từng câu (`grammar_selection.py`, dữ liệu ở `backend/content/curriculum/`), nhưng giáo trình hiện chỉ có **tiếng Anh A1 và tiếng Trung HSK1**.
+- Khi chuẩn bị video, backend có một bước chọn **điểm ngữ pháp theo giáo trình** cho từng câu (`grammar_selection.py`, dữ liệu ở `backend/content/curriculum/`), nhưng giáo trình đã nạp hiện chỉ có **tiếng Anh A1 và tiếng Trung HSK1**. Bản nháp các cấp còn lại (A2–C2, HSK2–HSK6) đã soạn ngày 2026-11-07, chưa duyệt mẫu, chưa nạp.
 - Đã xác nhận bằng kiểm thử hồi quy: bộ lọc "nghĩa đã chuẩn bị" loại annotation ngữ pháp khỏi transcript. Bản triển khai giữ annotation ngữ pháp hợp lệ theo tham chiếu giáo trình, không yêu cầu nghĩa từ vựng; client nhận được tham chiếu để mở giải thích đúng loại.
 - Màn xem dùng biểu tượng **Phân tích câu** trên từng câu phụ đề; có chữ được bôi chọn thì phân tích khoảng đó, không có thì phân tích cả câu. Chạm từ vẫn tra từ, không cần bộ chọn chế độ chữ. Luồng ngữ pháp không gọi tra từ hay ghi sự kiện tra từ. Server nối các segment liền nhau khi câu bị tách trong phụ đề.
 
 **Quy tắc đã chốt trong giao việc.**
-- Có điểm ngữ pháp soạn sẵn cho đoạn đó bằng ngôn ngữ hỗ trợ thì dùng. Hai file giáo trình hiện bằng tiếng Việt và vẫn ghi `DRAFT`, chưa ghi nhận duyệt trong dữ liệu: giữ nhãn **"Nội dung soạn sẵn, chưa duyệt"**. Chưa có phần phù hợp thì giải thích bằng AI khi người học yêu cầu, **lưu cache dùng chung** theo văn bản nguồn, phạm vi chọn, phiên bản và ngôn ngữ hỗ trợ, gắn nhãn **"AI giải thích, chưa kiểm chứng"**.
+- Có điểm ngữ pháp soạn sẵn cho đoạn đó bằng ngôn ngữ hỗ trợ thì dùng. Các file giáo trình hiện bằng tiếng Việt và vẫn ghi `DRAFT`, chưa ghi nhận duyệt trong dữ liệu: giữ nhãn **"Nội dung soạn sẵn, chưa duyệt"**. Chưa có phần phù hợp thì giải thích bằng AI khi người học yêu cầu, **lưu cache dùng chung** theo văn bản nguồn, phạm vi chọn, phiên bản và ngôn ngữ hỗ trợ, gắn nhãn **"AI giải thích, chưa kiểm chứng"**.
 - Server tự lấy câu từ transcript tin cậy theo vị trí chọn (như tra nghĩa); client chỉ gửi vị trí. Không ghi trạng thái học.
 - Tiếng Trung dễ sai vì không có dấu cách; cần đánh giá độ chính xác trước khi dùng rộng.
 
@@ -824,7 +824,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Đã chốt (2026-11-07, Q16).** Mở rộng giáo trình chọn điểm ngữ pháp cho transcript lên **mọi cấp** (tiếng Anh A1–C2, tiếng Trung HSK1–6), dùng danh mục điểm ngữ pháp của CEFR-J Grammar Profile (chỉ các cột của CEFR-J, không dùng cột EGP) và GF 0025-2021 làm **khung bao phủ**. Lời giải, ví dụ và bài học do DeepLingo tự viết; mỗi mục ghi mã nguồn (`source_ref`) để gỡ hoặc thay được. Nội dung mới đi qua bản nháp và chủ dự án duyệt như ngân hàng ngữ pháp.
 
-**Trạng thái.** **code written**, **tested locally** bằng dữ liệu và AI giả. Endpoint và cập nhật allowlist đã được chủ dự án duyệt trong chat; migration cache đã áp dụng trên development (2026-10-30). Chưa **verified in a real environment**; chất lượng giải thích AI thật và nội dung giáo trình chưa được duyệt. Mở rộng giáo trình lên mọi cấp: **Đã chốt, chưa làm**.
+**Trạng thái.** **code written**, **tested locally** bằng dữ liệu và AI giả. Endpoint và cập nhật allowlist đã được chủ dự án duyệt trong chat; migration cache đã áp dụng trên development (2026-10-30). Chưa **verified in a real environment**; chất lượng giải thích AI thật và nội dung giáo trình chưa được duyệt. Mở rộng giáo trình lên mọi cấp: bản nháp **code written** (2026-11-07; 10 file mới, 345 điểm ngữ pháp; báo cáo bao phủ ở `backend/content/curriculum/COVERAGE.md`), chờ chủ dự án duyệt mẫu; chưa nạp vào môi trường nào. CEFR-J không xếp cấp trên B2, nên C1/C2 dùng các mục CEFR-J không cấp và điểm `deeplingo` theo đánh giá của DeepLingo.
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
