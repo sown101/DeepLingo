@@ -1,8 +1,9 @@
 """Kept spoken turns for level calibration and the learner's own review (PRD FR-3.11).
 
 Only with the learner's separate transcript consent, and only while the voice consent stands too. Text and
-scores, never audio. Kept 12 months from the turn. Nothing here is read by grading, the usage ladder, review,
-progression or the agent's prompt, and nothing here is ever logged.
+scores, never audio. Kept 12 months from the turn. Under the same two consents the agent may read a bounded number
+of the learner's own recent turns back (Q18). Nothing here is read by grading, the usage ladder, review or
+progression, and nothing here is ever logged.
 """
 from __future__ import annotations
 

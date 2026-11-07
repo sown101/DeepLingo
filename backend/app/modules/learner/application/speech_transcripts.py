@@ -3,7 +3,9 @@
 The consent is default off, asked once and revocable. Turns are stored only while both this consent and the
 voice consent (FR-3.4) are granted; the server rechecks both at the moment it stores. The learner can list and
 delete the kept turns at any time, whatever the consents say. Revoking stops new turns from being kept and does
-not delete the ones already kept (pending the owner's answer on Q18; the learner deletes them in Profile).
+not delete the ones already kept; the learner deletes them in Profile or they expire after 12 months (Q18, decided
+2026-11-07). While both consents stand, the agent may read a bounded number of the learner's own recent turns as
+memory of earlier conversations (Q18, decided 2026-11-07).
 """
 from __future__ import annotations
 
@@ -23,6 +25,8 @@ from app.modules.learner.domain.speech_transcripts import (
 
 DEFAULT_PAGE = 50
 MAX_PAGE = 100
+# What the agent may read back per conversation: the newest turns in the language being practised.
+AGENT_MEMORY_TURNS = 8
 
 
 class TranscriptConsentView(BaseModel):
@@ -93,6 +97,16 @@ class SpeechTranscriptService:
         if not turns or not self.may_keep(user_id):
             return 0
         return self.store.add_many(user_id, turns)
+
+    def recent_for_agent(self, user_id: UUID, *, language_code: str,
+                         limit: int = AGENT_MEMORY_TURNS) -> list[StoredTranscript]:
+        """The learner's own newest kept turns in this language, oldest first; nothing unless both consents stand."""
+        if not self.may_keep(user_id):
+            return []
+        limit = max(1, min(limit, AGENT_MEMORY_TURNS))
+        rows = self.store.list_recent(user_id, language_code=language_code, since=retention_cutoff(self.clock()),
+                                      limit=limit)
+        return sorted(rows, key=lambda row: (row.occurred_at, row.turn_index))
 
     def page(self, user_id: UUID, *, before: datetime | None = None, limit: int = DEFAULT_PAGE) -> TranscriptPageView:
         # Shown whatever the consents say, so a learner who revoked can still look and delete.

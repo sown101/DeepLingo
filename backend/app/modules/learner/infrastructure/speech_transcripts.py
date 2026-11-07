@@ -26,6 +26,11 @@ class SpeechTranscriptRepository(V3Repository):
         result = query.order("occurred_at", desc=True).order("turn_index", desc=True).limit(limit).execute()
         return [StoredTranscript(**row) for row in (result.data or [])]
 
+    def list_recent(self, user_id: UUID, *, language_code: str, since: datetime, limit: int) -> list[StoredTranscript]:
+        result = (self.table().select("*").eq("user_id", str(user_id)).eq("language_code", language_code)
+                  .gt("occurred_at", since.isoformat()).order("occurred_at", desc=True).limit(limit).execute())
+        return [StoredTranscript(**row) for row in (result.data or [])]
+
     def delete_one(self, user_id: UUID, transcript_id: UUID) -> bool:
         result = self.table().delete().eq("user_id", str(user_id)).eq("id", str(transcript_id)).execute()
         return bool(result.data)

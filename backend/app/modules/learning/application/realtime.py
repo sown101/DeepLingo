@@ -284,6 +284,8 @@ class _Session:
     turn_prompt: str = ""
     turn_help_level: int = 0
     pending_corrections: list[dict] = field(default_factory=list)
+    # FR-3.11 memory: the learner's own earlier turns read back for this conversation (both consents granted).
+    past_turns: list[dict] = field(default_factory=list)
 
     @property
     def tracks(self) -> bool:
@@ -366,6 +368,8 @@ class RealtimeCompanionService:
                                                  and self.pronunciation.supports(prepared.ticket.language_code)))
             session.recurring_errors = await self._recurring_errors(user, prepared.ticket.language_code)
             session.keep_transcripts = await self._may_keep_transcripts(user)
+            if session.keep_transcripts:
+                session.past_turns = await self._past_turns(user, prepared.ticket.language_code)
             await self._converse(channel, session, budget)
         finally:
             self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
@@ -400,7 +404,8 @@ class RealtimeCompanionService:
         instruction = build_realtime_instruction(
             learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
             excerpt=ticket.excerpt,
-            support_language=ticket.support_language_code, recurring_errors=session.recurring_errors)
+            support_language=ticket.support_language_code, recurring_errors=session.recurring_errors,
+            past_turns=session.past_turns)
         from app.modules.learning.domain.roleplay import roleplay_instruction
         instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         try:
@@ -772,6 +777,13 @@ class RealtimeCompanionService:
         except Exception as exc:
             logger.warning("transcript consent unavailable error=%s", type(exc).__name__)
             return False  # no answer is not a yes
+
+    async def _past_turns(self, user, language_code: str) -> list[dict]:
+        try:
+            return list(await asyncio.to_thread(self.transcripts.recent, user.id, language_code=language_code))
+        except Exception as exc:
+            logger.warning("earlier transcripts unavailable error=%s", type(exc).__name__)
+            return []
 
     async def _keep_transcripts(self, session: _Session) -> None:
         """FR-3.11: hand the turns over once; the learner module stores them only if both consents still stand."""

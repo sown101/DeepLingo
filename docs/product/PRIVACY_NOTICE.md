@@ -29,7 +29,9 @@ Khi sửa ở đây, cập nhật cả hai nơi.
   nói (bản chép của Google Gemini và, khi có chấm phát âm, bản nhận dạng của Microsoft Azure), câu của agent ngay
   trước đó, điểm phát âm theo từng từ, ngôn ngữ, chủ đề hoặc video, mức gợi ý bạn đã dùng, và các lỗi ngữ pháp
   agent đã sửa kèm câu gốc. **Không lưu âm thanh.** Dùng để hiệu chuẩn trình độ nói và để bạn xem lại lỗi của
-  mình; không dùng để chấm điểm, đổi bậc từ hay lịch ôn, và không ghi vào nhật ký hệ thống. Thời điểm bạn bật
+  mình, và **agent được đọc lại** một số lượt gần nhất của chính bạn (tối đa 8 lượt, có giới hạn độ dài) để nhớ
+  các buổi trước khi trò chuyện, chỉ khi cả hai đồng ý đang bật. Không dùng để chấm điểm, đổi bậc từ hay lịch ôn,
+  và không ghi vào nhật ký hệ thống. Thời điểm bạn bật
   hoặc tắt đồng ý này cũng được lưu.
 - **Các buổi nói:** thời điểm, ngôn ngữ, loại (trò chuyện, nói theo, nói 1 phút) và số giây, để tính chuỗi
   ngày luyện. Không có nội dung.
@@ -53,7 +55,7 @@ Khi sửa ở đây, cập nhật cả hai nơi.
 | --- | --- | --- |
 | Supabase | Đăng nhập, lưu trữ dữ liệu | Toàn bộ dữ liệu ở mục 1 |
 | Google Cloud | Máy chủ ứng dụng | Dữ liệu đi qua máy chủ khi bạn dùng app |
-| Google Gemini (AI) | Chép lời video, giải thích nghĩa, chấm câu trả lời, bạn đồng hành | Nội dung video, câu trả lời và lời nói của bạn (dạng chữ hoặc âm thanh) trong lúc xử lý |
+| Google Gemini (AI) | Chép lời video, giải thích nghĩa, chấm câu trả lời, bạn đồng hành | Nội dung video, câu trả lời và lời nói của bạn (dạng chữ hoặc âm thanh) trong lúc xử lý; khi bạn bật lưu bản ghi, một số lượt nói gần nhất đã lưu |
 | Microsoft Azure Speech | Đọc câu trả lời của bạn đồng hành, chấm phát âm | Câu cần đọc; âm thanh khi chấm phát âm |
 | Firebase Hosting | Phục vụ trang web | Không lưu dữ liệu học của bạn |
 

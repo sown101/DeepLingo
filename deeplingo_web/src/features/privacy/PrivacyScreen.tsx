@@ -7,7 +7,7 @@ const PROVIDERS: [string, string, string][] = [
   ["Supabase", "Đăng nhập, lưu trữ dữ liệu", "Toàn bộ dữ liệu ở mục 1"],
   ["Google Cloud", "Máy chủ ứng dụng", "Dữ liệu đi qua máy chủ khi bạn dùng app"],
   ["Google Gemini (AI)", "Chép lời video, giải thích nghĩa, chấm câu trả lời, bạn đồng hành",
-    "Nội dung video, câu trả lời và lời nói của bạn trong lúc xử lý"],
+    "Nội dung video, câu trả lời và lời nói của bạn trong lúc xử lý; khi bạn bật lưu bản ghi, một số lượt nói gần nhất đã lưu"],
   ["Microsoft Azure Speech", "Đọc câu trả lời của bạn đồng hành, chấm phát âm",
     "Câu cần đọc; âm thanh khi chấm phát âm"],
   ["Firebase Hosting", "Phục vụ trang web", "Không lưu dữ liệu học của bạn"],
@@ -36,7 +36,7 @@ export function PrivacyScreen() {
         <li><strong><T>Nhật ký luyện của từng video:</T></strong> <T>câu đã nghe chép (số từ đúng và vài từ bị thiếu, không lưu nguyên câu bạn gõ), câu đã nói theo (không lưu điểm hay ghi âm), từ bạn đã tra, câu hỏi hiểu đoạn video bạn đã trả lời (đúng hay sai), đoạn bạn chọn học, số lượt nói với bạn đồng hành (không lưu lời nói) và bản tóm tắt cuối mỗi buổi. Bạn đồng hành dùng để nối tiếp buổi học.</T></li>
         <li><strong><T>Điều agent biết về bạn</T></strong> <T>(chỉ khi bạn đồng ý xử lý giọng nói): các tín hiệu có cấu trúc, mỗi tín hiệu chỉ là một nhãn trong danh sách cố định: nhóm chủ đề bạn quan tâm, mục tiêu học bạn đã nói, loại lỗi ngữ pháp hay gặp, tốc độ nói và độ dài lượt nói. Không lưu tên người, địa điểm, nơi làm việc, quan hệ, sức khỏe, câu bạn đã nói hay trích dẫn.</T></li>
         <li><strong><T>Đồng ý xử lý giọng nói:</T></strong> <T>thời điểm bạn đồng ý hoặc rút lại.</T></li>
-        <li><strong><T>Bản ghi lời nói</T></strong> <T>(chỉ khi bạn bật đồng ý riêng "lưu bản ghi để hiệu chuẩn và xem lại", mặc định tắt, và đồng ý xử lý giọng nói cũng đang bật): với mỗi lượt bạn nói trong trò chuyện giọng nói với agent, chữ của lời bạn nói (bản chép của Google Gemini và, khi có chấm phát âm, bản nhận dạng của Microsoft Azure), câu của agent ngay trước đó, điểm phát âm theo từng từ, ngôn ngữ, chủ đề hoặc video, mức gợi ý bạn đã dùng, và các lỗi ngữ pháp agent đã sửa kèm câu gốc. Không lưu âm thanh. Dùng để hiệu chuẩn trình độ nói và để bạn xem lại lỗi; không dùng để chấm điểm, đổi bậc từ hay lịch ôn, và không ghi vào nhật ký hệ thống.</T></li>
+        <li><strong><T>Bản ghi lời nói</T></strong> <T>(chỉ khi bạn bật đồng ý riêng "lưu bản ghi để hiệu chuẩn và xem lại", mặc định tắt, và đồng ý xử lý giọng nói cũng đang bật): với mỗi lượt bạn nói trong trò chuyện giọng nói với agent, chữ của lời bạn nói (bản chép của Google Gemini và, khi có chấm phát âm, bản nhận dạng của Microsoft Azure), câu của agent ngay trước đó, điểm phát âm theo từng từ, ngôn ngữ, chủ đề hoặc video, mức gợi ý bạn đã dùng, và các lỗi ngữ pháp agent đã sửa kèm câu gốc. Không lưu âm thanh. Dùng để hiệu chuẩn trình độ nói, để bạn xem lại lỗi, và agent được đọc lại một số lượt gần nhất của chính bạn (tối đa 8 lượt, có giới hạn độ dài) để nhớ các buổi trước khi trò chuyện, chỉ khi cả hai đồng ý đang bật. Không dùng để chấm điểm, đổi bậc từ hay lịch ôn, và không ghi vào nhật ký hệ thống.</T></li>
         <li><strong><T>Các buổi nói:</T></strong> <T>thời điểm, ngôn ngữ, loại và số giây, để tính chuỗi ngày luyện. Không có nội dung.</T></li>
       </ul>
 

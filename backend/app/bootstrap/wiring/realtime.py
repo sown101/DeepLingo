@@ -97,13 +97,21 @@ class PersonalizationSignals:
 
 class SpeechTranscripts:
     """FR-3.11: hands a conversation's kept turns to the learner module, which stores them only while the learner's
-    voice consent and transcript consent are both granted. Text and Azure word scores; never audio, never logged."""
+    voice consent and transcript consent are both granted, and reads the learner's recent turns back as the agent's
+    memory under the same two consents. Text and Azure word scores; never audio, never logged."""
 
     def __init__(self, transcripts):
         self.transcripts = transcripts
 
     def may_keep(self, user_id) -> bool:
         return self.transcripts.may_keep(user_id)
+
+    def recent(self, user_id, *, language_code) -> list[dict]:
+        """The learner's own recent turns for the agent's memory: what they said and the first correction."""
+        return [{"said": row.learner_text,
+                 "correction": ({"quote": row.grammar_errors[0].quote, "suggestion": row.grammar_errors[0].suggestion}
+                                if row.grammar_errors else None)}
+                for row in self.transcripts.recent_for_agent(user_id, language_code=language_code)]
 
     def keep(self, user_id, *, session_id, language_code, library_item_id, topic, turns) -> int:
         from app.modules.learner.domain.speech_transcripts import MAX_WORD_SCORES, TranscriptTurn

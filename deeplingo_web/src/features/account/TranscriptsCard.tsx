@@ -38,7 +38,7 @@ export function TranscriptsCard() {
         {turns.length > 0 ? <button type="button" className="btn ghost small" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete all transcripts</T></button> : null}
       </div>
       <p className="small muted">
-        <T>With your permission, the text of what you say to the agent is kept for 12 months to calibrate your speaking level and to let you review your mistakes. No audio is kept. It needs voice processing to be on as well.</T>
+        <T>With your permission, the text of what you say to the agent is kept for 12 months to calibrate your speaking level, to let you review your mistakes and to let the agent remember your recent turns. No audio is kept. It needs voice processing to be on as well.</T>
       </p>
       {consent.isError || list.isError ? <div role="alert"><p><T>Your transcripts could not be loaded.</T></p>
         <button type="button" className="btn secondary small" onClick={() => void refresh()}><T>Retry transcripts</T></button>

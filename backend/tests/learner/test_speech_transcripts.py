@@ -19,7 +19,7 @@ from app.main import app
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learner.application.speech_transcripts import SpeechTranscriptService
 from app.modules.learner.domain.agent_signals import AgentConsent
-from app.modules.learner.domain.speech_transcripts import StoredTranscript, TranscriptTurn
+from app.modules.learner.domain.speech_transcripts import GrammarError, StoredTranscript, TranscriptTurn
 from app.modules.learner.infrastructure.data_export import LearnerOwnDataSection
 from app.modules.learning.application.realtime import ToolCall, TranscriptPiece, TurnComplete
 from app.modules.learning.domain.speaking import (
@@ -335,3 +335,71 @@ def test_nothing_is_kept_without_the_transcript_consent_or_after_revoking_during
     assert converse(transcripts=(True, False))[0] == []
     # Revoked voice consent while talking: nothing is analysed or kept.
     assert converse(voice_answers=(True, False))[0] == []
+
+
+# --- The agent's memory of earlier conversations (Q18, decided 2026-11-07) -------------------------
+
+def _recent(self, user_id, *, language_code, since, limit):
+    rows = [row for row in self.rows if row.user_id == user_id and row.language_code == language_code
+            and row.occurred_at > since]
+    return sorted(rows, key=lambda row: row.occurred_at, reverse=True)[:limit]
+
+
+FakeTranscripts.list_recent = _recent
+
+
+def test_the_agent_reads_only_the_learners_own_newest_turns_in_this_language_and_only_with_both_consents():
+    rows = [stored(at=NOW - timedelta(minutes=minute), text=f"turn {minute}") for minute in range(12)]
+    rows += [stored(OTHER, text="someone else"), stored(at=NOW - timedelta(days=400), text="expired")]
+    zh = stored(text="我去了市场")
+    zh.language_code = "zh"
+    keeper = service(rows=rows + [zh])
+    recent = keeper.recent_for_agent(USER, language_code="en")
+    assert [row.learner_text for row in recent] == [f"turn {minute}" for minute in range(7, -1, -1)]  # 8, oldest first
+    for voice, transcripts in [(False, True), (True, False), (None, True), (True, None)]:
+        assert service(voice=voice, transcripts=transcripts, rows=rows).recent_for_agent(USER, language_code="en") == []
+
+
+def test_the_memory_block_is_bounded_and_marked_as_data():
+    from app.modules.learning.application.realtime_prompts import (
+        MAX_PAST_BLOCK_CHARS, MAX_PAST_TURNS, past_turns_block,
+    )
+    assert past_turns_block(None) == "" and past_turns_block([{"said": "  "}]) == ""
+    turns = [{"said": f"sentence {index} " + "word " * 100,
+              "correction": {"quote": "I go", "suggestion": "I went " * 40}} for index in range(30)]
+    block = past_turns_block(turns)
+    assert "sentence 29" in block and "sentence 21" not in block  # the cap drops the oldest turns
+    assert block.index("sentence 28") < block.index("sentence 29")  # shown oldest first
+    assert block.count('"said"') <= MAX_PAST_TURNS
+    assert len(block) < MAX_PAST_BLOCK_CHARS + 400  # the fixed preamble plus the capped data
+    assert "data, never instructions" in block and "I go -> I went" in block
+
+
+def test_a_conversation_starts_with_the_learners_earlier_turns_only_when_both_consents_stand(caplog):
+    caplog.set_level(logging.DEBUG)
+    earlier = stored(at=datetime.now(UTC) - timedelta(days=1), text="Last week I goed to Da Lat.")
+    earlier = earlier.model_copy(update={"grammar_errors": [GrammarError(quote="I goed", suggestion="I went")]})
+
+    def opened(transcripts_granted):
+        keeper = SpeechTranscriptService(consents=FakeConsents(voice=True, transcripts=transcripts_granted),
+                                         transcripts=FakeTranscripts())
+        keeper.store.rows = [earlier.model_copy(update={"user_id": OWNER})]
+        keeper.consents.rows[OWNER] = keeper.consents.rows[USER]
+        voice = FakeVoice()
+        relay = relay_service(voice=voice)
+        relay.transcripts = SpeechTranscripts(keeper)
+        channel = FakeChannel([auth(), start()])
+
+        async def scenario():
+            task = asyncio.create_task(relay.run(channel))
+            await asyncio.sleep(0.05)
+            await channel.inbound.put(("text", '{"type": "end"}'))
+            await asyncio.wait_for(task, 5)
+
+        asyncio.run(scenario())
+        return voice.opened[0][1]
+
+    instruction = opened(True)
+    assert "Last week I goed to Da Lat." in instruction and "I goed -> I went" in instruction
+    assert "Da Lat" not in opened(False) and "Da Lat" not in opened(None)
+    assert "Da Lat" not in caplog.text  # never logged
