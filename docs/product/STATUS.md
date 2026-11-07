@@ -325,5 +325,6 @@ linguistic correctness or complete level coverage. The migration `grammar_review
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
 - Folding modules 6 to 3.
-- UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
+- UI technology for web plus app; who rates calibration samples. Recording and retention are decided (2026-11-07, PRD FR-3.11, not built); still open there: whether revoking consent deletes stored transcripts, and whether the agent may use them as memory.
+- Legal review (licences, YouTube transcripts, privacy wording) is a gate before going commercial or public (PRD Q8, 2026-11-07); it no longer blocks learning-content work.
 - Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).
