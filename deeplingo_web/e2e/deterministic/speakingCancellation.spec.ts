@@ -40,6 +40,7 @@ for (const scenario of [{ language: "en", word: "share", width: 1280, leave: fal
         if (request.method() !== "GET") { unexpected.push(request.method() + " " + path); return route.abort(); }
         if (path.endsWith("/learner/me/language-profile")) body = { learning_language: scenario.language, support_language: "vi", is_complete: true };
         else if (path.endsWith("/learner/me/agent/consent")) body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
+        else if (path.endsWith("/learner/me/agent/transcripts/consent")) body = { status: "revoked", decided_at: "2026-11-07T10:00:00Z", active: false };
         else if (path.endsWith("/learner/me/library/videos")) body = [];
         else if (path.endsWith("/learner/me/words")) body = { words: [], summary: null };
         else if (path.endsWith("/learner/me/lists")) body = [];

@@ -1,6 +1,6 @@
 # Chính sách quyền riêng tư DeepLingo (bản nháp)
 
-Trạng thái: BẢN NHÁP, cập nhật 2026-10-29 theo thay đổi của agent, chưa được rà soát pháp lý. Áp dụng cho bản thử nghiệm
+Trạng thái: BẢN NHÁP, cập nhật 2026-11-07 (bản ghi lời nói có đồng ý riêng, FR-3.11), chưa được rà soát pháp lý. Áp dụng cho bản thử nghiệm
 (development). Trước khi mở cho người dùng rộng rãi, cần người am hiểu pháp luật về bảo vệ
 dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP và luật hiện hành) xem lại. Chỗ `[email liên hệ]`
 cần được chủ dự án điền.
@@ -24,6 +24,13 @@ Khi sửa ở đây, cập nhật cả hai nơi.
   tốc độ nói (chậm, vừa, nhanh) và độ dài lượt nói (ngắn, vừa, dài). **Không lưu** tên người, địa điểm,
   nơi làm việc, quan hệ, sức khỏe, câu bạn đã nói hay trích dẫn.
 - **Đồng ý xử lý giọng nói:** thời điểm bạn đồng ý hoặc rút lại.
+- **Bản ghi lời nói** (chỉ khi bạn bật đồng ý riêng "lưu bản ghi để hiệu chuẩn và xem lại", mặc định tắt, và
+  đồng ý xử lý giọng nói cũng đang bật): với mỗi lượt bạn nói trong trò chuyện giọng nói với agent, chữ của lời bạn
+  nói (bản chép của Google Gemini và, khi có chấm phát âm, bản nhận dạng của Microsoft Azure), câu của agent ngay
+  trước đó, điểm phát âm theo từng từ, ngôn ngữ, chủ đề hoặc video, mức gợi ý bạn đã dùng, và các lỗi ngữ pháp
+  agent đã sửa kèm câu gốc. **Không lưu âm thanh.** Dùng để hiệu chuẩn trình độ nói và để bạn xem lại lỗi của
+  mình; không dùng để chấm điểm, đổi bậc từ hay lịch ôn, và không ghi vào nhật ký hệ thống. Thời điểm bạn bật
+  hoặc tắt đồng ý này cũng được lưu.
 - **Các buổi nói:** thời điểm, ngôn ngữ, loại (trò chuyện, nói theo, nói 1 phút) và số giây, để tính chuỗi
   ngày luyện. Không có nội dung.
 
@@ -33,8 +40,9 @@ Khi sửa ở đây, cập nhật cả hai nơi.
   với agent) chỉ được giữ trong bộ nhớ trong lúc xử lý (với agent: từng lượt nói, tối đa 30 giây) rồi bỏ đi.
   Khi bạn trò chuyện với agent, âm thanh từng lượt nói **được gửi cho Microsoft Azure Speech để chấm phát âm**; việc
   này nằm trong sự đồng ý xử lý giọng nói của bạn.
-- **Không lưu nội dung cuộc trò chuyện** với agent. Lời bạn nói chỉ được giữ tạm trong kho riêng tối đa
-  15 phút để kiểm tra từ bạn đã dùng, rồi xóa; chỉ các tín hiệu ở mục 1 được giữ.
+- **Không lưu nội dung cuộc trò chuyện** với agent, trừ khi bạn bật đồng ý lưu bản ghi (mục 1). Nếu không bật,
+  lời bạn nói chỉ được giữ tạm trong kho riêng tối đa 15 phút để kiểm tra từ bạn đã dùng, rồi xóa; chỉ các tín
+  hiệu ở mục 1 được giữ.
 - Không bán dữ liệu, không dùng cho quảng cáo.
 
 ## 3. Dữ liệu được gửi đến đâu
@@ -54,6 +62,8 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 ## 4. Lưu trong bao lâu
 
 - Tín hiệu cá nhân hóa: giữ đến khi bạn xoá chúng hoặc xoá tài khoản.
+- Bản ghi lời nói: tự xoá sau **12 tháng** kể từ lượt nói, hoặc sớm hơn khi bạn xoá chúng hoặc xoá tài khoản. Tắt
+  đồng ý thì không lưu bản ghi mới; bản ghi đã lưu vẫn giữ cho tới khi bạn xoá hoặc hết 12 tháng.
 - Bộ nhớ ghi chú dạng chữ của bạn đồng hành trước đây đã **ngừng dùng**; các ghi chú cũ sẽ bị xoá khi bảng cũ được gỡ.
 - Nhật ký luyện: tự xoá sau **90 ngày**, hoặc khi bạn xoá video khỏi thư viện.
 - Từ bạn đã tra (để đưa vào Ôn nhanh mà không cần lưu): tự xoá sau **90 ngày** kể từ lần tra gần nhất. Từ bạn bấm "Bỏ mục này" được giữ tới khi bạn thêm lại trong Từ của tôi.
@@ -66,6 +76,8 @@ Việc các nhà cung cấp lưu giữ dữ liệu trong quá trình xử lý tu
 - **Đồng ý xử lý giọng nói:** đồng ý một lần, bật hoặc tắt bất cứ lúc nào ở trang Profile. Khi tắt, agent
   không xử lý giọng nói của bạn, không phân tích và không chấm phát âm.
 - **Điều agent biết về bạn:** xem và xoá từng tín hiệu hoặc xoá hết tại trang Profile.
+- **Bản ghi lời nói:** bật hoặc tắt đồng ý riêng, xem, xoá từng bản ghi hoặc xoá hết tại trang Profile (web). Bản
+  ghi có trong file "Tải dữ liệu của tôi".
 - **Xoá tài khoản:** thẻ "Delete my account" ở trang Profile (gõ DELETE để xác nhận) xoá tài khoản và mọi dữ
   liệu riêng của bạn ngay. Video, transcript và từ điển dùng chung không phải dữ liệu riêng nên không bị xoá.
 - **Sửa dữ liệu hoặc rút lại các sự đồng ý khác:** gửi yêu cầu tới `[email liên hệ]` từ email bạn dùng để

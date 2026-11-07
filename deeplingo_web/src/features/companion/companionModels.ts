@@ -269,3 +269,70 @@ export function parseAgentSignals(raw: unknown): AgentSignal[] {
     };
   });
 }
+
+// FR-3.11: the separate, default-off consent to keep spoken turns as text, and the kept turns.
+export type TranscriptConsent = AgentConsent & { active: boolean };
+export type TranscriptWordScore = { word: string; accuracy: number; error_type: string };
+export type TranscriptGrammarError = { quote: string; suggestion: string; note: string | null; error_type: string | null };
+export type KeptTranscript = {
+  id: string;
+  session_id: string;
+  language_code: string;
+  topic: string | null;
+  assistance_level: number;
+  agent_text: string | null;
+  learner_text: string;
+  recognized_text: string | null;
+  word_scores: TranscriptWordScore[];
+  grammar_errors: TranscriptGrammarError[];
+  occurred_at: string;
+};
+export type TranscriptPage = { transcripts: KeptTranscript[]; next_before: string | null };
+
+export function parseTranscriptConsent(raw: unknown): TranscriptConsent {
+  const r = obj(raw, "transcript consent");
+  if (typeof r.active !== "boolean") fail("Invalid transcript consent");
+  return { ...parseAgentConsent(raw), active: r.active };
+}
+
+function list(value: unknown, what: string): unknown[] {
+  if (!Array.isArray(value)) fail(`Invalid ${what}`);
+  return value;
+}
+
+export function parseTranscriptPage(raw: unknown): TranscriptPage {
+  const r = obj(raw, "transcripts");
+  return {
+    next_before: nullableText(r.next_before, "transcript cursor"),
+    transcripts: list(r.transcripts, "transcripts").map((entry) => {
+      const t = obj(entry, "transcript");
+      const id = text(t.id, "transcript id");
+      if (!UUID_RE.test(id)) fail("Invalid transcript id");
+      return {
+        id,
+        session_id: text(t.session_id, "transcript session"),
+        language_code: text(t.language_code, "transcript language"),
+        topic: nullableText(t.topic, "transcript topic"),
+        assistance_level: int(t.assistance_level, "assistance level"),
+        agent_text: nullableText(t.agent_text, "agent turn"),
+        learner_text: text(t.learner_text, "learner turn"),
+        recognized_text: nullableText(t.recognized_text, "recognized text"),
+        word_scores: list(t.word_scores, "word scores").map((value) => {
+          const w = obj(value, "word score");
+          if (typeof w.accuracy !== "number" || !Number.isFinite(w.accuracy)) fail("Invalid word score");
+          return { word: text(w.word, "scored word"), accuracy: w.accuracy, error_type: text(w.error_type, "word error") };
+        }),
+        grammar_errors: list(t.grammar_errors, "grammar errors").map((value) => {
+          const g = obj(value, "grammar error");
+          return {
+            quote: text(g.quote, "error quote"),
+            suggestion: text(g.suggestion, "error suggestion"),
+            note: nullableText(g.note, "error note"),
+            error_type: nullableText(g.error_type, "error type"),
+          };
+        }),
+        occurred_at: text(t.occurred_at, "transcript time"),
+      };
+    }),
+  };
+}

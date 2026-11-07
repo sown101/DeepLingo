@@ -3,6 +3,8 @@ import { encodeWav } from "../../lib/audio/wav";
 import {
   parseAgentConsent,
   parseAgentSignals,
+  parseTranscriptConsent,
+  parseTranscriptPage,
   parseCompanionTurn,
   parseCompanionFeedback,
   parseRoleplayScenarios,
@@ -11,6 +13,8 @@ import {
   type AgentSignal,
   type CompanionEntry,
   type CompanionTurn,
+  type TranscriptConsent,
+  type TranscriptPage,
 } from "./companionModels";
 import { localDay } from "../plan/planModels";
 
@@ -69,5 +73,27 @@ export class CompanionApi {
 
   async deleteAllAgentSignals(): Promise<void> {
     await this.client.request<unknown>("DELETE", "/learner/me/agent/signals");
+  }
+
+  /** FR-3.11: a second consent, separate from voice, to keep spoken turns as text. Off until the learner allows it. */
+  async getTranscriptConsent(): Promise<TranscriptConsent> {
+    return parseTranscriptConsent(await this.client.get<unknown>("/learner/me/agent/transcripts/consent"));
+  }
+
+  async setTranscriptConsent(granted: boolean): Promise<TranscriptConsent> {
+    return parseTranscriptConsent(await this.client.put<unknown>("/learner/me/agent/transcripts/consent", { granted }));
+  }
+
+  async getTranscripts(before?: string | null): Promise<TranscriptPage> {
+    const query = before ? `?before=${encodeURIComponent(before)}` : "";
+    return parseTranscriptPage(await this.client.get<unknown>(`/learner/me/agent/transcripts${query}`));
+  }
+
+  async deleteTranscript(transcriptId: string): Promise<void> {
+    await this.client.request<unknown>("DELETE", `/learner/me/agent/transcripts/${encodeURIComponent(transcriptId)}`);
+  }
+
+  async deleteAllTranscripts(): Promise<void> {
+    await this.client.request<unknown>("DELETE", "/learner/me/agent/transcripts");
   }
 }

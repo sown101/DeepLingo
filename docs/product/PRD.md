@@ -155,7 +155,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: code written, tested locally (Azure giả) |
 | FR-3.9 | Gợi ý câu trả lời khi người học bí | Dev (nút Ideas và Explain chạy với model thật, 2026-10-30) |
 | FR-3.10 | Tổng kết cuối phiên | code written, tested locally; dòng tổng kết hôm qua không còn hiển thị trên Home theo cập nhật giao diện 2026-10-31 |
-| FR-3.11 | Lưu bản ghi lời nói để hiệu chuẩn và xem lại (đồng ý riêng) | Đã chốt hướng (2026-11-07), chưa làm |
+| FR-3.11 | Lưu bản ghi lời nói để hiệu chuẩn và xem lại (đồng ý riêng) | Code written, tested locally; migration chưa áp dụng ở môi trường nào |
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | code written, tested locally; Home theo mẫu, bỏ intro/nút đọc và dòng tổng kết; API kế hoạch và lịch luyện hiện có giữ nguyên |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
@@ -588,7 +588,9 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Việc cần làm.** Migration bảng bản ghi và bản ghi đồng ý thứ hai; luồng giọng nói ghi bản ghi sau khi kiểm hai đồng ý; Profile (bật/tắt, xem, xóa); tệp xuất; xóa tự động sau 12 tháng; cập nhật thông báo quyền riêng tư. Áp migration vào môi trường nào cũng cần chủ dự án duyệt riêng.
 
-**Trạng thái.** **Đã chốt hướng, chưa làm.** **Cần chốt.** Thu hồi đồng ý có xóa luôn bản ghi đã lưu không (đề xuất: không, người học tự xóa, giống FR-3.6); agent có được dùng bản ghi để nhớ các buổi trước không (đề xuất: chưa, làm riêng sau); người chấm mẫu hiệu chuẩn (Q7).
+**Hiện có (code written, tested locally; 2026-11-07).** Migration `20261107120000_speech_transcripts.sql` thêm cột `transcript_consent` (null = chưa hỏi, mặc định tắt) vào bản ghi đồng ý của agent, bảng `learner_speech_transcripts` (xóa theo tài khoản, chỉ service role, không grant cho người dùng) và mở rộng hàm dọn dữ liệu hằng giờ để xóa lượt nói quá 12 tháng; **chưa áp dụng ở môi trường nào**. Hội thoại giọng nói Live chỉ gom lượt nói khi cả hai đồng ý đang bật lúc bắt đầu, giữ trong bộ nhớ tới cuối phiên, rồi server kiểm lại cả hai đồng ý lúc lưu (thu hồi giữa phiên thì không lưu gì). Mỗi lượt có: lời người học (bản chép Gemini Live), bản nhận dạng và điểm theo từ của Azure khi lượt được chấm, lượt agent ngay trước, ngôn ngữ, video hoặc chủ đề, bậc Help đã dùng (0–3), các lần sửa ngữ pháp (trích, gợi ý, ghi chú, loại lỗi) kèm câu gốc; tối đa 40 lượt mỗi phiên, không audio, không ghi log. Màn hội thoại hỏi một lần sau khi đã cho phép giọng nói ("Cho phép lưu bản ghi" / "Để sau"; cả hai đều là quyết định, không chặn bắt đầu). Profile (web) có bật/tắt, danh sách theo trang (mới nhất trước, `Cache-Control: no-store`), xóa từng lượt và xóa hết; tệp xuất có bản ghi đồng ý thứ hai và các lượt còn trong 12 tháng. Agent **không** đọc bản ghi. Hội thoại dự phòng ghi âm từng lượt chưa lưu bản ghi. Flutter chưa làm.
+
+**Trạng thái.** Code written, tested locally (với dữ liệu giả; chưa áp migration, chưa thử giọng thật). Tạm thời, thu hồi chỉ ngừng lưu lượt mới; bản ghi cũ giữ tới khi người học xóa hoặc hết 12 tháng, chờ chủ dự án chốt. **Cần chốt.** Thu hồi đồng ý có xóa luôn bản ghi đã lưu không (đề xuất: không, người học tự xóa, giống FR-3.6); agent có được dùng bản ghi để nhớ các buổi trước không (đề xuất: chưa, làm riêng sau); người chấm mẫu hiệu chuẩn (Q7).
 
 ---
 
@@ -726,7 +728,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Đã chốt (2026-10-29).**
 - **Onboarding** thêm một bước hỏi **trình độ tự khai** (có thể bỏ qua); độ phủ video và cảnh báo vượt trình độ dựa vào nó.
-- **Profile** gồm: đổi ngôn ngữ học và ngôn ngữ hỗ trợ; trình độ tự khai; bật hoặc tắt **đồng ý giọng nói** (FR-3.4); xem và xóa **những gì agent biết về bạn** (thay liên kết "Companion memory", FR-3.6); tải dữ liệu; quyền riêng tư.
+- **Profile** gồm: đổi ngôn ngữ học và ngôn ngữ hỗ trợ; trình độ tự khai; bật hoặc tắt **đồng ý giọng nói** (FR-3.4); xem và xóa **những gì agent biết về bạn** (thay liên kết "Companion memory", FR-3.6); bật hoặc tắt, xem và xóa **bản ghi lời nói** (FR-3.11); tải dữ liệu; quyền riêng tư.
 - **Xóa dữ liệu và tài khoản tự phục vụ:** xóa tín hiệu cá nhân hóa ngay; xóa toàn bộ tài khoản qua một yêu cầu có xác nhận. Phần pháp lý của việc xóa **chưa được rà**.
 - **Ngôn ngữ giao diện (Q12):** giao diện theo ngôn ngữ hỗ trợ: `vi` dùng tiếng Việt, ngôn ngữ khác dùng tiếng Anh. Chữ gốc tiếng Anh là khóa; bản dịch tiếng Việt dùng chung câu chữ giữa web và app. Chữ do server trả giữ nguyên. Flutter đặt locale một lần ở cấp app bằng delegate sẵn có; phạm vi đã chuyển và bằng chứng kiểm tra ở [STATUS.md](STATUS.md). Các màn còn lại được Việt hóa khi chuyển từng tính năng đã ổn định.
 
@@ -739,7 +741,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 #### FR-6.2 Xuất dữ liệu riêng
 **Mục đích.** Là người học, tôi muốn lấy ra dữ liệu của chính mình.
 
-**Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó. **Đã chốt (2026-10-29):** tệp xuất thêm **tín hiệu cá nhân hóa** (FR-3.6) và **bản ghi đồng ý**; vẫn không có văn bản thô hay audio, trừ bản ghi chữ người học đã đồng ý lưu (FR-3.11, Đã chốt 2026-11-07, chưa làm).
+**Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó. **Đã chốt (2026-10-29):** tệp xuất thêm **tín hiệu cá nhân hóa** (FR-3.6) và **bản ghi đồng ý**; vẫn không có văn bản thô hay audio, trừ bản ghi chữ người học đã đồng ý lưu (FR-3.11, Đã chốt 2026-11-07; tệp xuất có bản ghi và bản ghi đồng ý thứ hai: code written, tested locally).
 
 **Trạng thái.** Hiện có; thêm tín hiệu cá nhân hóa, bản ghi đồng ý và các buổi nói (chỉ thời điểm): **code written, tested locally**. **Cần chốt.** Chính sách lưu giữ dữ liệu xuất.
 

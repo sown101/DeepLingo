@@ -53,6 +53,9 @@ class AgentConsent(BaseModel):
     # None = never asked, True = granted, False = revoked.
     voice_consent: bool | None = None
     decided_at: datetime | None = None
+    # FR-3.11: the separate consent to keep spoken turns as text. Same three states; default off.
+    transcript_consent: bool | None = None
+    transcript_decided_at: datetime | None = None
 
 
 class PersonalizationSignal(BaseModel):
@@ -72,3 +75,15 @@ def consent_status(consent: AgentConsent | None) -> str:
     if consent is None or consent.voice_consent is None:
         return "ask"
     return "granted" if consent.voice_consent else "revoked"
+
+
+def transcript_consent_status(consent: AgentConsent | None) -> str:
+    """The transcript consent on its own: "ask", "granted" or "revoked"."""
+    if consent is None or consent.transcript_consent is None:
+        return "ask"
+    return "granted" if consent.transcript_consent else "revoked"
+
+
+def may_keep_transcripts(consent: AgentConsent | None) -> bool:
+    """FR-3.11: transcripts are kept only while both the voice consent and the transcript consent are granted."""
+    return consent_status(consent) == "granted" and transcript_consent_status(consent) == "granted"

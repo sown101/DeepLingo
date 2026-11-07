@@ -4,7 +4,8 @@ The learner's client opens a WebSocket to the backend and authenticates with its
 server checks the owner-only switch and the limits, builds the conversation context exactly like the
 turn-based mode, opens the provider session and relays audio both ways. After each companion turn the
 transcript is checked and a breach ends the session. Selected-word sessions can queue consented text
-analysis for word-use events and their usage ladder. Other modes add follow-ups. No audio
+analysis for word-use events and their usage ladder. Other modes add follow-ups. With the learner's separate
+transcript consent (FR-3.11) the learner's turns are kept as text after the session. No audio
 or transcript is logged.
 """
 from __future__ import annotations
@@ -208,6 +209,21 @@ class _Start(BaseModel):
     swap_roles: bool = False
 
 
+MAX_KEPT_TURNS = 40
+
+
+@dataclass
+class KeptTurn:
+    """One learner turn as kept with the transcript consent (FR-3.11): text and scores, never audio."""
+    turn_index: int
+    learner_text: str
+    agent_text: str
+    assistance_level: int
+    occurred_at: datetime
+    grammar_errors: list[dict] = field(default_factory=list)
+    pronunciation: object | None = None  # the turn's PronunciationResult, when Azure scored it
+
+
 @dataclass
 class _Session:
     user: object
@@ -261,6 +277,13 @@ class _Session:
     output_rate: int | None = None
     audio_in_s: float = 0.0
     audio_out_s: float = 0.0
+    # FR-3.11: the learner's turns as text, collected only when both consents were granted at the start and
+    # stored after the session only if they still are. Memory only until then; never logged.
+    keep_transcripts: bool = False
+    kept_turns: list[KeptTurn] = field(default_factory=list)
+    turn_prompt: str = ""
+    turn_help_level: int = 0
+    pending_corrections: list[dict] = field(default_factory=list)
 
     @property
     def tracks(self) -> bool:
@@ -295,8 +318,9 @@ class RealtimeCompanionService:
     def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: RealtimePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, activity=None):
+                 consent=None, activity=None, transcripts=None):
         self.consent = consent
+        self.transcripts = transcripts
         self.activity = activity
         self.pronunciation = pronunciation
         self.signals = signals
@@ -341,6 +365,7 @@ class RealtimeCompanionService:
                                score_speech=bool(self.pronunciation is not None
                                                  and self.pronunciation.supports(prepared.ticket.language_code)))
             session.recurring_errors = await self._recurring_errors(user, prepared.ticket.language_code)
+            session.keep_transcripts = await self._may_keep_transcripts(user)
             await self._converse(channel, session, budget)
         finally:
             self.gate.release(user.id, time.monotonic() - session.started if session else 0.0)
@@ -469,6 +494,12 @@ class RealtimeCompanionService:
                         # Barge-in can arrive before the companion's turn-complete event.
                         self._note_support(session, "".join(session.companion_turn))
                         session.turn_occurred_at = datetime.now(UTC)
+                        if session.keep_transcripts:
+                            # The agent turn this learner turn answers, and the help reached before it.
+                            session.turn_prompt = " ".join("".join(session.companion_turn).split()) or next(
+                                (message.text for message in reversed(session.history) if message.role == "companion"),
+                                "")
+                            session.turn_help_level = session.help_level
                         session.help_level = 0  # a new question starts the ladder again
                         session.explain_asked = False
                         session.turn_assistance = list(session.assisted_ids)
@@ -586,7 +617,10 @@ class RealtimeCompanionService:
                 response, session.corrections = {"shown": True}, session.corrections + 1
                 kind = valid_error_type(args.get("error_type"))
                 if kind and kind not in session.error_codes:
-                    session.error_codes.append(kind)  # the kind only; the sentence is never kept
+                    session.error_codes.append(kind)  # the kind only, unless the learner allowed transcripts
+                if session.keep_transcripts:
+                    self._keep_correction(session, {"quote": quote, "suggestion": suggestion, "note": note or None,
+                                                    "error_type": kind})
                 self._note_support(session, suggestion)
         elif call.name == "lookup_word":
             response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
@@ -636,8 +670,9 @@ class RealtimeCompanionService:
         reply = " ".join("".join(session.companion_turn).split())
         audio = session.turn_audio if session.turn_audio is not None else session.audio.take()
         session.turn_audio = None
+        kept = self._keep_turn(session, said) if said else None
         if said:
-            self._observe_turn(session, audio, said)
+            self._observe_turn(session, audio, said, kept)
         if said:
             session.learner_turns += 1
             if session.tracks and len(session.analysis_turns) < 40:
@@ -655,6 +690,27 @@ class RealtimeCompanionService:
         session.history = session.history[-MAX_HISTORY_MESSAGES:]
         session.learner_turn, session.companion_turn = [], []
 
+    @staticmethod
+    def _keep_turn(session: _Session, said: str) -> KeptTurn | None:
+        if not session.keep_transcripts or len(session.kept_turns) >= MAX_KEPT_TURNS:
+            session.pending_corrections = []
+            return None
+        kept = KeptTurn(turn_index=len(session.kept_turns), learner_text=said, agent_text=session.turn_prompt,
+                        assistance_level=session.turn_help_level,
+                        occurred_at=session.turn_occurred_at or datetime.now(UTC),
+                        grammar_errors=session.pending_corrections[:10])
+        session.kept_turns.append(kept)
+        session.pending_corrections, session.turn_prompt, session.turn_help_level = [], "", 0
+        return kept
+
+    @staticmethod
+    def _keep_correction(session: _Session, correction: dict) -> None:
+        """A correction belongs to the learner turn it quotes: the one still being spoken, or the last one."""
+        if session.learner_turn:
+            session.pending_corrections.append(correction)
+        elif session.kept_turns and len(session.kept_turns[-1].grammar_errors) < 10:
+            session.kept_turns[-1].grammar_errors.append(correction)
+
     def _note_support(self, session: _Session, text: str | None) -> None:
         if not session.tracks or not text:
             return
@@ -667,7 +723,8 @@ class RealtimeCompanionService:
             if any(contains_form(text, form, ticket.language_code) for form in item.forms):
                 session.assisted_ids.add(UUID(item.item_id))
 
-    def _observe_turn(self, session: _Session, audio: tuple[bytes, bool], said: str) -> None:
+    def _observe_turn(self, session: _Session, audio: tuple[bytes, bool], said: str,
+                      kept: KeptTurn | None = None) -> None:
         """What one turn tells about how the learner speaks (counts only), and, when Azure can score the
         language, start scoring it in the background; the conversation never waits for it."""
         pcm, truncated = audio
@@ -681,9 +738,11 @@ class RealtimeCompanionService:
         session.speech_ms += clip.duration_ms
         session.speech_units += units
         if session.score_speech and len(session.pron_tasks) < MAX_SCORED_TURNS and len(said) <= MAX_TURN_TEXT_CHARS:
-            session.pron_tasks.append(asyncio.get_running_loop().create_task(self._assess(session, clip, said, language)))
+            session.pron_tasks.append(asyncio.get_running_loop().create_task(
+                self._assess(session, clip, said, language, kept)))
 
-    async def _assess(self, session: _Session, clip: SpeechAudio, said: str, language: str) -> None:
+    async def _assess(self, session: _Session, clip: SpeechAudio, said: str, language: str,
+                      kept: KeptTurn | None = None) -> None:
         try:
             result = await asyncio.to_thread(self.pronunciation.assess, clip, reference_text=said,
                                              language_code=language)
@@ -693,6 +752,8 @@ class RealtimeCompanionService:
             logger.warning("conversation pronunciation unavailable error=%s", type(exc).__name__)
             return
         session.pron_results.append(result)
+        if kept is not None:
+            kept.pronunciation = result
 
     async def _has_consent(self, user) -> bool:
         if self.consent is None:
@@ -702,6 +763,28 @@ class RealtimeCompanionService:
         except Exception as exc:
             logger.warning("voice consent unavailable error=%s", type(exc).__name__)
             return False  # no answer is not a yes
+
+    async def _may_keep_transcripts(self, user) -> bool:
+        if self.transcripts is None:
+            return False
+        try:
+            return bool(await asyncio.to_thread(self.transcripts.may_keep, user.id))
+        except Exception as exc:
+            logger.warning("transcript consent unavailable error=%s", type(exc).__name__)
+            return False  # no answer is not a yes
+
+    async def _keep_transcripts(self, session: _Session) -> None:
+        """FR-3.11: hand the turns over once; the learner module stores them only if both consents still stand."""
+        turns, session.kept_turns = session.kept_turns, []
+        if not turns or self.transcripts is None:
+            return
+        ticket = session.prepared.ticket
+        try:
+            await asyncio.to_thread(
+                self.transcripts.keep, session.user.id, session_id=session.id, language_code=ticket.language_code,
+                library_item_id=ticket.library_item_id, topic=ticket.topic, turns=turns)
+        except Exception as exc:
+            logger.warning("transcripts could not be kept error=%s", type(exc).__name__)
 
     async def _finish_scoring(self, session: _Session) -> None:
         if session.pron_tasks:
@@ -744,10 +827,12 @@ class RealtimeCompanionService:
         await self._finish_scoring(session)
         if session.consented:
             await self._remember_signals(session)
+            await self._keep_transcripts(session)
             if session.learner_turns:
                 record_activity(self.activity, session.user.id, language_code=session.prepared.ticket.language_code,
                                 source="conversation", seconds=int(time.monotonic() - session.started),
                                 turns=session.learner_turns, reuse_words=session.reuse_words[:6])
+        session.kept_turns = []  # without consent at the end nothing of them is kept
         if session.consented and self.session_events is not None and session.analysis_turns \
                 and session.end_reason not in {"policy", "invalid_audio"}:
             try:
