@@ -2,7 +2,7 @@
 
 Báo cáo đối chiếu các file `content/curriculum/<ngôn ngữ>/<cấp>.toml` với khung bao phủ (PRD FR-8.2, Q16, 2026-11-07): CEFR-J Grammar Profile 20180315, **chỉ cột CEFR-J** (`CEFR-J Level`, nếu trống thì `FREQ*DISP`; không dùng EGP, Core Inventory hay GSELO), và GF 0025-2021 (số mục, cấp; bản trích ivankra/hsk30). Nhãn mục chỉ ghi ngắn để người duyệt biết mục nào; lời giải và ví dụ trong giáo trình do DeepLingo viết.
 
-Trạng thái: các file A2–C2 và HSK2–HSK6 là **bản nháp chờ chủ dự án duyệt mẫu**, chưa nạp vào DB. A1 và HSK1 là bản nháp cũ (2026-10-15), không sửa trong lượt này.
+Trạng thái: các file A2–C2 và HSK2–HSK6 là **bản nháp chờ chủ dự án duyệt mẫu**, chưa nạp vào DB. A1 và HSK1 là bản nháp cũ (2026-10-15); A1 được bổ sung 5 điểm ngày 2026-11-07.
 
 Cách đọc:
 - **trực tiếp**: một điểm ngữ pháp ghi `source_ref` là mục này;
@@ -15,9 +15,9 @@ Cách đọc:
 
 | Cấp | Điểm trong file | Mục danh mục ở cấp này | Trực tiếp | Gộp | Ở cấp khác | Ngoài phạm vi | Thiếu |
 |---|---|---|---|---|---|---|---|
-| A1 | 19 | 81 | 19 | 22 | 1 | 4 | 35 |
+| A1 | 24 | 81 | 24 | 26 | 1 | 4 | 26 |
 | A2 | 36 | 43 | 33 | 8 | 0 | 1 | 1 |
-| B1 | 33 | 52 | 31 | 18 | 0 | 1 | 2 |
+| B1 | 33 | 52 | 31 | 19 | 0 | 1 | 1 |
 | B2 | 42 | 70 | 42 | 19 | 0 | 0 | 9 |
 | C1 | 26 | 0 | 0 | 0 | 0 | 0 | 0 |
 | C2 | 16 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -39,7 +39,6 @@ CEFR-J không xếp mục nào ở C1/C2; 254 mục không có cấp CEFR-J. C1 
 | 5 | they are [AFF. DEC.] | gộp → A1 `en.be_present` |
 | 5-1 | they are not [NEG. DEC.] | gộp → A1 `en.be_present` |
 | 5-2 | Are they ...? [AFF. INT.] | gộp → A1 `en.be_questions` |
-| 7 | me/us/him/her/them (except for 'you' and 'it') | thiếu |
 | 8-2 | Is this/that ...? [AFF. INT.] | gộp → A1 `en.this_that` |
 | 10 | It is [AFF. DEC.] | thiếu |
 | 14 | DEFINITE ARTICLES | thiếu |
@@ -48,15 +47,12 @@ CEFR-J không xếp mục nào ở C1/C2; 254 mục không có cấp CEFR-J. C1 
 | 24 | INDEFINITE PRONOUNS | thiếu |
 | 33 | ADVERBS: INTENSIFIERS: extremely/greatly/really/so/terribly/too/unbelievably/very | thiếu |
 | 35 | ADVERBS OF NEGATION: never | thiếu |
-| 38 | COMPARATIVE OF SUPERIORITY: -er | thiếu |
-| 40 | SUPERLATIVE OF SUPERIORITY: -est | thiếu |
 | 55 | PHRASAL VERBS (V+PARTICLE) | thiếu |
 | 57 | PHRASAL VERBS (V+PARTICLE+PREP+NP) | thiếu |
 | 58-1 | TENSE/ASPECT: PRESENT (BE) [NEG. DEC.] | gộp → A1 `en.be_present` |
 | 59-1 | TENSE/ASPECT: PRESENT (lexical verbs) [NEG. DEC.] | gộp → A1 `en.do_questions` |
 | 60-2 | TENSE/ASPECT: PRESENT (lexical verbs; third person & singular) [AFF. INT.] | gộp → A1 `en.present_simple_third_person` |
-| 61 | TENSE/ASPECT: PRESENT PROGRESSIVE [AFF. DEC.] | thiếu |
-| 61-2 | TENSE/ASPECT: PRESENT PROGRESSIVE [AFF. INT.] | thiếu |
+| 61-2 | TENSE/ASPECT: PRESENT PROGRESSIVE [AFF. INT.] | gộp → A1 `en.present_progressive` |
 | 64 | TENSE/ASPECT: PAST (BE) [AFF. DEC.] | gộp → A2 `en.a2.was_were` |
 | 64-2 | TENSE/ASPECT: PAST (BE) [AFF. INT.] | gộp → A2 `en.a2.was_were` |
 | 65 | TENSE/ASPECT: PRESENT (lexical verbs) [AFF. DEC.] | ở cấp khác → A2 `en.a2.past_simple` |
@@ -86,10 +82,9 @@ CEFR-J không xếp mục nào ở C1/C2; 254 mục không có cấp CEFR-J. C1 
 | 194-2 | SENTENCE PATTERN: SUBJECT+V [AFF. INT.] | ngoài phạm vi |
 | 196 | SENTENCE PATTERN: SUBJECT+V+OBJECT [AFF. DEC.] | ngoài phạm vi |
 | 196-2 | SENTENCE PATTERN: SUBJECT+V+OBJECT [AFF. INT.] | ngoài phạm vi |
-| 235 | WH- QUESTION: Why ...? [AFF. INT./NEG. INT.] | thiếu |
-| 239 | WH- QUESTION: What ...? [AFF. INT./NEG. INT.] | thiếu |
-| 240 | WH- QUESTION: What N ...? [AFF. INT./NEG. INT.] | thiếu |
-| 246 | WH- QUESTION: How ...? [AFF. INT./NEG. INT.] | thiếu |
+| 235 | WH- QUESTION: Why ...? [AFF. INT./NEG. INT.] | gộp → A1 `en.what_why_how` |
+| 240 | WH- QUESTION: What N ...? [AFF. INT./NEG. INT.] | gộp → A1 `en.what_why_how` |
+| 246 | WH- QUESTION: How ...? [AFF. INT./NEG. INT.] | gộp → A1 `en.what_why_how` |
 
 ### A2
 
@@ -117,7 +112,7 @@ CEFR-J không xếp mục nào ở C1/C2; 254 mục không có cấp CEFR-J. C1 
 | 2 | You are [AFF. DEC.] | gộp → A1 `en.be_present` |
 | 12 | These/Those N [AFF. DEC./NEG. DEC.] | gộp → A2 `en.a2.this_that_noun` |
 | 60-1 | TENSE/ASPECT: PRESENT (lexical verbs; third person & singular) [NEG. DEC.] | gộp → A1 `en.present_simple_third_person` |
-| 61-1 | TENSE/ASPECT: PRESENT PROGRESSIVE [NEG. DEC.] | thiếu |
+| 61-1 | TENSE/ASPECT: PRESENT PROGRESSIVE [NEG. DEC.] | gộp → A1 `en.present_progressive` |
 | 62-1 | TENSE/ASPECT: PRESENT PERFECT [NEG. DEC.] | gộp → A2 `en.a2.present_perfect` |
 | 66-1 | TENSE/ASPECT: PAST PROGRESSIVE [NEG. DEC.] | gộp → A2 `en.a2.past_progressive` |
 | 69-1 | TENSE/ASPECT: FUTURE [NEG. DEC.] | gộp → A2 `en.a2.will_future` |
