@@ -128,6 +128,11 @@ def parse_server_message(message: dict) -> list[RealtimeEvent]:
     return events
 
 
+# Every turn is billed for the whole context window, so old audio is evicted: about two minutes of talk stay.
+CONTEXT_TRIGGER_TOKENS = 6000
+CONTEXT_TARGET_TOKENS = 3000
+
+
 class GeminiLiveConnection:
     def __init__(self, ws):
         self.ws = ws
@@ -191,6 +196,8 @@ class GeminiLiveVoice:
                 "systemInstruction": {"parts": [{"text": instruction}]},
                 "inputAudioTranscription": {}, "outputAudioTranscription": {},
                 "realtimeInputConfig": {"automaticActivityDetection": {"silenceDurationMs": silence_ms}},
+                "contextWindowCompression": {"triggerTokens": CONTEXT_TRIGGER_TOKENS,
+                                             "slidingWindow": {"targetTokens": CONTEXT_TARGET_TOKENS}},
                 "tools": TOOLS,
             }}))
             reply = json.loads(await asyncio.wait_for(ws.recv(), SETUP_TIMEOUT_S))

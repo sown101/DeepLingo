@@ -411,6 +411,8 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 
 Giao diện ghi âm từng lượt dùng toàn bộ chiều rộng vùng hội thoại; lịch sử cuộn trong vùng riêng phía trên linh vật và nút thao tác, tự cuộn tới lượt mới. Người học vẫn bấm được nút nói/gửi/kết thúc khi lịch sử dài, cả trên điện thoại và desktop.
 
+**Đã chốt (2026-11-08).** Live là luồng giọng nói chính (đã đo so với luồng từng lượt). Để giảm chi phí, phiên Live chỉ giữ khoảng hai phút hội thoại gần nhất trong ngữ cảnh (nén khi tới 6.000 token, còn 3.000); chỉ dẫn hệ thống luôn được giữ. Để đáp nhanh hơn, thời gian chờ im lặng cuối lượt mặc định là 1 giây, chỉnh bằng `COMPANION_REALTIME_SILENCE_MS`; cần thử với giọng thật xem có cắt lời khi người học ngập ngừng không.
+
 **Hiện có (giọng nói).**
 1. Trình duyệt mở kết nối WebSocket; **tin nhắn đầu tiên** gửi mã xác thực (không đặt mã trong URL vì URL vào log), sau đó là tin nhắn bắt đầu kèm ngữ cảnh và cờ đồng ý phân tích.
 2. Server mở phiên Gemini Live; trình duyệt gửi âm thanh micro và phát âm thanh trả lời; người học thấy phụ đề và các gợi ý/sửa lỗi đã kiểm tra.
