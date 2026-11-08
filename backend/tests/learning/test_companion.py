@@ -483,3 +483,36 @@ def test_items_with_the_same_text_are_offered_once():
     service = make_service(items=(FLY, twin, AIRPORT))
     service.start(USER, CompanionEntry.HOME, None)
     assert twin.concept_id not in service.model.prompts[0] and FLY.concept_id in service.model.prompts[0]
+
+
+# --- Learner profile brief ---------------------------------------------------------------
+
+def test_the_profile_brief_is_added_to_the_prompt_for_this_learner_and_language():
+    service = make_service()
+    asked = []
+    service.profile_brief = lambda user_id, language: asked.append((user_id, language)) or "LEARNER PROFILE (test)"
+
+    service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+
+    assert asked == [(OWNER, "en")]
+    assert "LEARNER PROFILE (test)" in service.model.prompts[0]
+
+
+def test_a_failing_profile_brief_never_fails_the_turn_or_changes_the_prompt():
+    plain = make_service()
+    plain.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    broken = make_service()
+
+    def explode(user_id, language):
+        raise RuntimeError("learner text must not be logged")
+
+    broken.profile_brief = explode
+    broken.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+
+    assert broken.model.prompts[0] == plain.model.prompts[0]
+
+
+def test_without_a_profile_brief_the_prompt_has_no_profile_section():
+    service = make_service()
+    service.start(USER, CompanionEntry.VIDEO, ITEM_ID)
+    assert "LEARNER PROFILE" not in service.model.prompts[0]

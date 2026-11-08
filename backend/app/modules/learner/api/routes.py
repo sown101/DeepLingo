@@ -15,6 +15,9 @@ from app.bootstrap.wiring.learner import (
     get_video_coverage_service,
     get_word_list_service,
 )
+from app.bootstrap.wiring.learner_profile import get_learner_profile_snapshot_service
+from app.modules.learner.application.profile_snapshot import LearnerProfileSnapshotService
+from app.modules.learner.domain.profile_snapshot import LearnerProfileSnapshot
 from app.modules.identity.api.dependencies import (
     require_authenticated_user,
     require_self_scoped_user,
@@ -470,6 +473,22 @@ def vocabulary_estimate(
 ) -> list[VocabularyView]:
     """How many different words of the learner's profiled videos they probably know, per language (an estimate)."""
     return _coverage_call(service.vocabulary, current_user)
+
+
+@router.get("/learner/me/profile-snapshot", response_model=LearnerProfileSnapshot)
+def profile_snapshot(
+    language: str | None = Query(default=None, pattern="^[a-z]{2,3}$"),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    model: LearnerModelService = Depends(get_learner_model_service),
+    service: LearnerProfileSnapshotService = Depends(get_learner_profile_snapshot_service),
+) -> LearnerProfileSnapshot:
+    """A read-only picture of the signed-in learner for one language (their learning language by default),
+    built from records the server already holds. Counts and closed codes only; the learner is never taken from
+    the request."""
+    code = language or model.get_language_profile(current_user).learning_language
+    if not code:
+        raise HTTPException(409, {"code": "language_profile_required", "message": "Choose a learning language first."})
+    return service.snapshot(current_user, code)
 
 
 @router.get("/learner/me/video-coverage/{library_item_id}", response_model=CoverageView)

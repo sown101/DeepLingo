@@ -122,6 +122,10 @@ class Settings(BaseSettings):
     # One read-only dictionary lookup per turn (`lookup_word`). On by default since 2026-11-05, so Live
     # never offers the model a lookup_word tool the server cannot answer.
     COMPANION_AGENT_TOOLS: bool = True
+    # A short server-built learner profile (counts and closed codes only) added to each turn's prompt. Off by default.
+    COMPANION_PROFILE_BRIEF: bool = False
+    # In realtime "why?", the agent may name an approved grammar lesson and the app shows that lesson. Off by default.
+    COMPANION_GRAMMAR_LESSONS: bool = False
     # Realtime voice (Gemini Live on Vertex AI, ADC only), off by default and limited to the
     # listed learner IDs (comma-separated UUIDs). Refused outside development and test.
     # L2 extraction needs the forward migration and a separate non-persistent Redis instance.

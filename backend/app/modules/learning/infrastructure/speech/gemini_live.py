@@ -60,7 +60,9 @@ TOOLS = [{"functionDeclarations": [
     {"name": "explain_grammar", "description": "Explain the grammar of the learner's last sentence, when they asked.",
      "parameters": {"type": "OBJECT", "properties": {
          "explanation": _string("The rule in a few short sentences, in the support language."),
-         "example": _string("One short example sentence in the learning language.")},
+         "example": _string("One short example sentence in the learning language."),
+         "grammar_point": _string("A key from the reference grammar points in the app's cue, only when it is "
+                                  "exactly the rule. Leave out otherwise.")},
          "required": ["explanation"]}},
     {"name": "show_natural", "description": "Show more natural ways to say the learner's last sentence, when they asked.",
      "parameters": {"type": "OBJECT", "properties": {
