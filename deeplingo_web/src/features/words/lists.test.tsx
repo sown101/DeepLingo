@@ -97,6 +97,8 @@ describe("My lists screen", () => {
     expect(await screen.findByText("Travel")).toBeInTheDocument();
     expect(screen.getByText("EN")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Notebooks" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/review/quick?mode=grammar");
+    await userEvent.click(screen.getByRole("button", { name: "New notebook" }));
     await userEvent.type(screen.getByLabelText("Notebook name"), "  IELTS ");
     await userEvent.click(screen.getByRole("button", { name: "Create notebook" }));
     await waitFor(() => expect(c.lists.create).toHaveBeenCalledWith("en", "IELTS"));
@@ -107,6 +109,7 @@ describe("My lists screen", () => {
     const taken = new ApiError("conflict", 409, { code: "list_name_taken" });
     const c = container({ create: vi.fn(async () => { throw taken; }) });
     mount(<WordListsScreen />, c, "/words/lists", "/words/lists");
+    await userEvent.click(await screen.findByRole("button", { name: "New notebook" }));
     await userEvent.type(await screen.findByLabelText("Notebook name"), "Travel");
     await userEvent.click(screen.getByRole("button", { name: "Create notebook" }));
     expect(await screen.findByText("You already have a notebook with that name.")).toBeInTheDocument();
@@ -140,6 +143,8 @@ describe("One list screen", () => {
     const modes = screen.getByRole("navigation", { name: "Study modes" });
     expect(within(modes).getByRole("link", { name: /Flashcards/ })).toHaveAttribute("href", `/review/quick?mode=familiarize&group_id=${LIST}`);
     expect(within(modes).getByRole("link", { name: /Learn/ })).toHaveAttribute("href", `/review/quick?mode=review&group_id=${LIST}`);
+    expect(within(modes).getByRole("link", { name: /Fill in the blank/ })).toHaveAttribute("href", `/review/quick?mode=review&question_type=cloze&group_id=${LIST}`);
+    expect(within(modes).queryByRole("link", { name: /Grammar/ })).not.toBeInTheDocument();
   });
 
   it("sends a long paste in batches of at most fifty lines and reports the total", async () => {

@@ -44,8 +44,7 @@ describe("Cloze review", () => {
     const input = await screen.findByRole("textbox", { name: "Your answer for the blank" });
     expect(await screen.findByText("Chinese: type Chinese characters, not pinyin.")).toBeInTheDocument();
     expect(api.startQuickReview).toHaveBeenCalledWith(groupId, "cloze");
-    expect(screen.getByRole("tab", { name: "Fill in the blank" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText("Notebook")).toHaveValue(groupId);
+    expect(screen.getByRole("heading", { name: "Fill in the blank" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
 
     await userEvent.type(input, " 学习 ");
@@ -59,19 +58,13 @@ describe("Cloze review", () => {
     expect(await screen.findByRole("heading", { name: "Not quite." })).toBeInTheDocument();
   });
 
-  it("starts a new runner when the learner selects cloze", async () => {
-    const choice = { ...snapshot, current_activity: { ...snapshot.current_activity, activity: {
-      ...snapshot.current_activity.activity, activity_type: "mcq",
-      execution: { question: "Choose a meaning", options: ["a", "b", "c", "Không nhớ"] },
-    } } };
-    const api = { startQuickReview: vi.fn(async () => started), nextQuickReview: vi.fn()
-      .mockResolvedValueOnce(decoded(choice)).mockResolvedValueOnce(decoded(snapshot)), attempts: { submitAnswer: vi.fn() } };
-    mount(api, `/review/quick?group_id=${groupId}`);
-    expect(await screen.findByText("Choose a meaning")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Fill in the blank" }));
+  it("Fill in the blank is its own screen and asks only cloze questions", async () => {
+    const api = { startQuickReview: vi.fn(async () => started), nextQuickReview: vi.fn().mockResolvedValue(decoded(snapshot)), attempts: { submitAnswer: vi.fn() } };
+    mount(api, `/review/quick?mode=review&question_type=cloze&group_id=${groupId}`);
     expect(await screen.findByRole("textbox")).toBeInTheDocument();
     expect(api.startQuickReview).toHaveBeenLastCalledWith(groupId, "cloze");
-    expect(screen.getByLabelText("Notebook")).toHaveValue(groupId);
+    expect(screen.getByRole("heading", { name: "Fill in the blank" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
   it("sends the question selector on existing endpoints without question content", async () => {

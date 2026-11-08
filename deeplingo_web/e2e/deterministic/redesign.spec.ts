@@ -84,6 +84,8 @@ const screens = [
   { name: "words", path: "/words", heading: "All words", signedIn: true },
   { name: "review", path: "/review/quick?mode=familiarize", heading: "Flashcards", signedIn: true },
   { name: "learn", path: `/review/quick?mode=review&group_id=${GROUP}`, heading: "Learn", signedIn: true },
+  { name: "fill", path: `/review/quick?mode=review&question_type=cloze&group_id=${GROUP}`, heading: "Fill in the blank", signedIn: true },
+  { name: "grammar", path: "/review/quick?mode=grammar", heading: "Grammar", signedIn: true },
   { name: "progress", path: "/progress", heading: "Progress", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
   { name: "agent", path: "/agent", heading: "Agent", signedIn: true },
@@ -91,7 +93,7 @@ const screens = [
   { name: "video", path: `/library/videos/${VIDEO}/watch`, heading: "Du lịch Đà Nẵng", signedIn: true },
 ];
 
-for (const screen of screens) for (const width of [390, 1180, 1440]) for (const colorScheme of ["light", "dark"] as const) {
+for (const screen of screens) for (const width of [390, 1180, 1440, 2000]) for (const colorScheme of ["light", "dark"] as const) {
   test(`redesign ${screen.name} ${width}px ${colorScheme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 960 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });

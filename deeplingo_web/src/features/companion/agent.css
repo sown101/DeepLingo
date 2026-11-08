@@ -86,3 +86,14 @@
   .agent-jam .agent-jam-context { align-items:flex-start; }
 }
 .agent-jam .topic-grid { justify-content:safe center; } /* centred like the rest of the stage; scrolls when it overflows */
+
+/* Help stays on screen during the conversation. */
+.agent-live-tools { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:center; gap:var(--space-1); }
+.agent-live-tools > details { flex-basis:100%; text-align:left; }
+.agent-live-tools > details > summary { text-align:center; color:var(--label-2); cursor:pointer; }
+.agent-live-help { width:100%; max-width:var(--content-max); text-align:left; }
+/* After the conversation: a small mascot, then the summary and next steps. */
+.agent-voice[data-phase="ended"] .agent-stage-mascot { width:calc(var(--space-8) * 2); height:calc(var(--space-8) * 2); }
+.agent-feedback { width:100%; max-width:var(--content-max); text-align:left; }
+.agent-feedback .plan-item { align-items:center; }
+.agent-feedback .plan-item-body { text-align:left; }

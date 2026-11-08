@@ -68,6 +68,7 @@ export function MyWordsScreen() {
 
   return (
     <section className="stack my-words">
+      <div className="notebook-side">
       <header className="dl-card notebook-hero">
         <div className="page-head page-head--back">
           <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
@@ -78,7 +79,9 @@ export function MyWordsScreen() {
       <StudyModes />
 
       {language ? <AddWord languageCode={language} /> : null}
+      </div>
 
+      <div className="notebook-main">
       <div className="mode-tabs" role="tablist" aria-label={t("Filter words")}>
         {FILTERS.map(({ value, label }) => (
           <button
@@ -121,6 +124,7 @@ export function MyWordsScreen() {
         busy={restore.isPending}
         onRestore={(conceptId) => restore.mutate(conceptId)}
       />
+      </div>
     </section>
   );
 }

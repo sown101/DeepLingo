@@ -1,6 +1,6 @@
 /* Home.dc.html and Nav.dc.html geometry, scoped to this route. */
 .home-design { --surface:var(--card); --surface-subtle:var(--fill); --text:var(--label); --muted:var(--label-3); --primary:var(--blue-strong); --primary-text:var(--on-blue); --border:var(--separator); background:var(--bg); color:var(--label); font-family:var(--font-sans); }
-.home-design .content { max-width:1440px; margin:0 auto; padding:108px 128px 136px; }
+.home-design .content { max-width:1760px; margin:0 auto; padding:108px clamp(var(--space-3), 6vw, 128px) 136px; }
 .home-design .home-screen { display:flex; flex-direction:column; gap:var(--space-2); }
 .home-design .home-screen h1, .home-design .home-screen h2, .home-design .home-screen p { margin:0; }
 .home-design .home-head { display:flex; align-items:flex-end; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-1); }

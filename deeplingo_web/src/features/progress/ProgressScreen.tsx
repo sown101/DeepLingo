@@ -2,6 +2,7 @@ import { useState, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
+import { Icon } from "../../design/Icon";
 import { ActivityHeatmap, HEATMAP_DAYS } from "../home/HomeEvidence";
 import type { PronunciationDay } from "./progressApi";
 import "../home/home.css";
@@ -31,18 +32,18 @@ export function ProgressScreen() {
   return <section className="home-screen progress-screen">
     <h1><T>Progress</T></h1>
     <div className="progress-stats">
-      <Stat value={calendar.data?.current_streak_days} label={t("Streak")} />
-      <Stat value={calendar.data?.active_days} label={t("Active days")} />
-      <Stat value={saved.data ? mine.filter(word => word.rung >= 3).length : undefined} label={t("Can use")} />
-      <Stat value={latest ? Math.round(latest.pronunciation) : undefined} label={t("Pronunciation")} />
+      <Stat icon="flame" tone="accent" value={calendar.data?.current_streak_days} label={t("Streak")} />
+      <Stat icon="calendar" value={calendar.data?.active_days} label={t("Active days")} />
+      <Stat icon="check" tone="success" value={saved.data ? mine.filter(word => word.rung >= 3).length : undefined} label={t("Can use")} />
+      <Stat icon="mic" value={latest ? Math.round(latest.pronunciation) : undefined} label={t("Pronunciation")} />
     </div>
     <div className="progress-grid">
       <section className="dl-card progress-card" aria-label={t("Activity")}>
-        <h2><T>Activity</T></h2>
+        <h2><Icon name="calendar" /><T>Activity</T></h2>
         {calendar.data ? <ActivityHeatmap calendar={calendar.data} /> : calendar.isError ? <p role="alert"><T>Your activity could not be loaded.</T></p> : null}
       </section>
       <section className="dl-card progress-card" aria-label={t("Words")}>
-        <h2><T>Words</T></h2>
+        <h2><Icon name="book" /><T>Words</T></h2>
         {saved.isError ? <p role="alert"><T>Your words could not be loaded.</T></p> : <>
           <strong className="progress-total">{mine.length}</strong>
           <div className="progress-stack" aria-hidden="true">
@@ -54,7 +55,7 @@ export function ProgressScreen() {
         </>}
       </section>
       <section className="dl-card progress-card progress-card--wide" aria-label={t("Pronunciation")}>
-        <h2><T>Pronunciation</T></h2>
+        <h2><Icon name="mic" /><T>Pronunciation</T></h2>
         {speech.isError ? <p role="alert"><T>Your pronunciation results could not be loaded.</T></p>
           : speech.data && days.length === 0 ? <p><T>Speak with Tata to see your pronunciation here.</T></p>
           : days.length ? <>
@@ -69,8 +70,11 @@ export function ProgressScreen() {
   </section>;
 }
 
-function Stat({ value, label }: { value?: number; label: string }) {
-  return <div className="dl-card progress-stat"><strong>{value ?? "–"}</strong><span>{label}</span></div>;
+function Stat({ icon, tone = "blue", value, label }: { icon: "flame" | "calendar" | "check" | "mic"; tone?: "blue" | "accent" | "success"; value?: number; label: string }) {
+  return <div className="dl-card progress-stat">
+    <span className={`progress-stat__icon progress-stat__icon--${tone}`} aria-hidden="true"><Icon name={icon} /></span>
+    <div><strong>{value ?? "–"}</strong><span>{label}</span></div>
+  </div>;
 }
 
 const shortDate = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}`;

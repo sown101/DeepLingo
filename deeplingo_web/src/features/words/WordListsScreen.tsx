@@ -16,6 +16,7 @@ export function WordListsScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
+  const [naming, setNaming] = useState(false);
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({
@@ -40,18 +41,7 @@ export function WordListsScreen() {
 
   return (
     <section className="stack word-lists">
-      <div className="notebooks-head">
-        <h1><T>Notebooks</T></h1>
-        <form className="notebooks-create" onSubmit={submit}>
-          <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
-          <input id="new-list-name" type="text" placeholder={t("New notebook, e.g. “Travel”")} value={name} maxLength={60}
-                 onChange={(event) => setName(event.target.value)} />
-          <button type="submit" className="dl-icon-btn dl-icon-btn--primary" aria-label={t("Create notebook")} title={t("Create notebook")}
-                  disabled={!name.trim() || !language || create.isPending}>
-            <Icon name="plus" />
-          </button>
-        </form>
-      </div>
+      <h1><T>Notebooks</T></h1>
       {create.isError ? <p className="error" role="alert">{createError(create.error)}</p> : null}
 
       {listsQuery.isLoading || profileQuery.isLoading ? <p role="status"><T>Loading your notebooks…</T></p> : null}
@@ -67,6 +57,11 @@ export function WordListsScreen() {
           <span className="notebook-all__icon" aria-hidden="true"><Icon name="book" /></span>
           <strong><T>All words</T></strong>
         </Link></li>
+        {/* Grammar is studied on its own, not from a set of words. */}
+        <li><Link className="notebook-grammar" to="/review/quick?mode=grammar">
+          <span className="notebook-all__icon" aria-hidden="true"><Icon name="questions" /></span>
+          <strong><T>Grammar</T></strong>
+        </Link></li>
         {(listsQuery.data ?? []).map((list) => (
           <li key={list.id} className="card word-row notebook-tile">
             <Link to={`/words/lists/${encodeURIComponent(list.id)}`}>
@@ -76,6 +71,17 @@ export function WordListsScreen() {
             </Link>
           </li>
         ))}
+        <li>{naming ? <form className="notebook-new notebook-new--open" onSubmit={submit} onKeyDown={(event) => { if (event.key === "Escape") setNaming(false); }}>
+          <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
+          <input id="new-list-name" type="text" autoFocus placeholder={t("Notebook name")} value={name} maxLength={60}
+                 onChange={(event) => setName(event.target.value)} />
+          <button type="submit" className="dl-btn dl-btn--primary dl-btn--sm" disabled={!name.trim() || !language || create.isPending}>
+            <T>Create notebook</T>
+          </button>
+        </form> : <button type="button" className="notebook-new" onClick={() => setNaming(true)}>
+          <span className="notebook-all__icon" aria-hidden="true"><Icon name="plus" /></span>
+          <strong><T>New notebook</T></strong>
+        </button>}</li>
       </ul>
       {listsQuery.isSuccess && listsQuery.data.length === 0 ? (
         <div className="card empty-state"><Mascot state="listen" /><p className="muted"><T>No notebooks yet.</T></p></div>

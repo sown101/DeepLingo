@@ -72,6 +72,7 @@ export function WordListScreen() {
 
   return (
     <section className="stack word-list-detail">
+      <div className="notebook-side">
       <header className="dl-card notebook-hero">
         <div className="page-head page-head--back">
           <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
@@ -87,7 +88,9 @@ export function WordListScreen() {
       <StudyModes groupId={listId} />
 
       {adding ? <ImportBox listId={listId} onDone={refresh} /> : null}
+      </div>
 
+      <div className="notebook-main">
       {list.waiting.length > 0 ? (
         <section className="stack" aria-labelledby="waiting-heading">
           <h2 id="waiting-heading"><T length={list.waiting.length}>{"Waiting for you · {length}"}</T></h2>
@@ -141,6 +144,7 @@ export function WordListScreen() {
           <T>Delete notebook</T>
         </button>
         {removeList.isError ? <p className="error" role="alert"><T>The notebook could not be deleted. Please try again.</T></p> : null}
+      </div>
       </div>
     </section>
   );

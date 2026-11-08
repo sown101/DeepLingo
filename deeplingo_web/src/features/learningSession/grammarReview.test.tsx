@@ -19,7 +19,7 @@ function mount(client: object) {
 }
 
 describe("grammar review", () => {
-  it("shows grammar as one of the review tabs without reading notebooks", async () => {
+  it("is its own screen, separate from word study, without reading notebooks", async () => {
     const list = vi.fn();
     render(<MemoryRouter initialEntries={["/review/quick?mode=grammar&group_id=notebook&question_type=cloze"]}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -27,8 +27,8 @@ describe("grammar review", () => {
           onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
         } as unknown as AppContainer}><ReviewScreen /></ContainerProvider>
       </QueryClientProvider></MemoryRouter>);
-    expect(await screen.findByRole("tab", { name: "Grammar" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Fill in the blank" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Grammar", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(list).not.toHaveBeenCalled();
   });
   it("shows an honest empty state for unapproved banks", async () => {
