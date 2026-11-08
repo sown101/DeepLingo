@@ -92,7 +92,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   const f = await fixture(page);
   await page.goto("/signin");
   await login(page,"A");
-  await expect(page.getByRole("heading",{name:"Progress",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await expect(nav(page,"Review")).toHaveCount(0); // Review is a study mode inside the notebook (2026-11-05).
   await expect(nav(page,"Notebook")).toHaveAttribute("href","/words/lists");
   await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
@@ -111,7 +111,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
   await login(page,"B");
-  await expect(page.getByRole("heading",{name:"Progress",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await nav(page,"Home").click(); // the Library was folded into Home
   await expect(page.getByRole("link",{name:"B private video",exact:true})).toBeVisible();
   await expect(page.getByText("A private video")).toHaveCount(0);
@@ -129,7 +129,7 @@ test("W01 B onboarding is rechecked rather than inheriting A's complete profile"
   await fixture(page,true);
   await page.goto("/signin");
   await login(page,"A");
-  await expect(page.getByRole("heading",{name:"Progress",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
   await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("button",{name:"Sign in",exact:true})).toBeVisible();
