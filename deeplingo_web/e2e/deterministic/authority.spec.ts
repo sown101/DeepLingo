@@ -96,7 +96,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(nav(page,"Review")).toHaveCount(0); // Review is a study mode inside the notebook (2026-11-05).
   await expect(nav(page,"Notebook")).toHaveAttribute("href","/words/lists");
   await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
-  await expect(nav(page,"Progress")).toHaveCount(0);
+  await expect(nav(page,"Progress")).toHaveCount(1);
   await nav(page,"Home").click(); // the Library was folded into Home
   await expect(page.getByRole("link",{name:"A private video",exact:true})).toBeVisible();
   await page.getByRole("link",{name:"A private video",exact:true}).click();
@@ -104,7 +104,7 @@ test("W01 same SPA A -> logout -> B isolates dashboard/library/progress/review/p
   await expect(page.getByText("A private",{exact:false}).first()).toBeVisible();
   await page.getByLabel("Your answer for the blank").fill("A private answer");
   await spaGo(page,"/progress");
-  await expect(page.getByRole("heading",{name:"Home",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Progress",exact:true})).toBeVisible();
   await expect(page.getByLabel("80 percent")).toHaveCount(0);
   await page.getByRole("link",{name:"DeepLingo",exact:true}).click();
   await page.getByRole("button", { name: "Account menu", exact: true }).click();

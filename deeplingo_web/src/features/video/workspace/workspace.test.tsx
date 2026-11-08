@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +98,14 @@ function fakeServer(initial: Partial<VideoWorkspaceView> = {}, preparation: Regi
   };
 }
 
+function studyPart(from: number, to: number, title: string) {
+  return { start_segment_id: segments[from].segment_id, end_segment_id: segments[to].segment_id,
+    start_ms: segments[from].start_ms, end_ms: segments[to].end_ms, segment_count: to - from + 1, title };
+}
+const STUDY_PARTS = { transcript_id: TRACK, source: "ai",
+  parts: [studyPart(0, 9, "Mở đầu"), studyPart(10, 24, "Ở giữa"), studyPart(25, 28, "Gần cuối")] };
+const partOption = (from: number, to: number) => `${segments[from].segment_id}-${segments[to].segment_id}`;
+
 function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`, companion: object = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -186,19 +194,19 @@ describe("video workspace (M1 S1)", () => {
     for (const [, ms] of server.playback.saveWatchPosition.mock.calls) expect(ms).toBe(30_000);
   });
 
-  it("chooses a study part near the end of a long video by segment IDs and keeps it after reload", async () => {
+  it("moves to another AI part by segment IDs and keeps it after reload", async () => {
     const server = fakeServer();
-    const view = renderWorkspace(server.playback);
-    fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
-    const transcript = screen.getByRole("region", { name: "Transcript" });
-    fireEvent.click(within(transcript).getByText("Sentence number 29."));
-    expect(screen.getByText("Now choose the last sentence of the part.")).toBeInTheDocument();
-    fireEvent.click(within(transcript).getByText("Sentence number 26."));
+    const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) };
+    const view = renderWorkspace(playback);
+    const select = await screen.findByRole("combobox", { name: "Change part" });
+    fireEvent.change(select, { target: { value: partOption(25, 28) } });
 
     await screen.findByText(/01:40–01:56/);
     expect(server.playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[25].segment_id, segments[28].segment_id);
+    const transcript = screen.getByRole("region", { name: "Transcript" });
     expect(transcript.querySelectorAll("[data-in-region]")).toHaveLength(4);
     expect(screen.getByText(/4 sentences/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose part" })).toBeNull();
 
     // Tools practise only the chosen part.
     fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
@@ -206,21 +214,16 @@ describe("video workspace (M1 S1)", () => {
     expect(screen.getByLabelText("Transcript", { selector: ".transcript-scroll" })).not.toBeVisible();
 
     view.unmount();
-    renderWorkspace(server.playback);
+    renderWorkspace(playback);
     await screen.findByText(/01:40–01:56/);
     expect(screen.getByRole("region", { name: "Transcript" }).querySelectorAll("[data-in-region]")).toHaveLength(4);
   });
 
-  it("shows server region refusals and lets the learner choose again", async () => {
+  it("shows a server refusal of a part", async () => {
     const server = fakeServer();
     server.playback.saveStudyRegion.mockRejectedValueOnce(new ApiError("validation", 422, { code: "region_invalid" }));
-    renderWorkspace(server.playback);
-    fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
-    const transcript = screen.getByRole("region", { name: "Transcript" });
-    fireEvent.click(within(transcript).getByText("Sentence number 1."));
-    fireEvent.click(within(transcript).getByText("Sentence number 30."));
+    renderWorkspace({ ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) });
     expect(await screen.findByRole("alert")).toHaveTextContent("too long");
-    expect(screen.getByText("Choose the first sentence of the part.")).toBeInTheDocument();
   });
 
   it("a failed workspace read still plays the video and never overwrites the saved position", async () => {
@@ -382,11 +385,8 @@ describe("companion in the workspace (M1 S3)", () => {
 
 const PENDING: RegionPreparationView = { status: "pending", usable_count: 0, retryable: false, reset_at: null, questions_status: null };
 
-async function choosePart(first: string, last: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "Choose part" }));
-  const transcript = screen.getByRole("region", { name: "Transcript" });
-  fireEvent.click(within(transcript).getByText(first));
-  fireEvent.click(within(transcript).getByText(last));
+async function seedPart(server: ReturnType<typeof fakeServer>) {
+  await server.playback.saveStudyRegion(LIB, segments[2].segment_id, segments[4].segment_id);
 }
 
 describe("study part preparation (M1 S2)", () => {
@@ -394,8 +394,8 @@ describe("study part preparation (M1 S2)", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const server = fakeServer({}, PENDING);
+      await seedPart(server);
       renderWorkspace(server.playback);
-      await choosePart("Sentence number 3.", "Sentence number 5.");
       await screen.findByText(/Preparing words for this part/);
       const reads = server.playback.getWorkspace.mock.calls.length;
       server.setPreparation({ status: "ready", usable_count: 3, retryable: false, reset_at: null, questions_status: null });
@@ -417,8 +417,8 @@ describe("study part preparation (M1 S2)", () => {
 
   it("a failed, retryable preparation asks again for the same part", async () => {
     const server = fakeServer({}, { status: "failed", usable_count: 0, retryable: true, reset_at: null, questions_status: null });
+    await seedPart(server);
     renderWorkspace(server.playback);
-    await choosePart("Sentence number 3.", "Sentence number 5.");
     await screen.findByText(/We could not prepare words for this part/);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
@@ -427,8 +427,8 @@ describe("study part preparation (M1 S2)", () => {
 
   it("a part that is not prepared still keeps every practice tool available", async () => {
     const server = fakeServer({}, { status: "budget_exhausted", usable_count: 0, retryable: false, reset_at: null, questions_status: null });
+    await seedPart(server);
     renderWorkspace(server.playback);
-    await choosePart("Sentence number 3.", "Sentence number 5.");
     await screen.findByText(/You have prepared many parts today/);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Dictation" }));
@@ -477,8 +477,8 @@ describe("workspace decoder", () => {
 describe("end of session (M1 S7)", () => {
   it("Finish shows the server summary and Next studies the following sentences", async () => {
     const server = fakeServer();
+    await seedPart(server);
     renderWorkspace(server.playback);
-    await choosePart("Sentence number 3.", "Sentence number 5.");
     fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
     await screen.findByRole("heading", { name: "You practised 00:08–00:20" });
     const [item, id] = server.playback.summarizeSession.mock.calls[0] as unknown as [string, string];
@@ -498,8 +498,8 @@ describe("end of session (M1 S7)", () => {
   it("a failed Finish is retried with the same ID, and a new Finish gets a new one", async () => {
     const server = fakeServer();
     server.playback.summarizeSession.mockRejectedValueOnce(new ApiError("server", 503, {}));
+    await seedPart(server);
     renderWorkspace(server.playback);
-    await choosePart("Sentence number 3.", "Sentence number 5.");
     fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
     await screen.findByText("We could not make your summary. Please try again.");
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
@@ -532,18 +532,15 @@ describe("pilot fixes (M1 S7b)", () => {
     const server = fakeServer();
     const companion = { start: vi.fn().mockResolvedValue(companionOpening()), turn: vi.fn(),
                         finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
-    renderWorkspace(server.playback, undefined, companion);
-    await choosePart("Sentence number 3.", "Sentence number 5.");
-    await screen.findByRole("button", { name: "Change part" });  // saved: the companion is about this part
+    await seedPart(server);
+    renderWorkspace({ ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) }, undefined, companion);
+    await screen.findByRole("combobox", { name: "Change part" });  // saved: the companion is about this part
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use recorded turns" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Start talking" })).toBeEnabled());
     fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await screen.findByText("What happens in this part?");
-    fireEvent.click(screen.getByRole("button", { name: "Change part" }));
-    const transcript = screen.getByRole("region", { name: "Transcript" });
-    fireEvent.click(within(transcript).getByText("Sentence number 8."));
-    fireEvent.click(within(transcript).getByText("Sentence number 9."));
+    fireEvent.change(screen.getByRole("combobox", { name: "Change part" }), { target: { value: partOption(10, 24) } });
     await waitFor(() => expect(screen.queryByText("What happens in this part?")).toBeNull());
     expect(await screen.findByRole("button", { name: "Use recorded turns" })).toBeInTheDocument();
     expect(companion.start).toHaveBeenCalledTimes(1);
@@ -551,8 +548,8 @@ describe("pilot fixes (M1 S7b)", () => {
 
   it("a busy preparation keeps every tool and offers to ask again", async () => {
     const server = fakeServer({}, { status: "busy", usable_count: 0, retryable: true, reset_at: null, questions_status: null });
+    await seedPart(server);
     renderWorkspace(server.playback);
-    await choosePart("Sentence number 3.", "Sentence number 5.");
     await screen.findByText(/Many parts are being prepared right now/);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(server.playback.saveStudyRegion).toHaveBeenCalledTimes(2));
@@ -611,17 +608,18 @@ describe("AI study parts", () => {
     const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(aiParts)) };
     renderWorkspace(playback);
     await waitFor(() => expect(playback.getParts).toHaveBeenCalled());
-    await screen.findByRole("button", { name: "Change part" });
+    await screen.findByRole("combobox", { name: "Change part" });
     expect(playback.saveStudyRegion).not.toHaveBeenCalled();
   });
 
-  it("without parts the learner can still choose a part by hand", async () => {
+  it("without parts the learner can ask for them again", async () => {
     const server = fakeServer();
     const playback = { ...server.playback, getParts: vi.fn(async () => { throw new ApiError("server", 503, {}); }) };
     renderWorkspace(playback);
     await waitFor(() => expect(playback.getParts).toHaveBeenCalled());
     expect(playback.saveStudyRegion).not.toHaveBeenCalled();
-    expect(await screen.findByRole("button", { name: "Choose part" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(playback.getParts).toHaveBeenCalledTimes(2));
   });
 
   it("accepts the server parts and finds the part at a position and the part after a region", () => {

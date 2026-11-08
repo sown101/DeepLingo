@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
       return json({ days, active_days: days.filter(day => day.attempts).length, current_streak_days: 3 });
     }
     if (url.pathname === `${API}/words`) return json({ words: ["reservation", "itinerary", "check in"].map((text, index) => ({
-      concept_id: `word-${index}`, language_code: "en", text, kind: "word", list: "saved", saved: true, status: "active", rung: [4, 3, 0][index],
+      concept_id: `word-${index}`, language_code: "en", text, kind: "word", list: "saved", saved: true, status: "active", rung: [4, 3, 0][index], next_review_at: "2026-01-01T00:00:00Z",
     })), summary: null });
     if (url.pathname.startsWith("/api/")) return json({});
     if (url.origin === "http://localhost:5173") return route.continue();
@@ -46,8 +46,8 @@ for (const width of [390, 1180, 1440]) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/home");
       await expect(page.getByRole("heading", { name: "Trang chủ", level: 1 })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Từ đang luyện" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "reservation — Dùng độc lập" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Từ sắp quên" })).toBeVisible();
+      await expect(page.getByText("reservation", { exact: true })).toBeVisible();
       await expect(page.getByText("Du lịch Đà Nẵng", { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const navigation = await page.getByRole("navigation", { name: "Chính" }).boundingBox();
@@ -60,8 +60,8 @@ for (const width of [390, 1180, 1440]) {
       }
       expect(await page.locator(".home-design").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(colorScheme === "dark" ? "rgb(0, 0, 0)" : "rgb(242, 242, 247)");
       await page.screenshot({ path: info.outputPath(`home-${width}-${colorScheme}.png`), fullPage: true });
-      await page.getByRole("link", { name: "reservation — Dùng độc lập" }).click();
-      await expect(page).toHaveURL(/\/words$/);
+      await page.getByRole("link", { name: "Ôn ngay" }).click();
+      await expect(page).toHaveURL(/\/review\/quick$/);
       await expect(page.locator(".home-design")).toHaveCount(0);
     });
   }

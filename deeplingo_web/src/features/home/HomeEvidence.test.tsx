@@ -17,11 +17,12 @@ function mount(fail = false, calendarFailed = false) {
   const list = vi.fn(async () => {
     if (fail) throw new Error("private provider detail");
     return { words: [
-      { conceptId: "1", text: "airport", languageCode: "en", saved: true, status: "active", rung: 4 },
-      { conceptId: "2", text: "itinerary", languageCode: "en", saved: true, status: "active", rung: 3 },
-      { conceptId: "3", text: "delay", languageCode: "en", saved: true, status: "active", rung: 0 },
-      { conceptId: "4", text: "paused", languageCode: "en", saved: true, status: "suspended", rung: 5 },
-      { conceptId: "5", text: "lookup only", languageCode: "en", saved: false, status: "active", rung: 0 },
+      { conceptId: "1", text: "airport", languageCode: "en", saved: true, status: "active", nextReviewAt: "2026-10-30T00:00:00Z" },
+      { conceptId: "2", text: "itinerary", languageCode: "en", saved: true, status: "active", nextReviewAt: "2026-10-31T00:00:00Z" },
+      { conceptId: "3", text: "delay", languageCode: "en", saved: true, status: "active", nextReviewAt: "2026-10-20T00:00:00Z" },
+      { conceptId: "4", text: "paused", languageCode: "en", saved: true, status: "suspended", nextReviewAt: "2026-10-20T00:00:00Z" },
+      { conceptId: "5", text: "lookup only", languageCode: "en", saved: false, status: "active", nextReviewAt: "2026-10-20T00:00:00Z" },
+      { conceptId: "6", text: "later", languageCode: "en", saved: true, status: "active", nextReviewAt: "2026-12-01T00:00:00Z" },
     ], summary: null };
   });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -36,21 +37,22 @@ function mount(fail = false, calendarFailed = false) {
 }
 
 describe("Home design evidence", () => {
-  it("shows this week's actual attempts, excluding the previous Sunday, without inventing minutes", async () => {
+  it("draws 13 weeks of real attempts as a heatmap", async () => {
     mount();
-    expect(screen.getByText("7 practice attempts this week.")).toBeInTheDocument();
-    expect(screen.getByRole("img")).toHaveAccessibleName(/Monday: 2.*Saturday: 5/);
-    expect(screen.queryByText(/minutes per day/i)).not.toBeInTheDocument();
-    await screen.findByRole("link", { name: "airport — Used independently" });
+    expect(screen.getByRole("img")).toHaveAccessibleName("107 practice attempts in the last 13 weeks");
+    expect(document.querySelectorAll(".home-heatmap-week")).toHaveLength(13);
+    expect(document.querySelector('[title="2026-10-25: 100"]')).toHaveClass("level-4");
+    expect(document.querySelector('[title="2026-10-26: 2"]')).toHaveClass("level-1");
+    await screen.findByText("3 words to review today");
   });
 
-  it("uses real rungs and excludes paused and unsaved words, with working notebook links", async () => {
+  it("lists only saved active words that are due, longest overdue first, and opens review", async () => {
     const { list } = mount();
-    expect(await screen.findByRole("link", { name: "airport — Used independently" })).toHaveAttribute("href", "/words");
-    expect(screen.getByRole("link", { name: "itinerary — Used with support" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "delay — Not yet used" })).toBeInTheDocument();
+    await screen.findByText("3 words to review today");
+    expect([...document.querySelectorAll(".home-word-chips .dl-chip")].map(chip => chip.textContent)).toEqual(["delay", "airport", "itinerary"]);
     expect(screen.queryByText("paused")).not.toBeInTheDocument();
-    expect(screen.queryByText("lookup only")).not.toBeInTheDocument();
+    expect(screen.queryByText("later")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review now" })).toHaveAttribute("href", "/review/quick");
     expect(list).toHaveBeenCalledWith("en");
   });
 

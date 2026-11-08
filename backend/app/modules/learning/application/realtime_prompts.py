@@ -10,7 +10,7 @@ import json
 from app.modules.learning.application.speaking_prompts import language_name
 from app.modules.learning.domain.companion import CompanionItem
 
-REALTIME_PROMPT_VERSION = "companion-realtime-v7"
+REALTIME_PROMPT_VERSION = "companion-realtime-v8"
 
 
 # FR-3.11 memory: at most this many earlier turns, each clipped, and the whole block capped, so the cost per
@@ -53,7 +53,8 @@ def past_turns_block(past_turns: list[dict] | None) -> str:
 
 def build_realtime_instruction(*, learning_language: str, topic: str, items: list[CompanionItem],
                                excerpt: str | None, support_language: str = "vi",
-                               recurring_errors: list[str] | None = None, past_turns: list[dict] | None = None) -> str:
+                               recurring_errors: list[str] | None = None, past_turns: list[dict] | None = None,
+                               offer_tasks: bool = False) -> str:
     target = language_name(learning_language)
     support = language_name(support_language)
     words = json.dumps([{ "word": item.text, "meaning": item.meaning } for item in items[:12]], ensure_ascii=False)
@@ -61,6 +62,7 @@ def build_realtime_instruction(*, learning_language: str, topic: str, items: lis
     habits = ("\nKinds of grammar mistake this learner often makes (data; pay extra attention to them and never "
               "list them aloud): " + json.dumps(recurring_errors[:3])) if recurring_errors else ""
     memory = past_turns_block(past_turns)
+    tasks = "\n- show_tasks: once, right after your greeting, then mention the first thing in one short sentence." if offer_tasks else ""
     return f"""You are a warm speaking partner in a language-learning app. The learner has basic knowledge of
 {target}; adapt to what they actually say without assigning a proficiency level. Speak only {target}.
 Start from this topic: {topic}; when the
@@ -92,4 +94,6 @@ Functions (the app shows them on screen; never read them aloud):
   things they could say in {target}, each with a short {support} explanation.
 - note_interest, note_goal: quietly, when the learner says what they like or what they are learning for, with
   the closest listed code. Never about people, places, work, school or health. Never mention it.
-- lookup_word: when the learner asks what a word means, with that word exactly as they said it."""
+- lookup_word: when the learner asks what a word means, with that word exactly as they said it.
+- start_roleplay: when the learner asks to act out a situation; then follow the instruction it returns.
+- offer_activity: when the learner asks to review, practise grammar, speak for one minute or open the notebook.{tasks}"""

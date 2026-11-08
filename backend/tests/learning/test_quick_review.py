@@ -300,7 +300,7 @@ def test_the_batch_is_bounded_and_prefers_human_written_sentences():
     rows = [concept(f"word{i}", f"Meaning {i}.") for i in range(30)]
     first = rows[0]
     examples = {row.id: [example(row)] for row in rows}
-    human = example(first, kind=ExampleSourceKind.DICTIONARY)
+    human = example(first, kind=ExampleSourceKind.CORPUS)
     examples[first.id] = [example(first, kind=ExampleSourceKind.GENERATED), human]
     service, sessions = make_service(saved=rows, concepts=rows, examples=examples)
     service.start(USER, size=50)

@@ -60,11 +60,22 @@ export interface RealtimeLookup {
   }[];
 }
 
+export const OFFER_PATHS = {
+  review: "/review/quick",
+  grammar: "/review/quick?mode=grammar",
+  jam: "/agent?mode=voice&practice=jam",
+  notebook: "/words/lists",
+} as const;
+export type OfferKind = keyof typeof OFFER_PATHS;
+
 export type RealtimeEvent =
   | { type: "ready"; max_seconds: number; topic: string; language_code: string }
   | { type: "audio_format"; sample_rate: number }
   | { type: "transcript"; role: "learner" | "companion"; text: string }
   | { type: "turn_complete" }
+  | { type: "tasks"; items: PlanItem[] }
+  | { type: "offer"; kind: OfferKind }
+  | { type: "roleplay"; title: string }
   | { type: "interrupted" }
   | { type: "hint"; hint: RealtimeHint }
   | { type: "suggestions"; items: RealtimeSuggestion[] }
@@ -106,6 +117,16 @@ export function parseRealtimeEvent(raw: string): RealtimeEvent | null {
     case "turn_complete":
     case "interrupted":
       return { type: message.type };
+    case "tasks":
+      try {
+        return { type: "tasks", items: Array.isArray(message.items) ? message.items.map(parsePlanItem) : [] };
+      } catch {
+        return null;
+      }
+    case "offer":
+      return typeof message.kind === "string" && message.kind in OFFER_PATHS ? { type: "offer", kind: message.kind as OfferKind } : null;
+    case "roleplay":
+      return str(message.title) ? { type: "roleplay", title: str(message.title)! } : null;
     case "hint": {
       const items = Array.isArray(message.items) ? message.items : [];
       return {

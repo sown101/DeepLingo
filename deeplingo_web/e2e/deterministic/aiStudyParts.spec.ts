@@ -50,6 +50,6 @@ test("opening a video starts on the AI part holding the saved position", async (
   await page.goto(`/library/videos/${ITEM}/watch`);
   await expect(page.getByText("Gọi món", { exact: true })).toBeVisible();
   expect(regions).toEqual([{ start_segment_id: seg(5), end_segment_id: seg(8) }]);
-  await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Change part" })).toBeVisible();
   expect(unexpected).toEqual([]);
 });

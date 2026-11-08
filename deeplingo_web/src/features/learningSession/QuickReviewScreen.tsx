@@ -7,6 +7,7 @@ import { ClozeRenderer, McqRenderer } from "../shared/activities/ActivityRendere
 import type { ParsedActivity } from "../shared/activities/activityModels";
 import { useSessionRunner } from "./useSessionRunner";
 import { FamiliarizationCards } from "./FamiliarizationCards";
+import { GrammarReview } from "./GrammarReview";
 import {
   FeedbackCard,
   SessionErrorCard,
@@ -26,14 +27,22 @@ export function QuickReviewScreen() {
   const [params, setParams] = useSearchParams();
   const { onboarding, lists } = useContainer();
   const groupId = params.get("group_id") || undefined;
+  const grammar = params.get("mode") === "grammar";
   const mode = params.get("mode") === "familiarize" ? "familiarize" : "review";
   const questionType = params.get("question_type") === "cloze" ? "cloze" : "mcq";
+  const tab = grammar ? "grammar" : mode === "familiarize" ? "familiarize" : questionType;
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? undefined;
-  const notebooks = useQuery({ queryKey: ["word-lists", language], queryFn: () => lists.list(language), enabled: !!language });
+  const notebooks = useQuery({ queryKey: ["word-lists", language], queryFn: () => lists.list(language), enabled: !!language && !grammar });
   function select(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
+    setParams(next);
+  }
+  function openTab(value: string) {
+    const next = new URLSearchParams(params);
+    next.set("mode", value === "mcq" || value === "cloze" ? "review" : value);
+    if (value === "cloze") next.set("question_type", "cloze"); else next.delete("question_type");
     setParams(next);
   }
   return <section className="stack session-screen review-screen">
@@ -41,31 +50,27 @@ export function QuickReviewScreen() {
     <div className="page-head page-head--back">
       <Link className="dl-icon-btn" to={groupId ? `/words/lists/${encodeURIComponent(groupId)}` : "/words"}
         aria-label={t(groupId ? "Back to notebook" : "Back to all words")} title={t(groupId ? "Back to notebook" : "Back to all words")}><Icon name="back" /></Link>
-      <h1><T>Quick review</T></h1>
+      <h1><T>Review</T></h1>
     </div>
     <div className="review-controls">
-      <SegmentedControl label={t("Review mode")} value={mode} onChange={value => select("mode", value)}
+      <SegmentedControl label={t("Review mode")} value={tab} onChange={openTab}
         idPrefix="review-tab" panelId={() => "review-panel"}
-        items={[{ value: "familiarize", label: t("Familiarize") }, { value: "review", label: t("Review") }]} />
-      <SelectField id="review-notebook" label={t("Notebook")} value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
+        items={[{ value: "familiarize", label: t("Flashcards") }, { value: "mcq", label: t("Choose an answer") },
+          { value: "cloze", label: t("Fill in the blank") }, { value: "grammar", label: t("Grammar") }]} />
+      {grammar ? null : <SelectField id="review-notebook" label={t("Notebook")} value={groupId ?? ""} onChange={event => select("group_id", event.target.value)}>
         <option value="">{t("All saved words")}</option>
         {(notebooks.data ?? []).map(notebook => <option key={notebook.id} value={notebook.id}>{notebook.name}</option>)}
         {groupId && !notebooks.data?.some(notebook => notebook.id === groupId) ? <option value={groupId}>{t("Current notebook")}</option> : null}
-      </SelectField>
-      {mode === "review" ? <SelectField id="review-question-type" label={t("Question type")} value={questionType}
-        onChange={event => select("question_type", event.target.value)}>
-        <option value="mcq">{t("Choose an answer")}</option>
-        <option value="cloze">{t("Fill in the blank")}</option>
-      </SelectField> : null}
+      </SelectField>}
     </div>
-    {profile.isError || notebooks.isError ? <div role="alert" className="row">
+    {!grammar && (profile.isError || notebooks.isError) ? <div role="alert" className="row">
       <p><T>Notebooks could not be loaded.</T></p>
       <button className="btn secondary small" onClick={() => { void profile.refetch(); void notebooks.refetch(); }}><T>Retry notebooks</T></button>
     </div> : null}
-    <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${mode}`}>
-      {mode === "review" && questionType === "cloze" && language?.split("-")[0] === "zh"
+    <div id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${tab}`}>
+      {tab === "cloze" && language?.split("-")[0] === "zh"
         ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}
-      {mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
+      {grammar ? <GrammarReview key={`${language}:${profile.data?.support_language}`} scope={`${language}:${profile.data?.support_language}`} /> : mode === "familiarize" ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
         <QuickReviewSession key={`${groupId ?? "all"}:${questionType}`} groupId={groupId} questionType={questionType} />}
     </div>
   </section>;

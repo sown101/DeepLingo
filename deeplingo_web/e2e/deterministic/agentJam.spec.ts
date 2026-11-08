@@ -54,8 +54,6 @@ for (const width of [390, 1440]) {
     });
     await page.goto("/speaking/jam?entry=home");
     await expect(page).toHaveURL(/\/agent\?entry=home&mode=voice&practice=jam$/);
-    const mode = page.getByRole("link", { name: "Speak for one minute", exact: true });
-    await expect(mode).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("navigation", { name: "Primary" })).not.toBeVisible();
     await expect(page.getByRole("link", { name: "Back home" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Mùa bạn thích nhất" })).toBeVisible();
@@ -64,7 +62,6 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: "Mùa bạn thích nhất" }).click();
     const begin = page.getByRole("button", { name: "Start speaking (60s)" });
     await expect(begin).toBeVisible();
-    await mode.click();
     await expect(begin).toBeVisible();
     expect(starts).toBe(1);
     expect(await page.evaluate(() => (window as unknown as { jamTracks: MediaStreamTrack[] }).jamTracks.length)).toBe(0);
@@ -79,7 +76,6 @@ for (const width of [390, 1440]) {
     await expect(page.getByText("Bạn nói rất tự nhiên.")).toBeVisible();
     expect(reports).toBe(1); expect(chunks).toBe(0);
     await expect.poll(() => page.evaluate(() => (window as unknown as { jamTracks: MediaStreamTrack[] }).jamTracks.every(track => track.readyState === "ended"))).toBe(true);
-    await expect(mode).toHaveAttribute("aria-current", "page");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(unexpected).toEqual([]); expect(errors).toEqual([]);
     await page.screenshot({ path: info.outputPath("jam-report.png") });

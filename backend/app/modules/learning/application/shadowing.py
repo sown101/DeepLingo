@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from app.modules.learning.application.speaking_activity import record_activity
+from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
 from app.modules.learning.application.speaking_ports import (
     NoSpeechDetected,
     PronunciationAssessor,
@@ -67,7 +67,7 @@ def require_voice_consent(consent, user_id) -> None:
                                     "Allow voice processing in Profile to practise speaking.")
 
 class ShadowingPracticeService:
-    def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None,
+    def __init__(self, *, library, videos, transcripts, segments, assessor: PronunciationAssessor | None, scores=None,
                  practice_log=None, activity=None, consent=None):
         self.library = library
         self.consent = consent  # Codex review 2026-11-05: voice consent before any audio is assessed
@@ -79,6 +79,7 @@ class ShadowingPracticeService:
         self.practice_log = practice_log
         # FR-4.2: that a speaking session happened (the streak), nothing about its content.
         self.activity = activity
+        self.scores = scores
 
     def assess(self, user, library_item_id: UUID, segment_id: UUID, audio: SpeechAudio) -> ShadowingAssessmentView:
         require_voice_consent(self.consent, user.id)
@@ -125,6 +126,7 @@ class ShadowingPracticeService:
                                                transcript_id=track.id, segment_id=segment.id)
         record_activity(self.activity, user.id, language_code=track.language_code, source="shadowing",
                         seconds=audio.duration_ms // 1000)
+        record_pronunciation(self.scores, user.id, language_code=track.language_code, source="shadowing", results=[result])
         return ShadowingAssessmentView(
             library_item_id=library_item_id,
             segment_id=segment_id,

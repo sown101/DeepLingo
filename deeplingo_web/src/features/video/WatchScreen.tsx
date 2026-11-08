@@ -64,12 +64,14 @@ export function workspaceQueryKey(libraryItemId: string) {
 }
 
 // One workspace per Library item: a new item starts with fresh player and panel state.
+const partKey = (part: { start_segment_id: string; end_segment_id: string }) =>
+  `${part.start_segment_id}-${part.end_segment_id}`;
+
 export function WatchScreen() {
   const { libraryItemId = "" } = useParams();
   return <VideoWorkspace key={libraryItemId} libraryItemId={libraryItemId} />;
 }
 
-type Picking = { first: TranscriptSegmentView | null };
 
 function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const t = useT();
@@ -143,7 +145,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const [grammarFor, setGrammarFor] = useState<{
     segment: TranscriptSegmentView; span: CodePointSpan; scope: GrammarScope;
   } | null>(null);
-  const [picking, setPicking] = useState<Picking | null>(null);
   const [regionSaving, setRegionSaving] = useState(false);
   const [regionError, setRegionError] = useState<string | null>(null);
   // M1 S3: the sentence a companion suggestion opened a tool on, until the tool is closed.
@@ -270,33 +271,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   function handleSegmentTap(segment: TranscriptSegmentView) {
-    if (picking) {
-      void pickSegment(segment);
-      return;
-    }
     seek(segment.start_ms);
-  }
-
-  async function pickSegment(segment: TranscriptSegmentView) {
-    if (!picking || regionSaving || !transcript) return;
-    if (!picking.first) {
-      setPicking({ first: segment });
-      return;
-    }
-    const order = (item: TranscriptSegmentView) => transcript.segments.findIndex((s) => s.segment_id === item.segment_id);
-    const [start, end] = order(picking.first) <= order(segment) ? [picking.first, segment] : [segment, picking.first];
-    setRegionSaving(true);
-    setRegionError(null);
-    try {
-      const view = await playback.saveStudyRegion(libraryItemId, start.segment_id, end.segment_id);
-      queryClient.setQueryData<VideoWorkspaceView>(workspaceQueryKey(libraryItemId), view);
-      setPicking(null);
-    } catch (error) {
-      setRegionError(regionErrorMessage(error));
-      setPicking({ first: null });
-    } finally {
-      setRegionSaving(false);
-    }
   }
 
   async function finishSession() {
@@ -314,6 +289,11 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     } finally {
       setFinishing(false);
     }
+  }
+
+  async function changePart(key: string) {
+    const part = parts?.find((item) => partKey(item) === key);
+    if (part && await openPart(part)) seek(part.start_ms);
   }
 
   async function studyNext(part: SummaryPart) {
@@ -339,11 +319,11 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     }
   }
 
-  // No region yet: open the AI part holding the saved position, once per visit. The learner can still change it.
+  // No region yet: open the AI part holding the saved position, once per visit. The learner can move to another part.
   const autoOpened = useRef(false);
   const autoPartKey = useRef<string | null>(null);
   useEffect(() => {
-    if (autoOpened.current || !workspaceQuery.isSuccess || !parts || region || picking) return;
+    if (autoOpened.current || !workspaceQuery.isSuccess || !parts || region) return;
     autoOpened.current = true;
     const part = partAt(parts, workspace?.position_ms);
     if (part) {
@@ -352,7 +332,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     }
     // openPart only reads state that is settled when this runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceQuery.isSuccess, parts, region, picking, workspace?.position_ms]);
+  }, [workspaceQuery.isSuccess, parts, region, workspace?.position_ms]);
   const currentPart = region && parts
     ? parts.find(part => part.start_segment_id === region.start_segment_id && part.end_segment_id === region.end_segment_id)
     : undefined;
@@ -373,19 +353,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     }
   }
 
-  function startPicking() {
-    selectTab("watch");
-    setRegionError(null);
-    setPicking({ first: null });
-  }
-
-  function cancelPicking() {
-    setPicking(null);
-    setRegionError(null);
-  }
-
   function handleLookup(segment: TranscriptSegmentView, span: CodePointSpan) {
-    if (picking) return;
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor({ segment, span });
@@ -402,7 +370,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   function handleOccurrenceTap(segment: TranscriptSegmentView, learningObjectIds: string[]) {
-    if (learningObjectIds.length === 0 || picking) return;
+    if (learningObjectIds.length === 0) return;
     const occurrences = segment.learning_objects.filter(item => learningObjectIds.includes(item.learning_object_id));
     const grammar = occurrences.find(item => item.grammar_key);
     const vocabulary = occurrences.filter(item => !item.grammar_key);
@@ -422,7 +390,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   function handleGrammar(segment: TranscriptSegmentView, span: CodePointSpan, scope: GrammarScope) {
-    if (picking) return;
     pause();
     window.getSelection()?.removeAllRanges();
     setLookupFor(null);
@@ -499,9 +466,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           panelId={value => value === "watch" ? "transcript-panel" : "mode-panel"}
           items={TABS.map(item => ({ value: item.id, label: t(item.label),
             icon: <Icon name={item.id === "watch" ? "subtitles" : item.id === "dictation" ? "dictation" : item.id === "shadowing" ? "mic" : "questions"} /> }))} />
-        <div className="watch-toolbar">
-          {transcript ? <button type="button" className="dl-icon-btn" aria-label={t("Choose part")} title={t("Choose part")} disabled={regionSaving} onClick={startPicking}><Icon name="scissors" /></button> : null}
-        </div>
         {tab !== "watch" ? <div id="mode-panel" role="tabpanel" aria-labelledby={`mode-${tab}`} className="mode-panel">
           {tab === "dictation" && transcript ? (
             <DictationPanel
@@ -548,7 +512,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
         {transcript ? (
           <>
             <div
-              className={picking ? "transcript-scroll picking" : "transcript-scroll"}
+              className="transcript-scroll"
               ref={transcriptScrollRef}
               role="region"
               aria-label={t("Transcript")}
@@ -561,8 +525,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                   segment={segment}
                   active={activeSegment?.segment_id === segment.segment_id}
                   inRegion={inRegion.has(segment.segment_id)}
-                  picked={picking?.first?.segment_id === segment.segment_id}
-                  picking={picking !== null}
                   showTranslation={showTranslation}
                   showRomanization={showRomanization}
                   registerRef={(node) => {
@@ -578,20 +540,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               ))}
             </div>
             <div className="region-bar" aria-label={t("Study part")}>
-              {picking ? (
-                <>
-                  <span role="status">
-                    {regionSaving
-                      ? <T>Saving your part…</T>
-                      : picking.first
-                        ? <T>Now choose the last sentence of the part.</T>
-                        : <T>Choose the first sentence of the part.</T>}
-                  </span>
-                  <button type="button" className="btn ghost small" onClick={cancelPicking} disabled={regionSaving}>
-                    <T>Cancel</T>
-                  </button>
-                </>
-              ) : region ? (
+              {region ? (
                 <>
                   <span>
                     <strong>{currentPart?.title ?? <T>Study part</T>}</strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
@@ -602,9 +551,17 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                     <button type="button" className="btn ghost small" onClick={() => player.playClip(region.start_ms, region.end_ms)}>
                       <T>Play part</T>
                     </button>
-                    <button type="button" className="btn ghost small" onClick={startPicking}>
-                      <T>Change part</T>
-                    </button>
+                    {parts && parts.length > 1 ? (
+                      <select aria-label={t("Change part")} value={currentPart ? partKey(currentPart) : ""} disabled={regionSaving}
+                        onChange={(event) => void changePart(event.target.value)}>
+                        {currentPart ? null : <option value="">{t("Study part")}</option>}
+                        {parts.map((part) => (
+                          <option key={partKey(part)} value={partKey(part)}>
+                            {formatClock(part.start_ms)}{part.title ? ` · ${part.title}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                     <button type="button" className="btn secondary small" onClick={() => void finishSession()} disabled={finishing}>
                       {finishing ? <T>Summarizing…</T> : <T>Finish</T>}
                     </button>
@@ -612,6 +569,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 </>
               ) : partsQuery.isFetching || regionSaving ? (
                 <span role="status"><T>Splitting the video into parts…</T></span>
+              ) : partsQuery.isError ? (
+                <>
+                  <span role="status"><T>We could not split this video into parts.</T></span>
+                  <button type="button" className="btn ghost small" onClick={() => void partsQuery.refetch()}>
+                    <T>Try again</T>
+                  </button>
+                </>
               ) : null}
             </div>
             {regionError ? (
@@ -776,8 +740,6 @@ function TranscriptRow({
   segment,
   active,
   inRegion,
-  picked,
-  picking,
   showTranslation,
   showRomanization,
   registerRef,
@@ -790,8 +752,6 @@ function TranscriptRow({
   segment: TranscriptSegmentView;
   active: boolean;
   inRegion: boolean;
-  picked: boolean;
-  picking: boolean;
   showTranslation: boolean;
   showRomanization: boolean;
   registerRef: (node: HTMLDivElement | null) => void;
@@ -805,14 +765,13 @@ function TranscriptRow({
   const textRef = useRef<HTMLDivElement | null>(null);
   // A text selection inside this sentence is looked up instead of seeking the video.
   function lookupSelection(): boolean {
-    if (picking) return false;
     const span = textRef.current ? selectionSpan(textRef.current) : null;
     if (span) onLookup(span);
     return span !== null;
   }
   const romanization = showRomanization && segment.romanizations.length > 0 ? segment.romanizations[0].text : null;
   const translation = showTranslation && segment.translation ? segment.translation.text : null;
-  const className = ["transcript-row", active ? "active" : "", inRegion ? "in-region" : "", picked ? "picked" : ""]
+  const className = ["transcript-row", active ? "active" : "", inRegion ? "in-region" : ""]
     .filter(Boolean)
     .join(" ");
   return (
@@ -825,17 +784,17 @@ function TranscriptRow({
       }}
       role="group"
     >
-      <button type="button" className="dl-icon-btn sentence-analysis" aria-label={t("Analyse sentence")} title={t("Analyse sentence")} disabled={picking}
+      <button type="button" className="dl-icon-btn sentence-analysis" aria-label={t("Analyse sentence")} title={t("Analyse sentence")}
         onMouseDown={event => event.preventDefault()}
         onClick={event => { event.stopPropagation(); onGrammar(textRef.current ? selectionSpan(textRef.current) : null); }}><Icon name="analyze" /></button>
-      <div ref={textRef} role="button" tabIndex={0} aria-label={segment.text} aria-pressed={picking ? picked : undefined}
+      <div ref={textRef} role="button" tabIndex={0} aria-label={segment.text}
         onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onTap(); } }}>
         <TranscriptText
           text={segment.text}
           occurrences={segment.learning_objects}
           unspaced={unspaced}
-          onOccurrenceTap={picking ? () => onTap() : onOccurrenceTap}
-          onWordTap={picking ? undefined : onLookup}
+          onOccurrenceTap={onOccurrenceTap}
+          onWordTap={onLookup}
         />
       </div>
       {romanization ? <p className="romanization">{romanization}</p> : null}

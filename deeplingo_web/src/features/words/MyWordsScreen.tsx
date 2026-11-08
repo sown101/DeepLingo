@@ -183,7 +183,7 @@ function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }:
 
 // The dictionary's example when it has one, otherwise a sentence the server
 // has AI write and check. The learner sends no content; AI sentences are always labelled.
-function WordExamples({ word }: { word: MyWord }) {
+export function WordExamples({ word }: { word: { conceptId: string; text: string } }) {
   const t = useT();
   const { words } = useContainer();
   const queryClient = useQueryClient();

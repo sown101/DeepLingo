@@ -1,0 +1,4 @@
+.progress-screen h2 { font:600 22px/28px var(--font-display); }
+.progress-stages { display:grid; gap:var(--space-1); margin:0; padding:0; list-style:none; }
+.progress-stages li { display:grid; grid-template-columns:minmax(120px,180px) minmax(0,1fr) auto; align-items:center; gap:var(--space-1); }
+.progress-line { display:block; width:100%; height:160px; color:var(--blue-strong); }

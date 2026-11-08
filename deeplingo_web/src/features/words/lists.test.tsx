@@ -95,7 +95,7 @@ describe("My lists screen", () => {
     const c = container();
     mount(<WordListsScreen />, c, "/words/lists", "/words/lists");
     expect(await screen.findByText("Travel")).toBeInTheDocument();
-    expect(screen.getByText(/1 word · 2 waiting for you/)).toBeInTheDocument();
+    expect(screen.getByText("EN")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Notebooks" })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Notebook name"), "  IELTS ");
     await userEvent.click(screen.getByRole("button", { name: "Create notebook" }));
@@ -146,6 +146,7 @@ describe("One list screen", () => {
     const c = container();
     open(c);
     const paste = Array.from({ length: 120 }, (_, n) => `word${n}`).join("\n");
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
     await userEvent.click(await screen.findByLabelText("Paste words, one per line"));
     await userEvent.paste(paste);
     await userEvent.click(screen.getByRole("button", { name: "Add words" }));
@@ -161,6 +162,7 @@ describe("One list screen", () => {
       .mockRejectedValueOnce(new ApiError("network", null, {}))
       .mockResolvedValue(report());
     open(container({ importBatch }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
     await userEvent.click(await screen.findByLabelText("Paste words, one per line"));
     await userEvent.paste(Array.from({ length: 120 }, (_, n) => `word${n}`).join("\n"));
     await userEvent.click(screen.getByRole("button", { name: "Add words" }));
@@ -172,6 +174,7 @@ describe("One list screen", () => {
   it("stops when the list is full", async () => {
     const importBatch = vi.fn(async () => report({ listFull: true }));
     open(container({ importBatch }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
     await userEvent.click(await screen.findByLabelText("Paste words, one per line"));
     await userEvent.paste(Array.from({ length: 120 }, (_, n) => `word${n}`).join("\n"));
     await userEvent.click(screen.getByRole("button", { name: "Add words" }));

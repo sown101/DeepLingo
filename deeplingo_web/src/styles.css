@@ -2152,15 +2152,6 @@ input[type="radio"] {
   box-shadow: inset 4px 0 0 var(--blue);
 }
 
-.transcript-scroll.picking .transcript-row {
-  outline: 1px dashed var(--border);
-  outline-offset: -2px;
-}
-
-.transcript-row.picked {
-  background: var(--blue-tint);
-}
-
 .workspace-card {
   display: flex;
   flex-direction: column;

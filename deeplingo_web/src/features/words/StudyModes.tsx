@@ -12,16 +12,16 @@ export function StudyModes({ groupId }: { groupId?: string }) {
   const t = useT();
   const group = groupId ? `&group_id=${encodeURIComponent(groupId)}` : "";
   return <nav className="study-modes" aria-label={t("Study modes")}>
-    <StudyMode to={`/review/quick?mode=familiarize${group}`} icon="book" title="Flashcards" hint="Flip through the words" />
-    <StudyMode to={`/review/quick?mode=review${group}`} icon="review" title="Learn" hint="Answer questions; the review schedule updates" />
+    <StudyMode to={`/review/quick?mode=familiarize${group}`} icon="book" title="Flashcards" />
+    <StudyMode to={`/review/quick?mode=review${group}`} icon="review" title="Learn" />
     {groupId ? <StudyMode to={`/agent?mode=voice&practice=roleplay&entry=home&topic=${encodeURIComponent(groupId)}`} icon="mic"
-      title="Practise with Tata" hint="Use these words in a conversation" /> : null}
+      title="Practise with Tata" /> : null}
   </nav>;
 }
 
-function StudyMode({ to, icon, title, hint }: { to: string; icon: "book" | "review" | "mic"; title: string; hint: string }) {
+function StudyMode({ to, icon, title }: { to: string; icon: "book" | "review" | "mic"; title: string }) {
   return <Link className="dl-card dl-card--compact dl-card--tap study-mode" to={to}>
     <span className="study-mode__icon" aria-hidden="true"><Icon name={icon} /></span>
-    <span className="study-mode__text"><strong><T>{title}</T></strong><span><T>{hint}</T></span></span>
+    <span className="study-mode__text"><strong><T>{title}</T></strong></span>
   </Link>;
 }

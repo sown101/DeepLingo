@@ -72,3 +72,8 @@
 .grammar-lesson summary { cursor:pointer; color:var(--blue-text); min-height:var(--touch-min); display:flex; align-items:center; }
 .grammar-lesson h3 { font:600 15px/20px var(--font-sans); margin:var(--space-1) 0 0; }
 .grammar-lesson ul { margin:0; padding-left:var(--space-3); }
+
+.grammar-roadmap .grammar-point-list, .grammar-roadmap ol, .grammar-roadmap ul.grammar-points { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); align-items:start; }
+.review-screen .review-controls .mode-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.review-screen .review-controls .mode-tabs { width:100%; }
+.review-screen .review-controls .mode-tab { min-width:0; padding-inline:var(--space-half); white-space:normal; line-height:18px; }

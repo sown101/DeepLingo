@@ -255,3 +255,9 @@ def get_example_practice_service():
         preferences=UserLanguagePreferenceRepository(supabase_service),
         sessions=LearningSessionRepository(supabase_service), activities=SessionActivityRepository(supabase_service),
     )
+
+
+def get_pronunciation_scores():
+    from app.bootstrap.wiring.clients import service_client
+    from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository
+    return PronunciationScoreRepository(service_client())

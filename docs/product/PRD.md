@@ -206,7 +206,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 
 **Luồng.**
 1. Từ Library hoặc Home ("Continue watching"), người học mở video: player YouTube nhúng và transcript theo từng câu.
-2. **Vùng học do AI cắt (đã chốt 2026-11-05).** Lần đầu có người mở video, model chia transcript thành các phần theo nội dung (mỗi phần một chủ đề/tình huống, khoảng 30–120 giây, tối đa 40 câu/5 phút) kèm tên ngắn bằng ngôn ngữ hỗ trợ; server đổi thành khoảng câu chính xác, kiểm tra liền mạch và phủ hết transcript, rồi lưu dùng chung theo phiên bản transcript (mỗi video gọi model một lần). Mở màn xem khi chưa có vùng thì vùng học tự đặt vào phần chứa vị trí đã lưu; học xong thì "phần tiếp theo" là phần AI kế tiếp. Model lỗi hoặc trả lời không dùng được thì server cắt theo số câu (khoảng một phút) và không lưu, để lần sau hỏi lại. Người học vẫn có thể tự chọn lại vùng (khoảng câu liên tiếp của transcript). API: `GET /learner/me/library/videos/{id}/parts`; bảng `v3.transcript_parts` (migration nháp, chưa áp).
+2. **Vùng học do AI cắt (đã chốt 2026-11-05).** Lần đầu có người mở video, model chia transcript thành các phần theo nội dung (mỗi phần một chủ đề/tình huống, khoảng 30–120 giây, tối đa 40 câu/5 phút) kèm tên ngắn bằng ngôn ngữ hỗ trợ; server đổi thành khoảng câu chính xác, kiểm tra liền mạch và phủ hết transcript, rồi lưu dùng chung theo phiên bản transcript (mỗi video gọi model một lần). Mở màn xem khi chưa có vùng thì vùng học tự đặt vào phần chứa vị trí đã lưu; học xong thì "phần tiếp theo" là phần AI kế tiếp. Model lỗi hoặc trả lời không dùng được thì server cắt theo số câu (khoảng một phút) và không lưu, để lần sau hỏi lại. **Đã chốt (2026-11-08):** bỏ việc tự cắt vùng; người học chỉ đổi sang phần khác trong danh sách phần do AI chia (vùng tự chọn trước đây vẫn được giữ cho tới khi đổi). API: `GET /learner/me/library/videos/{id}/parts`; bảng `v3.transcript_parts` (migration nháp, chưa áp).
 3. Vị trí xem được lưu tự động; lần sau hiện thông báo tiếp tục từ vị trí đã lưu.
 
 **Quy tắc.**
@@ -897,6 +897,10 @@ Không coi chính sách cũ của các phần sau là đã duyệt; làm việc 
 | Luyện câu ví dụ | Đã bỏ trên web 2026-11-05 (`/words/:conceptId/practice` chuyển về `/words`) | Trùng với chế độ Học của sổ tay; API backend còn giữ cho Flutter |
 | Kế hoạch học hằng ngày (study plan) | API "Study Plan"; thư mục `plan` ở web | Là nền cho Home do agent dẫn (FR-4.2) |
 | Các màn companion, JAM, bộ nhớ companion | `/companion`, `/companion/realtime`, `/companion/speak`, `/speaking`, `/companion/memory` | **Sẽ gộp thành một agent** (FR-3.1); báo cáo phát âm của JAM được giữ (FR-3.8); bộ nhớ thay bằng tín hiệu cá nhân hóa (FR-3.6) |
+
+### 8.9. Thiết kế lại giao diện và agent (Đã chốt 2026-11-08)
+
+Bốn tab: Trang chủ, Sổ tay, Tata, Tiến bộ. Home bỏ danh sách gợi ý, giữ video đang xem, heatmap 13 tuần và Từ sắp quên. Mở Tata là bắt đầu nói ngay (đổi quy tắc cũ không tự mở micro; lần đầu vẫn cần đồng ý); không còn nút chế độ. Sau lời chào agent gọi `show_tasks`; đóng vai diễn ra ngay trong cuộc nói qua `start_roleplay`; việc cần màn riêng (ôn tập, ngữ pháp, JAM, sổ tay) hiện nút qua `offer_activity`. Ôn tập có bốn lối ngang hàng: thẻ, trắc nghiệm, điền từ, ngữ pháp. Sổ tay hiện mọi ngôn ngữ kèm nhãn; các màn khác theo ngôn ngữ trong Profile. Mỗi lần luyện nói có đồng ý giọng nói lưu điểm trung bình và từ yếu (không âm thanh, không câu nói), 12 tháng, xem ở tab Tiến bộ.
 
 ## 9. Mô hình đánh giá tiến bộ
 

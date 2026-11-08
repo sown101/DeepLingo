@@ -55,5 +55,14 @@ class LearnerOwnDataSection:
             "personalization_signals": rows(
                 "learner_personalization_signals", "language_code,kind,code,usage_count,created_at,updated_at"),
             "transcript_consent": transcript_consent,
+            "pronunciation_scores": _optional_rows(rows, "learner_pronunciation_scores", "occurred_at,language_code,source,pronunciation,accuracy,fluency,weak_words"),
             "speech_transcripts": sorted(transcripts, key=lambda row: (str(row["occurred_at"]), row["turn_index"])),
         }
+
+
+def _optional_rows(rows, table: str, columns: str) -> list:
+    """A table whose migration is not applied in this environment yet exports as empty."""
+    try:
+        return rows(table, columns)
+    except Exception:
+        return []

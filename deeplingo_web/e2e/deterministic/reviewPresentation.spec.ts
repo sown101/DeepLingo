@@ -89,7 +89,7 @@ for (const width of [390, 1440]) {
       answers++; graded = true;
       return route.fulfill({ contentType: "application/json", body: JSON.stringify({ outcome: "incorrect", correct: false, score: 0, feedback_text: "Try this word again." }) });
     });
-    await page.getByRole("tab", { name: "Review", exact: true }).click();
+    await page.getByRole("tab", { name: "Choose an answer", exact: true }).click();
     const question = page.getByRole("heading", { name: "What does reservation mean?" });
     await expect(question).toBeVisible();
     await page.getByRole("radio", { name: "A journey", exact: true }).click();

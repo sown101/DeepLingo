@@ -11,10 +11,10 @@ import {
   type ImportReport,
   type WaitingLine,
 } from "./listsModels";
-import { RUNG_LABELS } from "./wordsModels";
 import { T, useT, tr } from "../../i18n/i18n";
 import { Icon } from "../../design/Icon";
 import { StudyModes } from "./StudyModes";
+import { WordExamples } from "./MyWordsScreen";
 
 interface Progress {
   done: number;
@@ -33,6 +33,7 @@ export function WordListScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const key = ["word-list", listId];
+  const [adding, setAdding] = useState(false);
   const detail = useQuery({ queryKey: key, queryFn: () => lists.detail(listId) });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
@@ -59,20 +60,24 @@ export function WordListScreen() {
     );
   }
   const list = detail.data;
+  const using = list.words.filter(word => word.rung >= 3).length;
 
   return (
     <section className="stack word-list-detail">
       <div className="page-head page-head--back">
         <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
         <h1>{list.name}</h1>
+        <button type="button" className="dl-btn dl-btn--primary dl-btn--sm notebook-add" aria-expanded={adding} onClick={() => setAdding(value => !value)}><T>Add</T></button>
       </div>
-      <p className="muted small">
-        <T n={list.wordCount}>{list.wordCount === 1 ? "{n} word" : "{n} words"}</T>
-      </p>
+      <div className="notebook-stats">
+        <div className="dl-card dl-card--compact"><strong>{list.wordCount}</strong><span><T>Words</T></span></div>
+        <div className="dl-card dl-card--compact"><strong>{using}</strong><span><T>Can use</T></span></div>
+        <div className="dl-card dl-card--compact"><strong>{list.wordCount - using}</strong><span><T>Still learning</T></span></div>
+      </div>
 
       <StudyModes groupId={listId} />
 
-      <ImportBox listId={listId} onDone={refresh} />
+      {adding ? <ImportBox listId={listId} onDone={refresh} /> : null}
 
       {list.waiting.length > 0 ? (
         <section className="stack" aria-labelledby="waiting-heading">
@@ -103,8 +108,8 @@ export function WordListScreen() {
                   <T>Remove</T>
                 </button>
               </div>
-              {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
-              <p className="small muted">{t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}</p>
+              {word.gloss ? <p>{word.gloss}</p> : null}
+              <WordExamples word={word} />
             </li>
           ))}
         </ul>

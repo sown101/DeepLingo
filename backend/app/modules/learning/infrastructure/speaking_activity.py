@@ -34,3 +34,19 @@ class SpeakingActivityRepository(V3Repository):
         rows = (self.table().select("occurred_at").eq("user_id", str(user_id))
                 .gte("occurred_at", since.isoformat()).limit(2000).execute().data or [])
         return [datetime.fromisoformat(str(row["occurred_at"]).replace("Z", "+00:00")) for row in rows]
+
+
+class PronunciationScoreRepository(V3Repository):
+    """Average Azure scores and weak words per practice. Never audio or what was said; backend-only table."""
+    table_name = "learner_pronunciation_scores"
+
+    def record(self, user_id: UUID, *, language_code: str, source: str, pronunciation: float, accuracy: float,
+               fluency: float, weak_words: list[str]) -> None:
+        self.table().insert({"user_id": str(user_id), "language_code": language_code, "source": source,
+                             "pronunciation": pronunciation, "accuracy": accuracy, "fluency": fluency,
+                             "weak_words": [str(word)[:80] for word in weak_words[:10]]}).execute()
+
+    def rows_since(self, user_id: UUID, *, language_code: str, since: datetime) -> list[dict]:
+        return list(self.table().select("occurred_at,pronunciation,accuracy,fluency,weak_words").eq("user_id", str(user_id))
+                    .eq("language_code", language_code).gte("occurred_at", since.isoformat())
+                    .order("occurred_at").limit(1000).execute().data or [])

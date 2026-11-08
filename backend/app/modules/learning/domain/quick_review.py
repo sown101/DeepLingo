@@ -126,6 +126,23 @@ def _too_close(a: str, b: str) -> bool:
     return False
 
 
+# Dictionaries quote old literature; a learner should not meet Shakespeare's spelling in a review card.
+MAX_DICTIONARY_EXAMPLE_CHARS = 120
+_ARCHAIC_WORDS = {"thou", "thee", "thy", "thine", "hath", "doth", "ye", "whilst", "wherefore"}
+
+
+def plain_dictionary_example(text: str) -> bool:
+    """False for a dictionary example that reads like an old quotation (verse line breaks, long s, archaic words)."""
+    words = set(re.findall(r"[^\W\d_]+", text.casefold()))
+    return len(text) <= MAX_DICTIONARY_EXAMPLE_CHARS and "/" not in text and "\u017f" not in text \
+        and not (words & _ARCHAIC_WORDS)
+
+
+def usable_distractor_meaning(meaning: str, support_language: str) -> bool:
+    """A Vietnamese option written only in plain ASCII is most likely an English word left untranslated."""
+    return support_language != "vi" or not meaning.isascii()
+
+
 def pick_meaning_distractors(*, correct: str, headword: str, pool: list[tuple], order_seed: str,
                              part_of_speech: str | None = None) -> list[str]:
     """Two other words' meanings in the answer's language: never this headword, never close to the

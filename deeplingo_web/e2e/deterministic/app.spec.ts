@@ -81,6 +81,14 @@ function json(route: Route, body: unknown, status = 200): void {
   void route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
+// The live harness opens the study part the server cut, as a learner does.
+async function mockStudyParts(page: Page) {
+  await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/parts", (route) => json(route, {
+    transcript_id: SEG_ID, source: "ai",
+    parts: [{ start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1, title: "One" }],
+  }));
+}
+
 async function mockBackend(page: Page): Promise<string[]> {
   const seen: string[] = [];
   let quickReviewAnswered = false;
@@ -295,20 +303,20 @@ test.describe("deterministic browser gate — signed in", () => {
     await mockBackend(page);
   });
 
-  test("Home shows server suggestions without the removed greeting and footer", async ({ page }) => {
+  test("Home shows the video in progress without a suggestion list", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
     await expect(page.getByText("Chào bạn! Hôm nay mình có vài gợi ý nhỏ.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Listen to the greeting" })).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Suggestions for today" }).getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByText("Suggested for you")).toHaveCount(0);
     await expect(page.getByText("3-day streak")).toHaveCount(0);
     // The old cards are gone: the suggestions already cover them.
     await expect(page.getByRole("heading", { name: "Quick review" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Continue learning" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Continue watching" })).toHaveCount(0);
-    // Nothing opens until the learner chooses; Start opens the existing Watch screen.
+    // Nothing opens until the learner chooses; Resume opens the existing Watch screen.
     await expect(page).toHaveURL(/\/home$/);
-    await page.getByRole("button", { name: "Start: Watch a video" }).click();
+    await page.getByRole("button", { name: "Resume this video" }).click();
     await expect(page).toHaveURL(new RegExp(`/library/videos/${LIB_ID}/watch$`));
   });
 
@@ -323,7 +331,7 @@ test.describe("deterministic browser gate — signed in", () => {
     // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(1);
   });
 
   test("Profile menu changes languages and declared level without reminders in My words", async ({ page }, info) => {
@@ -404,7 +412,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("http://localhost:5173/words/lists");
     await expect(page.getByRole("heading", { name: "Notebooks" })).toBeVisible();
     for (const notebook of notebooks) {
-      await page.getByRole("link", { name: notebook.name, exact: true }).click();
+      await page.getByRole("link", { name: new RegExp(`^${notebook.name}`) }).click();
       await expect(page.getByText("elephant", { exact: true })).toBeVisible();
       await page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }).click();
       await expect(page).toHaveURL(new RegExp(`group_id=${notebook.id}`));
@@ -566,6 +574,7 @@ test.describe("deterministic browser gate — signed in", () => {
         lookups: 0, looked_up: [], companion_turns: 0, next_part: null });
     });
     await page.goto("/home");
+    await mockStudyParts(page);
     const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw");
     expect(result).toMatchObject({ server_completed: true, dictation_sentences: 1, saved_words: 1 });
     expect((await quickReview(page)).server_completed).toBe(true);
@@ -602,7 +611,7 @@ test.describe("deterministic browser gate — signed in", () => {
 
   test("Quick review runs a server batch through its own next and ends on server completion", async ({ page }) => {
     await page.goto("/review/quick");
-    await expect(page.getByRole("heading", { name: "Quick review", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
     await page.getByRole("radio", { name: "con voi" }).click();
     await page.getByRole("button", { name: "Check" }).click();
     await expect(page.getByText("Correct.")).toBeVisible();
@@ -724,17 +733,19 @@ test.describe("deterministic browser gate — signed in", () => {
       });
     });
 
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/parts", (route) => json(route, {
+      transcript_id: SEG_ID, source: "ai", parts: [
+        { start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1, title: "One" },
+        { start_segment_id: seg2, end_segment_id: seg2, start_ms: 7974, end_ms: 18881, segment_count: 1, title: "Two" },
+      ] }));
     await page.goto(`/library/videos/${LIB_ID}/watch`);
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    const parts = page.getByRole("combobox", { name: "Change part" });
+    await expect(parts).toBeVisible();
 
-    // Click Change part, choose sentence 2
-    await page.getByRole("button", { name: "Change part" }).click();
-    const sentence2 = page.locator(".transcript-row").nth(1);
-    await sentence2.click();
-    await sentence2.click();
+    await parts.selectOption(`${seg2}-${seg2}`);
 
     // Workspace reflects the new segment range
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(parts).toHaveValue(`${seg2}-${seg2}`);
     expect(activeSeg).toBe(seg2);
   });
 
@@ -758,11 +769,11 @@ test.describe("deterministic browser gate — signed in", () => {
     });
 
     await page.goto(`/library/videos/${LIB_ID}/watch`);
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(page.locator(".region-bar").getByRole("button", { name: "Finish" })).toBeVisible();
 
     // Reload page: saved region and position are preserved from server
     await page.reload();
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(page.locator(".region-bar").getByRole("button", { name: "Finish" })).toBeVisible();
     await expect(page.locator(".player-frame iframe")).toBeVisible();
   });
 
@@ -1016,15 +1027,14 @@ test.describe("deterministic browser gate — signed in", () => {
   test("learner statistics render from read-only server projections", async ({ page }) => {
     await page.clock.setFixedTime(new Date(2026, 9, 14, 12));
     await page.goto("/home");
-    await expect(page.getByText("6 practice attempts this week.")).toBeVisible();
-    await expect(page.getByRole("img", { name: /Monday: 2.*Tuesday: 2.*Wednesday: 2/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /practice attempts in the last 13 weeks/ })).toBeVisible();
+    await expect(page.locator(".home-heatmap-week")).toHaveCount(13);
     await expect(page.getByText("3-day streak")).toHaveCount(0);
   });
 
-  test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
+  test("the Progress tab shows the learner's record", async ({ page }) => {
     await page.goto("/progress");
-    await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Progress", level: 1 })).toBeVisible();
     await expect(page.getByText("4 samples")).toHaveCount(0);
   });
   for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "voice"], ["/speaking", "conversation"]]) {
@@ -1065,11 +1075,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.route("**/learner/me/agent/consent", route => json(route, { status: "granted", decided_at: "2026-10-29T10:00:00Z" }));
     await page.route("**/learner/me/agent/signals", route => json(route, { signals: [] }));
     await page.route("**/learner/me/lists", route => json(route, []));
-    await page.goto("/agent?mode=voice");
-    await page.getByRole("link", { name: "Speak for one minute", exact: true }).click();
-    await expect(page).toHaveURL(/\/agent\?mode=voice&practice=jam$/);
-    await expect(page.getByRole("link", { name: "Speak for one minute", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("navigation", { name: "Agent modes" })).toBeVisible();
+    await page.goto("/agent?mode=voice&practice=jam");
     await expect(page.getByRole("navigation", { name: "Primary" })).not.toBeVisible();
     await expect(page.getByRole("button", { name: "Surprise me" })).toBeVisible();
     await page.goto("/agent?mode=voice");
@@ -1278,6 +1284,7 @@ test.describe("live harness Companion helper (fake microphone)", () => {
     page = await (await browser.newContext({ baseURL: "http://localhost:5173", permissions: ["microphone"] })).newPage();
     await seedSession(page);
     await mockBackend(page);
+    await mockStudyParts(page);
   });
   test.afterEach(async () => { await browser.close(); });
 

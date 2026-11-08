@@ -26,6 +26,7 @@ from app.modules.learning.application.realtime import (
 )
 from app.modules.learner.contracts import ERROR_TYPE_CODES, SIGNAL_CODES
 from app.modules.learning.domain.realtime import INPUT_SAMPLE_RATE
+from app.modules.learning.domain.roleplay import SCENARIOS
 
 SETUP_TIMEOUT_S = 15
 DEFAULT_OUTPUT_RATE = 24_000
@@ -96,6 +97,16 @@ TOOLS = [{"functionDeclarations": [
      "parameters": {"type": "OBJECT", "properties": {
          "goal": {"type": "STRING", "description": "The closest goal.", "enum": sorted(SIGNAL_CODES["goal"])}},
          "required": ["goal"]}},
+    {"name": "show_tasks", "description": "Show the learner what they could do today. Once, right after your greeting.",
+     "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "start_roleplay", "description": "Start a roleplay here, when the learner asks for one.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "scenario": {"type": "STRING", "description": "The situation.", "enum": sorted(item.id for item in SCENARIOS)},
+         "swap_roles": {"type": "BOOLEAN", "description": "True when the learner wants the other role."}},
+         "required": ["scenario"]}},
+    {"name": "offer_activity", "description": "Show a button to another screen, when the learner asks for that activity.",
+     "parameters": {"type": "OBJECT", "properties": {
+         "kind": {"type": "STRING", "enum": ["grammar", "jam", "notebook", "review"]}}, "required": ["kind"]}},
     {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
      "parameters": {"type": "OBJECT", "properties": {
          "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},
