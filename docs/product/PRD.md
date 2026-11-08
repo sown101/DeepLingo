@@ -470,6 +470,8 @@ JAM kiểm tra lại quyền trước khi xử lý audio, sau phiên âm, sau ph
 
 **Hiện có (code written, tested locally).** Một bản ghi đồng ý của người học (`ask`, `granted`, `revoked`). **Server kiểm tra bản ghi này trước mỗi phiên giọng nói** và từ chối (`voice_consent_required`) khi chưa cho; cờ đồng ý do client gửi đã bỏ. Màn hội thoại hỏi một lần ngay trên màn (nút "Allow voice processing"), Profile có công tắc bật/tắt. Thu hồi giữa phiên thì khi kết thúc phiên không phân tích từ, không chấm phát âm, không ghi tín hiệu, không ghi chuỗi ngày. Thu hồi không xóa tín hiệu đã lưu; người học xóa ở Profile.
 
+**Hiện có (2026-11-08, code written, tested locally).** Trong khi đang nói, server đọc lại đồng ý mỗi 5 giây; đã thu hồi hoặc không đọc được thì dừng cuộc nói, ngừng gửi âm thanh và ngừng chấm phát âm. Worker phân tích cũng đọc lại đồng ý trước và sau khi gọi mô hình, đã thu hồi thì không ghi bằng chứng.
+
 **Trạng thái.** Code written, tested locally. **Cần chốt.** Không. Rà pháp lý về đồng ý thuộc cổng trước khi thương mại hóa hoặc mở công khai (Q8).
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ

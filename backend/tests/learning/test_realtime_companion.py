@@ -2,6 +2,8 @@
 import asyncio
 import base64
 import json
+import time
+from types import SimpleNamespace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -10,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.bootstrap.wiring.realtime import get_realtime_companion_service
 from app.main import app
+from app.modules.learning.application import realtime as realtime_module
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.companion_ports import DictionarySense, DictionaryWord
 from app.modules.learning.application.realtime import (
@@ -423,3 +426,59 @@ def test_help_asks_the_model_for_a_hint_and_markdown_never_reaches_the_learner()
     run(scenario())
     assert len(voice.connection.texts) == 1 and "show_hint" in voice.connection.texts[0]
     assert [m["text"] for m in channel.json if m["type"] == "transcript"] == ["I went too."]
+
+
+def test_sessions_opened_together_cannot_spend_more_than_the_daily_allowance():
+    gate = RealtimeGate(RealtimeLimits(max_session_seconds=600, daily_seconds_per_learner=60,
+                                       max_concurrent_sessions=3),
+                        clock=lambda: datetime(2026, 10, 17, tzinfo=UTC))
+    assert gate.acquire(OWNER) == 60
+    assert gate.acquire(OWNER) is None  # the first session already holds the whole allowance
+    gate.release(OWNER, 20)
+    assert gate.acquire(OWNER) == 40  # only what the first session really used is spent
+
+
+def test_revoking_consent_during_a_conversation_ends_it_and_stops_the_audio(monkeypatch):
+    monkeypatch.setattr(realtime_module, "CONSENT_RECHECK_S", 0.02)
+    consent = type("Consent", (), {"granted": True, "has_consent": lambda self, user_id: self.granted})()
+    voice = FakeVoice()
+    relay = service(voice=voice)
+    relay.consent = consent
+    channel = FakeChannel([auth(), start()])
+
+    async def scenario():
+        task = asyncio.create_task(relay.run(channel))
+        await asyncio.sleep(0.05)
+        await channel.inbound.put(("bytes", FRAME))
+        await asyncio.sleep(0.05)
+        consent.granted = False
+        await asyncio.wait_for(task, 2)
+
+    run(scenario())
+    assert voice.connection.sent == [FRAME] and voice.connection.closed
+    assert channel.json[-1]["type"] == "ended" and channel.json[-1]["reason"] == "consent_revoked"
+
+
+def test_a_revoked_consent_stops_scoring_the_turn_in_progress(monkeypatch):
+    monkeypatch.setattr(realtime_module, "CONSENT_RECHECK_S", 0.01)
+    relay = service()
+    relay.consent = type("Consent", (), {"has_consent": lambda self, user_id: False})()
+    session = SimpleNamespace(user=CurrentUser(id=OWNER), end_reason=None, score_speech=True)
+    run(asyncio.wait_for(relay._watch_consent(session), 2))
+    assert session.score_speech is False and session.end_reason == "consent_revoked"
+
+
+def test_a_slow_dictionary_does_not_hold_up_the_conversation(monkeypatch):
+    monkeypatch.setattr(realtime_module, "LOOKUP_TIMEOUT_S", 0.05)
+    relay = service()
+    relay.companion.word_lookup = SimpleNamespace(lookup=lambda word, *, language_code: time.sleep(1) or [])
+    session = SimpleNamespace(prepared=SimpleNamespace(ticket=SimpleNamespace(items=[], language_code="en")))
+    channel = FakeChannel([])
+
+    async def scenario():
+        began = time.monotonic()
+        response = await relay._lookup(channel, session, "market", "what does market mean")
+        return response, time.monotonic() - began
+
+    response, took = run(scenario())
+    assert response == {"found": False} and took < 0.5

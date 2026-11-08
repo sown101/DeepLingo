@@ -168,21 +168,27 @@ class RealtimeGate:
         self.clock = clock
         self._active = 0
         self._used: dict[tuple[UUID, date], float] = {}
+        self._held: dict[UUID, list[int]] = {}  # seconds granted to the learner's sessions still running
         self._lock = threading.Lock()
 
     def acquire(self, user_id: UUID) -> int | None:
         """Seconds this session may last, or None when a limit is reached."""
         with self._lock:
             used = self._used.get((user_id, self.clock().date()), 0.0)
-            left = self.limits.daily_seconds_per_learner - used
+            held = self._held.setdefault(user_id, [])
+            left = self.limits.daily_seconds_per_learner - used - sum(held)
             if self._active >= self.limits.max_concurrent_sessions or left < 30:
                 return None
             self._active += 1
-            return int(min(self.limits.max_session_seconds, left))
+            granted = int(min(self.limits.max_session_seconds, left))
+            held.append(granted)
+            return granted
 
     def release(self, user_id: UUID, seconds: float) -> None:
         with self._lock:
             self._active = max(0, self._active - 1)
+            if self._held.get(user_id):
+                self._held[user_id].pop(0)
             key = (user_id, self.clock().date())
             self._used[key] = self._used.get(key, 0.0) + max(0.0, seconds)
 
@@ -210,6 +216,8 @@ class _Start(BaseModel):
 
 
 MAX_KEPT_TURNS = 40
+CONSENT_RECHECK_S = 5.0  # a revoked voice consent stops a running conversation within this time
+LOOKUP_TIMEOUT_S = 2.0  # the provider events wait for a lookup, so a slow dictionary must not hold them up
 
 
 @dataclass
@@ -425,15 +433,16 @@ class RealtimeCompanionService:
                                  "language_code": ticket.language_code, "topic": ticket.topic})
         upstream = asyncio.create_task(self._from_learner(channel, connection, session))
         downstream = asyncio.create_task(self._from_provider(channel, connection, session))
+        watcher = asyncio.create_task(self._watch_consent(session))
         try:
-            done, _ = await asyncio.wait({upstream, downstream}, timeout=budget,
+            done, _ = await asyncio.wait({upstream, downstream, watcher}, timeout=budget,
                                          return_when=asyncio.FIRST_COMPLETED)
             if not done:
                 session.end_reason = session.end_reason or "time_limit"
         finally:
-            for task in (upstream, downstream):
+            for task in (upstream, downstream, watcher):
                 task.cancel()
-            await asyncio.gather(upstream, downstream, return_exceptions=True)
+            await asyncio.gather(upstream, downstream, watcher, return_exceptions=True)
             await connection.close()
         self._flush_turn(session)
         finished = await self._finish(session)
@@ -444,6 +453,15 @@ class RealtimeCompanionService:
                                             **({"analysis": session.analysis} if session.analysis else {})}))
         await self._safe(channel.close(1000))
         self._trace(session)
+
+    async def _watch_consent(self, session: _Session) -> None:
+        """Audio stops soon after the learner revokes; a consent that cannot be read counts as not given."""
+        while True:
+            await asyncio.sleep(CONSENT_RECHECK_S)
+            if not await self._has_consent(session.user):
+                session.score_speech = False  # the turn in progress must not go to Azure
+                session.end_reason = session.end_reason or "consent_revoked"
+                return
 
     async def _from_learner(self, channel: ClientChannel, connection: RealtimeConnection, session: _Session) -> None:
         while True:
@@ -664,9 +682,9 @@ class RealtimeCompanionService:
         if lookup is None or allowed is None:
             return {"found": False}
         try:
-            entries = [entry for entry in await asyncio.to_thread(lookup.lookup, allowed,
-                                                                  language_code=ticket.language_code)
-                       if entry.senses][:2]
+            found = await asyncio.wait_for(asyncio.to_thread(lookup.lookup, allowed, language_code=ticket.language_code),
+                                           LOOKUP_TIMEOUT_S)
+            entries = [entry for entry in found if entry.senses][:2]
         except Exception as exc:
             logger.warning("realtime lookup unavailable error=%s", type(exc).__name__)
             return {"found": False}

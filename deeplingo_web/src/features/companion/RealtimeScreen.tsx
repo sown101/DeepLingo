@@ -72,6 +72,7 @@ export function realtimeErrorMessage(code: string): string {
 const END_REASON: Record<string, string> = {
   learner_ended: "You ended the conversation.",
   time_limit: "Time is up for this conversation.",
+  consent_revoked: "The conversation ended because voice processing was turned off.",
   policy: "The conversation was stopped because a reply broke the practice rules.",
   provider_closed: "The connection to the companion closed.",
   invalid_audio: "The microphone sent audio we could not use.",
