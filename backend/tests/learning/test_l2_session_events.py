@@ -378,3 +378,24 @@ def test_worker_retries_only_projection_and_bounds_the_number_of_retries(monkeyp
         assert tasks.extract_speaking_events.run(str(sid))["status"]=="failed"
         processor.fail_projection.assert_called_once_with(sid)
     finally:tasks.extract_speaking_events.pop_request()
+
+
+def test_a_consent_revoked_while_queued_stops_the_model_call_and_discards_the_text():
+    s, data = harness()
+    s.consent = Mock()
+    s.consent.has_consent.return_value = False
+    s.submit(data)
+    assert s.process(data.id) == {"status": "failed"}
+    s.model.generate_structured.assert_not_called()
+    s.text.delete.assert_called_with(data.id)
+    assert s.store.ledger == {}
+
+
+def test_a_consent_revoked_during_the_model_call_writes_no_evidence():
+    s, data = harness()
+    s.consent = Mock()
+    s.consent.has_consent.side_effect = [True, False]
+    s.submit(data)
+    assert s.process(data.id) == {"status": "failed"}
+    assert s.store.ledger == {}
+    s.text.delete.assert_called_with(data.id)

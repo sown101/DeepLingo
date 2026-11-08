@@ -862,6 +862,7 @@ export const VI: Record<string, string> = {
   "Reflex practice could not start. Please try again.": "Không bắt đầu được buổi luyện phản xạ. Vui lòng thử lại.",
   "You ended the conversation.": "Bạn đã kết thúc cuộc trò chuyện.",
   "Time is up for this conversation.": "Đã hết thời gian của cuộc trò chuyện này.",
+  "The conversation ended because voice processing was turned off.": "Cuộc trò chuyện đã dừng vì bạn đã tắt xử lý giọng nói.",
   "The conversation was stopped because a reply broke the practice rules.": "Cuộc trò chuyện bị dừng vì một câu trả lời vi phạm quy tắc luyện tập.",
   "The connection to the companion closed.": "Kết nối với trợ lý đã đóng.",
   "The microphone sent audio we could not use.": "Micro gửi âm thanh mà chúng tôi không dùng được.",

@@ -150,10 +150,12 @@ do not grant credit. Omit words not used. Never infer a learner level, CEFR/IELT
 class SessionEventsService:
     def __init__(self, *, store: SessionEventStore, text: TransientText, queue: AnalysisQueue,
                  model: StructuredTextModel | None, rungs: RungProjection,
-                 clock=lambda: datetime.now(UTC), reviews: SpeakingReviewProjection | None = None):
+                 clock=lambda: datetime.now(UTC), reviews: SpeakingReviewProjection | None = None,
+                 consent=None):
         self.store, self.text, self.queue = store, text, queue
         self.model, self.rungs, self.clock = model, rungs, clock
         self.reviews = reviews
+        self.consent = consent  # has_consent(user_id); re-read here because the learner can revoke while queued
 
     def submit(self, data: SessionText) -> dict:
         created = False
@@ -199,10 +201,16 @@ class SessionEventsService:
                 return {"status": "expired"}
             if self.model is None:
                 raise RuntimeError("analysis_model_unavailable")
+            if self._consent_withdrawn(data):
+                self._fail(session_id, "consent_revoked")
+                return {"status": "failed"}
             output = self.model.generate_structured(
                 data.model_dump_json(exclude={"user_id", "id", "library_item_id", "context_key", "ended_at"}),
                 ExtractedUses, system_prompt=SYSTEM, temperature=0.0, max_tokens=2000,
             )
+            if self._consent_withdrawn(data):
+                self._fail(session_id, "consent_revoked")
+                return {"status": "failed"}
             uses = confirmed_uses(data, output)
             self.text.delete(session_id)  # Discard raw text before any durable evidence write.
             self.store.complete(session_id, uses, self.model.model_name)
@@ -213,6 +221,9 @@ class SessionEventsService:
             return {"status": "failed"}
         finally:
             self._discard(session_id)
+
+    def _consent_withdrawn(self, data: SessionText) -> bool:
+        return self.consent is not None and not self.consent.has_consent(data.user_id)
 
     def _project(self, session_id: UUID, row: dict) -> dict:
         if row["status"] != "projecting":
