@@ -36,6 +36,8 @@ from app.modules.learning.application.conversation_pronunciation import (
 from app.modules.learning.application.speaking_signals import pace_code, turn_length_code, turn_units
 from app.modules.learning.application.speaking_activity import record_activity
 from app.modules.learning.application.spoken_words import saved_word_targets, turns_with_server_support
+from app.modules.learning.application.speaking_activity import record_pronunciation
+from app.modules.learning.domain.roleplay import find_scenario, roleplay_instruction
 from app.modules.learning.application.realtime_prompts import REALTIME_PROMPT_VERSION, build_realtime_instruction
 from app.modules.learning.application.speaking_ports import NoSpeechDetected, SpeakingPracticeError, SpeechProviderFailure
 from app.modules.learning.domain.companion import MAX_ITEMS, CompanionEntry, CompanionMessage, clip_message
@@ -295,6 +297,7 @@ class _Session:
     pending_corrections: list[dict] = field(default_factory=list)
     # FR-3.11 memory: the learner's own earlier turns read back for this conversation (both consents granted).
     past_turns: list[dict] = field(default_factory=list)
+    tasks_shown: bool = False
 
     @property
     def tracks(self) -> bool:
@@ -329,7 +332,10 @@ class RealtimeCompanionService:
     def __init__(self, *, companion: CompanionService, voice: RealtimeVoice | None, gate: RealtimeGate,
                  verifier: TokenVerifier, policy: RealtimePolicy,
                  session_events: SessionEventsService | None = None, pronunciation=None, signals=None,
-                 consent=None, activity=None, transcripts=None, lessons=None):
+                 consent=None, activity=None, transcripts=None, lessons=None, tasks=None, scores=None):
+        # (user, day) -> today's plan items as JSON-ready dicts; None when not wired.
+        self.tasks = tasks
+        self.scores = scores
         # (user_id, language_code, support_language_code) -> LessonMenu | None; None when switched off.
         self.lessons = lessons
         self.consent = consent
@@ -416,7 +422,8 @@ class RealtimeCompanionService:
             learning_language=ticket.language_code, topic=ticket.topic, items=list(ticket.items),
             excerpt=ticket.excerpt,
             support_language=ticket.support_language_code, recurring_errors=session.recurring_errors,
-            past_turns=session.past_turns)
+            past_turns=session.past_turns,
+            offer_tasks=self.tasks is not None and ticket.entry == CompanionEntry.HOME and not session.transient)
         from app.modules.learning.domain.roleplay import roleplay_instruction
         instruction += roleplay_instruction(ticket.scenario_id, ticket.swap_roles)
         try:
@@ -669,11 +676,37 @@ class RealtimeCompanionService:
                     self._keep_correction(session, {"quote": quote, "suggestion": suggestion, "note": note or None,
                                                     "error_type": kind})
                 self._note_support(session, suggestion)
+        elif call.name == "show_tasks":
+            response = await self._show_tasks(channel, session)
+        elif call.name == "start_roleplay":
+            scenario = find_scenario(_text(args.get("scenario")))
+            if scenario is not None:
+                await channel.send_json({"type": "roleplay", "title": scenario.title[1 if session.prepared.ticket.support_language_code == "vi" else 2 if session.prepared.ticket.support_language_code == "zh" else 0]})
+                response = {"started": True, "instruction": roleplay_instruction(scenario.id, args.get("swap_roles") is True)}
+            else:
+                response = {"started": False}
+        elif call.name == "offer_activity":
+            kind = args.get("kind")
+            if kind in ("review", "grammar", "jam", "notebook"):
+                await channel.send_json({"type": "offer", "kind": kind})
+                response = {"shown": True}
         elif call.name == "lookup_word":
             response = await self._lookup(channel, session, _text(args.get("word")), learner_said)
         else:
             response = {"error": "unknown function"}
         return response
+
+    async def _show_tasks(self, channel: ClientChannel, session: _Session) -> dict:
+        if self.tasks is None or session.tasks_shown:
+            return {"shown": False}
+        session.tasks_shown = True
+        try:
+            items = await asyncio.wait_for(asyncio.to_thread(self.tasks, session.user, session.day), LOOKUP_TIMEOUT_S * 2)
+        except Exception as exc:
+            logger.warning("realtime tasks unavailable error=%s", type(exc).__name__)
+            return {"shown": False}
+        await channel.send_json({"type": "tasks", "items": items})
+        return {"shown": True, "tasks": [item["kind"] for item in items]}
 
     async def _lookup(self, channel: ClientChannel, session: _Session, word: str | None, learner_said: str) -> dict:
         ticket = session.prepared.ticket
@@ -882,6 +915,9 @@ class RealtimeCompanionService:
         if session.consented:
             await self._remember_signals(session)
             await self._keep_transcripts(session)
+            await asyncio.to_thread(record_pronunciation, self.scores, session.user.id,
+                                    language_code=session.prepared.ticket.language_code, source="conversation",
+                                    results=list(session.pron_results))
             if session.learner_turns:
                 record_activity(self.activity, session.user.id, language_code=session.prepared.ticket.language_code,
                                 source="conversation", seconds=int(time.monotonic() - session.started),

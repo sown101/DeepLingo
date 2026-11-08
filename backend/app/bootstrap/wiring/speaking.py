@@ -49,7 +49,7 @@ from app.modules.content.infrastructure.repositories.video_transcripts import (
 )
 from app.modules.content.infrastructure.repositories.videos import VideoRepository
 from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
-from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
+from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository, SpeakingActivityRepository
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
 )
@@ -206,6 +206,7 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
         assessor=_pronunciation_assessor(),
         practice_log=_practice_log(client),
         activity=SpeakingActivityRepository(client),
+        scores=PronunciationScoreRepository(client),
         consent=get_agent_signals_service(),
     )
 
@@ -227,6 +228,7 @@ def get_jam_practice_service() -> JamPracticeService:
         assessor=_pronunciation_assessor(),
         tickets=_ticket_codec(),
         activity=SpeakingActivityRepository(client),
+        scores=PronunciationScoreRepository(client),
         consent=get_agent_signals_service(),
     )
 

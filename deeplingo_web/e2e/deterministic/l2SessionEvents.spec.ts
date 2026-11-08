@@ -73,7 +73,6 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
     });
     await page.goto(`/agent?mode=voice&entry=${scenario.entry}${scenario.entry === "video" ? "&item=" + ITEM : ""}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByRole("button", { name: "Start talking", exact: true }).click();
     await expect(page.getByLabel("Transcript")).toContainText(scenario.language === "zh" ? "机场" : "airport");
     await expect.poll(() => microphoneFrames).toBeGreaterThan(0);
     const framesAtEnd = microphoneFrames;

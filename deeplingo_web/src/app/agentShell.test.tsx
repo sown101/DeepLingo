@@ -26,9 +26,9 @@ describe("Agent in the app shell", () => {
     // Review is a study mode inside the notebook, not a tab of its own.
     expect(screen.queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Notebook" })).toHaveAttribute("href", "/words/lists");
-    expect(within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("link")).toHaveLength(3);
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("link")).toHaveLength(4);
     expect(screen.queryByRole("link", { name: "Library" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Progress" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Progress" })).toHaveAttribute("href", "/progress");
     expect(screen.getByRole("link", { name: "Talk with Tata" })).toHaveAttribute("href", "/agent?mode=voice&entry=home");
     await userEvent.click(launcher);
     const panel = await screen.findByRole("dialog", { name: "Agent conversation" });

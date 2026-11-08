@@ -12,22 +12,17 @@ import { Mascot } from "../../design/Mascot";
 // one never removes a word from My words.
 export function WordListsScreen() {
   const t = useT();
-  const { lists, onboarding, words } = useContainer();
+  const { lists, onboarding } = useContainer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const listsQuery = useQuery({
-    queryKey: ["word-lists", language],
-    queryFn: () => lists.list(language ?? undefined),
+    // Every language together, each notebook labelled (owner decision 2026-11-08).
+    queryKey: ["word-lists", "all"],
+    queryFn: () => lists.list(),
     enabled: profileQuery.isSuccess,
-  });
-  const allWords = useQuery({
-    queryKey: ["my-words", language],
-    queryFn: () => words.list(language ?? ""),
-    enabled: !!language,
-    retry: false,
   });
   const create = useMutation({
     mutationFn: (listName: string) => lists.create(language ?? "", listName),
@@ -53,7 +48,7 @@ export function WordListsScreen() {
       <Link className="dl-card dl-card--compact dl-card--tap notebook-all" to="/words">
         <span className="notebook-all__icon" aria-hidden="true"><Icon name="book" /></span>
         <span><strong><T>All words</T></strong>
-          {allWords.isSuccess ? <span className="small muted"> · <T n={allWords.data.words.length}>{allWords.data.words.length === 1 ? "{n} word" : "{n} words"}</T></span> : null}</span>
+          </span>
       </Link>
 
       <form className="card row" onSubmit={submit}>
@@ -82,11 +77,9 @@ export function WordListsScreen() {
             <Link to={`/words/lists/${encodeURIComponent(list.id)}`}>
               <span className="notebook-topic-icon" aria-hidden="true">▤</span>
               <span className="expression">{list.name}</span>
+              <span className="dl-chip dl-chip--neutral notebook-language">{list.languageCode.toUpperCase()}</span>
+              <strong className="notebook-count">{list.wordCount}</strong>
             </Link>
-            <p className="small muted">
-              <T n={list.wordCount}>{list.wordCount === 1 ? "{n} word" : "{n} words"}</T>
-              {list.waitingCount > 0 ? <> · <T n={list.waitingCount}>{"{n} waiting for you"}</T></> : null}
-            </p>
           </li>
         ))}
       </ul>

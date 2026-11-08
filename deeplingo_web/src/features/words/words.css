@@ -37,3 +37,11 @@
 .notebook-all { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); color: var(--label); text-decoration: none; }
 .notebook-all__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--blue-tint); color: var(--blue-text); }
 .notebook-all__icon svg { width: 22px; height: 22px; }
+
+.notebook-add { margin-left:auto; }
+.notebook-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-1); }
+.notebook-stats .dl-card { display:flex; flex-direction:column; gap:2px; }
+.notebook-stats strong { font:700 28px/34px var(--font-display); }
+.notebook-tile a { display:flex; align-items:center; gap:var(--space-1); }
+.notebook-language { margin-left:auto; }
+.notebook-count { font:600 17px/22px var(--font-sans); }

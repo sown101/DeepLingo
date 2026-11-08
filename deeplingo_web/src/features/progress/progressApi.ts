@@ -11,9 +11,18 @@ export class ProgressApi {
       }),
     );
   }
+
+  async loadPronunciation(language: string): Promise<PronunciationProgress> {
+    const raw = await this.client.get<PronunciationProgress>("/learner/me/progress/pronunciation", { query: { language } });
+    if (!Array.isArray(raw?.days) || !Array.isArray(raw?.weak_words)) throw new Error("Invalid pronunciation progress");
+    return raw;
+  }
 }
 
 // --- Practice calendar (read-only server projection) ---
+
+export interface PronunciationDay { date: string; pronunciation: number; accuracy: number; fluency: number; sessions: number }
+export interface PronunciationProgress { days: PronunciationDay[]; weak_words: string[] }
 
 export interface ActivityDay {
   date: string;

@@ -148,11 +148,27 @@ class SpeechTranscripts:
         return self.transcripts.keep(user_id, rows)
 
 
+def _today_tasks():
+    """(user, day) -> what the learner could do today, for the agent's show_tasks."""
+    from datetime import UTC, datetime
+    from app.bootstrap.wiring.review import get_review_forecast_service
+    from app.bootstrap.wiring.study_plan import get_study_plan_service
+
+    service = get_study_plan_service(get_review_forecast_service())
+
+    def tasks(user, day):
+        plan = service.today(user, day or datetime.now(UTC).date())
+        return [item.model_dump(mode="json") for item in plan.items
+                if item.status == "open" and item.kind != "conversation"][:3]
+
+    return tasks
+
+
 def get_realtime_companion_service() -> RealtimeCompanionService:
     from app.bootstrap.wiring.session_events import get_session_events_service
     from app.bootstrap.wiring.clients import service_client
     from app.bootstrap.wiring.learner import get_agent_signals_service, get_speech_transcripts_service
-    from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
+    from app.modules.learning.infrastructure.speaking_activity import PronunciationScoreRepository, SpeakingActivityRepository
     from app.bootstrap.wiring.speaking import _pronunciation_assessor
     return RealtimeCompanionService(
         session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
@@ -163,4 +179,5 @@ def get_realtime_companion_service() -> RealtimeCompanionService:
         companion=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=realtime_policy(),
         lessons=_grammar_lessons() if settings.COMPANION_GRAMMAR_LESSONS else None,
+        tasks=_today_tasks(), scores=PronunciationScoreRepository(service_client()),
     )

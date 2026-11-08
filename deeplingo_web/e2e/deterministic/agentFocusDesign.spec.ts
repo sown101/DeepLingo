@@ -48,17 +48,8 @@ for (const [width, height, portraitY, startY] of [[390, 844, 330, 642], [1180, 8
         if (message.type === "end") socket.send(JSON.stringify({ type: "ended", reason: "learner_ended", follow_ups: [] }));
       }));
       await page.goto("/agent?mode=voice");
-      await expect(page.locator(".agent-chips .dl-chip")).toHaveCount(5);
       await expect(page.locator(".topbar")).toBeHidden();
-      await expect(page.locator(".agent-practice-modes a")).toHaveCount(3);
-      const portrait = await page.locator(".agent-stage-mascot").boundingBox();
-      const start = await page.locator(".agent-start").boundingBox();
-      expect(portrait!.width).toBe(width === 390 ? 160 : 280);
-      expect(portrait!.y).toBeCloseTo(portraitY, 0);
-      expect(start!.y).toBeCloseTo(startY, 0);
-      expect(start!.height).toBe(50);
-      await page.screenshot({ path: info.outputPath("start.png") });
-      await page.locator(".agent-start").click();
+      await expect(page.locator(".agent-practice-modes a")).toHaveCount(0);
       await expect(page.locator(".agent-mic")).toBeVisible();
       await page.locator(".agent-hint-tools > button").click();
       await expect(page.locator(".agent-hint-line")).toContainText("book a room");
@@ -75,18 +66,6 @@ for (const [width, height, portraitY, startY] of [[390, 844, 330, 642], [1180, 8
       expect(unexpected).toEqual([]);
       await page.screenshot({ path: info.outputPath("hint.png") });
       await page.getByRole("button", { name: "Kết thúc", exact: true }).click();
-      await page.getByRole("link", { name: "Đóng vai", exact: true }).click();
-      await page.getByRole("combobox", { name: "Vai của bạn" }).selectOption("1");
-      await expect(page.getByText(/Offer a solution/)).toBeVisible();
-      const roleStart = page.getByRole("button", { name: "Bắt đầu nói", exact: true });
-      await expect(roleStart).toBeEnabled();
-      expect(await roleStart.evaluate(element => {
-        const r = element.getBoundingClientRect();
-        return r.bottom <= innerHeight && element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-      })).toBe(true);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath("roleplay.png") });
-      expect(unexpected).toEqual([]);
     });
   }
 }

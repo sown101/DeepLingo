@@ -85,7 +85,7 @@ export function AppShell() {
   }, [agentOpen]);
 
   return (
-    <div className={`app-shell dl-app${location.pathname === "/home" ? " home-design" : ""}${onAgentPage ? " agent-page" : ""}${agentOpen && !onAgentPage ? " agent-is-open" : ""}`}>
+    <div className={`app-shell dl-app${location.pathname === "/home" || location.pathname === "/progress" ? " home-design" : ""}${onAgentPage ? " agent-page" : ""}${agentOpen && !onAgentPage ? " agent-is-open" : ""}`}>
       <header className="topbar">
         <NavLink to="/home" className="brand">
           <Mascot className="dl-brand-mascot" />

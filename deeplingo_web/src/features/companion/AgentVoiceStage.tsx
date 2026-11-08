@@ -6,11 +6,11 @@ import type { MyWord } from "../words/wordsModels";
 export type AgentVoicePhase = "idle" | "connecting" | "live" | "ended" | "failed";
 
 export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading, wordsFailed,
-  permissions, feedback, error, canStart, helpLabel, onStart, onPause, onEnd, onHelp, onRetryWords,
+  permissions, actions, feedback, error, canStart, helpLabel, onStart, onPause, onEnd, onHelp, onRetryWords,
   tools, utterance, hint, hintWord, helping, errorActions }: {
   phase: AgentVoicePhase; paused: boolean; remaining: number | null;
   words: MyWord[]; wordsLoading: boolean; wordsFailed: boolean;
-  permissions: ReactNode; feedback: ReactNode; error: string | null; canStart: boolean;
+  permissions: ReactNode; actions?: ReactNode; feedback: ReactNode; error: string | null; canStart: boolean;
   helpLabel: string; tools: ReactNode;
   utterance: string | null; hint: string | null;
   hintWord: string | null; helping: boolean;
@@ -41,13 +41,13 @@ export function AgentVoiceStage({ phase, paused, remaining, words, wordsLoading,
         {errorActions}
       </section> : null}
       {!connecting && !error ? <div className="agent-words">
-        {!live ? <span className="agent-words-caption"><T>Words in your notebook</T></span> : null}
         {wordsLoading ? <div className="agent-chips" aria-label={t("Loading words…")}><span className="dl-skel" /><span className="dl-skel" /><span className="dl-skel" /></div>
           : wordsFailed ? <div className="agent-words-failure"><span><T>Your words could not be loaded.</T></span><button className="dl-btn dl-btn--plain dl-btn--sm" onClick={onRetryWords}><T>Retry</T></button></div>
           : words.length ? <div className="agent-chips">{words.map(word => <span key={word.conceptId} lang={word.languageCode}
             className={`dl-chip dl-chip--${live && helping && word.text === hintWord ? "hint" : live && word.rung >= 4 ? "independent" : live && word.rung === 3 ? "assisted" : "todo"}`}>{word.text}</span>)}</div>
           : <p className="agent-empty-words"><T>Your notebook has no saved words yet. You can still talk freely.</T></p>}
       </div> : null}
+      {actions}
       {!live && !connecting ? permissions : null}
       {!live && !connecting && !error && canStart ? <button type="button" className="dl-btn dl-btn--primary dl-btn--lg dl-btn--block agent-start" onClick={onStart}>
         {phase === "idle" ? t("Start talking") : t("Start again")}

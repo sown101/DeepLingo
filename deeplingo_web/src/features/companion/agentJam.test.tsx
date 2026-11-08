@@ -47,36 +47,6 @@ async function prepare() {
   return screen.findByRole("button", { name: /Start speaking/ });
 }
 
-it("keeps JAM in the Agent frame and preserves the prepared topic when its active tab is pressed", async () => {
-  const speaking = mount("/agent?mode=voice");
-  const modes = screen.getByRole("navigation", { name: "Agent modes" });
-  fireEvent.click(screen.getByRole("link", { name: "Speak for one minute" }));
-  const begin = await prepare();
-  expect(screen.getByTestId("location")).toHaveTextContent("/agent?mode=voice&practice=jam");
-  expect(screen.getByRole("navigation", { name: "Agent modes" })).toBe(modes);
-  expect(screen.getByRole("link", { name: "Speak for one minute" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("link", { name: "Free conversation" })).not.toHaveAttribute("aria-current");
-  fireEvent.click(screen.getByRole("link", { name: "Speak for one minute" }));
-  expect(screen.getByRole("button", { name: /Start speaking/ })).toBe(begin);
-  expect(speaking.startJam).toHaveBeenCalledTimes(1);
-  expect(microphone.start).not.toHaveBeenCalled();
-});
-
-it("disposes microphone permission granted after switching from JAM to free conversation", async () => {
-  let grant!: (value: ReturnType<typeof recorder>) => void;
-  microphone.start.mockReturnValue(new Promise(resolve => { grant = resolve; }));
-  const speaking = mount();
-  fireEvent.click(await prepare());
-  expect(microphone.start).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("link", { name: "Free conversation" }));
-  await screen.findByText("Free conversation stage");
-  const capture = recorder();
-  await act(async () => { grant(capture); });
-  expect(capture.dispose).toHaveBeenCalledTimes(1);
-  expect(speaking.sendJamChunk).not.toHaveBeenCalled();
-  expect(speaking.finishJam).not.toHaveBeenCalled();
-});
-
 it("keeps the countdown, requested hint ladder and server pronunciation report inside Agent", async () => {
   const speaking = mount();
   const begin = await prepare();
@@ -107,17 +77,3 @@ it("keeps the countdown, requested hint ladder and server pronunciation report i
   expect(speaking.finishJam).toHaveBeenCalledTimes(1);
 });
 
-it("stops the acquired microphone and countdown when changing the Agent mode", async () => {
-  const capture = recorder();
-  microphone.start.mockResolvedValue(capture);
-  const speaking = mount();
-  const begin = await prepare();
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
-  await act(async () => { fireEvent.click(begin); });
-  fireEvent.click(screen.getByRole("link", { name: "Free conversation" }));
-  await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-  expect(capture.dispose).toHaveBeenCalledTimes(1);
-  expect(microphone.start).toHaveBeenCalledTimes(1);
-  expect(speaking.sendJamChunk).not.toHaveBeenCalled();
-  expect(speaking.finishJam).not.toHaveBeenCalled();
-});

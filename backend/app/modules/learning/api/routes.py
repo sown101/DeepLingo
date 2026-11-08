@@ -2,10 +2,15 @@ from uuid import UUID
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+
+from app.modules.learning.application.speaking_activity import pronunciation_progress
 
 from app.bootstrap.wiring.learning import (
     get_activity_execution_service,
+    get_pronunciation_scores,
     get_example_practice_service,
     get_quick_review_service,
     get_video_learning_service,
@@ -212,3 +217,14 @@ def restore_quick_review_word(
 
 
 router.include_router(grammar_review_router)
+
+
+@router.get("/learner/me/progress/pronunciation")
+def read_pronunciation_progress(
+    language: str = Query(min_length=2, max_length=16),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    scores=Depends(get_pronunciation_scores),
+) -> dict:
+    """Daily average Azure scores and the most often weak words of the signed-in learner (90 days)."""
+    since = datetime.now(UTC) - timedelta(days=90)
+    return pronunciation_progress(scores.rows_since(current_user.id, language_code=language, since=since))

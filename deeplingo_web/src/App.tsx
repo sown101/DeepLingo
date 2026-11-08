@@ -26,6 +26,7 @@ const HomeScreen = lazy(() =>
 const WatchScreen = lazy(() =>
   import("./features/video/WatchScreen").then((m) => ({ default: m.WatchScreen })),
 );
+const ProgressScreen = lazy(() => import("./features/progress/ProgressScreen").then((m) => ({ default: m.ProgressScreen })));
 const QuickReviewScreen = lazy(() =>
   import("./features/learningSession/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
 );
@@ -148,7 +149,7 @@ function AppRoutesWithContainer() {
                 <Route path="/companion/realtime" element={<AgentRedirect mode="voice" />} />
                 <Route path="/companion/speak" element={<AgentRedirect mode="voice" />} />
                 {/* M1 Q1: the mastery-based Progress screen is hidden on web; its data is kept. */}
-                <Route path="/progress" element={<Navigate to="/home" replace />} />
+                <Route path="/progress" element={<ProgressScreen />} />
                 <Route path="/account" element={<AccountScreen />} />
               </Route>
             </Route>

@@ -14,18 +14,6 @@ export function AgentScreen() {
   const mode = params.get("mode") ?? "voice";
   const topicPicker = ["topic", "roleplay"].includes(params.get("practice") ?? "");
   const jam = params.get("practice") === "jam";
-  function path(practice: string) {
-    const next = new URLSearchParams(params);
-    next.set("mode", "voice");
-    next.set("practice", practice);
-    if (practice === "roleplay") {
-      next.set("entry", "home");
-      next.delete("item");
-      next.delete("scope");
-      next.delete("segment");
-    }
-    return `/agent?${next}`;
-  }
   const item = params.get("entry") === "video" ? params.get("item") : null;
   return <section className="agent-screen agent-focus">
     <h1 className="sr-only"><T>Agent</T></h1>
@@ -38,12 +26,6 @@ export function AgentScreen() {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9v-2a8 8 0 0 1 16 0v2Z" /></svg>
         </Link>
       </div>
-      <nav className="agent-practice-modes" aria-label={t("Agent modes")}>
-        <Link aria-current={!topicPicker && !jam ? "page" : undefined} to={path("free")} onClick={event => { if (!topicPicker && !jam && mode === "voice") event.preventDefault(); }}><T>Free conversation</T></Link>
-        <Link aria-current={jam ? "page" : undefined} to={path("jam")} onClick={event => { if (jam) event.preventDefault(); }}><T>Speak for one minute</T></Link>
-        <Link aria-current={topicPicker ? "page" : undefined} to={path("roleplay")} onClick={event => { if (topicPicker && mode === "voice") event.preventDefault(); }}><T>Roleplay</T></Link>
-      </nav>
-      <p className="agent-privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z" /></svg><T>Audio recordings are not stored.</T></p>
     </header>
     <Suspense fallback={<RouteContentLoading />}>
       {jam ? <JamScreen /> : mode === "voice" ? <RealtimeScreen key={params.toString()} fullPage topicPicker={topicPicker} /> : <CompanionScreen />}

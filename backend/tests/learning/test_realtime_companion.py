@@ -482,3 +482,37 @@ def test_a_slow_dictionary_does_not_hold_up_the_conversation(monkeypatch):
 
     response, took = run(scenario())
     assert response == {"found": False} and took < 0.5
+
+
+def _tool_session():
+    ticket = SimpleNamespace(items=[], language_code="en", support_language_code="vi")
+    return SimpleNamespace(user=CurrentUser(id=OWNER), day=None, tasks_shown=False, learner_turn=[], history=[],
+                           prepared=SimpleNamespace(ticket=ticket))
+
+
+def test_the_agent_shows_todays_tasks_once():
+    relay = service()
+    relay.tasks = lambda user, day: [{"kind": "review"}]
+    session, channel = _tool_session(), FakeChannel([])
+    first = run(relay._handle_tool(channel, session, ToolCall("1", "show_tasks", {})))
+    second = run(relay._handle_tool(channel, session, ToolCall("2", "show_tasks", {})))
+    assert first == {"shown": True, "tasks": ["review"]} and second == {"shown": False}
+    assert channel.json == [{"type": "tasks", "items": [{"kind": "review"}]}]
+
+
+def test_a_roleplay_starts_inside_the_conversation_and_unknown_ones_do_not():
+    relay = service()
+    session, channel = _tool_session(), FakeChannel([])
+    started = run(relay._handle_tool(channel, session, ToolCall("1", "start_roleplay", {"scenario": "hotel"})))
+    assert started["started"] is True and "ROLEPLAY" in started["instruction"]
+    assert channel.json[0]["type"] == "roleplay"
+    refused = run(relay._handle_tool(channel, session, ToolCall("2", "start_roleplay", {"scenario": "nope"})))
+    assert refused == {"started": False} and len(channel.json) == 1
+
+
+def test_only_known_activities_are_offered():
+    relay = service()
+    session, channel = _tool_session(), FakeChannel([])
+    assert run(relay._handle_tool(channel, session, ToolCall("1", "offer_activity", {"kind": "grammar"}))) == {"shown": True}
+    assert run(relay._handle_tool(channel, session, ToolCall("2", "offer_activity", {"kind": "payments"}))) == {"shown": False}
+    assert channel.json == [{"type": "offer", "kind": "grammar"}]

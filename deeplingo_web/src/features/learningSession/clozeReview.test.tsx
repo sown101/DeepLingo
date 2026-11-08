@@ -44,7 +44,7 @@ describe("Cloze review", () => {
     const input = await screen.findByRole("textbox", { name: "Your answer for the blank" });
     expect(await screen.findByText("Chinese: type Chinese characters, not pinyin.")).toBeInTheDocument();
     expect(api.startQuickReview).toHaveBeenCalledWith(groupId, "cloze");
-    expect(screen.getByLabelText("Question type")).toHaveValue("cloze");
+    expect(screen.getByRole("tab", { name: "Fill in the blank" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("Notebook")).toHaveValue(groupId);
     expect(screen.getByRole("button", { name: "Check" })).toBeDisabled();
 
@@ -68,7 +68,7 @@ describe("Cloze review", () => {
       .mockResolvedValueOnce(decoded(choice)).mockResolvedValueOnce(decoded(snapshot)), attempts: { submitAnswer: vi.fn() } };
     mount(api, `/review/quick?group_id=${groupId}`);
     expect(await screen.findByText("Choose a meaning")).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Question type"), "cloze");
+    await userEvent.click(screen.getByRole("tab", { name: "Fill in the blank" }));
     expect(await screen.findByRole("textbox")).toBeInTheDocument();
     expect(api.startQuickReview).toHaveBeenLastCalledWith(groupId, "cloze");
     expect(screen.getByLabelText("Notebook")).toHaveValue(groupId);

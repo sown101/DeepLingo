@@ -331,7 +331,7 @@ test.describe("deterministic browser gate — signed in", () => {
     // Retired study-plan/skill scores stay hidden; L4 exposes word-use progress.
     await expect(page.getByText(/Practice evidence/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today's plan" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Progress" })).toHaveCount(1);
   });
 
   test("Profile menu changes languages and declared level without reminders in My words", async ({ page }, info) => {
@@ -412,7 +412,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.goto("http://localhost:5173/words/lists");
     await expect(page.getByRole("heading", { name: "Notebooks" })).toBeVisible();
     for (const notebook of notebooks) {
-      await page.getByRole("link", { name: notebook.name, exact: true }).click();
+      await page.getByRole("link", { name: new RegExp(`^${notebook.name}`) }).click();
       await expect(page.getByText("elephant", { exact: true })).toBeVisible();
       await page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }).click();
       await expect(page).toHaveURL(new RegExp(`group_id=${notebook.id}`));
@@ -611,7 +611,7 @@ test.describe("deterministic browser gate — signed in", () => {
 
   test("Quick review runs a server batch through its own next and ends on server completion", async ({ page }) => {
     await page.goto("/review/quick");
-    await expect(page.getByRole("heading", { name: "Quick review", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
     await page.getByRole("radio", { name: "con voi" }).click();
     await page.getByRole("button", { name: "Check" }).click();
     await expect(page.getByText("Correct.")).toBeVisible();
@@ -1032,10 +1032,9 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByText("3-day streak")).toHaveCount(0);
   });
 
-  test("the mastery Progress screen is hidden on web (M1 Q1)", async ({ page }) => {
+  test("the Progress tab shows the learner's record", async ({ page }) => {
     await page.goto("/progress");
-    await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Progress", level: 1 })).toBeVisible();
     await expect(page.getByText("4 samples")).toHaveCount(0);
   });
   for (const [path, mode] of [["/companion", "conversation"], ["/companion/realtime", "voice"], ["/companion/speak", "voice"], ["/speaking", "conversation"]]) {
@@ -1076,11 +1075,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await page.route("**/learner/me/agent/consent", route => json(route, { status: "granted", decided_at: "2026-10-29T10:00:00Z" }));
     await page.route("**/learner/me/agent/signals", route => json(route, { signals: [] }));
     await page.route("**/learner/me/lists", route => json(route, []));
-    await page.goto("/agent?mode=voice");
-    await page.getByRole("link", { name: "Speak for one minute", exact: true }).click();
-    await expect(page).toHaveURL(/\/agent\?mode=voice&practice=jam$/);
-    await expect(page.getByRole("link", { name: "Speak for one minute", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("navigation", { name: "Agent modes" })).toBeVisible();
+    await page.goto("/agent?mode=voice&practice=jam");
     await expect(page.getByRole("navigation", { name: "Primary" })).not.toBeVisible();
     await expect(page.getByRole("button", { name: "Surprise me" })).toBeVisible();
     await page.goto("/agent?mode=voice");

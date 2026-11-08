@@ -64,7 +64,7 @@ for (const scenario of [
       return route.abort();
     });
     await page.goto(`http://localhost:5173/review/quick?question_type=cloze&group_id=${GROUP}`);
-    await expect(page.getByLabel("Question type")).toHaveValue("cloze");
+    await expect(page.getByRole("tab", { name: "Fill in the blank" })).toHaveAttribute("aria-selected", "true");
     if (scenario.language === "zh") {
       await expect(page.getByText("Chinese: type Chinese characters, not pinyin.")).toBeVisible();
     }

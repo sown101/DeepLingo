@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -32,7 +32,7 @@ class Socket {
 beforeEach(() => { vi.stubGlobal("WebSocket", Socket); Socket.last = null; vi.clearAllMocks(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-function mount() {
+function mount(path = "/agent?mode=voice") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["language-profile"], { learning_language: "en" });
   const words = { list: vi.fn(async () => ({ words: [
@@ -50,32 +50,33 @@ function mount() {
     lists: { list: vi.fn(async () => [{ id: "book", name: "Travel", languageCode: "en" }]) }, words,
   } as unknown as AppContainer;
   render(<StrictMode><QueryClientProvider client={client}><ContainerProvider container={container}>
-    <MemoryRouter initialEntries={["/agent?mode=voice"]}><AgentScreen /></MemoryRouter>
+    <MemoryRouter initialEntries={[path]}><AgentScreen /></MemoryRouter>
   </ContainerProvider></QueryClientProvider></StrictMode>);
   return { words };
 }
 
-it("opens the focused Agent design with three practice modes and real saved words, without starting audio", async () => {
+it("starts the conversation when Agent opens, with no mode buttons", async () => {
   const { words } = mount();
   await screen.findByText("airport");
   expect(screen.queryByText("paused word")).not.toBeInTheDocument();
   expect(screen.queryByText("unsaved word")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Speak for one minute" })).toHaveAttribute("href", "/agent?mode=voice&practice=jam");
-  expect(screen.getByRole("button", { name: "Start talking" })).toBeEnabled();
-  expect(screen.queryByText("Live voice")).not.toBeInTheDocument();
-  expect(Socket.last).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Agent modes" })).toBeNull();
+  await waitFor(() => expect(Socket.last).not.toBeNull());
   expect(words.list).toHaveBeenCalledWith("en", undefined);
-  await userEvent.click(screen.getByRole("link", { name: "Roleplay" }));
-  expect(await screen.findByRole("combobox", { name: "Situation" })).toBeInTheDocument();
-  expect(await screen.findByRole("combobox", { name: "Your role" })).toHaveValue("0");
-  expect(screen.getByText(/Confirm your booking/)).toBeVisible();
-  expect(await screen.findByRole("combobox", { name: "Topic" })).toBeInTheDocument();
-  expect(Socket.last).toBeNull();
+});
+
+it("shows the agent's tasks and activity button during the conversation", async () => {
+  mount();
+  await waitFor(() => expect(Socket.last).not.toBeNull());
+  const socket = Socket.last!;
+  act(() => { socket.readyState = 1; socket.onopen?.(); });
+  act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
+  act(() => socket.receive({ type: "offer", kind: "grammar" }));
+  expect(await screen.findByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/review/quick?mode=grammar");
 });
 
 it("swaps roles before starting and sends only the selected server scenario and role flag", async () => {
-  mount();
-  await userEvent.click(screen.getByRole("link", { name: "Roleplay" }));
+  mount("/agent?mode=voice&practice=roleplay");
   await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Your role" }), "1");
   expect(screen.getByText(/Offer a solution/)).toBeVisible();
   expect(Socket.last).toBeNull();
@@ -90,7 +91,7 @@ it("swaps roles before starting and sends only the selected server scenario and 
 
 it("pauses PCM transmission from the design's microphone button and resumes only on another press", async () => {
   mount();
-  await userEvent.click(await screen.findByRole("button", { name: "Start talking" }));
+  await waitFor(() => expect(Socket.last).not.toBeNull());
   const socket = Socket.last!;
   act(() => { socket.readyState = 1; socket.onopen?.(); });
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -98,8 +99,6 @@ it("pauses PCM transmission from the design's microphone button and resumes only
   act(() => vi.advanceTimersByTime(100));
   const count = () => socket.sent.filter(message => typeof message !== "string").length;
   expect(count()).toBeGreaterThan(0);
-  await userEvent.click(screen.getByRole("link", { name: "Free conversation" }));
-  expect(recorder.dispose).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Pause microphone" }));
   const before = count();
   act(() => vi.advanceTimersByTime(500));

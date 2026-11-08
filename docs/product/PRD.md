@@ -898,6 +898,10 @@ Không coi chính sách cũ của các phần sau là đã duyệt; làm việc 
 | Kế hoạch học hằng ngày (study plan) | API "Study Plan"; thư mục `plan` ở web | Là nền cho Home do agent dẫn (FR-4.2) |
 | Các màn companion, JAM, bộ nhớ companion | `/companion`, `/companion/realtime`, `/companion/speak`, `/speaking`, `/companion/memory` | **Sẽ gộp thành một agent** (FR-3.1); báo cáo phát âm của JAM được giữ (FR-3.8); bộ nhớ thay bằng tín hiệu cá nhân hóa (FR-3.6) |
 
+### 8.9. Thiết kế lại giao diện và agent (Đã chốt 2026-11-08)
+
+Bốn tab: Trang chủ, Sổ tay, Tata, Tiến bộ. Home bỏ danh sách gợi ý, giữ video đang xem, heatmap 13 tuần và Từ sắp quên. Mở Tata là bắt đầu nói ngay (đổi quy tắc cũ không tự mở micro; lần đầu vẫn cần đồng ý); không còn nút chế độ. Sau lời chào agent gọi `show_tasks`; đóng vai diễn ra ngay trong cuộc nói qua `start_roleplay`; việc cần màn riêng (ôn tập, ngữ pháp, JAM, sổ tay) hiện nút qua `offer_activity`. Ôn tập có bốn lối ngang hàng: thẻ, trắc nghiệm, điền từ, ngữ pháp. Sổ tay hiện mọi ngôn ngữ kèm nhãn; các màn khác theo ngôn ngữ trong Profile. Mỗi lần luyện nói có đồng ý giọng nói lưu điểm trung bình và từ yếu (không âm thanh, không câu nói), 12 tháng, xem ở tab Tiến bộ.
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:

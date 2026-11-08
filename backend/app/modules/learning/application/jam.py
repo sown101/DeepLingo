@@ -11,7 +11,7 @@ import random
 
 from app.modules.learning.application.learned_items import LearnedItem, LearnedItemCatalog
 from app.modules.learning.application.shadowing import provider_failure_error, require_voice_consent, scores_view
-from app.modules.learning.application.speaking_activity import record_activity
+from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
 from app.modules.learning.application.speaking_ports import (
     InvalidJamTicket,
     JamTicket,
@@ -77,8 +77,9 @@ class JamPracticeService:
     def __init__(
         self, *, preferences, catalog: LearnedItemCatalog, coach: StructuredTextModel | None,
         transcriber: SpeechTranscriber | None, assessor: PronunciationAssessor | None,
-        tickets: JamTicketCodec | None, rng: random.Random | None = None, activity=None, consent=None,
+        tickets: JamTicketCodec | None, rng: random.Random | None = None, activity=None, consent=None, scores=None,
     ):
+        self.scores = scores
         self.consent = consent  # Codex review 2026-11-05: voice consent before any audio is processed
         self.preferences = preferences
         self.catalog = catalog
@@ -247,8 +248,10 @@ class JamPracticeService:
                     seen.add(item.item_id)
                     missed.append(JamMissedOpportunityView(
                         hint_id=item.item_id, text=hint_text[item.item_id], example=item.example.strip()))
-        pronunciation = self._pronunciation(audio, transcript, ticket.language_code)
+        scored: list = []
+        pronunciation = self._pronunciation(audio, transcript, ticket.language_code, scored)
         require_voice_consent(self.consent, user.id)
+        record_pronunciation(self.scores, user.id, language_code=ticket.language_code, source="jam", results=scored)
         record_activity(self.activity, user.id, language_code=ticket.language_code, source="jam",
                         seconds=audio.duration_ms // 1000)
         return JamReportView(
@@ -280,7 +283,7 @@ class JamPracticeService:
             logger.warning("jam review unavailable error=%s", type(exc).__name__)
             return None
 
-    def _pronunciation(self, audio: SpeechAudio, transcript: str, language: str) -> JamPronunciationView | None:
+    def _pronunciation(self, audio: SpeechAudio, transcript: str, language: str, scored: list) -> JamPronunciationView | None:
         # Two-pass assessment: the verbatim transcript is the reference for free speech.
         if (self.assessor is None or not self.assessor.supports(language)
                 or audio.duration_ms > MAX_PRONUNCIATION_MS or len(transcript) > 1500):
@@ -289,6 +292,7 @@ class JamPracticeService:
             result = self.assessor.assess(audio, reference_text=transcript, language_code=language)
         except (NoSpeechDetected, SpeechProviderFailure):
             return None
+        scored.append(result)
         weak = [word.word for word in sorted(result.words, key=lambda word: word.accuracy)
                 if word.error_type == PronunciationErrorType.MISPRONUNCIATION or word.accuracy < 60]
         return JamPronunciationView(

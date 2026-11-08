@@ -33,6 +33,7 @@ Khi sửa ở đây, cập nhật cả hai nơi.
   các buổi trước khi trò chuyện, chỉ khi cả hai đồng ý đang bật. Không dùng để chấm điểm, đổi bậc từ hay lịch ôn,
   và không ghi vào nhật ký hệ thống. Thời điểm bạn bật
   hoặc tắt đồng ý này cũng được lưu.
+- **Điểm phát âm** (khi bạn đã đồng ý xử lý giọng nói): điểm trung bình mỗi lần luyện nói và các từ phát âm yếu, để hiện ở mục Tiến bộ. Không có âm thanh hay câu bạn đã nói; tự xóa sau 12 tháng.
 - **Các buổi nói:** thời điểm, ngôn ngữ, loại (trò chuyện, nói theo, nói 1 phút) và số giây, để tính chuỗi
   ngày luyện. Không có nội dung.
 

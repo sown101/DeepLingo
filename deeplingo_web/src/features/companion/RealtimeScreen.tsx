@@ -10,7 +10,7 @@ import { RoleplaySetup } from "./RoleplaySetup";
 import type { AnalysisReference } from "./sessionAnalysisModels";
 import { localDay, type PlanItem } from "../plan/planModels";
 import type { CompanionEntry } from "./companionModels";
-import {
+import { OFFER_PATHS, type OfferKind,
   RealtimeSession,
   realtimeUrl,
   type RealtimeCorrection,
@@ -38,6 +38,8 @@ type Card =
   | { kind: "grammar"; grammar: GrammarExplanation }
   | { kind: "correction"; correction: RealtimeCorrection }
   | { kind: "lookup"; lookup: RealtimeLookup };
+
+const OFFER_LABEL: Record<OfferKind, string> = { review: "Review", grammar: "Grammar", jam: "Speak for one minute", notebook: "Notebook" };
 
 const SEND_INTERVAL_MS = 100;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,6 +143,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   const [remaining, setRemaining] = useState<number | null>(null);
   const [ended, setEnded] = useState<{ reason: string; followUps: PlanItem[]; analysis?: AnalysisReference; summary?: SessionSummary } | null>(null);
   const [helpStep, setHelpStep] = useState(0);
+  const [tasks, setTasks] = useState<PlanItem[]>([]);
+  const [offer, setOffer] = useState<OfferKind | null>(null);
   const session = useRef<RealtimeSession | null>(null);
   const recorder = useRef<PcmRecorder | null>(null);
   const player = useRef<PcmPlayer | null>(null);
@@ -197,6 +201,15 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       case "interrupted":
         player.current?.flush();
         break;
+      case "tasks":
+        setTasks(event.items);
+        break;
+      case "offer":
+        setOffer(event.kind);
+        break;
+      case "roleplay":
+        setTopic(event.title);
+        break;
       case "hint":
         setCards((current) => [...current, { kind: "hint", hint: event.hint }]);
         setHelpStep(event.hint.level);
@@ -245,6 +258,8 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     setLines([]);
     setCards([]);
     setHelpStep(0);
+    setTasks([]);
+    setOffer(null);
     setEnded(null);
     setPhase("connecting");
     serverEnded.current = false;
@@ -303,6 +318,16 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       setPhase("failed");
     }
   }
+
+  // Opening the agent starts the conversation; the first time, the consent above comes first.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!fullPage || topicPicker || autoStarted.current || !granted || phase !== "idle" || !scenarioReady) return;
+    autoStarted.current = true;
+    void start();
+    // start only reads state that is settled when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullPage, topicPicker, granted, phase, scenarioReady]);
 
   if (!selected) {
     return (
@@ -386,7 +411,10 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     if (topicPicker) { regular.set("scenario", scenarioId); regular.set("swap", swapRoles ? "1" : "0"); }
     return <AgentVoiceStage phase={phase} paused={paused} remaining={remaining} words={saved}
       wordsLoading={previewWords.isPending} wordsFailed={previewWords.isError}
-      permissions={permissions} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
+      permissions={permissions} actions={tasks.length || offer ? <div className="agent-actions">
+        <FollowUpList items={tasks} />
+        {offer ? <Link className="dl-btn dl-btn--primary" to={OFFER_PATHS[offer]}><T>{OFFER_LABEL[offer]}</T></Link> : null}
+      </div> : null} error={error} canStart={granted && !consentQuery.isError && scenarioReady}
       utterance={activeHint?.question ?? lines.at(-1)?.text.trim() ?? null}
       hint={activeHint && activeHint.level >= 3 ? activeHint.model_sentence ?? activeHint.frame
         : activeHint && activeHint.level >= 2 ? activeHint.frame

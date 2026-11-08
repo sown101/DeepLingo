@@ -6,6 +6,7 @@ const ITEMS = [
   { to: "/home", label: "Home", icon: "home" },
   { to: "/words/lists", label: "Notebook", icon: "notebook" },
   { to: "/agent", label: "Tata", icon: "mic" },
+  { to: "/progress", label: "Progress", icon: "chart" },
 ] as const;
 
 export function PrimaryNavigation() {
