@@ -81,6 +81,14 @@ function json(route: Route, body: unknown, status = 200): void {
   void route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
+// The live harness opens the study part the server cut, as a learner does.
+async function mockStudyParts(page: Page) {
+  await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/parts", (route) => json(route, {
+    transcript_id: SEG_ID, source: "ai",
+    parts: [{ start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1, title: "One" }],
+  }));
+}
+
 async function mockBackend(page: Page): Promise<string[]> {
   const seen: string[] = [];
   let quickReviewAnswered = false;
@@ -566,6 +574,7 @@ test.describe("deterministic browser gate — signed in", () => {
         lookups: 0, looked_up: [], companion_turns: 0, next_part: null });
     });
     await page.goto("/home");
+    await mockStudyParts(page);
     const result = await workspace(page, "https://youtu.be/jNQXAC9IVRw");
     expect(result).toMatchObject({ server_completed: true, dictation_sentences: 1, saved_words: 1 });
     expect((await quickReview(page)).server_completed).toBe(true);
@@ -724,17 +733,19 @@ test.describe("deterministic browser gate — signed in", () => {
       });
     });
 
+    await page.route("**" + API + "/learner/me/library/videos/" + LIB_ID + "/parts", (route) => json(route, {
+      transcript_id: SEG_ID, source: "ai", parts: [
+        { start_segment_id: SEG_ID, end_segment_id: SEG_ID, start_ms: 1200, end_ms: 7974, segment_count: 1, title: "One" },
+        { start_segment_id: seg2, end_segment_id: seg2, start_ms: 7974, end_ms: 18881, segment_count: 1, title: "Two" },
+      ] }));
     await page.goto(`/library/videos/${LIB_ID}/watch`);
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    const parts = page.getByRole("combobox", { name: "Change part" });
+    await expect(parts).toBeVisible();
 
-    // Click Change part, choose sentence 2
-    await page.getByRole("button", { name: "Change part" }).click();
-    const sentence2 = page.locator(".transcript-row").nth(1);
-    await sentence2.click();
-    await sentence2.click();
+    await parts.selectOption(`${seg2}-${seg2}`);
 
     // Workspace reflects the new segment range
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(parts).toHaveValue(`${seg2}-${seg2}`);
     expect(activeSeg).toBe(seg2);
   });
 
@@ -758,11 +769,11 @@ test.describe("deterministic browser gate — signed in", () => {
     });
 
     await page.goto(`/library/videos/${LIB_ID}/watch`);
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(page.locator(".region-bar").getByRole("button", { name: "Finish" })).toBeVisible();
 
     // Reload page: saved region and position are preserved from server
     await page.reload();
-    await expect(page.getByRole("button", { name: "Change part" })).toBeVisible();
+    await expect(page.locator(".region-bar").getByRole("button", { name: "Finish" })).toBeVisible();
     await expect(page.locator(".player-frame iframe")).toBeVisible();
   });
 
@@ -1278,6 +1289,7 @@ test.describe("live harness Companion helper (fake microphone)", () => {
     page = await (await browser.newContext({ baseURL: "http://localhost:5173", permissions: ["microphone"] })).newPage();
     await seedSession(page);
     await mockBackend(page);
+    await mockStudyParts(page);
   });
   test.afterEach(async () => { await browser.close(); });
 

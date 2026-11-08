@@ -55,6 +55,8 @@ from app.modules.learning.domain.quick_review import (
     build_quick_review_question,
     build_quick_review_cloze,
     pick_meaning_distractors,
+    plain_dictionary_example,
+    usable_distractor_meaning,
 )
 
 logger = logging.getLogger(__name__)
@@ -67,7 +69,15 @@ MAX_GLOSS_CANDIDATES = 200
 # The dictionaries' own language: meanings in it need no translation.
 DICTIONARY_LANGUAGE = "en"
 # Human-written text first (dictionary, then corpus), then AI-written sentences that passed the checks.
-_SOURCE_ORDER = {ExampleSourceKind.DICTIONARY: 0, ExampleSourceKind.CORPUS: 1, ExampleSourceKind.GENERATED: 2}
+# Sentences written for or by ordinary speakers first; dictionary quotations are the last resort.
+_SOURCE_ORDER = {ExampleSourceKind.CORPUS: 0, ExampleSourceKind.GENERATED: 1, ExampleSourceKind.DICTIONARY: 2}
+
+
+def _best_examples(examples, language_code: str) -> list:
+    usable = (item for item in examples
+              if item.id is not None and item.source_kind in _SOURCE_ORDER and item.language_code == language_code
+              and (item.source_kind != ExampleSourceKind.DICTIONARY or plain_dictionary_example(item.text)))
+    return sorted(usable, key=lambda item: _SOURCE_ORDER[item.source_kind])
 
 
 class QuickReviewError(ValueError):
@@ -386,7 +396,8 @@ class QuickReviewService:
         if self.meanings is None:
             return []
         return [(row.headword, row.meaning, row.part_of_speech) for row in self.meanings.sample(
-            language_code=language, support_language_code=support, limit=MAX_GLOSS_CANDIDATES)]
+            language_code=language, support_language_code=support, limit=MAX_GLOSS_CANDIDATES)
+            if usable_distractor_meaning(row.meaning, support)]
 
     def _sense_meanings(self, concepts: list, support: str) -> dict[UUID, SupportMeaning]:
         """The stored support-language meaning of each word's own dictionary sense."""
@@ -428,10 +439,7 @@ class QuickReviewService:
             if not sense_meaning:
                 return None  # no meaning in the support language: left out, never mixed languages
             correct, pos = sense_meaning, translated.part_of_speech if translated else None
-            examples = sorted((item for item in self.examples.list_for_concept(concept.id)
-                               if item.id is not None and item.source_kind in _SOURCE_ORDER
-                               and item.language_code == concept.language_code),
-                              key=lambda item: _SOURCE_ORDER[item.source_kind])
+            examples = _best_examples(self.examples.list_for_concept(concept.id), concept.language_code)
             if examples:
                 example = examples[0]
                 source = {"example_sentence_id": example.id}

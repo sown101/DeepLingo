@@ -233,21 +233,21 @@ export async function workspace(page, videoUrl, { tool = process.env.E2E_PRACTIC
   // The run package must select an already prepared video/part. Import or admission
   // can schedule AI work; do not run this gate without the approved runtime budget.
   await open.waitFor({ timeout: 120000 });
+  let selected = null;
+  const trackRegion = async (response) => {
+    if (!response.ok() || !/\/workspace(\/region)?$/.test(new URL(response.url()).pathname)) return;
+    const body = await response.json().catch(() => null);
+    if (body?.region) selected = body;
+  };
+  page.on("response", trackRegion);
   await open.click();
   await page.waitForURL("**/watch");
   await page.locator(".transcript-row").first().waitFor();
-  const index = Number(process.env.E2E_SEGMENT_INDEX ?? "0");
-  if (!Number.isInteger(index) || index < 0) throw new Error("Invalid E2E_SEGMENT_INDEX");
-  await page.getByRole("button", { name: /^(Choose|Change) part$/ }).click();
-  const sentence = page.locator(".transcript-row").nth(index);
-  await sentence.click();
-  const admission = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.endsWith("/workspace/region"));
-  await sentence.click();
-  const saved = await admission;
-  if (!saved.ok()) throw new Error("Study part admission failed");
-  const selected = await saved.json();
-  if (!selected.region) throw new Error("Server did not save the study part");
-  await page.getByRole("button", { name: "Change part", exact: true }).waitFor();
+  // The study part is cut by AI and opened automatically; the region bar shows it once the server saved it.
+  await page.locator(".region-bar").getByRole("button", { name: "Finish", exact: true }).waitFor({ timeout: 120000 });
+  for (let attempt = 0; !selected?.region && attempt < 50; attempt++) await page.waitForTimeout(100);
+  page.off("response", trackRegion);
+  if (!selected?.region) throw new Error("Server did not save the study part");
   // Save up to three real, visible words through the normal learner action.
   const words = page.locator(".occurrence");
   await words.first().waitFor({ timeout: 120000 });
