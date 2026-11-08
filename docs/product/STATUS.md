@@ -9,7 +9,7 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 Bản ghi lời nói có đồng ý riêng (PRD FR-3.11) 2026-11-07: **code written**, **tested locally** với dữ liệu giả. Đồng ý thứ hai mặc định tắt, hỏi một lần trong màn hội thoại sau khi đã cho phép giọng nói, bật/tắt ở Profile; server chỉ lưu khi cả đồng ý giọng nói và đồng ý bản ghi đang bật (kiểm lúc bắt đầu và lúc lưu). Lưu theo lượt của hội thoại Live: lời người học, lượt agent trước, bản nhận dạng và điểm theo từ của Azure, ngôn ngữ, video/chủ đề, bậc Help, lỗi ngữ pháp kèm câu gốc; không audio, không log. Profile xem theo trang, xóa từng lượt/xóa hết; tệp xuất có bản ghi; xóa tài khoản xóa theo; hàm dọn dữ liệu xóa sau 12 tháng. Migration `20261107120000_speech_transcripts.sql` **chưa áp dụng** ở môi trường nào. Chưa làm: hội thoại dự phòng, Flutter. Đã chốt 2026-11-07 (Q18): thu hồi chỉ ngừng lưu lượt sau, bản ghi cũ giữ tới khi xóa hoặc hết 12 tháng; agent đọc tối đa 8 lượt gần nhất của chính người học trong ngôn ngữ đang học (mỗi lượt 160 ký tự, cả khối 1.500 ký tự, khoảng 400 token) khi cả hai đồng ý đang bật, prompt `companion-realtime-v7`.
 
-Notebook and Progress redesign (2026-11-09, PRD 8.9): **tested locally** with fakes and deployed to development from `6c0843c`: Flashcards and Learn are separate screens, new notebook shelf and notebook page, new Progress page, no profile button on the Agent page. Not yet checked with a real account.
+Notebook and Progress redesign (2026-11-09, PRD 8.9): **tested locally** with fakes and deployed to development from `c32566e`: Learn, Flashcards and Fill in the blank are separate screens, Grammar is its own entry on the notebook shelf, new notebook pages and Progress page, wider layout, agent help visible during a conversation, no profile button on the Agent page. Fill in the blank returns nothing for a word whose stored sentences do not contain its exact form. Agent help not yet confirmed in a real voice trial.
 
 Redesign of 2026-11-08 (PRD 8.9): **tested locally** with fakes and deployed to development: four tabs, Home heatmap and words about to be forgotten, Review with four visible modes, notebook stats and collapsed add, labelled notebooks across languages, agent starts on opening with `show_tasks`, `start_roleplay` and `offer_activity`, Progress tab. Migration `20261108120000_pronunciation_scores.sql` applied to development (ledger `20261108163302`). Live was then enabled on development for the owner's account only (2026-11-09); the agent's new tools have not yet been confirmed in a real voice trial.
 
@@ -196,8 +196,8 @@ owner's request (the previous Caddyfile is kept beside it as `.before-ip-change`
   `99728ee` (2026-11-09; environment, command, mounts, ports and networks unchanged; API and worker source bytes match the commit). API
   `https://34-143-205-183.sslip.io/api/v1/v3`. Release files and the rollback override (previous image from `0e17f44`) are in
   `/home/Lenovo/main-release-99728ee/`; an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves version `4ecb714cae626386` built from `6c0843c` (2026-11-09; 50 public files
-  match the build byte for byte, six SPA routes and security headers unchanged, CORS from the site passes); previous version `bcc054a4879dfde6` kept for rollback.
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves version `73eab9ff53e647f4` built from `c32566e` (2026-11-09; 50 public files
+  match the build byte for byte, six SPA routes and security headers unchanged, CORS from the site passes); previous version `4ecb714cae626386` kept for rollback.
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
