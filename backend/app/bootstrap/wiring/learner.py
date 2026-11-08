@@ -37,6 +37,16 @@ def get_agent_signals_service():
     )
 
 
+def get_speech_transcripts_service():
+    """FR-3.11: the separate transcript consent and the kept spoken turns (service-role, backend-only table)."""
+    from app.modules.learner.application.speech_transcripts import SpeechTranscriptService
+    from app.modules.learner.infrastructure.agent_signals import AgentConsentRepository
+    from app.modules.learner.infrastructure.speech_transcripts import SpeechTranscriptRepository
+    supabase_service = service_client()
+    return SpeechTranscriptService(consents=AgentConsentRepository(supabase_service),
+                                   transcripts=SpeechTranscriptRepository(supabase_service))
+
+
 def get_word_targets_service():
     """L1a: the learner's targets, level warnings and the usage ladder."""
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository

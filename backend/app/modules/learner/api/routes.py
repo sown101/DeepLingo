@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,6 +11,7 @@ from app.bootstrap.wiring.learner import (
     get_learner_data_export_service,
     get_learner_model_service,
     get_my_words_service,
+    get_speech_transcripts_service,
     get_video_coverage_service,
     get_word_list_service,
 )
@@ -25,6 +27,12 @@ from app.modules.learner.application.agent_signals import (
     SignalsView,
 )
 from app.modules.learner.application.data_export import LearnerDataExportService
+from app.modules.learner.application.speech_transcripts import (
+    MAX_PAGE as MAX_TRANSCRIPT_PAGE,
+    SpeechTranscriptService,
+    TranscriptConsentView,
+    TranscriptPageView,
+)
 from app.modules.learner.application.my_words import (
     MyWordsError,
     MyWordsService,
@@ -157,6 +165,63 @@ def delete_agent_signal(
 def delete_all_agent_signals(
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: AgentSignalsService = Depends(get_agent_signals_service),
+) -> None:
+    service.delete_all(current_user.id)
+
+
+# --- FR-3.11: separate consent to keep spoken turns as text, and the kept turns ---------
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+@router.get("/learner/me/agent/transcripts/consent", response_model=TranscriptConsentView)
+def read_transcript_consent(
+    response: Response,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: SpeechTranscriptService = Depends(get_speech_transcripts_service),
+) -> TranscriptConsentView:
+    response.headers.update(_NO_STORE)
+    return service.consent(current_user.id)
+
+
+@router.put("/learner/me/agent/transcripts/consent", response_model=TranscriptConsentView)
+def update_transcript_consent(
+    update: AgentConsentUpdate,
+    response: Response,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: SpeechTranscriptService = Depends(get_speech_transcripts_service),
+) -> TranscriptConsentView:
+    response.headers.update(_NO_STORE)
+    return service.set_consent(current_user.id, update.granted)
+
+
+@router.get("/learner/me/agent/transcripts", response_model=TranscriptPageView)
+def read_transcripts(
+    response: Response,
+    before: datetime | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=MAX_TRANSCRIPT_PAGE),
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: SpeechTranscriptService = Depends(get_speech_transcripts_service),
+) -> TranscriptPageView:
+    response.headers.update(_NO_STORE)
+    return service.page(current_user.id, before=before, limit=limit)
+
+
+@router.delete("/learner/me/agent/transcripts/{transcript_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_transcript(
+    transcript_id: UUID,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: SpeechTranscriptService = Depends(get_speech_transcripts_service),
+) -> None:
+    if not service.delete_one(current_user.id, transcript_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail={"code": "transcript_not_found", "message": "Transcript not found."})
+
+
+@router.delete("/learner/me/agent/transcripts", status_code=status.HTTP_204_NO_CONTENT)
+def delete_all_transcripts(
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: SpeechTranscriptService = Depends(get_speech_transcripts_service),
 ) -> None:
     service.delete_all(current_user.id)
 

@@ -80,6 +80,12 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/agent/signals"),
     ("DELETE", "/learner/me/agent/signals/{signal_id}"),
     ("DELETE", "/learner/me/agent/signals"),
+    # FR-3.11 (2026-11-07): separate transcript consent; the learner lists and deletes their kept turns.
+    ("GET", "/learner/me/agent/transcripts/consent"),
+    ("PUT", "/learner/me/agent/transcripts/consent"),
+    ("GET", "/learner/me/agent/transcripts"),
+    ("DELETE", "/learner/me/agent/transcripts/{transcript_id}"),
+    ("DELETE", "/learner/me/agent/transcripts"),
     ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     # Daily study plan (local date and a choice per proposal only).

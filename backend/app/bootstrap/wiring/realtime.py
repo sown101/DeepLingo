@@ -95,16 +95,52 @@ class PersonalizationSignals:
         return [row.code for row in sorted(rows, key=lambda row: -row.usage_count)][:3]
 
 
+class SpeechTranscripts:
+    """FR-3.11: hands a conversation's kept turns to the learner module, which stores them only while the learner's
+    voice consent and transcript consent are both granted, and reads the learner's recent turns back as the agent's
+    memory under the same two consents. Text and Azure word scores; never audio, never logged."""
+
+    def __init__(self, transcripts):
+        self.transcripts = transcripts
+
+    def may_keep(self, user_id) -> bool:
+        return self.transcripts.may_keep(user_id)
+
+    def recent(self, user_id, *, language_code) -> list[dict]:
+        """The learner's own recent turns for the agent's memory: what they said and the first correction."""
+        return [{"said": row.learner_text,
+                 "correction": ({"quote": row.grammar_errors[0].quote, "suggestion": row.grammar_errors[0].suggestion}
+                                if row.grammar_errors else None)}
+                for row in self.transcripts.recent_for_agent(user_id, language_code=language_code)]
+
+    def keep(self, user_id, *, session_id, language_code, library_item_id, topic, turns) -> int:
+        from app.modules.learner.domain.speech_transcripts import MAX_WORD_SCORES, TranscriptTurn
+        rows = []
+        for turn in turns:
+            result = turn.pronunciation
+            rows.append(TranscriptTurn(
+                session_id=session_id, turn_index=turn.turn_index, language_code=language_code,
+                library_item_id=library_item_id, topic=topic, assistance_level=turn.assistance_level,
+                agent_text=turn.agent_text or None, learner_text=turn.learner_text,
+                recognized_text=(result.recognized_text or None) if result is not None else None,
+                word_scores=[{"word": word.word[:80], "accuracy": word.accuracy, "error_type": word.error_type.value}
+                             for word in (result.words if result is not None else ())
+                             if word.word.strip()][:MAX_WORD_SCORES],
+                grammar_errors=turn.grammar_errors, occurred_at=turn.occurred_at))
+        return self.transcripts.keep(user_id, rows)
+
+
 def get_realtime_companion_service() -> RealtimeCompanionService:
     from app.bootstrap.wiring.session_events import get_session_events_service
     from app.bootstrap.wiring.clients import service_client
-    from app.bootstrap.wiring.learner import get_agent_signals_service
+    from app.bootstrap.wiring.learner import get_agent_signals_service, get_speech_transcripts_service
     from app.modules.learning.infrastructure.speaking_activity import SpeakingActivityRepository
     from app.bootstrap.wiring.speaking import _pronunciation_assessor
     return RealtimeCompanionService(
         session_events=get_session_events_service(), pronunciation=_pronunciation_assessor(),
         signals=PersonalizationSignals(get_agent_signals_service()),
         consent=VoiceConsent(get_agent_signals_service()),
+        transcripts=SpeechTranscripts(get_speech_transcripts_service()),
         activity=SpeakingActivityRepository(service_client()),
         companion=get_companion_service(), voice=_realtime_voice(), gate=_realtime_gate(),
         verifier=get_jwt_verifier(), policy=realtime_policy(),

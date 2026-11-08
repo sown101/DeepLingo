@@ -155,7 +155,7 @@ Trạng thái: *Đã chốt, chưa làm* = chủ dự án đã quyết định h
 | FR-3.8 | Phản hồi phát âm (Azure) | Shadowing, JAM: hiện có; hội thoại: code written, tested locally (Azure giả) |
 | FR-3.9 | Gợi ý câu trả lời khi người học bí | Dev (nút Ideas và Explain chạy với model thật, 2026-10-30) |
 | FR-3.10 | Tổng kết cuối phiên | code written, tested locally; dòng tổng kết hôm qua không còn hiển thị trên Home theo cập nhật giao diện 2026-10-31 |
-| FR-3.11 | Lưu bản ghi lời nói để hiệu chuẩn và xem lại (đồng ý riêng) | Đã chốt hướng (2026-11-07), chưa làm |
+| FR-3.11 | Lưu bản ghi lời nói để hiệu chuẩn và xem lại (đồng ý riêng) | Code written, tested locally; migration chưa áp dụng ở môi trường nào |
 | FR-4.1 | Trang Learning progress | Dev |
 | FR-4.2 | Home do agent dẫn | code written, tested locally; Home theo mẫu, bỏ intro/nút đọc và dòng tổng kết; API kế hoạch và lịch luyện hiện có giữ nguyên |
 | FR-5.1 | Quick review kiểu thẻ (hai chế độ: Làm quen, Ôn tập) | Hai chế độ, đổi chiều, lọc sổ tay, tự nối bộ: code written, tested locally |
@@ -585,10 +585,14 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 - **Không lưu audio** ở giai đoạn này. Audio là giai đoạn sau và cần thêm một đồng ý riêng (lưu ở Storage, không ở cơ sở dữ liệu).
 - **Quyền riêng tư đi kèm:** người học xem và xóa bản ghi ở Profile; bản ghi có trong tệp xuất (FR-6.2); xóa tài khoản thì xóa theo; không ghi vào log; chỉ backend truy cập như các bảng riêng khác; thời hạn lưu **12 tháng** kể từ lượt nói rồi tự xóa. [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md) được cập nhật trong cùng PR với code.
 - Bản ghi không đổi bậc từ, không vào lịch ôn và không làm hiện nhãn trình độ (Q1 giữ nguyên).
+- **Thu hồi (Đã chốt 2026-11-07):** chỉ ngừng lưu từ lượt sau; bản ghi cũ giữ tới khi người học xóa ở Profile hoặc hết 12 tháng.
+- **Agent dùng bản ghi để nhớ (Đã chốt 2026-11-07, khác đề xuất trước đó):** agent được đọc bản ghi các buổi trước của **chính người học đó** khi trò chuyện, chỉ khi cả đồng ý giọng nói và đồng ý lưu bản ghi đang bật; lượng đưa vào ngữ cảnh có giới hạn để kiểm soát chi phí. Danh sách cấm của FR-3.6 không áp cho bản ghi (đây là lời người học đã đồng ý lưu), nhưng bản ghi không vào log.
 
 **Việc cần làm.** Migration bảng bản ghi và bản ghi đồng ý thứ hai; luồng giọng nói ghi bản ghi sau khi kiểm hai đồng ý; Profile (bật/tắt, xem, xóa); tệp xuất; xóa tự động sau 12 tháng; cập nhật thông báo quyền riêng tư. Áp migration vào môi trường nào cũng cần chủ dự án duyệt riêng.
 
-**Trạng thái.** **Đã chốt hướng, chưa làm.** **Cần chốt.** Thu hồi đồng ý có xóa luôn bản ghi đã lưu không (đề xuất: không, người học tự xóa, giống FR-3.6); agent có được dùng bản ghi để nhớ các buổi trước không (đề xuất: chưa, làm riêng sau); người chấm mẫu hiệu chuẩn (Q7).
+**Hiện có (code written, tested locally; 2026-11-07).** Migration `20261107120000_speech_transcripts.sql` thêm cột `transcript_consent` (null = chưa hỏi, mặc định tắt) vào bản ghi đồng ý của agent, bảng `learner_speech_transcripts` (xóa theo tài khoản, chỉ service role, không grant cho người dùng) và mở rộng hàm dọn dữ liệu hằng giờ để xóa lượt nói quá 12 tháng; **chưa áp dụng ở môi trường nào**. Hội thoại giọng nói Live chỉ gom lượt nói khi cả hai đồng ý đang bật lúc bắt đầu, giữ trong bộ nhớ tới cuối phiên, rồi server kiểm lại cả hai đồng ý lúc lưu (thu hồi giữa phiên thì không lưu gì). Mỗi lượt có: lời người học (bản chép Gemini Live), bản nhận dạng và điểm theo từ của Azure khi lượt được chấm, lượt agent ngay trước, ngôn ngữ, video hoặc chủ đề, bậc Help đã dùng (0–3), các lần sửa ngữ pháp (trích, gợi ý, ghi chú, loại lỗi) kèm câu gốc; tối đa 40 lượt mỗi phiên, không audio, không ghi log. Màn hội thoại hỏi một lần sau khi đã cho phép giọng nói ("Cho phép lưu bản ghi" / "Để sau"; cả hai đều là quyết định, không chặn bắt đầu). Profile (web) có bật/tắt, danh sách theo trang (mới nhất trước, `Cache-Control: no-store`), xóa từng lượt và xóa hết; tệp xuất có bản ghi đồng ý thứ hai và các lượt còn trong 12 tháng. Khi bắt đầu một hội thoại Live mà cả hai đồng ý đang bật, server đọc tối đa **8 lượt mới nhất** của chính người học trong ngôn ngữ đang học (trong 12 tháng), mỗi lượt cắt còn 160 ký tự kèm lần sửa ngữ pháp đầu tiên (trích và gợi ý, mỗi phần 80 ký tự), cả khối tối đa 1.500 ký tự (khoảng 400 token), giữ lượt mới nhất khi chạm trần; khối này nằm trong chỉ dẫn của model dưới dạng dữ liệu, không phải lệnh (prompt `companion-realtime-v7`). Hội thoại dự phòng ghi âm từng lượt chưa lưu và chưa đọc bản ghi. Flutter chưa làm.
+
+**Trạng thái.** Code written, tested locally (với dữ liệu giả; chưa áp migration, chưa thử giọng thật). **Cần chốt.** Người chấm mẫu hiệu chuẩn (Q7).
 
 ---
 
@@ -726,7 +730,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 
 **Đã chốt (2026-10-29).**
 - **Onboarding** thêm một bước hỏi **trình độ tự khai** (có thể bỏ qua); độ phủ video và cảnh báo vượt trình độ dựa vào nó.
-- **Profile** gồm: đổi ngôn ngữ học và ngôn ngữ hỗ trợ; trình độ tự khai; bật hoặc tắt **đồng ý giọng nói** (FR-3.4); xem và xóa **những gì agent biết về bạn** (thay liên kết "Companion memory", FR-3.6); tải dữ liệu; quyền riêng tư.
+- **Profile** gồm: đổi ngôn ngữ học và ngôn ngữ hỗ trợ; trình độ tự khai; bật hoặc tắt **đồng ý giọng nói** (FR-3.4); xem và xóa **những gì agent biết về bạn** (thay liên kết "Companion memory", FR-3.6); bật hoặc tắt, xem và xóa **bản ghi lời nói** (FR-3.11); tải dữ liệu; quyền riêng tư.
 - **Xóa dữ liệu và tài khoản tự phục vụ:** xóa tín hiệu cá nhân hóa ngay; xóa toàn bộ tài khoản qua một yêu cầu có xác nhận. Phần pháp lý của việc xóa **chưa được rà**.
 - **Ngôn ngữ giao diện (Q12):** giao diện theo ngôn ngữ hỗ trợ: `vi` dùng tiếng Việt, ngôn ngữ khác dùng tiếng Anh. Chữ gốc tiếng Anh là khóa; bản dịch tiếng Việt dùng chung câu chữ giữa web và app. Chữ do server trả giữ nguyên. Flutter đặt locale một lần ở cấp app bằng delegate sẵn có; phạm vi đã chuyển và bằng chứng kiểm tra ở [STATUS.md](STATUS.md). Các màn còn lại được Việt hóa khi chuyển từng tính năng đã ổn định.
 
@@ -739,7 +743,7 @@ Server chấm bằng so khớp với đáp án đã lưu sau khi chuẩn hóa: N
 #### FR-6.2 Xuất dữ liệu riêng
 **Mục đích.** Là người học, tôi muốn lấy ra dữ liệu của chính mình.
 
-**Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó. **Đã chốt (2026-10-29):** tệp xuất thêm **tín hiệu cá nhân hóa** (FR-3.6) và **bản ghi đồng ý**; vẫn không có văn bản thô hay audio, trừ bản ghi chữ người học đã đồng ý lưu (FR-3.11, Đã chốt 2026-11-07, chưa làm).
+**Quy tắc.** Một yêu cầu xuất trả dữ liệu riêng của người đăng nhập: gồm liên kết từ-video, sự kiện dẫn xuất và phiên nói (không có văn bản thô, audio hay trích dẫn). Dữ liệu dùng chung (video, transcript, từ điển) không phải dữ liệu riêng nên không nằm trong đó. **Đã chốt (2026-10-29):** tệp xuất thêm **tín hiệu cá nhân hóa** (FR-3.6) và **bản ghi đồng ý**; vẫn không có văn bản thô hay audio, trừ bản ghi chữ người học đã đồng ý lưu (FR-3.11, Đã chốt 2026-11-07; tệp xuất có bản ghi và bản ghi đồng ý thứ hai: code written, tested locally).
 
 **Trạng thái.** Hiện có; thêm tín hiệu cá nhân hóa, bản ghi đồng ý và các buổi nói (chỉ thời điểm): **code written, tested locally**. **Cần chốt.** Chính sách lưu giữ dữ liệu xuất.
 
@@ -950,7 +954,7 @@ Bằng chứng kỹ thuật chi tiết, môi trường và con số kiểm thử
 ## 11. Yêu cầu phi chức năng
 
 - **Riêng tư (Đã chốt):** không lưu audio; văn bản lời nói chỉ giữ tạm tối đa 15 phút trong kho Redis riêng không lưu bền, xóa sau khi xử lý; hàng đợi chỉ nhận ID phiên;
-  lịch sử chỉ chứa dữ liệu dẫn xuất. Ngoại lệ duy nhất (Đã chốt 2026-11-07): bản ghi chữ lời nói khi người học bật đồng ý lưu riêng, giữ tối đa 12 tháng, xem/xóa/xuất được (FR-3.11). Điều khoản lưu giữ của nhà cung cấp AI cần được rà riêng, không tự cam kết thay họ. Companion memory cần chính sách đồng ý và lưu giữ riêng (Q4).
+  lịch sử chỉ chứa dữ liệu dẫn xuất. Ngoại lệ duy nhất (Đã chốt 2026-11-07): bản ghi chữ lời nói khi người học bật đồng ý lưu riêng, giữ tối đa 12 tháng, xem/xóa/xuất được, agent được đọc lại có giới hạn (FR-3.11). Điều khoản lưu giữ của nhà cung cấp AI cần được rà riêng, không tự cam kết thay họ. Companion memory cần chính sách đồng ý và lưu giữ riêng (Q4).
   Thông báo quyền riêng tư: [PRIVACY_NOTICE.md](PRIVACY_NOTICE.md).
 - **Bảo mật:** danh tính lấy từ xác thực; ID client gửi chỉ là bộ chọn và luôn được kiểm tra lại quyền sở hữu; không có khóa dịch vụ hay khóa nhà cung cấp trong client.
 - **Độ tin cậy:** tác vụ dài chạy nền, có trạng thái đọc được và giới hạn thời gian; retry không tạo ghi hoặc gọi mô hình trùng; không kẹt ở trạng thái đang tải mãi.
@@ -1010,7 +1014,7 @@ Hướng sản phẩm ở các hàng dưới đã được chủ dự án chốt
 | Q14 | **Đã chốt (2026-10-29):** đồng ý giọng nói một lần có thể thu hồi (FR-3.4) | Trải nghiệm khi nói lúc xem video |
 | Q15 | **Đã chốt (2026-10-29):** video chờ người học sau khi agent trả lời (nút "Phát tiếp"); một màn hội thoại toàn màn riêng, ở các màn khác agent hiện bằng biểu tượng và khung nhỏ không che nội dung; bỏ trang Learn, thẻ Speak with words và Talk, không làm chỗ thay thế; từ trọng tâm khi thực hành chọn theo chủ đề trong các từ đến hạn ôn; giữ trần 12 từ trọng tâm. **Còn lại:** cách bố trí khung trò chuyện trên từng màn (việc của thiết kế) | Trải nghiệm agent |
 | Q16 | **Đã chốt, bổ sung 2026-10-30, sửa 2026-11-07:** câu hỏi, lời giải và bài học do DeepLingo tự viết; danh mục điểm ngữ pháp CEFR-J (không EGP) và GF 0025-2021 được dùng làm khung bao phủ cho ngân hàng (FR-8.3) và giáo trình transcript (FR-8.2), mỗi mục ghi mã nguồn. **Còn lại:** chủ dự án duyệt mẫu trước phát hành; rà giấy phép trước khi thương mại hóa (Q8) | Nội dung ngữ pháp |
-| Q18 | **Đã chốt (2026-11-07):** lưu bản ghi chữ lời nói để hiệu chuẩn và xem lại, với đồng ý riêng mặc định tắt, không audio, 12 tháng, xem/xóa/xuất (FR-3.11). **Còn lại:** thu hồi có xóa bản ghi cũ không; agent có dùng bản ghi để nhớ không | Hiệu chuẩn, quyền riêng tư |
+| Q18 | **Đã chốt (2026-11-07):** lưu bản ghi chữ lời nói để hiệu chuẩn và xem lại, với đồng ý riêng mặc định tắt, không audio, 12 tháng, xem/xóa/xuất (FR-3.11). **Đã chốt (2026-11-07):** thu hồi chỉ ngừng lưu lượt sau, bản ghi cũ giữ tới khi người học xóa hoặc hết 12 tháng; agent được đọc bản ghi các buổi trước của chính người học (có giới hạn ngữ cảnh) khi cả hai đồng ý đang bật | Hiệu chuẩn, quyền riêng tư |
 | Q17 | **Đã chốt (2026-10-29), làm rõ 2026-11-01:** chỉ có **một agent**; không tạo nhiều agent/nhân vật có hồ sơ riêng. Tata có thể đóng một vai tạm thời trong Đóng vai (FR-3.1) | Trải nghiệm agent |
 
 ## 15. Phụ lục

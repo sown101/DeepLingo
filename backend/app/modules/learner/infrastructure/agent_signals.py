@@ -28,6 +28,15 @@ class AgentConsentRepository(V3Repository):
         ).execute()
         return AgentConsent(**result.data[0])
 
+    def set_transcripts(self, user_id: UUID, granted: bool) -> AgentConsent:
+        """FR-3.11: only the transcript columns; the voice consent is left as it is."""
+        now = _now().isoformat()
+        result = self.table().upsert(
+            {"user_id": str(user_id), "transcript_consent": granted, "transcript_decided_at": now, "updated_at": now},
+            on_conflict="user_id",
+        ).execute()
+        return AgentConsent(**result.data[0])
+
 
 class PersonalizationSignalRepository(V3Repository):
     table_name = "learner_personalization_signals"
