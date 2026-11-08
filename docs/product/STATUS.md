@@ -183,16 +183,15 @@ owner's request (the previous Caddyfile is kept beside it as `.before-ip-change`
 
 2026-11-01, kiểm tra lại kết nối local: public API hiện trả 403 `Development acceptance is restricted to the tester network.` Theo yêu cầu dùng dữ liệu thật, preview `localhost:5173` dùng API cùng nguồn `/api/v1/v3` qua SSH/IAP tunnel tới cổng loopback 18000 của API development; không đổi allowlist hoặc cấu hình VM. **tested locally**, **verified in a real environment** cho đường kết nối: health qua tunnel 200; endpoint hồ sơ không xác thực qua preview trả 401 JSON trên IPv4/IPv6, CORS 200; Chromium tải được màn đăng nhập và gọi cùng endpoint nhận 401, không lỗi JavaScript. Build và audit:release đạt. Không dùng fixture, không đọc nội dung hồ sơ hay gọi AI; luồng hồ sơ với phiên đăng nhập của chủ dự án chưa được agent xác minh. Preview và tunnel là tiến trình local cần giữ chạy; cấu hình này không được deploy.
 
-- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): the previously recorded migration set was applied, including
-  the four cleanup migrations (ledger `20261026114217`-`20261026115215`), L2 events (`20261027033945`), profile hash
-  (`20261027075441`) and L3 video words (`20261027081152`). Each was rehearsed in a rolled-back transaction first.
-  The database ledger versions differ from the file-name versions; trust the ledger.
-- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-main:8f13cc3` built from `main` at `8f13cc3`
-  (dependencies and environment unchanged; the image also carries `content/grammar_review`); API
-  `https://34-143-205-183.sslip.io/api/v1/v3`. The override is `/home/Lenovo/main-release-8f13cc3/runtime.override.json`, used with the
-  existing acceptance compose and `run.env`; the previous overrides (`/home/Lenovo/phase2-release-bfb01fa/` and
-  `/home/Lenovo/l4-release-8f0r4s/`) are kept for rollback, but an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves version `cdd613573cda9e87` (2026-11-02; 49 verified files, source fingerprint `9e881b24f054`, dist fingerprint `d02eddf6badf`); API access from outside the tester network remains blocked with HTTP 403.
+- Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): every migration in `backend/supabase/migrations/` is applied; the latest are
+  `agent_word_evidence_review` (ledger `20261107142301`) and FR-3.11 `speech_transcripts` (ledger `20261108051456`, applied 2026-11-08
+  with the owner's approval; RLS on, no anon/authenticated grant). The ledger versions differ from the file-name versions; trust the ledger.
+- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-main:a1ec379-910b1278eaeb` built from `main` at
+  `a1ec379` (2026-11-08; environment, command, mounts, ports and networks unchanged; API and worker source bytes match the commit). API
+  `https://34-143-205-183.sslip.io/api/v1/v3`. Release files and the rollback override (previous image `c996eca67075`) are in
+  `/home/Lenovo/main-release-a1ec379/`; an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves version `bad6be413476cbe0` built from `a1ec379` (2026-11-08; 48 public files
+  match the build byte for byte, six SPA routes and security headers unchanged, CORS from the site passes); previous version `99e94edcb9fcb08e` kept for rollback.
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
