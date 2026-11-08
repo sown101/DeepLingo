@@ -24,6 +24,7 @@ import {
 import { T, useT, tr } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
 import { AgentVoiceStage, type AgentVoicePhase } from "./AgentVoiceStage";
+import { TranscriptConsentPrompt } from "./TranscriptConsentPrompt";
 
 interface Line {
   role: "learner" | "companion";
@@ -103,7 +104,7 @@ export interface WatchingVideo {
   onTalk: () => void;
 }
 
-export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onFallback }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; onMicError?: (blocked: boolean) => void; context?: { entry: "video" | "home" | "review"; item: string | null }; onFallback?: () => void }) {
+export function RealtimeScreen({ watching, fullPage = false, topicPicker = false, compact = false, onPhaseChange, onMicError, context, onFallback, onTopicChange }: { watching?: WatchingVideo; fullPage?: boolean; topicPicker?: boolean; compact?: boolean; onPhaseChange?: (phase: AgentVoicePhase) => void; onMicError?: (blocked: boolean) => void; context?: { entry: "video" | "home" | "review"; item: string | null; topicId?: string }; onFallback?: () => void; onTopicChange?: (topicId: string) => void }) {
   const t = useT();
   const [params] = useSearchParams();
   const selected = watching ? { entry: "video" as const, item: watching.item } : context ?? entryFrom(params);
@@ -120,7 +121,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
   });
   const granted = consentQuery.data?.status === "granted";
   // Free conversation only: the agent picks the words, the learner may change the topic.
-  const [topicId, setTopicId] = useState(params.get("topic") ?? "");
+  const [topicId, setTopicId] = useState(context?.topicId ?? params.get("topic") ?? "");
   const [scenarioId, setScenarioId] = useState(params.get("scenario") ?? "hotel");
   const [swapRoles, setSwapRoles] = useState(params.get("swap") === "1");
   const scenarios = useQuery({ queryKey: ["agent-scenarios"], queryFn: () => companion.scenarios(), enabled: topicPicker, retry: false });
@@ -233,7 +234,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
     if (!selected || !scenarioReady) return;
     const currentAttempt = ++attempt.current;
     const isCurrent = () => attempt.current === currentAttempt;
-    const segmentId = watching?.segmentId() ?? null;
+    const segmentId = watching?.segmentId() ?? (selected?.entry === "video" ? params.get("segment") : null);
     watching?.onTalk();
     session.current?.close();
     session.current = null;
@@ -334,9 +335,10 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
         </div>
       ) : null}
+      {phase === "idle" && granted ? <TranscriptConsentPrompt /> : null}
       {wantsTopic && (!fullPage || topicPicker) && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
         <label className="stack tight"><T>Topic</T>
-          <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
+          <select value={topicId} onChange={(event) => { setTopicId(event.target.value); onTopicChange?.(event.target.value); }}>
             <option value="">{t("Chosen for you")}</option>
             {notebooks.data.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
           </select>
@@ -367,7 +369,6 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           {ended.summary ? <SummaryCard summary={ended.summary} /> : null}
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
-          <Link to="/learning-progress"><T>View all learning progress</T></Link>
           {selected.entry === "video" && params.get("scope") === "video" ?
             <Link className="btn secondary" to={`/library/videos/${selected.item}/watch`}
                   ><T>Watch this video</T></Link> : null}

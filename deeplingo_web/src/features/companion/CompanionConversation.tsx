@@ -80,12 +80,13 @@ export interface CompanionConversationProps {
   onPhaseChange?: (phase: CompanionPhase) => void;
   watching?: WatchingVideo;
   topicId?: string;
+  segmentId?: string;
   scenarioId?: string;
   swapRoles?: boolean;
 }
 
-// One conversation with the companion: practice only, nothing here changes scores or reviews.
-export function CompanionConversation({ entry, item, embedded = false, onPractice, onLeave, readyActions, onPhaseChange, watching, topicId, scenarioId, swapRoles }: CompanionConversationProps) {
+// The server derives learning evidence when the conversation finishes.
+export function CompanionConversation({ entry, item, embedded = false, onPractice, onLeave, readyActions, onPhaseChange, watching, topicId, segmentId, scenarioId, swapRoles }: CompanionConversationProps) {
   const t = useT();
   const { companion } = useContainer();
   const cache = useQueryClient();
@@ -102,6 +103,11 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
   const [hintLevel, setHintLevel] = useState(0);
   const [showSupport, setShowSupport] = useState<Record<number, boolean>>({});
   const [elapsedMs, setElapsedMs] = useState(0);
+  const threadRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [turns.length]);
   const recorderRef = useRef<PcmRecorder | null>(null);
   const timerRef = useRef<number | null>(null);
   const generationRef = useRef(0);
@@ -132,7 +138,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
     setTurns([]);
     setFeedback(null);
     try {
-      const segment = watching?.segmentId();
+      const segment = watching?.segmentId() ?? segmentId;
       const context = { ...(segment ? { segment_id: segment } : {}), ...(topicId ? { topic_id: topicId } : {}),
         ...(scenarioId ? { scenario_id: scenarioId, swap_roles: swapRoles ?? false } : {}) };
       const turn = await (Object.keys(context).length ? companion.start(entry, item, context) : companion.start(entry, item));
@@ -278,7 +284,8 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       </div> : null}
       {!embedded ? <>
       <div className="row between">
-        <Heading>{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
+        {/* The agent screen's mode switch already names this screen; the heading stays for screen readers. */}
+        <Heading className="sr-only">{embedded ? <T>Companion</T> : <T>Talk with your companion</T>}</Heading>
         {latest ? <span className="muted small"><T turn={latest.turn} max_turns={latest.max_turns}>{"Turn {turn} of {max_turns}"}</T></span> : null}
       </div>
       {latest ? <p className="muted"><T topic={latest.topic}>{"Topic: {topic}"}</T></p> : null}
@@ -305,7 +312,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
       ) : null}
 
       <div className="companion-layout">
-        <div className="companion-thread">
+        <div className="companion-thread" ref={threadRef}>
           <ol className="companion-log" aria-live="polite">
             {turns.map((turn, index) => (
               <li key={index} className="companion-turn">

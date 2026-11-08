@@ -89,7 +89,7 @@ export function planItemPath(item: PlanItem): string {
     case "my_words":
       return "/words";
     case "add_video":
-      return "/library";
+      return "/home"; // the link form is on Home
   }
 }
 

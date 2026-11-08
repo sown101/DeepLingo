@@ -130,9 +130,10 @@ function LanguageChoice({
   value: string;
   onChange: (code: string) => void;
 }) {
+  const t = useT();
   return (
     <fieldset className="choice-group">
-      <legend>{legend}</legend>
+      <legend>{t(legend)}</legend>
       <div className="choice-grid">
         {languages.map((l) => (
           <label key={l.code} className={value === l.code ? "choice-card selected" : "choice-card"}>
@@ -147,7 +148,7 @@ function LanguageChoice({
             <span className="choice-badge" aria-hidden="true">
               {l.code.slice(0, 2).toUpperCase()}
             </span>
-            <span className="choice-label">{l.name_en}</span>
+            <span className="choice-label">{t(l.name_en)}</span>
             <span className="choice-tick" aria-hidden="true" />
           </label>
         ))}

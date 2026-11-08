@@ -105,56 +105,6 @@ void main() {
       );
     },
   );
-  testWidgets(
-    'topic proposal never applies before a separate confirmation per group and retries identical selectors',
-    (tester) async {
-      final f = await open(tester, '/words/lists');
-      await press(tester, 'topic-suggestions');
-      await press(tester, 'topic-word-${reviewId(20)}');
-      expect(f.requests('POST', '/topic-proposals'), isEmpty);
-      await press(tester, 'propose-groups');
-      expect(jsonDecode(f.requests('POST', '/topic-proposals').single.body), {
-        'concept_ids': [reviewId(20)],
-      });
-      expect(f.requests('POST', '/apply-topic-proposal'), isEmpty);
-      f.failApply = true;
-      await press(tester, 'confirm-group-0');
-      expect(f.requests('POST', '/apply-topic-proposal'), hasLength(1));
-      await press(tester, 'confirm-group-0');
-      expect(
-        f.requests('POST', '/apply-topic-proposal').map((r) => r.body).toSet(),
-        hasLength(1),
-      );
-      expect(
-        jsonDecode(f.requests('POST', '/apply-topic-proposal').last.body),
-        {
-          'name': 'Food',
-          'concept_ids': [reviewId(20)],
-        },
-      );
-      await press(tester, 'discard-proposal');
-      expect(f.requests('POST', '/apply-topic-proposal'), hasLength(2));
-    },
-  );
-  testWidgets('invalid topic selectors cannot be confirmed', (tester) async {
-    final f = await open(
-      tester,
-      '/words/lists',
-      fixture: NotebooksProfileFixture()
-        ..proposal = [
-          {
-            'name': 'Food',
-            'concept_ids': [reviewId(666)],
-          },
-        ],
-    );
-    await press(tester, 'topic-suggestions');
-    await press(tester, 'topic-word-${reviewId(20)}');
-    await press(tester, 'propose-groups');
-    expect(find.byKey(const Key('proposal-error')), findsOneWidget);
-    expect(find.byKey(const Key('confirm-group-0')), findsNothing);
-    expect(f.requests('POST', '/apply-topic-proposal'), isEmpty);
-  });
   testWidgets('profile grants revokes and deletes signals independently', (
     tester,
   ) async {

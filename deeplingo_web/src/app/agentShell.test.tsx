@@ -19,18 +19,16 @@ function mount(path = "/words") {
 }
 
 describe("Agent in the app shell", () => {
-  it.each(["/library", "/learning-progress"])("does not show a persistent Tata launcher on %s", path => {
-    mount(path);
-    expect(screen.queryByRole("button", { name: "Open agent" })).not.toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Primary" })).toBeVisible();
-  });
   it("opens the shared conversation over the current screen and restores focus on close", async () => {
     mount();
     const launcher = screen.getByRole("button", { name: "Open agent" });
     expect(screen.queryByRole("link", { name: "Speaking" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/review/quick");
+    // Review is a study mode inside the notebook, not a tab of its own.
+    expect(screen.queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Notebook" })).toHaveAttribute("href", "/words/lists");
-    expect(within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("link")).toHaveLength(5);
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("link")).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "Library" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Progress" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Talk with Tata" })).toHaveAttribute("href", "/agent?mode=voice&entry=home");
     await userEvent.click(launcher);
     const panel = await screen.findByRole("dialog", { name: "Agent conversation" });

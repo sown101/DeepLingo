@@ -37,7 +37,8 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/library/videos/{library_item_id}/playback"),
     ("GET", "/learner/me/library/videos/{library_item_id}/transcript"),
     ("GET", "/learner/me/library/videos/{library_item_id}/workspace"),
-    ("GET", "/learner/me/continue-learning"),
+    # 2026-11-05: study parts cut by AI once per transcript (shared content); the client sends only a Library item id.
+    ("GET", "/learner/me/library/videos/{library_item_id}/parts"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/position"),
     ("PUT", "/learner/me/library/videos/{library_item_id}/workspace/region"),
 
@@ -79,6 +80,12 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("GET", "/learner/me/agent/signals"),
     ("DELETE", "/learner/me/agent/signals/{signal_id}"),
     ("DELETE", "/learner/me/agent/signals"),
+    # FR-3.11 (2026-11-07): separate transcript consent; the learner lists and deletes their kept turns.
+    ("GET", "/learner/me/agent/transcripts/consent"),
+    ("PUT", "/learner/me/agent/transcripts/consent"),
+    ("GET", "/learner/me/agent/transcripts"),
+    ("DELETE", "/learner/me/agent/transcripts/{transcript_id}"),
+    ("DELETE", "/learner/me/agent/transcripts"),
     ("POST", "/learner/me/account/delete"),
     ("GET", "/learner/me/export"),
     # Daily study plan (local date and a choice per proposal only).
@@ -98,8 +105,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
-    ("POST", "/learner/me/lists/topic-proposals"),
-    ("POST", "/learner/me/lists/apply-topic-proposal"),
     ("GET", "/learner/me/lists"),
     ("GET", "/learner/me/lists/{list_id}"),
     ("DELETE", "/learner/me/lists/{list_id}"),
@@ -185,8 +190,6 @@ CLIENT_CONTRACT = {
     ("PUT", "/learner/me/words/{concept_id}/status"),  # L1a: the learner's own choice for a target
     # L1b: private named lists, bulk import (the server resolves every word) and the choice of a meaning.
     ("POST", "/learner/me/lists"),
-    ("POST", "/learner/me/lists/topic-proposals"),
-    ("POST", "/learner/me/lists/apply-topic-proposal"),
     ("GET", "/learner/me/lists"),
     ("GET", "/learner/me/lists/{list_id}"),
     ("DELETE", "/learner/me/lists/{list_id}"),

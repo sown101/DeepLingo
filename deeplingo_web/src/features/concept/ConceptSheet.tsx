@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useModalDialog } from "../../lib/modalA11y";
+import { Icon } from "../../design/Icon";
 import { useContainer } from "../../app/container";
 import { WordActions } from "../words/WordActions";
 import { T, useT } from "../../i18n/i18n";
@@ -39,8 +40,8 @@ export function ConceptSheet({
       >
         <div className="row between">
           <h2 id="concept-sheet-title"><T>Concept</T></h2>
-          <button type="button" className="btn ghost" onClick={onClose} aria-label={t("Close")}>
-            <T>Close</T>
+          <button type="button" className="dl-icon-btn" onClick={onClose} aria-label={t("Close")} title={t("Close")}>
+            <Icon name="close" />
           </button>
         </div>
 

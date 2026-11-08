@@ -27,6 +27,8 @@ async function fixture(page: Page) {
       if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });
       if (path === `${API}/vocabulary-estimate`) return json([]);
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
+      if (path === `${API}/agent/transcripts/consent`) return json({ status: "revoked", decided_at: "2026-11-07T01:00:00Z", active: false });
+      if (path === `${API}/agent/transcripts`) return json({ transcripts: [], next_before: null });
       if (path === `${API}/grammar-review`) return json({ language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
         topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", correct_count: 1, incorrect_count: 0 }], questions: [] });
       if (path.endsWith("/examples")) return json({ examples: [] });
@@ -34,6 +36,8 @@ async function fixture(page: Page) {
       if (path === `${API}/library/videos/${VIDEO}/transcript`) return json({ library_item_id: VIDEO, language_code: "en", translation_language_code: "vi", segments: [{
         segment_id: SEGMENT, sequence: 1, text: "I need a reservation.", start_ms: 0, end_ms: 5000, translation: null, romanizations: [], learning_objects: [],
       }] });
+      // AI study parts are covered by aiStudyParts.spec; here they are unavailable so the screen stays read-only.
+      if (path === `${API}/library/videos/${VIDEO}/parts`) return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
       if (path === `${API}/library/videos/${VIDEO}/workspace`) return json({ library_item_id: VIDEO, position_ms: null, region: null, updated_at: null });
       if (path.endsWith("/region-questions")) return json({ status: "no_region", questions: [] });
       if (path.endsWith("/grammar-explanations")) return json({ segment_id: SEGMENT, scope: "sentence", source_text: "I need a reservation.", support_language_code: "vi", source: "ai_unverified", explanation: {
@@ -54,7 +58,7 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await page.goto(`/library/videos/${VIDEO}/watch`);
     const transcript = page.getByRole("region", { name: "Transcript" });
     await expect(transcript).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to detail" })).toContainText("");
+    await expect(page.getByRole("link", { name: "Back home" })).toContainText("");
     expect(writes).toEqual([]);
     const player = page.locator(".player-frame");
     for (const tab of ["Dictation", "Shadowing", "Questions"]) {
@@ -92,17 +96,11 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await page.goto("/words/lists");
     await expect(page.getByRole("button", { name: "Agent suggests word groups" })).toHaveCount(0);
     await page.getByRole("button", { name: "Open agent" }).click();
-    await page.getByRole("button", { name: "Organise saved words" }).click();
-    const agent = page.getByRole("dialog", { name: "Agent conversation" });
-    await expect(agent.getByRole("checkbox", { name: /reservation/ })).toBeVisible();
-    await expect(agent.getByRole("button", { name: "Propose groups" })).toBeDisabled();
+    // Tata no longer groups saved words into notebooks; the learner makes notebooks.
+    await expect(page.getByRole("dialog", { name: "Agent conversation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Organise saved words" })).toHaveCount(0);
     expect(writes).toHaveLength(1);
     await page.getByRole("button", { name: "Close agent" }).click();
-    await page.goto("/learning-progress");
-    await expect(page.getByRole("heading", { name: "Your word stages" })).toBeVisible();
-    await expect(page.getByText("About these results")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "What to practise next" })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath("progress.png"), fullPage: true });
     await page.goto("/review/quick?mode=grammar");
     await expect(page.getByRole("list", { name: "Grammar roadmap" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Grammar review", exact: true })).toHaveCount(1);

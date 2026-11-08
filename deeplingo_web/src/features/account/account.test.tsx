@@ -1,11 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
 import type { LearnerLanguageProfile } from "../../lib/api/dto";
-import { parseAgentSignals, type AgentConsent, type AgentSignal } from "../companion/companionModels";
+import { parseAgentSignals, parseTranscriptPage, type AgentConsent, type AgentSignal, type KeptTranscript, type TranscriptConsent } from "../companion/companionModels";
 import { AccountScreen } from "./AccountScreen";
 
 const signOut = vi.fn(async () => undefined);
@@ -21,8 +21,33 @@ function agentApi(consent: AgentConsent["status"] = "ask", signals: AgentSignal[
     getAgentSignals: vi.fn(async () => [...state.signals]),
     deleteAgentSignal: vi.fn(async (id: string) => { state.signals = state.signals.filter(item => item.id !== id); }),
     deleteAllAgentSignals: vi.fn(async () => { state.signals = []; }),
+    ...transcriptApi(),
   };
 }
+
+// FR-3.11: the separate transcript consent and the kept turns.
+function transcriptApi(status: TranscriptConsent["status"] = "ask", turns: KeptTranscript[] = [], voice = true) {
+  const kept = { status, turns: [...turns] };
+  const view = (): TranscriptConsent => ({ status: kept.status, decided_at: kept.status === "ask" ? null : "2026-11-07T10:00:00Z",
+    active: voice && kept.status === "granted" });
+  return {
+    kept,
+    getTranscriptConsent: vi.fn(async () => view()),
+    setTranscriptConsent: vi.fn(async (granted: boolean) => { kept.status = granted ? "granted" : "revoked"; return view(); }),
+    getTranscripts: vi.fn(async (_before?: string | null) => ({ transcripts: [...kept.turns], next_before: null as string | null })),
+    deleteTranscript: vi.fn(async (id: string) => { kept.turns = kept.turns.filter(item => item.id !== id); }),
+    deleteAllTranscripts: vi.fn(async () => { kept.turns = []; }),
+  };
+}
+
+const KEPT: KeptTranscript = {
+  id: "33333333-3333-4333-8333-333333333333", session_id: "44444444-4444-4444-8444-444444444444", language_code: "en",
+  topic: "Travel", assistance_level: 1, agent_text: "What did you do yesterday?", learner_text: "I go to the market yesterday.",
+  recognized_text: "I go to the market yesterday",
+  word_scores: [{ word: "market", accuracy: 41, error_type: "none" }, { word: "yesterday", accuracy: 95, error_type: "none" }],
+  grammar_errors: [{ quote: "I go", suggestion: "I went", note: "Past tense.", error_type: "verb_tense" }],
+  occurred_at: "2026-11-07T10:00:00Z",
+};
 
 const TRAVEL: AgentSignal = { id: "11111111-1111-4111-8111-111111111111", language_code: "en", kind: "topic", code: "travel", usage_count: 1 };
 const TENSE: AgentSignal = { id: "22222222-2222-4222-8222-222222222222", language_code: "en", kind: "error_type", code: "verb_tense", usage_count: 3 };
@@ -120,7 +145,8 @@ describe("Profile agent consent and personalization signals", () => {
     const api = mount(false, agentApi("revoked", [TRAVEL, TENSE]));
     expect(await screen.findByText("Travel")).toBeInTheDocument();
     expect(screen.getByText("Verb tense")).toBeInTheDocument();
-    expect(screen.queryByText(/quote|transcript/i)).not.toBeInTheDocument();
+    const signalsCard = screen.getByRole("heading", { name: "Personalization signals" }).closest(".card") as HTMLElement;
+    expect(within(signalsCard).queryByText(/quote|transcript/i)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Delete signal: Travel" }));
     await waitFor(() => expect(screen.queryByText("Travel")).not.toBeInTheDocument());
     expect(api.companion.deleteAgentSignal).toHaveBeenCalledWith(TRAVEL.id);
@@ -139,6 +165,64 @@ describe("Profile agent consent and personalization signals", () => {
     expect(screen.queryByText("The agent has not noted anything about you yet.")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry agent settings" }));
     expect(await screen.findByText("The agent has not noted anything about you yet.")).toBeInTheDocument();
+  });
+});
+
+describe("Profile kept transcripts (FR-3.11)", () => {
+  it("is off until allowed, separate from voice, and can be stopped", async () => {
+    const companion = { ...agentApi("granted"), ...transcriptApi("ask") };
+    mount(false, companion);
+    expect(await screen.findByText("Transcripts are off until you allow them.")).toBeInTheDocument();
+    expect(await screen.findByText("No transcripts are kept.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Allow keeping transcripts" }));
+    expect(await screen.findByText("Transcripts are being kept.")).toBeInTheDocument();
+    expect(companion.setTranscriptConsent).toHaveBeenCalledWith(true);
+    expect(companion.setAgentConsent).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Stop keeping transcripts" }));
+    expect(await screen.findByText("Transcripts are not kept.")).toBeInTheDocument();
+    expect(companion.setTranscriptConsent).toHaveBeenLastCalledWith(false);
+  });
+
+  it("says nothing is kept while voice processing is off even if transcripts are allowed", async () => {
+    mount(false, { ...agentApi("revoked"), ...transcriptApi("granted", [], false) });
+    expect(await screen.findByText("Transcripts are allowed but not kept while voice processing is off.")).toBeInTheDocument();
+  });
+
+  it("shows each kept turn with the agent's question, corrections and weak words, then deletes one and all", async () => {
+    const second = { ...KEPT, id: "55555555-5555-4555-8555-555555555555", learner_text: "I like travel.", agent_text: null, grammar_errors: [], word_scores: [] };
+    const companion = { ...agentApi("granted"), ...transcriptApi("revoked", [KEPT, second]) };
+    mount(false, companion);
+    expect(await screen.findByText("I go to the market yesterday.")).toBeInTheDocument();
+    expect(screen.getByText("What did you do yesterday?")).toBeInTheDocument();
+    expect(screen.getByText("I went")).toBeInTheDocument();
+    expect(screen.getByText("market")).toBeInTheDocument(); // accuracy under 60: worth practising
+    const [first] = screen.getAllByRole("button", { name: /^Delete transcript from/ });
+    await userEvent.click(first);
+    await waitFor(() => expect(screen.queryByText("I go to the market yesterday.")).not.toBeInTheDocument());
+    expect(companion.deleteTranscript).toHaveBeenCalledWith(KEPT.id);
+    await userEvent.click(screen.getByRole("button", { name: "Delete all transcripts" }));
+    expect(await screen.findByText("No transcripts are kept.")).toBeInTheDocument();
+    expect(companion.deleteAllTranscripts).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads older transcripts from the server cursor", async () => {
+    const companion = { ...agentApi("granted"), ...transcriptApi("granted") };
+    const older = { ...KEPT, id: "66666666-6666-4666-8666-666666666666", learner_text: "An older turn." };
+    companion.getTranscripts
+      .mockResolvedValueOnce({ transcripts: [KEPT], next_before: KEPT.occurred_at })
+      .mockResolvedValueOnce({ transcripts: [older], next_before: null });
+    mount(false, companion);
+    await userEvent.click(await screen.findByRole("button", { name: "Show older transcripts" }));
+    expect(await screen.findByText("An older turn.")).toBeInTheDocument();
+    expect(companion.getTranscripts).toHaveBeenLastCalledWith(KEPT.occurred_at);
+  });
+
+  it("parses only the server contract", () => {
+    const raw = { transcripts: [KEPT], next_before: null };
+    expect(parseTranscriptPage(raw)).toEqual(raw);
+    expect(() => parseTranscriptPage({ transcripts: [{ ...KEPT, id: "x" }], next_before: null })).toThrow();
+    expect(() => parseTranscriptPage({ transcripts: [{ ...KEPT, word_scores: [{ word: "a", accuracy: "high", error_type: "none" }] }], next_before: null })).toThrow();
+    expect(() => parseTranscriptPage({ transcripts: [{ ...KEPT, learner_text: "" }], next_before: null })).toThrow();
   });
 });
 

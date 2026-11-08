@@ -96,29 +96,6 @@ Map<String, Object?> _activity(String type, Map<String, Object?> execution) => {
 };
 
 void main() {
-  test(
-    'example practice posts only the word id and accepts the session',
-    () async {
-      var starts = 0;
-      final repository = _repository((request) async {
-        expect(request.method, 'POST');
-        expect(request.url.path, '/api/v1/v3/learner/me/words/word-7/practice');
-        expect(jsonDecode(request.body), isEmpty);
-        starts++;
-        return _json(_start(created: starts == 1));
-      });
-
-      final first = await repository.startExamplePractice('word-7');
-      final resumed = await repository.startExamplePractice('word-7');
-
-      expect(first.created, isTrue);
-      expect(resumed.created, isFalse);
-      expect(resumed.sessionId, first.sessionId);
-      expect(first.status, LearningSessionStatus.active);
-      expect(starts, 2);
-    },
-  );
-
   test('a known check posts only the occurrence', () async {
     final repository = _repository((request) async {
       expect(

@@ -55,32 +55,6 @@ class KnownCheckScreen extends StatelessWidget {
   );
 }
 
-/// Practise a saved word from its example sentence. Same runner on its
-/// own bloc; the app sends the word id only and never claims the word is known.
-class ExamplePracticeScreen extends StatelessWidget {
-  const ExamplePracticeScreen({
-    required this.conceptId,
-    this.playbackFactory = const ProductionDictationPlaybackControllerFactory(),
-    super.key,
-  });
-
-  final String conceptId;
-  final DictationPlaybackControllerFactory playbackFactory;
-
-  @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => LearningSessionBloc(
-      repository: context.read<LearningSessionRepository>(),
-      session: _sessionOf(context),
-      examplePracticeConceptId: conceptId,
-    ),
-    child: LearningSessionScreen(
-      libraryItemId: '',
-      playbackFactory: playbackFactory,
-    ),
-  );
-}
-
 SessionManager? _sessionOf(BuildContext context) {
   try {
     return context.read<SessionManager>();
@@ -494,9 +468,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     AppPrimaryButton(
-                      label: _examplePractice
-                          ? 'Back to my words'
-                          : 'Back to video',
+                      label: 'Back to video',
                       onPressed: _returnToVideo,
                     ),
                   ],
@@ -534,14 +506,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
   bool get _knownCheck =>
       context.read<LearningSessionBloc>().knownCheckLearningObjectId != null;
 
-  bool get _examplePractice =>
-      context.read<LearningSessionBloc>().examplePracticeConceptId != null;
-
-  String get _title => _examplePractice
-      ? 'Practise a word'
-      : _knownCheck
-      ? 'Quick check'
-      : 'Practice';
+  String get _title => _knownCheck ? 'Quick check' : 'Practice';
 
   void _returnToVideo() {
     _playback?.pause();

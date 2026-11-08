@@ -122,48 +122,6 @@ class NotebookImportReport {
   final bool full;
 }
 
-class NotebookTopicGroup {
-  const NotebookTopicGroup(this.name, this.ids);
-  final String name;
-  final List<String> ids;
-  Map<String, Object?> toJson() => {'name': name, 'concept_ids': ids};
-  static List<NotebookTopicGroup> proposal(
-    Object? value,
-    Set<String> selected,
-  ) {
-    final rows = notebookRows(notebookObject(value)['groups']);
-    if (rows.isEmpty || rows.length > 5) {
-      throw const FormatException('Invalid groups');
-    }
-    final names = <String>{};
-    final covered = <String>{};
-    final groups = <NotebookTopicGroup>[];
-    for (final r in rows) {
-      final name = notebookText(r['name']);
-      final raw = r['concept_ids'];
-      if (name.trim().isEmpty ||
-          name.runes.length > 60 ||
-          !names.add(name.trim().toLowerCase()) ||
-          raw is! List ||
-          raw.isEmpty ||
-          raw.length > 50) {
-        throw const FormatException('Invalid group');
-      }
-      final ids = raw.map(notebookId).toList();
-      if (ids.toSet().length != ids.length ||
-          ids.any((id) => !selected.contains(id))) {
-        throw const FormatException('Invalid selectors');
-      }
-      covered.addAll(ids);
-      groups.add(NotebookTopicGroup(name, List.unmodifiable(ids)));
-    }
-    if (covered.length != selected.length) {
-      throw const FormatException('Incomplete proposal');
-    }
-    return groups;
-  }
-}
-
 List<String> splitNotebookImport(String text) {
   final result = <String>[];
   var lines = <String>[];

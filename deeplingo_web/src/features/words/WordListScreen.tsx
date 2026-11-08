@@ -13,6 +13,8 @@ import {
 } from "./listsModels";
 import { RUNG_LABELS } from "./wordsModels";
 import { T, useT, tr } from "../../i18n/i18n";
+import { Icon } from "../../design/Icon";
+import { StudyModes } from "./StudyModes";
 
 interface Progress {
   done: number;
@@ -60,15 +62,15 @@ export function WordListScreen() {
 
   return (
     <section className="stack word-list-detail">
-      <div className="row between">
+      <div className="page-head page-head--back">
+        <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
         <h1>{list.name}</h1>
       </div>
       <p className="muted small">
         <T n={list.wordCount}>{list.wordCount === 1 ? "{n} word" : "{n} words"}</T>
       </p>
 
-      <Link className="btn primary" to={`/review/quick?group_id=${encodeURIComponent(listId)}`}><T>Review this notebook</T></Link>
-      <Link className="dl-btn dl-btn--secondary" to={`/agent?mode=voice&practice=roleplay&entry=home&topic=${encodeURIComponent(listId)}`}><T>Practise with Tata</T></Link>
+      <StudyModes groupId={listId} />
 
       <ImportBox listId={listId} onDone={refresh} />
 

@@ -10,6 +10,16 @@
 .agent-focus .agent-practice-modes a[aria-current="page"] { background:var(--card); color:var(--label); box-shadow:var(--shadow-card); }
 .agent-focus .agent-privacy { display:flex; align-items:center; justify-content:center; gap:var(--space-half); margin:0; color:var(--label-3); font:400 13px/18px var(--font-sans); }
 .agent-focus .agent-privacy svg { width:16px; height:16px; fill:currentColor; flex:none; }
+/* Recorded turns share the focused page; old wrapping flex bases belong to the side panel. */
+.agent-focus .companion-screen { display:flex; flex:1; min-height:0; width:100%; }
+.agent-focus .companion-conversation:not(.embedded) { display:flex; flex:1; flex-direction:column; min-height:0; min-width:0; width:100%; gap:var(--space-1); }
+.agent-focus .companion-conversation > p { flex:none; margin:0; }
+.agent-focus .companion-layout { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(120px,1fr) auto; flex:1; min-height:0; width:100%; margin:0; align-items:stretch; }
+.agent-focus .companion-thread { order:0; width:100%; min-width:0; overflow:auto; overscroll-behavior:contain; padding:var(--space-2); overflow-wrap:anywhere; }
+.agent-focus .companion-stage { order:1; display:grid; grid-template-columns:var(--mascot-card) minmax(0,1fr); min-height:0; gap:var(--space-1) var(--space-2); padding:var(--space-1) 0; }
+.agent-focus .conversation-mascot { grid-column:1; grid-row:1 / span 2; width:var(--mascot-card); height:var(--mascot-card); object-fit:contain; }
+.agent-focus .companion-hints { grid-column:2; padding:var(--space-1); }
+.agent-focus .companion-controls { grid-column:2; margin:0; justify-content:flex-start; }
 .agent-focus .agent-voice { display:flex; flex-direction:column; flex:1; width:100%; max-width:none; min-height:0; gap:var(--space-2); margin:0; }
 .agent-voice .agent-stage { display:flex; flex-direction:column; align-items:center; justify-content:center; flex:1; min-height:0; gap:var(--space-3); text-align:center; }
 .agent-roleplay-setup { width:100%; max-width:640px; align-self:center; padding:var(--space-3); gap:var(--space-2); text-align:left; }
@@ -76,3 +86,4 @@
   .agent-jam .agent-jam-mascot { width:var(--mascot-empty); height:var(--mascot-empty); }
   .agent-jam .agent-jam-context { align-items:flex-start; }
 }
+.agent-jam .topic-grid { justify-content:safe center; } /* centred like the rest of the stage; scrolls when it overflows */

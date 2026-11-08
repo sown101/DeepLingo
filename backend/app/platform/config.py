@@ -73,10 +73,12 @@ class Settings(BaseSettings):
     AI_PREPARATION_SUPPORT_LANGUAGE: str = "vi"
     AI_PREPARATION_MAX_SEGMENTS: int = Field(default=20, ge=1, le=100)
     # O12: videos a learner may import per rolling window when they still need AI work.
-    NEW_VIDEO_IMPORT_LIMIT: int = Field(default=5, ge=1, le=1000)
+    # 2026-11-05: raised from 5 to measure real use and cost while building (owner: ~$40 budget).
+    NEW_VIDEO_IMPORT_LIMIT: int = Field(default=20, ge=1, le=1000)
     NEW_VIDEO_IMPORT_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
     # M1 S2: new study regions a learner may send to AI preparation per rolling window.
-    REGION_PREPARATION_LIMIT: int = Field(default=20, ge=1, le=1000)
+    # 2026-11-05: raised from 20; opening a video now opens an AI study part, which asks for its preparation.
+    REGION_PREPARATION_LIMIT: int = Field(default=60, ge=1, le=1000)
     REGION_PREPARATION_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
     AI_PREPARATION_MAX_CANDIDATES_PER_SEGMENT: int = Field(default=2, ge=1, le=8)
     AI_ACTIVITY_GENERATION_MODEL: str = ""
@@ -84,6 +86,8 @@ class Settings(BaseSettings):
     AI_SEMANTIC_ASSESSMENT_MODEL: str = ""
     AI_PROVIDER_MODE: Literal["openai_compatible"] = "openai_compatible"
     AI_STRUCTURED_OUTPUT_MODE: Literal["json_schema"] = "json_schema"
+    # 2026-11-05: token counts of every structured model call go to v3.ai_usage_events (no learner data).
+    AI_USAGE_LEDGER_ENABLED: bool = True
     AI_PROVIDER_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=120)
     # Vertex AI authenticates with Application Default Credentials, never an API key.
     VERTEX_PROJECT_ID: str = ""
@@ -115,8 +119,9 @@ class Settings(BaseSettings):
     COMPANION_MODEL: str = ""
     COMPANION_TTS_PROVIDER: Literal["", "azure"] = "azure"
     COMPANION_TTS_RATE: str = Field(default="-15%", pattern=r"^[+-]\d{1,2}%$")
-    # One read-only dictionary lookup per turn (`lookup_word`). Off by default.
-    COMPANION_AGENT_TOOLS: bool = False
+    # One read-only dictionary lookup per turn (`lookup_word`). On by default since 2026-11-05, so Live
+    # never offers the model a lookup_word tool the server cannot answer.
+    COMPANION_AGENT_TOOLS: bool = True
     # A short server-built learner profile (counts and closed codes only) added to each turn's prompt. Off by default.
     COMPANION_PROFILE_BRIEF: bool = False
     # In realtime "why?", the agent may name an approved grammar lesson and the app shows that lesson. Off by default.

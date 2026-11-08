@@ -34,6 +34,7 @@ import {
 import { useWatchPosition } from "./workspace/useWatchPosition";
 import { SessionSummaryCard } from "./workspace/SessionSummaryCard";
 import type { SessionSummary, SummaryPart } from "./workspace/sessionSummary";
+import { partAfter, partAt } from "./workspace/videoParts";
 import { T, useT, tr } from "../../i18n/i18n";
 
 const UNSPACED = new Set(["zh", "ja", "th"]);
@@ -105,9 +106,19 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           : false,
   });
 
+  // 2026-11-05: the study region opens on a part cut by AI, so the learner never has to choose one first.
+  const partsQuery = useQuery({
+    queryKey: ["video-parts", libraryItemId],
+    queryFn: () => playback.getParts(libraryItemId),
+    enabled: libraryItemId.length > 0 && transcriptQuery.isSuccess,
+    retry: false,
+    staleTime: Infinity,
+  });
+
   const video = playableQuery.data;
   const transcript = transcriptQuery.data;
   const workspace = workspaceQuery.data;
+  const parts = partsQuery.data?.parts;
 
   const resolver = useMemo(
     () => (transcript ? new SegmentResolver(transcript.segments) : null),
@@ -177,6 +188,11 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const activeSegment = resolver?.resolve(positionMs) ?? null;
   const activeSegmentId = useRef<string | null>(null);
   activeSegmentId.current = activeSegment?.segment_id ?? null;
+  const onAgentSegmentChange = agentPanel?.onSegmentChange;
+  useEffect(() => {
+    onAgentSegmentChange?.(activeSegment?.segment_id ?? null);
+    return () => onAgentSegmentChange?.(null);
+  }, [onAgentSegmentChange, activeSegment?.segment_id]);
   const watching = useMemo(() => ({
     item: libraryItemId,
     segmentId: () => activeSegmentId.current,
@@ -301,20 +317,46 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   }
 
   async function studyNext(part: SummaryPart) {
-    if (regionSaving) return;
+    if (await openPart(part)) {
+      setSummary(null);
+      seek(part.start_ms);
+    }
+  }
+
+  async function openPart(part: SummaryPart): Promise<boolean> {
+    if (regionSaving) return false;
     setRegionSaving(true);
     setRegionError(null);
     try {
       const view = await playback.saveStudyRegion(libraryItemId, part.start_segment_id, part.end_segment_id);
       queryClient.setQueryData<VideoWorkspaceView>(workspaceQueryKey(libraryItemId), view);
-      setSummary(null);
-      seek(part.start_ms);
+      return true;
     } catch (error) {
       setRegionError(regionErrorMessage(error));
+      return false;
     } finally {
       setRegionSaving(false);
     }
   }
+
+  // No region yet: open the AI part holding the saved position, once per visit. The learner can still change it.
+  const autoOpened = useRef(false);
+  const autoPartKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (autoOpened.current || !workspaceQuery.isSuccess || !parts || region || picking) return;
+    autoOpened.current = true;
+    const part = partAt(parts, workspace?.position_ms);
+    if (part) {
+      autoPartKey.current = `${part.start_segment_id}-${part.end_segment_id}`;
+      void openPart(part);
+    }
+    // openPart only reads state that is settled when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceQuery.isSuccess, parts, region, picking, workspace?.position_ms]);
+  const currentPart = region && parts
+    ? parts.find(part => part.start_segment_id === region.start_segment_id && part.end_segment_id === region.end_segment_id)
+    : undefined;
+  const nextPart = partAfter(parts ?? [], region);
 
   // Asking again for the same part re-admits a failed, retryable preparation on the server.
   async function retryPreparation() {
@@ -391,7 +433,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   return (
     <section className="stack watch-screen">
         <div className="page-head">
-          <Link className="dl-icon-btn" to={`/library/videos/${libraryItemId}`} aria-label={t("Back to detail")} title={t("Back to detail")}><Icon name="back" /></Link>
+          <Link className="dl-icon-btn" to="/home" aria-label={t("Back home")} title={t("Back home")}><Icon name="back" /></Link>
           <h1>{video ? video.title : <T>Watch</T>}</h1>
         </div>
 
@@ -552,7 +594,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               ) : region ? (
                 <>
                   <span>
-                    <strong><T>Study part</T></strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
+                    <strong>{currentPart?.title ?? <T>Study part</T>}</strong> {formatClock(region.start_ms)}–{formatClock(region.end_ms)} ·{" "}
                     <T n={region.segment_count}>{region.segment_count === 1 ? "{n} sentence" : "{n} sentences"}</T>
                     <PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />
                   </span>
@@ -568,11 +610,9 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                     </button>
                   </span>
                 </>
-              ) : (
-                <>
-
-                </>
-              )}
+              ) : partsQuery.isFetching || regionSaving ? (
+                <span role="status"><T>Splitting the video into parts…</T></span>
+              ) : null}
             </div>
             {regionError ? (
               <p className="region-error" role="alert">
@@ -586,7 +626,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
             ) : null}
             {summary ? (
               <SessionSummaryCard
-                summary={summary}
+                summary={nextPart ? { ...summary, next_part: nextPart } : summary}
                 busy={regionSaving}
                 onStudyNext={(part) => void studyNext(part)}
                 onClose={() => setSummary(null)}
@@ -629,7 +669,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
       </div>
       </div>
       {agentPanel?.host ? createPortal(<VideoAgentPanel
-        key={region ? `${region.start_segment_id}-${region.end_segment_id}` : "no-part"}
+        key={region && `${region.start_segment_id}-${region.end_segment_id}` !== autoPartKey.current
+          ? `${libraryItemId}:${region.start_segment_id}-${region.end_segment_id}` : `${libraryItemId}:no-part`}
         watching={watching} onPractice={openPractice} onPhaseChange={agentPanel.onPhaseChange}
       />, agentPanel.host) : null}
 

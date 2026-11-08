@@ -51,8 +51,12 @@ class _Repository implements LearningSessionRepository {
   final submittedAnswers = <ActivityAnswer>[];
   final assessmentAttemptIds = <String>[];
 
+  // The one-word example practice was removed (2026-11-05); the known check carries the session cases.
   @override
-  Future<LearningSessionSummary> startExamplePractice(String conceptId) async {
+  Future<LearningSessionSummary> startKnownCheck(
+    String libraryItemId,
+    String learningObjectId,
+  ) async {
     startCalls++;
     if (startFailure case final failure?) {
       startFailure = null;
@@ -68,11 +72,6 @@ class _Repository implements LearningSessionRepository {
     );
   }
 
-  @override
-  Future<LearningSessionSummary> startKnownCheck(
-    String libraryItemId,
-    String learningObjectId,
-  ) => throw UnimplementedError();
 
   @override
   Future<LearningSessionNext> loadNext(String sessionId) async {
@@ -133,7 +132,7 @@ void main() {
         ]);
       final bloc = LearningSessionBloc(
         repository: repository,
-        examplePracticeConceptId: 'word-1',
+        knownCheckLearningObjectId: 'lo-1',
       );
       final stages = <LearningSessionStage>[];
       final subscription = bloc.stream.listen(
@@ -217,7 +216,7 @@ void main() {
         ..nextResults.addAll([_active(_cloze), _active(_cloze)]);
       final bloc = LearningSessionBloc(
         repository: repository,
-        examplePracticeConceptId: 'word-1',
+        knownCheckLearningObjectId: 'lo-1',
       );
 
       bloc.add(const LearningSessionStarted('library-1'));
@@ -257,7 +256,7 @@ void main() {
         );
       final bloc = LearningSessionBloc(
         repository: repository,
-        examplePracticeConceptId: 'word-1',
+        knownCheckLearningObjectId: 'lo-1',
       )..add(const LearningSessionStarted('library-1'));
 
       await _waitFor(
@@ -278,7 +277,7 @@ void main() {
         ..assessmentFailuresRemaining = 1;
       final bloc = LearningSessionBloc(
         repository: repository,
-        examplePracticeConceptId: 'word-1',
+        knownCheckLearningObjectId: 'lo-1',
       )..add(const LearningSessionStarted('library-1'));
       await _waitFor(
         bloc,
@@ -314,7 +313,7 @@ void main() {
         ..assessmentFailuresRemaining = 1;
       final bloc = LearningSessionBloc(
         repository: repository,
-        examplePracticeConceptId: 'word-1',
+        knownCheckLearningObjectId: 'lo-1',
       )..add(const LearningSessionStarted('library-1'));
       await _waitFor(
         bloc,
@@ -362,7 +361,7 @@ void main() {
       ..attemptFailure = const NetworkFailure();
     final bloc = LearningSessionBloc(
       repository: repository,
-      examplePracticeConceptId: 'word-1',
+      knownCheckLearningObjectId: 'lo-1',
     )..add(const LearningSessionStarted('library-1'));
     await _waitFor(bloc, (state) => state.stage == LearningSessionStage.ready);
 
@@ -392,7 +391,7 @@ void main() {
       ..nextResults.add(_active(_cloze));
     final bloc = LearningSessionBloc(
       repository: repository,
-      examplePracticeConceptId: 'word-1',
+      knownCheckLearningObjectId: 'lo-1',
     );
 
     bloc.add(const LearningSessionStarted('library-1'));
@@ -412,7 +411,7 @@ void main() {
       ..nextResults.add(_active(_cloze));
     final nextBloc = LearningSessionBloc(
       repository: nextRepository,
-      examplePracticeConceptId: 'word-1',
+      knownCheckLearningObjectId: 'lo-1',
     )..add(const LearningSessionStarted('library-1'));
     final nextError = await _waitFor(
       nextBloc,
@@ -441,7 +440,7 @@ void main() {
         ]);
       final bloc = LearningSessionBloc(
         repository: repository,
-        examplePracticeConceptId: 'word-1',
+        knownCheckLearningObjectId: 'lo-1',
       )..add(const LearningSessionStarted('library-1'));
       final error = await _waitFor(
         bloc,
@@ -475,7 +474,7 @@ void main() {
       );
     final bloc = LearningSessionBloc(
       repository: repository,
-      examplePracticeConceptId: 'word-1',
+      knownCheckLearningObjectId: 'lo-1',
     )..add(const LearningSessionStarted('library-1'));
 
     final state = await _waitFor(

@@ -245,7 +245,7 @@ describe("I know this", () => {
       })),
       attempts: { submitAnswer: vi.fn() },
     };
-    mount(<LearningSessionScreen knownCheck />, { learningSession: api },
+    mount(<LearningSessionScreen />, { learningSession: api },
           `/library/videos/${LIB}/known-check/${LO}`, "/library/videos/:libraryItemId/known-check/:learningObjectId");
     expect(await screen.findByText("Marked as known")).toBeInTheDocument();
     expect(api.startKnownCheck).toHaveBeenCalledWith(LIB, LO);
@@ -259,48 +259,9 @@ describe("I know this", () => {
   });
 });
 
-describe("Practise a saved word from its example", () => {
-  const api = (overrides: Record<string, unknown> = {}) => ({
-    startOrResume: vi.fn(),
-    startKnownCheck: vi.fn(),
-    startExamplePractice: vi.fn(async () => ({
-      session_id: ids.session, session_type: "practice", status: "completed", activity_count: 1, created: false,
-      next_session_activity_id: null,
-    })),
-    next: vi.fn(async () => ({
-      state: parseVideoSessionNext({ session_id: ids.session, status: "completed", activity_count: 1, completed_count: 1,
-                                     current_activity: null }),
-      activity: null,
-    })),
-    attempts: { submitAnswer: vi.fn() },
-    ...overrides,
-  });
-
-  it("starts from the word id only and never claims the word is known", async () => {
-    const learningSession = api();
-    mount(<LearningSessionScreen examplePractice />, { learningSession },
-          `/words/${CONCEPT}/practice`, "/words/:conceptId/practice");
-    expect(await screen.findByText("Practice complete")).toBeInTheDocument();
-    expect(learningSession.startExamplePractice).toHaveBeenCalledWith(CONCEPT);
-    expect(learningSession.startOrResume).not.toHaveBeenCalled();
-    expect(learningSession.startKnownCheck).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: "Practise a word" })).toBeInTheDocument();
-    expect(screen.queryByText("Marked as known")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "My words" })).toHaveAttribute("href", "/words");
-  });
-
-  it("explains why a word cannot be practised yet", async () => {
-    const learningSession = api({
-      startExamplePractice: vi.fn(async () => {
-        throw new ApiError("conflict", 409, { code: "practice_needs_more_words", message: "x" });
-      }),
-    });
-    mount(<LearningSessionScreen examplePractice />, { learningSession },
-          `/words/${CONCEPT}/practice`, "/words/:conceptId/practice");
-    expect(await screen.findByText("Save a few more words to practise this one.")).toBeInTheDocument();
-  });
-
-  it("offers Practise only once the word has an example", async () => {
+// The one-word practice session was removed (2026-11-05); the notebook's Learn mode asks the same questions.
+describe("Saved word examples", () => {
+  it("shows a word's examples without a separate practice session", async () => {
     const onboarding = { loadProfile: vi.fn(async () => ({ learning_language: "en", support_language: "vi" })) };
     const examples = parseExamples({ examples: [{
       id: "x1", text: "She will give up smoking.", start_codepoint: 9, end_codepoint: 16, translation: null,
@@ -313,8 +274,8 @@ describe("Practise a saved word from its example", () => {
     };
     mount(<MyWordsScreen />, { words, onboarding });
     await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
-    expect(await screen.findByRole("link", { name: "Practise this word" }))
-      .toHaveAttribute("href", `/words/${CONCEPT}/practice`);
+    expect(await screen.findByText(/smoking/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Practise this word" })).not.toBeInTheDocument();
   });
 });
 
@@ -477,6 +438,21 @@ describe("Shared video word actions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add to my words" }));
     expect(await screen.findByRole("button", { name: "Saved to my words" })).toBeDisabled();
     view.unmount(); query.clear();
+  });
+
+  it("asks for the saved word's examples in the background, and a failure there never fails the save", async () => {
+    const saved = { concept_id: CONCEPT, language_code: "en", text: "give up", kind: "phrase", gloss: "stop",
+      list: "saved", saved: true, save_source: "lookup" };
+    const post = vi.fn(async (path: string) => {
+      if (path.endsWith("/examples")) throw new Error("rate limited");
+      return saved;
+    });
+    const word = await new WordsApi({ post } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
+    expect(word.conceptId).toBe(CONCEPT);
+    expect(post.mock.calls.map(call => call[0])).toEqual(["/learner/me/words", `/learner/me/words/${CONCEPT}/examples`]);
+    const known = vi.fn(async () => ({ ...saved, list: "known", saved: false }));
+    await new WordsApi({ post: known } as never).save({ source: "dictionary", entry_id: "e", sense_id: "s" } as never);
+    expect(known).toHaveBeenCalledTimes(1);
   });
 
   it("serializes only an optional owned-video selector in the existing word-list request", async () => {

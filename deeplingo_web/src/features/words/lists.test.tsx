@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -136,7 +136,10 @@ describe("One list screen", () => {
     expect(screen.getByText("Waiting for you · 2")).toBeInTheDocument();
     expect(screen.getByText("Where money is kept.")).toBeInTheDocument();
     expect(screen.getByText(/Not found in the dictionary/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review this notebook" })).toHaveAttribute("href", `/review/quick?group_id=${LIST}`);
+    // Quizlet-style study modes sit at the top of the notebook.
+    const modes = screen.getByRole("navigation", { name: "Study modes" });
+    expect(within(modes).getByRole("link", { name: /Flashcards/ })).toHaveAttribute("href", `/review/quick?mode=familiarize&group_id=${LIST}`);
+    expect(within(modes).getByRole("link", { name: /Learn/ })).toHaveAttribute("href", `/review/quick?mode=review&group_id=${LIST}`);
   });
 
   it("sends a long paste in batches of at most fifty lines and reports the total", async () => {

@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
 import { AgentPrivacyCard } from "./AgentPrivacyCard";
+import { TranscriptsCard } from "./TranscriptsCard";
 import { AppearanceCard } from "./AppearanceCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { YourDataCard } from "../privacy/YourDataCard";
 import { DECLARED_LEVELS } from "../words/wordsModels";
 import { T, useT } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
+import { Icon } from "../../design/Icon";
 
 // Learner account page: who is signed in, learning languages, own data and
 // privacy links and the learner's own language choices.
@@ -33,8 +35,8 @@ export function AccountScreen() {
 
   return (
     <section className="stack account-screen">
-      <Link className="back-link" to="/home"><T>Home</T></Link>
-      <div className="page-head">
+      <div className="page-head page-head--back">
+        <Link className="dl-icon-btn" to="/home" aria-label={t("Home")} title={t("Home")}><Icon name="back" /></Link>
         <h1><T>Profile</T></h1>
       </div>
 
@@ -59,6 +61,8 @@ export function AccountScreen() {
       <AppearanceCard />
 
       <AgentPrivacyCard />
+
+      <TranscriptsCard />
 
       <nav className="account-group" aria-label={t("Privacy and data")}>
         <p className="account-group-title"><T>Privacy and data</T></p>

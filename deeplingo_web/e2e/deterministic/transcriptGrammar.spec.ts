@@ -38,6 +38,9 @@ for (const scenario of [
           }] };
         } else if (path.endsWith("/learner/me/agent/consent")) {
           body = { status: "granted", decided_at: "2026-10-29T10:00:00Z" };
+        } else if (path.endsWith("/parts")) {
+          // AI study parts are covered by aiStudyParts.spec; unavailable here.
+          return route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
         } else if (path.endsWith("/workspace") || path.endsWith("/workspace/position")) {
           body = { library_item_id: ITEM, position_ms: null, region: null };
         } else if (path.endsWith("/grammar-explanations") && request.method() === "POST") {

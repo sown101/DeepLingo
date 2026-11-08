@@ -5,5 +5,5 @@ import type { CompanionPhase } from "../features/companion/CompanionConversation
 export const AgentPanelContext = createContext<{
   host: HTMLDivElement | null;
   onPhaseChange: (phase: CompanionPhase) => void;
-  openTopics?: (conceptId?: string) => void;
+  onSegmentChange?: (segmentId: string | null) => void;
 } | null>(null);

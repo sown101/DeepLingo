@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -215,6 +215,30 @@ describe("RealtimeScreen", () => {
     expect(companion.setAgentConsent).toHaveBeenCalledWith(true);
     await userEvent.click(await startButton());
     expect(FakeSocket.last).not.toBeNull();
+  });
+
+  it("asks once, after voice is allowed, whether to keep transcripts; either answer is saved and never blocks starting", async () => {
+    for (const answer of ["Allow keeping transcripts", "Not now"]) {
+      const ask = { status: "ask", decided_at: null, active: false };
+      const decided = { status: answer === "Not now" ? "revoked" : "granted", decided_at: "2026-11-07T10:00:00Z", active: answer !== "Not now" };
+      const companion = { getAgentConsent: vi.fn().mockResolvedValue(GRANTED),
+        getTranscriptConsent: vi.fn().mockResolvedValue(ask), setTranscriptConsent: vi.fn().mockResolvedValue(decided) };
+      renderAt("/companion/realtime?entry=home", companion);
+      expect(await screen.findByText("Keep transcripts for calibration and review?")).toBeInTheDocument();
+      expect(await startButton()).toBeEnabled();
+      await userEvent.click(screen.getByRole("button", { name: answer }));
+      await waitFor(() => expect(screen.queryByText("Keep transcripts for calibration and review?")).not.toBeInTheDocument());
+      expect(companion.setTranscriptConsent).toHaveBeenCalledWith(answer !== "Not now");
+      cleanup();
+    }
+  });
+
+  it("does not ask about transcripts before voice is allowed", async () => {
+    const getTranscriptConsent = vi.fn().mockResolvedValue({ status: "ask", decided_at: null, active: false });
+    renderAt("/companion/realtime?entry=home", { getAgentConsent: vi.fn().mockResolvedValue({ status: "ask", decided_at: null }), getTranscriptConsent });
+    await screen.findByRole("button", { name: "Allow voice processing" });
+    expect(screen.queryByText("Keep transcripts for calibration and review?")).not.toBeInTheDocument();
+    expect(getTranscriptConsent).not.toHaveBeenCalled();
   });
 
   it("does not open the microphone or a connection while the consent is missing", async () => {

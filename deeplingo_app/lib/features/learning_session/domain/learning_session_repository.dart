@@ -9,9 +9,5 @@ abstract interface class LearningSessionRepository
     String learningObjectId,
   );
 
-  /// One "choose the meaning" question on a saved word's example
-  /// sentence. The app sends the word id only; the server picks the example and options.
-  Future<LearningSessionSummary> startExamplePractice(String conceptId);
-
   Future<LearningSessionNext> loadNext(String sessionId);
 }

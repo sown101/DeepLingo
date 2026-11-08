@@ -137,7 +137,9 @@ def test_cli_reports_all_files_and_bad_input_without_echoing_content(tmp_path, c
 def test_repository_banks_stay_within_the_owner_approved_batch(language, level, file):
     bank = read_bank(Path(__file__).resolve().parents[2] / "content/grammar_review" / file)
     assert (bank.language, bank.level, bank.support_language) == (language, level, "vi")
-    assert len(bank.points) == 4 and all(len(point.questions) == 4 for point in bank.points)
+    # Batch approved by the owner on 2026-11-06: the first four points plus four new ones, each with a lesson.
+    assert [len(point.questions) for point in bank.points] == [4, 4, 4, 4, 8, 8, 8, 8]
+    assert all(point.lesson is not None for point in bank.points)
     bank.require_approval()
     assert bank.approval.reviewer == "owner"
     assert set(bank.approval.sample_question_ids) == {point.questions[0].id for point in bank.points}

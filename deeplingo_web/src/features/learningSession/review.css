@@ -1,7 +1,7 @@
-.review-screen { width:100%; max-width:var(--content-max); margin-inline:auto; }
-.review-workspace { position:relative; width:100%; max-width:var(--content-max); margin-inline:auto; }
 .review-workspace > .review-grammar-link { position:absolute; top:var(--space-1); right:0; z-index:1; display:inline-flex; align-items:center; justify-content:center; min-height:var(--space-4); padding:0 var(--space-2); border-radius:var(--radius-pill); background:var(--blue-tint); color:var(--blue-text); text-decoration:none; font:600 15px/22px var(--font-sans); }
 .review-workspace > .review-grammar-link::after { content:""; position:absolute; inset:-6px -2px; }
+.review-screen { width:100%; max-width:var(--content-max); margin-inline:auto; }
+.review-workspace { position:relative; width:100%; max-width:var(--content-max); margin-inline:auto; }
 .review-screen .review-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:var(--space-2); }
 .review-screen .review-controls .mode-tabs { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:calc(var(--content-max) / 2); max-width:100%; justify-self:center; }
 .review-screen .review-controls label:has(#review-notebook):last-child { grid-column:1 / -1; }
@@ -44,8 +44,6 @@
 .grammar-node-topic { text-transform:uppercase; letter-spacing:.04em; }
 @media (min-width:1180px) { .grammar-path { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .grammar-review .btn.primary { min-height:var(--button-lg); }
-.grammar-points { list-style:none; margin:0; padding:0; }
-.grammar-points li { padding:var(--space-2) 0; border-top:1px solid var(--separator); font:400 15px/20px var(--font-sans); color:var(--label-2); }
 .grammar-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); padding:0; margin:0; border:0; }
 .grammar-options legend { margin-bottom:var(--space-2); font:400 15px/20px var(--font-sans); color:var(--label-3); }
 .grammar-options .grammar-option { display:flex; align-items:center; gap:var(--space-1); padding:var(--space-2); min-height:calc(var(--space-6) + var(--space-1)); border:1px solid var(--border-control); border-radius:var(--radius-md); color:var(--label); font:400 17px/24px var(--font-sans); cursor:pointer; }

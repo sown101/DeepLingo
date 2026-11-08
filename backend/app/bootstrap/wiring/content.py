@@ -114,6 +114,19 @@ def get_transcript_grammar_service():
     )
 
 
+def get_transcript_parts_service():
+    from app.modules.content.application.transcript_parts import TranscriptPartsService
+    from app.modules.content.infrastructure.repositories.transcript_parts import TranscriptPartsCache
+    if supabase_service is None:
+        raise HTTPException(503, "Video service is temporarily unavailable.")
+    return TranscriptPartsService(
+        library=LearnerVideoRepository(supabase_service), videos=VideoRepository(supabase_service),
+        transcripts=VideoTranscriptRepository(supabase_service), segments=TranscriptSegmentRepository(supabase_service),
+        preferences=UserLanguagePreferenceRepository(supabase_service), cache=TranscriptPartsCache(supabase_service),
+        provider=OpenAICompatibleLLMProvider(),
+    )
+
+
 def get_video_playback_service():
     if supabase_service is None:
         raise HTTPException(503, "Video service is temporarily unavailable.")

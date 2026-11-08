@@ -198,13 +198,17 @@ class CompanionService:
                 topic=scenario.title[0], items=tuple(items), history=(), turn=0, excerpt=excerpt,
                 region_lines=lines, scenario_id=scenario.id, swap_roles=swap_roles)
             return PreparedConversation(ticket=ticket, focused=bool(items))
+        choice = None
         if entry == CompanionEntry.HOME and library_item_id is None and segment_id is None and self.focus is not None:
             choice = self.focus.choose(user.id, language_code=language, support_language_code=support, topic_id=topic_id)
             if choice is not None and choice.items:
                 return self.prepare_selected(user, entry, None, [UUID(item.concept_id) for item in choice.items],
                                              topic=choice.title)
-        topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support,
-                                                           segment_id=segment_id)
+        if choice is not None:
+            topic, excerpt, items, region_lines = choice.title, None, [], ()
+        else:
+            topic, excerpt, items, region_lines = self._context(user, entry, library_item_id, language, support,
+                                                               segment_id=segment_id)
         ticket = CompanionTicket(
             user_id=user.id, language_code=language, support_language_code=support, entry=entry,
             library_item_id=library_item_id if entry == CompanionEntry.VIDEO else None,

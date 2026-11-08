@@ -147,6 +147,11 @@ class VideoCoverageService:
                 views.append(RecommendationView(library_item_id=item_id))
                 continue
             measure = self._measure(user.id, profile)
+            if measure.declared_level is None:
+                # Without a level only proven words count, so nearly every video would read "hard, 0%":
+                # no estimate is shown until the learner sets a level (2026-11-06).
+                views.append(RecommendationView(library_item_id=item_id, language_code=profile.language_code))
+                continue
             coverage = measure.known_tokens / profile.token_count
             learnable = sorted((item.occurrences for item in profile.lexemes
                                 if item.matched and not measure.known[item.lexeme]), reverse=True)
