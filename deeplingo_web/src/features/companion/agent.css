@@ -45,7 +45,6 @@
 .agent-say { max-width:40ch; margin:0; color:var(--label-2); font:400 17px/24px var(--font-sans); }
 .agent-hint-line { margin:0; color:var(--label-2); font:400 16px/22px var(--font-sans); }
 .agent-timer { position:absolute; top:0; right:0; display:flex; align-items:center; justify-content:flex-end; min-width:var(--touch-min); height:var(--touch-min); font:400 16px/22px var(--font-sans); color:var(--label-2); font-variant-numeric:tabular-nums; }
-.agent-focus:has(.agent-voice[data-phase="live"]) .agent-profile-link { visibility:hidden; }
 .agent-session-controls { display:flex; flex:none; align-items:center; justify-content:center; gap:var(--space-3); }
 .agent-mic { display:grid; place-items:center; width:var(--space-8); height:var(--space-8); padding:0; border:0; border-radius:var(--radius-pill); background:var(--blue-strong); color:var(--on-blue); cursor:pointer; }
 .agent-mic svg { width:28px; height:28px; fill:currentColor; }

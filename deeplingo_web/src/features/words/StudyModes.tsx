@@ -3,25 +3,24 @@ import { T, useT } from "../../i18n/i18n";
 import { Icon } from "../../design/Icon";
 import "./words.css";
 
-// Quizlet-style study modes at the top of a word set: the set is the place to study from, so
-// Review is no longer a separate tab. Flashcards only flip (the schedule does not change); Learn
-// asks stored questions that the server grades and that move the review schedule. The modes stay
-// open on an empty set: Quick review also holds words the learner only looked up, and its own
-// screen says when there is nothing to study.
+// The study modes of a word set. Flashcards only flip (the schedule does not change); Learn asks
+// stored questions that the server grades and that move the review schedule. The modes stay open
+// on an empty set: Quick review also holds words the learner only looked up, and its own screen
+// says when there is nothing to study.
 export function StudyModes({ groupId }: { groupId?: string }) {
   const t = useT();
   const group = groupId ? `&group_id=${encodeURIComponent(groupId)}` : "";
   return <nav className="study-modes" aria-label={t("Study modes")}>
-    <StudyMode to={`/review/quick?mode=familiarize${group}`} icon="book" title="Flashcards" />
-    <StudyMode to={`/review/quick?mode=review${group}`} icon="review" title="Learn" />
+    <StudyMode to={`/review/quick?mode=review${group}`} icon="questions" title="Learn" primary />
+    <StudyMode to={`/review/quick?mode=familiarize${group}`} icon="review" title="Flashcards" />
     {groupId ? <StudyMode to={`/agent?mode=voice&practice=roleplay&entry=home&topic=${encodeURIComponent(groupId)}`} icon="mic"
       title="Practise with Tata" /> : null}
   </nav>;
 }
 
-function StudyMode({ to, icon, title }: { to: string; icon: "book" | "review" | "mic"; title: string }) {
-  return <Link className="dl-card dl-card--compact dl-card--tap study-mode" to={to}>
+function StudyMode({ to, icon, title, primary = false }: { to: string; icon: "questions" | "review" | "mic"; title: string; primary?: boolean }) {
+  return <Link className={`dl-card dl-card--tap study-mode${primary ? " study-mode--primary" : ""}`} to={to}>
     <span className="study-mode__icon" aria-hidden="true"><Icon name={icon} /></span>
-    <span className="study-mode__text"><strong><T>{title}</T></strong></span>
+    <strong><T>{title}</T></strong>
   </Link>;
 }

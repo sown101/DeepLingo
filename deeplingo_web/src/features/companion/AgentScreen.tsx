@@ -22,9 +22,6 @@ export function AgentScreen() {
         <Link className="dl-icon-btn" to={item ? `/library/videos/${encodeURIComponent(item)}/watch` : "/home"} aria-label={t("Back home")} title={t("Back home")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" /></svg>
         </Link>
-        <Link className="dl-icon-btn agent-profile-link" to="/account" aria-label={t("What the agent knows about you")} title={t("What the agent knows about you")}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9v-2a8 8 0 0 1 16 0v2Z" /></svg>
-        </Link>
       </div>
     </header>
     <Suspense fallback={<RouteContentLoading />}>

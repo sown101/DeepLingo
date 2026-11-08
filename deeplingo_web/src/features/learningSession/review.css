@@ -3,7 +3,7 @@
 .review-screen { width:100%; max-width:var(--content-max); margin-inline:auto; }
 .review-workspace { position:relative; width:100%; max-width:var(--content-max); margin-inline:auto; }
 .review-screen .review-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:var(--space-2); }
-.review-screen .review-controls .mode-tabs { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:calc(var(--content-max) / 2); max-width:100%; justify-self:center; }
+.review-screen .review-controls .mode-tabs { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
 .review-screen .review-controls label:has(#review-notebook):last-child { grid-column:1 / -1; }
 .review-screen .familiarization-navigation { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); padding:0; }
 .review-screen .familiarization-navigation .btn { min-height:var(--button-lg); padding:0 var(--space-2); }
@@ -74,6 +74,13 @@
 .grammar-lesson ul { margin:0; padding-left:var(--space-3); }
 
 .grammar-roadmap .grammar-point-list, .grammar-roadmap ol, .grammar-roadmap ul.grammar-points { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); align-items:start; }
-.review-screen .review-controls .mode-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.review-screen .review-controls .mode-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .review-screen .review-controls .mode-tabs { width:100%; }
 .review-screen .review-controls .mode-tab { min-width:0; padding-inline:var(--space-half); white-space:normal; line-height:18px; }
+
+/* Flashcards are a deck on their own: one narrow column, the next cards showing under the current one. */
+.review-screen--cards { max-width:calc(var(--content-max) * 0.8); }
+.review-screen--cards .review-flashcard { position:relative; margin-bottom:var(--space-3); }
+.review-screen--cards .review-flashcard::before, .review-screen--cards .review-flashcard::after { content:""; position:absolute; height:var(--space-8); border-radius:var(--radius-lg); background:var(--card); box-shadow:var(--shadow-card); }
+.review-screen--cards .review-flashcard::before { inset:auto var(--space-2) calc(var(--space-1) * -1); z-index:-1; opacity:.8; }
+.review-screen--cards .review-flashcard::after { inset:auto var(--space-4) calc(var(--space-2) * -1); z-index:-2; opacity:.5; }

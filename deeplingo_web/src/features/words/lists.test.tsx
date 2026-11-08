@@ -198,6 +198,14 @@ describe("One list screen", () => {
     await waitFor(() => expect(c.lists.removeWord).toHaveBeenCalledWith(LIST, "c1"));
   });
 
+  it("filters the words by what the learner can use", async () => {
+    const detail = parseListDetail({ ...rawDetail, words: [rawDetail.words[0], { ...rawDetail.words[0], concept_id: "c2", text: "rely on", rung: 3 }] });
+    open(container({ detail: vi.fn(async () => detail) }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Can use · 1" }));
+    expect(screen.getByText("rely on")).toBeInTheDocument();
+    expect(screen.queryByText("airport")).not.toBeInTheDocument();
+  });
+
   it("says when the list is not found", async () => {
     const detail = vi.fn(async () => { throw new ApiError("not_found", 404, { code: "list_not_found" }); });
     open(container({ detail }));

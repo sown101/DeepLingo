@@ -902,6 +902,8 @@ Không coi chính sách cũ của các phần sau là đã duyệt; làm việc 
 
 Bốn tab: Trang chủ, Sổ tay, Tata, Tiến bộ. Home bỏ danh sách gợi ý, giữ video đang xem, heatmap 13 tuần và Từ sắp quên. Mở Tata là bắt đầu nói ngay (đổi quy tắc cũ không tự mở micro; lần đầu vẫn cần đồng ý); không còn nút chế độ. Sau lời chào agent gọi `show_tasks`; đóng vai diễn ra ngay trong cuộc nói qua `start_roleplay`; việc cần màn riêng (ôn tập, ngữ pháp, JAM, sổ tay) hiện nút qua `offer_activity`. Ôn tập có bốn lối ngang hàng: thẻ, trắc nghiệm, điền từ, ngữ pháp. Sổ tay hiện mọi ngôn ngữ kèm nhãn; các màn khác theo ngôn ngữ trong Profile. Mỗi lần luyện nói có đồng ý giọng nói lưu điểm trung bình và từ yếu (không âm thanh, không câu nói), 12 tháng, xem ở tab Tiến bộ.
 
+Chủ dự án yêu cầu 2026-11-09: Thẻ ghi nhớ và Học là hai màn riêng. Thẻ ghi nhớ chỉ có bộ thẻ; Học có Chọn đáp án, Điền từ và Ngữ pháp. Sổ tay được làm lại: kệ sổ tay, đầu sổ có thanh tỉ lệ từ dùng được, ba cách học, lọc Tất cả, Đang học, Dùng được. Tiến bộ được làm lại: bốn con số chính, heatmap, các chặng của từ và biểu đồ điểm phát âm theo ngày. Trang Tata không còn nút Hồ sơ.
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:

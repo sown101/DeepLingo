@@ -16,6 +16,11 @@ import { Icon } from "../../design/Icon";
 import { StudyModes } from "./StudyModes";
 import { WordExamples } from "./MyWordsScreen";
 
+type Filter = "all" | "learning" | "using";
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" }, { value: "learning", label: "Still learning" }, { value: "using", label: "Can use" },
+];
+
 interface Progress {
   done: number;
   total: number;
@@ -34,6 +39,7 @@ export function WordListScreen() {
   const queryClient = useQueryClient();
   const key = ["word-list", listId];
   const [adding, setAdding] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
   const detail = useQuery({ queryKey: key, queryFn: () => lists.detail(listId) });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
@@ -60,20 +66,23 @@ export function WordListScreen() {
     );
   }
   const list = detail.data;
-  const using = list.words.filter(word => word.rung >= 3).length;
+  const inFilter = (rung: number, value: Filter) => value === "all" || (value === "using") === (rung >= 3);
+  const using = list.words.filter(word => inFilter(word.rung, "using")).length;
+  const shown = list.words.filter(word => inFilter(word.rung, filter));
 
   return (
     <section className="stack word-list-detail">
-      <div className="page-head page-head--back">
-        <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
-        <h1>{list.name}</h1>
-        <button type="button" className="dl-btn dl-btn--primary dl-btn--sm notebook-add" aria-expanded={adding} onClick={() => setAdding(value => !value)}><T>Add</T></button>
-      </div>
-      <div className="notebook-stats">
-        <div className="dl-card dl-card--compact"><strong>{list.wordCount}</strong><span><T>Words</T></span></div>
-        <div className="dl-card dl-card--compact"><strong>{using}</strong><span><T>Can use</T></span></div>
-        <div className="dl-card dl-card--compact"><strong>{list.wordCount - using}</strong><span><T>Still learning</T></span></div>
-      </div>
+      <header className="dl-card notebook-hero">
+        <div className="page-head page-head--back">
+          <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
+          <h1>{list.name}</h1>
+          <span className="dl-chip dl-chip--neutral">{list.languageCode.toUpperCase()}</span>
+          <button type="button" className="dl-btn dl-btn--primary dl-btn--sm notebook-add" aria-expanded={adding} onClick={() => setAdding(value => !value)}><T>Add</T></button>
+        </div>
+        {list.wordCount > 0 ? <span className="dl-progress notebook-meter" role="img"
+          aria-label={t("{using} of {total} words you can use", { using, total: list.wordCount })}>
+          <i style={{ width: `${using / list.wordCount * 100}%` }} /></span> : null}
+      </header>
 
       <StudyModes groupId={listId} />
 
@@ -91,24 +100,32 @@ export function WordListScreen() {
       ) : null}
 
       <section className="stack" aria-labelledby="words-heading">
-        <h2 id="words-heading"><T>Words</T></h2>
-        {list.words.length === 0 ? <p className="muted"><T>No words in this notebook yet.</T></p> : null}
+        <h2 id="words-heading" className="sr-only"><T>Words</T></h2>
+        {list.words.length === 0 ? <p className="muted"><T>No words in this notebook yet.</T></p> : <div className="mode-tabs notebook-filters" role="tablist" aria-label={t("Filter words")}>
+          {FILTERS.map(({ value, label }) => (
+            <button key={value} type="button" role="tab" aria-selected={filter === value} className={filter === value ? "choice active" : "choice"} onClick={() => setFilter(value)}>
+              {t(label)} · {list.words.filter(word => inFilter(word.rung, value)).length}
+            </button>
+          ))}
+        </div>}
+        {list.words.length > 0 && shown.length === 0 ? <div className="empty-state words-empty"><Icon name="book" /><p><T>No words here.</T></p></div> : null}
         <ul className="word-list">
-          {list.words.map((word) => (
-            <li key={word.conceptId} className="card word-row">
-              <div className="row between">
+          {shown.map((word) => (
+            <li key={word.conceptId} className="card word-row notebook-word">
+              <span className={`notebook-word__stage${word.rung >= 3 ? " is-using" : ""}`} role="img" aria-label={t(word.rung >= 3 ? "Can use" : "Still learning")} />
+              <div className="notebook-word__main">
                 <div>
                   <span className="expression">{word.text}</span>{" "}
                   {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
                   {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
                 </div>
-                <button type="button" className="btn ghost small" disabled={removeWord.isPending}
-                        aria-label={t("Remove {word} from this notebook", { word: word.text })}
-                        onClick={() => removeWord.mutate(word.conceptId)}>
-                  <T>Remove</T>
-                </button>
+                {word.gloss ? <p>{word.gloss}</p> : null}
               </div>
-              {word.gloss ? <p>{word.gloss}</p> : null}
+              <button type="button" className="dl-icon-btn word-remove" disabled={removeWord.isPending}
+                      aria-label={t("Remove {word} from this notebook", { word: word.text })}
+                      onClick={() => removeWord.mutate(word.conceptId)}>
+                <Icon name="trash" />
+              </button>
               <WordExamples word={word} />
             </li>
           ))}
@@ -116,7 +133,7 @@ export function WordListScreen() {
         {removeWord.isError ? <p className="error" role="alert"><T>That word could not be removed. Please try again.</T></p> : null}
       </section>
 
-      <div className="stack">
+      <div className="stack notebook-delete">
         <button type="button" className="btn ghost small" disabled={removeList.isPending}
                 onClick={() => {
                   if (window.confirm(tr("Delete this notebook? Its words stay in My words."))) removeList.mutate();

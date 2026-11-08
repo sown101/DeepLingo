@@ -76,7 +76,7 @@ describe("Quick review (M1 S5)", () => {
       },
     };
     mountSession(api);
-    expect(await screen.findByRole("heading", { name: "Review" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Learn" })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("radio", { name: "Không nhớ" }).catch(() =>
       screen.getByRole("button", { name: "Không nhớ" })));
     const check = screen.queryByRole("button", { name: "Check" });

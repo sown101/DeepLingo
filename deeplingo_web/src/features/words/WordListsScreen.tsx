@@ -40,25 +40,18 @@ export function WordListsScreen() {
 
   return (
     <section className="stack word-lists">
-      <div className="row between">
+      <div className="notebooks-head">
         <h1><T>Notebooks</T></h1>
+        <form className="notebooks-create" onSubmit={submit}>
+          <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
+          <input id="new-list-name" type="text" placeholder={t("New notebook, e.g. “Travel”")} value={name} maxLength={60}
+                 onChange={(event) => setName(event.target.value)} />
+          <button type="submit" className="dl-icon-btn dl-icon-btn--primary" aria-label={t("Create notebook")} title={t("Create notebook")}
+                  disabled={!name.trim() || !language || create.isPending}>
+            <Icon name="plus" />
+          </button>
+        </form>
       </div>
-
-      {/* "All words" is a set like any notebook: open it to study every saved word. */}
-      <Link className="dl-card dl-card--compact dl-card--tap notebook-all" to="/words">
-        <span className="notebook-all__icon" aria-hidden="true"><Icon name="book" /></span>
-        <span><strong><T>All words</T></strong>
-          </span>
-      </Link>
-
-      <form className="card row" onSubmit={submit}>
-        <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
-        <input id="new-list-name" type="text" placeholder={t("New notebook, e.g. “Travel”")} value={name} maxLength={60}
-               onChange={(event) => setName(event.target.value)} />
-        <button type="submit" className="btn secondary" disabled={!name.trim() || !language || create.isPending}>
-          {create.isPending ? <T>Creating…</T> : <T>Create notebook</T>}
-        </button>
-      </form>
       {create.isError ? <p className="error" role="alert">{createError(create.error)}</p> : null}
 
       {listsQuery.isLoading || profileQuery.isLoading ? <p role="status"><T>Loading your notebooks…</T></p> : null}
@@ -68,21 +61,25 @@ export function WordListsScreen() {
           <button type="button" className="btn secondary" onClick={() => void listsQuery.refetch()}><T>Retry</T></button>
         </div>
       ) : null}
-      {listsQuery.isSuccess && listsQuery.data.length === 0 ? (
-        <div className="card empty-state"><Mascot state="listen" /><p className="muted"><T>No notebooks yet.</T></p></div>
-      ) : null}
       <ul className="word-list">
+        {/* "All words" is a set like any notebook: open it to study every saved word. */}
+        <li><Link className="notebook-all" to="/words">
+          <span className="notebook-all__icon" aria-hidden="true"><Icon name="book" /></span>
+          <strong><T>All words</T></strong>
+        </Link></li>
         {(listsQuery.data ?? []).map((list) => (
           <li key={list.id} className="card word-row notebook-tile">
             <Link to={`/words/lists/${encodeURIComponent(list.id)}`}>
-              <span className="notebook-topic-icon" aria-hidden="true">▤</span>
               <span className="expression">{list.name}</span>
               <span className="dl-chip dl-chip--neutral notebook-language">{list.languageCode.toUpperCase()}</span>
-              <strong className="notebook-count">{list.wordCount}</strong>
+              <span className="notebook-count">{t("{n} words", { n: list.wordCount })}</span>
             </Link>
           </li>
         ))}
       </ul>
+      {listsQuery.isSuccess && listsQuery.data.length === 0 ? (
+        <div className="card empty-state"><Mascot state="listen" /><p className="muted"><T>No notebooks yet.</T></p></div>
+      ) : null}
     </section>
   );
 }

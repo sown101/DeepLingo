@@ -39,8 +39,7 @@ for (const language of ["en", "zh"]) {
       }
       return url.origin === "http://localhost:5173" ? route.continue() : route.abort();
     });
-    await page.goto("/review/quick?mode=familiarize");
-    await page.getByRole("tab", { name: "Grammar", exact: true }).click();
+    await page.goto("/review/quick?mode=grammar");
     await expect(page.getByRole("tab", { name: "Grammar", exact: true })).toHaveAttribute("aria-selected", "true");
     expect(writes).toHaveLength(0);
     await page.getByRole("button", { name: "Start" }).click();

@@ -101,14 +101,11 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .library-screen .library-body .status.pending, .library-screen .library-body .status.processing { background: var(--blue-tint); color: var(--blue-text); }
 .library-screen .library-body .status.failed { background: var(--danger-tint); color: var(--danger-text); }
 .empty-state .dl-mascot-art { margin-inline: auto; }
-.word-lists .word-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.notebook-tile { min-height: 160px; display: flex; flex-direction: column; align-items: stretch; padding: var(--space-2); position: relative; }
-.notebook-tile > a { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--space-2); text-decoration: none; color: var(--label); }
+.word-lists .word-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3) var(--space-2); }
+.notebook-tile { min-height: 160px; display: flex; flex-direction: column; align-items: stretch; padding: var(--space-2); position: relative; box-shadow: var(--shadow-card), 0 6px 0 -3px color-mix(in srgb, var(--card) 80%, var(--separator)), 0 12px 0 -6px color-mix(in srgb, var(--card) 55%, var(--separator)); }
+.notebook-tile > a { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-decoration: none; color: var(--label); }
 .notebook-tile > a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
-.notebook-tile .expression { font: 600 17px/22px var(--font-sans); overflow-wrap: anywhere; }
-.notebook-topic-icon { display: grid; place-items: center; width: var(--mascot-icon); height: var(--mascot-icon); border-radius: var(--radius-pill); background: var(--blue-tint); color: var(--blue); font-size: 24px; }
-.word-lists > form { padding: var(--space-2); }
-.word-lists > form input { flex: 1; min-width: 0; }
+.notebook-tile .expression { color: var(--label); font: 600 20px/25px var(--font-sans); overflow-wrap: anywhere; }
 .word-lists > .btn, .word-list-detail > .btn { align-self: flex-start; }
 .word-list-detail .word-list, .my-words .word-list { gap: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow-card); }
 .word-list-detail .word-row, .my-words .word-row { border-radius: 0; border: 0; border-bottom: 1px solid var(--separator); box-shadow: none; padding: var(--space-2) var(--space-3); }

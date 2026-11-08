@@ -26,22 +26,50 @@
 .my-words .words-empty > svg { width:var(--space-5); height:var(--space-5); }
 @media (max-width:699px) { .my-words .mode-tabs .choice { font-size:13px; } }
 
-/* Quizlet-style study modes at the top of a word set (2026-11-05). */
-.study-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-1); }
-.study-mode { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); color: var(--label); text-decoration: none; }
-.study-mode__icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--radius-md); background: var(--blue-tint); color: var(--blue-text); }
-.study-mode__icon svg { width: 24px; height: 24px; }
-.study-mode__text { display: flex; flex-direction: column; min-width: 0; }
-.study-mode__text strong { font: 600 17px/22px var(--font-sans); }
-.study-mode__text span { color: var(--label-2); font: 400 13px/18px var(--font-sans); }
-.notebook-all { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); color: var(--label); text-decoration: none; }
-.notebook-all__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--blue-tint); color: var(--blue-text); }
-.notebook-all__icon svg { width: 22px; height: 22px; }
+/* The study modes of a set: Learn is the main action, the others sit beside it. */
+.study-modes { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:var(--space-1); }
+.study-mode { display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:var(--space-2); min-height:calc(var(--space-8) * 2); padding:var(--space-2); color:var(--label); text-decoration:none; }
+.study-mode strong { font:600 17px/22px var(--font-sans); }
+.study-mode__icon { display:grid; place-items:center; flex:none; width:var(--touch-min); height:var(--touch-min); border-radius:var(--radius-pill); background:var(--blue-tint); color:var(--blue-text); }
+.study-mode__icon svg { width:24px; height:24px; }
+.study-mode--primary { background:var(--blue-strong); color:var(--on-blue); }
+.study-mode--primary .study-mode__icon { background:color-mix(in srgb, var(--on-blue) 20%, transparent); color:var(--on-blue); }
 
-.notebook-add { margin-left:auto; }
-.notebook-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-1); }
-.notebook-stats .dl-card { display:flex; flex-direction:column; gap:2px; }
-.notebook-stats strong { font:700 28px/34px var(--font-display); }
-.notebook-tile a { display:flex; align-items:center; gap:var(--space-1); }
-.notebook-language { margin-left:auto; }
-.notebook-count { font:600 17px/22px var(--font-sans); }
+/* Notebook shelf */
+.notebooks-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); }
+.notebooks-create { display:flex; flex:0 1 calc(var(--content-max) / 2); min-width:0; align-items:center; gap:var(--space-1); padding:var(--space-half); border-radius:var(--radius-pill); background:var(--card); box-shadow:var(--shadow-card); }
+.notebooks-create input { flex:1; min-width:0; border:0; background:transparent; box-shadow:none; padding-inline:var(--space-2); }
+.notebooks-create .dl-icon-btn { flex:none; }
+.notebook-all { display:flex; flex-direction:column; justify-content:space-between; gap:var(--space-2); height:100%; min-height:calc(var(--space-8) * 2.5); padding:var(--space-2); border-radius:var(--radius-lg); background:var(--blue-strong); color:var(--on-blue); text-decoration:none; box-shadow:var(--shadow-card); }
+.notebook-all strong { font:600 20px/25px var(--font-sans); }
+.notebook-all__icon { display:grid; place-items:center; width:var(--touch-min); height:var(--touch-min); border-radius:var(--radius-pill); background:color-mix(in srgb, var(--on-blue) 20%, transparent); }
+.notebook-all__icon svg { width:24px; height:24px; }
+.notebook-language { order:-1; }
+.notebook-count { margin-top:auto; color:var(--label-2); font:400 15px/20px var(--font-sans); }
+
+/* One notebook */
+.word-list-detail { width:100%; max-width:var(--content-max); margin-inline:auto; }
+.notebook-hero { display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-2); }
+.notebook-hero .page-head { margin:0; }
+.notebook-hero h1 { margin:0; overflow-wrap:anywhere; }
+.notebook-add { margin-left:auto; flex:none; }
+.notebook-meter { display:block; }
+.word-list-detail .notebook-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
+.word-list-detail .notebook-filters .choice { min-width:0; padding:var(--space-1) var(--space-half); font:500 15px/20px var(--font-sans); background:transparent; }
+.word-list-detail .notebook-filters .choice.active { background:var(--card); color:var(--label); box-shadow:var(--shadow-card); }
+.word-list-detail .word-list:empty { display:none; }
+.word-list-detail .words-empty { display:flex; align-items:center; flex-direction:column; gap:var(--space-2); padding:var(--space-6); color:var(--label-3); }
+.word-list-detail .words-empty > svg { width:var(--space-5); height:var(--space-5); }
+.notebook-word { position:relative; display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:var(--space-half) var(--space-2); }
+.notebook-word__stage { width:var(--space-1); height:var(--space-1); margin-top:var(--space-1); border-radius:var(--radius-pill); box-shadow:inset 0 0 0 2px var(--blue-strong); }
+.notebook-word__stage.is-using { background:var(--success); box-shadow:none; }
+.notebook-word__main { padding-right:calc(var(--touch-min) * 2); }
+.notebook-word__main p { margin:var(--space-half) 0 0; color:var(--label-2); }
+.notebook-word .expression { color:var(--label); font:600 20px/25px var(--font-sans); }
+.notebook-word .word-remove { position:absolute; top:var(--space-1); right:var(--space-1); color:var(--label-3); background:transparent; }
+.notebook-word .word-remove:hover { color:var(--danger-text); background:var(--danger-tint); }
+.notebook-word .word-examples { grid-column:2; }
+.notebook-word .word-examples-toggle { position:absolute; top:var(--space-1); right:calc(var(--space-1) + var(--touch-min)); background:transparent; color:var(--label-3); }
+.notebook-delete { align-items:center; }
+.notebook-delete .btn { color:var(--danger-text); }
+@media (max-width:699px) { .word-list-detail .notebook-filters .choice { font-size:13px; } .notebooks-create { flex-basis:100%; } }

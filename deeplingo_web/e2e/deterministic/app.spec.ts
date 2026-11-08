@@ -611,7 +611,7 @@ test.describe("deterministic browser gate — signed in", () => {
 
   test("Quick review runs a server batch through its own next and ends on server completion", async ({ page }) => {
     await page.goto("/review/quick");
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Learn", level: 1 })).toBeVisible();
     await page.getByRole("radio", { name: "con voi" }).click();
     await page.getByRole("button", { name: "Check" }).click();
     await expect(page.getByText("Correct.")).toBeVisible();
@@ -1079,7 +1079,8 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("navigation", { name: "Primary" })).not.toBeVisible();
     await expect(page.getByRole("button", { name: "Surprise me" })).toBeVisible();
     await page.goto("/agent?mode=voice");
-    await page.getByRole("link", { name: "What the agent knows about you", exact: true }).click();
+    await expect(page.getByRole("link", { name: "What the agent knows about you", exact: true })).toHaveCount(0);
+    await page.goto("/account");
     await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();
   });

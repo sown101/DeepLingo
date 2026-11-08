@@ -68,10 +68,12 @@ export function MyWordsScreen() {
 
   return (
     <section className="stack my-words">
-      <div className="page-head page-head--back">
-        <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
-        <h1><T>All words</T></h1>
-      </div>
+      <header className="dl-card notebook-hero">
+        <div className="page-head page-head--back">
+          <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
+          <h1><T>All words</T></h1>
+        </div>
+      </header>
 
       <StudyModes />
 

@@ -103,7 +103,7 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await page.getByRole("button", { name: "Close agent" }).click();
     await page.goto("/review/quick?mode=grammar");
     await expect(page.getByRole("list", { name: "Grammar roadmap" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Review", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Learn", exact: true })).toHaveCount(1);
     await expect(page.getByText("Right and wrong answers are saved separately for each grammar point.")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("grammar-review.png"), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
