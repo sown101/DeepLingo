@@ -10,6 +10,9 @@ from app.modules.learning.application.session_events import SessionEventsService
 from app.modules.learning.application.speaking_history import SpeakingHistoryService
 from app.modules.learning.infrastructure.session_events import RedisSessionText, SpeakingSessionRepository
 from app.modules.learning.infrastructure.session_event_queue import CelerySessionEventQueue
+from app.modules.review.application.speaking_review import SpeakingReviewService
+from app.modules.review.infrastructure.speaking_reviews import SpeakingReviewRepository
+from app.modules.review.infrastructure.fsrs_adapter import FSRSAdapter
 from app.platform.config import settings
 
 
@@ -24,6 +27,7 @@ def get_session_events_service():
         queue=CelerySessionEventQueue(),
         model=_language_model(settings.COMPANION_SESSION_EVENTS_MODEL or settings.AI_EXTRACTION_MODEL),
         rungs=get_word_targets_service(),
+        reviews=SpeakingReviewService(store=SpeakingReviewRepository(service_client()), adapter=FSRSAdapter()),
     )
 
 

@@ -10,6 +10,7 @@ import { Icon } from "../design/Icon";
 import "./navigation.css";
 import { AgentPanelContext } from "./AgentPanelContext";
 import type { CompanionPhase } from "../features/companion/CompanionConversation";
+import { agentConversationParams } from "../features/companion/agentConversationParams";
 
 const AgentDock = lazy(() => import("../features/companion/AgentDock").then(module => ({ default: module.AgentDock })));
 
@@ -26,12 +27,11 @@ export function AppShell() {
   const accountButton = useRef<HTMLButtonElement>(null);
   const [agentHost, setAgentHost] = useState<HTMLDivElement | null>(null);
   const [videoPhase, setVideoPhase] = useState<CompanionPhase>("ready");
-  const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase }), [agentHost]);
+  const [agentSegmentId, setAgentSegmentId] = useState<string | null>(null);
+  const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase, onSegmentChange: setAgentSegmentId }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
   const showAgentLauncher = !onAgentPage;
-  const item = location.pathname.match(/^\/library\/videos\/([0-9a-f-]{36})(?:\/|$)/i)?.[1];
-  const agentParams = new URLSearchParams({ mode: "voice", entry: item ? "video" : location.pathname.startsWith("/review") ? "review" : "home" });
-  if (item) agentParams.set("item", item);
+  const agentParams = agentConversationParams(location.pathname, location.search, agentSegmentId);
 
   function closeAgent() {
     setAgentOpen(false);
@@ -112,7 +112,7 @@ export function AppShell() {
           </Suspense>
         </main>
         {agentOpen && !onAgentPage ? <Suspense fallback={<p role="status"><T>Opening agent…</T></p>}>
-          <AgentDock key={location.pathname} onClose={closeAgent} onVideoHost={setAgentHost} videoPhase={videoPhase} />
+          <AgentDock key={location.pathname} onClose={closeAgent} onVideoHost={setAgentHost} videoPhase={videoPhase} segmentId={agentSegmentId} />
         </Suspense> : null}
       </div></AgentPanelContext.Provider>
       {showAgentLauncher ? <div className="agent-launcher dl-agent dl-glass" role="group" aria-label="Tata">

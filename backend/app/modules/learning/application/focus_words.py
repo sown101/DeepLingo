@@ -50,12 +50,15 @@ class FocusWordChooser:
         if topic_id is not None and str(topic_id) not in notebooks:
             raise SpeakingPracticeError("not_found", "companion_topic_not_found", "That topic was not found.")
         if not due:
+            if topic_id is not None:
+                return FocusChoice(title=str(notebooks[str(topic_id)].get("name") or GENERAL_TOPIC),
+                                   topic_id=topic_id, items=[])
             return None
         members = {group_id: {concept_of[str(saved_id)] for saved_id in self.group_items.saved_ids(UUID(group_id))
                               if str(saved_id) in concept_of} for group_id in notebooks}
         due_in = {group_id: [value for value in due if value in concept_ids]
                   for group_id, concept_ids in members.items()}
-        chosen = str(topic_id) if topic_id is not None and due_in.get(str(topic_id)) else None
+        chosen = str(topic_id) if topic_id is not None else None
         title = None
         if chosen is None and topic_id is None:
             candidates = {group_id: (str(notebooks[group_id].get("name") or GENERAL_TOPIC), words)
@@ -72,7 +75,7 @@ class FocusWordChooser:
             words = (due_in[chosen] if chosen else due)
         words = words[:MAX_ITEMS]
         items = self.catalog.select(user_id, [UUID(value) for value in words], language_code=language_code,
-                                    support_language_code=support_language_code)
+                                    support_language_code=support_language_code) if words else []
         return FocusChoice(title=title, topic_id=UUID(chosen) if chosen else None, items=items)
 
     def _by_video(self, user_id: UUID, concept_ids: list[str]) -> dict[str, list[str]]:

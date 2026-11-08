@@ -162,11 +162,11 @@ def test_the_learner_can_change_the_topic_but_only_to_one_of_their_own_notebooks
     assert raised.value.code == "companion_topic_not_found"
 
 
-def test_a_topic_with_nothing_due_falls_back_to_all_due_words():
+def test_a_topic_with_nothing_due_stays_in_the_selected_notebook():
     due, quiet = ids(3), ids(2)
     chooser, groups = make_chooser(due=due, notebooks={"Quiet": quiet})
     pick = choose(chooser, groups["Quiet"])
-    assert pick.topic_id is None and len(pick.items) == 3
+    assert pick.topic_id == groups["Quiet"] and pick.title == "Quiet" and pick.items == []
 
 
 def test_without_notebooks_all_due_words_are_practised_together():

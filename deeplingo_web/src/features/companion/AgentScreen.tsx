@@ -22,6 +22,7 @@ export function AgentScreen() {
       next.set("entry", "home");
       next.delete("item");
       next.delete("scope");
+      next.delete("segment");
     }
     return `/agent?${next}`;
   }

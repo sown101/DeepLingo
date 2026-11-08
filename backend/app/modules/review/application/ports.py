@@ -40,4 +40,5 @@ class ReviewEventStore(Protocol):
 class SchedulingAlgorithm(Protocol):
     """FSRS math lives only in the infrastructure FSRSAdapter."""
 
-    def apply(self, *, review_state: ReviewState, grade: ReviewGrade) -> FSRSTransition: ...
+    def apply(self, *, review_state: ReviewState, grade: ReviewGrade,
+              reviewed_at: datetime | None = None) -> FSRSTransition: ...
