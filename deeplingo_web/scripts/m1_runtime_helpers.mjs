@@ -94,39 +94,30 @@ export async function verifyProductHome(page, base) {
   await page.goto(base + "/home");
   await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
   const [plan, calendar, words] = await projections;
-  await page.getByRole("heading", { name: "This week", level: 2, exact: true }).waitFor();
-  await page.getByRole("heading", { name: "Words in practice", level: 2, exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Activity", level: 2, exact: true }).waitFor();
+  await page.getByRole("heading", { name: "About to forget", level: 2, exact: true }).waitFor();
   await page.waitForFunction(() => {
     const home = document.querySelector(".home-screen");
     return home?.getAttribute("aria-busy") === "false" && !home.querySelector(".home-skeleton");
   });
   const matches = await page.evaluate(({ plan, calendar, words }) => {
     const home = document.querySelector(".home-screen");
-    const open = plan.items.filter(item => item.status === "open");
-    const featured = open.find(item => item.kind === "video_practice");
-    const labels = { review: "Review", video_practice: "Watch a video", my_words: "My words", add_video: "Add a video" };
-    const label = item => item.kind === "conversation"
-      ? item.companion_entry === "home" ? "Talk about a topic" : "Talk with your companion" : labels[item.kind];
-    const expectedSuggestions = open.filter(item => item !== featured).map(item => "Start: " + label(item));
-    const actualSuggestions = [...home.querySelectorAll(".home-suggestion-open")].map(el => el.getAttribute("aria-label"));
-    const monday = new Date();
-    monday.setHours(12, 0, 0, 0);
-    monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
-    const dates = new Set(Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(monday); date.setDate(date.getDate() + index);
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    }));
-    const attempts = calendar.days.filter(day => dates.has(day.date)).reduce((sum, day) => sum + day.attempts, 0);
-    const expectedWords = words.words.filter(word => word.saved && word.status === "active").slice(0, 3).map(word => word.text.trim());
-    const actualWords = [...home.querySelectorAll(".home-word-chips a")].map(el => el.textContent.trim());
+    const featured = plan.items.find(item => item.status === "open" && item.kind === "video_practice");
+    const today = new Date();
+    const end = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const shown = [...home.querySelectorAll(".home-heatmap-cell[title]")].map(el => el.getAttribute("title"));
+    const expectedCells = shown.every(title => {
+      const [date, attempts] = title.split(": ");
+      return date <= end && Number(attempts) === (calendar.days.find(day => day.date === date)?.attempts ?? 0);
+    });
+    const due = words.words.filter(word => word.saved && word.status === "active" && word.next_review_at && new Date(word.next_review_at) <= today)
+      .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at)).slice(0, 3).map(word => word.text.trim());
+    const actualWords = [...home.querySelectorAll(".home-word-chips .dl-chip")].map(el => el.textContent.trim());
     return home.querySelectorAll(".home-evidence-card").length === 2 &&
-      home.querySelectorAll(".home-week-bar").length === 7 &&
-      home.querySelector('.home-evidence-card[aria-label="This week"] .home-evidence-note')?.textContent.trim() === `${attempts} practice attempts this week.` &&
-      JSON.stringify(actualWords) === JSON.stringify(expectedWords) &&
-      JSON.stringify(actualSuggestions) === JSON.stringify(expectedSuggestions) &&
-      Boolean(home.querySelector(".home-empty")) === (open.length === 0) &&
+      home.querySelectorAll(".home-heatmap-week").length === 13 && expectedCells &&
+      JSON.stringify(actualWords) === JSON.stringify(due) &&
       home.querySelectorAll(".home-featured").length === (featured ? 1 : 0) &&
-      (!featured || home.querySelector(".home-featured h2")?.textContent.trim() === (featured.video_title || label(featured)));
+      (!featured || home.querySelector(".home-featured h2")?.textContent.trim() === (featured.video_title || "Watch a video"));
   }, { plan, calendar, words });
   // Keep learner words, video titles and projection payloads out of failure logs.
   if (!matches) throw new Error("Home does not match server projections");

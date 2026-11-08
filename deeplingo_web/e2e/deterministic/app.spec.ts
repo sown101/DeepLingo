@@ -303,20 +303,20 @@ test.describe("deterministic browser gate — signed in", () => {
     await mockBackend(page);
   });
 
-  test("Home shows server suggestions without the removed greeting and footer", async ({ page }) => {
+  test("Home shows the video in progress without a suggestion list", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
     await expect(page.getByText("Chào bạn! Hôm nay mình có vài gợi ý nhỏ.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Listen to the greeting" })).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Suggestions for today" }).getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByText("Suggested for you")).toHaveCount(0);
     await expect(page.getByText("3-day streak")).toHaveCount(0);
     // The old cards are gone: the suggestions already cover them.
     await expect(page.getByRole("heading", { name: "Quick review" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Continue learning" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Continue watching" })).toHaveCount(0);
-    // Nothing opens until the learner chooses; Start opens the existing Watch screen.
+    // Nothing opens until the learner chooses; Resume opens the existing Watch screen.
     await expect(page).toHaveURL(/\/home$/);
-    await page.getByRole("button", { name: "Start: Watch a video" }).click();
+    await page.getByRole("button", { name: "Resume this video" }).click();
     await expect(page).toHaveURL(new RegExp(`/library/videos/${LIB_ID}/watch$`));
   });
 
@@ -1027,8 +1027,8 @@ test.describe("deterministic browser gate — signed in", () => {
   test("learner statistics render from read-only server projections", async ({ page }) => {
     await page.clock.setFixedTime(new Date(2026, 9, 14, 12));
     await page.goto("/home");
-    await expect(page.getByText("6 practice attempts this week.")).toBeVisible();
-    await expect(page.getByRole("img", { name: /Monday: 2.*Tuesday: 2.*Wednesday: 2/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /practice attempts in the last 13 weeks/ })).toBeVisible();
+    await expect(page.locator(".home-heatmap-week")).toHaveCount(13);
     await expect(page.getByText("3-day streak")).toHaveCount(0);
   });
 

@@ -4,6 +4,50 @@ import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
 import { localDay } from "../plan/planModels";
 import type { ActivityCalendar } from "../progress/progressApi";
+import type { MyWord } from "../words/wordsModels";
+
+export const HEATMAP_DAYS = 91;
+const WEEKS = 13;
+
+/** Weeks of Monday-to-Sunday days, the last one holding today; days after today are left out. */
+function heatmapWeeks(today: Date, calendar: ActivityCalendar) {
+  const monday = new Date(today);
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7 - (WEEKS - 1) * 7);
+  const end = localDay(today);
+  return Array.from({ length: WEEKS }, (_, week) => Array.from({ length: 7 }, (_, day) => {
+    const date = new Date(monday);
+    date.setDate(date.getDate() + week * 7 + day);
+    const key = localDay(date);
+    return key > end ? null : { key, attempts: calendar.days.find(item => item.date === key)?.attempts ?? 0 };
+  }));
+}
+
+function level(attempts: number, peak: number) {
+  return attempts === 0 ? 0 : Math.min(4, Math.ceil(attempts / peak * 4));
+}
+
+/** Saved words whose review time has come, longest overdue first. */
+export function dueWords(words: MyWord[], now: Date) {
+  return words
+    .filter(word => word.saved && word.status === "active" && word.nextReviewAt !== null && new Date(word.nextReviewAt) <= now)
+    .sort((a, b) => a.nextReviewAt!.localeCompare(b.nextReviewAt!));
+}
+
+export function ActivityHeatmap({ calendar }: { calendar: ActivityCalendar }) {
+  const t = useT();
+  const weeks = heatmapWeeks(new Date(), calendar);
+  const cells = weeks.flat().filter(cell => cell !== null);
+  const peak = Math.max(1, ...cells.map(cell => cell.attempts));
+  const total = cells.reduce((sum, cell) => sum + cell.attempts, 0);
+  return <div className="home-heatmap" role="img" aria-label={t("{n} practice attempts in the last 13 weeks", { n: total })}>
+    {weeks.map((week, index) => <div className="home-heatmap-week" key={index}>
+      {week.map((cell, day) => cell
+        ? <span key={cell.key} className={`home-heatmap-cell level-${level(cell.attempts, peak)}`} title={`${cell.key}: ${cell.attempts}`} />
+        : <span key={day} className="home-heatmap-cell empty" />)}
+    </div>)}
+  </div>;
+}
 
 export function HomeEvidence({ calendar, calendarFailed, retryCalendar, languageCode }: {
   calendar?: ActivityCalendar; calendarFailed: boolean; retryCalendar: () => void; languageCode: string;
@@ -13,42 +57,24 @@ export function HomeEvidence({ calendar, calendarFailed, retryCalendar, language
   const wordQuery = useQuery({
     queryKey: ["home", "words", languageCode], queryFn: () => words.list(languageCode), retry: false,
   });
-  const activeWords = wordQuery.data?.words.filter(word => word.saved && word.status === "active").slice(0, 3) ?? [];
-  const monday = new Date();
-  monday.setHours(12, 0, 0, 0);
-  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(monday);
-    date.setDate(date.getDate() + index);
-    return { date, attempts: calendar?.days.find(day => day.date === localDay(date))?.attempts ?? 0 };
-  });
-  const peak = Math.max(1, ...days.map(day => day.attempts));
+  const due = dueWords(wordQuery.data?.words ?? [], new Date());
 
   return <div className="home-evidence">
-    <section className="dl-card home-evidence-card" aria-label={t("This week")}>
-      <div className="home-card-heading"><h2><T>This week</T></h2><span><T>Practice attempts per day</T></span></div>
+    <section className="dl-card home-evidence-card" aria-label={t("Activity")}>
+      <div className="home-card-heading"><h2><T>Activity</T></h2></div>
       {calendarFailed ? <div className="home-secondary-state"><p><T>Your activity could not be loaded.</T></p><button type="button" className="btn ghost small" onClick={retryCalendar}><T>Retry</T></button></div>
         : !calendar ? <div className="home-skeleton home-skeleton-chart" aria-label={t("Loading activity…")} />
-        : <>
-          <div className="home-week" role="img" aria-label={days.map(day => `${day.date.toLocaleDateString(t("en-US"), { weekday: "long" })}: ${day.attempts}`).join(", ")}>
-            {days.map(({ date, attempts }) => <span key={localDay(date)} className={attempts >= peak / 2 ? "home-week-bar active" : "home-week-bar"} style={{ height: `${Math.max(4, attempts / peak * 48)}px` }} />)}
-          </div>
-          <div className="home-week-days" aria-hidden="true">{days.map(({ date }) => <span key={localDay(date)}>{date.toLocaleDateString(t("en-US"), { weekday: t("en-US") === "vi-VN" ? "narrow" : "short" })}</span>)}</div>
-          <p className="home-evidence-note"><T n={days.reduce((sum, day) => sum + day.attempts, 0)}>{"{n} practice attempts this week."}</T></p>
-        </>}
+        : <ActivityHeatmap calendar={calendar} />}
     </section>
-    <section className="dl-card home-evidence-card" aria-label={t("Words in practice")}>
-      <div className="home-card-heading"><h2><T>Words in practice</T></h2><Link to="/words"><T>Tap to open notebook</T></Link></div>
+    <section className="dl-card home-evidence-card" aria-label={t("About to forget")}>
+      <div className="home-card-heading"><h2><T>About to forget</T></h2></div>
       {wordQuery.isPending ? <div className="home-skeleton home-skeleton-chart" aria-label={t("Loading words…")} />
         : wordQuery.isError ? <div className="home-secondary-state"><p><T>Your words could not be loaded.</T></p><button type="button" className="btn ghost small" onClick={() => void wordQuery.refetch()}><T>Retry</T></button></div>
-        : activeWords.length ? <>
-          <div className="home-word-chips">{activeWords.map(word => {
-            const state = word.rung >= 4 ? "independent" : word.rung === 3 ? "assisted" : "todo";
-            const label = state === "independent" ? t("Used independently") : state === "assisted" ? t("Used with support") : t("Not yet used");
-            return <Link to="/words" key={word.conceptId} className={`dl-chip dl-chip--${state}`} lang={word.languageCode} aria-label={`${word.text} — ${label}`}>{word.text}</Link>;
-          })}</div>
-          <p className="home-word-legend"><span><T>Used independently</T></span><span><T>Used with support</T></span><span><T>Not yet used</T></span></p>
-        </> : <p className="home-evidence-note"><T>Save words from a video to practise them here.</T></p>}
+        : due.length ? <>
+          <p className="home-due-count"><T n={due.length}>{"{n} words to review today"}</T></p>
+          <div className="home-word-chips">{due.slice(0, 3).map(word => <span key={word.conceptId} className="dl-chip dl-chip--todo" lang={word.languageCode}>{word.text}</span>)}</div>
+          <Link className="dl-btn dl-btn--primary home-due-action" to="/review/quick"><T>Review now</T></Link>
+        </> : <p className="home-evidence-note"><T>Nothing to review today.</T></p>}
     </section>
   </div>;
 }
