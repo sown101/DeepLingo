@@ -9,7 +9,7 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 Bản ghi lời nói có đồng ý riêng (PRD FR-3.11) 2026-11-07: **code written**, **tested locally** với dữ liệu giả. Đồng ý thứ hai mặc định tắt, hỏi một lần trong màn hội thoại sau khi đã cho phép giọng nói, bật/tắt ở Profile; server chỉ lưu khi cả đồng ý giọng nói và đồng ý bản ghi đang bật (kiểm lúc bắt đầu và lúc lưu). Lưu theo lượt của hội thoại Live: lời người học, lượt agent trước, bản nhận dạng và điểm theo từ của Azure, ngôn ngữ, video/chủ đề, bậc Help, lỗi ngữ pháp kèm câu gốc; không audio, không log. Profile xem theo trang, xóa từng lượt/xóa hết; tệp xuất có bản ghi; xóa tài khoản xóa theo; hàm dọn dữ liệu xóa sau 12 tháng. Migration `20261107120000_speech_transcripts.sql` **chưa áp dụng** ở môi trường nào. Chưa làm: hội thoại dự phòng, Flutter. Đã chốt 2026-11-07 (Q18): thu hồi chỉ ngừng lưu lượt sau, bản ghi cũ giữ tới khi xóa hoặc hết 12 tháng; agent đọc tối đa 8 lượt gần nhất của chính người học trong ngôn ngữ đang học (mỗi lượt 160 ký tự, cả khối 1.500 ký tự, khoảng 400 token) khi cả hai đồng ý đang bật, prompt `companion-realtime-v7`.
 
-Live cost and latency (2026-11-08): **code written**, **tested locally** (fake socket); Vertex accepted the new setup on one real connection. Context window compression (trigger 6000, target 3000 tokens) and a 1000 ms end-of-turn silence default. Not deployed; not tried with a human voice.
+Live cost and latency (2026-11-08): context window compression (trigger 6000, target 3000 tokens) and a 1000 ms end-of-turn silence default. Agent fixes (2026-11-08): a running Live session stops within about 5 s of a revoked or unreadable voice consent; the analysis worker re-reads consent before and after the model call; sessions opened together hold their granted seconds (the counter is still in memory and resets on restart); a Live dictionary lookup is limited to 2 s. **Tested locally** with fakes and deployed to development; Vertex accepted the compression setup on one real connection. Live is off there; not tried with a human voice.
 
 Agent correctness (`codex/agent-correctness`, 2026-11-07): **code written**, **tested locally**, and deployed to development (migration `20261107090825_agent_word_evidence_review.sql` applied to `learning-app`, ledger `20261107142301`; VM API/worker image `c996eca67075`, rollback image `5a24e0d08efd` kept in `/home/Lenovo/agent-correctness-20261107/`; Hosting version `99e94edcb9fcb08e`, previous release `3cea2382d646e38a` kept). JAM rechecks voice consent at every step; an explicitly chosen notebook stays in scope even with nothing due; paused words earn evidence; only independent use counts as an FSRS Good review on `concept_to_meaning`, once per word per session; Tata keeps the notebook and video sentence when expanded. Rules in PRD FR-3.1/3.4/3.5. Not **verified in a real environment** with a real conversation (no AI/Azure call, Live still off). Evidence is in the commit message.
 
@@ -188,12 +188,12 @@ owner's request (the previous Caddyfile is kept beside it as `.before-ip-change`
 - Supabase `learning-app` (`sqlcckgdfxyrepqawahn`): every migration in `backend/supabase/migrations/` is applied; the latest are
   `agent_word_evidence_review` (ledger `20261107142301`) and FR-3.11 `speech_transcripts` (ledger `20261108051456`, applied 2026-11-08
   with the owner's approval; RLS on, no anon/authenticated grant). The ledger versions differ from the file-name versions; trust the ledger.
-- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-main:a1ec379-910b1278eaeb` built from `main` at
-  `a1ec379` (2026-11-08; environment, command, mounts, ports and networks unchanged; API and worker source bytes match the commit). API
-  `https://34-143-205-183.sslip.io/api/v1/v3`. Release files and the rollback override (previous image `c996eca67075`) are in
-  `/home/Lenovo/main-release-a1ec379/`; an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
-- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves version `bad6be413476cbe0` built from `a1ec379` (2026-11-08; 48 public files
-  match the build byte for byte, six SPA routes and security headers unchanged, CORS from the site passes); previous version `99e94edcb9fcb08e` kept for rollback.
+- VM `deeplingo-vm` (`asia-southeast1-c`): API and Celery worker run image `deeplingo-main:0e17f44-1dfe9d7442d3` built from `main` at
+  `0e17f44` (2026-11-08; environment, command, mounts, ports and networks unchanged; API and worker source bytes match the commit). API
+  `https://34-143-205-183.sslip.io/api/v1/v3`. Release files and the rollback override (previous image from `cb49cc9`) are in
+  `/home/Lenovo/main-release-0e17f44/`; an image cannot undo a schema change. The VM is reached with `gcloud compute start-iap-tunnel` plus OpenSSH.
+- Firebase Hosting `project-c9cce631-2bba-4b32-a76` serves version `d467d22291633fa0` built from `0e17f44` (2026-11-08; 48 public files
+  match the build byte for byte, six SPA routes and security headers unchanged, CORS from the site passes); previous version `bad6be413476cbe0` kept for rollback.
 - Flutter (`deeplingo_app`) was not deployed or updated.
 
 ## Tests (tested locally)
