@@ -75,8 +75,9 @@ for (const scenario of [{ language: "en", word: "airport", width: 1280, entry: "
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.getByLabel("Transcript")).toContainText(scenario.language === "zh" ? "机场" : "airport");
     await expect.poll(() => microphoneFrames).toBeGreaterThan(0);
-    const framesAtEnd = microphoneFrames;
     await page.getByRole("button", { name: "End", exact: true }).click();
+    // Counted after the click: on a slow machine the click itself outlasts the 100 ms send interval.
+    const framesAtEnd = microphoneFrames;
     await expect(page.getByText("You ended the conversation.", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Speaking practice update" })).toContainText("Used with support");
     expect(microphoneFrames).toBeLessThanOrEqual(framesAtEnd + 1);
