@@ -75,3 +75,5 @@
 
 .grammar-roadmap .grammar-point-list, .grammar-roadmap ol, .grammar-roadmap ul.grammar-points { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); align-items:start; }
 .review-screen .review-controls .mode-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.review-screen .review-controls .mode-tabs { width:100%; }
+.review-screen .review-controls .mode-tab { min-width:0; padding-inline:var(--space-half); white-space:normal; line-height:18px; }
