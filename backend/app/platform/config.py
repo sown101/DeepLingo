@@ -140,7 +140,7 @@ class Settings(BaseSettings):
     COMPANION_REALTIME_MAX_SESSION_SECONDS: int = Field(default=600, ge=30, le=1800)
     COMPANION_REALTIME_DAILY_SECONDS: int = Field(default=1800, ge=60, le=14400)
     COMPANION_REALTIME_MAX_CONCURRENT: int = Field(default=3, ge=1, le=50)
-    COMPANION_REALTIME_SILENCE_MS: int = Field(default=1500, ge=200, le=5000)
+    COMPANION_REALTIME_SILENCE_MS: int = Field(default=1000, ge=200, le=5000)
 
     @property
     def ai_runtime_api_key(self) -> str:
