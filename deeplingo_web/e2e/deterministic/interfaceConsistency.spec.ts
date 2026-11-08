@@ -27,6 +27,8 @@ async function fixture(page: Page) {
       if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });
       if (path === `${API}/vocabulary-estimate`) return json([]);
       if (path === `${API}/agent/consent`) return json({ status: "granted", decided_at: "2026-10-31T01:00:00Z" });
+      if (path === `${API}/agent/transcripts/consent`) return json({ status: "revoked", decided_at: "2026-11-07T01:00:00Z", active: false });
+      if (path === `${API}/agent/transcripts`) return json({ transcripts: [], next_before: null });
       if (path === `${API}/grammar-review`) return json({ language: "en", support_language: "vi", levels: ["A1"], bank_hash: "a".repeat(64),
         topics: [{ key: "be", title: "To be" }], points: [{ key: "be.present", title: "Present tense", topic_key: "be", correct_count: 1, incorrect_count: 0 }], questions: [] });
       if (path.endsWith("/examples")) return json({ examples: [] });

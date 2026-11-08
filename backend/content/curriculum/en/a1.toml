@@ -1,4 +1,4 @@
-# DRAFT (2026-10-15): drafted by the AI, awaiting the owner's review.
+# DRAFT (2026-10-15, extended 2026-11-07): drafted by the AI, awaiting the owner's review.
 # Grammar items come from the CEFR-J Grammar Profile 20180315 (Tono Laboratory, TUFS; used with
 # citation); explanations and examples are written by DeepLingo. Word senses come from the dictionary data.
 format = "deeplingo-curriculum-v1"
@@ -256,6 +256,71 @@ examples = [
 source = "cefrj-grammar-profile-20180315"
 source_ref = "120"
 
+[[grammar]]
+key = "en.object_pronouns"
+title = "Đại từ tân ngữ: me, him, her, us, them"
+pattern = "động từ/giới từ + me / you / him / her / it / us / them"
+forms = ["me", "him", "her", "us", "them"]
+explanation = "Sau động từ hoặc giới từ, dùng me, him, her, us, them thay cho I, he, she, we, they: She likes me (không nói She likes I)."
+examples = [
+  { text = "Can you help me?", translation = "Bạn giúp tôi được không?" },
+  { text = "I see them every day.", translation = "Ngày nào tôi cũng gặp họ." },
+]
+source = "cefrj-grammar-profile-20180315"
+source_ref = "7"
+
+[[grammar]]
+key = "en.present_progressive"
+title = "Thì hiện tại tiếp diễn: đang làm gì"
+pattern = "am/is/are + động từ -ing"
+forms = ["am", "is", "are", "'m", "'re", "'s"]
+explanation = "Dùng để nói việc đang diễn ra ngay lúc nói: I am cooking (tôi đang nấu ăn). Hỏi thì đưa am, is, are lên trước: What are you doing?"
+examples = [
+  { text = "I'm watching TV now.", translation = "Bây giờ tôi đang xem TV." },
+  { text = "What are you doing?", translation = "Bạn đang làm gì vậy?" },
+]
+source = "cefrj-grammar-profile-20180315"
+source_ref = "61"
+
+[[grammar]]
+key = "en.comparative_er"
+title = "So sánh hơn với -er: bigger, older"
+pattern = "tính từ ngắn + -er + than"
+forms = ["than"]
+explanation = "Với tính từ ngắn, thêm -er để nói \"hơn\", rồi dùng than trước vật được so sánh: My brother is taller than me. Một số từ đặc biệt: good → better, bad → worse."
+examples = [
+  { text = "My brother is taller than me.", translation = "Anh tôi cao hơn tôi." },
+  { text = "Today is colder than yesterday.", translation = "Hôm nay lạnh hơn hôm qua." },
+]
+source = "cefrj-grammar-profile-20180315"
+source_ref = "38"
+
+[[grammar]]
+key = "en.superlative_est"
+title = "So sánh nhất với -est: the biggest"
+pattern = "the + tính từ ngắn + -est"
+forms = ["the"]
+explanation = "Với tính từ ngắn, nói \"nhất\" bằng the + tính từ thêm -est: the tallest (cao nhất). Từ đặc biệt: good → the best, bad → the worst."
+examples = [
+  { text = "She is the youngest in my family.", translation = "Cô ấy nhỏ tuổi nhất nhà tôi." },
+  { text = "This is the best cake in town.", translation = "Đây là cái bánh ngon nhất thị trấn." },
+]
+source = "cefrj-grammar-profile-20180315"
+source_ref = "40"
+
+[[grammar]]
+key = "en.what_why_how"
+title = "Câu hỏi với What, Why, How"
+pattern = "What / Why / How + be/do + chủ ngữ …?"
+forms = ["what", "why", "how"]
+explanation = "What hỏi cái gì, Why hỏi tại sao (trả lời bằng Because …), How hỏi thế nào. Đặt từ hỏi ở đầu câu, rồi đến be hoặc do, rồi chủ ngữ."
+examples = [
+  { text = "What is your phone number?", translation = "Số điện thoại của bạn là gì?" },
+  { text = "Why are you sad? — Because I'm tired.", translation = "Sao bạn buồn? — Vì tôi mệt." },
+]
+source = "cefrj-grammar-profile-20180315"
+source_ref = "239"
+
 # --- Units ---------------------------------------------------------------------------------
 
 [[units]]
@@ -319,7 +384,7 @@ key = "en.a1.u04-numbers-age"
 title = "Số đếm và tuổi"
 topic = "Numbers, age and birthdays"
 can_do = ["Đếm và nói số nhỏ.", "Hỏi và nói tuổi."]
-grammar = ["en.how_old"]
+grammar = ["en.how_old", "en.what_why_how"]
 words = [
   { headword = "one", sense_id = "enwikt:846131778134de26", gloss = "The number represented by the Arabic numeral 1" },
   { headword = "two", sense_id = "enwikt:25604d10370c6b32", gloss = "A numerical value equal to 2" },
@@ -442,4 +507,30 @@ words = [
   { headword = "watch", sense_id = "enwikt:b7cdca394411d9e7", gloss = "To look at, see, or view" },
   { headword = "swim", sense_id = "enwikt:f50338ed45ef43f8", gloss = "To move through the water" },
   { headword = "weekend", sense_id = "enwikt:56dd5acfb2d8877a", gloss = "The break in the working week" },
+]
+
+[[units]]
+key = "en.a1.u11-right-now"
+title = "Bây giờ đang làm gì?"
+topic = "What people are doing now"
+can_do = ["Nói mình và người khác đang làm gì.", "Nói về người khác bằng me, him, her, them."]
+grammar = ["en.present_progressive", "en.object_pronouns"]
+words = [
+  { headword = "now", sense_id = "enwikt:9e09422791a095d0", gloss = "At the present time." },
+  { headword = "cook", sense_id = "enwikt:e5ec95d9228ccfd3", gloss = "To prepare food for eating, typically by heating it" },
+  { headword = "call", sense_id = "enwikt:0db263aa0a3e08d4", gloss = "To contact by telephone." },
+  { headword = "listen", sense_id = "enwikt:5596a48bce3489c1", gloss = "To use one's sense of hearing and auditory cognition in an" },
+]
+
+[[units]]
+key = "en.a1.u12-comparing"
+title = "Ai cao hơn?"
+topic = "Comparing people and things"
+can_do = ["So sánh hai người hoặc hai vật.", "Nói ai, cái gì là nhất."]
+grammar = ["en.comparative_er", "en.superlative_est"]
+words = [
+  { headword = "tall", sense_id = "enwikt:021c7ff4afca2263", gloss = "Having great vertical extent (usually reckoned from the" },
+  { headword = "big", sense_id = "enwikt:9d9ca81aeaac44bc", gloss = "Of great size, large." },
+  { headword = "small", sense_id = "enwikt:4bf1699a48b767ba", gloss = "Not large or big; insignificant; few in number." },
+  { headword = "fast", sense_id = "enwikt:28836a9676ab4cd5", gloss = "Moving with great speed, or capable of doing so; swift" },
 ]

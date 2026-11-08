@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import type { Language, LearnerLanguageProfile } from "../../lib/api/dto";
 import { AgentPrivacyCard } from "./AgentPrivacyCard";
+import { TranscriptsCard } from "./TranscriptsCard";
 import { AppearanceCard } from "./AppearanceCard";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { YourDataCard } from "../privacy/YourDataCard";
@@ -60,6 +61,8 @@ export function AccountScreen() {
       <AppearanceCard />
 
       <AgentPrivacyCard />
+
+      <TranscriptsCard />
 
       <nav className="account-group" aria-label={t("Privacy and data")}>
         <p className="account-group-title"><T>Privacy and data</T></p>

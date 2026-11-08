@@ -24,6 +24,7 @@ import {
 import { T, useT, tr } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
 import { AgentVoiceStage, type AgentVoicePhase } from "./AgentVoiceStage";
+import { TranscriptConsentPrompt } from "./TranscriptConsentPrompt";
 
 interface Line {
   role: "learner" | "companion";
@@ -334,6 +335,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
         </div>
       ) : null}
+      {phase === "idle" && granted ? <TranscriptConsentPrompt /> : null}
       {wantsTopic && (!fullPage || topicPicker) && !live && granted && notebooks.data && notebooks.data.length > 0 ? (
         <label className="stack tight"><T>Topic</T>
           <select value={topicId} onChange={(event) => { setTopicId(event.target.value); onTopicChange?.(event.target.value); }}>

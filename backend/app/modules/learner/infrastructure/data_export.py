@@ -1,10 +1,16 @@
-"""Learner-module rows for the learner data export (profile, languages, progress, organisation, voice consent, personalization signals)."""
+"""Learner-module rows for the learner data export (profile, languages, progress, organisation, voice consent,
+personalization signals and, FR-3.11, the transcript consent and kept spoken turns)."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from app.modules.learner.domain.speech_transcripts import retention_cutoff
 from app.platform.persistence import select_rows
+
+TRANSCRIPT_COLUMNS = ("session_id,turn_index,language_code,library_item_id,topic,assistance_level,agent_text,"
+                      "learner_text,recognized_text,word_scores,grammar_errors,occurred_at,created_at")
 
 
 class LearnerOwnDataSection:
@@ -23,6 +29,13 @@ class LearnerOwnDataSection:
         group_items = select_rows(self.client, "word_group_items", "group_id,saved_concept_id,added_at", filters={},
                                   in_filter=("group_id", [group["id"] for group in groups]))
         profile = rows("profiles", "display_name,timezone,created_at", column="id")
+        try:
+            transcript_consent = (rows("learner_agent_consent", "transcript_consent,transcript_decided_at") or [None])[0]
+            cutoff = retention_cutoff(datetime.now(UTC))
+            transcripts = [row for row in rows("learner_speech_transcripts", TRANSCRIPT_COLUMNS)
+                           if datetime.fromisoformat(str(row["occurred_at"]).replace("Z", "+00:00")) > cutoff]
+        except Exception:
+            transcript_consent, transcripts = None, []  # FR-3.11 migration not applied in this environment yet
         return {
             "profile": profile[0] if profile else None,
             "language_preferences": rows(
@@ -41,4 +54,6 @@ class LearnerOwnDataSection:
             "voice_consent": (rows("learner_agent_consent", "voice_consent,decided_at,updated_at") or [None])[0],
             "personalization_signals": rows(
                 "learner_personalization_signals", "language_code,kind,code,usage_count,created_at,updated_at"),
+            "transcript_consent": transcript_consent,
+            "speech_transcripts": sorted(transcripts, key=lambda row: (str(row["occurred_at"]), row["turn_index"])),
         }

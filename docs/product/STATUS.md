@@ -7,6 +7,8 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 ## Direction
 
+Bản ghi lời nói có đồng ý riêng (PRD FR-3.11) 2026-11-07: **code written**, **tested locally** với dữ liệu giả. Đồng ý thứ hai mặc định tắt, hỏi một lần trong màn hội thoại sau khi đã cho phép giọng nói, bật/tắt ở Profile; server chỉ lưu khi cả đồng ý giọng nói và đồng ý bản ghi đang bật (kiểm lúc bắt đầu và lúc lưu). Lưu theo lượt của hội thoại Live: lời người học, lượt agent trước, bản nhận dạng và điểm theo từ của Azure, ngôn ngữ, video/chủ đề, bậc Help, lỗi ngữ pháp kèm câu gốc; không audio, không log. Profile xem theo trang, xóa từng lượt/xóa hết; tệp xuất có bản ghi; xóa tài khoản xóa theo; hàm dọn dữ liệu xóa sau 12 tháng. Migration `20261107120000_speech_transcripts.sql` **chưa áp dụng** ở môi trường nào. Chưa làm: hội thoại dự phòng, Flutter. Đã chốt 2026-11-07 (Q18): thu hồi chỉ ngừng lưu lượt sau, bản ghi cũ giữ tới khi xóa hoặc hết 12 tháng; agent đọc tối đa 8 lượt gần nhất của chính người học trong ngôn ngữ đang học (mỗi lượt 160 ký tự, cả khối 1.500 ký tự, khoảng 400 token) khi cả hai đồng ý đang bật, prompt `companion-realtime-v7`.
+
 Agent correctness (`codex/agent-correctness`, 2026-11-07): **code written**, **tested locally**, and deployed to development (migration `20261107090825_agent_word_evidence_review.sql` applied to `learning-app`, ledger `20261107142301`; VM API/worker image `c996eca67075`, rollback image `5a24e0d08efd` kept in `/home/Lenovo/agent-correctness-20261107/`; Hosting version `99e94edcb9fcb08e`, previous release `3cea2382d646e38a` kept). JAM rechecks voice consent at every step; an explicitly chosen notebook stays in scope even with nothing due; paused words earn evidence; only independent use counts as an FSRS Good review on `concept_to_meaning`, once per word per session; Tata keeps the notebook and video sentence when expanded. Rules in PRD FR-3.1/3.4/3.5. Not **verified in a real environment** with a real conversation (no AI/Azure call, Live still off). Evidence is in the commit message.
 
 Script Home live đã đồng bộ 2026-11-02: **code written**, **tested locally**. e2e_product_v1 dùng helper verifyProductHome thay các tiêu đề Continue learning/Review đã bỏ; đọc lại Home và đối chiếu đề xuất đang mở, video nổi bật, bảy ngày hoạt động/đếm lượt trong tuần và tối đa ba từ đang luyện với các response server mà chính UI nhận. Trạng thái rỗng hoặc không có video hợp lệ; lỗi một trong ba projection không được coi là PASS hay dữ liệu rỗng. Các request projection phải có Bearer, không chấp nhận/ghi đề xuất hoặc seed trạng thái học. Ghim riêng ngôn ngữ UI của harness sang tiếng Anh để selector ổn định, giữ learning/support language theo server. Giữ các bước đăng nhập, chấm bài, kiểm tra ngân sách và cleanup học viên dùng thử. Test hồi quy với các bước cũ thất bại trước sửa; sau sửa 23 E2E Home/harness giả lập đạt (gồm 6 ca mới), 6 Node helper test đạt; typecheck và kiểm tra cú pháp hai script đạt, lint 0 lỗi/3 cảnh báo cũ. Chưa **verified in a real environment** toàn bộ script live; không chạy tạo/xóa tài khoản, gọi AI, bật Live hoặc deploy. Chỉ đổi script/test nên bundle web hiện tại không cần deploy lại. Bản local đã được bật lại sau kiểm tra.
@@ -118,6 +120,9 @@ whole sentence. Three short sections prefer repo-authored Vietnamese drafts; on-
 source/language/version cache and an unverified label. Grammar requests do not record lookups, word state, rungs or FSRS.
 The owner approved the new endpoint, its exact canonical allowlist entries and the cache migration. The migration and the code
 are on the development environment since 2026-10-30; no live AI call was made, so the explanation itself is not **verified in a real environment**.
+Curriculum for every level (2026-11-07, Q16): draft files en A2–C2 and zh HSK2–HSK6 (345 grammar points; A1 gains 5 more, CEFR-J/GF 0025-2021
+`source_ref` per point) and `backend/content/curriculum/COVERAGE.md` are **code written**; each passes the repo's curriculum
+loader offline against dictionary rows rebuilt from the import sources. Awaiting the owner's sample review; not loaded anywhere.
 
 | Step | What it does | PRs |
 |---|---|---|
@@ -327,5 +332,6 @@ linguistic correctness or complete level coverage. The migration `grammar_review
 
 - Scope and budget of the human-voice pilot (deferred; needs an agreed budget and an account allowlist before any paid call).
 - Folding modules 6 to 3.
-- UI technology for web plus app; who rates calibration samples; recording, storage and retention; content and legal policy.
+- UI technology for web plus app; who rates calibration samples. Transcript recording, retention, revoking and agent memory are decided (2026-11-07, PRD FR-3.11, Q18; code written, tested locally, migration not applied).
+- Legal review (licences, YouTube transcripts, privacy wording) is a gate before going commercial or public (PRD Q8, 2026-11-07); it no longer blocks learning-content work.
 - Chinese compound levels; keeping coverage labels with a calibration warning is decided (FR-1.4, Q1).
