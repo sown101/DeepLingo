@@ -15,11 +15,13 @@ class FSRSAdapter:
     def __init__(self, scheduler: Scheduler | None = None):
         self.scheduler = scheduler or Scheduler(enable_fuzzing=False)
 
-    def apply(self, *, review_state: ReviewState, grade: ReviewGrade) -> FSRSTransition:
+    def apply(self, *, review_state: ReviewState, grade: ReviewGrade,
+              reviewed_at: datetime | None = None) -> FSRSTransition:
         previous = review_state.model_copy(deep=True)
         scheduled_card, review_log = self.scheduler.review_card(
             _card_from_review_state(review_state),
             _rating_from_grade(grade),
+            **({'review_datetime': _ensure_utc(reviewed_at)} if reviewed_at is not None else {}),
         )
         reviewed_at = _ensure_utc(review_log.review_datetime)
         return FSRSTransition(
@@ -39,8 +41,8 @@ def _card_from_review_state(state: ReviewState) -> Card:
         state=_fsrs_state(state.state),
         stability=state.stability if state.stability > 0 else None,
         difficulty=state.difficulty if state.difficulty > 0 else None,
-        due=state.due_at,
-        last_review=state.last_reviewed_at,
+        due=_ensure_utc(state.due_at),
+        last_review=_ensure_utc(state.last_reviewed_at) if state.last_reviewed_at is not None else None,
     )
 
 
