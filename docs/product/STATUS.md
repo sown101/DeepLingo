@@ -118,6 +118,9 @@ whole sentence. Three short sections prefer repo-authored Vietnamese drafts; on-
 source/language/version cache and an unverified label. Grammar requests do not record lookups, word state, rungs or FSRS.
 The owner approved the new endpoint, its exact canonical allowlist entries and the cache migration. The migration and the code
 are on the development environment since 2026-10-30; no live AI call was made, so the explanation itself is not **verified in a real environment**.
+Curriculum for every level (2026-11-07, Q16): draft files en A2–C2 and zh HSK2–HSK6 (345 grammar points; A1 gains 5 more, CEFR-J/GF 0025-2021
+`source_ref` per point) and `backend/content/curriculum/COVERAGE.md` are **code written**; each passes the repo's curriculum
+loader offline against dictionary rows rebuilt from the import sources. Awaiting the owner's sample review; not loaded anywhere.
 
 | Step | What it does | PRs |
 |---|---|---|
