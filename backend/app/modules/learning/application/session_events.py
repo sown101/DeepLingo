@@ -84,6 +84,10 @@ class RungProjection(Protocol):
     def refresh_rung(self, user_id: UUID, concept_id: UUID, *, strict: bool = False) -> None: ...
 
 
+class SpeakingReviewProjection(Protocol):
+    def apply(self, session_id: UUID, user_id: UUID, concept_id: UUID) -> None: ...
+
+
 def normalized(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
 
@@ -146,9 +150,10 @@ do not grant credit. Omit words not used. Never infer a learner level, CEFR/IELT
 class SessionEventsService:
     def __init__(self, *, store: SessionEventStore, text: TransientText, queue: AnalysisQueue,
                  model: StructuredTextModel | None, rungs: RungProjection,
-                 clock=lambda: datetime.now(UTC)):
+                 clock=lambda: datetime.now(UTC), reviews: SpeakingReviewProjection | None = None):
         self.store, self.text, self.queue = store, text, queue
         self.model, self.rungs, self.clock = model, rungs, clock
+        self.reviews = reviews
 
     def submit(self, data: SessionText) -> dict:
         created = False
@@ -214,6 +219,8 @@ class SessionEventsService:
             return {"status": row["status"]}
         try:
             for use in row["events"]:
+                if self.reviews is not None and use['kind'] == 'spontaneous_use':
+                    self.reviews.apply(session_id, UUID(row['user_id']), UUID(use['concept_id']))
                 self.rungs.refresh_rung(UUID(row["user_id"]), UUID(use["concept_id"]), strict=True)
             self.store.projected(session_id)
             return {"status": "completed", "events": len(row["events"])}

@@ -4,10 +4,12 @@ import type { CompanionPhase } from "./CompanionConversation";
 import { AgentConversation } from "./AgentConversation";
 import { T, useT } from "../../i18n/i18n";
 import { Mascot } from "../../design/Mascot";
+import { agentConversationParams } from "./agentConversationParams";
 
-export function AgentDock({ onClose, onVideoHost, videoPhase }: { onClose: () => void; onVideoHost?: (host: HTMLDivElement | null) => void; videoPhase?: CompanionPhase }) {
+export function AgentDock({ onClose, onVideoHost, videoPhase, segmentId }: { onClose: () => void; onVideoHost?: (host: HTMLDivElement | null) => void; videoPhase?: CompanionPhase; segmentId?: string | null }) {
   const t = useT();
   const location = useLocation();
+  const [topicId, setTopicId] = useState(() => agentConversationParams(location.pathname, location.search).get("topic") ?? "");
   const [conversationPhase, setPhase] = useState<CompanionPhase>("ready");
   const [micBlocked, setMicBlocked] = useState(false);
   const watching = /^\/library\/videos\/[0-9a-f-]{36}\/watch\/?$/i.test(location.pathname);
@@ -15,8 +17,8 @@ export function AgentDock({ onClose, onVideoHost, videoPhase }: { onClose: () =>
   const status = micBlocked ? "Microphone unavailable" : phase === "recording" ? "Listening…" : phase === "thinking" ? "Answering…" : phase === "starting" ? "Starting the conversation…" : phase === "finished" ? "Conversation ended" : phase === "failed" ? "Unavailable" : "Ready";
   const item = location.pathname.match(/^\/library\/videos\/([0-9a-f-]{36})(?:\/|$)/i)?.[1] ?? null;
   const entry = item ? "video" : location.pathname.startsWith("/review") ? "review" : "home";
-  const params = new URLSearchParams({ entry });
-  if (item) params.set("item", item);
+  const params = agentConversationParams(location.pathname, location.search, segmentId, topicId);
+  params.delete("mode"); // The full screen already defaults to voice.
   return <aside id="agent-panel" className="agent-panel" role="dialog" aria-label={t("Agent conversation")}>
     <div className="dl-sheet__grip" aria-hidden="true" />
     <header className="ag-head">
@@ -30,7 +32,7 @@ export function AgentDock({ onClose, onVideoHost, videoPhase }: { onClose: () =>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 8.6 12 14.2l5.6-5.6 1.4 1.4-7 7-7-7z" /></svg>
       </button>
     </header>
-    {watching ? <div className="agent-video-host" ref={onVideoHost} /> : <AgentConversation entry={entry} item={item} onLeave={onClose} onPhaseChange={setPhase} onMicError={setMicBlocked} readyActions={<>
+    {watching ? <div className="agent-video-host" ref={onVideoHost} /> : <AgentConversation entry={entry} item={item} topicId={topicId} onTopicChange={setTopicId} onLeave={onClose} onPhaseChange={setPhase} onMicError={setMicBlocked} readyActions={<>
       <Link className="dl-chip dl-chip--neutral" to="/review/quick"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11h-2V5H8zM5.5 7h9A2.5 2.5 0 0 1 17 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 18.5v-9A2.5 2.5 0 0 1 5.5 7z" /></svg><T>Review due words</T></Link>
     </>} />}
   </aside>;

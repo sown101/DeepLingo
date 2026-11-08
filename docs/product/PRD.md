@@ -390,6 +390,8 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 - Không có trang agent riêng cho từng cách bắt đầu: bỏ thẻ/trang "Speak with words" (chọn từ để nói) và "Talk"; JAM trở thành **chủ đề hoặc cách bắt đầu** trong agent và **báo cáo phát âm của JAM được giữ** (FR-3.8). JAM mở bằng chế độ `/agent?mode=voice&practice=jam`, dùng chung khung Agent và ba nút chế độ; đường dẫn cũ `/speaking/jam` chuyển về đây, giữ tham số và không thêm một trang riêng. Chọn chủ đề hoặc chọn ngẫu nhiên, đọc đề rồi bắt đầu ghi âm; giữ đếm ngược, phiên một phút, gợi ý theo yêu cầu và báo cáo cuối phiên (quy tắc JAM cập nhật bên dưới). Bấm lại chế độ JAM đang chọn không tạo lại phiên; đổi chế độ hoặc đóng Agent thu hồi micro và bộ đếm, kể cả khi quyền micro được cấp muộn. Không tự bật micro khi vào JAM.
 - **Thực hành từ vựng với agent (Đã chốt hướng):** agent chọn **từ trọng tâm theo chủ đề**, lấy trong các **từ đã đến lịch ôn**, vì học theo chủ đề dễ hơn. Chủ đề lấy từ sổ tay theo chủ đề (FR-2.3); từ chưa thuộc sổ tay nào thì agent gom tạm theo chủ đề khi chọn (Đề xuất). Người học có thể đổi chủ đề. Việc thực hành này ảnh hưởng lịch ôn và bậc từ (FR-3.5, FR-5.1).
 - **Giới hạn mặc định (Đã chốt 2026-10-29):** giữ trần **12** từ trọng tâm mỗi phiên, 600 giây mỗi phiên và 1800 giây mỗi ngày mỗi người; chỉnh bằng cấu hình khi cần. Quick review không giới hạn (FR-5.1). Mọi từ đã lưu mà người học tự dùng đúng vẫn được tính (FR-3.5), không chỉ từ trọng tâm.
+- **Đã chốt (2026-11-07):** khi người học chọn rõ một sổ tay, chỉ lấy từ đến hạn trong sổ đó. Sổ không có từ đến hạn vẫn giữ chủ đề với danh sách trọng tâm rỗng, không lấy từ của sổ khác hoặc video khác để thay thế. Giữ kiểm tra quyền sở hữu và trần 12 từ.
+- Mở rộng khung Tata sang toàn màn giữ lựa chọn sổ tay và câu video đang xem; Live và ghi âm từng lượt gửi cùng selector cho server kiểm tra. Việc tự mở phần học AI đầu tiên trong Watch không khởi tạo lại cuộc trò chuyện đã mở; đổi vùng học bằng tay vẫn kết thúc ngữ cảnh cũ.
 - Hồ sơ cá nhân hóa và kiểm soát dữ liệu của agent nằm ở phần cài đặt của agent (FR-3.4, FR-3.6).
 
 **Ngoài phạm vi (Đã chốt 2026-10-29, Q17; làm rõ theo cập nhật 2026-11-01).** Người dùng tự tạo agent hoặc nhiều agent/nhân vật có hồ sơ riêng. **Chỉ có một agent.** Việc Tata tạm đóng một vai trong tình huống thực hành không tạo agent mới.
@@ -406,6 +408,8 @@ Hướng đã chốt ngày 2026-10-29: từ người học lưu nằm trong **s�
 **Mục đích.** Là người học, tôi muốn nói chuyện thật với agent, dùng những từ tôi đang học, trong chủ đề tôi quan tâm.
 
 **Đã chốt (2026-11-01, sau rà soát Agent).** Live là cách hội thoại giọng nói mặc định của Tata, cả trong màn Agent riêng và khi mở từ hoạt động học. Giữ thu âm từng lượt làm phương án dự phòng khi Live không dùng được; đây là cùng một Tata, không phải một chế độ trợ lý riêng. Hai cách truyền âm thanh phải dùng chung quyền giọng nói, ngữ cảnh và quy tắc ghi nhận học tập/phát âm; không coi phương án dự phòng đã hoàn thành khi còn thiếu các cơ chế này. Hội thoại nhập chữ là một luồng cần triển khai thêm, hiện chưa có trên web; tạm hoãn khỏi phạm vi triển khai trước mắt theo chủ dự án. Quyết định này thay các mô tả cũ cho rằng hội thoại chữ đã có sẵn, nhưng không tự bật Live cho tài khoản hay môi trường thật.
+
+Giao diện ghi âm từng lượt dùng toàn bộ chiều rộng vùng hội thoại; lịch sử cuộn trong vùng riêng phía trên linh vật và nút thao tác, tự cuộn tới lượt mới. Người học vẫn bấm được nút nói/gửi/kết thúc khi lịch sử dài, cả trên điện thoại và desktop.
 
 **Hiện có (giọng nói).**
 1. Trình duyệt mở kết nối WebSocket; **tin nhắn đầu tiên** gửi mã xác thực (không đặt mã trong URL vì URL vào log), sau đó là tin nhắn bắt đầu kèm ngữ cảnh và cờ đồng ý phân tích.
@@ -460,6 +464,8 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Quy tắc.** Đồng ý giọng nói bao gồm việc gửi âm thanh cho Azure khi chấm phát âm ở Shadowing, JAM và hội thoại (FR-3.8). Đồng ý xử lý tạm không đồng nghĩa cho lưu bản ghi để nghe lại, làm tập hiệu chuẩn hay xuất transcript ra log; lưu bản ghi chữ để hiệu chuẩn cần đồng ý riêng (FR-3.11). Điều khoản lưu giữ của nhà cung cấp AI cần được rà riêng.
 
+JAM kiểm tra lại quyền trước khi xử lý audio, sau phiên âm, sau phản hồi của coach và trước khi trả báo cáo/ghi hoạt động. Nếu quyền đã bị thu hồi hoặc không đọc được, không tiếp tục bước xử lý kế tiếp và không trả kết quả vừa xử lý; quyền trên ticket cũ không thay thế quyền hiện tại.
+
 **Hiện có (code written, tested locally).** Một bản ghi đồng ý của người học (`ask`, `granted`, `revoked`). **Server kiểm tra bản ghi này trước mỗi phiên giọng nói** và từ chối (`voice_consent_required`) khi chưa cho; cờ đồng ý do client gửi đã bỏ. Màn hội thoại hỏi một lần ngay trên màn (nút "Allow voice processing"), Profile có công tắc bật/tắt. Thu hồi giữa phiên thì khi kết thúc phiên không phân tích từ, không chấm phát âm, không ghi tín hiệu, không ghi chuỗi ngày. Thu hồi không xóa tín hiệu đã lưu; người học xóa ở Profile.
 
 **Trạng thái.** Code written, tested locally. **Cần chốt.** Không. Rà pháp lý về đồng ý thuộc cổng trước khi thương mại hóa hoặc mở công khai (Q8).
@@ -478,6 +484,7 @@ Nói với agent khi đang xem **tính vào bậc từ** như mọi cuộc nói 
 
 **Quy tắc giữ nguyên.**
 - Hai loại sự kiện dùng đúng: **có hỗ trợ** (`framed_use`) và **độc lập** (`spontaneous_use`), phân biệt theo hỗ trợ server đã ghi nhận.
+- **Đã chốt (2026-11-07):** chỉ dùng đúng **độc lập** tính là một lượt ôn thành công; có hỗ trợ chỉ cập nhật bậc từ. Lượt thành công dùng mức `Good` (3) của FSRS trên thẻ nhận biết hiện có (`concept_to_meaning`), lấy thời điểm người học nói, tối đa một lượt cho mỗi từ trong mỗi phiên. Không tạo câu trả lời bài tập giả. Từ tạm dừng vẫn được ghi bằng chứng/bậc nhưng giữ tạm dừng và không đổi lịch; từ đã đánh dấu biết bị loại. Sự kiện đến muộn không ghi đè một lần ôn mới hơn; gửi lại hoặc xử lý đồng thời không cộng trùng. Không có bằng chứng không tính là trả lời sai.
 - **Không** ghi sự kiện khi: chỉ nhắc tên từ, dùng sai nghĩa, chép câu mẫu của agent, lời bị cắt hoặc không rõ, hoặc không đối chiếu được với lượt nói. Không có sự kiện cũng **không** tự coi là "sai" để hạ bậc.
 - Ghi nhận lặp lại an toàn: tác vụ trùng không gọi mô hình hay ghi sự kiện trùng; lỗi bước cập nhật bậc thử lại tối đa hai lần từ sự kiện đã lưu.
 - Hết hạn 15 phút → trạng thái `expired`, văn bản bị bỏ. Phân tích từ vựng này không dùng để chấm phát âm (phát âm có luồng riêng qua Azure, FR-3.8) và không cấp chứng nhận trình độ.

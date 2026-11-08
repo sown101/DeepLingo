@@ -108,6 +108,7 @@ class JamPracticeService:
             raise SpeakingPracticeError("invalid_input", "jam_topic_not_found", "Topic not found.")
 
         items = self.catalog.for_learner(user.id, language_code=language, support_language_code=support)
+        require_voice_consent(self.consent, user.id)
         plan = self._plan(topic, language, support, items)
         by_id = {item.concept_id: item for item in items}
         if plan is None:
@@ -132,6 +133,7 @@ class JamPracticeService:
                 chosen.append((item, hint.tip.strip() or None, example, _clean_triggers(hint.triggers, item, language)))
             chosen = chosen[:MAX_HINTS]
 
+        require_voice_consent(self.consent, user.id)
         while True:
             ticket = JamTicket(
                 user_id=user.id, language_code=language, support_language_code=support, topic_id=topic.id,
@@ -177,6 +179,7 @@ class JamPracticeService:
 
     def live(self, user, token: str, sequence: int, audio: SpeechAudio) -> JamLiveView:
         ticket = self._ticket(user, token)
+        require_voice_consent(self.consent, user.id)
         if not 0 <= sequence <= MAX_LIVE_SEQUENCE:
             raise SpeakingPracticeError("invalid_input", "jam_sequence_invalid", "Invalid chunk sequence.")
         if self.transcriber is None:
@@ -189,6 +192,7 @@ class JamPracticeService:
                 text = ""
             except SpeechProviderFailure as exc:
                 raise provider_failure_error(exc) from exc
+        require_voice_consent(self.consent, user.id)
         hints = list(ticket.hints)
         return JamLiveView(
             sequence=sequence, text=text,
@@ -216,8 +220,7 @@ class JamPracticeService:
         except SpeechProviderFailure as exc:
             raise provider_failure_error(exc) from exc
 
-        record_activity(self.activity, user.id, language_code=ticket.language_code, source="jam",
-                        seconds=audio.duration_ms // 1000)
+        require_voice_consent(self.consent, user.id)
         hints = list(ticket.hints)
         used = used_hint_ids(transcript, hints, ticket.language_code)
         units = spoken_unit_count(transcript, ticket.language_code)
@@ -228,6 +231,7 @@ class JamPracticeService:
             long_pause_count=activity.long_pause_count, longest_pause_ms=activity.longest_pause_ms,
         )
         review = self._review(topic, ticket, transcript, used)
+        require_voice_consent(self.consent, user.id)
         hint_text = {hint.hint_id: hint.forms[0] for hint in hints if hint.forms}
         corrections, missed = [], []
         if review is not None:
@@ -243,6 +247,10 @@ class JamPracticeService:
                     seen.add(item.item_id)
                     missed.append(JamMissedOpportunityView(
                         hint_id=item.item_id, text=hint_text[item.item_id], example=item.example.strip()))
+        pronunciation = self._pronunciation(audio, transcript, ticket.language_code)
+        require_voice_consent(self.consent, user.id)
+        record_activity(self.activity, user.id, language_code=ticket.language_code, source="jam",
+                        seconds=audio.duration_ms // 1000)
         return JamReportView(
             topic=JamTopicPromptView(id=topic.id, title=topic.title(ticket.support_language_code),
                                      prompt=topic.prompt_en),
@@ -252,7 +260,7 @@ class JamPracticeService:
             strengths=[text.strip() for text in review.strengths if text.strip()] if review is not None else [],
             corrections=corrections, missed_opportunities=missed,
             on_topic=review.on_topic if review is not None else None,
-            pronunciation=self._pronunciation(audio, transcript, ticket.language_code),
+            pronunciation=pronunciation,
         )
 
     def _review(self, topic: JamTopic, ticket: JamTicket, transcript: str, used: list[str]) -> JamReviewOutput | None:

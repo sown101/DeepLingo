@@ -188,6 +188,11 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
   const activeSegment = resolver?.resolve(positionMs) ?? null;
   const activeSegmentId = useRef<string | null>(null);
   activeSegmentId.current = activeSegment?.segment_id ?? null;
+  const onAgentSegmentChange = agentPanel?.onSegmentChange;
+  useEffect(() => {
+    onAgentSegmentChange?.(activeSegment?.segment_id ?? null);
+    return () => onAgentSegmentChange?.(null);
+  }, [onAgentSegmentChange, activeSegment?.segment_id]);
   const watching = useMemo(() => ({
     item: libraryItemId,
     segmentId: () => activeSegmentId.current,
@@ -336,11 +341,15 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
   // No region yet: open the AI part holding the saved position, once per visit. The learner can still change it.
   const autoOpened = useRef(false);
+  const autoPartKey = useRef<string | null>(null);
   useEffect(() => {
     if (autoOpened.current || !workspaceQuery.isSuccess || !parts || region || picking) return;
     autoOpened.current = true;
     const part = partAt(parts, workspace?.position_ms);
-    if (part) void openPart(part);
+    if (part) {
+      autoPartKey.current = `${part.start_segment_id}-${part.end_segment_id}`;
+      void openPart(part);
+    }
     // openPart only reads state that is settled when this runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceQuery.isSuccess, parts, region, picking, workspace?.position_ms]);
@@ -660,7 +669,8 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
       </div>
       </div>
       {agentPanel?.host ? createPortal(<VideoAgentPanel
-        key={region ? `${region.start_segment_id}-${region.end_segment_id}` : "no-part"}
+        key={region && `${region.start_segment_id}-${region.end_segment_id}` !== autoPartKey.current
+          ? `${libraryItemId}:${region.start_segment_id}-${region.end_segment_id}` : `${libraryItemId}:no-part`}
         watching={watching} onPractice={openPractice} onPhaseChange={agentPanel.onPhaseChange}
       />, agentPanel.host) : null}
 
