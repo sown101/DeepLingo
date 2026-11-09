@@ -26,7 +26,7 @@ export function CompanionScreen() {
       <div className="page companion-screen">
         <h1><T>Talk with your companion</T></h1>
         <p className="error" role="alert"><T>This conversation link is not valid.</T></p>
-        <Link to="/home" className="btn secondary"><T>Back home</T></Link>
+        <Link to="/home" className="dl-btn dl-btn--secondary"><T>Back home</T></Link>
       </div>
     );
   }

@@ -38,7 +38,7 @@ export function QuestionsPanel({
     return (
       <div className="workspace-card" role="alert">
         <p><T>We could not load the questions.</T></p>
-        <button type="button" className="btn secondary small" onClick={() => query.refetch()}>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => query.refetch()}>
           <T>Try again</T>
         </button>
       </div>
@@ -164,7 +164,7 @@ function QuestionCard({
           </p>
           <p className="muted small">{answer.explanation}</p>
           {evidence ? (
-            <button type="button" className="btn ghost small" onClick={() => onPlaySentence(evidence)}>
+            <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => onPlaySentence(evidence)}>
               <T>Play this sentence</T>
             </button>
           ) : null}

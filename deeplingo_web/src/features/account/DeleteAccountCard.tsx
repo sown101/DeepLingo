@@ -47,10 +47,10 @@ export function DeleteAccountCard() {
             <input value={typed} autoComplete="off" disabled={busy} onChange={(event) => setTyped(event.target.value)} />
           </label>
           <div className="row">
-            <button type="button" className="btn primary" disabled={typed !== CONFIRMATION || busy} onClick={() => void remove()}>
+            <button type="button" className="dl-btn dl-btn--primary" disabled={typed !== CONFIRMATION || busy} onClick={() => void remove()}>
               <T>Delete my account and data</T>
             </button>
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setFailed(false); }}><T>Cancel</T></button>
+            <button type="button" className="dl-btn dl-btn--plain" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setFailed(false); }}><T>Cancel</T></button>
           </div>
           {failed ? <p className="error" role="alert"><T>Your account could not be deleted. Nothing was removed. Please try again.</T></p> : null}
         </>

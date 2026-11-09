@@ -63,14 +63,14 @@ export function HomeEvidence({ calendar, calendarFailed, retryCalendar, language
   return <div className="home-evidence">
     <section className="dl-card home-evidence-card" aria-label={t("Activity")}>
       <div className="home-card-heading"><h2><T>Activity</T></h2></div>
-      {calendarFailed ? <div className="home-secondary-state"><p><T>Your activity could not be loaded.</T></p><button type="button" className="btn ghost small" onClick={retryCalendar}><T>Retry</T></button></div>
+      {calendarFailed ? <div className="home-secondary-state"><p><T>Your activity could not be loaded.</T></p><button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={retryCalendar}><T>Retry</T></button></div>
         : !calendar ? <div className="home-skeleton home-skeleton-chart" aria-label={t("Loading activity…")} />
         : <ActivityHeatmap calendar={calendar} />}
     </section>
     <section className="dl-card home-evidence-card" aria-label={t("About to forget")}>
       <div className="home-card-heading"><h2><T>About to forget</T></h2></div>
       {wordQuery.isPending ? <div className="home-skeleton home-skeleton-chart" aria-label={t("Loading words…")} />
-        : wordQuery.isError ? <div className="home-secondary-state"><p><T>Your words could not be loaded.</T></p><button type="button" className="btn ghost small" onClick={() => void wordQuery.refetch()}><T>Retry</T></button></div>
+        : wordQuery.isError ? <div className="home-secondary-state"><p><T>Your words could not be loaded.</T></p><button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => void wordQuery.refetch()}><T>Retry</T></button></div>
         : due.length ? <>
           <p className="home-due-count"><T n={due.length}>{"{n} words to review today"}</T></p>
           <div className="home-word-chips">{due.slice(0, 3).map(word => <span key={word.conceptId} className="dl-chip dl-chip--todo" lang={word.languageCode}>{word.text}</span>)}</div>

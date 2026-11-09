@@ -35,13 +35,13 @@ export function TranscriptsCard() {
   return (
     <div className="card stack">
       <div className="row between"><h2><T>Kept transcripts</T></h2>
-        {turns.length > 0 ? <button type="button" className="btn ghost small" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete all transcripts</T></button> : null}
+        {turns.length > 0 ? <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete all transcripts</T></button> : null}
       </div>
       <p className="small muted">
         <T>With your permission, the text of what you say to the agent is kept for 12 months to calibrate your speaking level, to let you review your mistakes and to let the agent remember your recent turns. No audio is kept. It needs voice processing to be on as well.</T>
       </p>
       {consent.isError || list.isError ? <div role="alert"><p><T>Your transcripts could not be loaded.</T></p>
-        <button type="button" className="btn secondary small" onClick={() => void refresh()}><T>Retry transcripts</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void refresh()}><T>Retry transcripts</T></button>
       </div> : null}
       {setConsent.isError || removeOne.isError || removeAll.isError
         ? <p className="error small" role="alert"><T>That change could not be saved. Please try again.</T></p> : null}
@@ -50,15 +50,15 @@ export function TranscriptsCard() {
           ? (consent.data.active ? <T>Transcripts are being kept.</T> : <T>Transcripts are allowed but not kept while voice processing is off.</T>)
           : consent.data.status === "revoked" ? <T>Transcripts are not kept.</T> : <T>Transcripts are off until you allow them.</T>}</span>
         {consent.data.status === "granted"
-          ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Stop keeping transcripts</T></button>
-          : <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Allow keeping transcripts</T></button>}
+          ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Stop keeping transcripts</T></button>
+          : <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Allow keeping transcripts</T></button>}
       </div> : null}
       {list.isSuccess && turns.length === 0 ? <p className="muted"><T>No transcripts are kept.</T></p> : null}
       {turns.length > 0 ? <ul className="transcript-list">
         {turns.map((turn: KeptTranscript) => <TranscriptItem key={turn.id} turn={turn} when={when.format(new Date(turn.occurred_at))}
           busy={busy} onDelete={() => removeOne.mutate(turn.id)} />)}
       </ul> : null}
-      {list.hasNextPage ? <button type="button" className="btn secondary small" disabled={list.isFetchingNextPage}
+      {list.hasNextPage ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={list.isFetchingNextPage}
         onClick={() => void list.fetchNextPage()}><T>Show older transcripts</T></button> : null}
     </div>
   );
@@ -71,7 +71,7 @@ function TranscriptItem({ turn, when, busy, onDelete }: { turn: KeptTranscript; 
     <li className="transcript-item stack tight">
       <div className="row between">
         <span className="small muted">{when}{turn.topic ? ` · ${turn.topic}` : ""}</span>
-        <button type="button" className="btn ghost small" disabled={busy} aria-label={t("Delete transcript from {when}", { when })} onClick={onDelete}><T>Delete</T></button>
+        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy} aria-label={t("Delete transcript from {when}", { when })} onClick={onDelete}><T>Delete</T></button>
       </div>
       {turn.agent_text ? <p className="small muted">{turn.agent_text}</p> : null}
       <p lang={turn.language_code}>{turn.learner_text}</p>

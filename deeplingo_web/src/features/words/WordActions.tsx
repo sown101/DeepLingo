@@ -37,14 +37,14 @@ export function WordActions({
       <div className="row">
         <button
           type="button"
-          className="btn secondary"
+          className="dl-btn dl-btn--secondary"
           onClick={() => mutation.mutate(false)}
           disabled={mutation.isPending || saved !== undefined}
         >
           {saved ? (saved.list === "known" ? <T>Already known</T> : <T>Saved to my words</T>) : mutation.isPending ? <T>Saving…</T> : <T>Add to my words</T>}
         </button>
         {knownCheckPath ? (
-          <Link className="btn ghost" to={knownCheckPath}>
+          <Link className="dl-btn dl-btn--plain" to={knownCheckPath}>
             <T>I know this</T>
           </Link>
         ) : null}
@@ -57,11 +57,11 @@ export function WordActions({
             {notice.declaredLevel ? <T declared={notice.declaredLevel}>{", higher than the {declared} you set"}</T> : ""}<T>. It may be hard for now.</T>
           </p>
           <p className="row">
-            <button type="button" className="btn secondary small" disabled={mutation.isPending}
+            <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={mutation.isPending}
                     onClick={() => mutation.mutate(true)}>
               <T>Add anyway</T>
             </button>
-            <button type="button" className="btn ghost small" onClick={() => setNotice(null)}><T>Cancel</T></button>
+            <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setNotice(null)}><T>Cancel</T></button>
           </p>
         </div>
       ) : null}
@@ -72,7 +72,7 @@ export function WordActions({
 
 function SavedVideoLink({ to }: { to: string }) {
   const location = useLocation();
-  return location.pathname === to ? null : <Link className="btn secondary" to={to}><T>Watch this video</T></Link>;
+  return location.pathname === to ? null : <Link className="dl-btn dl-btn--secondary" to={to}><T>Watch this video</T></Link>;
 }
 
 function saveError(error: unknown): string {

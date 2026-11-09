@@ -93,7 +93,7 @@ export function MyWordsScreen() {
       {wordsQuery.isError || profileQuery.isError ? (
         <div role="alert">
           <p className="error"><T>Your words could not be loaded.</T></p>
-          <button type="button" className="btn secondary" onClick={() => void wordsQuery.refetch()}><T>Retry</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void wordsQuery.refetch()}><T>Retry</T></button>
         </div>
       ) : null}
       {wordsQuery.isSuccess && shown.length === 0 ? (
@@ -196,7 +196,7 @@ export function WordExamples({ word, open }: { word: { conceptId: string; text: 
           {items.length === 0 ? (
             <div>
               <p className="small muted"><T>This word has no example yet.</T></p>
-              <button type="button" className="btn secondary small" disabled={write.isPending}
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={write.isPending}
                       onClick={() => write.mutate()}>
                 {write.isPending ? <T>Looking…</T> : <T>Find an example</T>}
               </button>
@@ -320,11 +320,11 @@ function AddWord({ languageCode }: { languageCode: string }) {
             {pending.notice.declaredLevel ? <T declared={pending.notice.declaredLevel}>{", higher than the {declared} you set"}</T> : ""}<T>. It may be hard for now. Add it anyway?</T>
           </p>
           <p className="row">
-            <button type="button" className="btn secondary small" disabled={save.isPending}
+            <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={save.isPending}
                     onClick={() => save.mutate({ ...pending.pick, acknowledged: true })}>
               <T>Add anyway</T>
             </button>
-            <button type="button" className="btn ghost small" onClick={() => setPending(null)}><T>Cancel</T></button>
+            <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setPending(null)}><T>Cancel</T></button>
           </p>
         </div>
       ) : null}
@@ -349,7 +349,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
                 </span>
                 <button
                   type="button"
-                  className="btn ghost small"
+                  className="dl-btn dl-btn--plain dl-btn--sm"
                   disabled={save.isPending}
                   onClick={() => save.mutate({ entryId: entry.entryId, senseId: sense.senseId, headword: entry.headword })}
                 >
@@ -389,7 +389,7 @@ function OutOfQuickReview({ words, busy, onRestore }: {
         {words.map((word) => (
           <li key={word.conceptId} className="card word-row row between">
             <span className="expression">{word.text}</span>
-            <button type="button" className="btn ghost small" onClick={() => onRestore(word.conceptId)} disabled={busy}
+            <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => onRestore(word.conceptId)} disabled={busy}
                     aria-label={t("Add {word} back to Quick review", { word: word.text })}>
               <T>Add back</T>
             </button>

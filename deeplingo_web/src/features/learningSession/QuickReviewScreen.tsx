@@ -43,7 +43,7 @@ export function QuickReviewScreen() {
     </div>
     {profile.isError ? <div role="alert" className="row">
       <p><T>Notebooks could not be loaded.</T></p>
-      <button className="btn secondary small" onClick={() => void profile.refetch()}><T>Retry notebooks</T></button>
+      <button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void profile.refetch()}><T>Retry notebooks</T></button>
     </div> : null}
     <div>
       {!grammar && !flashcards && questionType === "cloze" && language?.split("-")[0] === "zh"
@@ -150,7 +150,7 @@ function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivi
   return (
     <div className="row between quick-review-actions">
       {context?.kind === "video" ? (
-        <Link className="btn ghost small" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
+        <Link className="dl-btn dl-btn--plain dl-btn--sm" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
           <T>See context</T>
         </Link>
       ) : context?.kind === "example" ? (
@@ -158,7 +158,7 @@ function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivi
       ) : (
         <span />
       )}
-      <button type="button" className="btn ghost small" onClick={onSkip} disabled={busy}>
+      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={onSkip} disabled={busy}>
         <T>Remove this word from Quick review</T>
       </button>
     </div>

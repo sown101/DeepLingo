@@ -10,7 +10,7 @@
 .landing-hero h1 { font: 700 54px/1.1 var(--font-display); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
 .landing-hero p { font-size: 20px; line-height: 1.5; margin: 0; color: var(--label-2); max-width: 45ch; }
 .landing-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
-.landing-actions .btn { min-height: var(--button-lg); padding-inline: var(--space-3); }
+.landing-actions .dl-btn { min-height: var(--button-lg); padding-inline: var(--space-3); }
 .landing-languages { display: flex; flex-wrap: wrap; gap: var(--space-1); font-size: 13px; color: var(--label-3); }
 .landing-languages span { padding: var(--space-half) var(--space-1); border-radius: var(--radius-pill); background: var(--card); }
 .landing-hero-art { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding-block: var(--space-4); }
@@ -35,7 +35,7 @@
 .landing-final { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); }
 .landing-final > .dl-mascot-art { width: var(--mascot-card); height: var(--mascot-card); }
 .landing-final h2, .landing-final p { margin: 0; }
-.landing-final .btn { min-height: var(--button-lg); padding-inline: var(--space-4); }
+.landing-final .dl-btn { min-height: var(--button-lg); padding-inline: var(--space-4); }
 .landing-footer { display: flex; justify-content: center; gap: var(--space-3); padding: var(--space-4); font-size: 13px; color: var(--label-3); }
 .landing-mobile-cta { display: none; }
 @media (max-width: 699px) {
@@ -58,5 +58,5 @@
   .landing-privacy { padding: var(--space-2); gap: var(--space-2); }
   .landing-footer { padding-bottom: calc(var(--space-8) * 2); }
   .landing-mobile-cta { display: block; position: fixed; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); padding: var(--space-1); background: var(--glass); backdrop-filter: blur(var(--blur-glass)); border: 1px solid var(--glass-edge); border-radius: var(--radius-pill); box-shadow: var(--shadow-float); }
-  .landing-mobile-cta .btn { display: flex; width: 100%; min-height: var(--button-lg); }
+  .landing-mobile-cta .dl-btn { display: flex; width: 100%; min-height: var(--button-lg); }
 }

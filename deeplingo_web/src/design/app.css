@@ -1,23 +1,5 @@
 /* Shared Claude Design system. Existing feature logic continues to own all data and actions. */
 :root {
-  --surface: var(--card);
-  --surface-subtle: var(--fill);
-  --text: var(--label);
-  --muted: var(--label-3);
-  --border: var(--separator);
-  --border-strong: var(--border-control);
-  --primary: var(--blue-strong);
-  --primary-hover: var(--blue-text);
-  --primary-soft: var(--blue-tint);
-  --primary-text: var(--on-blue);
-  --success-soft: var(--success-tint);
-  --danger-soft: var(--danger-tint);
-  --warning: var(--accent-text);
-  --warning-soft: var(--accent-tint);
-  --accent-soft: var(--accent-tint);
-  --radius: var(--radius-lg);
-  --shadow-sm: var(--shadow-card);
-  --shadow-md: var(--shadow-float);
   font-family: var(--font-sans);
   color-scheme: light;
 }
@@ -35,26 +17,14 @@ input::placeholder, textarea::placeholder { color: var(--label-3); opacity: 1; }
 input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled); background: var(--fill); }
 :focus-visible { outline-color: var(--focus); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.btn { min-height: var(--touch-min); border: 0; border-radius: var(--radius-pill); background: var(--blue-strong); color: var(--on-blue); box-shadow: none; padding: var(--space-1) var(--space-2); }
-.btn:hover { background: var(--blue-text); }
-.btn.secondary { background: var(--blue-tint); color: var(--blue-text); }
-.btn.ghost, .btn.link { background: transparent; color: var(--blue-text); }
-.btn:disabled { background: var(--fill); color: var(--label-disabled); transform: none; }
-.btn {
-  font: 600 17px/22px var(--font-sans);
-  padding: 0 calc(var(--space-2) + var(--space-half));
-  gap: var(--space-1);
-  transition: transform var(--dur-quick) var(--spring-tap), background-color var(--dur-quick) var(--ease-out), opacity var(--dur-quick);
-  -webkit-tap-highlight-color: transparent;
-}
-.btn:active:not(:disabled) { transform: scale(var(--press-scale)); transition-duration: var(--dur-tap); transition-timing-function: var(--ease-out); }
-.btn.primary:hover:not(:disabled) { background: var(--blue-strong); box-shadow: none; }
-.btn.secondary:hover:not(:disabled) { background: var(--blue-tint); color: var(--blue-text); }
-.btn.ghost:hover:not(:disabled), .btn.link:hover:not(:disabled) { background: transparent; color: var(--blue-text); }
-.btn.small { min-height: var(--space-4); padding: 0 var(--space-2); border-radius: var(--radius-pill); font: 600 15px/22px var(--font-sans); position: relative; }
-.btn.small::after { content: ""; position: absolute; inset: -6px -2px; }
-.btn:disabled { opacity: 1; }
-.btn.ghost:disabled, .btn.link:disabled { background: transparent; }
+/* A button keeps its colour on hover, even where a screen recolours it at rest. */
+.dl-btn.dl-btn--primary:hover:not(:disabled) { background: var(--blue-strong); color: var(--on-blue); box-shadow: none; }
+.dl-btn.dl-btn--secondary:hover:not(:disabled) { background: var(--blue-tint); color: var(--blue-text); }
+.dl-btn.dl-btn--plain:hover:not(:disabled) { background: transparent; color: var(--blue-text); }
+/* These primary actions darken on hover. */
+.realtime-screen > .row > .dl-btn.dl-btn--primary:hover:not(:disabled),
+.plan-item-actions .dl-btn.dl-btn--primary:hover:not(:disabled),
+.dl-btn.record:not(.recording):hover:not(:disabled) { background: var(--blue-text); }
 .dl-icon-btn svg[stroke], .mode-tab svg[stroke] { fill:none; }
 .dl-icon-btn:disabled { background:var(--fill); color:var(--label-disabled); cursor:not-allowed; transform:none; }
 .card, .account-card, .account-group, .auth-card { border: 0; border-radius: var(--radius-lg); background: var(--card); color: var(--label); box-shadow: var(--shadow-card); }
@@ -74,7 +44,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .dl-app .topnav { background: transparent; border: 0; box-shadow: none; }
 .dl-app .topnav a { min-height: var(--touch-min); color: var(--label); font-size: 15px; }
 .dl-app .topnav a.active { color: var(--blue-text); }
-.dl-app .topbar > .btn { background: transparent; box-shadow: none; border: 0; color: var(--blue-text); }
+.dl-app .topbar > .dl-btn { background: transparent; box-shadow: none; border: 0; color: var(--blue-text); }
 .dl-app .agent-launcher { left: 50%; right: auto; bottom: var(--space-3); transform: translateX(-50%); width: calc(var(--space-8) * 6); max-width: calc(100% - var(--space-4)); height: var(--agentbar-h); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-half) var(--space-1); border: 1px solid var(--glass-edge); border-radius: var(--radius-pill); background: var(--glass); color: var(--label); box-shadow: var(--shadow-float); backdrop-filter: blur(var(--blur-glass)); }
 .dl-app .agent-launcher:hover { background: var(--glass-solid); }
 .dl-app .agent-panel { background: var(--card); }
@@ -108,7 +78,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .notebook-tile > a { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-decoration: none; color: var(--label); }
 .notebook-tile > a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
 .notebook-tile .expression { color: var(--label); font: 600 20px/25px var(--font-sans); overflow-wrap: anywhere; }
-.word-lists > .btn, .word-list-detail > .btn { align-self: flex-start; }
+.word-lists > .dl-btn, .word-list-detail > .dl-btn { align-self: flex-start; }
 .word-list-detail .word-list, .my-words .word-list { gap: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow-card); }
 .rung { display: inline-flex; padding: var(--space-half) var(--space-1); border-radius: var(--radius-pill); background: var(--blue-tint); color: var(--blue-text); }
 .account-screen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); align-items: start; max-width: none; width: 100%; }
@@ -128,7 +98,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .transcript-item p { margin: 0; }
 .account-avatar-art { width: var(--space-8); height: var(--space-8); }
 .account-screen .account-group { margin: 0; }
-.account-screen label, .account-screen .small:not(.btn) { color: var(--label-2); }
+.account-screen label, .account-screen .small { color: var(--label-2); }
 .account-screen select { width: 100%; }
 .review-controls { gap: var(--space-2); }
 .mode-tabs { padding: var(--space-half); border-radius: var(--radius-pill); background: var(--fill); border: 0; }
@@ -152,7 +122,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .activity-card .option.selected { border-color: var(--blue-strong); background: var(--blue-tint); color: var(--blue-text); }
 .agent-screen { max-width: 960px; margin-inline: auto; }
 .agent-screen > nav { align-self: center; padding: var(--space-half); border-radius: var(--radius-pill); background: var(--fill); }
-.agent-screen > nav .btn { background: transparent; color: var(--label-2); }
+.agent-screen > nav .dl-btn { background: transparent; color: var(--label-2); }
 .agent-screen > nav [aria-current="page"] { background: var(--card); color: var(--blue-text); box-shadow: var(--shadow-card); }
 .agent-screen .companion-conversation h1 { font-size: 22px; line-height: 28px; }
 .agent-screen .companion-layout { display: flex; flex-direction: column; }
@@ -170,7 +140,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .companion-thread { background: var(--card); border: 0; border-radius: var(--radius-lg); }
 .companion-stage { background: var(--card); border: 0; border-radius: var(--radius-lg); }
 .conversation-mascot { width: var(--mascot-empty); height: var(--mascot-empty); align-self: center; }
-.companion-controls .btn.primary { background: var(--blue-strong); color: var(--on-blue); }
+.companion-controls .dl-btn.dl-btn--primary { background: var(--blue-strong); color: var(--on-blue); }
 .learning-progress > .card { padding: var(--space-3); }
 .learning-progress .word-list > .card { border: 1px solid var(--separator); box-shadow: none; }
 .learning-progress time { color: var(--label-3); font-size: 13px; }
@@ -194,7 +164,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .dl-auth .auth-card { box-shadow: none; border-radius: 0; padding: 0; background: transparent; }
 .dl-auth .auth-card h1 { text-align: center; font-size: 28px; line-height: 34px; }
 .dl-auth .auth-card > .muted { text-align: center; }
-.dl-auth .auth-card .btn.primary { min-height: var(--button-lg); }
+.dl-auth .auth-card .dl-btn.dl-btn--primary { min-height: var(--button-lg); }
 .dl-auth input, .dl-auth select { width: 100%; }
 @media (max-width: 1199px) {
   .dl-app .content { padding-inline: var(--space-3); }
@@ -209,7 +179,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
   .dl-app .content { padding: var(--space-8) var(--space-2) calc(var(--space-8) * 3); }
   .dl-app .topbar { position: static; height: 0; min-height: 0; margin: 0; padding: 0; border: 0; box-shadow: none; backdrop-filter: none; }
   .dl-app .topbar .brand { display: none; }
-  .dl-app .topbar > .btn { position: absolute; top: var(--space-1); right: var(--space-2); font-size: 12px; }
+  .dl-app .topbar > .dl-btn { position: absolute; top: var(--space-1); right: var(--space-2); font-size: 12px; }
   .dl-app .topnav-wrap { position: fixed; bottom: var(--space-3); left: var(--space-2); right: var(--space-2); z-index: 10; }
   .dl-app .topnav { width: 100%; gap: 0; justify-content: space-between; padding: var(--space-half); background: var(--glass); border: 1px solid var(--glass-edge); backdrop-filter: blur(var(--blur-glass)); box-shadow: var(--shadow-float); }
   .dl-app .topnav a { flex: 1; min-width: 0; min-height: var(--touch-min); flex-direction: column; justify-content: center; gap: var(--space-half); padding: var(--space-half); font-size: 10px; line-height: 13px; }
@@ -242,7 +212,7 @@ a.dl-btn, a.dl-btn:hover, a.dl-card, a.dl-card:hover { text-decoration: none; }
 .mode-tabs .mode-tab, .mode-tabs .choice { flex: none; white-space: nowrap; }
 
 /* In the lookup sheet, saving the word is the one primary action. */
-.lookup-sheet .word-actions > .row > .btn:first-child:not(:disabled) { background: var(--blue-strong); color: var(--on-blue); }
+.lookup-sheet .word-actions > .row > .dl-btn:first-child:not(:disabled) { background: var(--blue-strong); color: var(--on-blue); }
 
 /* Dictation word chips follow the design chip: pill, filled, no outline; a placed word is tinted blue. */
 .chip-pool .word-chip, .chip-answer .word-chip { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--label); font: 400 17px/22px var(--font-sans); }

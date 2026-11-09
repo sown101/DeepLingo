@@ -42,7 +42,7 @@ export function AccountScreen() {
 
       {profileQuery.isPending || languagesQuery.isPending ? <p role="status"><T>Loading profile settings…</T></p> : null}
       {profileQuery.isError || languagesQuery.isError ? <div role="alert"><p><T>Your profile settings could not be loaded.</T></p>
-        <button type="button" className="btn secondary" onClick={() => { void profileQuery.refetch(); void languagesQuery.refetch(); }}><T>Retry profile settings</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary" onClick={() => { void profileQuery.refetch(); void languagesQuery.refetch(); }}><T>Retry profile settings</T></button>
       </div> : null}
       {profile && languagesQuery.data ? <LanguageSettings profile={profile} languages={languagesQuery.data.filter(language => language.is_active)} /> : null}
 
@@ -124,7 +124,7 @@ function LanguageSettings({ profile, languages }: { profile: LearnerLanguageProf
     </div>
     <p className="small muted"><T>Your own estimate, not a test score. Used for word-level warnings and video coverage estimates.</T></p>
     {learning === support ? <p className="error small" role="alert"><T>Choose different learning and support languages.</T></p> : null}
-    <button type="submit" className="btn primary" disabled={!valid || save.isPending}>{save.isPending ? <T>Saving…</T> : <T>Save profile</T>}</button>
+    <button type="submit" className="dl-btn dl-btn--primary" disabled={!valid || save.isPending}>{save.isPending ? <T>Saving…</T> : <T>Save profile</T>}</button>
     {save.isError ? <p className="error" role="alert"><T>Your profile could not be saved. Please try again.</T></p> : null}
     {save.isSuccess ? <p role="status"><T>Profile saved.</T></p> : null}
   </form>;

@@ -27,7 +27,7 @@ export function SessionAnalysis({ analysis }: { analysis: AnalysisReference }) {
   return <section className="stack" aria-label={t("Speaking practice update")}>
     <h2><T>Speaking practice update</T></h2>
     {query.isError ? <div role="alert"><p><T>Your speaking update could not be loaded.</T></p>
-      <button className="btn secondary" onClick={() => void query.refetch()}><T>Retry</T></button></div>
+      <button className="dl-btn dl-btn--secondary" onClick={() => void query.refetch()}><T>Retry</T></button></div>
       : status === "queued" || status === "processing" || status === "projecting" ? <p role="status"><T>Reviewing how you used your saved words…</T></p>
       : status === "completed" ? view && view.events.length > 0 ? <ul>{view.events.map((event) =>
         <li key={event.concept_id}><strong>{event.text}</strong> · {event.kind === "framed_use" ? <T>Used with support</T> : <T>Used independently</T>}</li>)}

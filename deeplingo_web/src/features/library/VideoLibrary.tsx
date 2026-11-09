@@ -141,7 +141,7 @@ export function VideoLibrary() {
         <input id="library-inline-url" type="url" required maxLength={2048} value={importUrl} disabled={importMutation.isPending}
           placeholder={t("Paste a YouTube link")}
           onChange={event => setImportUrl(event.target.value)} />
-        <button className="btn primary" disabled={importMutation.isPending || !validImportUrl}>
+        <button className="dl-btn dl-btn--primary" disabled={importMutation.isPending || !validImportUrl}>
           {importMutation.isPending ? <T>Importing…</T> : <T>Add</T>}
         </button>
       </form>
@@ -157,7 +157,7 @@ export function VideoLibrary() {
       {libraryQuery.isError ? (
         <div className="card error-card" role="alert">
           <p><T>Your videos could not be loaded.</T></p>
-          <button type="button" className="btn secondary" onClick={refresh}>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={refresh}>
             <T>Retry</T>
           </button>
         </div>
@@ -228,12 +228,12 @@ function LibraryCard({
       </div>
       <div className="library-actions">
         {video.processing_status === "failed" && retryable ? (
-          <button type="button" className="btn secondary" onClick={onRetry} disabled={busy}>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={onRetry} disabled={busy}>
             {busy ? <T>Retrying…</T> : <T>Retry</T>}
           </button>
         ) : null}
         {ready && learningFailed ? (
-          <button type="button" className="btn secondary" onClick={onRetryLearning} disabled={busy}>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={onRetryLearning} disabled={busy}>
             {busy ? <T>Retrying…</T> : <T>Retry preparation</T>}
           </button>
         ) : null}

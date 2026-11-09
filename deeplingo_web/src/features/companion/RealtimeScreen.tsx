@@ -334,7 +334,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       <div className="stack">
         <h1><T>Reflex practice</T></h1>
         <p className="error" role="alert"><T>This conversation link is not valid.</T></p>
-        <Link to="/home" className="btn secondary"><T>Back home</T></Link>
+        <Link to="/home" className="dl-btn dl-btn--secondary"><T>Back home</T></Link>
       </div>
     );
   }
@@ -349,7 +349,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       {consentQuery.isError ? (
         <div role="alert">
           <p><T>Your voice settings could not be loaded.</T></p>
-          <button type="button" className="btn secondary small" onClick={() => void consentQuery.refetch()}><T>Retry voice settings</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void consentQuery.refetch()}><T>Retry voice settings</T></button>
         </div>
       ) : null}
       {!live && !granted && consentQuery.data ? (
@@ -357,7 +357,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           <p>
             <T>Voice conversations need your permission once. The agent processes your speech briefly, including sending audio to a speech service to score pronunciation, and does not store audio. You can switch this off any time in Profile.</T>
           </p>
-          <button type="button" className="btn primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>
+          <button type="button" className="dl-btn dl-btn--primary" disabled={allow.isPending} onClick={() => allow.mutate()}><T>Allow voice processing</T></button>
           {allow.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
         </div>
       ) : null}
@@ -396,7 +396,7 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
           <FollowUpList items={ended.followUps} />
           {ended.analysis ? <SessionAnalysis analysis={ended.analysis} /> : null}
           {selected.entry === "video" && params.get("scope") === "video" ?
-            <Link className="btn secondary" to={`/library/videos/${selected.item}/watch`}
+            <Link className="dl-btn dl-btn--secondary" to={`/library/videos/${selected.item}/watch`}
                   ><T>Watch this video</T></Link> : null}
         </section>
       ) : null}  </>;
@@ -461,16 +461,16 @@ export function RealtimeScreen({ watching, fullPage = false, topicPicker = false
       <div className="row">
         {live ? (
           <>
-            <button type="button" className="btn secondary" onClick={() => session.current?.help()}>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.help()}>
               {helpStep === 0 ? <T>Hint</T> : helpStep === 1 ? <T>More help</T> : <T>Show a full example</T>}</button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
-            <button type="button" className="btn secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
-            <button type="button" className="btn" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.suggest()}><T>Ideas</T></button>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.explain()}><T>Explain</T></button>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => session.current?.natural()}><T>Sound natural</T></button>
+            <button type="button" className="dl-btn dl-btn--primary" onClick={() => { stopMedia(); session.current?.end(); }}><T>End</T></button>
           </>
         ) : (
           granted ? (
-            <button type="button" className="btn" disabled={phase === "connecting"} onClick={() => void start()}>
+            <button type="button" className="dl-btn dl-btn--primary" disabled={phase === "connecting"} onClick={() => void start()}>
               {phase === "connecting" ? <T>Connecting…</T> : compact ? <T>Start talking</T> : watching ? <T>Talk about this part</T> : phase === "idle" ? <T>Start</T> : <T>Start again</T>}
             </button>
           ) : null

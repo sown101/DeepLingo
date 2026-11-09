@@ -23,8 +23,8 @@ export function TranscriptConsentPrompt() {
         <T>If you allow it, the text of what you say in voice conversations is kept with the agent's question, per-word pronunciation scores and grammar corrections, so your speaking level can be calibrated, you can review your mistakes and the agent can remember your recent turns in later conversations. No audio is kept. Transcripts are deleted after 12 months; you can view, delete or switch this off any time in Profile.</T>
       </p>
       <div className="row">
-        <button type="button" className="btn primary small" disabled={decide.isPending} onClick={() => decide.mutate(true)}><T>Allow keeping transcripts</T></button>
-        <button type="button" className="btn ghost small" disabled={decide.isPending} onClick={() => decide.mutate(false)}><T>Not now</T></button>
+        <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={decide.isPending} onClick={() => decide.mutate(true)}><T>Allow keeping transcripts</T></button>
+        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={decide.isPending} onClick={() => decide.mutate(false)}><T>Not now</T></button>
       </div>
       {decide.isError ? <p className="error small" role="alert"><T>That could not be saved. Please try again.</T></p> : null}
     </div>

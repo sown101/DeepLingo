@@ -30,11 +30,11 @@ export function YourDataCard() {
       <h2><T>Your data</T></h2>
       <p className="muted"><T>Download everything DeepLingo stores about you, or manage what the agent knows about you in Profile.</T></p>
       <div className="row">
-        <button type="button" className="btn secondary" disabled={state === "loading"} onClick={() => void download()}>
+        <button type="button" className="dl-btn dl-btn--secondary" disabled={state === "loading"} onClick={() => void download()}>
           {state === "loading" ? <T>Preparing…</T> : <T>Download my data</T>}
         </button>
-        <Link className="btn ghost" to="/account"><T>Profile</T></Link>
-        <Link className="btn ghost" to="/privacy"><T>Privacy</T></Link>
+        <Link className="dl-btn dl-btn--plain" to="/account"><T>Profile</T></Link>
+        <Link className="dl-btn dl-btn--plain" to="/privacy"><T>Privacy</T></Link>
       </div>
       {state === "failed" ? <p className="error" role="alert"><T>The download failed. Please try again.</T></p> : null}
     </div>

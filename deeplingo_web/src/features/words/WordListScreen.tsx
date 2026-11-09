@@ -65,7 +65,7 @@ export function WordListScreen() {
     return (
       <section className="stack" role="alert">
         <p className="error">{missing ? <T>This notebook was not found.</T> : <T>The notebook could not be loaded.</T>}</p>
-        <Link className="btn secondary" to="/words/lists"><T>Back to notebooks</T></Link>
+        <Link className="dl-btn dl-btn--secondary" to="/words/lists"><T>Back to notebooks</T></Link>
       </section>
     );
   }
@@ -145,7 +145,7 @@ export function WordListScreen() {
       </section>
 
       <div className="stack notebook-delete">
-        <button type="button" className="btn ghost small" disabled={removeList.isPending}
+        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={removeList.isPending}
                 onClick={() => {
                   if (window.confirm(tr("Delete this notebook? Its words stay in My words."))) removeList.mutate();
                 }}>
@@ -196,7 +196,7 @@ function ImportBox({ listId, onDone }: { listId: string; onDone: () => void }) {
       <textarea id="import-text" rows={6} value={text} disabled={running}
                 placeholder={t("airport\nrely on\ngive up, to stop trying")}
                 onChange={(event) => setText(event.target.value)} />
-      <button type="button" className="btn secondary" disabled={!text.trim() || running} onClick={() => void run()}>
+      <button type="button" className="dl-btn dl-btn--secondary" disabled={!text.trim() || running} onClick={() => void run()}>
         {running ? <T>Adding…</T> : <T>Add words</T>}
       </button>
       {progress ? <ImportSummary progress={progress} running={running} /> : null}
@@ -244,7 +244,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
     <li className="notebook-waiting__row stack">
       <div className="row between">
         <span className="expression">{line.text}</span>
-        <button type="button" className="btn ghost small" disabled={busy} onClick={() => dismiss.mutate()}
+        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy} onClick={() => dismiss.mutate()}
                 aria-label={t("Dismiss {word}", { word: line.text })}>
           <T>Dismiss</T>
         </button>
@@ -262,7 +262,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
                   {candidate.partOfSpeech ? <span className="muted">({candidate.partOfSpeech}) </span> : null}
                   {candidate.text}
                 </span>
-                <button type="button" className="btn secondary small" disabled={busy}
+                <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={busy}
                         aria-label={t("Use this meaning for {word}: {meaning}", { word: line.text, meaning: candidate.text })}
                         onClick={() => choose.mutate({ entryId: candidate.entryId, senseId: candidate.senseId })}>
                   <T>Choose</T>

@@ -34,13 +34,13 @@ export function SessionSummaryCard({
       <p className="muted small"><T>Practice only: this does not change your scores or reviews.</T></p>
       <div className="row">
         {next ? (
-          <button type="button" className="btn primary small" onClick={() => onStudyNext(next)} disabled={busy}>
+          <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" onClick={() => onStudyNext(next)} disabled={busy}>
             <T v1={formatClock(next.start_ms)} v2={formatClock(next.end_ms)}>{"Next: {v1}–{v2}"}</T>
           </button>
         ) : (
           <span className="muted small"><T>You reached the end of the video.</T></span>
         )}
-        <button type="button" className="btn ghost small" onClick={onClose}>
+        <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={onClose}>
           <T>Close</T>
         </button>
       </div>

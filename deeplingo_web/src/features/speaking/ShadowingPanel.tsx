@@ -164,8 +164,8 @@ export function ShadowingPanel({
       <div className="row between">
         <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">
-          <button type="button" className="btn ghost small" onClick={() => go(index - 1)} disabled={index === 0 || phase !== "idle"}><T>Previous</T></button>
-          <button type="button" className="btn ghost small" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}><T>Next</T></button>
+          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => go(index - 1)} disabled={index === 0 || phase !== "idle"}><T>Previous</T></button>
+          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => go(index + 1)} disabled={index >= segments.length - 1 || phase !== "idle"}><T>Next</T></button>
         </div>
       </div>
 
@@ -181,15 +181,15 @@ export function ShadowingPanel({
       ) : null}
 
       <div className="row">
-        <button type="button" className="btn secondary" onClick={listen} disabled={phase !== "idle"}>
+        <button type="button" className="dl-btn dl-btn--secondary" onClick={listen} disabled={phase !== "idle"}>
           {listening ? <T>Playing…</T> : <T>Listen</T>}
         </button>
         {phase === "recording" ? (
-          <button type="button" className="btn record recording" onClick={() => void stopRecording()}>
+          <button type="button" className="dl-btn record recording" onClick={() => void stopRecording()}>
             <T v1={(elapsedMs / 1000).toFixed(1)}>{"Stop · {v1}s"}</T>
           </button>
         ) : (
-          <button type="button" className="btn record" onClick={() => void startRecording()} disabled={phase !== "idle"}>
+          <button type="button" className="dl-btn record" onClick={() => void startRecording()} disabled={phase !== "idle"}>
             {phase === "assessing" ? <T>Scoring…</T> : result ? <T>Record again</T> : <T>Record</T>}
           </button>
         )}
@@ -220,7 +220,7 @@ export function ShadowingPanel({
             </div>
           ) : null}
           <div className="row">
-            <button type="button" className="btn primary" onClick={() => go(index + 1)} disabled={index >= segments.length - 1}>
+            <button type="button" className="dl-btn dl-btn--primary" onClick={() => go(index + 1)} disabled={index >= segments.length - 1}>
               <T>Next sentence</T>
             </button>
           </div>

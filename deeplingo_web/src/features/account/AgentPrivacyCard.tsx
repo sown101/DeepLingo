@@ -46,7 +46,7 @@ export function AgentPrivacyCard() {
     </p>
     {query.isPending ? <p role="status"><T>Loading agent settings…</T></p> : null}
     {query.isError ? <div role="alert"><p><T>Your agent settings could not be loaded.</T></p>
-      <button type="button" className="btn secondary small" onClick={() => void query.refetch()}><T>Retry agent settings</T></button>
+      <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void query.refetch()}><T>Retry agent settings</T></button>
     </div> : null}
     {setConsent.isError || removeOne.isError || removeAll.isError
       ? <p className="error small" role="alert"><T>That change could not be saved. Please try again.</T></p> : null}
@@ -55,19 +55,19 @@ export function AgentPrivacyCard() {
         <span>{data.consent.status === "ask" ? <T>You have not decided yet.</T>
           : data.consent.status === "granted" ? <T>Voice processing is on.</T> : <T>Voice processing is off.</T>}</span>
         {data.consent.status === "granted"
-          ? <button type="button" className="btn secondary small" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Turn off voice processing</T></button>
+          ? <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Turn off voice processing</T></button>
           : data.consent.status === "revoked"
-            ? <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Turn on voice processing</T></button>
+            ? <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Turn on voice processing</T></button>
             : <>
-              <button type="button" className="btn primary small" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Allow voice processing</T></button>
-              <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Not now</T></button>
+              <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={busy} onClick={() => setConsent.mutate(true)}><T>Allow voice processing</T></button>
+              <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy} onClick={() => setConsent.mutate(false)}><T>Not now</T></button>
             </>}
       </div>
     </> : null}
   </div>
   {data ? <div className="card stack">
     <div className="row between"><h2><T>Personalization signals</T></h2>
-      {data.signals.length > 0 ? <button type="button" className="btn ghost small" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete everything the agent knows</T></button> : null}
+      {data.signals.length > 0 ? <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy} onClick={() => removeAll.mutate()}><T>Delete everything the agent knows</T></button> : null}
     </div>
     {data.signals.length === 0 ? <p className="muted"><T>The agent has not noted anything about you yet.</T></p> : <ul className="signal-chips">
       {data.signals.map((signal: AgentSignal) => <li key={signal.id} className="dl-chip dl-chip--neutral">

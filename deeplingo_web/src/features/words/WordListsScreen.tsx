@@ -61,7 +61,7 @@ export function WordListsScreen() {
       {listsQuery.isError || profileQuery.isError ? (
         <div role="alert">
           <p className="error"><T>Your notebooks could not be loaded.</T></p>
-          <button type="button" className="btn secondary" onClick={() => void listsQuery.refetch()}><T>Retry</T></button>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void listsQuery.refetch()}><T>Retry</T></button>
         </div>
       ) : null}
       <nav className="shelf-shortcuts dl-stagger" aria-label={t("Notebooks")}>

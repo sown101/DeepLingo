@@ -61,10 +61,10 @@ export function LearningSessionScreen() {
               : <T>Not every answer was right, so this word stays in your practice. Your answers were saved.</T>}
           </p>
           <div className="row">
-            <Link className="btn primary" to={`/library/videos/${libraryItemId}/watch`}>
+            <Link className="dl-btn dl-btn--primary" to={`/library/videos/${libraryItemId}/watch`}>
               <T>Back to video</T>
             </Link>
-            <Link className="btn secondary" to="/words">
+            <Link className="dl-btn dl-btn--secondary" to="/words">
               <T>My words</T>
             </Link>
           </div>
