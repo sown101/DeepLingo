@@ -904,6 +904,8 @@ Bốn tab: Trang chủ, Sổ tay, Tata, Tiến bộ. Home bỏ danh sách gợi 
 
 Chủ dự án yêu cầu 2026-11-09: Thẻ ghi nhớ và Học là hai màn riêng. Thẻ ghi nhớ chỉ có bộ thẻ; Học có Chọn đáp án, Điền từ và Ngữ pháp. Sổ tay được làm lại: kệ sổ tay, đầu sổ có thanh tỉ lệ từ dùng được, ba cách học, lọc Tất cả, Đang học, Dùng được. Tiến bộ được làm lại: bốn con số chính, heatmap, các chặng của từ và biểu đồ điểm phát âm theo ngày. Trang Tata không còn nút Hồ sơ. Bổ sung cùng ngày: Học, Thẻ ghi nhớ và Điền từ là ba màn riêng, mở từ một bộ từ; Ngữ pháp là mục riêng trên trang Sổ tay, không nằm trong màn học từ. Trong lúc nói, Gợi ý, Ý tưởng, Giải thích và Nói tự nhiên luôn hiện và kết quả hiện ngay trên màn. Sau khi nói, màn hình là phần tóm tắt rồi bước tiếp theo. Điền từ: khi bắt đầu một lượt mà từ đã lưu không có câu chứa đúng dạng từ, máy chủ tìm trong kho câu hoặc để AI viết câu, có kiểm tra nghĩa và ghi rõ là AI viết; mỗi lượt làm cho tối đa 3 từ.
 
+**Sổ tay theo mẫu tham khảo (chủ dự án duyệt nhóm 1, 2026-11-09).** Kệ sổ tay mở đầu bằng số từ cần ôn hôm nay, ba từ đến hạn và nút Ôn ngay; sổ tay chia theo ngôn ngữ, tên ngôn ngữ là nhãn của nhóm. Trong sổ tay: tìm theo từ hoặc nghĩa (không cần gõ dấu), sắp xếp mới nhất, cũ nhất, A–Z, che nghĩa hoặc che từ để tự kiểm tra, chọn nhiều từ để bỏ khỏi sổ hoặc chuyển sang sổ khác cùng ngôn ngữ, thêm từ bằng dán nhiều dòng hoặc tra từ điển. Thứ tự mới nhất là thứ tự lưu từ, không phải thứ tự đưa vào sổ. Chưa làm: pinyin trong hàng từ, phát âm từng từ, ghi chú riêng cho từ.
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:

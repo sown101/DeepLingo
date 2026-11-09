@@ -1,10 +1,10 @@
 .my-words, .word-lists { width:100%; gap:var(--space-3); }
 .my-words h1, .word-lists h1 { margin:0; }
-.my-words .add-word { padding:var(--space-1); border-radius:var(--radius-pill); }
-.my-words .add-word:has(.dictionary-result), .my-words .add-word:has([role="alert"]), .my-words .add-word:has([role="status"]) { border-radius:var(--radius-lg); padding:var(--space-2); }
-.my-words .add-word form { display:flex; flex-wrap:nowrap; gap:var(--space-1); }
-.my-words .add-word input { flex:1; min-width:0; border:0; background:transparent; box-shadow:none; font:400 17px/24px var(--font-sans); }
-.my-words .add-word .dl-icon-btn { flex:none; }
+.add-word { padding:var(--space-1); border-radius:var(--radius-pill); }
+.add-word:has(.dictionary-result), .add-word:has([role="alert"]), .add-word:has([role="status"]) { border-radius:var(--radius-lg); padding:var(--space-2); }
+.add-word form { display:flex; flex-wrap:nowrap; gap:var(--space-1); }
+.add-word input[type="search"] { flex:1; min-width:0; border:0; background:transparent; box-shadow:none; font:400 17px/24px var(--font-sans); }
+.add-word .dl-icon-btn { flex:none; }
 .my-words .word-list:empty { display:none; }
 .words-empty { display:flex; align-items:center; flex-direction:column; gap:var(--space-2); padding:var(--space-6); color:var(--label-3); }
 .words-empty > svg { width:var(--space-5); height:var(--space-5); }
@@ -42,6 +42,44 @@
   .word-row__chevron { grid-column:3; grid-row:1 / span 2; }
 }
 
+/* Self-test: the hidden side stays covered until the row is opened. */
+.word-row.mask-gloss:not(.is-open) .word-row__gloss, .word-row.mask-term:not(.is-open) .expression { width:fit-content; min-width:var(--space-8); border-radius:6px; background:var(--fill); color:transparent; user-select:none; transition:color var(--dur-quick) var(--ease-out); }
+.word-row__check { display:grid; place-items:center; width:22px; height:22px; border-radius:var(--radius-pill); box-shadow:inset 0 0 0 2px var(--border-control); color:transparent; transition:background-color var(--dur-quick) var(--ease-out), color var(--dur-quick) var(--ease-out); }
+.word-row__check svg { width:14px; height:14px; }
+.word-row.is-selected .word-row__head { background:var(--blue-tint); }
+.word-row.is-selected .word-row__check { background:var(--blue-strong); box-shadow:none; color:var(--on-blue); animation:dl-answer-right var(--dur-nav) var(--spring-tap); }
+@media (max-width:699px) { .word-row__check { grid-row:1 / span 2; } }
+
+/* Search, display options and multiple selection above a word list. */
+.word-tools { display:flex; flex-direction:column; }
+.word-tools__bar { display:flex; align-items:center; gap:var(--space-1); }
+.word-tools__search { flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-1); min-height:var(--touch-min); padding:0 var(--space-2); border-radius:var(--radius-pill); background:var(--card); box-shadow:var(--shadow-card); color:var(--label-3); }
+.word-tools__search svg { flex:none; width:18px; height:18px; }
+.word-tools__search input[type="search"] { flex:1; min-width:0; min-height:0; padding:0; border:0; background:transparent; box-shadow:none; font:400 16px/22px var(--font-sans); }
+.word-tools__search input[type="search"]:focus-visible { outline:none; }
+.word-tools__search:focus-within { box-shadow:inset 0 0 0 2px var(--focus); }
+.word-tools .dl-icon-btn { flex:none; }
+.word-tools .dl-icon-btn svg { fill:none; }
+.word-tools .dl-icon-btn[aria-expanded="true"] { background:var(--blue-tint); color:var(--blue-text); }
+.word-tools__options { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--space-1) var(--space-2); padding-top:var(--space-1); }
+.word-tools__group { display:flex; flex-wrap:wrap; gap:var(--space-1); }
+.word-tools__group .dl-chip { cursor:pointer; }
+.word-tools__group .dl-chip[aria-pressed="true"] { background:var(--blue-strong); color:var(--on-blue); }
+.word-select-head { display:flex; align-items:center; gap:var(--space-2); min-height:var(--touch-min); }
+.word-select-head span { flex:1; color:var(--label-2); font:600 15px/20px var(--font-sans); }
+.word-selection-bar { position:fixed; z-index:26; left:50%; bottom:var(--space-3); transform:translateX(-50%); display:flex; flex-direction:column; gap:var(--space-1); width:min(calc(var(--space-8) * 7), calc(100vw - var(--space-4))); padding:var(--space-1); border-radius:var(--radius-lg); background:var(--card-raised); box-shadow:var(--shadow-dialog); animation:word-bar-in var(--dur-nav) var(--spring-nav); }
+.word-selection-bar__actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); }
+.word-selection-bar .dl-btn { padding:0 var(--space-1); font-size:15px; }
+.add-word .expression { color:var(--label); }
+.word-selection-bar .error { margin:0; padding:0 var(--space-1); font:400 13px/18px var(--font-sans); }
+.word-move-list { display:flex; flex-direction:column; gap:var(--space-half); max-height:calc(var(--space-8) * 4); margin:0; padding:0; overflow-y:auto; list-style:none; }
+.word-move-list p { margin:0; padding:var(--space-1); color:var(--label-2); }
+.word-move-list button { width:100%; min-height:var(--touch-min); padding:0 var(--space-2); border:0; border-radius:var(--radius-sm); background:transparent; color:var(--label); font:400 16px/22px var(--font-sans); text-align:left; cursor:pointer; }
+.word-move-list button:hover { background:var(--fill); }
+.add-words { display:flex; flex-direction:column; gap:var(--space-1); }
+@keyframes word-bar-in { from { opacity:0; transform:translate(-50%, var(--space-2)); } }
+@media (max-width:699px) { .word-selection-bar { bottom:calc(var(--space-4) + var(--tabbar-h) + var(--space-1)); } }
+
 /* How many words of a set the learner can use. */
 .word-meter { display:flex; align-items:center; gap:var(--space-1); }
 .word-meter .dl-progress { flex:1; height:6px; border-radius:var(--radius-pill); }
@@ -62,8 +100,24 @@
 /* Notebook shelf */
 .shelf-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }
 .shelf-new { display:flex; gap:var(--space-1); padding:var(--space-half); border-radius:var(--radius-pill); background:var(--card); box-shadow:var(--shadow-card); animation:dl-rise var(--dur-nav) var(--spring-nav) backwards; }
-.shelf-new input { flex:1; min-width:0; border:0; background:transparent; box-shadow:none; font:400 17px/24px var(--font-sans); }
-.shelf-new input:focus-visible { outline:none; }
+.shelf-new input[type="text"] { flex:1; min-width:0; border:0; background:transparent; box-shadow:none; font:400 17px/24px var(--font-sans); }
+.shelf-new input[type="text"]:focus-visible { outline:none; }
+.shelf-layout, .shelf-rail, .shelf-main, .shelf-group { display:flex; flex-direction:column; min-width:0; }
+.shelf-layout, .shelf-main { gap:var(--space-3); }
+.shelf-rail, .shelf-group { gap:var(--space-2); }
+.shelf-group h2 { margin:0; font:600 20px/25px var(--font-sans); }
+.shelf-today { gap:var(--space-2); padding:var(--space-2); }
+.shelf-today__head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); }
+.shelf-today__head p { margin:0; font:600 20px/25px var(--font-display); }
+.shelf-today .dl-mascot-art { width:var(--space-8); height:var(--space-8); }
+.shelf-today__words { display:flex; flex-wrap:wrap; gap:var(--space-1); }
+.shelf-today__words .dl-chip { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.shelf-today__loading { height:calc(var(--space-8) * 2); }
+@media (min-width:1000px) {
+  .shelf-layout { display:grid; grid-template-columns:minmax(280px,1fr) minmax(0,3fr); align-items:start; }
+  .shelf-rail { position:sticky; top:calc(var(--space-8) * 1.5); }
+  .shelf-rail .shelf-shortcuts { grid-template-columns:minmax(0,1fr); }
+}
 .shelf-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); }
 .shelf-shortcut { display:flex; align-items:center; gap:var(--space-1); min-height:calc(var(--space-8) + var(--space-1)); padding:var(--space-1) var(--space-2); border-radius:var(--radius-lg); background:var(--blue-tint); color:var(--blue-text); text-decoration:none; box-shadow:var(--shadow-card); transition:transform var(--dur-quick) var(--spring-tap); -webkit-tap-highlight-color:transparent; }
 .shelf-shortcut strong { font:600 17px/22px var(--font-sans); }

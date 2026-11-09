@@ -8,7 +8,7 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
 /** Filter segments with a thumb that slides to the chosen one. */
 export function FilterTabs<Value extends string>({ label, items, value, onChange }: {
   label: string;
-  items: readonly { value: Value; label: string; count: number }[];
+  items: readonly { value: Value; label: string; count?: number }[];
   value: Value;
   onChange: (value: Value) => void;
 }) {
@@ -16,7 +16,7 @@ export function FilterTabs<Value extends string>({ label, items, value, onChange
   return <div className="mode-tabs dl-filter" role="tablist" aria-label={label} style={style}>
     {items.map(item => <button key={item.value} type="button" role="tab" aria-selected={value === item.value}
       className={value === item.value ? "choice active" : "choice"} onClick={() => onChange(item.value)}>
-      {item.label} · {item.count}
+      {item.count === undefined ? item.label : `${item.label} · ${item.count}`}
     </button>)}
   </div>;
 }

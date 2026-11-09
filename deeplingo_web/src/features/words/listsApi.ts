@@ -49,6 +49,12 @@ export class WordListsApi {
       "DELETE", `/learner/me/lists/${encodeURIComponent(listId)}/lines/${encodeURIComponent(lineId)}`);
   }
 
+  // Adds a word the learner already saved; adding it twice changes nothing.
+  async addWord(listId: string, conceptId: string): Promise<void> {
+    await this.client.request<unknown>(
+      "PUT", `/learner/me/lists/${encodeURIComponent(listId)}/words/${encodeURIComponent(conceptId)}`);
+  }
+
   async removeWord(listId: string, conceptId: string): Promise<void> {
     await this.client.request<unknown>(
       "DELETE", `/learner/me/lists/${encodeURIComponent(listId)}/words/${encodeURIComponent(conceptId)}`);

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { StudyModes } from "./StudyModes";
 import { WordMeter, WordRow } from "./WordRow";
+import { applyWordView, DEFAULT_WORD_VIEW, WordTools, type WordMask, type WordView } from "./WordTools";
 import { FilterTabs } from "../../design/Controls";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,6 +40,7 @@ export function MyWordsScreen() {
   const { words, onboarding, learningSession } = useContainer();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useState<WordView>(DEFAULT_WORD_VIEW);
   const profileQuery = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profileQuery.data?.learning_language ?? null;
   const wordsQuery = useQuery({
@@ -64,7 +66,7 @@ export function MyWordsScreen() {
   });
 
   const all = (wordsQuery.data?.words ?? []).map(word => word.status === "backlog" ? { ...word, status: "active" as const } : word);
-  const shown = filter === "all" ? all : all.filter((word) => word.status === filter);
+  const shown = applyWordView(filter === "all" ? all : all.filter((word) => word.status === filter), view, language ?? undefined);
   const count = (value: Filter) => (value === "all" ? all.length : all.filter((word) => word.status === value).length);
   const busy = remove.isPending || restore.isPending || changeStatus.isPending;
   const using = all.filter(word => word.rung >= 3).length;
@@ -86,6 +88,7 @@ export function MyWordsScreen() {
       </div>
 
       <div className="notebook-main">
+      <WordTools view={view} onChange={setView} />
       <FilterTabs label={t("Filter words")} value={filter} onChange={setFilter}
         items={FILTERS.map(({ value, label }) => ({ value, label: t(label), count: count(value) }))} />
 
@@ -102,7 +105,7 @@ export function MyWordsScreen() {
 
       <ul className="word-list dl-stagger">
         {shown.map((word) => (
-          <MyWordRow key={word.conceptId} word={word} busy={busy}
+          <MyWordRow key={word.conceptId} word={word} busy={busy} mask={view.mask}
                    onRemove={() => remove.mutate(word.conceptId)}
                    onStatus={(status) => changeStatus.mutate({ conceptId: word.conceptId, status })}
                    skipped={skipped.has(word.conceptId)} onRestore={() => restore.mutate(word.conceptId)} />
@@ -121,15 +124,15 @@ export function MyWordsScreen() {
   );
 }
 
-function MyWordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }: {
-  word: MyWord; busy: boolean; onRemove: () => void; onStatus: (status: Exclude<WordStatus, "known">) => void;
+function MyWordRow({ word, busy, mask, onRemove, onStatus, skipped = false, onRestore }: {
+  word: MyWord; busy: boolean; mask: WordMask; onRemove: () => void; onStatus: (status: Exclude<WordStatus, "known">) => void;
   skipped?: boolean; onRestore?: () => void;
 }) {
   const t = useT();
   const known = word.status === "known";
   const status = <span className={`badge status-${word.status}`}>{t(STATUS_LABEL[word.status])}</span>;
   return (
-    <WordRow text={word.text} gloss={word.gloss} levelLabel={word.levelLabel} rung={word.rung}
+    <WordRow text={word.text} gloss={word.gloss} levelLabel={word.levelLabel} rung={word.rung} mask={mask}
              badge={word.status === "active" ? undefined : status}
              toggleLabel={word.saved ? t("Examples for {word}", { word: word.text }) : undefined}>
       {(open) => <>
@@ -254,7 +257,12 @@ interface Pick {
   acknowledged?: boolean;
 }
 
-function AddWord({ languageCode }: { languageCode: string }) {
+export function AddWord({ languageCode, onSaved, addedMessage = "“{added}” was added to your words.", describeError }: {
+  languageCode: string;
+  onSaved?: (word: MyWord) => Promise<void>;
+  addedMessage?: string;
+  describeError?: (error: unknown) => string | null;
+}) {
   const t = useT();
   const { words } = useContainer();
   const queryClient = useQueryClient();
@@ -268,11 +276,14 @@ function AddWord({ languageCode }: { languageCode: string }) {
     onSuccess: (found) => setResults(found),
   });
   const save = useMutation({
-    mutationFn: (pick: Pick) =>
-      words.save({
+    mutationFn: async (pick: Pick) => {
+      const word = await words.save({
         source: "dictionary", language_code: languageCode, entry_id: pick.entryId, sense_id: pick.senseId,
         ...(pick.acknowledged ? { acknowledge_above_level: true } : {}),
-      }),
+      });
+      await onSaved?.(word);
+      return word;
+    },
     onSuccess: (word) => {
       setAdded(word);
       setPending(null);
@@ -310,7 +321,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
         </button>
       </form>
       {search.isError ? <p className="error" role="alert">{searchError(search.error)}</p> : null}
-      {added ? <p role="status" className="feedback correct"><T added={added.text}>{"“{added}” was added to your words."}</T></p> : null}
+      {added ? <p role="status" className="feedback correct"><T added={added.text}>{addedMessage}</T></p> : null}
       {pending ? (
         <div role="alert" className="above-level-confirm stack">
           <p>
@@ -366,7 +377,7 @@ function AddWord({ languageCode }: { languageCode: string }) {
           ) : null}
         </div>
       ))}
-      {save.isError && !pending ? <p className="error" role="alert"><T>That word could not be added. Please try again.</T></p> : null}
+      {save.isError && !pending ? <p className="error" role="alert">{describeError?.(save.error) ?? <T>That word could not be added. Please try again.</T>}</p> : null}
     </div>
   );
 }

@@ -95,7 +95,7 @@ describe("My lists screen", () => {
     const c = container();
     mount(<WordListsScreen />, c, "/words/lists", "/words/lists");
     expect(await screen.findByText("Travel")).toBeInTheDocument();
-    expect(screen.getByText("EN")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "English" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Notebooks" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/review/quick?mode=grammar");
     await userEvent.click(screen.getByRole("button", { name: "New notebook" }));
