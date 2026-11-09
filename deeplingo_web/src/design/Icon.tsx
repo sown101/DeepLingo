@@ -5,6 +5,7 @@ const paths = {
   review: "M8 3h11a2 2 0 0 1 2 2v11h-2V5H8zM5.5 7h9A2.5 2.5 0 0 1 17 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 18.5v-9A2.5 2.5 0 0 1 5.5 7z",
   chart: "M4 20V10m6 10V4m6 16v-7m4 7H3",
   back: "m14 6-6 6 6 6",
+  chevron: "m9 6 6 6-6 6",
   close: "m6 6 12 12M6 18 18 6",
   profile: "M20 21v-2a8 8 0 0 0-16 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   settings: "M4 7h16M4 17h16M8 4v6M16 14v6",

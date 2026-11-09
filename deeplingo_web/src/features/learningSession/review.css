@@ -29,6 +29,8 @@
 .review-screen .feedback-card[data-outcome] > .btn.primary { min-height:var(--button-lg); background:var(--blue-strong); color:var(--on-blue); }
 .review-screen .feedback-card[data-outcome="correct"] h2 { color:var(--success-text); background:transparent; }
 .review-screen .feedback-card[data-outcome="incorrect"] h2, .review-screen .feedback-card[data-outcome="partial"] h2 { color:var(--danger-text); background:transparent; }
+.review-screen .activity-card .option[data-result="correct"], .grammar-options .grammar-option[data-result="correct"] { animation:dl-answer-right var(--dur-nav) var(--spring-tap); }
+.review-screen .activity-card .option[data-result="incorrect"], .grammar-options .grammar-option[data-result="incorrect"] { animation:dl-answer-wrong 360ms var(--ease-out); }
 @keyframes review-card-enter { from { opacity:0; transform:translateX(var(--space-2)); } to { opacity:1; transform:none; } }
 .grammar-page-head { display:flex; justify-content:flex-start; gap:var(--space-1); }
 .grammar-page-head h1 { margin:0; }

@@ -13,8 +13,11 @@ import {
 } from "./listsModels";
 import { T, useT, tr } from "../../i18n/i18n";
 import { Icon } from "../../design/Icon";
+import { Collapse, FilterTabs } from "../../design/Controls";
 import { StudyModes } from "./StudyModes";
 import { WordExamples } from "./MyWordsScreen";
+import { WordMeter, WordRow } from "./WordRow";
+import { RUNG_LABELS } from "./wordsModels";
 
 type Filter = "all" | "learning" | "using";
 const FILTERS: { value: Filter; label: string }[] = [
@@ -40,6 +43,7 @@ export function WordListScreen() {
   const key = ["word-list", listId];
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [showWaiting, setShowWaiting] = useState(false);
   const detail = useQuery({ queryKey: key, queryFn: () => lists.detail(listId) });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: key });
@@ -73,64 +77,68 @@ export function WordListScreen() {
   return (
     <section className="stack word-list-detail">
       <div className="notebook-side">
-      <header className="dl-card notebook-hero">
+      <header className="notebook-hero">
         <div className="page-head page-head--back">
           <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
           <h1>{list.name}</h1>
-          <span className="dl-chip dl-chip--neutral">{list.languageCode.toUpperCase()}</span>
-          <button type="button" className="dl-btn dl-btn--primary dl-btn--sm notebook-add" aria-expanded={adding} onClick={() => setAdding(value => !value)}><T>Add</T></button>
+          <span className="notebook-language">{list.languageCode.toUpperCase()}</span>
+          <button type="button" className="dl-btn dl-btn--primary dl-btn--sm notebook-add" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Icon name="plus" /><T>Add</T></button>
         </div>
-        {list.wordCount > 0 ? <span className="dl-progress notebook-meter" role="img"
-          aria-label={t("{using} of {total} words you can use", { using, total: list.wordCount })}>
-          <i style={{ width: `${using / list.wordCount * 100}%` }} /></span> : null}
+        <WordMeter using={using} total={list.wordCount} label={t("{using} of {total} words you can use", { using, total: list.wordCount })} />
       </header>
 
       <StudyModes groupId={listId} />
 
-      {adding ? <ImportBox listId={listId} onDone={refresh} /> : null}
+      <Collapse open={adding}><ImportBox listId={listId} onDone={refresh} /></Collapse>
       </div>
 
       <div className="notebook-main">
       {list.waiting.length > 0 ? (
-        <section className="stack" aria-labelledby="waiting-heading">
-          <h2 id="waiting-heading"><T length={list.waiting.length}>{"Waiting for you · {length}"}</T></h2>
-          <ul className="word-list">
-            {list.waiting.map((line) => (
-              <WaitingRow key={line.id} listId={listId} line={line} onChanged={refresh} />
-            ))}
-          </ul>
+        <section className="notebook-waiting" aria-labelledby="waiting-heading">
+          <h2 id="waiting-heading">
+            <button type="button" className="notebook-waiting__toggle" aria-expanded={showWaiting} onClick={() => setShowWaiting(value => !value)}>
+              <span><T length={list.waiting.length}>{"Waiting for you · {length}"}</T></span>
+              <span className="word-row__chevron" aria-hidden="true"><Icon name="chevron" /></span>
+            </button>
+          </h2>
+          <Collapse open={showWaiting}>
+            <ul className="notebook-waiting__list">
+              {list.waiting.map((line) => (
+                <WaitingRow key={line.id} listId={listId} line={line} onChanged={refresh} />
+              ))}
+            </ul>
+          </Collapse>
         </section>
       ) : null}
 
       <section className="stack" aria-labelledby="words-heading">
         <h2 id="words-heading" className="sr-only"><T>Words</T></h2>
-        {list.words.length === 0 ? <p className="muted"><T>No words in this notebook yet.</T></p> : <div className="mode-tabs notebook-filters" role="tablist" aria-label={t("Filter words")}>
-          {FILTERS.map(({ value, label }) => (
-            <button key={value} type="button" role="tab" aria-selected={filter === value} className={filter === value ? "choice active" : "choice"} onClick={() => setFilter(value)}>
-              {t(label)} · {list.words.filter(word => inFilter(word.rung, value)).length}
-            </button>
-          ))}
-        </div>}
+        {list.words.length === 0 ? <div className="empty-state words-empty"><Icon name="book" /><p><T>No words in this notebook yet.</T></p></div>
+          : <FilterTabs label={t("Filter words")} value={filter} onChange={setFilter}
+              items={FILTERS.map(({ value, label }) => ({ value, label: t(label), count: list.words.filter(word => inFilter(word.rung, value)).length }))} />}
         {list.words.length > 0 && shown.length === 0 ? <div className="empty-state words-empty"><Icon name="book" /><p><T>No words here.</T></p></div> : null}
-        <ul className="word-list">
+        <ul className="word-list dl-stagger">
           {shown.map((word) => (
-            <li key={word.conceptId} className="card word-row notebook-word">
-              <span className={`notebook-word__stage${word.rung >= 3 ? " is-using" : ""}`} role="img" aria-label={t(word.rung >= 3 ? "Can use" : "Still learning")} />
-              <div className="notebook-word__main">
-                <div>
-                  <span className="expression">{word.text}</span>{" "}
-                  {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
-                  {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
+            <WordRow key={word.conceptId} text={word.text} gloss={word.gloss} levelLabel={word.levelLabel} rung={word.rung}
+                     toggleLabel={t("Examples for {word}", { word: word.text })}>
+              {(open) => <>
+                <WordExamples word={word} open={open} />
+                <div className="word-row__foot">
+                  <div className="word-row__facts">
+                    <span className="rung">{t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}</span>
+                    {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
+                  </div>
+                  <div className="word-row__actions">
+                    <button type="button" className="dl-btn dl-btn--danger dl-btn--sm" disabled={removeWord.isPending}
+                            aria-label={t("Remove {word} from this notebook", { word: word.text })}
+                            onClick={() => removeWord.mutate(word.conceptId)}>
+                      <Icon name="trash" />
+                      <T>Remove from notebook</T>
+                    </button>
+                  </div>
                 </div>
-                {word.gloss ? <p>{word.gloss}</p> : null}
-              </div>
-              <button type="button" className="dl-icon-btn word-remove" disabled={removeWord.isPending}
-                      aria-label={t("Remove {word} from this notebook", { word: word.text })}
-                      onClick={() => removeWord.mutate(word.conceptId)}>
-                <Icon name="trash" />
-              </button>
-              <WordExamples word={word} />
-            </li>
+              </>}
+            </WordRow>
           ))}
         </ul>
         {removeWord.isError ? <p className="error" role="alert"><T>That word could not be removed. Please try again.</T></p> : null}
@@ -233,7 +241,7 @@ function WaitingRow({ listId, line, onChanged }: { listId: string; line: Waiting
   const dismiss = useMutation({ mutationFn: () => lists.dismissLine(listId, line.id), onSuccess: onChanged });
   const busy = choose.isPending || dismiss.isPending;
   return (
-    <li className="card word-row stack">
+    <li className="notebook-waiting__row stack">
       <div className="row between">
         <span className="expression">{line.text}</span>
         <button type="button" className="btn ghost small" disabled={busy} onClick={() => dismiss.mutate()}

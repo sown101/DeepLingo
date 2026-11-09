@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
@@ -41,7 +42,7 @@ export function ActivityHeatmap({ calendar }: { calendar: ActivityCalendar }) {
   const peak = Math.max(1, ...cells.map(cell => cell.attempts));
   const total = cells.reduce((sum, cell) => sum + cell.attempts, 0);
   return <div className="home-heatmap" role="img" aria-label={t("{n} practice attempts in the last 13 weeks", { n: total })}>
-    {weeks.map((week, index) => <div className="home-heatmap-week" key={index}>
+    {weeks.map((week, index) => <div className="home-heatmap-week" key={index} style={{ "--week": index } as CSSProperties}>
       {week.map((cell, day) => cell
         ? <span key={cell.key} className={`home-heatmap-cell level-${level(cell.attempts, peak)}`} title={`${cell.key}: ${cell.attempts}`} />
         : <span key={day} className="home-heatmap-cell empty" />)}

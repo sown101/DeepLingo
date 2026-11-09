@@ -73,6 +73,8 @@ export const VI: Record<string, string> = {
   "Date": "Ngày",
   "Pronunciation scores by day": "Điểm phát âm theo ngày",
   "New notebook": "Sổ tay mới",
+  "Remove": "Xóa",
+  "Remove from notebook": "Bỏ khỏi sổ tay",
   "More conversation tools": "Công cụ hội thoại khác",
   "Your words have no sentence to fill in yet.": "Từ của bạn chưa có câu nào để điền.",
   "Nothing to review right now.": "Hiện chưa có gì để ôn.",

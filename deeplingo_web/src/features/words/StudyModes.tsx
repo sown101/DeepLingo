@@ -10,7 +10,7 @@ import "./words.css";
 export function StudyModes({ groupId }: { groupId?: string }) {
   const t = useT();
   const group = groupId ? `&group_id=${encodeURIComponent(groupId)}` : "";
-  return <nav className="study-modes" aria-label={t("Study modes")}>
+  return <nav className="study-modes dl-stagger" aria-label={t("Study modes")}>
     <StudyMode to={`/review/quick?mode=review${group}`} icon="questions" title="Learn" primary />
     <StudyMode to={`/review/quick?mode=familiarize${group}`} icon="review" title="Flashcards" />
     <StudyMode to={`/review/quick?mode=review&question_type=cloze${group}`} icon="dictation" title="Fill in the blank" />

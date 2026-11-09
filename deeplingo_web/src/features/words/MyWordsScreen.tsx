@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { StudyModes } from "./StudyModes";
+import { WordMeter, WordRow } from "./WordRow";
+import { FilterTabs } from "../../design/Controls";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
@@ -65,15 +67,17 @@ export function MyWordsScreen() {
   const shown = filter === "all" ? all : all.filter((word) => word.status === filter);
   const count = (value: Filter) => (value === "all" ? all.length : all.filter((word) => word.status === value).length);
   const busy = remove.isPending || restore.isPending || changeStatus.isPending;
+  const using = all.filter(word => word.rung >= 3).length;
 
   return (
     <section className="stack my-words">
       <div className="notebook-side">
-      <header className="dl-card notebook-hero">
+      <header className="notebook-hero">
         <div className="page-head page-head--back">
           <Link className="dl-icon-btn" to="/words/lists" aria-label={t("Back to notebooks")} title={t("Back to notebooks")}><Icon name="back" /></Link>
           <h1><T>All words</T></h1>
         </div>
+        <WordMeter using={using} total={all.length} label={t("{using} of {total} words you can use", { using, total: all.length })} />
       </header>
 
       <StudyModes />
@@ -82,20 +86,8 @@ export function MyWordsScreen() {
       </div>
 
       <div className="notebook-main">
-      <div className="mode-tabs" role="tablist" aria-label={t("Filter words")}>
-        {FILTERS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={filter === value}
-            className={filter === value ? "choice active" : "choice"}
-            onClick={() => setFilter(value)}
-          >
-            {t(label)} · {count(value)}
-          </button>
-        ))}
-      </div>
+      <FilterTabs label={t("Filter words")} value={filter} onChange={setFilter}
+        items={FILTERS.map(({ value, label }) => ({ value, label: t(label), count: count(value) }))} />
 
       {wordsQuery.isLoading || profileQuery.isLoading ? <p role="status"><T>Loading your words…</T></p> : null}
       {wordsQuery.isError || profileQuery.isError ? (
@@ -108,9 +100,9 @@ export function MyWordsScreen() {
         <div className="empty-state words-empty"><Icon name="book" /><p><T>No words here.</T></p></div>
       ) : null}
 
-      <ul className="word-list">
+      <ul className="word-list dl-stagger">
         {shown.map((word) => (
-          <WordRow key={word.conceptId} word={word} busy={busy}
+          <MyWordRow key={word.conceptId} word={word} busy={busy}
                    onRemove={() => remove.mutate(word.conceptId)}
                    onStatus={(status) => changeStatus.mutate({ conceptId: word.conceptId, status })}
                    skipped={skipped.has(word.conceptId)} onRestore={() => restore.mutate(word.conceptId)} />
@@ -129,71 +121,62 @@ export function MyWordsScreen() {
   );
 }
 
-function WordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }: {
+function MyWordRow({ word, busy, onRemove, onStatus, skipped = false, onRestore }: {
   word: MyWord; busy: boolean; onRemove: () => void; onStatus: (status: Exclude<WordStatus, "known">) => void;
   skipped?: boolean; onRestore?: () => void;
 }) {
   const t = useT();
   const known = word.status === "known";
+  const status = <span className={`badge status-${word.status}`}>{t(STATUS_LABEL[word.status])}</span>;
   return (
-    <li className="card word-row">
-      <div className="row between">
-        <div>
-          <span className="expression">{word.text}</span>{" "}
-          <span className={`badge status-${word.status}`}>{t(STATUS_LABEL[word.status])}</span>{" "}
-          {word.levelLabel ? <span className="level-badge">{word.levelLabel}</span> : null}{" "}
-          {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
+    <WordRow text={word.text} gloss={word.gloss} levelLabel={word.levelLabel} rung={word.rung}
+             badge={word.status === "active" ? undefined : status}
+             toggleLabel={word.saved ? t("Examples for {word}", { word: word.text }) : undefined}>
+      {(open) => <>
+        {word.saved ? <WordExamples word={word} open={open} /> : null}
+        <div className="word-row__foot">
+          <div className="word-row__facts">
+            {word.status === "active" ? status : null}
+            <span className="rung" title={t("How far you have got with this word")}>
+              {t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}
+            </span>
+            {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
+            {word.nextReviewAt ? <span><T date={new Date(word.nextReviewAt).toLocaleDateString()}>{"Next review {date}"}</T></span> : null}
+            {word.aboveLevel ? <span className="badge above-level"><T>Above your level</T></span> : null}
+            {skipped ? <span><T>Not in Quick review</T></span> : null}
+          </div>
+          <div className="word-row__actions">
+            {skipped ? (
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={onRestore} disabled={busy}
+                      aria-label={t("Add {word} back to Quick review", { word: word.text })}>
+                <T>Add back</T>
+              </button>
+            ) : null}
+            {!known ? (
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" disabled={busy}
+                      onClick={() => onStatus(word.status === "suspended" ? "active" : "suspended")}
+                      aria-label={t(word.status === "suspended" ? "Resume {word}" : "Pause {word}", { word: word.text })}>
+                <Icon name={word.status === "suspended" ? "play" : "pause"} />
+                <T>{word.status === "suspended" ? "Resume" : "Pause"}</T>
+              </button>
+            ) : null}
+            <button type="button" className="dl-btn dl-btn--danger dl-btn--sm" onClick={onRemove} disabled={busy}
+                    aria-label={t("Remove {word}", { word: word.text })}>
+              <Icon name="trash" />
+              <T>Remove</T>
+            </button>
+          </div>
         </div>
-        <button type="button" className="dl-icon-btn word-remove" onClick={onRemove} disabled={busy}
-                aria-label={t("Remove {word}", { word: word.text })}>
-          <Icon name="trash" />
-        </button>
-      </div>
-      {word.gloss ? <p className="muted small">{word.gloss}</p> : null}
-      <p className="small muted">
-        {/* M1 Q1: mastery is not shown on web; the review date comes from FSRS. */}
-        {word.nextReviewAt ? <T date={new Date(word.nextReviewAt).toLocaleDateString()}>{"Next review {date}"}</T> : null}
-        <span className="rung" title={t("How far you have got with this word")}>
-          {t(RUNG_LABELS[word.rung] ?? RUNG_LABELS[0])}
-        </span>
-      </p>
-      {!known ? (
-        <p className="row small">
-          {word.status === "suspended" ? (
-            <button type="button" className="dl-icon-btn" disabled={busy} onClick={() => onStatus("active")}
-                    aria-label={t("Resume {word}", { word: word.text })}>
-              <Icon name="play" />
-            </button>
-          ) : null}
-          {word.status !== "suspended" ? (
-            <button type="button" className="dl-icon-btn" disabled={busy} onClick={() => onStatus("suspended")}
-                    aria-label={t("Pause {word}", { word: word.text })}>
-              <Icon name="pause" />
-            </button>
-          ) : null}
-        </p>
-      ) : null}
-      {skipped ? (
-        <p className="row small">
-          <span className="muted"><T>Not in Quick review</T></span>
-          <button type="button" className="btn ghost small" onClick={onRestore} disabled={busy}
-                  aria-label={t("Add {word} back to Quick review", { word: word.text })}>
-            <T>Add back</T>
-          </button>
-        </p>
-      ) : null}
-      {word.saved ? <WordExamples word={word} /> : null}
-    </li>
+      </>}
+    </WordRow>
   );
 }
 
 // The dictionary's example when it has one, otherwise a sentence the server
 // has AI write and check. The learner sends no content; AI sentences are always labelled.
-export function WordExamples({ word }: { word: { conceptId: string; text: string } }) {
-  const t = useT();
+export function WordExamples({ word, open }: { word: { conceptId: string; text: string }; open: boolean }) {
   const { words } = useContainer();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
   const key = ["word-examples", word.conceptId];
   const examples = useQuery({ queryKey: key, queryFn: () => words.examples(word.conceptId), enabled: open });
   const write = useMutation({
@@ -203,10 +186,6 @@ export function WordExamples({ word }: { word: { conceptId: string; text: string
   const items = examples.data ?? [];
   return (
     <div className="word-examples">
-      <button type="button" className="dl-icon-btn word-examples-toggle" aria-expanded={open} onClick={() => setOpen(!open)}
-              aria-label={t("Examples for {word}", { word: word.text })} title={t("Examples for {word}", { word: word.text })}>
-        <Icon name="book" />
-      </button>
       {open && examples.isLoading ? <p role="status" className="small muted"><T>Loading examples…</T></p> : null}
       {open && examples.isError ? <p role="alert" className="error small"><T>Examples could not be loaded.</T></p> : null}
       {open && examples.isSuccess ? (

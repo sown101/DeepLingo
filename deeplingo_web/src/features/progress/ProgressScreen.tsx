@@ -31,13 +31,13 @@ export function ProgressScreen() {
 
   return <section className="home-screen progress-screen">
     <h1><T>Progress</T></h1>
-    <div className="progress-stats">
+    <div className="progress-stats dl-stagger">
       <Stat icon="flame" tone="accent" value={calendar.data?.current_streak_days} label={t("Streak")} />
       <Stat icon="calendar" value={calendar.data?.active_days} label={t("Active days")} />
       <Stat icon="check" tone="success" value={saved.data ? mine.filter(word => word.rung >= 3).length : undefined} label={t("Can use")} />
       <Stat icon="mic" value={latest ? Math.round(latest.pronunciation) : undefined} label={t("Pronunciation")} />
     </div>
-    <div className="progress-grid">
+    <div className="progress-grid dl-stagger">
       <section className="dl-card progress-card" aria-label={t("Activity")}>
         <h2><Icon name="calendar" /><T>Activity</T></h2>
         {calendar.data ? <ActivityHeatmap calendar={calendar.data} /> : calendar.isError ? <p role="alert"><T>Your activity could not be loaded.</T></p> : null}

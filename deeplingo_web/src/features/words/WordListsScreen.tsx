@@ -41,7 +41,20 @@ export function WordListsScreen() {
 
   return (
     <section className="stack word-lists">
-      <h1><T>Notebooks</T></h1>
+      <header className="shelf-head">
+        <h1><T>Notebooks</T></h1>
+        <button type="button" className="dl-btn dl-btn--primary dl-btn--sm notebook-add" aria-expanded={naming} onClick={() => setNaming(value => !value)}>
+          <Icon name="plus" /><T>New notebook</T>
+        </button>
+      </header>
+      {naming ? <form className="shelf-new" onSubmit={submit} onKeyDown={(event) => { if (event.key === "Escape") setNaming(false); }}>
+        <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
+        <input id="new-list-name" type="text" autoFocus placeholder={t("Notebook name")} value={name} maxLength={60}
+               onChange={(event) => setName(event.target.value)} />
+        <button type="submit" className="dl-btn dl-btn--primary" disabled={!name.trim() || !language || create.isPending}>
+          <T>Create notebook</T>
+        </button>
+      </form> : null}
       {create.isError ? <p className="error" role="alert">{createError(create.error)}</p> : null}
 
       {listsQuery.isLoading || profileQuery.isLoading ? <p role="status"><T>Loading your notebooks…</T></p> : null}
@@ -51,37 +64,30 @@ export function WordListsScreen() {
           <button type="button" className="btn secondary" onClick={() => void listsQuery.refetch()}><T>Retry</T></button>
         </div>
       ) : null}
-      <ul className="word-list">
+      <nav className="shelf-shortcuts dl-stagger" aria-label={t("Notebooks")}>
         {/* "All words" is a set like any notebook: open it to study every saved word. */}
-        <li><Link className="notebook-all" to="/words">
-          <span className="notebook-all__icon" aria-hidden="true"><Icon name="book" /></span>
+        <Link className="shelf-shortcut shelf-shortcut--all" to="/words">
+          <span className="shelf-shortcut__icon" aria-hidden="true"><Icon name="book" /></span>
           <strong><T>All words</T></strong>
-        </Link></li>
+        </Link>
         {/* Grammar is studied on its own, not from a set of words. */}
-        <li><Link className="notebook-grammar" to="/review/quick?mode=grammar">
-          <span className="notebook-all__icon" aria-hidden="true"><Icon name="questions" /></span>
+        <Link className="shelf-shortcut" to="/review/quick?mode=grammar">
+          <span className="shelf-shortcut__icon" aria-hidden="true"><Icon name="questions" /></span>
           <strong><T>Grammar</T></strong>
-        </Link></li>
+        </Link>
+      </nav>
+      <ul className="word-list dl-stagger">
         {(listsQuery.data ?? []).map((list) => (
-          <li key={list.id} className="card word-row notebook-tile">
+          <li key={list.id} className="card notebook-tile">
             <Link to={`/words/lists/${encodeURIComponent(list.id)}`}>
               <span className="expression">{list.name}</span>
-              <span className="dl-chip dl-chip--neutral notebook-language">{list.languageCode.toUpperCase()}</span>
-              <span className="notebook-count">{t("{n} words", { n: list.wordCount })}</span>
+              <span className="notebook-tile__foot">
+                <span className="notebook-count">{t("{n} words", { n: list.wordCount })}</span>
+                <span className="notebook-language">{list.languageCode.toUpperCase()}</span>
+              </span>
             </Link>
           </li>
         ))}
-        <li>{naming ? <form className="notebook-new notebook-new--open" onSubmit={submit} onKeyDown={(event) => { if (event.key === "Escape") setNaming(false); }}>
-          <label htmlFor="new-list-name" className="sr-only"><T>Notebook name</T></label>
-          <input id="new-list-name" type="text" autoFocus placeholder={t("Notebook name")} value={name} maxLength={60}
-                 onChange={(event) => setName(event.target.value)} />
-          <button type="submit" className="dl-btn dl-btn--primary dl-btn--sm" disabled={!name.trim() || !language || create.isPending}>
-            <T>Create notebook</T>
-          </button>
-        </form> : <button type="button" className="notebook-new" onClick={() => setNaming(true)}>
-          <span className="notebook-all__icon" aria-hidden="true"><Icon name="plus" /></span>
-          <strong><T>New notebook</T></strong>
-        </button>}</li>
       </ul>
       {listsQuery.isSuccess && listsQuery.data.length === 0 ? (
         <div className="card empty-state"><Mascot state="listen" /><p className="muted"><T>No notebooks yet.</T></p></div>

@@ -39,7 +39,7 @@ export function DeleteAccountCard() {
           <p className="muted small">
             <T>Deletes your account and everything that belongs to it: your words, notebooks, progress and what the agent knows about you. This cannot be undone. Videos shared by everyone stay.</T>
           </p>
-          <button type="button" className="btn secondary" onClick={() => setOpen(true)}><T>Delete my account</T></button>
+          <button type="button" className="dl-btn dl-btn--danger" onClick={() => setOpen(true)}><T>Delete my account</T></button>
         </>
       ) : (
         <>

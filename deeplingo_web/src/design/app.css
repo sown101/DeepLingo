@@ -102,15 +102,14 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .library-screen .library-body .status.failed { background: var(--danger-tint); color: var(--danger-text); }
 .empty-state .dl-mascot-art { margin-inline: auto; }
 .word-lists .word-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--space-3) var(--space-2); }
-.notebook-tile { min-height: 160px; display: flex; flex-direction: column; align-items: stretch; padding: var(--space-2); position: relative; box-shadow: var(--shadow-card), 0 6px 0 -3px color-mix(in srgb, var(--card) 80%, var(--separator)), 0 12px 0 -6px color-mix(in srgb, var(--card) 55%, var(--separator)); }
+.notebook-tile { min-height: 120px; transition: transform var(--dur-quick) var(--spring-tap), box-shadow var(--dur-quick) var(--ease-out); display: flex; flex-direction: column; align-items: stretch; padding: var(--space-2); position: relative; box-shadow: var(--shadow-card), 0 6px 0 -3px color-mix(in srgb, var(--card) 80%, var(--separator)), 0 12px 0 -6px color-mix(in srgb, var(--card) 55%, var(--separator)); }
+.notebook-tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-float), 0 8px 0 -3px color-mix(in srgb, var(--card) 80%, var(--separator)), 0 15px 0 -6px color-mix(in srgb, var(--card) 55%, var(--separator)); }
+.notebook-tile:active { transform: scale(.98); transition-duration: var(--dur-tap); }
 .notebook-tile > a { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--space-1); text-decoration: none; color: var(--label); }
 .notebook-tile > a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
 .notebook-tile .expression { color: var(--label); font: 600 20px/25px var(--font-sans); overflow-wrap: anywhere; }
 .word-lists > .btn, .word-list-detail > .btn { align-self: flex-start; }
 .word-list-detail .word-list, .my-words .word-list { gap: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow-card); }
-.word-list-detail .word-row, .my-words .word-row { border-radius: 0; border: 0; border-bottom: 1px solid var(--separator); box-shadow: none; padding: var(--space-2) var(--space-3); }
-.word-list-detail .expression, .my-words .expression { font-size: 20px; }
-.word-list-detail .word-row:last-child, .my-words .word-row:last-child { border-bottom: 0; }
 .rung { display: inline-flex; padding: var(--space-half) var(--space-1); border-radius: var(--radius-pill); background: var(--blue-tint); color: var(--blue-text); }
 .account-screen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); align-items: start; max-width: none; width: 100%; }
 .account-screen > .page-head { order: 0; }
@@ -129,7 +128,7 @@ input:disabled, select:disabled, textarea:disabled { color: var(--label-disabled
 .transcript-item p { margin: 0; }
 .account-avatar-art { width: var(--space-8); height: var(--space-8); }
 .account-screen .account-group { margin: 0; }
-.account-screen label, .account-screen .small { color: var(--label-2); }
+.account-screen label, .account-screen .small:not(.btn) { color: var(--label-2); }
 .account-screen select { width: 100%; }
 .review-controls { gap: var(--space-2); }
 .mode-tabs { padding: var(--space-half); border-radius: var(--radius-pill); background: var(--fill); border: 0; }
@@ -237,7 +236,7 @@ a.dl-btn, a.dl-btn:hover, a.dl-card, a.dl-card:hover { text-decoration: none; }
 
 /* Page title with a back button on its left (Watch, Profile, Privacy). */
 .page-head--back { justify-content: flex-start; flex-wrap: nowrap; gap: var(--space-1); }
-.page-head--back h1 { margin: 0; min-width: 0; }
+.dl-app .page-head--back h1, .dl-app .grammar-page-head h1 { margin: 0; min-width: 0; font: 700 28px/34px var(--font-display); letter-spacing: .01em; }
 /* A segment label never breaks onto two lines; a narrow screen scrolls the segments instead. */
 .mode-tabs { scrollbar-width: none; }
 .mode-tabs .mode-tab, .mode-tabs .choice { flex: none; white-space: nowrap; }
