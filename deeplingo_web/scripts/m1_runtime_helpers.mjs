@@ -137,12 +137,16 @@ async function waitForQuestion(page, body) {
 }
 
 export async function quickReview(page, { strict = false, onStep = () => {} } = {}) {
-  // Review is a study mode of a word set (2026-11-05): Notebook -> All words -> Learn opens it.
+  // Review is a study mode of a word set (2026-11-05): Notebook -> All words -> Review -> Start opens it.
   await page.getByRole("link", { name: "Notebook", exact: true }).first().click();
   await page.getByRole("link", { name: /^All words/ }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Review settings" });
+  // The sheet picks only the first few words; review them all, whichever the server finds due.
+  await sheet.getByRole("button", { name: "Select all", exact: true }).click();
   const started = performance.now();
   const firstResponse = page.waitForResponse((r) => /\/quick-review\/sessions\/[^/]+\/next$/.test(new URL(r.url()).pathname));
-  await page.getByRole("navigation", { name: "Study modes" }).getByRole("link", { name: /^Learn/ }).click();
+  await sheet.getByRole("button", { name: "Start", exact: true }).click();
   const first = await firstResponse;
   if (!first.ok()) throw new Error("Quick review first next failed");
   const firstBody = await first.json();

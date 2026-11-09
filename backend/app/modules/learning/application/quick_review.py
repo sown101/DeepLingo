@@ -225,9 +225,12 @@ class QuickReviewService:
 
     def start(self, user: CurrentUser, *, size: int = DEFAULT_BATCH,
               group_id: UUID | None = None,
-              question_type: Literal["mcq", "cloze"] = "mcq") -> VideoLearningSessionStart:
+              question_type: Literal["mcq", "cloze"] = "mcq",
+              concept_ids: set[UUID] | None = None) -> VideoLearningSessionStart:
         language, support = self._languages(user)
         members = self._notebook_members(user, language, group_id)
+        if concept_ids:
+            members = concept_ids if members is None else members & concept_ids
         # One open batch per learner/language is enforced by the existing RPC. A changed scope
         # abandons that batch, keeping applied answers and FSRS intact; the same scope resumes.
         session, created = self.sessions.open_quick_review_session(user_id=user.id, language_code=language), False

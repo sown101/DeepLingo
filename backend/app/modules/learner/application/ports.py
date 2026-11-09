@@ -81,6 +81,8 @@ class TargetStore(Protocol):
 
     def remove(self, user_id: UUID, *, concept_id: UUID) -> bool: ...
 
+    def update_personal(self, user_id: UUID, *, concept_id: UUID, fields: dict) -> dict | None: ...
+
 
 class TargetEventStore(Protocol):
     def record(self, user_id: UUID, *, concept_id: UUID, kind: str, outcome: str, event_key: str, occurred_at,

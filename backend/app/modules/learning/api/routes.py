@@ -141,6 +141,7 @@ def preview_quick_review(
 def start_quick_review(
     group_id: UUID | None = None,
     question_type: Literal["mcq", "cloze"] = "mcq",
+    concept_ids: list[UUID] | None = Query(default=None, max_length=50),
     current_user: CurrentUser = Depends(require_authenticated_user),
     service: QuickReviewService = Depends(get_quick_review_service),
 ) -> VideoLearningSessionStart:
@@ -150,6 +151,8 @@ def start_quick_review(
         options = {"group_id": group_id} if group_id is not None else {}
         if question_type != "mcq":
             options["question_type"] = question_type
+        if concept_ids:
+            options["concept_ids"] = set(concept_ids)
         return service.start(current_user, **options)
     except QuickReviewError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": str(exc)}) from exc

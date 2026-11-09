@@ -56,6 +56,24 @@ export class ApiClient {
     return this.request<T>("POST", path, { ...options, form, body: undefined });
   }
 
+  // Binary responses such as word audio; errors follow the same rules as JSON requests.
+  async getBlob(path: string): Promise<Blob> {
+    this.assertScope();
+    const session = await this.auth.currentSession();
+    this.assertScope(session?.userId);
+    if (!session) throw new ApiError("unauthorized", 401, { message: "Not signed in" });
+    const response = await fetch(this.buildUrl(path), {
+      headers: { Authorization: `Bearer ${session.accessToken}` }, signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+    this.assertScope(session.userId);
+    if (response.status === 401) {
+      this.onUnauthorized?.();
+      throw new ApiError("unauthorized", 401, { message: "Not signed in" });
+    }
+    if (!response.ok) throw kindFromStatus(response.status, { message: "Audio unavailable" });
+    return response.blob();
+  }
+
   async request<T>(method: ApiMethod, path: string, options: RequestOptions = {}): Promise<T> {
     if (!path.startsWith("/") || path.startsWith("//")) {
       throw new ApiError("validation", null, { message: `Invalid API path: ${path}` });

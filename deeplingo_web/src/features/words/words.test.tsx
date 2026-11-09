@@ -28,12 +28,18 @@ function word(overrides: Partial<MyWord> = {}): MyWord {
   return { ...parseMyWords({ words: [rawWord] })[0], ...overrides };
 }
 
+const details = { traditional: null, reading: null, level: null, senses: [], characters: [], compounds: [] };
+// The reference data the word sheet reads; screens under test add what they need on top.
+const notebookStub = () => ({ details: vi.fn(async (conceptId: string) => ({ ...details, conceptId, text: "x" })), images: vi.fn(async () => []) });
+const openSheet = async (text: string) => userEvent.click(await screen.findByRole("button", { name: `Open ${text}` }));
+
 function mount(ui: React.ReactNode, container: unknown, path = "/", route = "/") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const withNotebook = { notebook: notebookStub(), ...(container as object) };
   return render(
     <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={queryClient}>
-        <ContainerProvider container={container as AppContainer}>
+        <ContainerProvider container={withNotebook as unknown as AppContainer}>
           <Routes><Route path={route} element={ui} /></Routes>
         </ContainerProvider>
       </QueryClientProvider>
@@ -72,6 +78,7 @@ describe("My words screen", () => {
       restoreQuickReviewWord: vi.fn(async () => undefined),
     };
     mount(<MyWordsScreen />, { words: api, onboarding, learningSession });
+    await openSheet("give up");
     expect(await screen.findByText("Not in Quick review")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add give up back to Quick review" }));
     expect(learningSession.restoreQuickReviewWord).toHaveBeenCalledWith(CONCEPT);
@@ -92,25 +99,74 @@ describe("My words screen", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Out of Quick review" })).not.toBeInTheDocument());
   });
 
-  it("lists saved and known words, filters and removes", async () => {
+  it("lists saved and known words, finds one and removes it after saying the removal is complete", async () => {
     const api = words();
     mount(<MyWordsScreen />, { words: api, onboarding });
     expect(await screen.findByText("give up")).toBeInTheDocument();
     expect(api.list).toHaveBeenCalledWith("en");
     // M1 Q1: mastery is not shown on web.
     expect(screen.queryByText(/Mastery/)).not.toBeInTheDocument();
+    expect(screen.getByText("Known")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("tab", { name: /Known/ }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search words" }), "airp");
     expect(screen.queryByText("give up")).not.toBeInTheDocument();
     expect(screen.getByText("airport")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Remove airport" }));
+    await openSheet("airport");
+    await userEvent.click(await screen.findByRole("button", { name: "Remove word" }));
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(screen.getByText("They will be removed from All words and from every notebook.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove word" }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith("c2"));
+  });
+
+  it("offers Add to notebook instead of Move, with no removal", async () => {
+    const api = words();
+    const lists = {
+      list: vi.fn(async () => [{ id: "l1", languageCode: "en", name: "Travel", description: null, wordCount: 3, waitingCount: 0 }]),
+      addWord: vi.fn(async () => undefined), removeWord: vi.fn(async () => undefined),
+    };
+    mount(<MyWordsScreen />, { words: api, onboarding, lists });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Select give up" }));
+    expect(screen.queryByRole("button", { name: "Move" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add to notebook" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Travel/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(lists.addWord).toHaveBeenCalledWith("l1", CONCEPT));
+    expect(lists.removeWord).not.toHaveBeenCalled();
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+
+  it("shows one level of the shelf chart and studies only that scope", async () => {
+    const api = words();
+    api.list.mockResolvedValue({ words: [word({ rung: 5 }), word({ conceptId: "c2", text: "rely on", rung: 4 }), word({ conceptId: "c3", text: "look up", rung: 1 })], summary: null });
+    mount(<MyWordsScreen />, { words: api, onboarding }, "/words?level=4", "/words");
+    expect(await screen.findByRole("heading", { name: "Level: Used on your own" })).toBeInTheDocument();
+    expect(screen.getByText("give up")).toBeInTheDocument();
+    expect(screen.getByText("rely on")).toBeInTheDocument();
+    expect(screen.queryByText("look up")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/notebook/level-4/flashcards");
+  });
+
+  it("ignores a level outside the chart", async () => {
+    mount(<MyWordsScreen />, { words: words(), onboarding }, "/words?level=9", "/words");
+    expect(await screen.findByRole("heading", { name: "All words" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute("href", "/notebook/all/flashcards");
+  });
+
+  it("offers no delete-notebook or paste tools on All words", async () => {
+    mount(<MyWordsScreen />, { words: words(), onboarding });
+    await screen.findByText("give up");
+    expect(screen.queryByRole("button", { name: "Delete notebook" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Options" }));
+    expect(screen.queryByRole("button", { name: "Paste many words" })).not.toBeInTheDocument();
   });
 
   it("adds a word by hand by choosing one dictionary sense", async () => {
     const api = words();
     mount(<MyWordsScreen />, { words: api, onboarding });
+    await userEvent.click(await screen.findByRole("button", { name: "Add word" }));
     await userEvent.type(await screen.findByLabelText("Add a word"), "take off");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     const result = await screen.findByText("(To leave the ground.)");
@@ -148,7 +204,8 @@ describe("Examples for a saved word", () => {
       examples: vi.fn(async () => parseExamples({ examples: [dictionary] })), writeExample: vi.fn(),
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
-    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await openSheet("give up");
+    await userEvent.click(await screen.findByRole("tab", { name: "Examples" }));
     expect(await screen.findByText("give up", { selector: "mark" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Wiktionary" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toBeInTheDocument();
@@ -169,7 +226,8 @@ describe("Examples for a saved word", () => {
       examples: vi.fn(async () => parseExamples({ examples: [corpus] })), writeExample: vi.fn(),
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
-    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await openSheet("give up");
+    await userEvent.click(await screen.findByRole("tab", { name: "Examples" }));
     expect(await screen.findByRole("link", { name: "Tatoeba" })).toHaveAttribute(
       "href", "https://tatoeba.org/en/sentences/show/1");
     expect(screen.getByRole("link", { name: "CC BY 2.0 FR" })).toBeInTheDocument();
@@ -184,7 +242,8 @@ describe("Examples for a saved word", () => {
       writeExample: vi.fn(async () => parseExamples({ examples: [generated] })),
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
-    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await openSheet("give up");
+    await userEvent.click(await screen.findByRole("tab", { name: "Examples" }));
     await userEvent.click(await screen.findByRole("button", { name: "Find an example" }));
     expect(await screen.findByText("Example written by AI")).toBeInTheDocument();
     expect(screen.getByText("Tôi bỏ cuộc.")).toBeInTheDocument();
@@ -198,7 +257,8 @@ describe("Examples for a saved word", () => {
       writeExample: vi.fn(async () => { throw new ApiError("server", 503, { message: "x" }); }),
     };
     mount(<MyWordsScreen />, { words: api, onboarding });
-    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await openSheet("give up");
+    await userEvent.click(await screen.findByRole("tab", { name: "Examples" }));
     await userEvent.click(await screen.findByRole("button", { name: "Find an example" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be found");
   });
@@ -273,7 +333,8 @@ describe("Saved word examples", () => {
       examples: vi.fn(async () => examples), writeExample: vi.fn(),
     };
     mount(<MyWordsScreen />, { words, onboarding });
-    await userEvent.click(await screen.findByRole("button", { name: "Examples for give up" }));
+    await openSheet("give up");
+    await userEvent.click(await screen.findByRole("tab", { name: "Examples" }));
     expect(await screen.findByText(/smoking/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Practise this word" })).not.toBeInTheDocument();
   });
@@ -343,28 +404,36 @@ describe("My words targets: screen", () => {
     await screen.findByText("rely on");
     expect(screen.queryByText(/new words started|Today:|priority/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Waiting/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Learning · 2" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Paused · 1" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Known · 1" })).toBeInTheDocument();
-    expect(screen.getByText("Used on your own")).toBeInTheDocument();
-    expect(screen.getByText("Above your level")).toBeInTheDocument();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.getByText("Known")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Set your level in Profile" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: "Learning · 2" }));
-    expect(screen.getByText("rely on")).toBeInTheDocument();
-    expect(screen.getByText("give up")).toBeInTheDocument();
-    expect(screen.queryByText("look up")).not.toBeInTheDocument();
+    await openSheet("give up");
+    expect(await screen.findByText("Used on your own")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await openSheet("look up");
+    expect(await screen.findByText("Above your level")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await openSheet("rely on");
+    expect(await screen.findByText("Learning")).toBeInTheDocument();
   });
 
   it("resumes paused words, pauses learning words, and offers no status action for known words", async () => {
     const words = api();
     mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
-    await userEvent.click(await screen.findByRole("button", { name: "Resume look up" }));
+    await openSheet("look up");
+    await userEvent.click(await screen.findByRole("button", { name: "Resume review" }));
     expect(words.setStatus).toHaveBeenCalledWith("w3", "active");
-    await userEvent.click(screen.getByRole("button", { name: "Pause give up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await openSheet("give up");
+    await userEvent.click(await screen.findByRole("button", { name: "Pause review" }));
     expect(words.setStatus).toHaveBeenCalledWith("w2", "suspended");
-    expect(screen.queryByRole("button", { name: "Learn rely on now" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Resume airport" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pause airport" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await openSheet("rely on");
+    expect(screen.queryByRole("button", { name: /Learn/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await openSheet("airport");
+    expect(screen.queryByRole("button", { name: "Resume review" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pause review" })).not.toBeInTheDocument();
   });
 
   it("keeps level settings out of My words even when the learner has not declared one", async () => {
@@ -384,6 +453,7 @@ describe("My words targets: screen", () => {
     }]);
     words.save.mockRejectedValueOnce(aboveLevelError()).mockResolvedValueOnce(word({ text: "ubiquitous" }));
     mount(<MyWordsScreen />, { words, onboarding, learningSession: { listQuickReviewSkips: vi.fn(async () => ({ conceptIds: [], words: [] })) } });
+    await userEvent.click(await screen.findByRole("button", { name: "Add word" }));
     await userEvent.type(await screen.findByLabelText("Add a word"), "ubiquitous");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await userEvent.click(await screen.findByRole("button", { name: "Add" }));

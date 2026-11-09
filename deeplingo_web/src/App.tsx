@@ -39,6 +39,10 @@ const WordListsScreen = lazy(() =>
 const WordListScreen = lazy(() =>
   import("./features/words/WordListScreen").then((m) => ({ default: m.WordListScreen })),
 );
+const WordSetScreen = lazy(() => import("./features/words/WordSetScreen").then((m) => ({ default: m.WordSetScreen })));
+const FlashcardScreen = lazy(() => import("./features/notebookStudy/FlashcardScreen").then((m) => ({ default: m.FlashcardScreen })));
+const WritingScreen = lazy(() => import("./features/notebookStudy/WritingScreen").then((m) => ({ default: m.WritingScreen })));
+const PracticeScreen = lazy(() => import("./features/notebookStudy/PracticeScreen").then((m) => ({ default: m.PracticeScreen })));
 const MyWordsScreen = lazy(() =>
   import("./features/words/MyWordsScreen").then((m) => ({ default: m.MyWordsScreen })),
 );
@@ -138,6 +142,10 @@ function AppRoutesWithContainer() {
                 <Route path="/words" element={<MyWordsScreen />} />
                 <Route path="/words/lists" element={<WordListsScreen />} />
                 <Route path="/words/lists/:listId" element={<WordListScreen />} />
+                <Route path="/words/sets/:setKey" element={<WordSetScreen />} />
+                <Route path="/notebook/:scope/flashcards" element={<FlashcardScreen />} />
+                <Route path="/notebook/:scope/writing" element={<WritingScreen />} />
+                <Route path="/notebook/:scope/practice" element={<PracticeScreen />} />
                 {/* The one-word practice was removed (2026-11-05): the notebook's Learn mode asks the same questions. */}
                 <Route path="/words/:conceptId/practice" element={<Navigate to="/words" replace />} />
                 <Route path="/review/quick" element={<QuickReviewScreen />} />

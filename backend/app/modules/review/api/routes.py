@@ -1,10 +1,16 @@
+from typing import Literal
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict
 
 from app.bootstrap.wiring.review import (
+    get_flashcard_rating_service,
     get_review_forecast_service,
 )
 from app.modules.identity.api.dependencies import require_authenticated_user
 from app.modules.identity.contracts import CurrentUser
+from app.modules.review.application.flashcard_rating import FlashcardRatingError, FlashcardRatingService
 from app.modules.review.application.forecast import (
     MAX_FORECAST_DAYS,
     MAX_UTC_OFFSET_MINUTES,
@@ -14,6 +20,25 @@ from app.modules.review.application.forecast import (
 )
 
 router = APIRouter()
+
+
+class MemoryRatingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rating: Literal["not_yet", "unsure", "remembered"]
+
+
+@router.post("/learner/me/words/{concept_id}/memory-rating")
+def rate_word_memory(
+    concept_id: UUID,
+    request: MemoryRatingRequest,
+    current_user: CurrentUser = Depends(require_authenticated_user),
+    service: FlashcardRatingService = Depends(get_flashcard_rating_service),
+) -> dict:
+    """The learner's own memory rating from a flashcard; it moves the review date only."""
+    try:
+        return {"next_review_at": service.rate(current_user.id, concept_id, request.rating)}
+    except FlashcardRatingError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.get("/learner/me/review-forecast", response_model=ReviewForecastView)

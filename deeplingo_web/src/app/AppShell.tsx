@@ -31,7 +31,8 @@ export function AppShell() {
   const [agentSegmentId, setAgentSegmentId] = useState<string | null>(null);
   const panelContext = useMemo(() => ({ host: agentHost, onPhaseChange: setVideoPhase, onSegmentChange: setAgentSegmentId }), [agentHost]);
   const onAgentPage = location.pathname === "/agent";
-  const showAgentLauncher = !onAgentPage;
+  // Study screens stand alone, as in the approved design; the bar would cover their controls.
+  const showAgentLauncher = !onAgentPage && !location.pathname.startsWith("/notebook/");
   const agentParams = agentConversationParams(location.pathname, location.search, agentSegmentId);
 
   function closeAgent() {

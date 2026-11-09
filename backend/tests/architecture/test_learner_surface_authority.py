@@ -113,6 +113,17 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
     ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
     ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    # Notebook redesign: the learner's own marks, a memory rating that moves the schedule only, read-only
+    # reference data, and words read aloud or assessed only if the dictionary holds them.
+    ("PUT", "/learner/me/words/{concept_id}/personal"),
+    ("POST", "/learner/me/words/{concept_id}/memory-rating"),
+    ("GET", "/learner/me/words/{concept_id}/details"),
+    ("POST", "/learner/me/words/images"),
+    ("GET", "/learner/me/word-sets"),
+    ("GET", "/learner/me/word-sets/{key}"),
+    ("POST", "/learner/me/lists/{list_id}/from-set"),
+    ("GET", "/learner/me/dictionary/audio"),
+    ("POST", "/learner/me/dictionary/pronunciation"),
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),
@@ -199,6 +210,17 @@ CLIENT_CONTRACT = {
     ("DELETE", "/learner/me/lists/{list_id}/lines/{line_id}"),
     ("PUT", "/learner/me/lists/{list_id}/words/{concept_id}"),
     ("DELETE", "/learner/me/lists/{list_id}/words/{concept_id}"),
+    # Notebook redesign: the learner's own marks, a memory rating that moves the schedule only, read-only
+    # reference data, and words read aloud or assessed only if the dictionary holds them.
+    ("PUT", "/learner/me/words/{concept_id}/personal"),
+    ("POST", "/learner/me/words/{concept_id}/memory-rating"),
+    ("GET", "/learner/me/words/{concept_id}/details"),
+    ("POST", "/learner/me/words/images"),
+    ("GET", "/learner/me/word-sets"),
+    ("GET", "/learner/me/word-sets/{key}"),
+    ("POST", "/learner/me/lists/{list_id}/from-set"),
+    ("GET", "/learner/me/dictionary/audio"),
+    ("POST", "/learner/me/dictionary/pronunciation"),
     # L1c: lexical coverage of the learner's own videos; the client sends only a Library item id.
     ("GET", "/learner/me/video-coverage"),
     ("GET", "/learner/me/video-coverage/{library_item_id}"),

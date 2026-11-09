@@ -906,6 +906,14 @@ Chủ dự án yêu cầu 2026-11-09: Thẻ ghi nhớ và Học là hai màn ri�
 
 **Sổ tay theo mẫu tham khảo (chủ dự án duyệt nhóm 1, 2026-11-09).** Kệ sổ tay mở đầu bằng số từ cần ôn hôm nay, ba từ đến hạn và nút Ôn ngay; sổ tay chia theo ngôn ngữ, tên ngôn ngữ là nhãn của nhóm. Trong sổ tay: tìm theo từ hoặc nghĩa (không cần gõ dấu), sắp xếp mới nhất, cũ nhất, A–Z, che nghĩa hoặc che từ để tự kiểm tra, chọn nhiều từ để bỏ khỏi sổ hoặc chuyển sang sổ khác cùng ngôn ngữ, thêm từ bằng dán nhiều dòng hoặc tra từ điển. Thứ tự mới nhất là thứ tự lưu từ, không phải thứ tự đưa vào sổ. Chưa làm: pinyin trong hàng từ, phát âm từng từ, ghi chú riêng cho từ.
 
+**Sổ tay theo bản mẫu đã duyệt (Đã chốt 2026-11-09).** Tab Sổ tay theo bố cục và luồng của bản mẫu chủ dự án đã duyệt, dùng thương hiệu DeepLingo và Tata. Màu chủ đạo toàn app: Xanh ngọc.
+- **Kệ sổ tay:** biểu đồ số từ theo mức và theo trạng thái, nút ôn từ đến hạn, sổ tay chia theo ngôn ngữ, bộ từ có sẵn HSK 1–7-9 và CEFR A1–C2 lấy từ dữ liệu từ điển. Chọn từ trong bộ có sẵn để thêm vào sổ của mình.
+- **Trong một sổ:** từ kèm phiên âm, loa đọc, ghi chú riêng, xem kèm ảnh tìm trên Openverse (mỗi từ một ảnh dùng chung, đổi được ảnh khác), chọn nhiều để xóa, sửa ghi chú hoặc chuyển sổ; thẻ chi tiết từ có nghĩa, chữ Hán, ví dụ và từ ghép.
+- **Flashcard có hai phần đánh giá riêng:** *Ghi nhớ* (Chưa thuộc, Không chắc, Đã thuộc) đổi lịch ôn FSRS; *Dùng được* (Chưa dùng, Cần gợi ý, Tự dùng được) là người học tự chấm, lưu riêng và **không** đổi bậc R0–R5. Quyết định này thay quy tắc Flashcard chỉ đọc ở FR-5.1.
+- **Ôn tập:** Chọn đáp án và Điền từ do server chấm và tính vào lịch ôn. Ghép cặp, Sắp xếp, Viết, Phát âm là luyện thêm, chấm trên máy và không đổi lịch ôn hay bậc từ.
+- **Giấy phép:** chủ dự án quyết định bỏ qua khi còn là dự án cá nhân; phải rà lại trước khi ra mắt (Q8).
+- **Chưa làm:** Hán Việt (chưa có dữ liệu), đổi tên sổ tay (chưa có API).
+
 ## 9. Mô hình đánh giá tiến bộ
 
 Không gộp các khái niệm sau thành một điểm:

@@ -17,7 +17,7 @@ for (const width of [390, 700, 1180, 1440]) for (const theme of ["light", "dark"
       if (url.pathname.startsWith("/api/")) {
         if (route.request().method() === "GET") {
           if (url.pathname.endsWith("/language-profile")) return json({ learning_language: "en", support_language: "vi", is_complete: true });
-          if (url.pathname.endsWith("/lists")) return json([]);
+          if (url.pathname.endsWith("/lists") || url.pathname.endsWith("/word-sets")) return json([]);
           // The notebook page counts every saved word for its "All words" set.
           if (url.pathname.endsWith("/words")) return json({ words: [], summary: null });
         }

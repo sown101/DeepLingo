@@ -32,7 +32,7 @@ export function PrimaryNavigation() {
   return <div className="topnav-wrap"><nav className="topnav" aria-label={t("Primary")} ref={navRef}>
     <span className="topnav-pill" aria-hidden="true" />
     {ITEMS.map(item => <NavLink key={item.to} to={item.to} aria-label={t(item.label)} title={t(item.label)}
-      className={({ isActive }) => isActive || (item.label === "Notebook" && (location.pathname.startsWith("/words") || location.pathname.startsWith("/review"))) ? "active" : ""}>
+      className={({ isActive }) => isActive || (item.label === "Notebook" && (location.pathname.startsWith("/words") || location.pathname.startsWith("/review") || location.pathname.startsWith("/notebook"))) ? "active" : ""}>
       <Icon name={item.icon} /><span className="nav-label">{t(item.label)}</span>
     </NavLink>)}
   </nav></div>;

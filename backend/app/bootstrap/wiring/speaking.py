@@ -211,6 +211,22 @@ def get_shadowing_practice_service() -> ShadowingPracticeService:
     )
 
 
+def get_word_speech_service():
+    """A dictionary word read aloud, and one attempt at saying it. The service holds the audio cache."""
+    return _word_speech_service()
+
+
+@lru_cache(maxsize=1)
+def _word_speech_service():
+    from app.bootstrap.wiring.learner import get_agent_signals_service
+    from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
+    from app.modules.learning.application.word_speech import WordSpeechService
+    client = _require_database()
+    return WordSpeechService(dictionary=DictionaryEntryRepository(client), synthesizer=_speech_synthesizer(),
+                             assessor=_pronunciation_assessor(), consent=get_agent_signals_service(),
+                             activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client))
+
+
 def get_jam_practice_service() -> JamPracticeService:
     from app.bootstrap.wiring.learner import get_agent_signals_service
     client = _require_database()

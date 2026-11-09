@@ -6,6 +6,12 @@ from app.modules.review.infrastructure.review_events import ReviewEventRepositor
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
 
+def get_flashcard_rating_service():
+    from app.modules.review.application.flashcard_rating import FlashcardRatingService
+    from app.modules.review.infrastructure.flashcard_reviews import FlashcardReviewRepository
+    return FlashcardRatingService(store=FlashcardReviewRepository(service_client()), adapter=FSRSAdapter())
+
+
 def build_review_scheduler(client) -> ReviewScheduler:
     return ReviewScheduler(
         review_states=ReviewStateRepository(client),

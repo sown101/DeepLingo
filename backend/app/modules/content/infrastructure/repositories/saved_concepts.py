@@ -12,7 +12,7 @@ from app.platform.persistence import V3Repository
 
 MAX_LISTED = 2000
 TARGET_COLUMNS = ("id,concept_id,save_source,created_at,status,explicit,priority,level_label,rung,activated_at,"
-                  "language_code")
+                  "language_code,note,favorite,self_usage")
 
 
 class SavedConceptRepository(V3Repository):
@@ -25,6 +25,11 @@ class SavedConceptRepository(V3Repository):
         if status:
             query = query.eq("status", status)
         return query.order("created_at", desc=True).limit(MAX_LISTED).execute().data or []
+
+    def update_personal(self, user_id: UUID, *, concept_id: UUID, fields: dict) -> dict | None:
+        rows = (self.table().update(fields).eq("user_id", str(user_id)).eq("concept_id", str(concept_id))
+                .execute().data or [])
+        return rows[0] if rows else None
 
     def get(self, user_id: UUID, concept_id: UUID) -> dict | None:
         rows = (self.table().select(TARGET_COLUMNS).eq("user_id", str(user_id))

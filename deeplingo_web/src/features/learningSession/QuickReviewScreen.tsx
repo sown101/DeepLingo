@@ -31,6 +31,7 @@ export function QuickReviewScreen() {
   const grammar = params.get("mode") === "grammar";
   const flashcards = !grammar && params.get("mode") === "familiarize";
   const questionType = params.get("question_type") === "cloze" ? "cloze" : "mcq";
+  const conceptIds = params.getAll("concept_ids");
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? undefined;
   const title = grammar ? "Grammar" : flashcards ? "Flashcards" : questionType === "cloze" ? "Fill in the blank" : "Learn";
@@ -49,20 +50,20 @@ export function QuickReviewScreen() {
       {!grammar && !flashcards && questionType === "cloze" && language?.split("-")[0] === "zh"
         ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}
       {grammar ? <GrammarReview key={`${language}:${profile.data?.support_language}`} scope={`${language}:${profile.data?.support_language}`} /> : flashcards ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
-        <QuickReviewSession key={`${groupId ?? "all"}:${questionType}`} groupId={groupId} questionType={questionType} />}
+        <QuickReviewSession key={`${groupId ?? "all"}:${questionType}:${conceptIds.join(",")}`} groupId={groupId} questionType={questionType} conceptIds={conceptIds} />}
     </div>
   </section>;
 }
 
-function QuickReviewSession({ groupId, questionType }: { groupId?: string; questionType: "mcq" | "cloze" }) {
+function QuickReviewSession({ groupId, questionType, conceptIds }: { groupId?: string; questionType: "mcq" | "cloze"; conceptIds: string[] }) {
   const { learningSession } = useContainer();
   const [completed, setCompleted] = useState(0);
   const lastCompleted = useRef<string | null>(null);
   const runner = useSessionRunner({
-    key: `quick-review:${groupId ?? "all"}:${questionType}`,
+    key: `quick-review:${groupId ?? "all"}:${questionType}:${conceptIds.join(",")}`,
     start: async () => {
-      const started = await (questionType === "cloze"
-        ? learningSession.startQuickReview(groupId, questionType) : learningSession.startQuickReview(groupId));
+      const started = await (conceptIds.length ? learningSession.startQuickReview(groupId, questionType, conceptIds)
+        : questionType === "cloze" ? learningSession.startQuickReview(groupId, questionType) : learningSession.startQuickReview(groupId));
       if (started.session_id === lastCompleted.current) {
         throw new ApiError("parse", null, { message: "The server repeated a completed review batch." });
       }

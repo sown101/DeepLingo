@@ -21,7 +21,7 @@ async function fixture(page: Page) {
       if (path === `${API}/language-profile`) return json({ learning_language: "en", support_language: "vi", declared_level: null, is_complete: true });
       if (path === `${API}/words`) return json({ words: [{ concept_id: WORD, language_code: "en", text: "reservation", gloss: "a booking", kind: "word",
         saved: true, explicit: true, list: "saved", status: "active", rung: 0, save_source: "manual", next_review_at: null }], summary: null });
-      if (path === `${API}/lists` || path === `${API}/library/videos`) return json([]);
+      if (path === `${API}/lists` || path === `${API}/library/videos` || path === `${API}/word-sets`) return json([]);
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/speaking-sessions`) return json({ sessions: [], next_cursor: null });
       if (path === `${API}/activity-calendar`) return json({ days: [], active_days: 0, current_streak_days: 0 });

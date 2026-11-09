@@ -1,10 +1,10 @@
 /* DeepLingo — generated from tokens.json */
 :root, [data-theme="light"] {
-  --blue: #0088FF;
-  --blue-strong: #1E6EF4;
-  --blue-text: #0C60ED;
+  --blue: #12958B;
+  --blue-strong: #0F7F78;
+  --blue-text: #0B6963;
   --on-blue: #FFFFFF;
-  --blue-tint: #E6F0FE;
+  --blue-tint: #DDF2EF;
   --success: #34C759;
   --success-text: #007F2E;
   --success-tint: #E5F7EA;
@@ -28,18 +28,18 @@
   --glass-solid: #F9F9FB;
   --glass-edge: rgba(255, 255, 255, 0.8);
   --scrim: rgba(0, 0, 0, 0.28);
-  --focus: #1E6EF4;
+  --focus: #0F7F78;
   --fur: #B48A5E;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
   --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 32px rgba(0, 0, 0, 0.12);
   --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.18);
 }
 [data-theme="dark"] {
-  --blue: #0091FF;
-  --blue-strong: #5CB8FF;
-  --blue-text: #5CB8FF;
-  --on-blue: #001A33;
-  --blue-tint: #0A2540;
+  --blue: #2BB8AC;
+  --blue-strong: #5CD0C5;
+  --blue-text: #7FDDD3;
+  --on-blue: #06221F;
+  --blue-tint: #123B38;
   --success: #30D158;
   --success-text: #30D158;
   --success-tint: #0E2A16;
@@ -63,7 +63,7 @@
   --glass-solid: #232325;
   --glass-edge: rgba(255, 255, 255, 0.12);
   --scrim: rgba(0, 0, 0, 0.6);
-  --focus: #5CB8FF;
+  --focus: #5CD0C5;
   --fur: #B48A5E;
   --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04);
   --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.5), 0 8px 32px rgba(0, 0, 0, 0.6);
@@ -97,8 +97,8 @@
   --mascot-stage: 280px;
   --content-max: 720px;
   --blur-glass: 24px;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Wix Madefor Text", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Wix Madefor Text", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --font-hanzi: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --font-pinyin: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
 }
@@ -124,11 +124,11 @@
 
 @media (prefers-color-scheme: dark) {
 :root:not([data-theme="light"]) {
-  --blue: #0091FF;
-  --blue-strong: #5CB8FF;
-  --blue-text: #5CB8FF;
-  --on-blue: #001A33;
-  --blue-tint: #0A2540;
+  --blue: #2BB8AC;
+  --blue-strong: #5CD0C5;
+  --blue-text: #7FDDD3;
+  --on-blue: #06221F;
+  --blue-tint: #123B38;
   --success: #30D158;
   --success-text: #30D158;
   --success-tint: #0E2A16;
@@ -152,7 +152,7 @@
   --glass-solid: #232325;
   --glass-edge: rgba(255, 255, 255, 0.12);
   --scrim: rgba(0, 0, 0, 0.6);
-  --focus: #5CB8FF;
+  --focus: #5CD0C5;
   --fur: #B48A5E;
   --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04);
   --shadow-float: 0 1px 3px rgba(0, 0, 0, 0.5), 0 8px 32px rgba(0, 0, 0, 0.6);

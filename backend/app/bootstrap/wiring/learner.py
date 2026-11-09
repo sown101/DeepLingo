@@ -191,6 +191,7 @@ def get_word_list_service():
         targets_store=SavedConceptRepository(client), targets=get_word_targets_service(),
         resolver=_DictionaryHeadwords(DictionaryEntryRepository(client)), senses=get_word_concept_service(),
         concepts=ConceptRepository(client), preferences=UserLanguagePreferenceRepository(client),
+        dictionary=DictionaryEntryRepository(client),
     )
 
 
@@ -198,6 +199,7 @@ def get_my_words_service():
     """The learner's saved and known words, with their target status (L1a)."""
     from app.bootstrap.wiring.content import get_word_concept_service
     from app.modules.learner.application.my_words import MyWordsService
+    from app.modules.content.infrastructure.repositories.dictionary_entries import DictionaryEntryRepository
     from app.modules.content.infrastructure.repositories.saved_concepts import SavedConceptRepository
     from app.modules.learner.infrastructure.known_concepts import KnownConceptRepository
     from app.modules.review.infrastructure.review_states import ReviewStateRepository
@@ -209,6 +211,7 @@ def get_my_words_service():
         concepts=ConceptRepository(client),
         reviews=ReviewStateRepository(client), preferences=UserLanguagePreferenceRepository(client),
         targets=get_word_targets_service(), video_words=VideoWordRepository(client),
+        readings=DictionaryEntryRepository(client),
     )
 
 

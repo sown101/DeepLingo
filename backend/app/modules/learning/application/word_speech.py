@@ -1,0 +1,91 @@
+"""A dictionary word read aloud, and one attempt at saying it. Only words the dictionary holds are accepted."""
+from __future__ import annotations
+
+from collections import OrderedDict
+from threading import Lock
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict
+
+from app.modules.learning.application.companion_ports import SpeechSynthesisUnavailable, SpeechSynthesizer
+from app.modules.learning.application.shadowing import provider_failure_error, require_voice_consent
+from app.modules.learning.application.speaking_activity import record_activity, record_pronunciation
+from app.modules.learning.application.speaking_ports import (
+    NoSpeechDetected,
+    PronunciationAssessor,
+    SpeakingPracticeError,
+    SpeechProviderFailure,
+)
+from app.modules.learning.domain.speaking import FeedbackBand, feedback_band
+from app.modules.learning.domain.speech_audio import SpeechAudio, voice_activity
+
+MAX_WORD_CHARS = 60
+MAX_CACHED_AUDIO = 500
+
+
+class WordPronunciationView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    band: FeedbackBand
+    pronunciation: float
+    accuracy: float
+    fluency: float
+
+
+class HeadwordCheck(Protocol):
+    def has_headword(self, language_code: str, text: str) -> bool: ...
+
+
+class WordSpeechService:
+    def __init__(self, *, dictionary: HeadwordCheck, synthesizer: SpeechSynthesizer | None,
+                 assessor: PronunciationAssessor | None, consent, activity, scores):
+        self.dictionary, self.synthesizer, self.assessor = dictionary, synthesizer, assessor
+        self.consent, self.activity, self.scores = consent, activity, scores
+        self._cache: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+        self._lock = Lock()
+
+    def _checked(self, language_code: str, text: str) -> str:
+        cleaned = " ".join(text.split())
+        if not cleaned or len(cleaned) > MAX_WORD_CHARS or not self.dictionary.has_headword(language_code, cleaned):
+            raise SpeakingPracticeError("not_found", "word_not_in_dictionary", "This word is not in the dictionary.")
+        return cleaned
+
+    def audio(self, language_code: str, text: str) -> bytes:
+        cleaned = self._checked(language_code, text)
+        key = (language_code, cleaned.casefold())
+        with self._lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+        if self.synthesizer is None or not self.synthesizer.supports(language_code):
+            raise SpeakingPracticeError("unavailable", "speech_service_unavailable", "Audio is temporarily unavailable.")
+        try:
+            data = self.synthesizer.synthesize(cleaned, language_code=language_code).audio
+        except SpeechSynthesisUnavailable as exc:
+            raise SpeakingPracticeError("unavailable", "speech_service_unavailable", "Audio is temporarily unavailable.") from exc
+        with self._lock:
+            self._cache[key] = data
+            while len(self._cache) > MAX_CACHED_AUDIO:
+                self._cache.popitem(last=False)
+        return data
+
+    def assess(self, user, language_code: str, text: str, audio: SpeechAudio) -> WordPronunciationView:
+        require_voice_consent(self.consent, user.id)
+        cleaned = self._checked(language_code, text)
+        if self.assessor is None or not self.assessor.supports(language_code):
+            raise SpeakingPracticeError("unavailable", "speech_service_unavailable", "Pronunciation is temporarily unavailable.")
+        if not voice_activity(audio).has_speech:
+            raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.")
+        try:
+            result = self.assessor.assess(audio, reference_text=cleaned, language_code=language_code)
+        except NoSpeechDetected as exc:
+            raise SpeakingPracticeError("invalid_input", "no_speech_detected", "No speech was detected.") from exc
+        except SpeechProviderFailure as exc:
+            raise provider_failure_error(exc) from exc
+        record_activity(self.activity, user.id, language_code=language_code, source="shadowing",
+                        seconds=audio.duration_ms // 1000)
+        record_pronunciation(self.scores, user.id, language_code=language_code, source="shadowing", results=[result])
+        return WordPronunciationView(text=cleaned, band=feedback_band(result.scores.pronunciation),
+                                     pronunciation=result.scores.pronunciation, accuracy=result.scores.accuracy,
+                                     fluency=result.scores.fluency)

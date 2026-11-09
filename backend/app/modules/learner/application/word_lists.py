@@ -83,6 +83,11 @@ class ListWordView(BaseModel):
     rung: int
     level_label: str | None
     above_level: bool
+    reading: str | None = None
+    traditional: str | None = None
+    note: str | None = None
+    favorite: bool = False
+    self_usage: str | None = None
 
 
 class ListSummaryView(BaseModel):
@@ -119,7 +124,8 @@ class ImportReport(BaseModel):
 class WordListService:
     def __init__(self, *, groups: GroupStore, items: GroupItemStore, rows: ImportRowStore, targets_store: TargetStore,
                  targets: WordTargetsService, resolver: HeadwordResolver, senses: SenseConceptResolver,
-                 concepts: ConceptListReader, preferences: LanguagePreferenceStore):
+                 concepts: ConceptListReader, preferences: LanguagePreferenceStore, dictionary=None):
+        self.dictionary = dictionary
         self.groups = groups
         self.items = items
         self.rows = rows
@@ -165,6 +171,8 @@ class WordListService:
         concept_ids = [UUID(str(row["concept_id"])) for row in targets]
         concepts = {item.id: item for item in (self.concepts.list_by_ids(concept_ids) if concept_ids else [])}
         declared = self.targets.settings(user.id, group["language_code"]).declared_level
+        readings = (self.dictionary.readings_for(group["language_code"], [item.canonical_text for item in concepts.values()])
+                    if self.dictionary is not None else {})
         words = []
         for row in targets:
             concept = concepts.get(UUID(str(row["concept_id"])))
@@ -174,7 +182,10 @@ class WordListService:
             words.append(ListWordView(
                 concept_id=concept.id, text=concept.canonical_text, gloss=gloss if isinstance(gloss, str) else None,
                 status=row.get("status") or "active", rung=int(row.get("rung") or 0), level_label=row.get("level_label"),
-                above_level=is_above_level(concept.language_code, row.get("level_label"), declared)))
+                above_level=is_above_level(concept.language_code, row.get("level_label"), declared),
+                reading=readings.get(concept.canonical_text, (None, None))[0],
+                traditional=readings.get(concept.canonical_text, (None, None))[1],
+                note=row.get("note"), favorite=bool(row.get("favorite")), self_usage=row.get("self_usage")))
         waiting = [self._waiting(row) for row in self.rows.list(group_id)]
         summary = self._summary(group, words=len(words), waiting=len(waiting))
         return ListDetailView(**summary.model_dump(), words=words, waiting=waiting)
@@ -193,6 +204,25 @@ class WordListService:
             raise WordListError("Word not found.", status_code=404, code="word_not_found")
         self._check_room(group_id)
         self.items.add(group_id, UUID(str(target["id"])))
+
+    def add_from_set(self, user: CurrentUser, group_id: UUID, entry_ids: list[UUID]) -> ImportReport:
+        """Words picked from a ready-made set: each entry's first meaning, in the list's language."""
+        group = self._owned(user, group_id)
+        language = group["language_code"]
+        report = ImportReport()
+        room = MAX_LIST_ROWS - self._size(group_id)
+        report.list_full = room < len(entry_ids)
+        declared = self.targets.settings(user.id, language).declared_level
+        in_list = set(self.items.saved_ids(group_id))
+        for entry_id in entry_ids[:max(room, 0)]:
+            found = self.dictionary.first_sense(entry_id) if self.dictionary is not None else None
+            if found is None or found["language_code"] != language:
+                report.unresolved += 1
+                continue
+            self._import_single(user, group_id, language, SenseCandidate(
+                entry_id=entry_id, sense_id=found["sense"]["sense_id"], headword=found["headword"],
+                text=found["sense"]["text"]), declared, in_list, report)
+        return report
 
     def remove_word(self, user: CurrentUser, group_id: UUID, concept_id: UUID) -> None:
         self._owned(user, group_id)

@@ -30,6 +30,17 @@ from app.modules.content.application.workspace import (
     VideoWorkspaceView,
     WatchPositionRequest,
 )
+from app.modules.content.application.word_reference import (
+    MAX_IMAGES_PER_REQUEST,
+    ConceptImageView,
+    WordDetailsView,
+    WordReferenceError,
+    WordReferenceService,
+    WordSetDetailView,
+    WordSetView,
+)
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.platform.rate_limit import SlidingWindowLimiter
 from app.bootstrap.wiring.content import (
     get_transcript_grammar_service,
@@ -40,6 +51,7 @@ from app.bootstrap.wiring.content import (
     get_video_workspace_limiter,
     get_video_workspace_service,
     get_word_concept_service,
+    get_word_reference_service,
     get_word_lookup_limiter,
     get_looked_up_word_recorder,
     get_word_lookup_service,
@@ -214,6 +226,57 @@ def _example_call(operation, user, concept_id, **kwargs):
         logger.exception("Example sentences failed")
         raise HTTPException(503, {"code": "example_unavailable",
                                   "message": "Examples are temporarily unavailable."}) from exc
+
+
+class WordImagesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    concept_ids: list[UUID] = Field(min_length=1, max_length=MAX_IMAGES_PER_REQUEST)
+    refresh: UUID | None = None
+
+
+def _reference_call(operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except WordReferenceError as exc:
+        raise HTTPException(exc.status_code, {"code": exc.code, "message": str(exc)}) from exc
+
+
+@router.get("/learner/me/word-sets", response_model=list[WordSetView])
+def list_word_sets(
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordReferenceService = Depends(get_word_reference_service),
+):
+    """Ready-made sets by level, read from the dictionary. Nothing is saved by opening one."""
+    return service.sets()
+
+
+@router.get("/learner/me/word-sets/{key}", response_model=WordSetDetailView)
+def read_word_set(
+    key: str,
+    offset: int = Query(default=0, ge=0),
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordReferenceService = Depends(get_word_reference_service),
+):
+    return _reference_call(service.set_detail, key, offset=offset)
+
+
+@router.get("/learner/me/words/{concept_id}/details", response_model=WordDetailsView)
+def read_word_details(
+    concept_id: UUID,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordReferenceService = Depends(get_word_reference_service),
+):
+    return _reference_call(service.details, concept_id)
+
+
+@router.post("/learner/me/words/images", response_model=list[ConceptImageView])
+def read_word_images(
+    request: WordImagesRequest,
+    user: CurrentUser = Depends(require_authenticated_user),
+    service: WordReferenceService = Depends(get_word_reference_service),
+):
+    """A picture for each word; `refresh` asks for a different one for that word."""
+    return service.images_for(request.concept_ids, refresh=request.refresh)
 
 
 @router.get("/learner/me/words/{concept_id}/examples", response_model=ExampleSentencesView)

@@ -28,6 +28,11 @@ export interface MyWord {
   nextReviewAt: string | null;
   status: WordStatus;
   explicit: boolean;
+  reading: string | null;
+  traditional: string | null;
+  note: string | null;
+  favorite: boolean;
+  selfUsage: "not_yet" | "with_help" | "on_my_own" | null;
   priority: number;
   levelLabel: string | null;
   rung: number;
@@ -120,6 +125,11 @@ export function parseMyWord(raw: unknown): MyWord {
     levelLabel: optionalText(r.level_label),
     rung,
     aboveLevel: r.above_level === true,
+    reading: optionalText(r.reading),
+    traditional: optionalText(r.traditional),
+    note: optionalText(r.note),
+    favorite: r.favorite === true,
+    selfUsage: r.self_usage === "not_yet" || r.self_usage === "with_help" || r.self_usage === "on_my_own" ? r.self_usage : null,
   };
 }
 

@@ -85,6 +85,11 @@ class MyWordView(BaseModel):
     level_label: str | None = None
     rung: int = 0
     above_level: bool = False
+    reading: str | None = None
+    traditional: str | None = None
+    note: str | None = None
+    favorite: bool = False
+    self_usage: Literal["not_yet", "with_help", "on_my_own"] | None = None
 
 
 class MyWordsView(BaseModel):
@@ -128,7 +133,8 @@ class MyWordsService:
     def __init__(self, *, saved: SavedConceptStore, known: KnownConceptStore, resolver: WordConceptResolver,
                  concepts: ConceptListReader, reviews: NextReviewReader,
                  preferences: LanguagePreferenceStore, targets: WordTargetsService | None = None,
-                 video_words: VideoWordLinks | None = None):
+                 video_words: VideoWordLinks | None = None, readings=None):
+        self.readings = readings
         self.video_words = video_words
         self.targets = targets
         self.saved = saved
@@ -236,6 +242,29 @@ class MyWordsService:
                 known_count=len([item for item in known if item.language_code == language]))
         return MyWordsView(words=views, summary=summary)
 
+    def _readings(self, concepts) -> dict[UUID, tuple[str | None, str | None]]:
+        if self.readings is None:
+            return {}
+        by_language: dict[str, list] = {}
+        for concept in concepts:
+            by_language.setdefault(concept.language_code, []).append(concept)
+        found: dict[UUID, tuple[str | None, str | None]] = {}
+        for language, items in by_language.items():
+            values = self.readings.readings_for(language, [item.canonical_text for item in items])
+            found.update({item.id: values[item.canonical_text] for item in items if item.canonical_text in values})
+        return found
+
+    def set_personal(self, user: CurrentUser, concept_id: UUID, fields: dict) -> MyWordView:
+        """The learner's own note, favourite and view of use. None of them changes the schedule or the rung."""
+        row = self.saved.update_personal(user.id, concept_id=concept_id, fields=fields)
+        if row is None:
+            raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
+        concept = self.concepts.get_by_id(concept_id)
+        if concept is None:
+            raise MyWordsError("Word not found.", status_code=404, code="word_not_found")
+        known = self.known.concept_ids_for(user.id, [concept_id])
+        return self._views([SavedWord(**row)], [], {concept_id: concept}, user, known_ids=known)[0]
+
     def _views(self, saved: list[SavedWord], known: list[KnownWord], concepts: dict, user: CurrentUser, *,
                known_ids: set[UUID], recognition_only: bool = False) -> list[MyWordView]:
         saved_by_id = {item.concept_id: item for item in saved}
@@ -246,6 +275,7 @@ class MyWordsService:
                                                **({"recognition_only": True} if recognition_only else {})) if ids else {}
         views = []
         declared: dict[str, str | None] = {}
+        readings = self._readings(concepts[concept_id] for concept_id in ids)
         for concept_id in ids:
             concept = concepts[concept_id]
             entry = saved_by_id.get(concept_id)
@@ -267,5 +297,8 @@ class MyWordsService:
                 level_label=entry.level_label if entry else None, rung=entry.rung if entry else 0,
                 above_level=bool(entry and is_above_level(concept.language_code, entry.level_label,
                                                           declared.get(concept.language_code))),
+                reading=readings.get(concept_id, (None, None))[0], traditional=readings.get(concept_id, (None, None))[1],
+                note=entry.note if entry else None, favorite=entry.favorite if entry else False,
+                self_usage=entry.self_usage if entry else None,
             ))
         return views

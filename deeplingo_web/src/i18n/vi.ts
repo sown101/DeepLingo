@@ -1,5 +1,12 @@
+import { VI_NOTEBOOK } from "./vi.notebook";
+import { VI_SHELF } from "./vi.shelf";
+import { VI_STUDY } from "./vi.study";
+
 // Vietnamese text keyed by the English source text. Placeholders such as {n} must match the key.
 export const VI: Record<string, string> = {
+  ...VI_SHELF,
+  ...VI_NOTEBOOK,
+  ...VI_STUDY,
   "Free conversation": "Nói tự do",
   "Words in your notebook": "Từ trong sổ tay",
   "Audio recordings are not stored.": "Không lưu bản ghi âm",
