@@ -8,6 +8,7 @@ void main() {
   final sources = [
     'lib/app/app_shell.dart',
     'lib/features/home/presentation/screens/home_screen.dart',
+    'lib/features/home/presentation/home_videos.dart',
   ];
   for (final file in sources) {
     final source = File(file).readAsStringSync();

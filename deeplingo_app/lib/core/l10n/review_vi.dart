@@ -1,5 +1,22 @@
 // Same English keys and Vietnamese text as deeplingo_web/src/i18n/vi.ts.
 const reviewVietnamese = <String, String>{
+  "Tata": "Tata",
+  "Loading situations…": "Đang tải tình huống…",
+  "Situations could not be loaded.": "Không tải được tình huống.",
+  "Your goal": "Mục tiêu của bạn",
+  "Tata's role": "Vai của Tata",
+  "Your role": "Vai của bạn",
+  "Situation": "Tình huống",
+  "Roleplay": "Đóng vai",
+  "The video could not be imported. Please try again.":
+      "Không nhập được video. Vui lòng thử lại.",
+  "That link is not a valid YouTube URL.":
+      "Liên kết này không phải URL YouTube hợp lệ.",
+  "Paste a YouTube link to start learning from it.":
+      "Dán link YouTube để bắt đầu học từ video đó.",
+  "Your videos could not be loaded.": "Không tải được video của bạn.",
+  "Paste a YouTube link": "Dán đường dẫn YouTube",
+  "Your videos": "Video của bạn",
   "Add {word} back to Quick review": "Thêm {word} trở lại Ôn nhanh",
   "All saved words": "Tất cả từ đã lưu",
   "Card": "Thẻ",
@@ -137,7 +154,7 @@ const reviewVietnamese = <String, String>{
       "Gợi ý luyện tập xuất hiện khi có giai đoạn của từ.",
   "Preparing your suggestions…": "Đang chuẩn bị gợi ý cho bạn…",
   "Profile": "Hồ sơ",
-  "Progress": "Tiến độ",
+  "Progress": "Tiến bộ",
   "Recalled": "Đã nhớ lại",
   "Recognised": "Đã nhận ra",
   "Refresh progress": "Làm mới tiến độ",
@@ -470,6 +487,8 @@ const reviewVietnamese = <String, String>{
   "You ended the conversation.": "Bạn đã kết thúc cuộc trò chuyện.",
   "Time is up for this conversation.":
       "Đã hết thời gian của cuộc trò chuyện này.",
+  "This Live session reached its reserved budget limit.": "Phiên Live này đã đạt giới hạn ngân sách được giữ chỗ.",
+  "The Live budget is exhausted or reserved. Contact the project owner to continue.": "Ngân sách Live đã hết hoặc đang được giữ chỗ. Hãy liên hệ chủ dự án để tiếp tục.",
   "The conversation was stopped because a reply broke the practice rules.":
       "Cuộc trò chuyện bị dừng vì một câu trả lời vi phạm quy tắc luyện tập.",
   "The connection to the companion closed.": "Kết nối với trợ lý đã đóng.",
@@ -506,7 +525,7 @@ const reviewVietnamese = <String, String>{
   "Agent": "Trợ lý",
   "Agent modes": "Chế độ của trợ lý",
   "Live voice": "Giọng nói trực tiếp",
-  "Speak for one minute": "Nói trong một phút",
+  "Speak for one minute": "JAM 1 phút",
   "Agent conversation": "Trò chuyện với trợ lý",
   "Open full conversation": "Mở toàn bộ cuộc trò chuyện",
   "Close agent": "Đóng trợ lý",

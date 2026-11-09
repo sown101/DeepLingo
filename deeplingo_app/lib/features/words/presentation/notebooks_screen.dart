@@ -6,6 +6,7 @@ import '../../../app/router.dart';
 import '../../../core/cache/revalidate_when_visible.dart';
 import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_card.dart';
+import '../../../design_system/components/app_tab_bar.dart';
 import '../../onboarding/domain/onboarding_repository.dart';
 import '../../shared/learner_scope.dart';
 import '../data/api_notebooks_repository.dart';
@@ -121,7 +122,7 @@ class _NotebooksScreenState extends State<NotebooksScreen>
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(s.t('Notebooks'))),
     body: SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: tabBarScrollPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

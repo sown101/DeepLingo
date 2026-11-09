@@ -7,10 +7,17 @@ import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/word_lookup.dart';
 import '../domain/workspace.dart';
+import '../domain/video_parts.dart';
 
-class ApiVideoRepository implements VideoRepository {
+class ApiVideoRepository implements VideoRepository, VideoPartsRepository {
   const ApiVideoRepository(this.api);
   final ApiClient api;
+
+  @override
+  Future<VideoParts> loadParts(String libraryItemId) async {
+    final value = await api.get('${_base(libraryItemId)}/parts');
+    return decodeVideo(() => VideoParts.fromJson(value));
+  }
 
   @override
   Future<PlayableVideo> loadVideo(String libraryItemId) async {

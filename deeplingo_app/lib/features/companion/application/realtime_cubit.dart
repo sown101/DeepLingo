@@ -8,6 +8,7 @@ import '../../../core/audio/speech_recorder.dart';
 import '../../plan/domain/plan_models.dart';
 import '../data/realtime_channel.dart';
 import '../domain/companion_models.dart';
+import '../domain/agent_context.dart';
 import '../domain/realtime_models.dart';
 
 /// Plays the companion's streamed speech; failures never end the session.
@@ -91,6 +92,7 @@ class RealtimeCubit extends Cubit<RealtimeState> {
     required this.player,
     required this.entry,
     this.libraryItemId,
+    this.context = const AgentContext(),
   }) : super(const RealtimeState());
 
   final Uri uri;
@@ -100,6 +102,7 @@ class RealtimeCubit extends Cubit<RealtimeState> {
   final PcmStreamPlayer player;
   final CompanionEntry entry;
   final String? libraryItemId;
+  final AgentContext context;
 
   /// A notebook the learner chose as the topic of a free conversation; the server checks it.
   String? topicId;
@@ -117,7 +120,8 @@ class RealtimeCubit extends Cubit<RealtimeState> {
   int _generation = 0;
 
   Future<void> start() async {
-    if (state.phase == RealtimePhase.connecting ||
+    if (isClosed ||
+        state.phase == RealtimePhase.connecting ||
         state.phase == RealtimePhase.live) {
       return;
     }
@@ -129,15 +133,15 @@ class RealtimeCubit extends Cubit<RealtimeState> {
     } catch (_) {
       return _fail(generation, 'authentication_required');
     }
+    if (isClosed || generation != _generation) return;
     if (token == null) return _fail(generation, 'authentication_required');
     final recorder = recorders();
+    _recorder = recorder;
     try {
       await recorder.start();
       if (isClosed || generation != _generation) {
-        await recorder.dispose();
         return;
       }
-      _recorder = recorder;
       final channel = await connect(uri);
       if (isClosed || generation != _generation) {
         await channel.close();
@@ -156,6 +160,7 @@ class RealtimeCubit extends Cubit<RealtimeState> {
           'type': 'start',
           'entry': entry.name,
           'day': localDay(),
+          ...context.toJson(),
           if (entry == CompanionEntry.video && libraryItemId != null)
             'library_item_id': libraryItemId,
           if (entry == CompanionEntry.home && topicId != null)
@@ -163,8 +168,10 @@ class RealtimeCubit extends Cubit<RealtimeState> {
         }),
       );
     } on MicrophoneException catch (error) {
-      await recorder.dispose();
-      _recorder = null;
+      if (identical(_recorder, recorder)) {
+        _recorder = null;
+        await recorder.dispose();
+      }
       _fail(
         generation,
         error.failure == MicrophoneFailure.denied

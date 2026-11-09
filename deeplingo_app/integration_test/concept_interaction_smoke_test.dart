@@ -40,7 +40,6 @@ void main() {
       () => find.byType(AppTabBar).evaluate().isNotEmpty,
       'Authenticated shell',
     );
-    await tester.tap(find.byIcon(Icons.local_library_outlined));
     final targetCard = find.byKey(
       ValueKey(
         'library-video-${const String.fromEnvironment('SMOKE_LIBRARY_ITEM')}',
@@ -50,10 +49,8 @@ void main() {
       () => targetCard.evaluate().isNotEmpty,
       'Trusted YouTube Library item',
     );
+    await tester.ensureVisible(targetCard);
     await tester.tap(targetCard);
-    await until(() => find.text('Watch').evaluate().isNotEmpty, 'Video detail');
-    await tester.ensureVisible(find.text('Watch'));
-    await tester.tap(find.text('Watch'));
     await until(
       () => find.byType(VideoPlayerView).evaluate().isNotEmpty,
       'Player route',

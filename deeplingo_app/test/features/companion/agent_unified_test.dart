@@ -190,7 +190,7 @@ void main() {
       await _go(tester, f, AppRoutes.home);
       await tester.tap(find.byKey(const Key('agent-launcher')));
       await tester.pumpAndSettle();
-      f.router.go(AppRoutes.library);
+      f.router.go(AppRoutes.myWords);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('agent-panel')), findsNothing);
       await f.dispose(tester);

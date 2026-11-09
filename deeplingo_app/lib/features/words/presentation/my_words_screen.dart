@@ -10,6 +10,7 @@ import '../../shared/learner_scope.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_chip.dart';
+import '../../../design_system/components/app_tab_bar.dart';
 import '../../../design_system/components/app_empty_state.dart';
 import '../../../design_system/components/app_loading.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -192,7 +193,24 @@ class _MyWordsScreenState extends State<MyWordsScreen>
     int count(WordList list) => all.where((w) => w.list == list).length;
     return Scaffold(
       backgroundColor: theme.bg,
-      appBar: AppBar(title: Text(s.t('My words'))),
+      appBar: AppBar(
+        title: Text(s.t('My words')),
+        actions: [
+          IconButton(
+            key: const Key('learn-all-words'),
+            tooltip: s.t('Review'),
+            onPressed: () => context.push(AppRoutes.review),
+            icon: const Icon(Icons.play_circle_outline),
+          ),
+          IconButton(
+            key: const Key('familiarize-all-words'),
+            tooltip: s.t('Familiarize'),
+            onPressed: () =>
+                context.push('${AppRoutes.review}?mode=familiarize'),
+            icon: const Icon(Icons.style_outlined),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: _loading && _words == null
             ? AppLoading(message: s.t('Loading your words…'))
@@ -209,7 +227,10 @@ class _MyWordsScreenState extends State<MyWordsScreen>
             : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
-                  padding: AppSpacing.screenPadding,
+                  padding: tabBarScrollPadding(
+                    context,
+                    AppSpacing.screenPadding,
+                  ),
                   children: [
                     Text(
                       s.t(

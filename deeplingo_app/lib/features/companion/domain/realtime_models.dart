@@ -370,6 +370,7 @@ String realtimeFailureMessage(String code) => switch (code) {
   'realtime_not_available' =>
     'Reflex practice is not open for this account yet.',
   'realtime_limit' => "You have reached today's reflex practice time. Try the regular conversation.",
+  'realtime_budget_exhausted' => 'The Live budget is exhausted or reserved. Contact the project owner to continue.',
   'authentication_required' => 'Sign in again to start.',
   'voice_consent_required' =>
     'Allow voice processing in Profile to talk with the agent.',
@@ -390,6 +391,7 @@ String realtimeFailureMessage(String code) => switch (code) {
 String realtimeEndMessage(String reason) => switch (reason) {
   'learner_ended' => 'You ended the conversation.',
   'time_limit' => 'Time is up for this conversation.',
+  'budget' => 'This Live session reached its reserved budget limit.',
   'policy' =>
     'The conversation was stopped because a reply broke the practice rules.',
   'provider_closed' => 'The connection to the companion closed.',

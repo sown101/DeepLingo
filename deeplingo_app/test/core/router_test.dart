@@ -281,7 +281,9 @@ void main() {
     await fixture.dispose(tester);
   });
 
-  testWidgets('the retired progress path redirects to Home', (tester) async {
+  testWidgets('the Progress tab and old link open the same screen', (
+    tester,
+  ) async {
     final session = RouterSession(
       token: 'valid-jwt',
       current: SessionStatus.authenticated,
@@ -296,10 +298,18 @@ void main() {
       ),
     );
     await pumpNavigation(tester);
-    app.router.go('/progress');
+    await tester.tap(find.text('Progress'));
     await pumpNavigation(tester);
-    expect(app.router.routeInformationProvider.value.uri.path, AppRoutes.home);
-    expect(find.byKey(const Key('home-plan-intro')), findsOneWidget);
+    expect(
+      app.router.routeInformationProvider.value.uri.path,
+      AppRoutes.progress,
+    );
+    app.router.go('/learning-progress');
+    await pumpNavigation(tester);
+    expect(
+      app.router.routeInformationProvider.value.uri.path,
+      AppRoutes.progress,
+    );
     await disposeRouterApp(tester, app);
   });
 }
