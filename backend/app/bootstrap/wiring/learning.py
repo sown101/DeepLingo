@@ -175,6 +175,14 @@ class _RecognitionSchedule:
             user_id=user_id, concept_ids=concept_ids, review_mode=self.review_mode)}
 
 
+class _ClozeExamples:
+    """Built only when a sentence must be written, so an ordinary batch creates no AI client."""
+
+    def write(self, user, concept_id):
+        from app.bootstrap.wiring.content import get_example_sentence_service
+        get_example_sentence_service().ensure_fill_in_sentence(user, concept_id)
+
+
 class _ActiveTargets:
     """Intentional saves, including legacy backlog rows, newest first."""
 
@@ -237,6 +245,7 @@ def get_quick_review_service():
         execution=get_activity_execution_service(),
         notebooks=_ReviewNotebooks(WordGroupRepository(supabase_service), WordGroupItemRepository(supabase_service),
                                    SavedConceptRepository(supabase_service)),
+        cloze_examples=_ClozeExamples(),
     )
 
 

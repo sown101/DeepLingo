@@ -11,6 +11,7 @@ from app.bootstrap.wiring.learning import get_quick_review_service
 from app.bootstrap.wiring.learning import _RecognitionSchedule
 from app.kernel.activity_types import ActivityType
 from app.main import app
+from app.modules.content.domain.example_sentences import ExampleSourceKind
 from app.modules.learning.application.execution import ExecutionDeliveryService, takes_no_answer
 from app.modules.learning.application.quick_review import DueReviewCard, QuickReviewError
 from app.modules.learning.domain.quick_review import QuickReviewQuestionUnavailable, build_quick_review_cloze
@@ -162,3 +163,71 @@ def test_existing_endpoints_accept_cloze_selector_and_reject_other_types(monkeyp
         assert service.recall_schedule.due_cards.call_count == reads
     finally:
         client.close()
+
+
+# --- A saved word with no sentence to fill in ---------------------------------------------------
+
+def missing_form_example(word):
+    return SimpleNamespace(id=uuid4(), concept_id=word.id, language_code="en", text="Nothing here has that form.",
+                           target_form=word.canonical_text, source_kind=ExampleSourceKind.DICTIONARY)
+
+
+def writing_service(words):
+    """A service whose writer stores one usable sentence for the word it is asked about."""
+    service, sessions = cloze_service(words)
+    stored = {word.id: [missing_form_example(word)] for word in words}
+    service.examples.list_for_concept.side_effect = lambda concept_id: stored[concept_id]
+
+    def write(user, concept_id):
+        word = next(item for item in words if item.id == concept_id)
+        stored[concept_id] = [*stored[concept_id], SimpleNamespace(
+            id=uuid4(), concept_id=concept_id, language_code="en", text=f"I want to {word.canonical_text} today.",
+            target_form=word.canonical_text, source_kind=ExampleSourceKind.GENERATED)]
+
+    service.cloze_examples = Mock()
+    service.cloze_examples.write.side_effect = write
+    return service, sessions
+
+
+def test_start_writes_a_sentence_for_a_word_without_one_and_asks_it():
+    word = concept("book", "To reserve.")
+    service, sessions = writing_service([word])
+
+    service.start(USER, question_type="cloze")
+
+    service.cloze_examples.write.assert_called_once_with(USER, word.id)
+    item = batch(sessions)["items"][0]
+    assert item["expected_response_payload"] == {"answer": "book"}
+    assert "______" in item["prompt_payload"]["cloze_text"]
+
+
+def test_preview_never_writes():
+    word = concept("book", "To reserve.")
+    service, _ = writing_service([word])
+
+    preview = service.preview(USER, question_type="cloze")
+
+    service.cloze_examples.write.assert_not_called()
+    assert preview.new_count == 0
+
+
+def test_choice_questions_never_write():
+    word = concept("book", "To reserve.")
+    service, _ = writing_service([word])
+    service.glosses.sample_sense_glosses.return_value = [("a", "Meaning a."), ("b", "Meaning b."), ("c", "Meaning c.")]
+
+    service.start(USER)
+
+    service.cloze_examples.write.assert_not_called()
+
+
+def test_one_start_writes_for_at_most_three_words():
+    words = [concept(f"word{index}", f"Meaning {index}.") for index in range(6)]
+    service, _ = writing_service(words)
+    service.cloze_examples.write.side_effect = RuntimeError("provider down")
+
+    with pytest.raises(QuickReviewError) as raised:
+        service.start(USER, question_type="cloze")
+
+    assert raised.value.code == "quick_review_empty"
+    assert service.cloze_examples.write.call_count == 3

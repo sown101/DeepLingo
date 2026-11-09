@@ -246,3 +246,35 @@ def test_the_response_never_carries_learner_state():
     assert set(ExampleSentence.model_fields) >= {"concept_id", "source_kind", "validation"}
     from app.modules.content.application.example_sentences import ExampleSentenceView
     assert not {"mastery", "score", "evidence", "rating"} & set(ExampleSentenceView.model_fields)
+
+
+def test_fill_in_writes_when_the_stored_sentence_lacks_the_exact_form():
+    word = concept()
+    service, store, provider = build(word, GOOD, verdicts(True, True, True))
+    store.rows.append(ExampleSentence(id=uuid4(), concept_id=word.id, language_code="en", text="He runs every morning.",
+                                      text_key="he runs every morning", target_form="run",
+                                      source_kind=ExampleSourceKind.DICTIONARY))
+
+    service.ensure_fill_in_sentence(SimpleNamespace(id=OWNER), word.id)
+
+    generated = [row for row in store.rows if row.source_kind == ExampleSourceKind.GENERATED]
+    assert generated and all(find_form_span(row.text, "run", "en") for row in generated)
+
+
+def test_fill_in_spends_nothing_when_a_written_sentence_already_fits():
+    word = concept()
+    service, store, provider = build(word)
+    store.rows.append(ExampleSentence(id=uuid4(), concept_id=word.id, language_code="en", text="I run to work.",
+                                      text_key="i run to work", target_form="run",
+                                      source_kind=ExampleSourceKind.GENERATED))
+
+    service.ensure_fill_in_sentence(SimpleNamespace(id=OWNER), word.id)
+
+    assert len(store.rows) == 1
+
+
+def test_fill_in_is_only_for_the_learners_own_saved_word():
+    word = concept()
+    service, _, _ = build(word, saved_for=())
+    with pytest.raises(ExampleSentenceError):
+        service.ensure_fill_in_sentence(SimpleNamespace(id=OWNER), word.id)

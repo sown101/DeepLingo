@@ -66,6 +66,8 @@ MAX_DUE_CANDIDATES = 60
 # actually be built, or the words run out. The batch size is the only limit on the result.
 CANDIDATE_PAGE = 100
 MAX_GLOSS_CANDIDATES = 200
+# Each write is up to two AI calls while the learner waits, so one batch starts with only a few.
+MAX_CLOZE_WRITES = 3
 # The dictionaries' own language: meanings in it need no translation.
 DICTIONARY_LANGUAGE = "en"
 # Human-written text first (dictionary, then corpus), then AI-written sentences that passed the checks.
@@ -92,6 +94,12 @@ class DueReviewCard:
     review_state_id: UUID
     concept_id: UUID
     version: int
+
+
+class ClozeExampleWriter(Protocol):
+    """Adds a checked sentence holding a saved word's exact form; raises when none can be written."""
+
+    def write(self, user: CurrentUser, concept_id: UUID) -> None: ...
 
 
 class RecognitionSchedule(Protocol):
@@ -186,7 +194,8 @@ class QuickReviewService:
                  glosses: SenseGlossSource, sessions, activities, clock=lambda: datetime.now(UTC),
                  occurrences: OwnedOccurrenceReader | None = None, meanings: SupportMeaningSource | None = None,
                  skips: QuickReviewSkips | None = None, execution: ExecutionDeliveryService | None = None,
-                 notebooks: ReviewNotebooks | None = None, recall_schedule: RecognitionSchedule | None = None):
+                 notebooks: ReviewNotebooks | None = None, recall_schedule: RecognitionSchedule | None = None,
+                 cloze_examples: ClozeExampleWriter | None = None):
         self.profiles = profiles
         self.schedule = schedule
         self.saved = saved
@@ -203,6 +212,7 @@ class QuickReviewService:
         self.execution = execution
         self.notebooks = notebooks
         self.recall_schedule = recall_schedule
+        self.cloze_examples = cloze_examples
 
     def preview(self, user: CurrentUser, *, group_id: UUID | None = None,
                 question_type: Literal["mcq", "cloze"] = "mcq") -> QuickReviewPreview:
@@ -227,7 +237,7 @@ class QuickReviewService:
             session = None
         if session is None:
             items = self._build(user, language, support, max(1, min(size, MAX_BATCH)),
-                                members=members, question_type=question_type)
+                                members=members, question_type=question_type, write_missing=True)
             if group_id is not None:
                 # Stored atomically with the questions by the existing RPC, never a client payload.
                 for item in items:
@@ -332,9 +342,14 @@ class QuickReviewService:
         return members
 
     def _build(self, user: CurrentUser, language: str, support: str, size: int,
-               *, members: set[UUID] | None = None, question_type: str = "mcq") -> list[dict]:
-        """Up to `size` questions that can be built: due cards first, then new words."""
+               *, members: set[UUID] | None = None, question_type: str = "mcq",
+               write_missing: bool = False) -> list[dict]:
+        """Up to `size` questions that can be built: due cards first, then new words.
+
+        With `write_missing` (starting a batch, never a preview) a word with no sentence to fill in
+        gets one written, for at most MAX_CLOZE_WRITES words."""
         items: list[dict] = []
+        writes = 0
         schedule = self.recall_schedule if question_type == "cloze" else self.schedule
         if schedule is None:
             raise QuickReviewError("Quick review is temporarily unavailable.", status_code=503,
@@ -350,7 +365,7 @@ class QuickReviewService:
         eligible = set(saved_ids) - known
 
         def add(candidates: list) -> None:
-            nonlocal pool
+            nonlocal pool, writes
             candidates = [(concept, card) for concept, card in candidates if concept.id not in skipped]
             if not candidates or len(items) >= size:
                 return
@@ -363,8 +378,23 @@ class QuickReviewService:
             for concept, card in candidates:
                 if len(items) >= size:
                     return
+                meaning = translated.get(concept.id)
                 item = self._item(user, concept, card, pool, support, occurrences.get(concept.id),
-                                  translated.get(concept.id), question_type=question_type)
+                                  meaning, question_type=question_type)
+                if item is None and question_type == "cloze":
+                    # The video sentence may not hold the exact form; a stored example may.
+                    item = self._item(user, concept, card, pool, support, None, meaning, question_type=question_type)
+                    if (item is None and write_missing and writes < MAX_CLOZE_WRITES and self.cloze_examples is not None
+                            and (meaning is not None or _is_dictionary_language(support))):
+                        writes += 1
+                        try:
+                            self.cloze_examples.write(user, concept.id)
+                        except Exception as exc:  # the word is left out; the batch goes on
+                            logger.warning("cloze sentence unavailable concept_id=%s error=%s",
+                                           concept.id, type(exc).__name__)
+                        else:
+                            item = self._item(user, concept, card, pool, support, None, meaning,
+                                              question_type=question_type)
                 if item is not None:
                     items.append(item)
 
