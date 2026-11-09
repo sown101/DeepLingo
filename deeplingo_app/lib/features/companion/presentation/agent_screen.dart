@@ -91,6 +91,12 @@ class AgentScreen extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 children: [
                   AppTextButton(
+                    key: const Key('agent-roleplay'),
+                    label: s.t('Roleplay'),
+                    onPressed: () =>
+                        context.push('${AppRoutes.agent}?practice=roleplay'),
+                  ),
+                  AppTextButton(
                     key: const Key('agent-jam'),
                     label: s.t('Speak for one minute'),
                     onPressed: () => context.push(AppRoutes.speakingJam),

@@ -15,7 +15,7 @@ void main() {
       addTearDown(() => f.dispose(tester));
       f.router.go('/home');
       await tester.pumpAndSettle();
-      for (final key in ['Home', 'Review', 'Library', 'Profile']) {
+      for (final key in ['Home', 'Notebook', 'Tata', 'Progress']) {
         expect(find.text(s.t(key)), findsWidgets);
       }
       expect(find.text(s.t('Start')), findsNWidgets(3));
@@ -25,17 +25,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Ôn những từ đã đến hạn.'), findsOneWidget);
-      // The Progress screen was removed (2026-11-05): its old address lands on Home.
+      // The old link opens the same Progress tab as the current address.
       f.router.go('/learning-progress');
       await tester.pumpAndSettle();
-      expect(f.router.routeInformationProvider.value.uri.path, '/home');
+      expect(f.router.routeInformationProvider.value.uri.path, '/progress');
+      expect(find.text(s.t('{n}-day streak', {'n': 3})), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
   for (final support in ['vi', 'en']) {
-    testWidgets('Home fits 320dp at 2x in $support', (
-      tester,
-    ) async {
+    testWidgets('Home fits 320dp at 2x in $support', (tester) async {
       tester.view.physicalSize = const Size(320, 740);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -82,7 +81,7 @@ void main() {
     f.session.changePrincipal(reviewId(998));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsWidgets);
-    expect(find.text('Profile'), findsWidgets);
+    expect(find.byTooltip('Profile'), findsOneWidget);
     expect(find.text('Trang chủ'), findsNothing);
   });
 }

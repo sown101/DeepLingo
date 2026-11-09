@@ -26,14 +26,21 @@ Widget _buildTestApp(
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     routes: [
+      GoRoute(
+        path: AppRoutes.review,
+        builder: (_, _) => const Scaffold(body: Text('Review Flow')),
+      ),
+      GoRoute(
+        path: AppRoutes.agent,
+        builder: (_, _) => const Scaffold(body: Text('Tata Flow')),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(navigationShell: shell),
         branches: [
           for (final (path, label) in [
             (AppRoutes.home, 'Home'),
-            (AppRoutes.review, 'Review'),
-            (AppRoutes.library, 'Library'),
-            (AppRoutes.profile, 'Profile'),
+            (AppRoutes.notebooks, 'Notebook'),
+            (AppRoutes.progress, 'Progress'),
           ])
             StatefulShellBranch(
               routes: [
@@ -140,40 +147,31 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Home omits the retired skills card and has no Progress tab',
-    (tester) async {
-      await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
-      await tester.pumpAndSettle();
-      expect(find.text(homeGreeting), findsOneWidget);
-      expect(
-        find.text('Practice evidence is available for your skills.'),
-        findsNothing,
-      );
-      expect(find.text('Your progress'), findsNothing);
-      expect(find.byIcon(Icons.insights_outlined), findsNothing);
-    },
-  );
+  testWidgets('Home omits the retired skills card and has no Progress tab', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
+    await tester.pumpAndSettle();
+    expect(find.text(homeGreeting), findsOneWidget);
+    expect(
+      find.text('Practice evidence is available for your skills.'),
+      findsNothing,
+    );
+    expect(find.text('Your progress'), findsNothing);
+    expect(find.byIcon(Icons.insights_outlined), findsNothing);
+  });
 
   testWidgets(
-    'Navigation Shell renders all 4 destinations and updates selected state',
+    'Navigation Shell renders all four destinations and opens the correct flow',
     (tester) async {
       await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
       await tester.pumpAndSettle();
-      for (final label in [
-        'Home',
-        'Review',
-        'Library',
-        'Profile',
-      ]) {
+      for (final label in ['Home', 'Notebook', 'Tata', 'Progress']) {
         expect(find.text(label), findsWidgets);
       }
-      // The Progress tab was removed (2026-11-05), as on web.
-      expect(find.text('Progress'), findsNothing);
       for (final (icon, label) in [
-        (Icons.local_library_outlined, 'Library'),
-        (Icons.auto_stories_outlined, 'Review'),
-        (Icons.person_outline_rounded, 'Profile'),
+        (Icons.book_outlined, 'Notebook'),
+        (Icons.bar_chart_outlined, 'Progress'),
       ]) {
         await tester.tap(find.byIcon(icon));
         await tester.pumpAndSettle();
@@ -182,6 +180,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.home_outlined));
       await tester.pumpAndSettle();
       expect(find.text(homeGreeting), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.mic_none_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Tata Flow'), findsOneWidget);
     },
   );
 
@@ -224,7 +225,7 @@ void main() {
     await tester.pumpWidget(_buildTestApp(tester, plan: plan));
     await tester.pumpAndSettle();
     expect(plan.days.length, 1);
-    await tester.tap(find.byIcon(Icons.local_library_outlined));
+    await tester.tap(find.byIcon(Icons.book_outlined));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.home_outlined));
     await tester.pumpAndSettle();
@@ -281,7 +282,7 @@ void main() {
       _buildTestApp(tester, plan: plan, readCache: readCache),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.local_library_outlined));
+    await tester.tap(find.byIcon(Icons.book_outlined));
     await tester.pumpAndSettle();
     readCache.markAllStale();
     await tester.pumpAndSettle();

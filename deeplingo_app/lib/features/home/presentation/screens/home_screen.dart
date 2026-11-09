@@ -20,6 +20,8 @@ import '../../../companion/domain/companion_models.dart';
 import '../../../plan/domain/plan_models.dart';
 import '../../../plan/domain/plan_repository.dart';
 import '../../../progress/domain/learner_stats.dart';
+import '../../../library/domain/library_repository.dart';
+import '../home_videos.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -297,6 +299,12 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                  if (context.read<LibraryRepository?>() case final repository?)
+                    HomeVideos(
+                      key: ValueKey(_principal),
+                      repository: repository,
+                      refreshRevision: _generation,
+                    ),
                 ],
               ),
             ),

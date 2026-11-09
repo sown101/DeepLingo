@@ -40,6 +40,9 @@ import 'watch_region_bar.dart';
 import 'watch_summary_card.dart';
 import '../domain/session_summary.dart';
 import 'word_lookup_sheet.dart';
+import '../../companion/presentation/context_conversation.dart';
+import '../../companion/domain/agent_context.dart';
+import '../../companion/domain/companion_models.dart';
 
 /// What sits under the video: the transcript or one practice mode on the same player.
 enum WatchMode {
@@ -123,6 +126,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   void _setMode(WatchMode mode) {
     if (mode == _mode) return;
+    if (_mode == WatchMode.shadowing) {
+      unawaited(_shadowing?.cancelRecording());
+    }
     final video = _video;
     unawaited(video?.stopClip());
     unawaited(video?.setRate(1));
@@ -137,6 +143,41 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       if (held != null) unawaited(video?.seekTo(held));
     }
     setState(() => _mode = mode);
+  }
+
+  Future<void> _talkAboutPart() async {
+    final video = _video;
+    final segments = video?.state.transcript?.segments;
+    if (video == null ||
+        segments == null ||
+        segments.isEmpty ||
+        _openingConcept) {
+      return;
+    }
+    _openingConcept = true;
+    try {
+      final index = video.state.activeIndex ?? _startAt(segments);
+      final segment = segments[index.clamp(0, segments.length - 1)];
+      await video.pause();
+      await _shadowing?.cancelRecording();
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * .8,
+          child: ContextConversation(
+            entry: CompanionEntry.video,
+            libraryItemId: video.libraryItemId,
+            context: AgentContext(segmentId: segment.id),
+          ),
+        ),
+      );
+      // The learner resumes explicitly with the player's existing Play control.
+    } finally {
+      _openingConcept = false;
+    }
   }
 
   bool _summaryOpen = false;
@@ -475,6 +516,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _video?.setForeground(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(_shadowing?.cancelRecording());
+    }
     if (state != AppLifecycleState.resumed) {
       unawaited(context.read<WatchWorkspaceCubit>().flush());
     }
@@ -526,6 +572,14 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
           return Scaffold(
             backgroundColor: theme.bg,
             appBar: AppBar(
+              actions: [
+                IconButton(
+                  key: const Key('watch-agent'),
+                  tooltip: ReviewStrings.of(context).t('Talk about this part'),
+                  onPressed: state.transcript == null ? null : _talkAboutPart,
+                  icon: const Icon(Icons.record_voice_over),
+                ),
+              ],
               title: Text(
                 state.video?.title ?? 'Watch',
                 maxLines: 1,
@@ -539,7 +593,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                     SizedBox(
                       height: math.min(
                         constraints.maxWidth * 9 / 16,
-                        constraints.maxHeight * .43,
+                        constraints.maxHeight *
+                            (constraints.maxWidth > constraints.maxHeight
+                                ? .25
+                                : .43),
                       ),
                       child: Center(
                         child: AspectRatio(
@@ -548,20 +605,33 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         ),
                       ),
                     ),
-                    const _ResumeNotes(),
-                    if (state.transcript != null)
-                      WatchRegionBar(
-                        onPlayPart: (region) => unawaited(
-                          cubit.playClip(region.startMs, region.endMs),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            const _ResumeNotes(),
+                            if (state.transcript != null)
+                              WatchRegionBar(
+                                onPlayPart: (region) => unawaited(
+                                  cubit.playClip(region.startMs, region.endMs),
+                                ),
+                                onFinish: () {
+                                  unawaited(cubit.pause());
+                                  unawaited(
+                                    context
+                                        .read<WatchWorkspaceCubit>()
+                                        .finish(),
+                                  );
+                                },
+                              ),
+                          ],
                         ),
-                        onFinish: () {
-                          unawaited(cubit.pause());
-                          unawaited(
-                            context.read<WatchWorkspaceCubit>().finish(),
-                          );
-                        },
                       ),
+                    ),
                     Expanded(
+                      flex: constraints.maxWidth > constraints.maxHeight
+                          ? 3
+                          : 2,
                       child: Column(
                         children: [
                           SizedBox(
