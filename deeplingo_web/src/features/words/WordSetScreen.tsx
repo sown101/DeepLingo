@@ -8,8 +8,7 @@ import { T, useT } from "../../i18n/i18n";
 import { ApiError } from "../../lib/api/errors";
 import { MAX_BATCH_LINES, type ImportReport } from "./listsModels";
 import type { WordSetDetail, WordSetWord } from "./notebookApi";
-import { ShelfDialog } from "./ShelfDialog";
-import { createNotebookError } from "./WordListsScreen";
+import { createNotebookError, ShelfDialog } from "./WordListsScreen";
 import "./notebook-base.css";
 import "./shelf.css";
 

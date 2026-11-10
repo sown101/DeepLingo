@@ -29,29 +29,9 @@
 .review-screen .feedback-card[data-outcome] > .btn.primary { min-height:var(--button-lg); background:var(--blue-strong); color:var(--on-blue); }
 .review-screen .feedback-card[data-outcome="correct"] h2 { color:var(--success-text); background:transparent; }
 .review-screen .feedback-card[data-outcome="incorrect"] h2, .review-screen .feedback-card[data-outcome="partial"] h2 { color:var(--danger-text); background:transparent; }
-.review-screen .activity-card .option[data-result="correct"], .grammar-options .grammar-option[data-result="correct"] { animation:dl-answer-right var(--dur-nav) var(--spring-tap); }
-.review-screen .activity-card .option[data-result="incorrect"], .grammar-options .grammar-option[data-result="incorrect"] { animation:dl-answer-wrong 360ms var(--ease-out); }
+.review-screen .activity-card .option[data-result="correct"] { animation:dl-answer-right var(--dur-nav) var(--spring-tap); }
+.review-screen .activity-card .option[data-result="incorrect"] { animation:dl-answer-wrong 360ms var(--ease-out); }
 @keyframes review-card-enter { from { opacity:0; transform:translateX(var(--space-2)); } to { opacity:1; transform:none; } }
-.grammar-page-head { display:flex; justify-content:flex-start; gap:var(--space-1); }
-.grammar-page-head h1 { margin:0; }
-.grammar-levels { display:flex; flex-wrap:wrap; gap:var(--space-1); }
-.grammar-levels .dl-chip[aria-pressed="true"] { background:var(--blue-strong); color:var(--on-blue); }
-.grammar-path { list-style:none; margin:0; padding:0; display:grid; gap:var(--space-2); position:relative; }
-.grammar-node { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:var(--space-2); padding:var(--space-2); }
-.grammar-node-no { display:grid; place-items:center; width:var(--space-6); height:var(--space-6); border-radius:var(--radius-pill); background:var(--fill); color:var(--label-2); font:700 17px/22px var(--font-display); font-variant-numeric:tabular-nums; }
-.grammar-node.done .grammar-node-no { background:var(--blue-strong); color:var(--on-blue); }
-.grammar-node-topic { text-transform:uppercase; letter-spacing:.04em; }
-@media (min-width:1180px) { .grammar-path { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-.grammar-review .btn.primary { min-height:var(--button-lg); }
-.grammar-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); padding:0; margin:0; border:0; }
-.grammar-options legend { margin-bottom:var(--space-2); font:400 15px/20px var(--font-sans); color:var(--label-3); }
-.grammar-options .grammar-option { display:flex; align-items:center; gap:var(--space-1); padding:var(--space-2); min-height:calc(var(--space-6) + var(--space-1)); border:1px solid var(--border-control); border-radius:var(--radius-md); color:var(--label); font:400 17px/24px var(--font-sans); cursor:pointer; }
-.grammar-option:has(:checked) { background:var(--blue-tint); border-color:var(--blue-strong); }
-.grammar-options .grammar-option[data-result="correct"] { background:var(--success-tint); border-color:var(--success); }
-.grammar-options .grammar-option[data-result="incorrect"] { background:var(--danger-tint); border-color:var(--danger); }
-.grammar-option input { accent-color:var(--blue-strong); }
-.grammar-question > p:not(.small) { font:600 22px/28px var(--font-display); }
-.grammar-feedback { padding:var(--space-2); border-radius:var(--radius-md); background:var(--fill); }
 @keyframes review-feedback-in { from { opacity:0; } to { opacity:1; } }
 @media (max-width:699px) {
     .review-screen .review-card-word { font-size:36px; }
@@ -63,15 +43,8 @@
   .review-flip-inner { transition:none; }
 }
 
-.grammar-split { display:block; height:var(--space-1); border-radius:var(--radius-pill); background:var(--separator); overflow:hidden; }
-.grammar-split i { display:block; height:100%; border-radius:0 4px 4px 0; background:var(--blue); }
 
-.grammar-node .grammar-lesson { grid-column:1 / -1; }
-.grammar-lesson summary { cursor:pointer; color:var(--blue-text); min-height:var(--touch-min); display:flex; align-items:center; }
-.grammar-lesson h3 { font:600 15px/20px var(--font-sans); margin:var(--space-1) 0 0; }
-.grammar-lesson ul { margin:0; padding-left:var(--space-3); }
 
-.grammar-roadmap .grammar-point-list, .grammar-roadmap ol, .grammar-roadmap ul.grammar-points { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); align-items:start; }
 
 /* Flashcards are a deck on their own: one narrow column, the next cards showing under the current one. */
 .review-screen--cards { max-width:var(--content-max); }

@@ -72,7 +72,7 @@ it("shows the agent's tasks and activity button during the conversation", async 
   act(() => { socket.readyState = 1; socket.onopen?.(); });
   act(() => socket.receive({ type: "ready", max_seconds: 60, language_code: "en", topic: "Travel" }));
   act(() => socket.receive({ type: "offer", kind: "grammar" }));
-  expect(await screen.findByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/review/quick?mode=grammar");
+  expect(await screen.findByRole("link", { name: "Grammar" })).toHaveAttribute("href", "/words/lists?tab=grammar");
 });
 
 it("shows help on screen while the conversation is running", async () => {

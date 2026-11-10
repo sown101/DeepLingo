@@ -101,9 +101,10 @@ for (const width of [390, 1180, 1440]) for (const theme of ["light", "dark"] as 
     await expect(page.getByRole("button", { name: "Organise saved words" })).toHaveCount(0);
     expect(writes).toHaveLength(1);
     await page.getByRole("button", { name: "Close agent" }).click();
+    // The old grammar page now opens the notebook's Grammar tab.
     await page.goto("/review/quick?mode=grammar");
-    await expect(page.getByRole("list", { name: "Grammar roadmap" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Grammar", exact: true, level: 1 })).toHaveCount(1);
+    await expect(page).toHaveURL(/\/words\/lists\?tab=grammar$/);
+    await expect(page.getByRole("button", { name: "Practise now" })).toBeVisible();
     await expect(page.getByText("Right and wrong answers are saved separately for each grammar point.")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("grammar-review.png"), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

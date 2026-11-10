@@ -175,9 +175,23 @@
 .gram-tile i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--gram-right) * 100%); background: var(--blue-strong); border-radius: 0 3px 3px 0; transition: width var(--dur-nav) var(--spring-nav); }
 .gram-practice .grammar-question { padding: 0; background: transparent; box-shadow: none; border: 0; }
 .gram-practice .grammar-option { background: var(--nb-tile); border-color: transparent; border-radius: 16px; }
-.gram-lesson { display: flex; flex-direction: column; gap: 8px; max-height: min(60vh, 520px); overflow-y: auto; font-size: 15px; line-height: 1.45; }
+.gram-lesson { font-size: 15px; line-height: 1.45; }
+.gram-lesson > p { margin: 0; }
 .gram-lesson h3 { margin: 8px 0 0; font: 600 14px/1.3 var(--font-sans); color: var(--label-3); text-transform: uppercase; letter-spacing: .03em; }
 .gram-lesson ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .gram-lesson .gram-examples { padding: 0; list-style: none; }
 .gram-examples li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--nb-tile); }
 .gram-examples span { color: var(--label-3); font-size: 14px; }
+
+/* A grammar question in the Grammar tab; the server grades it. */
+.grammar-options .grammar-option[data-result="correct"] { animation:dl-answer-right var(--dur-nav) var(--spring-tap); }
+.grammar-options .grammar-option[data-result="incorrect"] { animation:dl-answer-wrong 360ms var(--ease-out); }
+.grammar-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); padding:0; margin:0; border:0; }
+.grammar-options legend { margin-bottom:var(--space-2); font:400 15px/20px var(--font-sans); color:var(--label-3); }
+.grammar-options .grammar-option { display:flex; align-items:center; gap:var(--space-1); padding:var(--space-2); min-height:calc(var(--space-6) + var(--space-1)); border:1px solid var(--border-control); border-radius:var(--radius-md); color:var(--label); font:400 17px/24px var(--font-sans); cursor:pointer; }
+.grammar-option:has(:checked) { background:var(--blue-tint); border-color:var(--blue-strong); }
+.grammar-options .grammar-option[data-result="correct"] { background:var(--success-tint); border-color:var(--success); }
+.grammar-options .grammar-option[data-result="incorrect"] { background:var(--danger-tint); border-color:var(--danger); }
+.grammar-option input { accent-color:var(--blue-strong); }
+.grammar-question > p:not(.small) { font:600 22px/28px var(--font-display); }
+.grammar-feedback { padding:var(--space-2); border-radius:var(--radius-md); background:var(--fill); }

@@ -85,7 +85,7 @@ const screens = [
   { name: "review", path: "/review/quick?mode=familiarize", heading: "Flashcards", signedIn: true },
   { name: "learn", path: `/review/quick?mode=review&group_id=${GROUP}`, heading: "Learn", signedIn: true },
   { name: "fill", path: `/review/quick?mode=review&question_type=cloze&group_id=${GROUP}`, heading: "Fill in the blank", signedIn: true },
-  { name: "grammar", path: "/review/quick?mode=grammar", heading: "Grammar", signedIn: true },
+  { name: "grammar", path: "/words/lists?tab=grammar", heading: "Notebooks", signedIn: true },
   { name: "progress", path: "/progress", heading: "Progress", signedIn: true },
   { name: "profile", path: "/account", heading: "Profile", signedIn: true },
   { name: "agent", path: "/agent", heading: "Agent", signedIn: true },

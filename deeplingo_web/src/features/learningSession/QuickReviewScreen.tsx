@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
 import { ApiError } from "../../lib/api/errors";
@@ -7,7 +7,6 @@ import { ClozeRenderer, McqRenderer } from "../shared/activities/ActivityRendere
 import type { ParsedActivity } from "../shared/activities/activityModels";
 import { useSessionRunner } from "./useSessionRunner";
 import { FamiliarizationCards } from "./FamiliarizationCards";
-import { GrammarReview } from "./GrammarReview";
 import {
   FeedbackCard,
   SessionErrorCard,
@@ -20,7 +19,7 @@ import "./review.css";
 import { Icon } from "../../design/Icon";
 import { Mascot } from "../../design/Mascot";
 
-// Each study mode is its own screen, opened from a word set; grammar is opened from the notebook shelf.
+// Each study mode is its own screen, opened from a word set; grammar lives in the notebook's Grammar tab.
 // Familiarize reads existing words/examples. Learn and Fill in the blank use stored questions and the
 // answer pipeline; only the server chooses questions, grades answers and changes the review schedule.
 export function QuickReviewScreen() {
@@ -35,9 +34,9 @@ export function QuickReviewScreen() {
   const clozeNext = questionType === "mcq" && params.get("then") === "cloze" ? clozeHref(params) : null;
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? undefined;
-  const title = grammar ? "Grammar" : flashcards ? "Flashcards" : questionType === "cloze" ? "Fill in the blank" : "Learn";
-  const back = grammar ? { to: "/words/lists", label: "Back to notebooks" }
-    : groupId ? { to: `/words/lists/${encodeURIComponent(groupId)}`, label: "Back to notebook" } : { to: "/words", label: "Back to all words" };
+  const title = flashcards ? "Flashcards" : questionType === "cloze" ? "Fill in the blank" : "Learn";
+  const back = groupId ? { to: `/words/lists/${encodeURIComponent(groupId)}`, label: "Back to notebook" } : { to: "/words", label: "Back to all words" };
+  if (grammar) return <Navigate to="/words/lists?tab=grammar" replace />;
   return <section className={`stack session-screen review-screen${flashcards ? " review-screen--cards" : ""}`}>
     <div className="page-head page-head--back">
       <Link className="dl-icon-btn" to={back.to} aria-label={t(back.label)} title={t(back.label)}><Icon name="back" /></Link>
@@ -48,9 +47,9 @@ export function QuickReviewScreen() {
       <button className="btn secondary small" onClick={() => void profile.refetch()}><T>Retry notebooks</T></button>
     </div> : null}
     <div>
-      {!grammar && !flashcards && questionType === "cloze" && language?.split("-")[0] === "zh"
+      {!flashcards && questionType === "cloze" && language?.split("-")[0] === "zh"
         ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}
-      {grammar ? <GrammarReview key={`${language}:${profile.data?.support_language}`} scope={`${language}:${profile.data?.support_language}`} /> : flashcards ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
+      {flashcards ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
         <QuickReviewSession key={`${groupId ?? "all"}:${questionType}:${conceptIds.join(",")}`} groupId={groupId} questionType={questionType} conceptIds={conceptIds} clozeNext={clozeNext} />}
     </div>
   </section>;

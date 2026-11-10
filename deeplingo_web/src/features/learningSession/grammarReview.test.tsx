@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerProvider, type AppContainer } from "../../app/container";
-import { GrammarReview, parseGrammarCatalog } from "./GrammarReview";
-import { MemoryRouter } from "react-router-dom";
+import { parseGrammarCatalog } from "./GrammarReview";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { GrammarShelf } from "../words/GrammarShelf";
 import { ReviewScreen } from "./ReviewScreen";
 
 const question = { id: "en.a1.test.1", grammar_key: "en.a1.test", prompt: "Synthetic question",
@@ -14,28 +15,28 @@ const catalog = { language: "en", support_language: "vi", levels: ["A1"], bank_h
   points: [{ key: question.grammar_key, title: "Test point", topic_key: "test", correct_count: 0, incorrect_count: 0 }], questions: [] };
 function mount(client: object) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <ContainerProvider container={{ client } as AppContainer}><GrammarReview /></ContainerProvider>
+    <ContainerProvider container={{ client } as AppContainer}><GrammarShelf toggle={null} /></ContainerProvider>
   </QueryClientProvider>);
 }
 
 describe("grammar review", () => {
-  it("is its own screen, separate from word study, without reading notebooks", async () => {
-    const list = vi.fn();
+  it("sends the old grammar page to the notebook's Grammar tab", async () => {
+    const At = () => { const location = useLocation(); return <p>at {location.pathname}{location.search}</p>; };
     render(<MemoryRouter initialEntries={["/review/quick?mode=grammar&group_id=notebook&question_type=cloze"]}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ContainerProvider container={{ client: { get: async () => catalog }, lists: { list },
+        <ContainerProvider container={{ client: { get: async () => catalog },
           onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) },
-        } as unknown as AppContainer}><ReviewScreen /></ContainerProvider>
+        } as unknown as AppContainer}>
+          <Routes><Route path="/review/quick" element={<ReviewScreen />} /><Route path="*" element={<At />} /></Routes>
+        </ContainerProvider>
       </QueryClientProvider></MemoryRouter>);
-    expect(await screen.findByRole("heading", { name: "Grammar", level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    expect(list).not.toHaveBeenCalled();
+    expect(await screen.findByText("at /words/lists?tab=grammar")).toBeInTheDocument();
   });
   it("shows an honest empty state for unapproved banks", async () => {
     const get = vi.fn().mockResolvedValue({ ...catalog, levels: [], bank_hash: null, points: [], topics: [] });
     const post = vi.fn(); mount({ get, post });
     expect(await screen.findByText(/is being prepared/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Practise now" })).toBeDisabled();
     expect(post).not.toHaveBeenCalled();
   });
   it("uses stored selectors and retries with the same attempt after an unknown network outcome", async () => {
@@ -44,7 +45,7 @@ describe("grammar review", () => {
       .mockImplementation(async (_path, body) => ({ attempt_id: body.attempt_id, question_id: body.question_id,
         is_correct: false, correct_option_id: "b", explanation: "Stored explanation" }));
     mount({ get, post }); const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Start" }));
+    await user.click(await screen.findByRole("button", { name: "Practise now" }));
     await user.click(await screen.findByLabelText("Option a"));
     await user.click(screen.getByRole("button", { name: "Check" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/send it again/);
@@ -64,27 +65,29 @@ describe("grammar review", () => {
   });
 });
 
-describe("grammar roadmap", () => {
+describe("grammar points in the notebook", () => {
   const lesson = { summary: "Short summary.", rules: ["Rule one."], examples: [{ text: "She works.", meaning: "Cô ấy làm việc." }, { text: "He runs.", meaning: "Anh ấy chạy." }],
     mistakes: [{ wrong: "She work.", right: "She works.", why: "Add -s." }] };
   it("shows a lesson for a point that has one and starts just that point", async () => {
     const withLesson = { ...catalog, points: [{ ...catalog.points[0], lesson }] };
     const get = vi.fn().mockImplementation(async (_path, options) => ({ ...withLesson, questions: options ? [question] : [] }));
     mount({ get, post: vi.fn() }); const user = userEvent.setup();
-    await user.click(await screen.findByText("View lesson"));
+    await user.click(await screen.findByRole("button", { name: /Test point/ }));
+    expect(screen.getByRole("heading", { name: "Test point" })).toBeVisible();
     expect(screen.getByText("Short summary.")).toBeVisible();
     expect(screen.getByText("Rule one.")).toBeVisible();
-    expect(screen.getByText("She works.", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("She works.", { selector: "b" })).toBeVisible();
     expect(screen.getByText("Add -s.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Practise: Test point" }));
+    await user.click(screen.getByRole("button", { name: "Practise this point" }));
     expect(await screen.findByText("Synthetic question")).toBeInTheDocument();
     expect(get).toHaveBeenLastCalledWith("/learner/me/grammar-review", { query: { level: "A1", grammar_key: "en.a1.test" } });
   });
-  it("offers no lesson link for a point without one and reads another level when chosen", async () => {
+  it("says when a point has no lesson and reads another level when chosen", async () => {
     const get = vi.fn().mockImplementation(async (_path, options) => ({ ...catalog, levels: ["A1", "A2"], questions: options ? [question] : [] }));
     mount({ get, post: vi.fn() }); const user = userEvent.setup();
     expect(await screen.findByRole("button", { name: "A2" })).toBeVisible();
-    expect(screen.queryByText("View lesson")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Test point/ }));
+    expect(screen.getByText("This point has no lesson yet.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "A2" }));
     await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/learner/me/grammar-review", { query: { level: "A2" } }));
     expect(screen.getByRole("button", { name: "A2" })).toHaveAttribute("aria-pressed", "true");

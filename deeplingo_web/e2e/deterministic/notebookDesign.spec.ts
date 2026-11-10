@@ -449,9 +449,11 @@ for (const width of [1440, 390]) {
     expect(await noOverflow(page)).toBe(true);
     await shot(page, `grammar-${width}`);
     await page.getByRole("button", { name: /了 chỉ hành động đã xong/ }).click();
-    await expect(page.getByRole("dialog")).toContainText("我吃了饭。");
+    await expect(page.getByRole("heading", { name: "了 chỉ hành động đã xong" })).toBeVisible();
+    await expect(page.getByText("我吃了饭。")).toBeVisible();
+    expect(await noOverflow(page)).toBe(true);
     await shot(page, `grammar-lesson-${width}`);
-    await page.getByRole("dialog").getByRole("button", { name: "Practise this point" }).click();
+    await page.getByRole("button", { name: "Practise this point" }).click();
     await expect(page.getByText("我吃___饭。")).toBeVisible();
     await expect(page).toHaveURL(/\/words\/lists$/);
     await shot(page, `grammar-practice-${width}`);

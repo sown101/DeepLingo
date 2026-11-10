@@ -205,9 +205,11 @@ describe("Notebook shelf", () => {
     expect(screen.queryByText(/^at \//)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /The verb be/ }));
-    const lesson = screen.getByRole("dialog", { name: "The verb be" });
-    expect(within(lesson).getByText("She is a teacher.")).toBeInTheDocument();
-    await userEvent.click(within(lesson).getByRole("button", { name: "Practise this point" }));
+    // The lesson takes the place of the points, in the same column.
+    expect(screen.getByRole("heading", { name: "The verb be" })).toBeInTheDocument();
+    expect(screen.getByText("She is a teacher.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Practise this point" }));
 
     expect(await screen.findByText("She ___ a teacher.")).toBeInTheDocument();
     expect(get).toHaveBeenLastCalledWith("/learner/me/grammar-review", { query: { level: "A1", grammar_key: "en.a1.be" } });

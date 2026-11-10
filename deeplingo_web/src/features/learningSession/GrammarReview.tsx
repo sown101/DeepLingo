@@ -29,26 +29,7 @@ export function parseGrammarCatalog(value: unknown): Catalog {
   return value as Catalog;
 }
 
-function LessonView({ lesson, title }: { lesson: Lesson; title: string }) {
-  const t = useT();
-  return <details className="grammar-lesson">
-    <summary aria-label={t("View lesson: {title}", { title })}>{t("View lesson")}</summary>
-    <div className="stack tight">
-      <p>{lesson.summary}</p>
-      <h3>{t("Rules")}</h3>
-      <ul>{lesson.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
-      <h3>{t("Examples")}</h3>
-      <ul>{lesson.examples.map(example => <li key={example.text}><span lang={undefined}>{example.text}</span> <span className="muted">{example.meaning}</span></li>)}</ul>
-      {lesson.mistakes?.length ? <>
-        <h3>{t("Common mistakes")}</h3>
-        <ul>{lesson.mistakes.map(mistake => <li key={mistake.wrong}><s>{mistake.wrong}</s> → <strong>{mistake.right}</strong> <span className="muted">{mistake.why}</span></li>)}</ul>
-      </> : null}
-    </div>
-  </details>;
-}
-
 export type GrammarCatalog = Catalog;
-export type GrammarLesson = Lesson;
 
 // The grammar practice state, shared by the review screen and the notebook's Grammar tab.
 export function useGrammarPractice(scope = "current") {
@@ -106,44 +87,4 @@ export function GrammarQuestion({ practice, leaveButton = true }: { practice: Gr
       <button className="btn primary" onClick={next}>{t("Next question")}</button></div> : null}
     {leaveButton ? <button className="btn ghost" disabled={answer.isPending} onClick={leave}>{t("Choose another set")}</button> : null}
   </div>;
-}
-
-export function GrammarReview({ scope = "current" }: { scope?: string }) {
-  const t = useT();
-  const practice = useGrammarPractice(scope);
-  const { catalog, level, setLevel, batch, start, topics, practised } = practice;
-  return <section className="stack grammar-review" aria-label={t("Grammar review")}>
-    {catalog.isPending ? <p role="status">{t("Loading…")}</p> : null}
-    {catalog.isError ? <div role="alert">{t("The practice could not be loaded.")} <button className="btn secondary" onClick={() => void catalog.refetch()}>{t("Retry")}</button></div> : null}
-    {catalog.data?.levels.length === 0 ? <p>{t("Content for your language is being prepared.")}</p> : null}
-    {!batch && !!catalog.data?.levels.length ? <div className="stack grammar-roadmap">
-      <div className="card stack grammar-setup">
-        <div className="grammar-levels" role="group" aria-label={t("Level")}>
-          {catalog.data.levels.map(v => <button key={v} type="button" className="dl-chip dl-chip--neutral" aria-pressed={level === v}
-            onClick={() => setLevel(v)}>{v}</button>)}
-        </div>
-        <div className="row between">
-          <strong>{t("{done}/{total} points practised", { done: practised, total: catalog.data.points.length })}</strong>
-          <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate(undefined)}>{t("Start")}</button>
-        </div>
-        <div className="dl-progress" aria-hidden="true"><i style={{ width: `${catalog.data.points.length ? practised / catalog.data.points.length * 100 : 0}%` }} /></div>
-        {start.isError ? <p role="alert">{t("The questions could not be loaded. Please try again.")}</p> : null}
-      </div>
-      <ol className="grammar-path" aria-label={t("Grammar roadmap")}>{catalog.data.points.map((p, index) => {
-        const done = p.correct_count + p.incorrect_count > 0;
-        return <li key={p.key} className={`card grammar-node${done ? " done" : ""}`}>
-          <span className="grammar-node-no" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-          <div className="stack tight grammar-node-body">
-            <span className="small muted grammar-node-topic">{topics.get(p.topic_key) ?? ""}</span>
-            <strong>{p.title}</strong>
-            <span className="small muted">{done ? t("{correct} correct, {wrong} wrong", { correct: p.correct_count, wrong: p.incorrect_count }) : t("Not practised yet")}</span>
-            {done ? <span className="grammar-split" aria-hidden="true"><i style={{ width: `${p.correct_count / (p.correct_count + p.incorrect_count) * 100}%` }} /></span> : null}
-          </div>
-          <button className="btn secondary small" disabled={start.isPending} aria-label={t("Practise: {title}", { title: p.title })} onClick={() => start.mutate(p.key)}>{t("Practise")}</button>
-          {p.lesson ? <LessonView lesson={p.lesson} title={p.title} /> : null}
-        </li>;
-      })}</ol>
-    </div> : null}
-    <GrammarQuestion practice={practice} />
-  </section>;
 }

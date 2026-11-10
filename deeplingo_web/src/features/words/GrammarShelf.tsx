@@ -2,15 +2,14 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { Mascot } from "../../design/Mascot";
 import { T, useT } from "../../i18n/i18n";
 import { GrammarQuestion, useGrammarPractice, type GrammarCatalog } from "../learningSession/GrammarReview";
-import "../learningSession/review.css";
-import { ShelfDialog } from "./ShelfDialog";
 
 type Point = GrammarCatalog["points"][number];
 
 const tried = (point: Point) => point.correct_count + point.incorrect_count;
 
 // The notebook's Grammar tab, laid out like the shelf: the level and progress on the left, the grammar
-// points grouped by topic on the right. Practice runs in the right column; the server grades every answer.
+// points grouped by topic on the right. A point's lesson and the practice both open in the right column;
+// the server grades every answer.
 export function GrammarShelf({ toggle }: { toggle: ReactNode }) {
   const t = useT();
   const practice = useGrammarPractice("notebook");
@@ -27,6 +26,12 @@ export function GrammarShelf({ toggle }: { toggle: ReactNode }) {
     setOpen(null);
     start.mutate(point?.key);
   }
+  function backToPoints() {
+    leave();
+    setOpen(null);
+  }
+
+  const back = <button type="button" className="shelf-more" onClick={backToPoints}><T>Back to grammar points</T></button>;
 
   return <div className="shelf-grid">
     <div className="shelf-col">
@@ -36,7 +41,7 @@ export function GrammarShelf({ toggle }: { toggle: ReactNode }) {
           <h2 id="gram-title" className="shelf-chart-title"><T>Grammar</T>{level ? <> <em>{level}</em></> : null}</h2>
         </div>
         {data?.levels.length ? <div className="gram-levels" role="group" aria-label={t("Level")}>
-          {data.levels.map(value => <button key={value} type="button" aria-pressed={level === value} onClick={() => { leave(); setLevel(value); }}>{value}</button>)}
+          {data.levels.map(value => <button key={value} type="button" aria-pressed={level === value} onClick={() => { backToPoints(); setLevel(value); }}>{value}</button>)}
         </div> : null}
         <div className="shelf-donut">
           <div className="shelf-ring" style={{ background: `conic-gradient(var(--blue-strong) 0 ${share * 360}deg, var(--nb-tile) ${share * 360}deg 360deg)` }}>
@@ -67,9 +72,26 @@ export function GrammarShelf({ toggle }: { toggle: ReactNode }) {
       {batch ? <section className="shelf-card shelf-sec gram-practice" aria-label={t("Grammar review")}>
         <div className="shelf-sec-head">
           <h2 className="shelf-title">{practising ? practising.title : <><T>Practice</T> · {level}</>}</h2>
-          <button type="button" className="shelf-more" onClick={leave}><T>Back to grammar points</T></button>
+          {back}
         </div>
         <GrammarQuestion practice={practice} leaveButton={false} />
+      </section> : open ? <section className="shelf-card shelf-sec gram-lesson" aria-labelledby="gram-lesson-title">
+        <div className="shelf-sec-head">
+          <h2 id="gram-lesson-title" className="shelf-title">{open.title}</h2>
+          {back}
+        </div>
+        {open.lesson ? <>
+          <p>{open.lesson.summary}</p>
+          <h3><T>Rules</T></h3>
+          <ul>{open.lesson.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
+          <h3><T>Examples</T></h3>
+          <ul className="gram-examples">{open.lesson.examples.map(example => <li key={example.text}><b>{example.text}</b><span>{example.meaning}</span></li>)}</ul>
+          {open.lesson.mistakes?.length ? <>
+            <h3><T>Common mistakes</T></h3>
+            <ul>{open.lesson.mistakes.map(mistake => <li key={mistake.wrong}><s>{mistake.wrong}</s> → <strong>{mistake.right}</strong> <span className="shelf-muted">{mistake.why}</span></li>)}</ul>
+          </> : null}
+        </> : <p className="shelf-muted"><T>This point has no lesson yet.</T></p>}
+        <div><button type="button" className="nb-btn main" disabled={start.isPending} onClick={() => practise(open)}><T>Practise this point</T></button></div>
       </section> : (data?.topics ?? []).map(topic => {
         const inTopic = points.filter(point => point.topic_key === topic.key);
         if (!inTopic.length) return null;
@@ -90,25 +112,5 @@ export function GrammarShelf({ toggle }: { toggle: ReactNode }) {
         </section>;
       })}
     </div>
-
-    {open ? <ShelfDialog title={open.title} size="narrow" closeButton onClose={() => setOpen(null)}>
-      <div className="gram-lesson">
-        {open.lesson ? <>
-          <p>{open.lesson.summary}</p>
-          <h3><T>Rules</T></h3>
-          <ul>{open.lesson.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>
-          <h3><T>Examples</T></h3>
-          <ul className="gram-examples">{open.lesson.examples.map(example => <li key={example.text}><b>{example.text}</b><span>{example.meaning}</span></li>)}</ul>
-          {open.lesson.mistakes?.length ? <>
-            <h3><T>Common mistakes</T></h3>
-            <ul>{open.lesson.mistakes.map(mistake => <li key={mistake.wrong}><s>{mistake.wrong}</s> → <strong>{mistake.right}</strong> <span className="shelf-muted">{mistake.why}</span></li>)}</ul>
-          </> : null}
-        </> : <p className="shelf-muted"><T>This point has no lesson yet.</T></p>}
-      </div>
-      <div className="nb-m-foot">
-        <button type="button" className="nb-btn" onClick={() => setOpen(null)}><T>Close</T></button>
-        <button type="button" className="nb-btn main" disabled={start.isPending} onClick={() => practise(open)}><T>Practise this point</T></button>
-      </div>
-    </ShelfDialog> : null}
   </div>;
 }
