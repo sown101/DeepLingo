@@ -44,12 +44,22 @@ class WordLookupRequest(BaseModel):
     end_codepoint: int = Field(gt=0)
 
 
+class LookupExample(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=200)
+    translation: str = Field(min_length=1, max_length=240)
+
+
 class LookupSenseOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sense_id: str | None = Field(max_length=80)
     meaning: str = Field(min_length=1, max_length=160)
     note: str | None = Field(default=None, max_length=240)
+    pattern: list[str] = Field(default_factory=list, max_length=6)
+    pattern_explanation: str | None = Field(default=None, max_length=400)
+    examples: list[LookupExample] = Field(default_factory=list, max_length=2)
 
 
 class LookupSourceView(BaseModel):
@@ -79,6 +89,12 @@ class WordLookupView(BaseModel):
     sense_id: str | None
     meaning: str | None
     note: str | None
+    # Explanation written by the model for this sentence; empty when the model gave none.
+    pattern: list[str] = Field(default_factory=list)
+    pattern_explanation: str | None = None
+    examples: list[LookupExample] = Field(default_factory=list)
+    context_before: str | None = None
+    context_after: str | None = None
     meaning_provenance: Literal["translated_from_sense", "ai_unverified", "dictionary_only", "unavailable"]
     level: str | None
     source: LookupSourceView | None
@@ -125,8 +141,9 @@ class WordLookupService:
                 offered.setdefault(sense["sense_id"], (sense, item))
         pairs = list(offered.values())[:MAX_OFFERED_SENSES]
         senses = [sense for sense, _ in pairs]
+        before, after = self._neighbours(segment)
         with usage_scope("lookup", library_item_id):  # M1 S7: cost per session
-            output = self._choose_sense(language, support, segment.text, window.text, senses)
+            output = self._choose_sense(language, support, segment.text, window.text, senses, before, after)
 
         chosen_pair = next((pair for pair in pairs if output and pair[0]["sense_id"] == output.sense_id), None)
         if chosen_pair is not None and chosen_pair[1].id is not None and not _is_english(support):
@@ -160,6 +177,10 @@ class WordLookupService:
             sense_id=chosen["sense_id"] if chosen else None,
             meaning=output.meaning if output else None,
             note=output.note if output else None,
+            pattern=[part.strip()[:40] for part in output.pattern if part.strip()][:5] if output else [],
+            pattern_explanation=output.pattern_explanation if output and output.pattern else None,
+            examples=output.examples if output else [],
+            context_before=before, context_after=after,
             meaning_provenance=provenance,
             level=_level(entry, language),
             source=LookupSourceView(name=source.name, license_name=source.license_name,
@@ -233,13 +254,28 @@ class WordLookupService:
         return {entry.normalized_headword: entry
                 for entry in self.dictionary.list_by_headwords(language_code=language, normalized_headwords=unique)}
 
+    def _neighbours(self, segment) -> tuple[str | None, str | None]:
+        """The subtitles just before and after, so a phrase is read in its context. Best effort."""
+        neighbour = getattr(self.segments, "get_neighbor", None)
+        sequence = getattr(segment, "sequence_number", None)
+        if neighbour is None or sequence is None:
+            return None, None
+        try:
+            found = [neighbour(transcript_id=segment.transcript_id, sequence_number=sequence, offset=offset)
+                     for offset in (-1, 1)]
+        except Exception as exc:
+            logger.warning("lookup context unavailable error=%s", type(exc).__name__)
+            return None, None
+        return tuple(item.text if item else None for item in found)  # type: ignore[return-value]
+
     def _choose_sense(self, language: str, support: str, sentence: str, unit: str,
-                      senses: list[dict]) -> LookupSenseOutput | None:
+                      senses: list[dict], before: str | None = None, after: str | None = None) -> LookupSenseOutput | None:
         prompt = build_word_lookup_prompt(
             source_language=LANGUAGE_NAMES.get(language, language),
             support_language=LANGUAGE_NAMES.get(support, support),
             sentence=sentence, unit_text=unit,
             senses=[(sense["sense_id"], _sense_label(sense)) for sense in senses],
+            before=before, after=after,
         )
         offered = {sense["sense_id"] for sense in senses}
         for _ in range(2):

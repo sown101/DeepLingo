@@ -245,3 +245,26 @@ a.dl-btn, a.dl-btn:hover, a.dl-card, a.dl-card:hover { text-decoration: none; }
 /* Speaking report figures are solid cards like every other card, not outlined boxes. */
 .metric { border: 0; border-radius: var(--radius-md); background: var(--card); box-shadow: var(--shadow-card); }
 .metric-value { font: 700 22px/28px var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* Lookup sheet: context, structure, examples and where to save. */
+.lookup-head { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.lookup-head small { font:400 13px/18px var(--font-sans); color:var(--label-3); }
+.lookup-context { margin:0; padding:10px 14px; border-radius:14px; background:var(--fill); color:var(--label-2); font:400 15px/22px var(--font-sans); }
+.lookup-context b { color:var(--blue-text); font-weight:600; }
+.lookup-pattern { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:2px 0 6px; }
+.lookup-pattern > span { display:inline-flex; align-items:center; gap:6px; }
+.lookup-pattern em { font-style:normal; color:var(--label-3); }
+.lookup-pattern__part { padding:5px 10px; border-radius:10px; background:var(--blue-tint); color:var(--blue-text); font:600 15px/20px var(--font-sans); }
+.lookup-pattern__text { display:block; color:var(--label-2); }
+.lookup-examples { display:flex; flex-direction:column; gap:6px; }
+.lookup-examples > span { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:12px; background:var(--fill); }
+.lookup-examples small { color:var(--label-3); font-size:13px; }
+.save-places { display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid color-mix(in srgb, var(--separator) 55%, transparent); }
+.save-places__title { font:700 12px/16px var(--font-sans); letter-spacing:.06em; text-transform:uppercase; color:var(--label-3); }
+.save-places__list { display:flex; flex-wrap:wrap; gap:6px; }
+.save-place { display:inline-flex; align-items:center; min-height:36px; padding:0 12px; border:0; border-radius:12px; background:var(--card); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--separator) 70%, transparent); color:var(--label-2); font:500 14px/1 var(--font-sans); cursor:pointer; }
+.save-place[aria-pressed="true"] { background:var(--blue-tint); box-shadow:inset 0 0 0 1.5px var(--blue-strong); color:var(--blue-text); }
+.save-place.locked { background:var(--fill); box-shadow:none; color:var(--label-3); cursor:default; }
+.save-place.new { color:var(--blue-text); box-shadow:none; border:1px dashed color-mix(in srgb, var(--blue-strong) 60%, transparent); }
+.save-place-form { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.save-place-form input { min-width:0; flex:1 1 160px; }

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,7 +104,8 @@ function studyPart(from: number, to: number, title: string) {
 }
 const STUDY_PARTS = { transcript_id: TRACK, source: "ai",
   parts: [studyPart(0, 9, "Mở đầu"), studyPart(10, 24, "Ở giữa"), studyPart(25, 28, "Gần cuối")] };
-const partOption = (from: number, to: number) => `${segments[from].segment_id}-${segments[to].segment_id}`;
+// The parts strip names each part "Part N: title (time)"; N follows STUDY_PARTS.
+const partButton = (n: number) => within(screen.getByRole("group", { name: "Change part" })).getByRole("button", { name: new RegExp(`^Part ${n}:`) });
 
 function renderWorkspace(playback: object, path = `/library/videos/${LIB}/watch`, companion: object = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -198,8 +199,8 @@ describe("video workspace (M1 S1)", () => {
     const server = fakeServer();
     const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) };
     const view = renderWorkspace(playback);
-    const select = await screen.findByRole("combobox", { name: "Change part" });
-    fireEvent.change(select, { target: { value: partOption(25, 28) } });
+    await screen.findByRole("group", { name: "Change part" });
+    fireEvent.click(partButton(3));
 
     await screen.findByText(/01:40–01:56/);
     expect(server.playback.saveStudyRegion).toHaveBeenCalledWith(LIB, segments[25].segment_id, segments[28].segment_id);
@@ -534,13 +535,13 @@ describe("pilot fixes (M1 S7b)", () => {
                         finish: vi.fn().mockResolvedValue({}), setMemoryEnabled: vi.fn() };
     await seedPart(server);
     renderWorkspace({ ...server.playback, getParts: vi.fn(async () => parseVideoParts(STUDY_PARTS)) }, undefined, companion);
-    await screen.findByRole("combobox", { name: "Change part" });  // saved: the companion is about this part
+    await screen.findByRole("group", { name: "Change part" });  // saved: the companion is about this part
     fireEvent.click(screen.getByRole("button", { name: "Open agent" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use recorded turns" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Start talking" })).toBeEnabled());
     fireEvent.click(await screen.findByRole("button", { name: "Start talking" }));
     await screen.findByText("What happens in this part?");
-    fireEvent.change(screen.getByRole("combobox", { name: "Change part" }), { target: { value: partOption(10, 24) } });
+    fireEvent.click(partButton(2));
     await waitFor(() => expect(screen.queryByText("What happens in this part?")).toBeNull());
     expect(await screen.findByRole("button", { name: "Use recorded turns" })).toBeInTheDocument();
     expect(companion.start).toHaveBeenCalledTimes(1);
@@ -608,7 +609,7 @@ describe("AI study parts", () => {
     const playback = { ...server.playback, getParts: vi.fn(async () => parseVideoParts(aiParts)) };
     renderWorkspace(playback);
     await waitFor(() => expect(playback.getParts).toHaveBeenCalled());
-    await screen.findByRole("combobox", { name: "Change part" });
+    await screen.findByRole("group", { name: "Change part" });
     expect(playback.saveStudyRegion).not.toHaveBeenCalled();
   });
 

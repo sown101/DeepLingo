@@ -275,6 +275,7 @@ describe("Saving from a lookup", () => {
       segment_id: segment.segment_id, selection_start: 17, selection_end: 19, unit_start: 12, unit_end: 19,
       unit_text: "gave up", unit_kind: "phrase", selection_is_part: true, headword: "give up", reading: null,
       part_of_speech: "verb", dictionary_gloss: "To stop.", sense_id: "enwikt:giveup1", meaning: "từ bỏ", note: null,
+      pattern: [], pattern_explanation: null, examples: [], context_before: null, context_after: null,
       meaning_provenance: "translated_from_sense", level: null,
       source: { name: "Wiktionary", license_name: "CC BY-SA 4.0", license_url: "x", entry_url: "y" },
     }));
@@ -287,6 +288,60 @@ describe("Saving from a lookup", () => {
     }));
     expect(await screen.findByRole("button", { name: "Saved to my words" })).toBeDisabled();
     expect(screen.getByRole("link", { name: "Watch this video" })).toHaveAttribute("href", `/library/videos/${LIB}/watch`);
+  });
+});
+
+describe("A phrase explained in its context", () => {
+  const segment = {
+    segment_id: "22222222-2222-2222-2222-222222222222", sequence: 4, text: "and then I got my beans paid",
+    start_ms: 0, end_ms: 2000, translation: null, romanizations: [], learning_objects: [],
+  };
+  const explained = {
+    segment_id: segment.segment_id, selection_start: 11, selection_end: 23, unit_start: 11, unit_end: 23,
+    unit_text: "got my beans", unit_kind: "phrase", selection_is_part: false, headword: "got my beans", reading: null,
+    part_of_speech: null, dictionary_gloss: null, sense_id: null, meaning: "được trả tiền cho số đậu", note: null,
+    pattern: ["get", "tân ngữ", "V3"], pattern_explanation: "Được người khác làm việc gì cho mình.",
+    examples: [{ text: "I got my car fixed.", translation: "Tôi đã mang xe đi sửa." }],
+    context_before: "and it cost $10 to get to the farm", context_after: "$8.",
+    meaning_provenance: "ai_unverified", level: null, source: null,
+  };
+  const notebooks = [{ id: "nb-travel", name: "Du lịch", languageCode: "en", wordCount: 3 }, { id: "nb-work", name: "Công việc", languageCode: "en", wordCount: 1 }];
+
+  function open(addWord = vi.fn(async () => undefined)) {
+    const save = vi.fn(async () => word());
+    const lists = { list: vi.fn(async () => notebooks), addWord, create: vi.fn() };
+    mount(<LookupSheet libraryItemId={LIB} segment={segment} span={{ start: 11, end: 23 }} onClose={vi.fn()} />,
+          { playback: { lookup: vi.fn(async () => explained) }, words: { save }, lists,
+            onboarding: { loadProfile: async () => ({ learning_language: "en", support_language: "vi" }) } });
+    return { save, lists };
+  }
+
+  it("shows the neighbouring subtitles, the structure and new examples", async () => {
+    open();
+    expect(await screen.findByLabelText("In context")).toHaveTextContent("and it cost $10 to get to the farm and then I got my beans paid $8.");
+    expect(screen.getByText("get")).toHaveClass("lookup-pattern__part");
+    expect(screen.getByText("Được người khác làm việc gì cho mình.")).toBeInTheDocument();
+    expect(screen.getByText("I got my car fixed.")).toBeInTheDocument();
+    expect(screen.getByText("AI explanation, not checked against a dictionary")).toBeInTheDocument();
+  });
+
+  it("saves to All words and to each chosen notebook", async () => {
+    const { save, lists } = open();
+    const places = await screen.findByRole("group", { name: "Save to" });
+    await userEvent.click(await within(places).findByRole("button", { name: "Du lịch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save to 2 places" }));
+    await waitFor(() => expect(lists.addWord).toHaveBeenCalledWith("nb-travel", word().conceptId));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(lists.addWord).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Also added to 1 notebooks.")).toBeInTheDocument();
+  });
+
+  it("says so when the word is saved but a notebook could not take it", async () => {
+    open(vi.fn(async () => { throw new Error("private detail"); }));
+    await userEvent.click(await within(await screen.findByRole("group", { name: "Save to" })).findByRole("button", { name: "Công việc" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save to 2 places" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saved to my words, but not to every notebook.");
+    expect(screen.queryByText("private detail")).not.toBeInTheDocument();
   });
 });
 

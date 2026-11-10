@@ -749,13 +749,13 @@ test.describe("deterministic browser gate — signed in", () => {
         { start_segment_id: seg2, end_segment_id: seg2, start_ms: 7974, end_ms: 18881, segment_count: 1, title: "Two" },
       ] }));
     await page.goto(`/library/videos/${LIB_ID}/watch`);
-    const parts = page.getByRole("combobox", { name: "Change part" });
+    const parts = page.getByRole("group", { name: "Change part" });
     await expect(parts).toBeVisible();
 
-    await parts.selectOption(`${seg2}-${seg2}`);
+    await parts.getByRole("button", { name: /^Part 2:/ }).click();
 
     // Workspace reflects the new segment range
-    await expect(parts).toHaveValue(`${seg2}-${seg2}`);
+    await expect(parts.getByRole("button", { name: /^Part 2:/ })).toHaveAttribute("aria-pressed", "true");
     expect(activeSeg).toBe(seg2);
   });
 

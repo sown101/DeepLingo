@@ -15,7 +15,7 @@ const part = (from: number, to: number, title: string) => ({
   segment_count: to - from + 1, title,
 });
 
-test("opening a video starts on the AI part holding the saved position", async ({ page }) => {
+test("opening a video starts on the AI part holding the saved position", async ({ page }, info) => {
   await page.addInitScript(() => {
     localStorage.setItem("sb-ci-dummy-auth-token", JSON.stringify({ access_token: "parts.dummy.jwt", token_type: "bearer",
       refresh_token: "dummy-refresh", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -50,6 +50,7 @@ test("opening a video starts on the AI part holding the saved position", async (
   await page.goto(`/library/videos/${ITEM}/watch`);
   await expect(page.getByText("Gọi món", { exact: true })).toBeVisible();
   expect(regions).toEqual([{ start_segment_id: seg(5), end_segment_id: seg(8) }]);
-  await expect(page.getByRole("combobox", { name: "Change part" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Change part" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("study-parts.png"), fullPage: true });
   expect(unexpected).toEqual([]);
 });
