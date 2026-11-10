@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
-import { Icon } from "../../design/Icon";
+import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
 import { T, useT, tr } from "../../i18n/i18n";
 import { PronounceDialog } from "../notebookStudy/PronounceDialog";

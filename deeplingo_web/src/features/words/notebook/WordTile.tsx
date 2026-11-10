@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon } from "../../../design/Icon";
+import { Icon } from "../../../design/notebookIcons";
 import { T, useT } from "../../../i18n/i18n";
 import type { WordImage } from "../notebookApi";
 import type { NotebookWord, ShowOptions } from "./model";

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Icon } from "../../design/Icon";
+import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
 import { StudyDialog, StudySwitch } from "./StudyParts";
 import { MAX_REVIEW_WORDS, reviewHref, reviewIsCapped, scopePath, type ExtraType, type PracticeRouteState, type StudyDisplay } from "./studySession";

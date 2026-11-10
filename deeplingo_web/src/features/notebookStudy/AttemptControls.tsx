@@ -1,4 +1,4 @@
-import { Icon } from "../../design/Icon";
+import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
 import { BAND_COPY } from "../speaking/SpeakingFeedback";
 import type { FeedbackBand } from "../speaking/speakingModels";

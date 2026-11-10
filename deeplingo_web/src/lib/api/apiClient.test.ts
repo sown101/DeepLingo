@@ -124,6 +124,19 @@ describe("ApiClient", () => {
     expect(capturedBody).not.toContain("user_id");
   });
 
+  it("returns binary bodies as a Blob and keeps typed errors for them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "audio/mpeg" } })));
+    const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
+    const blob = await client.get<Blob>("/learner/me/dictionary/audio", { blob: true });
+    expect(blob.size).toBe(3);
+    expect(blob.type).toBe("audio/mpeg");
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(404, { detail: { code: "word_not_found" } })));
+    const error = (await client.get("/learner/me/dictionary/audio", { blob: true }).catch((e) => e)) as ApiError;
+    expect(error.kind).toBe("not_found");
+    expect(error.detail.code).toBe("word_not_found");
+  });
+
   it("rejects non-relative paths", async () => {
     const client = new ApiClient({ baseUrl: "/api/v1/v3", authGateway: fakeGateway({ userId: "u", accessToken: TOKEN }) });
     await expect(client.get("https://evil.example.com/x")).rejects.toMatchObject({ kind: "validation" });

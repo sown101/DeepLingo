@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../../app/container";
-import { Icon } from "../../../design/Icon";
+import { Icon } from "../../../design/notebookIcons";
 import { T, useT } from "../../../i18n/i18n";
 import type { WordCharacter, WordCompound, WordImage, WordSense } from "../notebookApi";
 import { RUNG_LABELS, type WordStatus } from "../wordsModels";

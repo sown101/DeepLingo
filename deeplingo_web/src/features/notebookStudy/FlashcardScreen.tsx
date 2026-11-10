@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type Poin
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useContainer } from "../../app/container";
-import { Icon } from "../../design/Icon";
+import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
 import { T, tr, useT } from "../../i18n/i18n";
 import type { MemoryRating, SelfUsage } from "../words/notebookApi";

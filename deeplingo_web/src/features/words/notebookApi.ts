@@ -22,7 +22,6 @@ export interface WordImage {
 export interface WordPronunciation { text: string; band: string; pronunciation: number; accuracy: number; fluency: number }
 export interface PersonalChange { note?: string | null; favorite?: boolean; self_usage?: SelfUsage | null }
 
-// eslint-disable-next-line
 type Raw = Record<string, any>;
 
 const parseSet = (r: Raw): WordSet => ({ key: r.key, languageCode: r.language_code, name: r.name, wordCount: r.word_count });
@@ -76,7 +75,7 @@ export class NotebookApi {
   // The word must be in the dictionary. Returns an object URL the caller plays and revokes.
   async audioUrl(languageCode: string, text: string): Promise<string> {
     const params = new URLSearchParams({ language_code: languageCode, text });
-    const blob = await this.client.getBlob(`/learner/me/dictionary/audio?${params}`);
+    const blob = await this.client.get<Blob>(`/learner/me/dictionary/audio?${params}`, { blob: true });
     return URL.createObjectURL(blob);
   }
 

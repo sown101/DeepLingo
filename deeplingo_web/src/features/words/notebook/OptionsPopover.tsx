@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../../../design/Icon";
+import { Icon } from "../../../design/notebookIcons";
 import { T, useT } from "../../../i18n/i18n";
 import type { ShowOptions, WordOrder } from "./model";
 

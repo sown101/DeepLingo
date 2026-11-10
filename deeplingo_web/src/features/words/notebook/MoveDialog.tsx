@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContainer } from "../../../app/container";
-import { Icon } from "../../../design/Icon";
+import { Icon } from "../../../design/notebookIcons";
 import { T, useT, tr } from "../../../i18n/i18n";
 import { listErrorCode, type ListSummary } from "../listsModels";
 import { plain } from "./model";

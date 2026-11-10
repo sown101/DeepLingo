@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Icon } from "../../design/Icon";
+import { Icon } from "../../design/notebookIcons";
 import { T, useT } from "../../i18n/i18n";
 import type { ExampleSentence } from "../words/wordsModels";
 import { scopeHref } from "./studySession";

@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "../../../design/Icon";
+import { Icon } from "../../../design/notebookIcons";
 import { useT } from "../../../i18n/i18n";
 import { useModalDialog } from "../../../lib/modalA11y";
 
