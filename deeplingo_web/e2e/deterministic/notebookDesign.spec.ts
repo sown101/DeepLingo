@@ -351,9 +351,13 @@ test("a flashcard flips, saves a Can use mark and a Memory rating, then shows th
   await expect(card.locator(".st-face").first()).toContainText("汉语");
   await expect(card).not.toHaveClass(/flip/);
   await expect(page.getByText("Remembered 1")).toBeVisible();
-  expect(writes).toEqual([`PUT /words/${id}/personal`, `POST /words/${id}/memory-rating`]);
-  expect(bodies).toEqual([{ self_usage: "on_my_own" }, { rating: "remembered" }]);
+  // The rating waits until the next card is rated, so one step back can still take it back.
+  expect(writes).toEqual([`PUT /words/${id}/personal`]);
   await shot(page, "flashcard-next-card");
+  await page.getByRole("group", { name: "Memory" }).getByRole("button", { name: "Not yet" }).click();
+  await expect(position).toHaveText(`3 / ${chinese.length}`);
+  await expect.poll(() => writes).toEqual([`PUT /words/${id}/personal`, `POST /words/${id}/memory-rating`]);
+  expect(bodies).toEqual([{ self_usage: "on_my_own" }, { rating: "remembered" }]);
 });
 
 test("on a phone the Tata bar shrinks while scrolling down and returns on the way up", async ({ page }) => {

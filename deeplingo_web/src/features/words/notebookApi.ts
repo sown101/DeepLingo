@@ -35,8 +35,9 @@ export class NotebookApi {
     return parseMyWord(await this.client.put<unknown>(`/learner/me/words/${encodeURIComponent(conceptId)}/personal`, change));
   }
 
-  async rateMemory(conceptId: string, rating: MemoryRating): Promise<string> {
-    const raw = await this.client.post<Raw>(`/learner/me/words/${encodeURIComponent(conceptId)}/memory-rating`, { rating });
+  // `keepalive` lets the last rating reach the server while the page closes.
+  async rateMemory(conceptId: string, rating: MemoryRating, keepalive = false): Promise<string> {
+    const raw = await this.client.post<Raw>(`/learner/me/words/${encodeURIComponent(conceptId)}/memory-rating`, { rating }, keepalive ? { keepalive } : {});
     return raw.next_review_at;
   }
 

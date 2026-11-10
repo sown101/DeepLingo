@@ -70,12 +70,15 @@ function mount(container: Fakes, ui: React.ReactNode, entry: string | { pathname
 }
 
 const openFlashcards = async (api: Fakes) => {
-  mount(api, <FlashcardScreen />, "/notebook/nb1/flashcards", "/notebook/:scope/flashcards");
+  const view = mount(api, <FlashcardScreen />, "/notebook/nb1/flashcards", "/notebook/:scope/flashcards");
   await screen.findByRole("button", { name: "Show the answer" });
+  return view;
 };
 const counter = () => screen.getByTestId("flashcard").querySelector(".st-corner-count")?.textContent;
 
 describe("flashcards", () => {
+  const memory = (name: string) => within(screen.getByRole("group", { name: "Memory" })).getByRole("button", { name });
+
   it("sends Memory to the schedule and Can use to the learner's own mark, as two separate calls", async () => {
     const api = fakes();
     await openFlashcards(api);
@@ -88,58 +91,88 @@ describe("flashcards", () => {
     expect(counter()).toBe("1 / 3");
     expect(await screen.findByText("Can use: With a hint")).toBeInTheDocument();
 
-    await userEvent.click(within(screen.getByRole("group", { name: "Memory" })).getByRole("button", { name: "Unsure" }));
-    await waitFor(() => expect(api.notebook.rateMemory).toHaveBeenCalledWith("a", "unsure"));
+    await userEvent.click(memory("Unsure"));
     await waitFor(() => expect(counter()).toBe("2 / 3"));
+    // The last rating waits so one step back can take it back; the next card's rating sends it.
+    expect(api.notebook.rateMemory).not.toHaveBeenCalled();
+    await userEvent.click(memory("Remembered"));
+    await waitFor(() => expect(api.notebook.rateMemory).toHaveBeenCalledWith("a", "unsure"));
+    expect(api.notebook.rateMemory).toHaveBeenCalledTimes(1);
     expect(api.notebook.setPersonal).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the rating rows shut until the card is flipped", async () => {
+  it("rates from the front of the card, as Hanzii does, and keeps Can use for the back", async () => {
     const api = fakes();
     await openFlashcards(api);
-    expect(within(screen.getByRole("group", { name: "Memory" })).getByRole("button", { name: "Remembered" })).toBeDisabled();
+    expect(memory("Remembered")).toBeEnabled();
     expect(screen.queryByRole("group", { name: "Can use" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next card" })).not.toBeInTheDocument();
+    await userEvent.click(memory("Remembered"));
+    await waitFor(() => expect(counter()).toBe("2 / 3"));
   });
 
-  it("shows an error and stays on the card when a rating fails", async () => {
+  it("shows an error and stays on the card when the waiting rating cannot be sent", async () => {
     const api = fakes();
     api.notebook.rateMemory.mockRejectedValueOnce(new ApiError("network", null, { message: "offline" }));
     await openFlashcards(api);
-    await userEvent.click(screen.getByRole("button", { name: "Show the answer" }));
-    await userEvent.click(within(screen.getByRole("group", { name: "Memory" })).getByRole("button", { name: "Remembered" }));
+    await userEvent.click(memory("Remembered"));
+    await waitFor(() => expect(counter()).toBe("2 / 3"));
+    await userEvent.click(memory("Not yet"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your rating could not be saved");
-    expect(counter()).toBe("1 / 3");
+    expect(counter()).toBe("2 / 3");
+    await userEvent.click(memory("Not yet"));
+    await waitFor(() => expect(counter()).toBe("3 / 3"));
+    expect(api.notebook.rateMemory).toHaveBeenLastCalledWith("a", "remembered");
   });
 
-  it("going back shows the card, says the rating stands and never sends a second one", async () => {
+  it("one step back takes the last rating back, so the card is rated again and sent once", async () => {
     const api = fakes();
     await openFlashcards(api);
-    await userEvent.click(screen.getByRole("button", { name: "Show the answer" }));
-    await userEvent.click(within(screen.getByRole("group", { name: "Memory" })).getByRole("button", { name: "Not yet" }));
+    await userEvent.click(memory("Not yet"));
     await waitFor(() => expect(counter()).toBe("2 / 3"));
+    expect(screen.getByText("Not yet 1")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Previous card" }));
     expect(counter()).toBe("1 / 3");
-    await userEvent.click(screen.getByRole("button", { name: "Show the answer" }));
-    expect(screen.getByText(/already saved/)).toBeInTheDocument();
-    expect(within(screen.getByRole("group", { name: "Memory" })).getByRole("button", { name: "Remembered" })).toBeDisabled();
-    expect(api.notebook.rateMemory).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Not yet 0")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous card" })).toBeDisabled();
+    await userEvent.click(memory("Remembered"));
+    await userEvent.click(memory("Unsure"));
+    await waitFor(() => expect(counter()).toBe("3 / 3"));
+    expect(api.notebook.rateMemory.mock.calls).toEqual([["a", "remembered"]]);
   });
 
-  it("treats a swipe as the matching Memory rating, once the card is flipped", async () => {
+  it("sends the last rating when the deck ends and when the page is left", async () => {
+    const api = fakes();
+    const view = await openFlashcards(api);
+    await userEvent.click(memory("Remembered"));
+    await userEvent.click(memory("Unsure"));
+    await userEvent.click(memory("Not yet"));
+    await waitFor(() => expect(api.notebook.rateMemory).toHaveBeenCalledWith("c", "not_yet"));
+    expect(api.notebook.rateMemory).toHaveBeenCalledTimes(3);
+    view.unmount();
+    expect(api.notebook.rateMemory).toHaveBeenCalledTimes(3);
+
+    const again = fakes();
+    const second = await openFlashcards(again);
+    await userEvent.click(memory("Unsure"));
+    second.unmount();
+    expect(again.notebook.rateMemory).toHaveBeenCalledWith("a", "unsure", true);
+  });
+
+  it("treats a swipe as the matching Memory rating", async () => {
     const api = fakes();
     await openFlashcards(api);
-    const card = screen.getByTestId("flashcard");
+    const card = () => screen.getByTestId("flashcard");
     // jsdom has no PointerEvent, so fireEvent.pointer* would lose clientX.
-    const pointer = (type: string, clientX: number) => fireEvent(card, new MouseEvent(type, { bubbles: true, clientX }));
+    const pointer = (type: string, clientX: number) => fireEvent(card(), new MouseEvent(type, { bubbles: true, clientX }));
     const swipe = (to: number) => {
       pointer("pointerdown", 300);
       pointer("pointermove", to);
       pointer("pointerup", to);
     };
-    swipe(500);
-    expect(api.notebook.rateMemory).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Show the answer" }));
     swipe(100);
+    await waitFor(() => expect(counter()).toBe("2 / 3"));
+    swipe(500);
     await waitFor(() => expect(api.notebook.rateMemory).toHaveBeenCalledWith("a", "not_yet"));
   });
 
@@ -210,10 +243,12 @@ describe("review setup", () => {
 
   it("keeps a chosen list within the server's limit, and drops the filter for a whole notebook", () => {
     const ids = Array.from({ length: 60 }, (_, i) => `id${i}`);
-    expect(reviewHref("level-2", ids, false, true).match(/concept_ids/g)).toHaveLength(50);
-    expect(reviewHref("nb1", ids, false, false).match(/concept_ids/g)).toHaveLength(50);
-    expect(reviewHref("nb1", ids, false, true)).toBe("/review/quick?mode=review&group_id=nb1");
-    expect(reviewHref("level-2", ["x"], false, false)).toBe("/review/quick?mode=review&concept_ids=x");
+    expect(reviewHref("level-2", ids, "mcq", true).match(/concept_ids/g)).toHaveLength(50);
+    expect(reviewHref("nb1", ids, "mcq", false).match(/concept_ids/g)).toHaveLength(50);
+    expect(reviewHref("nb1", ids, "mcq", true)).toBe("/review/quick?mode=review&group_id=nb1");
+    expect(reviewHref("level-2", ["x"], "mcq", false)).toBe("/review/quick?mode=review&concept_ids=x");
+    expect(reviewHref("nb1", ["x"], "cloze", false)).toBe("/review/quick?mode=review&question_type=cloze&group_id=nb1&concept_ids=x");
+    expect(reviewHref("nb1", ["x"], "both", false)).toBe("/review/quick?mode=review&then=cloze&group_id=nb1&concept_ids=x");
   });
 });
 

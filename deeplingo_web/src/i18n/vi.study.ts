@@ -53,7 +53,6 @@ export const VI_STUDY: Record<string, string> = {
   "Study again": "Học lại",
   "Your rating could not be saved. Try again.": "Chưa lưu được đánh giá. Hãy thử lại.",
   "That could not be saved. Try again.": "Chưa lưu được. Hãy thử lại.",
-  "Your rating for this card is already saved. Going back does not change it.": "Đánh giá của thẻ này đã được lưu. Quay lại thẻ không làm thay đổi đánh giá.",
   "Favorite": "Yêu thích",
   "Show the word": "Hiện từ",
   "Show the answer": "Hiện đáp án",

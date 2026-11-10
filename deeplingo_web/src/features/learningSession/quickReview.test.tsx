@@ -94,6 +94,19 @@ describe("Quick review (M1 S5)", () => {
     expect(JSON.stringify(call)).not.toMatch(/correct|score|rating|due/);
   });
 
+  it("offers Fill in the blank on the same words after Multiple choice when both were chosen", async () => {
+    const api = {
+      startQuickReview: vi.fn(async () => {
+        throw new ApiError("conflict", 409, { code: "quick_review_empty", message: "Nothing to review right now." });
+      }),
+      nextQuickReview: vi.fn(),
+      attempts: { submitAnswer: vi.fn() },
+    };
+    mountSession(api, "/review/quick?mode=review&then=cloze&group_id=nb1&concept_ids=c1");
+    expect(await screen.findByRole("link", { name: "Continue with Fill in the blank" }))
+      .toHaveAttribute("href", "/review/quick?mode=review&group_id=nb1&concept_ids=c1&question_type=cloze");
+  });
+
   it("explains an empty batch instead of failing silently", async () => {
     const api = {
       startQuickReview: vi.fn(async () => {

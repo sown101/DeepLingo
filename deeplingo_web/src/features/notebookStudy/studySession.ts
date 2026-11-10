@@ -39,9 +39,11 @@ export const scopePath = (scope: NotebookScope, screen: "flashcards" | "writing"
  * The server accepts at most 50 chosen words. When more are chosen and they are the whole of a notebook or of all
  * words, leaving the filter out reviews exactly those words; a level has no server scope, so it keeps the first 50.
  */
-export function reviewHref(scope: NotebookScope, conceptIds: string[], clozeOnly: boolean, wholeScope: boolean): string {
+// "both" runs Multiple choice first, then Fill in the blank on the same words: each keeps its own schedule.
+export function reviewHref(scope: NotebookScope, conceptIds: string[], kind: "mcq" | "cloze" | "both", wholeScope: boolean): string {
   const params = new URLSearchParams({ mode: "review" });
-  if (clozeOnly) params.set("question_type", "cloze");
+  if (kind === "cloze") params.set("question_type", "cloze");
+  if (kind === "both") params.set("then", "cloze");
   if (isNotebookScope(scope)) params.set("group_id", scope);
   const unfiltered = wholeScope && conceptIds.length > MAX_REVIEW_WORDS && !/^level-/.test(scope);
   if (!unfiltered) conceptIds.slice(0, MAX_REVIEW_WORDS).forEach((id) => params.append("concept_ids", id));

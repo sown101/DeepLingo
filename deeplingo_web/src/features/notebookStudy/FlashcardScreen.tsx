@@ -46,6 +46,13 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
   const [flipped, setFlipped] = useState(false);
   const [history, setHistory] = useState<number[]>([]);
   const [ratings, setRatings] = useState<Record<string, MemoryRating>>({});
+  // As in Hanzii, the last rating can be taken back with one step back. It is sent when the next card is
+  // rated, when the deck ends or when the page closes, so the schedule moves once per card.
+  const [pending, setPending] = useState<{ conceptId: string; rating: MemoryRating } | null>(null);
+  const [undone, setUndone] = useState(false);
+  const sent = useRef(new Set<string>());
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [autoplay, setAutoplay] = useState(false);
@@ -71,17 +78,61 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
     setIndex(next);
     setFlipped(false);
     setError(null);
+    setUndone(false);
   }
   const advance = () => goTo(index + 1);
+  const canUndo = history.length > 0 && !undone;
 
   function back() {
-    if (history.length === 0) return;
-    setIndex(history[history.length - 1]);
+    if (!canUndo) return;
+    const previous = history[history.length - 1];
+    const previousId = cards[previous]?.conceptId;
+    setIndex(previous);
     setHistory(history.slice(0, -1));
     setFlipped(false);
     setError(null);
     setAutoplay(false);
+    setUndone(true);
+    if (pending && pending.conceptId === previousId) {
+      setPending(null);
+      setRatings(({ [previousId]: _taken, ...rest }) => rest);
+    }
   }
+
+  async function send(rating: { conceptId: string; rating: MemoryRating }): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      await notebook.rateMemory(rating.conceptId, rating.rating);
+    } catch {
+      setError(tr("Your rating could not be saved. Try again."));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+    sent.current.add(rating.conceptId);
+    setPending((current) => (current === rating ? null : current));
+    return true;
+  }
+
+  const finished = index >= cards.length;
+  useEffect(() => {
+    if (finished && pending) void send(pending);
+    // Only the end of the deck sends here; send reads the pending rating passed in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished]);
+
+  useEffect(() => {
+    const leave = () => {
+      const last = pendingRef.current;
+      if (!last) return;
+      pendingRef.current = null;
+      setPending(null);
+      void notebook.rateMemory(last.conceptId, last.rating, true).catch(() => {});
+    };
+    window.addEventListener("pagehide", leave);
+    return () => { window.removeEventListener("pagehide", leave); leave(); };
+  }, [notebook]);
 
   useEffect(() => {
     if (!autoplay || dialog || index >= cards.length) return;
@@ -94,19 +145,11 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
   }, [autoplay, dialog, flipped, index, cards.length]);
 
   async function rateMemory(rating: MemoryRating) {
-    if (!card || !flipped || busy) return;
+    if (!card || busy) return;
     setAutoplay(false);
-    if (rated) { advance(); return; } // A rating is sent once per pass: going back never sends a second one.
-    setBusy(true);
-    setError(null);
-    try {
-      await notebook.rateMemory(card.conceptId, rating);
-    } catch {
-      setError(tr("Your rating could not be saved. Try again."));
-      return;
-    } finally {
-      setBusy(false);
-    }
+    if (sent.current.has(card.conceptId)) { advance(); return; } // Its rating already reached the schedule.
+    if (pending && pending.conceptId !== card.conceptId && !(await send(pending))) return;
+    setPending({ conceptId: card.conceptId, rating });
     setRatings((current) => ({ ...current, [card.conceptId]: rating }));
     advance();
   }
@@ -153,8 +196,8 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
     drag.current = null;
     if (cardNode.current) cardNode.current.style.transform = "";
     if (Math.abs(dx) > DRAG_START) justDragged.current = true;
-    if (flipped && dx > SWIPE_DISTANCE) void rateMemory("remembered");
-    else if (flipped && dx < -SWIPE_DISTANCE) void rateMemory("not_yet");
+    if (dx > SWIPE_DISTANCE) void rateMemory("remembered");
+    else if (dx < -SWIPE_DISTANCE) void rateMemory("not_yet");
   }
 
   const options = <>
@@ -172,6 +215,8 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
           <Mascot state="happy" className="st-summary-mascot" />
           <b className="st-summary-score">{count("remembered")}/{cards.length}</b>
           <p><T a={count("remembered")} b={count("unsure")} c={count("not_yet")}>{"Remembered {a} · Unsure {b} · Not yet {c}"}</T></p>
+          {error ? <p className="st-error" role="alert">{error}</p> : null}
+          {error && pending ? <button type="button" className="nb-btn" disabled={busy} onClick={() => void send(pending)}><T>Try again</T></button> : null}
           <div className="nb-row-between">
             <Link className="nb-btn" to={scopeHref(scope)}><T>Back to notebook</T></Link>
             <button type="button" className="nb-btn main" onClick={onRestart}><T>Study again</T></button>
@@ -242,22 +287,20 @@ function FlashcardDeck({ scope, cards, patch, onRestart }: {
 
       <div className="st-fc-tools">
         <button type="button" aria-label={t("Find a card")} onClick={() => setDialog("search")}><Icon name="search" /></button>
-        <button type="button" aria-label={t("Previous card")} disabled={history.length === 0} onClick={back}><Icon name="undo" /></button>
+        <button type="button" aria-label={t("Previous card")} disabled={!canUndo || busy} onClick={back}><Icon name="undo" /></button>
         <button type="button" className="pl" aria-label={t("Auto-play")} aria-pressed={autoplay} onClick={() => setAutoplay(!autoplay)}><Icon name={autoplay ? "stop" : "play"} /></button>
         <div className="st-fc-memory" role="group" aria-label={t("Memory")}>
           {MEMORY.map((item) => (
             <button key={item.value} type="button" className={item.tone} aria-label={t(item.title)} title={t(item.title)}
-              aria-pressed={rated === item.value} disabled={!flipped || busy || !!rated} onClick={() => void rateMemory(item.value)}>
+              aria-pressed={rated === item.value} disabled={busy} onClick={() => void rateMemory(item.value)}>
               <Icon name={item.icon} />
             </button>
           ))}
         </div>
-        <button type="button" className="next" aria-label={t("Next card")} disabled={!flipped || busy} onClick={advance}><Icon name="chevron" /></button>
       </div>
 
       {error ? <p className="st-error st-center" role="alert">{error}</p> : null}
       {audio.failed ? <p className="st-note st-center" role="status"><T>Audio is not available for this word.</T></p> : null}
-      {rated && flipped ? <p className="st-note st-center" role="status"><T>Your rating for this card is already saved. Going back does not change it.</T></p> : null}
       <div className="st-fc-tally">
         <span><T>Memory</T>:</span>
         <span><T n={count("not_yet")}>{"Not yet {n}"}</T></span>

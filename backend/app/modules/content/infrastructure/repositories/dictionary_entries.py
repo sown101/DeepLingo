@@ -21,7 +21,7 @@ class DictionaryEntryRepository(V3Repository):
         return list(result.data or [])
 
     def rows_for_texts(self, language_code: str, texts: list[str]) -> list[dict]:
-        normalized = list(dict.fromkeys(normalize_reference_text(text) for text in texts if text))
+        normalized = list(dict.fromkeys(normalize_reference_text(text, language_code=language_code) for text in texts if text))
         rows: list[dict] = []
         for start in range(0, len(normalized), 200):
             result = (self.table().select("*").eq("language_code", language_code)
@@ -30,7 +30,7 @@ class DictionaryEntryRepository(V3Repository):
         return rows
 
     def rows_containing(self, language_code: str, text: str, *, limit: int) -> list[dict]:
-        needle = normalize_reference_text(text).replace("%", "").replace("_", "")
+        needle = normalize_reference_text(text, language_code=language_code).replace("%", "").replace("_", "")
         if not needle:
             return []
         result = (self.table().select("*").eq("language_code", language_code)
@@ -40,7 +40,7 @@ class DictionaryEntryRepository(V3Repository):
 
     def has_headword(self, language_code: str, text: str) -> bool:
         result = (self.table().select("id").eq("language_code", language_code)
-                  .eq("normalized_headword", normalize_reference_text(text)).limit(1).execute())
+                  .eq("normalized_headword", normalize_reference_text(text, language_code=language_code)).limit(1).execute())
         return bool(result.data)
 
     def readings_for(self, language_code: str, texts: list[str]) -> dict[str, tuple[str | None, str | None]]:
@@ -54,7 +54,7 @@ class DictionaryEntryRepository(V3Repository):
                                 if isinstance(sense, dict) and sense.get("traditional")), None)
             if key not in found or (found[key][0] is None and reading):
                 found[key] = (reading, traditional)
-        return {text: found[normalize_reference_text(text)] for text in texts if normalize_reference_text(text) in found}
+        return {text: found[key] for text in texts if (key := normalize_reference_text(text, language_code=language_code)) in found}
 
     def first_sense(self, entry_id) -> dict | None:
         """The headword and first sense of an entry, as stored."""

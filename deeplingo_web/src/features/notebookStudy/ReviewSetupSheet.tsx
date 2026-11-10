@@ -48,7 +48,7 @@ export function ReviewSetupSheet({ scope, words, preselected, onClose }: { scope
   const capped = hasSchedule && reviewIsCapped(scope, chosen.length, wholeScope);
 
   function start() {
-    const server = hasSchedule ? reviewHref(scope, chosen, !types.has("mcq"), wholeScope) : null;
+    const server = hasSchedule ? reviewHref(scope, chosen, !types.has("mcq") ? "cloze" : types.has("cloze") ? "both" : "mcq", wholeScope) : null;
     if (extras.length === 0) {
       if (server) navigate(server);
       return;

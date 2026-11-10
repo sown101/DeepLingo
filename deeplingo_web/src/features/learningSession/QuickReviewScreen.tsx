@@ -32,6 +32,7 @@ export function QuickReviewScreen() {
   const flashcards = !grammar && params.get("mode") === "familiarize";
   const questionType = params.get("question_type") === "cloze" ? "cloze" : "mcq";
   const conceptIds = params.getAll("concept_ids");
+  const clozeNext = questionType === "mcq" && params.get("then") === "cloze" ? clozeHref(params) : null;
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? undefined;
   const title = grammar ? "Grammar" : flashcards ? "Flashcards" : questionType === "cloze" ? "Fill in the blank" : "Learn";
@@ -50,12 +51,19 @@ export function QuickReviewScreen() {
       {!grammar && !flashcards && questionType === "cloze" && language?.split("-")[0] === "zh"
         ? <p className="small muted">{t("Chinese: type Chinese characters, not pinyin.")}</p> : null}
       {grammar ? <GrammarReview key={`${language}:${profile.data?.support_language}`} scope={`${language}:${profile.data?.support_language}`} /> : flashcards ? <FamiliarizationCards key={groupId ?? "all"} language={language} groupId={groupId} /> :
-        <QuickReviewSession key={`${groupId ?? "all"}:${questionType}:${conceptIds.join(",")}`} groupId={groupId} questionType={questionType} conceptIds={conceptIds} />}
+        <QuickReviewSession key={`${groupId ?? "all"}:${questionType}:${conceptIds.join(",")}`} groupId={groupId} questionType={questionType} conceptIds={conceptIds} clozeNext={clozeNext} />}
     </div>
   </section>;
 }
 
-function QuickReviewSession({ groupId, questionType, conceptIds }: { groupId?: string; questionType: "mcq" | "cloze"; conceptIds: string[] }) {
+function clozeHref(params: URLSearchParams): string {
+  const next = new URLSearchParams(params);
+  next.delete("then");
+  next.set("question_type", "cloze");
+  return `/review/quick?${next}`;
+}
+
+function QuickReviewSession({ groupId, questionType, conceptIds, clozeNext = null }: { groupId?: string; questionType: "mcq" | "cloze"; conceptIds: string[]; clozeNext?: string | null }) {
   const { learningSession } = useContainer();
   const [completed, setCompleted] = useState(0);
   const lastCompleted = useRef<string | null>(null);
@@ -119,6 +127,7 @@ function QuickReviewSession({ groupId, questionType, conceptIds }: { groupId?: s
       {exhausted ? (
         <div className="card complete-card" aria-live="polite">
           <h2><T>Quick review done</T></h2>
+          {clozeNext ? <Link className="btn primary" to={clozeNext}><T>Continue with Fill in the blank</T></Link> : null}
         </div>
       ) : null}
 
@@ -126,6 +135,7 @@ function QuickReviewSession({ groupId, questionType, conceptIds }: { groupId?: s
         <div className="card empty-state" role="alert">
           <Mascot state="listen" />
           <p>{questionType === "cloze" ? <T>Your words have no sentence to fill in yet.</T> : <T>Nothing to review right now.</T>}</p>
+          {clozeNext ? <Link className="btn primary" to={clozeNext}><T>Continue with Fill in the blank</T></Link> : null}
         </div>
       ) : null}
 

@@ -519,6 +519,7 @@ export const VI: Record<string, string> = {
   "Questions": "Câu hỏi",
   "Quick review": "Ôn nhanh",
   "Quick review done": "Đã ôn nhanh xong",
+  "Continue with Fill in the blank": "Tiếp tục: Điền từ",
   "Ready for practice": "Sẵn sàng luyện tập",
   "Ready to watch": "Sẵn sàng để xem",
   "Record": "Ghi âm",
