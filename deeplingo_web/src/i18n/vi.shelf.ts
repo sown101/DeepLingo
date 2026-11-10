@@ -1,8 +1,14 @@
 // Vietnamese text for one part of the Notebook redesign, keyed by the English source text.
 export const VI_SHELF: Record<string, string> = {
   "Notebook area": "Khu vực sổ tay",
-  "Practise the grammar points of your level.": "Luyện các điểm ngữ pháp theo trình độ của bạn.",
-  "Review grammar": "Ôn ngữ pháp",
+  "points": "điểm",
+  "Correct answers": "Câu đúng",
+  "Wrong answers": "Câu sai",
+  "Practise now": "Luyện ngay",
+  "Practice": "Luyện tập",
+  "Back to grammar points": "Về các điểm ngữ pháp",
+  "This point has no lesson yet.": "Điểm này chưa có bài học.",
+  "Practise this point": "Luyện điểm này",
   "Start speaking": "Bắt đầu nói",
   "Words from videos": "Từ trong video",
   "Go back to the words you saved while watching videos": "Xem lại những từ đã lưu khi xem video",

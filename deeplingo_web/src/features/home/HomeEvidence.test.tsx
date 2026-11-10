@@ -43,14 +43,20 @@ describe("Home design evidence", () => {
     expect(document.querySelectorAll(".home-heatmap-week")).toHaveLength(13);
     expect(document.querySelector('[title="2026-10-25: 100"]')).toHaveClass("level-4");
     expect(document.querySelector('[title="2026-10-26: 2"]')).toHaveClass("level-1");
+    // Streak and practice days come from the server; attempts are the sum of the days shown.
+    expect(screen.getByText("Day streak").previousSibling).toHaveTextContent("1");
+    expect(screen.getByText("Practice days").previousSibling).toHaveTextContent("3");
+    expect(screen.getByText("Attempts").previousSibling).toHaveTextContent("107");
     await screen.findByText("3 words to review today");
   });
 
   it("lists only saved active words that are due, longest overdue first, and opens review", async () => {
     const { list } = mount();
     await screen.findByText("3 words to review today");
-    expect([...document.querySelectorAll(".home-word-chips .dl-chip")].map(chip => chip.textContent)).toEqual(["delay", "airport", "itinerary"]);
+    expect([...document.querySelectorAll(".home-due-list strong")].map(chip => chip.textContent)).toEqual(["delay", "airport", "itinerary"]);
     expect(screen.queryByText("paused")).not.toBeInTheDocument();
+    expect(screen.getByText("11 days overdue")).toBeInTheDocument();
+    expect(screen.getByText("Due today")).toBeInTheDocument();
     expect(screen.queryByText("later")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review now" })).toHaveAttribute("href", "/review/quick");
     expect(list).toHaveBeenCalledWith("en");

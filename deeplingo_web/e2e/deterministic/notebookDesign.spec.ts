@@ -49,6 +49,21 @@ async function shot(page: Page, name: string) {
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+const GRAMMAR_QUESTION = { id: "zh.hsk1.le.1", grammar_key: "zh.hsk1.le", prompt: "我吃___饭。", options: ["了", "的", "得", "地"].map((text, n) => ({ id: `o${n}`, text })) };
+const GRAMMAR = {
+  language: "zh", support_language: "vi", levels: ["HSK1", "HSK2", "HSK3"], bank_hash: "b".repeat(64),
+  topics: [{ key: "particles", title: "Trợ từ" }, { key: "questions", title: "Câu hỏi" }],
+  points: [
+    { key: "zh.hsk1.le", title: "了 chỉ hành động đã xong", topic_key: "particles", correct_count: 4, incorrect_count: 1,
+      lesson: { summary: "了 đặt sau động từ để nói hành động đã hoàn thành.", rules: ["Động từ + 了 + tân ngữ", "Phủ định dùng 没 và bỏ 了"],
+        examples: [{ text: "我吃了饭。", meaning: "Tôi ăn cơm rồi." }], mistakes: [{ wrong: "我没吃了饭。", right: "我没吃饭。", why: "没 không đi với 了." }] } },
+    { key: "zh.hsk1.de", title: "的 nối định ngữ", topic_key: "particles", correct_count: 1, incorrect_count: 2 },
+    { key: "zh.hsk1.ma", title: "吗 cuối câu hỏi có/không", topic_key: "questions", correct_count: 0, incorrect_count: 0 },
+    { key: "zh.hsk1.ne", title: "呢 hỏi lại", topic_key: "questions", correct_count: 0, incorrect_count: 0 },
+    { key: "zh.hsk1.shenme", title: "什么 hỏi cái gì", topic_key: "questions", correct_count: 0, incorrect_count: 0 },
+  ], questions: [],
+};
+
 let unexpected: string[] = [];
 test.afterEach(() => { expect(unexpected).toEqual([]); });
 
@@ -75,6 +90,7 @@ async function fixture(page: Page) {
       if (path === `${API}/language-profile`) return json({ learning_language: "zh", support_language: "vi", declared_level: "HSK3", is_complete: true });
       if (path === `${API}/lists`) return json(shelf);
       if (path === `${API}/word-sets`) return json([{ key: "hsk-1", language_code: "zh", name: "HSK 1", word_count: 150 }, { key: "oxford-a1", language_code: "en", name: "Oxford A1", word_count: 900 }]);
+      if (path === `${API}/grammar-review`) return json(url.searchParams.get("grammar_key") ? { ...GRAMMAR, questions: [GRAMMAR_QUESTION] } : GRAMMAR);
       if (path === `${API}/quick-review/skips`) return json({ concept_ids: [], words: [] });
       if (path === `${API}/quick-review/sessions`) return json({ detail: { code: "quick_review_empty" } }, 409);
       if (path === `${API}/dictionary/search`) return json([{ entry_id: "e1", headword: "harbour", level: null, senses: [{ sense_id: "s1", text: "a place for ships", part_of_speech: "noun", reading: null, example: null, meaning: "bến cảng" }] }]);
@@ -419,5 +435,25 @@ for (const width of [390, 1440]) {
     await expect(page.locator(".st-progress")).toContainText("1/");
     expect(writes).toEqual([]);
     await shot(page, `practice-${width}`);
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`grammar opens inside the notebook area and practises there, ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await fixture(page);
+    await page.goto("/words/lists");
+    await page.getByRole("group", { name: "Notebook area" }).getByRole("button", { name: "Grammar" }).click();
+    await expect(page.getByRole("heading", { name: "Trợ từ" })).toBeVisible();
+    await expect(page).toHaveURL(/\/words\/lists$/);
+    expect(await noOverflow(page)).toBe(true);
+    await shot(page, `grammar-${width}`);
+    await page.getByRole("button", { name: /了 chỉ hành động đã xong/ }).click();
+    await expect(page.getByRole("dialog")).toContainText("我吃了饭。");
+    await shot(page, `grammar-lesson-${width}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Practise this point" }).click();
+    await expect(page.getByText("我吃___饭。")).toBeVisible();
+    await expect(page).toHaveURL(/\/words\/lists$/);
+    await shot(page, `grammar-practice-${width}`);
   });
 }

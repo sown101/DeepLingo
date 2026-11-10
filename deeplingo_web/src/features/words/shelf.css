@@ -71,10 +71,6 @@
 .shelf-promo__text { min-width: 0; }
 .shelf-promo strong { display: block; font-weight: 600; font-size: 15px; }
 .shelf-promo small { color: var(--label-2); font-size: 13px; }
-.shelf-grammar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.shelf-grammar__text { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.shelf-page .shelf-grammar__go { color: var(--on-blue); text-decoration: none; }
-.shelf-page .shelf-grammar .dl-mascot-art { width: 96px; height: 96px; }
 
 /* Right column */
 .shelf-bar-top { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
@@ -157,10 +153,31 @@
   .shelf-words { grid-template-columns: minmax(0, 1fr); }
   .shelf-floatbar { bottom: 88px; width: calc(100% - 24px); }
   .shelf-floatbar button { flex: 1; justify-content: center; }
-  .shelf-grammar .dl-mascot-art { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .shelf-bar i, .shelf-tile, .shelf-word { transition: none; }
   .shelf-portal.nb-in .nb-modal { animation: none; }
 }
+
+/* Grammar tab: the same shelf, with grammar points in place of notebooks. */
+.gram-levels { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.shelf-page .gram-levels button { min-height: 32px; padding: 0 14px; border-radius: 99px; background: var(--nb-tile); color: var(--label-2); font: 600 13px/1 var(--font-sans); }
+.shelf-page .gram-levels button[aria-pressed="true"] { background: var(--blue-strong); color: var(--on-blue); }
+.gram-count { color: var(--label-3); font: 500 13px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.gram-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gram-tiles > li { min-width: 0; animation: dl-rise var(--dur-nav) var(--spring-nav) backwards; }
+.shelf-page button.gram-tile { position: relative; width: 100%; height: 100%; overflow: hidden; text-align: left; background: var(--nb-tile); }
+.shelf-page button.gram-tile:hover { background: var(--nb-tile2); }
+.gram-tile strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gram-tile small { color: var(--label-3); }
+.gram-tile.done small { color: var(--label-2); }
+.gram-tile i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--gram-right) * 100%); background: var(--blue-strong); border-radius: 0 3px 3px 0; transition: width var(--dur-nav) var(--spring-nav); }
+.gram-practice .grammar-question { padding: 0; background: transparent; box-shadow: none; border: 0; }
+.gram-practice .grammar-option { background: var(--nb-tile); border-color: transparent; border-radius: 16px; }
+.gram-lesson { display: flex; flex-direction: column; gap: 8px; max-height: min(60vh, 520px); overflow-y: auto; font-size: 15px; line-height: 1.45; }
+.gram-lesson h3 { margin: 8px 0 0; font: 600 14px/1.3 var(--font-sans); color: var(--label-3); text-transform: uppercase; letter-spacing: .03em; }
+.gram-lesson ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.gram-lesson .gram-examples { padding: 0; list-style: none; }
+.gram-examples li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--nb-tile); }
+.gram-examples span { color: var(--label-3); font-size: 14px; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +6,6 @@ import { useContainer } from "../../app/container";
 import { Icon } from "../../design/notebookIcons";
 import { Mascot } from "../../design/Mascot";
 import { T, useT, tr } from "../../i18n/i18n";
-import { useModalDialog } from "../../lib/modalA11y";
 import { dueWords } from "../home/HomeEvidence";
 import { ReviewSetupSheet } from "../notebookStudy/ReviewSetupSheet";
 import type { StudyWord } from "../notebookStudy/studyTypes";
@@ -15,6 +14,8 @@ import type { WordSet } from "./notebookApi";
 import type { MyWord } from "./wordsModels";
 import "./notebook-base.css";
 import "./shelf.css";
+import { ShelfDialog } from "./ShelfDialog";
+import { GrammarShelf } from "./GrammarShelf";
 
 type SortOrder = "new" | "old" | "az" | "za";
 
@@ -54,12 +55,7 @@ export function WordListsScreen() {
   return (
     <section className="shelf-page">
       <h1 className="sr-only"><T>Notebooks</T></h1>
-      {tab === "grammar" ? (
-        <div className="shelf-col">
-          {toggle}
-          <GrammarCard />
-        </div>
-      ) : (
+      {tab === "grammar" ? <GrammarShelf toggle={toggle} /> : (
         <div className="shelf-grid">
           <div className="shelf-col">
             {toggle}
@@ -90,17 +86,6 @@ export function WordListsScreen() {
       )}
     </section>
   );
-}
-
-function GrammarCard() {
-  return <section className="shelf-card shelf-grammar">
-    <div className="shelf-grammar__text">
-      <h2 className="shelf-title"><T>Grammar</T></h2>
-      <p><T>Practise the grammar points of your level.</T></p>
-      <Link className="nb-btn main shelf-grammar__go" to="/review/quick?mode=grammar"><T>Review grammar</T></Link>
-    </div>
-    <Mascot state="listen" />
-  </section>;
 }
 
 function toStudyWord(word: MyWord): StudyWord {
@@ -447,24 +432,6 @@ function useDismiss(open: boolean, onClose: () => void, popover: RefObject<HTMLE
       document.removeEventListener("keydown", key);
     };
   }, [open, onClose, popover, trigger]);
-}
-
-export function ShelfDialog({ title, size = "tiny", closeButton = false, onClose, children }: {
-  title: string; size?: "tiny" | "narrow"; closeButton?: boolean; onClose: () => void; children: ReactNode;
-}) {
-  const t = useT();
-  const dialog = useModalDialog<HTMLDivElement>(onClose);
-  const titleId = useId();
-  return createPortal(
-    <div className="nb-scrim nb-in shelf-portal" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialog} className={`nb-modal ${size}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <div className="nb-m-head">
-          <span id={titleId}>{title}</span>
-          {closeButton ? <button type="button" aria-label={t("Close")} onClick={onClose}><Icon name="close" /></button> : null}
-        </div>
-        {children}
-      </div>
-    </div>, document.body);
 }
 
 export function createNotebookError(error: unknown): string {
