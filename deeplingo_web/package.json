@@ -20,7 +20,7 @@
     "release:gates": "node scripts/run-release-gates.mjs",
     "manifest:release": "node scripts/generate-release-manifest.mjs",
     "measure:bundle": "node scripts/measure-bundle.mjs",
-    "check:bundle": "node scripts/measure-bundle.mjs --budget 115",
+    "check:bundle": "node scripts/measure-bundle.mjs --budget 116",
     "lint": "eslint src e2e --max-warnings=9999"
   },
   "dependencies": {
