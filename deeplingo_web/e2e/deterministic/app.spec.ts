@@ -365,7 +365,7 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("link", { name: "Set your level in Profile", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Account menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
-    await page.getByLabel("My level", { exact: true }).selectOption("B1");
+    await page.getByRole("group", { name: "My level", exact: true }).getByRole("button", { name: "B1", exact: true }).click();
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "en", support_language: "vi", declared_level: "B1" });
@@ -375,18 +375,18 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByLabel("New words per day", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Account menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
-    await page.getByLabel("Learning language", { exact: true }).selectOption("zh");
-    await expect(page.getByLabel("My level", { exact: true })).toHaveValue("");
-    await page.getByLabel("Support language", { exact: true }).selectOption("en");
-    await page.getByLabel("My level", { exact: true }).selectOption("HSK3");
+    await page.getByRole("group", { name: "Learning language", exact: true }).getByRole("button", { name: "Chinese", exact: true }).click();
+    await expect(page.getByRole("group", { name: "My level", exact: true }).getByRole("button", { name: "Not set", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("group", { name: "Support language", exact: true }).getByRole("button", { name: "English", exact: true }).click();
+    await page.getByRole("group", { name: "My level", exact: true }).getByRole("button", { name: "HSK3", exact: true }).click();
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "zh", support_language: "en", declared_level: "HSK3" });
     await page.reload();
-    await expect(page.getByLabel("My level", { exact: true })).toHaveValue("HSK3");
+    await expect(page.getByRole("group", { name: "My level", exact: true }).getByRole("button", { name: "HSK3", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("profile-settings.png"), fullPage: true });
-    await page.getByLabel("My level", { exact: true }).selectOption("");
+    await page.getByRole("group", { name: "My level", exact: true }).getByRole("button", { name: "Not set", exact: true }).click();
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Profile saved.");
     expect(writes.at(-1)).toEqual({ learning_language: "zh", support_language: "en", declared_level: "" });
@@ -1093,7 +1093,8 @@ test.describe("deterministic browser gate — signed in", () => {
     await expect(page.getByRole("link", { name: "What the agent knows about you", exact: true })).toHaveCount(0);
     await page.goto("/account");
     await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByRole("heading", { name: "Voice", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Voice and privacy", exact: true })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Voice processing", exact: true })).toBeVisible();
   });
 
 
