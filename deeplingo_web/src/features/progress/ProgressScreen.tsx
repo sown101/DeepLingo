@@ -1,4 +1,4 @@
-import { useState, type PointerEvent, type ReactNode } from "react";
+import { useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
@@ -63,16 +63,12 @@ export function ProgressScreen() {
       </> : calendar.isError ? <p role="alert"><T>Your activity could not be loaded.</T></p> : null}
     </section>
 
-    <div className="progress-grid dl-stagger">
-      <section className="dl-card progress-card" aria-label={t("Attempts per day")}>
-        <div className="progress-card__head"><h2><T>Attempts per day</T></h2><span>{t("Last {n} days", { n: BAR_DAYS })}</span></div>
-        {calendar.data ? <DailyBars calendar={calendar.data} /> : null}
-      </section>
-      <section className="dl-card progress-card" aria-label={t("Words to review")}>
-        <div className="progress-card__head"><h2><T>Words to review</T></h2><Link to="/review/quick"><T>Review now</T> ›</Link></div>
-        {saved.isError ? <p role="alert"><T>Your words could not be loaded.</T></p> : saved.data ? <DueChart days={dueByDay(saved.data.words)} /> : null}
-      </section>
+    <section className="dl-card progress-card" aria-label={t("Attempts per day")}>
+      <div className="progress-card__head"><h2><T>Attempts per day</T></h2><span>{t("Last {n} days", { n: BAR_DAYS })}</span></div>
+      {calendar.data ? <DailyBars calendar={calendar.data} /> : null}
+    </section>
 
+    <div className="progress-grid dl-stagger">
       <section className="dl-card progress-card" aria-label={t("Words")}>
         <div className="progress-card__head"><h2><T>Words</T></h2><Link to="/words/lists"><T>Notebook</T> ›</Link></div>
         {saved.isError ? <p role="alert"><T>Your words could not be loaded.</T></p> : <>
@@ -85,20 +81,18 @@ export function ProgressScreen() {
           </ul>
         </>}
       </section>
-      <section className="dl-card progress-card" aria-label={t("Pronunciation")}>
-        <div className="progress-card__head"><h2><T>Pronunciation</T></h2><span><T>score by day</T></span></div>
-        {speech.isError ? <p role="alert"><T>Your pronunciation results could not be loaded.</T></p>
-          : speech.data && speech.data.days.length === 0 ? <p className="progress-muted"><T>Speak with Tata to see your pronunciation here.</T></p>
-          : speech.data ? <>
-            <PronunciationLead days={speech.data.days} />
-            <PronunciationChart days={speech.data.days} />
-            {speech.data.weak_words.length ? <div className="progress-weak">
-              <h3><T>Words to practise</T></h3>
-              <div className="progress-chips">{speech.data.weak_words.map(word => <span key={word} lang={language}>{word}</span>)}</div>
-            </div> : null}
-          </> : null}
+      <section className="dl-card progress-card" aria-label={t("Words to review")}>
+        <div className="progress-card__head"><h2><T>Words to review</T></h2><Link to="/review/quick"><T>Review now</T> ›</Link></div>
+        {saved.isError ? <p role="alert"><T>Your words could not be loaded.</T></p> : saved.data ? <DueChart days={dueByDay(saved.data.words)} /> : null}
       </section>
     </div>
+
+    <section className="dl-card progress-card" aria-label={t("Pronunciation")}>
+      <div className="progress-card__head"><h2><T>Pronunciation</T></h2><span><T>score by day</T></span></div>
+      {speech.isError ? <p role="alert"><T>Your pronunciation results could not be loaded.</T></p>
+        : speech.data && speech.data.days.length === 0 ? <p className="progress-muted"><T>Speak with Tata to see your pronunciation here.</T></p>
+        : speech.data ? <PronunciationCharts days={speech.data.days} language={language} /> : null}
+    </section>
   </section>;
 }
 
@@ -133,59 +127,107 @@ function DailyBars({ calendar }: { calendar: ActivityCalendar }) {
   </>;
 }
 
-const average = (items: PronunciationDay[]) => items.reduce((sum, day) => sum + day.pronunciation, 0) / items.length;
-
-/** The latest score and how the last 7 days compare with the 7 before them, when both have scores. */
-function PronunciationLead({ days }: { days: PronunciationDay[] }) {
-  const t = useT();
-  const latest = days[days.length - 1];
-  const since = (back: number) => { const date = new Date(); date.setDate(date.getDate() - back); return localDay(date); };
-  const thisWeek = days.filter(day => day.date > since(7));
-  const lastWeek = days.filter(day => day.date > since(14) && day.date <= since(7));
-  const change = thisWeek.length && lastWeek.length ? Math.round(average(thisWeek) - average(lastWeek)) : null;
-  return <p className="progress-lead">
-    <strong>{Math.round(latest.pronunciation)}</strong>
-    <span>{latest.date === localDay() ? t("today") : t("on {date}", { date: shortDate(latest.date) })}
-      {change !== null ? <> · {t(change >= 0 ? "+{n} on the week before" : "{n} on the week before", { n: change })}</> : null}</span>
-  </p>;
-}
+type Metric = "pronunciation" | "accuracy" | "fluency" | "completeness" | "prosody";
+// Every sentence score Azure returns. Completeness and prosody are kept from 2026-11-10; prosody only for English.
+const METRICS: { key: Metric; label: string; empty: string }[] = [
+  { key: "pronunciation", label: "Pronunciation score", empty: "No score yet." },
+  { key: "accuracy", label: "Accuracy", empty: "No score yet." },
+  { key: "fluency", label: "Fluency", empty: "No score yet." },
+  { key: "completeness", label: "Completeness", empty: "Shown from your next speaking practice." },
+  { key: "prosody", label: "Prosody", empty: "Azure scores prosody only for English." },
+];
 
 const shortDate = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}`;
+const scored = (days: PronunciationDay[], key: Metric) =>
+  days.flatMap(day => { const value = day[key]; return value === null || value === undefined ? [] : [{ date: day.date, value }]; });
+const mean = (items: { value: number }[]) => items.reduce((sum, item) => sum + item.value, 0) / items.length;
 
-/** One 0-100 series by day: a line with the latest day marked, and the values on hover. */
-function PronunciationChart({ days }: { days: PronunciationDay[] }) {
+/** How the last 7 days compare with the 7 before them, when both have scores. */
+function weekChange(points: { date: string; value: number }[]): number | null {
+  const since = (back: number) => { const date = new Date(); date.setDate(date.getDate() - back); return localDay(date); };
+  const thisWeek = points.filter(point => point.date > since(7));
+  const lastWeek = points.filter(point => point.date > since(14) && point.date <= since(7));
+  return thisWeek.length && lastWeek.length ? Math.round(mean(thisWeek) - mean(lastWeek)) : null;
+}
+
+/** Each score in its own chart, sessions per day beside them, and every value in one table for screen readers. */
+function PronunciationCharts({ days, language }: { days: PronunciationDay[]; language: string }) {
+  const t = useT();
+  return <>
+    <div className="progress-metrics">
+      {METRICS.map(metric => <MetricChart key={metric.key} days={days} metric={metric.key} label={t(metric.label)}
+        empty={t(metric.key === "prosody" && language.split("-")[0] === "en" ? "Shown from your next speaking practice." : metric.empty)} />)}
+      <SessionsChart days={days} />
+    </div>
+    <div className="sr-only"><table>
+      <caption>{t("Pronunciation scores by day")}</caption>
+      <thead><tr><th>{t("Date")}</th>{METRICS.map(metric => <th key={metric.key}>{t(metric.label)}</th>)}<th>{t("Sessions")}</th></tr></thead>
+      <tbody>{days.map(item => <tr key={item.date}><td>{item.date}</td>
+        {METRICS.map(metric => { const value = item[metric.key]; return <td key={metric.key}>{value === null || value === undefined ? "–" : Math.round(value)}</td>; })}
+        <td>{item.sessions}</td></tr>)}</tbody>
+    </table></div>
+  </>;
+}
+
+/** One 0-100 score by day: the latest value and its weekly change above a line, the day's value on hover. */
+function MetricChart({ days, metric, label, empty }: { days: PronunciationDay[]; metric: Metric; label: string; empty: string }) {
   const t = useT();
   const [active, setActive] = useState<number | null>(null);
-  const x = (index: number) => days.length === 1 ? 50 : index / (days.length - 1) * 100;
-  const shown = active ?? days.length - 1;
-  const day = days[shown];
+  // Only the days that have this score are drawn.
+  const points = scored(days, metric);
+  if (points.length === 0) {
+    return <div className={`progress-metric progress-metric--${metric}`}>
+      <div className="progress-metric__head"><span>{label}</span><strong>–</strong><small>{empty}</small></div>
+    </div>;
+  }
+  const x = (index: number) => points.length === 1 ? 50 : index / (points.length - 1) * 100;
+  const shown = active ?? points.length - 1;
+  const current = points[shown];
+  const latest = points[points.length - 1];
+  const change = weekChange(points);
   function track(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect();
     const ratio = box.width ? Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) : 0;
-    setActive(Math.round(ratio * (days.length - 1)));
+    setActive(Math.round(ratio * (points.length - 1)));
   }
   const at = (left: number, top?: number): { left: string; top?: string } => ({ left: `${left}%`, ...(top === undefined ? {} : { top: `${top}%` }) });
-  const tip: ReactNode = active === null ? null : <div className={`progress-tip${x(shown) > 60 ? " progress-tip--left" : ""}`} style={at(x(shown))}>
-    <strong>{shortDate(day.date)}</strong>
-    <span>{t("Pronunciation")} <b>{Math.round(day.pronunciation)}</b></span>
-    <span>{t("Accuracy")} <b>{Math.round(day.accuracy)}</b></span>
-    <span>{t("Fluency")} <b>{Math.round(day.fluency)}</b></span>
-  </div>;
-  return <div className="progress-chart">
+  return <div className={`progress-metric progress-metric--${metric}`}>
+    <div className="progress-metric__head">
+      <span>{label}</span>
+      <strong>{Math.round(latest.value)}</strong>
+      <small>{latest.date === localDay() ? t("today") : t("on {date}", { date: shortDate(latest.date) })}
+        {change !== null ? <> · <em className={change >= 0 ? "up" : "down"}>{t(change >= 0 ? "+{n} on the week before" : "{n} on the week before", { n: change })}</em></> : null}</small>
+    </div>
     <div className="progress-plot" aria-hidden="true" onPointerMove={track} onPointerLeave={() => setActive(null)}>
       {[100, 50, 0].map(value => <span key={value} className="progress-gridline" style={{ top: `${100 - value}%` }}><em>{value}</em></span>)}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-        <polyline points={days.map((item, index) => `${x(index)},${100 - item.pronunciation}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <polyline points={points.map((item, index) => `${x(index)},${100 - item.value}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
       {active === null ? null : <i className="progress-crosshair" style={at(x(shown))} />}
-      <i className="progress-dot" style={at(x(shown), 100 - day.pronunciation)} />
-      {tip}
+      <i className="progress-dot" style={at(x(shown), 100 - current.value)} />
+      {active === null ? null : <div className={`progress-tip${x(shown) > 60 ? " progress-tip--left" : ""}`} style={at(x(shown))}>
+        <strong>{shortDate(current.date)}</strong>
+        <span>{label} <b>{Math.round(current.value)}</b></span>
+      </div>}
+    </div>
+    <div className="progress-axis" aria-hidden="true"><span>{shortDate(points[0].date)}</span>{points.length > 1 ? <span>{shortDate(points[points.length - 1].date)}</span> : null}</div>
+  </div>;
+}
+
+/** Speaking sessions on each day that has a score. */
+function SessionsChart({ days }: { days: PronunciationDay[] }) {
+  const t = useT();
+  const peak = Math.max(1, ...days.map(day => day.sessions));
+  const total = days.reduce((sum, day) => sum + day.sessions, 0);
+  return <div className="progress-metric progress-metric--sessions">
+    <div className="progress-metric__head">
+      <span><T>Speaking sessions</T></span>
+      <strong>{total}</strong>
+      <small>{t("on {n} days", { n: days.length })}</small>
+    </div>
+    <div className="progress-sessions" aria-hidden="true">
+      {days.map(day => <i key={day.date} style={{ height: `${day.sessions / peak * 100}%` }} title={`${shortDate(day.date)}: ${day.sessions}`} />)}
     </div>
     <div className="progress-axis" aria-hidden="true"><span>{shortDate(days[0].date)}</span>{days.length > 1 ? <span>{shortDate(days[days.length - 1].date)}</span> : null}</div>
-    <div className="sr-only"><table>
-      <caption>{t("Pronunciation scores by day")}</caption>
-      <thead><tr><th>{t("Date")}</th><th>{t("Pronunciation")}</th><th>{t("Accuracy")}</th><th>{t("Fluency")}</th></tr></thead>
-      <tbody>{days.map(item => <tr key={item.date}><td>{item.date}</td><td>{Math.round(item.pronunciation)}</td><td>{Math.round(item.accuracy)}</td><td>{Math.round(item.fluency)}</td></tr>)}</tbody>
-    </table></div>
   </div>;
 }
