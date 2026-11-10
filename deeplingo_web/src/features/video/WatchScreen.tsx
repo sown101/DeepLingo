@@ -292,9 +292,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
     }
   }
 
+  // Choosing a part starts it from its first sentence, so there is no separate "play part" button.
   async function changePart(key: string) {
     const part = parts?.find((item) => partKey(item) === key);
-    if (part && await openPart(part)) seek(part.start_ms);
+    if (part && await openPart(part)) {
+      seek(part.start_ms);
+      player.play();
+    }
   }
 
   async function studyNext(part: SummaryPart) {
@@ -470,7 +474,6 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                   busy={regionSaving}
                   finishing={finishing}
                   onChange={(key) => void changePart(key)}
-                  onPlay={() => player.playClip(region.start_ms, region.end_ms)}
                   onFinish={() => void finishSession()}
                   note={<PreparationNote preparation={region.preparation} busy={regionSaving} onRetry={retryPreparation} />}
                 />
@@ -656,14 +659,13 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
 
 // Readiness of the part's words and questions. Watching, Dictation and Shadowing never wait for it.
 // The video's parts as a strip sized by length, the current part's details, and its actions.
-function PartsBar({ parts, current, region, busy, finishing, onChange, onPlay, onFinish, note }: {
+function PartsBar({ parts, current, region, busy, finishing, onChange, onFinish, note }: {
   parts: VideoPart[];
   current: VideoPart | undefined;
   region: { start_ms: number; end_ms: number; segment_count: number };
   busy: boolean;
   finishing: boolean;
   onChange: (key: string) => void;
-  onPlay: () => void;
   onFinish: () => void;
   note: React.ReactNode;
 }) {
@@ -699,7 +701,6 @@ function PartsBar({ parts, current, region, busy, finishing, onChange, onPlay, o
       </span>
       {parts.length > 1 ? <button type="button" className="parts-bar__nav" aria-label={t("Next part")} disabled={busy || index < 0 || index >= parts.length - 1} onClick={() => step(1)}>›</button> : null}
       <span className="parts-bar__actions">
-        <button type="button" className="btn ghost small" onClick={onPlay}><T>Play part</T></button>
         <button type="button" className="btn primary small" onClick={onFinish} disabled={finishing}>
           {finishing ? <T>Summarizing…</T> : <T>Finish</T>}
         </button>

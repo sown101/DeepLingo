@@ -534,7 +534,6 @@ export const VI: Record<string, string> = {
   "Picking a prompt and the words you already know. This takes a few seconds.": "Đang chọn đề bài và những từ bạn đã biết. Việc này mất vài giây.",
   "Play": "Phát",
   "Play again": "Phát lại",
-  "Play part": "Phát đoạn",
   "Play this sentence": "Phát câu này",
   "Playing…": "Đang phát…",
   "Please wait…": "Vui lòng chờ…",
