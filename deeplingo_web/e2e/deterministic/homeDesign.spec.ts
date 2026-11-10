@@ -46,8 +46,10 @@ for (const width of [390, 1180, 1440]) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/home");
       await expect(page.getByRole("heading", { name: "Trang chủ", level: 1 })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Từ sắp quên" })).toBeVisible();
-      await expect(page.getByText("reservation", { exact: true })).toBeVisible();
+      await expect(page.getByRole("group", { name: "Từ cần ôn" })).toBeVisible();
+      // Three saved words are overdue, so today's bar holds all three.
+      await expect(page.locator(".due-chart .today b")).toHaveText("3");
+      await expect(page.getByRole("link", { name: "Mở trang Tiến bộ" })).toBeVisible();
       await expect(page.getByText("Du lịch Đà Nẵng", { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const navigation = await page.getByRole("navigation", { name: "Chính" }).boundingBox();

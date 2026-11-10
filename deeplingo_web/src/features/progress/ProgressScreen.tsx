@@ -1,10 +1,11 @@
 import { useState, type PointerEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { useContainer } from "../../app/container";
 import { T, useT } from "../../i18n/i18n";
-import { Icon } from "../../design/Icon";
-import { ActivityHeatmap, HEATMAP_DAYS } from "../home/HomeEvidence";
-import type { PronunciationDay } from "./progressApi";
+import { localDay } from "../plan/planModels";
+import { activityFacts, CALENDAR_DAYS, DueChart, dueByDay, HeatmapLegend, YearHeatmap } from "./activityCharts";
+import type { ActivityCalendar, PronunciationDay } from "./progressApi";
 import "../home/home.css";
 import "./progress.css";
 
@@ -16,36 +17,66 @@ const STAGES = [
   { label: "Used independently", test: (rung: number) => rung >= 4 },
 ];
 
+const PERIODS = [
+  { label: "1 month", days: 30, weeks: 5 },
+  { label: "3 months", days: 91, weeks: 13 },
+  { label: "1 year", days: 365, weeks: 53 },
+];
+const BAR_DAYS = 30;
+
 export function ProgressScreen() {
   const t = useT();
   const { onboarding, progress, words } = useContainer();
+  const [period, setPeriod] = useState(PERIODS[2]);
   const profile = useQuery({ queryKey: ["language-profile"], queryFn: () => onboarding.loadProfile() });
   const language = profile.data?.learning_language ?? "";
-  const calendar = useQuery({ queryKey: ["progress", "calendar"], queryFn: () => progress.loadActivityCalendar(HEATMAP_DAYS), retry: false });
+  const calendar = useQuery({ queryKey: ["progress", "calendar", CALENDAR_DAYS], queryFn: () => progress.loadActivityCalendar(CALENDAR_DAYS), retry: false });
   const saved = useQuery({ queryKey: ["progress", "words", language], queryFn: () => words.list(language), enabled: !!language, retry: false });
   const speech = useQuery({ queryKey: ["progress", "pronunciation", language], queryFn: () => progress.loadPronunciation(language), enabled: !!language, retry: false });
   const mine = saved.data?.words.filter(word => word.saved) ?? [];
-  const days = speech.data?.days ?? [];
-  const latest = days.length ? days[days.length - 1] : undefined;
+  const facts = calendar.data ? activityFacts(calendar.data, period.days) : null;
   const stages = STAGES.map(stage => ({ label: stage.label, count: mine.filter(word => stage.test(word.rung)).length }));
 
   return <section className="home-screen progress-screen">
-    <h1><T>Progress</T></h1>
-    <div className="progress-stats dl-stagger">
-      <Stat icon="flame" tone="accent" value={calendar.data?.current_streak_days} label={t("Streak")} />
-      <Stat icon="calendar" value={calendar.data?.active_days} label={t("Active days")} />
-      <Stat icon="check" tone="success" value={saved.data ? mine.filter(word => word.rung >= 3).length : undefined} label={t("Can use")} />
-      <Stat icon="mic" value={latest ? Math.round(latest.pronunciation) : undefined} label={t("Pronunciation")} />
+    <div className="progress-top">
+      <h1><T>Progress</T></h1>
+      <div className="progress-periods" role="group" aria-label={t("Period")}>
+        {PERIODS.map(item => <button key={item.label} type="button" aria-pressed={item === period} onClick={() => setPeriod(item)}>{t(item.label)}</button>)}
+      </div>
     </div>
+
+    <div className="progress-stats dl-stagger">
+      <Stat label={t("Current streak")} value={facts?.current} unit={t("days")} note={t("Practise today to keep it going")} highlight />
+      <Stat label={t("Longest streak")} value={facts?.longest} unit={t("days")} note={t("in this period")} />
+      <Stat label={t("Days practised")} value={facts?.share} unit="%" note={facts ? t("{n} of {total} days", { n: facts.activeDays, total: facts.days }) : ""} />
+      <Stat label={t("Average")} value={facts?.average} unit={t("attempts a day")} note={t("on the days you practised")} />
+    </div>
+
+    <section className="dl-card progress-card" aria-label={t("Activity")}>
+      <div className="progress-card__head">
+        <h2><T>Activity</T></h2>
+        {facts ? <span>{t("{n} attempts on {days} days", { n: facts.total, days: facts.activeDays })}</span> : null}
+      </div>
+      {calendar.data ? <>
+        <YearHeatmap key={period.weeks} calendar={calendar.data} maxWeeks={period.weeks} large />
+        <div className="progress-legend"><HeatmapLegend /></div>
+      </> : calendar.isError ? <p role="alert"><T>Your activity could not be loaded.</T></p> : null}
+    </section>
+
     <div className="progress-grid dl-stagger">
-      <section className="dl-card progress-card" aria-label={t("Activity")}>
-        <h2><Icon name="calendar" /><T>Activity</T></h2>
-        {calendar.data ? <ActivityHeatmap calendar={calendar.data} /> : calendar.isError ? <p role="alert"><T>Your activity could not be loaded.</T></p> : null}
+      <section className="dl-card progress-card" aria-label={t("Attempts per day")}>
+        <div className="progress-card__head"><h2><T>Attempts per day</T></h2><span>{t("Last {n} days", { n: BAR_DAYS })}</span></div>
+        {calendar.data ? <DailyBars calendar={calendar.data} /> : null}
       </section>
+      <section className="dl-card progress-card" aria-label={t("Words to review")}>
+        <div className="progress-card__head"><h2><T>Words to review</T></h2><Link to="/review/quick"><T>Review now</T> ›</Link></div>
+        {saved.isError ? <p role="alert"><T>Your words could not be loaded.</T></p> : saved.data ? <DueChart days={dueByDay(saved.data.words)} /> : null}
+      </section>
+
       <section className="dl-card progress-card" aria-label={t("Words")}>
-        <h2><Icon name="book" /><T>Words</T></h2>
+        <div className="progress-card__head"><h2><T>Words</T></h2><Link to="/words/lists"><T>Notebook</T> ›</Link></div>
         {saved.isError ? <p role="alert"><T>Your words could not be loaded.</T></p> : <>
-          <strong className="progress-total">{mine.length}</strong>
+          <p className="progress-total">{mine.length} <span><T>saved words</T></span></p>
           <div className="progress-stack" aria-hidden="true">
             {stages.map((stage, index) => stage.count ? <i key={stage.label} className={`progress-stage-${index}`} style={{ flexGrow: stage.count }} title={`${t(stage.label)}: ${stage.count}`} /> : null)}
           </div>
@@ -54,15 +85,16 @@ export function ProgressScreen() {
           </ul>
         </>}
       </section>
-      <section className="dl-card progress-card progress-card--wide" aria-label={t("Pronunciation")}>
-        <h2><Icon name="mic" /><T>Pronunciation</T></h2>
+      <section className="dl-card progress-card" aria-label={t("Pronunciation")}>
+        <div className="progress-card__head"><h2><T>Pronunciation</T></h2><span><T>score by day</T></span></div>
         {speech.isError ? <p role="alert"><T>Your pronunciation results could not be loaded.</T></p>
-          : speech.data && days.length === 0 ? <p><T>Speak with Tata to see your pronunciation here.</T></p>
-          : days.length ? <>
-            <PronunciationChart days={days} />
-            {speech.data!.weak_words.length ? <div className="progress-weak">
+          : speech.data && speech.data.days.length === 0 ? <p className="progress-muted"><T>Speak with Tata to see your pronunciation here.</T></p>
+          : speech.data ? <>
+            <PronunciationLead days={speech.data.days} />
+            <PronunciationChart days={speech.data.days} />
+            {speech.data.weak_words.length ? <div className="progress-weak">
               <h3><T>Words to practise</T></h3>
-              <div className="home-word-chips">{speech.data!.weak_words.map(word => <span key={word} className="dl-chip dl-chip--todo" lang={language}>{word}</span>)}</div>
+              <div className="progress-chips">{speech.data.weak_words.map(word => <span key={word} lang={language}>{word}</span>)}</div>
             </div> : null}
           </> : null}
       </section>
@@ -70,11 +102,52 @@ export function ProgressScreen() {
   </section>;
 }
 
-function Stat({ icon, tone = "blue", value, label }: { icon: "flame" | "calendar" | "check" | "mic"; tone?: "blue" | "accent" | "success"; value?: number; label: string }) {
-  return <div className="dl-card progress-stat">
-    <span className={`progress-stat__icon progress-stat__icon--${tone}`} aria-hidden="true"><Icon name={icon} /></span>
-    <div><strong>{value ?? "–"}</strong><span>{label}</span></div>
+function Stat({ label, value, unit, note, highlight = false }: { label: string; value?: number; unit: string; note: string; highlight?: boolean }) {
+  return <div className={`dl-card progress-stat${highlight ? " progress-stat--hi" : ""}`}>
+    <small>{label}</small>
+    <strong>{value ?? "–"}<span>{unit}</span></strong>
+    <em>{note}</em>
   </div>;
+}
+
+/** Attempts on each of the last 30 days, with the average of the days practised. */
+function DailyBars({ calendar }: { calendar: ActivityCalendar }) {
+  const t = useT();
+  const attempts = new Map(calendar.days.map(day => [day.date, day.attempts]));
+  const days = Array.from({ length: BAR_DAYS }, (_, index) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() - (BAR_DAYS - 1 - index));
+    return { key: localDay(date), attempts: attempts.get(localDay(date)) ?? 0 };
+  });
+  const peak = Math.max(1, ...days.map(day => day.attempts));
+  const practised = days.filter(day => day.attempts);
+  const average = practised.length ? practised.reduce((sum, day) => sum + day.attempts, 0) / practised.length : 0;
+  return <>
+    <div className="progress-bars" role="img" aria-label={t("Attempts on each of the last {n} days", { n: BAR_DAYS })}>
+      {days.map((day, index) => <i key={day.key} className={day.attempts ? index === BAR_DAYS - 1 ? "today" : undefined : "zero"}
+        style={{ height: `${Math.max(2, day.attempts / peak * 100)}%` }} title={`${day.key}: ${day.attempts}`} />)}
+      {average ? <span className="progress-bars__avg" style={{ bottom: `${average / peak * 100}%` }}><em>{t("Avg {n}", { n: Math.round(average) })}</em></span> : null}
+    </div>
+    <div className="progress-axis" aria-hidden="true"><span>{`${days[0].key.slice(8)}/${days[0].key.slice(5, 7)}`}</span><span>{t("Today")}</span></div>
+  </>;
+}
+
+const average = (items: PronunciationDay[]) => items.reduce((sum, day) => sum + day.pronunciation, 0) / items.length;
+
+/** The latest score and how the last 7 days compare with the 7 before them, when both have scores. */
+function PronunciationLead({ days }: { days: PronunciationDay[] }) {
+  const t = useT();
+  const latest = days[days.length - 1];
+  const since = (back: number) => { const date = new Date(); date.setDate(date.getDate() - back); return localDay(date); };
+  const thisWeek = days.filter(day => day.date > since(7));
+  const lastWeek = days.filter(day => day.date > since(14) && day.date <= since(7));
+  const change = thisWeek.length && lastWeek.length ? Math.round(average(thisWeek) - average(lastWeek)) : null;
+  return <p className="progress-lead">
+    <strong>{Math.round(latest.pronunciation)}</strong>
+    <span>{latest.date === localDay() ? t("today") : t("on {date}", { date: shortDate(latest.date) })}
+      {change !== null ? <> · {t(change >= 0 ? "+{n} on the week before" : "{n} on the week before", { n: change })}</> : null}</span>
+  </p>;
 }
 
 const shortDate = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}`;

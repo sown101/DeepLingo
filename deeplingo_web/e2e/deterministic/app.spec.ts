@@ -1037,8 +1037,9 @@ test.describe("deterministic browser gate — signed in", () => {
   test("learner statistics render from read-only server projections", async ({ page }) => {
     await page.clock.setFixedTime(new Date(2026, 9, 14, 12));
     await page.goto("/home");
-    await expect(page.getByRole("img", { name: /practice attempts in the last 13 weeks/ })).toBeVisible();
-    await expect(page.locator(".home-heatmap-week")).toHaveCount(13);
+    await expect(page.getByRole("img", { name: /practice attempts in the last \d+ weeks/ })).toBeVisible();
+    await expect(page.locator(".act-heatmap__grid .act-cell").first()).toBeVisible();
+    await expect(page.getByRole("img", { name: /Words to review over the next 7 days/ })).toBeVisible();
     await expect(page.getByText("3-day streak")).toHaveCount(0);
   });
 

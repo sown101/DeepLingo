@@ -26,12 +26,24 @@ const DAYS = [
 
 it("leads with the learner's numbers and counts only saved words", async () => {
   mount(DAYS);
-  const streak = (await screen.findByText("Streak")).parentElement!;
+  const streak = (await screen.findByText("Current streak")).parentElement!;
   expect(await within(streak).findByText("3")).toBeInTheDocument();
-  expect(within(screen.getByText("Active days").parentElement!).getByText("7")).toBeInTheDocument();
-  expect(await within(screen.getByText("Can use").parentElement!).findByText("2")).toBeInTheDocument();
-  expect(await screen.findAllByText("82")).toHaveLength(2); // the tile and the table
+  expect(within(screen.getByText("Days practised").parentElement!).getByText("0 of 365 days")).toBeInTheDocument();
+  const words = screen.getByRole("region", { name: "Words" });
+  expect(await within(words).findByText("3")).toBeInTheDocument();
+  expect(within(within(words).getByText("Used independently").parentElement!).getByText("1")).toBeInTheDocument();
+  expect(await screen.findAllByText("82")).toHaveLength(2); // the latest score and the table
   expect(screen.getByText("airport")).toBeInTheDocument();
+});
+
+it("narrows the heatmap and the facts to the chosen period", async () => {
+  mount(DAYS);
+  expect(await screen.findByText("0 of 365 days")).toBeInTheDocument();
+  expect(document.querySelectorAll(".act-heatmap__grid .act-cell")).toHaveLength(53 * 7);
+  fireEvent.click(screen.getByRole("button", { name: "1 month" }));
+  expect(screen.getByText("0 of 30 days")).toBeInTheDocument();
+  expect(document.querySelectorAll(".act-heatmap__grid .act-cell")).toHaveLength(5 * 7);
+  expect(screen.getByRole("button", { name: "1 month" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("keeps every pronunciation score readable without the chart and shows a day on hover", async () => {

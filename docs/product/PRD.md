@@ -635,6 +635,8 @@ JAM kiểm tra lại quyền trước khi xử lý audio, sau phiên âm, sau ph
 
 **Bạn duyệt (2026-10-29):** ☑ Giữ
 
+**Trang Tiến bộ và thẻ hoạt động trên Home theo mẫu đã duyệt (Đã chốt 2026-11-10).** Home có một thẻ: heatmap theo năm kiểu Anki (số tuần vừa bề ngang, tối đa 53), dòng chuỗi hiện tại, chuỗi dài nhất, % số ngày có học, trung bình lượt/ngày; bấm heatmap mở trang Tiến bộ. Bên phải là biểu đồ số từ cần ôn 7 ngày tới, tính từ ngày đến hạn của các từ đã lưu đang học (từ quá hạn gộp vào hôm nay), kèm nút Ôn ngay; các từ hiện khi rê chuột. Trang `/progress` trở lại thanh điều hướng với chọn khoảng 1 tháng / 3 tháng / 1 năm, bốn ô số liệu, heatmap lớn, lượt luyện 30 ngày qua kèm đường trung bình, từ cần ôn 7 ngày tới, giai đoạn từ vựng và điểm phát âm theo ngày. Mọi số liệu lấy từ lịch hoạt động (tối đa 371 ngày) và danh sách từ sẵn có; chuỗi hiện tại là số server trả.
+
 #### FR-4.2 Home do agent dẫn
 **Mục đích.** Là người học, tôi muốn mở ứng dụng là được chào và biết ngay nên làm gì tiếp, rồi chuyển thẳng tới việc đó.
 

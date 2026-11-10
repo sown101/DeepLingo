@@ -94,8 +94,8 @@ export async function verifyProductHome(page, base) {
   await page.goto(base + "/home");
   await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
   const [plan, calendar, words] = await projections;
-  await page.getByRole("heading", { name: "Activity", level: 2, exact: true }).waitFor();
-  await page.getByRole("heading", { name: "About to forget", level: 2, exact: true }).waitFor();
+  await page.getByRole("group", { name: "Activity", exact: true }).waitFor();
+  await page.getByRole("group", { name: "Words to review", exact: true }).waitFor();
   await page.waitForFunction(() => {
     const home = document.querySelector(".home-screen");
     return home?.getAttribute("aria-busy") === "false" && !home.querySelector(".home-skeleton");
@@ -105,17 +105,18 @@ export async function verifyProductHome(page, base) {
     const featured = plan.items.find(item => item.status === "open" && item.kind === "video_practice");
     const today = new Date();
     const end = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const shown = [...home.querySelectorAll(".home-heatmap-cell[title]")].map(el => el.getAttribute("title"));
+    const shown = [...home.querySelectorAll(".act-heatmap__grid .act-cell[title]")].map(el => el.getAttribute("title"));
     const expectedCells = shown.every(title => {
       const [date, attempts] = title.split(": ");
       return date <= end && Number(attempts) === (calendar.days.find(day => day.date === date)?.attempts ?? 0);
     });
-    const due = words.words.filter(word => word.saved && word.status === "active" && word.next_review_at && new Date(word.next_review_at) <= today)
-      .sort((a, b) => a.next_review_at.localeCompare(b.next_review_at)).slice(0, 3).map(word => word.text.trim());
-    const actualWords = [...home.querySelectorAll(".home-word-chips .dl-chip")].map(el => el.textContent.trim());
-    return home.querySelectorAll(".home-evidence-card").length === 2 &&
-      home.querySelectorAll(".home-heatmap-week").length === 13 && expectedCells &&
-      JSON.stringify(actualWords) === JSON.stringify(due) &&
+    // Today's bar counts saved active words due by the end of today, overdue ones included.
+    const localKey = value => { const d = new Date(value); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const dueToday = words.words.filter(word => word.saved && word.status === "active" && word.next_review_at && localKey(word.next_review_at) <= end).length;
+    const todayBar = home.querySelector(".due-chart .today b")?.textContent.trim();
+    return home.querySelectorAll(".home-activity-card").length === 1 &&
+      shown.length > 0 && expectedCells &&
+      todayBar === String(dueToday) &&
       home.querySelectorAll(".home-featured").length === (featured ? 1 : 0) &&
       (!featured || home.querySelector(".home-featured h2")?.textContent.trim() === (featured.video_title || "Watch a video"));
   }, { plan, calendar, words });
