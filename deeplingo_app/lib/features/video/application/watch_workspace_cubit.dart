@@ -8,6 +8,7 @@ import '../domain/session_summary.dart';
 import '../domain/video_models.dart';
 import '../domain/video_repository.dart';
 import '../domain/workspace.dart';
+import '../domain/video_parts.dart';
 
 /// The workspace read: still loading, failed (retried in the background) or succeeded.
 enum WorkspaceRead { pending, failed, loaded }
@@ -16,6 +17,7 @@ const _unset = Object();
 
 class WatchWorkspaceState {
   const WatchWorkspaceState({
+    this.parts,
     this.read = WorkspaceRead.pending,
     this.workspace,
     this.resumedAt,
@@ -29,6 +31,7 @@ class WatchWorkspaceState {
     this.finishError,
   });
 
+  final VideoParts? parts;
   final WorkspaceRead read;
   final VideoWorkspace? workspace;
 
@@ -54,6 +57,7 @@ class WatchWorkspaceState {
   StudyRegion? get region => workspace?.region;
 
   WatchWorkspaceState copyWith({
+    VideoParts? parts,
     WorkspaceRead? read,
     VideoWorkspace? workspace,
     Object? resumedAt = _unset,
@@ -66,6 +70,7 @@ class WatchWorkspaceState {
     bool? finishing,
     Object? finishError = _unset,
   }) => WatchWorkspaceState(
+    parts: parts ?? this.parts,
     read: read ?? this.read,
     workspace: workspace ?? this.workspace,
     resumedAt: identical(resumedAt, _unset)
@@ -132,6 +137,7 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
   Timer? _saveTimer;
   Timer? _reloadTimer;
   int _generation = 0;
+  Future<VideoParts>? _partsRead;
 
   int get _effective => _heldMs ?? _positionMs;
 
@@ -143,6 +149,9 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
       if (isClosed || generation != _generation) return;
       emit(state.copyWith(read: WorkspaceRead.loaded, workspace: workspace));
       _decideIfPossible();
+      if (repository case final VideoPartsRepository source) {
+        unawaited(_loadParts(source, generation));
+      }
       if (workspace.region?.preparation?.inProgress == true) {
         _reloadLater(pollEvery);
       }
@@ -152,6 +161,29 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
         emit(state.copyWith(read: WorkspaceRead.failed));
       }
       _reloadLater(retryEvery);
+    }
+  }
+
+  Future<void> _loadParts(VideoPartsRepository source, int generation) async {
+    try {
+      final parts = await (_partsRead ??= source.loadParts(libraryItemId));
+      if (isClosed || generation != _generation) return;
+      emit(state.copyWith(parts: parts));
+      if (state.region == null && !state.picking && !state.regionSaving) {
+        final part = parts
+            .at(contextMs ?? state.workspace?.positionMs ?? _effective)
+            .range;
+        await saveRegion(part.startSegmentId, part.endSegmentId);
+      }
+    } catch (_) {
+      _partsRead = null;
+      // Watching and manual selection remain available when this optional read fails.
+    }
+  }
+
+  Future<void> selectPart(VideoPart part) async {
+    if (await saveRegion(part.range.startSegmentId, part.range.endSegmentId)) {
+      seek(part.range.startMs);
     }
   }
 
@@ -319,6 +351,8 @@ class WatchWorkspaceCubit extends Cubit<WatchWorkspaceState> {
   /// Study the part the summary points to next, and go to its start.
   Future<void> studyNext(SummaryPart part) async {
     if (state.regionSaving) return;
+    final next = state.parts?.after(state.region?.endSegmentId ?? '');
+    if (next != null) part = next.range;
     if (await saveRegion(part.startSegmentId, part.endSegmentId)) {
       emit(state.copyWith(summary: null));
       seek(part.startMs);

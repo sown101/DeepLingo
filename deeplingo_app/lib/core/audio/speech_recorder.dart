@@ -53,6 +53,7 @@ class RecordSpeechRecorder implements SpeechRecorder {
     if (!await _recorder.hasPermission()) {
       throw const MicrophoneException(MicrophoneFailure.denied);
     }
+    if (_disposed) return;
     try {
       final stream = await _recorder.startStream(
         const RecordConfig(

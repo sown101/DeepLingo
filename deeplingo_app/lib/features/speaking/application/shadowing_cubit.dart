@@ -156,24 +156,29 @@ class ShadowingCubit extends Cubit<ShadowingState> {
   }
 
   Future<void> startRecording() async {
-    if (state.phase != ShadowingPhase.idle || state.segment == null) return;
+    if (isClosed ||
+        _recorder != null ||
+        state.phase != ShadowingPhase.idle ||
+        state.segment == null) {
+      return;
+    }
+    final generation = ++_generation;
     final recorder = recorders();
     _recorder = recorder;
     emit(state.copyWith(message: null, elapsed: Duration.zero, level: 0));
     try {
       await recorder.start();
     } catch (error) {
-      _recorder = null;
-      await recorder.dispose();
-      if (!isClosed) {
+      if (identical(_recorder, recorder)) {
+        _recorder = null;
+        await recorder.dispose();
+      }
+      if (!isClosed && generation == _generation) {
         emit(state.copyWith(message: speakingFailureMessage(error)));
       }
       return;
     }
-    if (isClosed) {
-      await recorder.dispose();
-      return;
-    }
+    if (isClosed || generation != _generation) return;
     _levels = recorder.levels.listen((level) {
       if (!isClosed) emit(state.copyWith(level: level));
     });
@@ -240,13 +245,37 @@ class ShadowingCubit extends Cubit<ShadowingState> {
     }
   }
 
+  /// Releases an unfinished capture without uploading it or clearing earlier results.
+  Future<void> cancelRecording() async {
+    final recorder = _recorder;
+    if (recorder == null) return;
+    _recorder = null;
+    final generation = ++_generation;
+    _ticker?.cancel();
+    final levels = _levels;
+    _levels = null;
+    await levels?.cancel();
+    await recorder.dispose();
+    if (!isClosed && generation == _generation) {
+      emit(
+        state.copyWith(
+          phase: ShadowingPhase.idle,
+          level: 0,
+          elapsed: Duration.zero,
+        ),
+      );
+    }
+  }
+
   @override
   Future<void> close() async {
     _generation++;
     _ticker?.cancel();
     unawaited(_levels?.cancel());
     _levels = null;
-    await _recorder?.dispose();
+    final recorder = _recorder;
+    _recorder = null;
+    await recorder?.dispose();
     return super.close();
   }
 }

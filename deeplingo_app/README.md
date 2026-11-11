@@ -9,6 +9,12 @@ Run with build-time configuration (publishable/anon key only; never service-role
 flutter run --dart-define=DEEPLINGO_API_BASE_URL=https://YOUR-API/api/v1/v3 --dart-define=SUPABASE_URL=https://YOUR-PROJECT.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR-PUBLISHABLE-KEY
 ```
 
+For Android release signing, use a private `android/key.properties` with
+`storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Keep the file and
+the upload keystore out of Git. With the intended API and publishable key in a
+local defines file, run `flutter build appbundle --release --dart-define-from-file=<defines.json>`.
+Without a signing configuration, the release bundle is unsigned.
+
 `app/` and `core/` contain bootstrap, guarded routing, Supabase session
 lifecycle, JWT injection, centralized 401 invalidation, repository injection,
 and API JSON/error handling. Auth is a functional vertical slice: the existing

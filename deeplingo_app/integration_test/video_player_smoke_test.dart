@@ -1,6 +1,5 @@
 // Development-only real Auth/backend/YouTube smoke. Temporary defines contain
 // disposable learner credentials, never a service-role key.
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -38,18 +37,12 @@ void main() {
       () => find.byType(AppTabBar).evaluate().isNotEmpty,
       'Authenticated shell',
     );
-    await tester.tap(find.byIcon(Icons.local_library_outlined));
     await until(
       () => find.byType(LibraryVideoCard).evaluate().isNotEmpty,
       'Ready Library item',
     );
+    await tester.ensureVisible(find.byType(LibraryVideoCard).first);
     await tester.tap(find.byType(LibraryVideoCard).first);
-    await until(
-      () => find.text('Watch').evaluate().isNotEmpty,
-      'Detail Watch CTA',
-    );
-    await tester.ensureVisible(find.text('Watch'));
-    await tester.tap(find.text('Watch'));
     await until(
       () => find.byType(VideoPlayerView).evaluate().isNotEmpty,
       'Player route',

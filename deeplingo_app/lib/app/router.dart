@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -8,11 +8,11 @@ import '../features/auth/presentation/screens/splash_screen.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/companion/domain/companion_models.dart';
 import '../features/companion/presentation/agent_screen.dart';
+import '../features/companion/presentation/roleplay_screen.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/privacy/presentation/privacy_screen.dart';
 import '../features/privacy/presentation/profile_screen.dart';
-import '../features/library/presentation/screens/library_screen.dart';
-import '../features/library/presentation/screens/video_detail_screen.dart';
+import '../features/progress/presentation/progress_screen.dart';
 import '../features/learning_session/presentation/learning_session_screen.dart';
 import '../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../features/onboarding/application/onboarding_bloc.dart';
@@ -30,7 +30,7 @@ abstract final class AppRoutes {
   static const auth = '/auth';
   static const onboarding = '/onboarding';
   static const home = '/home';
-  static const progress = '/learning-progress';
+  static const progress = '/progress';
   static const review = '/review';
   static const library = '/library';
   static const libraryVideoDetail = '/library/videos/:libraryItemId';
@@ -66,177 +66,201 @@ abstract final class AppRoutes {
   ).toString();
 }
 
-GoRouter buildRouter(SessionManager session, OnboardingBloc onboarding) =>
-    GoRouter(
-      initialLocation: AppRoutes.splash,
-      refreshListenable: Listenable.merge([session, onboarding]),
-      redirect: (context, state) {
-        final path = state.uri.path;
-        if (session.status == SessionStatus.restoring) {
-          return path == AppRoutes.splash ? null : AppRoutes.splash;
-        }
-        if (session.status == SessionStatus.unauthenticated) {
-          return path == AppRoutes.auth ? null : AppRoutes.auth;
-        }
-        if (!onboarding.state.isComplete) {
-          return path == AppRoutes.onboarding ? null : AppRoutes.onboarding;
-        }
-        if (path == AppRoutes.splash ||
-            path == AppRoutes.auth ||
-            path == AppRoutes.onboarding) {
-          return AppRoutes.home;
-        }
-        return null;
+GoRouter buildRouter(
+  SessionManager session,
+  OnboardingBloc onboarding,
+) => GoRouter(
+  initialLocation: AppRoutes.splash,
+  refreshListenable: Listenable.merge([session, onboarding]),
+  redirect: (context, state) {
+    final path = state.uri.path;
+    if (session.status == SessionStatus.restoring) {
+      return path == AppRoutes.splash ? null : AppRoutes.splash;
+    }
+    if (session.status == SessionStatus.unauthenticated) {
+      return path == AppRoutes.auth ? null : AppRoutes.auth;
+    }
+    if (!onboarding.state.isComplete) {
+      return path == AppRoutes.onboarding ? null : AppRoutes.onboarding;
+    }
+    if (path == AppRoutes.splash ||
+        path == AppRoutes.auth ||
+        path == AppRoutes.onboarding) {
+      return AppRoutes.home;
+    }
+    return null;
+  },
+  routes: [
+    GoRoute(
+      path: '/learning-progress',
+      redirect: (_, state) =>
+          state.uri.replace(path: AppRoutes.progress).toString(),
+    ),
+    GoRoute(path: AppRoutes.library, redirect: (_, _) => AppRoutes.home),
+    GoRoute(
+      path: AppRoutes.libraryVideoDetail,
+      redirect: (_, state) => state.uri
+          .replace(
+            path: AppRoutes.libraryWatchPath(
+              state.pathParameters['libraryItemId']!,
+            ),
+          )
+          .toString(),
+    ),
+    GoRoute(
+      path: AppRoutes.splash,
+      builder: (context, state) => SplashScreen(sessionManager: session),
+    ),
+    GoRoute(
+      path: AppRoutes.auth,
+      builder: (context, state) => const AuthScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.onboarding,
+      builder: (context, state) => const OnboardingScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.libraryVideoWatch,
+      builder: (context, state) => VideoPlayerScreen(
+        libraryItemId: state.pathParameters['libraryItemId']!,
+        initialMode: WatchMode.parse(state.uri.queryParameters['mode']),
+        contextMs: _contextStart(state.uri.queryParameters['at']),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.speakingJam,
+      builder: (context, state) => const JamScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.privacy,
+      builder: (context, state) => const PrivacyScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.agent,
+      builder: (context, state) {
+        final query = state.uri.queryParameters;
+        if (query['practice'] == 'roleplay') return const RoleplayScreen();
+        final (entry, item) = _agentEntry(query);
+        return AgentScreen(
+          mode: query['mode'] == 'voice'
+              ? AgentMode.voice
+              : AgentMode.conversation,
+          entry: entry,
+          libraryItemId: item,
+        );
       },
-      routes: [
-        GoRoute(path: '/progress', redirect: (_, _) => AppRoutes.home),
-        GoRoute(
-          path: AppRoutes.splash,
-          builder: (context, state) => SplashScreen(sessionManager: session),
-        ),
-        GoRoute(
-          path: AppRoutes.auth,
-          builder: (context, state) => const AuthScreen(),
-        ),
-        GoRoute(
-          path: AppRoutes.onboarding,
-          builder: (context, state) => const OnboardingScreen(),
-        ),
-        GoRoute(
-          path: AppRoutes.libraryVideoWatch,
-          builder: (context, state) => VideoPlayerScreen(
-            libraryItemId: state.pathParameters['libraryItemId']!,
-            initialMode: WatchMode.parse(state.uri.queryParameters['mode']),
-            contextMs: _contextStart(state.uri.queryParameters['at']),
+    ),
+    // Links from before the agent was one screen.
+    GoRoute(
+      path: '/companion',
+      redirect: (context, state) =>
+          _agentLink(state.uri.queryParameters, voice: false),
+    ),
+    for (final old in const ['/companion/realtime', '/companion/speak'])
+      GoRoute(
+        path: old,
+        redirect: (context, state) =>
+            _agentLink(state.uri.queryParameters, voice: true),
+      ),
+    GoRoute(
+      path: AppRoutes.knownCheck,
+      builder: (context, state) => KnownCheckScreen(
+        libraryItemId: state.pathParameters['libraryItemId']!,
+        learningObjectId: state.pathParameters['learningObjectId']!,
+      ),
+    ),
+    // The one-word example practice was removed (2026-11-05); an old link lands on My words.
+    GoRoute(
+      path: AppRoutes.examplePractice,
+      redirect: (context, state) => AppRoutes.myWords,
+    ),
+    GoRoute(
+      path: '${AppRoutes.notebooks}/:notebookId',
+      builder: (context, state) =>
+          NotebookScreen(notebookId: state.pathParameters['notebookId']!),
+    ),
+    GoRoute(
+      path: AppRoutes.profile,
+      builder: (context, state) => Scaffold(
+        appBar: AppBar(
+          leading: BackButton(
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go(AppRoutes.home),
           ),
         ),
-        GoRoute(
-          path: AppRoutes.speakingJam,
-          builder: (context, state) => const JamScreen(),
+        body: ProfileScreen(
+          onSignOut: () =>
+              context.read<AuthBloc>().add(const AuthSignOutRequested()),
         ),
-        GoRoute(
-          path: AppRoutes.privacy,
-          builder: (context, state) => const PrivacyScreen(),
-        ),
-        GoRoute(
-          path: AppRoutes.agent,
-          builder: (context, state) {
-            final query = state.uri.queryParameters;
-            final (entry, item) = _agentEntry(query);
-            return AgentScreen(
-              mode: query['mode'] == 'voice'
-                  ? AgentMode.voice
-                  : AgentMode.conversation,
-              entry: entry,
-              libraryItemId: item,
-            );
-          },
-        ),
-        // Links from before the agent was one screen.
-        GoRoute(
-          path: '/companion',
-          redirect: (context, state) =>
-              _agentLink(state.uri.queryParameters, voice: false),
-        ),
-        for (final old in const ['/companion/realtime', '/companion/speak'])
-          GoRoute(
-            path: old,
-            redirect: (context, state) =>
-                _agentLink(state.uri.queryParameters, voice: true),
-          ),
-        GoRoute(
-          path: AppRoutes.knownCheck,
-          builder: (context, state) => KnownCheckScreen(
-            libraryItemId: state.pathParameters['libraryItemId']!,
-            learningObjectId: state.pathParameters['learningObjectId']!,
-          ),
-        ),
-        // The one-word example practice was removed (2026-11-05); an old link lands on My words.
-        // The Progress screen was removed (2026-11-05), as on web: an old link lands on Home.
-        GoRoute(
-          path: AppRoutes.progress,
-          redirect: (context, state) => AppRoutes.home,
-        ),
-        GoRoute(
-          path: AppRoutes.examplePractice,
-          redirect: (context, state) => AppRoutes.myWords,
-        ),
-        GoRoute(
-          path: AppRoutes.notebooks,
-          builder: (context, state) => const NotebooksScreen(),
-        ),
-        GoRoute(
-          path: '${AppRoutes.notebooks}/:notebookId',
-          builder: (context, state) => NotebookScreen(
-            notebookId: state.pathParameters['notebookId']!,
-          ),
-        ),
-        GoRoute(
-          path: AppRoutes.myWords,
-          builder: (context, state) => const MyWordsScreen(),
-        ),
-        StatefulShellRoute.indexedStack(
-          // Tabs keep their screens (and loaded data) alive across switches.
-          builder: (context, state, navigationShell) =>
-              AppShell(navigationShell: navigationShell),
-          branches: [
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: AppRoutes.home,
-                  builder: (context, state) => const HomeScreen(),
-                ),
-              ],
+      ),
+    ),
+    StatefulShellRoute.indexedStack(
+      // Tabs keep their screens (and loaded data) alive across switches.
+      builder: (context, state, navigationShell) =>
+          AppShell(navigationShell: navigationShell),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: AppRoutes.home,
+              builder: (context, state) => const HomeScreen(),
             ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: AppRoutes.review,
-                  builder: (context, state) => state.uri.queryParameters['mode'] == 'grammar'
-                    ? GrammarReviewScreen(vocabularyLocation: state.uri.replace(queryParameters: {
-                        ...state.uri.queryParameters, 'mode': 'review',
-                      }).toString())
-                    : QuickReviewScreen(
-                    mode: state.uri.queryParameters['mode'] ?? 'review',
-                    groupId: state.uri.queryParameters['group_id'],
-                    questionType: state.uri.queryParameters['question_type'] ?? 'mcq',
-                  ),
-                ),
-              ],
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: AppRoutes.notebooks,
+              builder: (context, state) => const NotebooksScreen(),
             ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: AppRoutes.library,
-                  builder: (context, state) => const LibraryScreen(),
-                  routes: [
-                    // Nested so returning from a video keeps the Library list.
-                    GoRoute(
-                      path: 'videos/:libraryItemId',
-                      builder: (context, state) => VideoDetailScreen(
-                        libraryItemId: state.pathParameters['libraryItemId']!,
-                      ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: AppRoutes.progress,
+              builder: (context, state) => const ProgressScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: AppRoutes.myWords,
+              builder: (context, state) => const MyWordsScreen(),
+            ),
+          ],
+        ),
+        // Keep a pending answer alive across navigation; Review is opened from the notebook.
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: AppRoutes.review,
+              builder: (context, state) =>
+                  state.uri.queryParameters['mode'] == 'grammar'
+                  ? GrammarReviewScreen(
+                      vocabularyLocation: state.uri
+                          .replace(
+                            queryParameters: {
+                              ...state.uri.queryParameters,
+                              'mode': 'review',
+                            },
+                          )
+                          .toString(),
+                    )
+                  : QuickReviewScreen(
+                      mode: state.uri.queryParameters['mode'] ?? 'review',
+                      groupId: state.uri.queryParameters['group_id'],
+                      questionType:
+                          state.uri.queryParameters['question_type'] ?? 'mcq',
                     ),
-                  ],
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: AppRoutes.profile,
-                  builder: (context, state) => ProfileScreen(
-                    onSignOut: () => context.read<AuthBloc>().add(
-                      const AuthSignOutRequested(),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
       ],
-    );
+    ),
+  ],
+);
 
 (CompanionEntry, String?) _agentEntry(Map<String, String> query) {
   final entry = CompanionEntry.values.firstWhere(

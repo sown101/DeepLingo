@@ -4,10 +4,12 @@ import '../../../core/api/api_client.dart';
 import '../../../core/audio/speech_recorder.dart';
 import '../../plan/domain/plan_models.dart';
 import '../domain/companion_models.dart';
+import '../domain/agent_context.dart';
 import '../domain/companion_repository.dart';
 
 class ApiCompanionRepository implements CompanionRepository {
-  const ApiCompanionRepository(this.api);
+  const ApiCompanionRepository(this.api, {this.context = const AgentContext()});
+  final AgentContext context;
   final ApiClient api;
 
   // Transcription, the model turn and speech synthesis run in one request.
@@ -22,6 +24,7 @@ class ApiCompanionRepository implements CompanionRepository {
       '/learner/me/companion/sessions',
       body: {
         'entry': entry.name,
+        ...context.toJson(),
         if (entry == CompanionEntry.video && libraryItemId != null)
           'library_item_id': libraryItemId,
       },

@@ -18,6 +18,7 @@ import '../../plan/presentation/follow_up_list.dart';
 import '../application/realtime_cubit.dart';
 import '../data/realtime_channel.dart';
 import '../domain/companion_models.dart';
+import '../domain/agent_context.dart';
 import '../domain/realtime_models.dart';
 import 'agent_preflight.dart';
 import 'session_report.dart';
@@ -28,6 +29,7 @@ class RealtimeScreen extends StatelessWidget {
   const RealtimeScreen({
     required this.entry,
     this.libraryItemId,
+    this.context = const AgentContext(),
     this.scaffold = true,
     this.connect,
     this.recorders,
@@ -39,6 +41,7 @@ class RealtimeScreen extends StatelessWidget {
   final bool scaffold;
   final CompanionEntry entry;
   final String? libraryItemId;
+  final AgentContext context;
   final RealtimeConnector? connect;
   final SpeechRecorderFactory? recorders;
   final PcmStreamPlayer? player;
@@ -53,6 +56,7 @@ class RealtimeScreen extends StatelessWidget {
       player: player ?? JustAudioPcmStreamPlayer(),
       entry: entry,
       libraryItemId: libraryItemId,
+      context: this.context,
     ),
     child: RealtimeView(scaffold: scaffold),
   );
@@ -110,7 +114,9 @@ class RealtimeView extends StatelessWidget {
             AgentPreflight(
               key: const Key('agent-preflight'),
               live: live,
-              showTopic: cubit.entry == CompanionEntry.home,
+              showTopic:
+                  cubit.entry == CompanionEntry.home &&
+                  cubit.context.topicId == null,
               onTopic: (id) => cubit.topicId = id,
               builder: (context, granted) =>
                   _Controls(state: state, cubit: cubit, granted: granted),

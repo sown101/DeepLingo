@@ -9,7 +9,7 @@ import '../test/support/app_locale_fixture.dart';
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'Home, nav and Progress vi/en at 320dp with text 2x, MockClient only',
+    'Home, nav and retired links vi/en at 320dp with text 2x, MockClient only',
     (tester) async {
       await binding.setSurfaceSize(const Size(320, 740));
       tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -26,12 +26,7 @@ void main() {
           );
           expect(MediaQuery.sizeOf(context).width, 320);
           expect(MediaQuery.textScalerOf(context).scale(10), 20);
-          for (final key in [
-            'Home',
-            'Review',
-            'Library',
-            'Profile',
-          ]) {
+          for (final key in ['Home', 'Notebook']) {
             expect(find.text(s.t(key)), findsWidgets);
           }
           expect(find.text(s.t('Start')), findsWidgets);
@@ -67,20 +62,20 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           await binding.takeScreenshot('locale-$support-home-actions-320-2x');
-          await tester.tap(find.byIcon(Icons.insights_outlined));
+          f.router.go('/learning-progress');
           await tester.pumpAndSettle();
-          expect(find.text(s.t('Your word stages')), findsOneWidget);
-          expect(find.text('English'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-          await binding.takeScreenshot('locale-$support-progress-320-2x');
-          await tester.ensureVisible(find.text(s.t('Load older sessions')));
-          await tester.pumpAndSettle();
+          expect(f.router.routeInformationProvider.value.uri.path, '/home');
+          expect(find.byKey(const Key('home-plan-intro')), findsOneWidget);
+          expect(find.byIcon(Icons.insights_outlined), findsNothing);
           expect(
-            find.text('tea · ${s.t('Used with support')}'),
-            findsOneWidget,
+            f.calls.any(
+              (r) =>
+                  r.url.path.endsWith('/skills') ||
+                  r.url.path.endsWith('/mastery-summary'),
+            ),
+            isFalse,
           );
           expect(tester.takeException(), isNull);
-          await binding.takeScreenshot('locale-$support-history-320-2x');
         } finally {
           await f.dispose(tester);
         }

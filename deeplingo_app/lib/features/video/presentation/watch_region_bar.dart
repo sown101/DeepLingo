@@ -137,6 +137,42 @@ class WatchRegionBar extends StatelessWidget {
             key: const Key('region-bar'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (state.parts case final parts?)
+                DropdownButtonFormField<String>(
+                  key: ValueKey(
+                    'study-parts/${region?.startSegmentId}/${region?.endSegmentId}',
+                  ),
+                  isExpanded: true,
+                  initialValue: parts.parts
+                      .where(
+                        (p) =>
+                            p.range.startSegmentId == region?.startSegmentId &&
+                            p.range.endSegmentId == region?.endSegmentId,
+                      )
+                      .firstOrNull
+                      ?.range
+                      .startSegmentId,
+                  decoration: InputDecoration(labelText: s.t('Study part')),
+                  items: [
+                    for (final (index, part) in parts.parts.indexed)
+                      DropdownMenuItem(
+                        value: part.range.startSegmentId,
+                        child: Text(
+                          part.title ?? '${s.t('Study part')} ${index + 1}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: state.regionSaving || state.picking
+                      ? null
+                      : (id) {
+                          final part = parts.parts
+                              .where((p) => p.range.startSegmentId == id)
+                              .firstOrNull;
+                          if (part != null) cubit.selectPart(part);
+                        },
+                ),
               content,
               if (state.finishError case final error?)
                 Text(
