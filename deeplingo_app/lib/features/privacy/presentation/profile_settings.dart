@@ -8,6 +8,8 @@ import '../../onboarding/domain/onboarding_repository.dart';
 import '../../shared/learner_scope.dart';
 import '../../words/domain/words.dart';
 import '../data/account_settings_repository.dart';
+import 'appearance_card.dart';
+import 'transcripts_card.dart';
 
 class ProfileSettings extends StatefulWidget {
   const ProfileSettings({required this.repository, super.key});
@@ -214,7 +216,7 @@ class _ProfileSettingsState extends State<ProfileSettings>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          s.t('Learning preferences'),
+          s.t('Learning settings'),
           style: Theme.of(context).textTheme.titleLarge,
         ),
         if (_profileFailed) ...[
@@ -310,6 +312,8 @@ class _ProfileSettingsState extends State<ProfileSettings>
           if (_saved) Text(s.t('Profile saved.')),
         ],
         const SizedBox(height: 24),
+        const AppearanceCard(),
+        const SizedBox(height: 24),
         Text(
           s.t('Voice and personalization'),
           style: Theme.of(context).textTheme.titleLarge,
@@ -371,7 +375,7 @@ class _ProfileSettingsState extends State<ProfileSettings>
               child: Text(s.t('Not now')),
             ),
           Text(
-            s.t('What the agent knows about you'),
+            s.t('What Tata knows about you'),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           if (agent.signals.isEmpty)
@@ -421,6 +425,11 @@ class _ProfileSettingsState extends State<ProfileSettings>
               child: Text(s.t('Delete everything the agent knows')),
             ),
         ],
+        const SizedBox(height: 16),
+        TranscriptsCard(
+          repository: widget.repository,
+          voiceStatus: agent?.consent,
+        ),
         const SizedBox(height: 24),
         Text(
           s.t('Delete my account'),

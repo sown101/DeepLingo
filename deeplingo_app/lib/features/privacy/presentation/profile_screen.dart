@@ -10,6 +10,7 @@ import '../data/data_export_saver.dart';
 import 'profile_settings.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_entrance.dart';
+import '../../../design_system/components/app_mascot.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
@@ -103,10 +104,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                         color: theme.primaryContainer,
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(
-                        Icons.person_rounded,
-                        color: theme.primary,
-                        size: 28,
+                      child: const AppMascot(
+                        state: MascotState.happy,
+                        size: 40,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
@@ -123,7 +123,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            s.t('Your data'),
+                            s.t('Data and account'),
                             style: AppTypography.caption.copyWith(
                               color: theme.textSecondary,
                             ),
@@ -157,7 +157,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             AppEntrance(
               index: 1,
               child: _SettingsGroup(
-                title: s.t('Privacy and data'),
+                title: s.t('Data and account'),
                 rows: [
                   _SettingsRow(
                     icon: Icons.menu_book_outlined,
