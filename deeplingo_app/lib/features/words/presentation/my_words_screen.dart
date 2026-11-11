@@ -3,6 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
+import '../domain/notebook_review.dart';
+import '../domain/notebooks.dart';
+import 'notebook_review_setup.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/l10n/review_strings.dart';
 import '../../../core/cache/revalidate_when_visible.dart';
@@ -25,7 +28,9 @@ enum _Filter { all, saved, known, paused }
 /// check (left out of new practice). Adding by hand picks one dictionary sense; the
 /// server resolves the Concept. Removing a known word offers it in practice again.
 class MyWordsScreen extends StatefulWidget {
-  const MyWordsScreen({super.key});
+  const MyWordsScreen({this.level, super.key});
+
+  final int? level;
 
   @override
   State<MyWordsScreen> createState() => _MyWordsScreenState();
@@ -174,7 +179,15 @@ class _MyWordsScreenState extends State<MyWordsScreen>
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
-    final all = _words ?? const <MyWord>[];
+    final words = _words ?? const <MyWord>[];
+    final level = widget.level;
+    final all = level == null
+        ? words
+        : [
+            for (final word in words)
+              if (word.saved && matchesNotebookReviewLevel(word.rung, level))
+                word,
+          ];
     final shown = switch (_filter) {
       _Filter.all => all,
       _Filter.saved => [
@@ -194,12 +207,41 @@ class _MyWordsScreenState extends State<MyWordsScreen>
     return Scaffold(
       backgroundColor: theme.bg,
       appBar: AppBar(
-        title: Text(s.t('My words')),
+        title: Text(
+          level == null
+              ? s.t('My words')
+              : s.t('Level: {name}', {
+                  'name': s.t(notebookReviewLevels[level]),
+                }),
+        ),
         actions: [
+          PopupMenuButton<int>(
+            tooltip: s.t('Level'),
+            initialValue: level ?? -1,
+            onSelected: (index) => context.go(
+              index < 0
+                  ? AppRoutes.myWords
+                  : '${AppRoutes.myWords}?level=$index',
+            ),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: -1, child: Text(s.t('All words'))),
+              for (final (index, label) in notebookReviewLevels.indexed)
+                PopupMenuItem(value: index, child: Text(s.t(label))),
+            ],
+          ),
           IconButton(
             key: const Key('learn-all-words'),
             tooltip: s.t('Review'),
-            onPressed: () => context.push(AppRoutes.review),
+            onPressed: _words == null
+                ? null
+                : () => openNotebookReviewSetup(
+                    context,
+                    scope: level == null ? 'all' : 'level-$level',
+                    words: all
+                        .where((word) => word.saved)
+                        .map(NotebookMember.fromWord)
+                        .toList(),
+                  ),
             icon: const Icon(Icons.play_circle_outline),
           ),
           IconButton(
@@ -258,7 +300,7 @@ class _MyWordsScreenState extends State<MyWordsScreen>
                         onAdded: (word) => setState(
                           () => _words = [
                             word,
-                            for (final item in all)
+                            for (final item in words)
                               if (item.conceptId != word.conceptId) item,
                           ],
                         ),

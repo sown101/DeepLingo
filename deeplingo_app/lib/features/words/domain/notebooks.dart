@@ -1,3 +1,5 @@
+import 'words.dart';
+
 final notebookUuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   caseSensitive: false,
@@ -42,6 +44,17 @@ class NotebookSummary {
 }
 
 class NotebookMember {
+  NotebookMember.fromWord(MyWord word)
+    : id = word.conceptId,
+      text = word.text,
+      gloss = word.gloss,
+      status = word.status,
+      rung = word.rung,
+      level = word.levelLabel,
+      aboveLevel = word.aboveLevel,
+      reading = word.reading,
+      traditional = word.traditional;
+
   NotebookMember.fromJson(Map<String, Object?> r)
     : id = notebookId(r['concept_id']),
       text = notebookText(r['text']),
@@ -61,6 +74,18 @@ class NotebookMember {
   final String? gloss, level, reading, traditional;
   final int rung;
   final bool aboveLevel;
+}
+
+class NotebookWordImage {
+  NotebookWordImage.fromJson(Map<String, Object?> raw)
+    : conceptId = notebookId(raw['concept_id']),
+      url = Uri.parse(notebookText(raw['thumbnail_url'] ?? raw['image_url'])),
+      creator = raw['creator'] as String?,
+      license = raw['license'] as String?;
+
+  final String conceptId;
+  final Uri url;
+  final String? creator, license;
 }
 
 class NotebookCandidate {

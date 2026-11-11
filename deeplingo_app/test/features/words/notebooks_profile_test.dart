@@ -89,6 +89,14 @@ void main() {
         jsonDecode(f.requests('PUT', '/lines/${reviewId(710)}').single.body),
         {'entry_id': reviewId(720), 'sense_id': 'sense-bank'},
       );
+      await press(tester, 'review-notebook');
+      await press(tester, 'review-settings-start');
+      expect(
+        f.router.routeInformationProvider.value.uri.queryParameters['group_id'],
+        reviewId(700),
+      );
+      f.router.go('/words/lists/${reviewId(700)}');
+      await tester.pumpAndSettle();
       await press(tester, 'remove-member-${reviewId(20)}');
       expect(
         f.requests('DELETE', '/lists/${reviewId(700)}/words/${reviewId(20)}'),
@@ -97,11 +105,6 @@ void main() {
       expect(
         f.requests('DELETE', '/learner/me/words/${reviewId(20)}'),
         isEmpty,
-      );
-      await press(tester, 'review-notebook');
-      expect(
-        f.router.routeInformationProvider.value.uri.queryParameters['group_id'],
-        reviewId(700),
       );
     },
   );

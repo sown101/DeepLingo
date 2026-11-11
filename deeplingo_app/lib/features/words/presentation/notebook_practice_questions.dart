@@ -9,43 +9,60 @@ import '../domain/words.dart';
 const missingPracticeMaterial =
     'These words have nothing to practise this way yet. An example sentence or a meaning is missing.';
 
-String _gloss(NotebookMember word) => word.gloss?.split(';').first.trim() ?? '';
+String notebookShortGloss(NotebookMember word) =>
+    word.gloss?.split(';').first.trim() ?? '';
+
+List<NotebookMember> notebookMatchPairs(Iterable<NotebookMember> words) {
+  final terms = <String>{};
+  final meanings = <String>{};
+  final pairs = <NotebookMember>[];
+  for (final word in words) {
+    final gloss = notebookShortGloss(word);
+    if (gloss.isEmpty || terms.contains(word.text) || !meanings.add(gloss)) {
+      continue;
+    }
+    terms.add(word.text);
+    pairs.add(word);
+    if (pairs.length == 4) break;
+  }
+  return pairs;
+}
 
 class NotebookMatchQuestion extends StatefulWidget {
-  const NotebookMatchQuestion({required this.words, super.key});
+  const NotebookMatchQuestion({
+    required this.words,
+    this.onAnswer,
+    this.locked = false,
+    super.key,
+  });
 
   final List<NotebookMember> words;
+  final ValueChanged<bool?>? onAnswer;
+  final bool locked;
 
   @override
   State<NotebookMatchQuestion> createState() => _NotebookMatchQuestionState();
 }
 
 class _NotebookMatchQuestionState extends State<NotebookMatchQuestion> {
-  late final _words = _distinctPairs();
+  late final _words = notebookMatchPairs(widget.words);
   late final _meanings = [..._words]..shuffle();
   final _matched = <String>{};
   String? _selected;
-  bool _wrong = false;
+  bool _wrong = false, _missed = false;
 
-  List<NotebookMember> _distinctPairs() {
-    final terms = <String>{};
-    final meanings = <String>{};
-    return [
-      for (final word in widget.words)
-        if (_gloss(word).isNotEmpty &&
-            !terms.contains(word.text) &&
-            !meanings.contains(_gloss(word)) &&
-            terms.add(word.text) &&
-            meanings.add(_gloss(word)))
-          word,
-    ].take(4).toList();
+  void _match(String id) {
+    setState(() {
+      _wrong = id != _selected;
+      if (_wrong) {
+        _missed = true;
+      } else {
+        _matched.add(id);
+      }
+      _selected = null;
+    });
+    if (_matched.length == _words.length) widget.onAnswer?.call(!_missed);
   }
-
-  void _match(String id) => setState(() {
-    _wrong = id != _selected;
-    if (!_wrong) _matched.add(id);
-    _selected = null;
-  });
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +95,7 @@ class _NotebookMatchQuestionState extends State<NotebookMatchQuestion> {
                         selected: _selected == word.id,
                         child: OutlinedButton(
                           style: pairStyle(word.id),
-                          onPressed: _matched.contains(word.id)
+                          onPressed: widget.locked || _matched.contains(word.id)
                               ? null
                               : () => setState(() {
                                   _selected = word.id;
@@ -99,10 +116,12 @@ class _NotebookMatchQuestionState extends State<NotebookMatchQuestion> {
                       OutlinedButton(
                         style: pairStyle(word.id),
                         onPressed:
-                            _selected == null || _matched.contains(word.id)
+                            widget.locked ||
+                                _selected == null ||
+                                _matched.contains(word.id)
                             ? null
                             : () => _match(word.id),
-                        child: Text(_gloss(word)),
+                        child: Text(notebookShortGloss(word)),
                       ),
                   ],
                 ),
@@ -110,11 +129,64 @@ class _NotebookMatchQuestionState extends State<NotebookMatchQuestion> {
             ],
           ),
           if (_wrong) Text(s.t('Those two do not match. Try again.')),
-          if (_matched.length == _words.length) Text(s.t('Correct')),
+          if (_matched.length == _words.length && widget.onAnswer == null)
+            Text(s.t('Correct')),
         ],
       ),
     );
   }
+}
+
+bool? notebookTypedAnswer(String typed, NotebookMember word) {
+  String normalize(String input) => input
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'\p{P}+$', unicode: true), '')
+      .replaceAll(RegExp(r'\s+'), ' ');
+  final answer = normalize(typed);
+  if (answer.isEmpty) return null;
+  return answer == normalize(word.text) ||
+      (word.traditional != null && answer == normalize(word.traditional!));
+}
+
+typedef NotebookOrderExample = (ExampleSentence, List<String>);
+
+NotebookOrderExample? notebookOrderExample(
+  List<ExampleSentence> examples,
+  String language,
+) {
+  final candidates =
+      [
+            for (final example in examples)
+              (example, _parts(example.text, language)),
+          ]
+          .where(
+            (item) =>
+                item.$2.length >= 3 &&
+                item.$2.length <= 12 &&
+                item.$2.toSet().length > 1,
+          )
+          .toList()
+        ..sort((left, right) => left.$2.length.compareTo(right.$2.length));
+  return candidates.firstOrNull;
+}
+
+List<String> _parts(String sentence, String language) {
+  if (language.startsWith('zh')) {
+    return sentence
+        .replaceAll(RegExp(r'[\p{P}\p{S}\s]', unicode: true), '')
+        .characters
+        .toList();
+  }
+  return sentence
+      .trim()
+      .split(RegExp(r'\s+'))
+      .map(
+        (part) =>
+            part.replaceAll(RegExp(r'^\p{P}+|\p{P}+$', unicode: true), ''),
+      )
+      .where((part) => part.isNotEmpty)
+      .toList();
 }
 
 class NotebookOrderQuestion extends StatefulWidget {
@@ -134,38 +206,8 @@ class NotebookOrderQuestion extends StatefulWidget {
 class _NotebookOrderQuestionState extends State<NotebookOrderQuestion> {
   late Future<(ExampleSentence, List<String>)?> _question = _read();
 
-  Future<(ExampleSentence, List<String>)?> _read() async {
-    final examples = await widget.load();
-    final candidates =
-        [for (final example in examples) (example, _parts(example.text))]
-            .where(
-              (item) =>
-                  item.$2.length >= 3 &&
-                  item.$2.length <= 12 &&
-                  item.$2.toSet().length > 1,
-            )
-            .toList()
-          ..sort((left, right) => left.$2.length.compareTo(right.$2.length));
-    return candidates.firstOrNull;
-  }
-
-  List<String> _parts(String sentence) {
-    if (widget.language.startsWith('zh')) {
-      return sentence
-          .replaceAll(RegExp(r'[\p{P}\p{S}\s]', unicode: true), '')
-          .characters
-          .toList();
-    }
-    return sentence
-        .trim()
-        .split(RegExp(r'\s+'))
-        .map(
-          (part) =>
-              part.replaceAll(RegExp(r'^\p{P}+|\p{P}+$', unicode: true), ''),
-        )
-        .where((part) => part.isNotEmpty)
-        .toList();
-  }
+  Future<NotebookOrderExample?> _read() async =>
+      notebookOrderExample(await widget.load(), widget.language);
 
   @override
   Widget build(BuildContext context) {
@@ -184,24 +226,49 @@ class _NotebookOrderQuestionState extends State<NotebookOrderQuestion> {
         }
         final question = snapshot.data;
         if (question == null) return Text(s.t(missingPracticeMaterial));
-        return _OrderBank(example: question.$1, answer: question.$2);
+        return NotebookOrderBank(example: question.$1, answer: question.$2);
       },
     );
   }
 }
 
-class _OrderBank extends StatefulWidget {
-  const _OrderBank({required this.example, required this.answer});
+class NotebookOrderBank extends StatefulWidget {
+  const NotebookOrderBank({
+    required this.example,
+    required this.answer,
+    this.onAnswer,
+    this.locked = false,
+    super.key,
+  });
   final ExampleSentence example;
   final List<String> answer;
+  final ValueChanged<bool?>? onAnswer;
+  final bool locked;
 
   @override
-  State<_OrderBank> createState() => _OrderBankState();
+  State<NotebookOrderBank> createState() => _OrderBankState();
 }
 
-class _OrderBankState extends State<_OrderBank> {
+class _OrderBankState extends State<NotebookOrderBank> {
   late final _bank = _shuffle();
   final _picked = <int>[];
+
+  bool? get _answer => _picked.length != _bank.length
+      ? null
+      : _picked.indexed.every(
+          (entry) => widget.answer[entry.$1] == widget.answer[entry.$2],
+        );
+
+  void _pick(int index, {required bool remove}) {
+    setState(() {
+      if (remove) {
+        _picked.remove(index);
+      } else {
+        _picked.add(index);
+      }
+    });
+    widget.onAnswer?.call(_answer);
+  }
 
   List<int> _shuffle() {
     final bank = List.generate(widget.answer.length, (i) => i)..shuffle();
@@ -225,12 +292,6 @@ class _OrderBankState extends State<_OrderBank> {
       minimumSize: const Size(44, 44),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     );
-    final complete = _picked.length == _bank.length;
-    final correct =
-        complete &&
-        _picked.indexed.every(
-          (entry) => widget.answer[entry.$1] == widget.answer[entry.$2],
-        );
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -246,7 +307,9 @@ class _OrderBankState extends State<_OrderBank> {
               for (final index in _picked)
                 OutlinedButton(
                   style: chipStyle,
-                  onPressed: () => setState(() => _picked.remove(index)),
+                  onPressed: widget.locked
+                      ? null
+                      : () => _pick(index, remove: true),
                   child: Text(widget.answer[index]),
                 ),
             ],
@@ -259,12 +322,15 @@ class _OrderBankState extends State<_OrderBank> {
               for (final index in _bank.where((i) => !_picked.contains(i)))
                 OutlinedButton(
                   style: chipStyle,
-                  onPressed: () => setState(() => _picked.add(index)),
+                  onPressed: widget.locked
+                      ? null
+                      : () => _pick(index, remove: false),
                   child: Text(widget.answer[index]),
                 ),
             ],
           ),
-          if (complete) Text(s.t(correct ? 'Correct' : 'Not quite')),
+          if (widget.onAnswer == null && _answer != null)
+            Text(s.t(_answer! ? 'Correct' : 'Not quite')),
           if (widget.example.sourceName case final source?)
             Text([source, ?widget.example.licenseName].join(' · ')),
         ],

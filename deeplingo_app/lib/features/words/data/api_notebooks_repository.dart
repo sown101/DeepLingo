@@ -120,7 +120,11 @@ class ApiNotebooksRepository {
     );
   }
 
-  Future<double> assessWord(String language, String text, Uint8List pcm) async {
+  Future<({double score, bool passed})> assessWord(
+    String language,
+    String text,
+    Uint8List pcm,
+  ) async {
     final raw = notebookObject(
       await api.postMultipart(
         '/learner/me/dictionary/pronunciation',
@@ -139,7 +143,29 @@ class ApiNotebooksRepository {
     if (score is! num || !score.isFinite || score < 0 || score > 100) {
       throw const FormatException('Invalid pronunciation score');
     }
-    return score.toDouble();
+    final band = raw['band'];
+    if (!['excellent', 'good', 'fair', 'retry'].contains(band)) {
+      throw const FormatException('Invalid pronunciation band');
+    }
+    return (score: score.toDouble(), passed: band != 'retry');
+  }
+
+  Future<Map<String, NotebookWordImage>> images(List<String> conceptIds) async {
+    if (conceptIds.isEmpty) return const {};
+    final requested = conceptIds.take(24).map(notebookId).toSet();
+    final rows = notebookRows(
+      await api.post(
+        '/learner/me/words/images',
+        body: {'concept_ids': requested.toList()},
+      ),
+    );
+    return {
+      for (final image in rows.map(NotebookWordImage.fromJson))
+        if (requested.contains(image.conceptId) &&
+            image.url.scheme == 'https' &&
+            image.url.hasAuthority)
+          image.conceptId: image,
+    };
   }
 
   Future<void> addMember(String id, String concept) async {

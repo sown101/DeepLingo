@@ -9,10 +9,13 @@ import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_mascot.dart';
+import '../../onboarding/domain/onboarding_repository.dart';
 import '../../privacy/data/account_settings_repository.dart';
 import '../data/api_notebooks_repository.dart';
 import '../data/api_words_repository.dart';
+import '../domain/notebook_review.dart';
 import '../domain/words.dart';
+import 'notebook_practice_run.dart';
 import 'notebook_practice_questions.dart';
 import 'notebook_stroke_guide.dart';
 import '../domain/notebooks.dart';
@@ -20,10 +23,16 @@ import '../domain/notebooks.dart';
 enum NotebookStudyMode { flashcards, practice, writing }
 
 class NotebookStudyScreen extends StatefulWidget {
-  const NotebookStudyScreen({required this.id, required this.mode, super.key});
+  const NotebookStudyScreen({
+    required this.id,
+    required this.mode,
+    this.reviewPlan,
+    super.key,
+  });
 
   final String id;
   final NotebookStudyMode mode;
+  final NotebookReviewPlan? reviewPlan;
 
   @override
   State<NotebookStudyScreen> createState() => _NotebookStudyScreenState();
@@ -31,7 +40,33 @@ class NotebookStudyScreen extends StatefulWidget {
 
 class _NotebookStudyScreenState extends State<NotebookStudyScreen> {
   late final _repo = context.read<ApiNotebooksRepository>();
-  late Future<NotebookDetail> _read = _repo.detail(widget.id);
+  late Future<({String language, List<NotebookMember> words})> _read =
+      _readScope();
+
+  Future<({String language, List<NotebookMember> words})> _readScope() async {
+    final scope = widget.id;
+    if (isNotebookReviewGroup(scope)) {
+      final detail = await _repo.detail(scope);
+      return (language: detail.language, words: detail.members);
+    }
+    final repo = context.read<WordsRepository>();
+    final profile = await context.read<OnboardingRepository>().loadProfile();
+    final language = profile.learningLanguageCode;
+    if (language == null) throw const FormatException('Missing study language');
+    final level = scope.startsWith('level-')
+        ? notebookReviewLevel(scope.substring(6))
+        : null;
+    final words = await repo.list(languageCode: language);
+    return (
+      language: language,
+      words: [
+        for (final word in words)
+          if (word.saved &&
+              (level == null || matchesNotebookReviewLevel(word.rung, level)))
+            NotebookMember.fromWord(word),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,20 +76,20 @@ class _NotebookStudyScreenState extends State<NotebookStudyScreen> {
         title: Text(
           s.t(switch (widget.mode) {
             NotebookStudyMode.flashcards => 'Flashcard',
-            NotebookStudyMode.practice => 'Learn',
+            NotebookStudyMode.practice =>
+              widget.reviewPlan == null ? 'Learn' : 'Review',
             NotebookStudyMode.writing => 'Writing',
           }),
         ),
       ),
-      body: FutureBuilder<NotebookDetail>(
+      body: FutureBuilder(
         future: _read,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
               child: AppTextButton(
                 label: s.t('Retry notebook'),
-                onPressed: () =>
-                    setState(() => _read = _repo.detail(widget.id)),
+                onPressed: () => setState(() => _read = _readScope()),
               ),
             );
           }
@@ -62,9 +97,22 @@ class _NotebookStudyScreenState extends State<NotebookStudyScreen> {
           if (data == null) {
             return Center(child: Text(s.t('Loading the notebook…')));
           }
+          if (widget.reviewPlan case final plan?
+              when widget.mode == NotebookStudyMode.practice) {
+            return NotebookPracticeRun(
+              plan: plan,
+              words: data.words,
+              language: data.language,
+              pronounce: (word) => showDialog<bool>(
+                context: context,
+                builder: (_) =>
+                    _WordPronunciation(word: word, language: data.language),
+              ),
+            );
+          }
           final writing = widget.mode == NotebookStudyMode.writing;
           final words = writing
-              ? data.members
+              ? data.words
                     .where(
                       (word) =>
                           data.language.startsWith('zh') &&
@@ -74,7 +122,7 @@ class _NotebookStudyScreenState extends State<NotebookStudyScreen> {
                           ).hasMatch(word.text),
                     )
                     .toList()
-              : data.members;
+              : data.words;
           if (words.isEmpty) {
             return Center(
               child: Padding(
@@ -203,18 +251,8 @@ class _NotebookStudyState extends State<_NotebookStudy> {
   }
 
   void _check(NotebookMember word) {
-    String normal(String input) => input
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\p{P}+$', unicode: true), '')
-        .replaceAll(RegExp(r'\s+'), ' ');
-    final answer = normal(_answer.text);
-    if (answer.isEmpty) return;
-    setState(
-      () => _correct =
-          answer == normal(word.text) ||
-          (word.traditional != null && answer == normal(word.traditional!)),
-    );
+    final answer = notebookTypedAnswer(_answer.text, word);
+    if (answer != null) setState(() => _correct = answer);
   }
 
   @override
@@ -442,6 +480,7 @@ class _WordPronunciationState extends State<_WordPronunciation> {
   String? _principal;
   String? _error;
   double? _score;
+  bool? _passed;
   bool _busy = false;
 
   Future<void> _start() async {
@@ -499,13 +538,16 @@ class _WordPronunciationState extends State<_WordPronunciation> {
         );
         return;
       }
-      final score = await repository.assessWord(
+      final result = await repository.assessWord(
         widget.language,
         widget.word.text,
         pcm,
       );
       if (mounted && _principal == session?.principalId) {
-        setState(() => _score = score);
+        setState(() {
+          _score = result.score;
+          _passed = _passed == true || result.passed;
+        });
       }
     } catch (_) {
       if (mounted) {
@@ -545,7 +587,7 @@ class _WordPronunciationState extends State<_WordPronunciation> {
       actions: [
         AppTextButton(
           label: s.t('Close'),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.pop(context, _passed),
         ),
         AppPrimaryButton(
           label: s.t(recording ? 'Stop' : 'Record'),

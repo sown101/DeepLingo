@@ -8,6 +8,7 @@ import '../../../core/l10n/review_strings.dart';
 import '../../shared/learner_scope.dart';
 import '../data/api_notebooks_repository.dart';
 import '../domain/notebooks.dart';
+import 'notebook_review_setup.dart';
 import 'notebook_study_screen.dart';
 
 class NotebookScreen extends StatefulWidget {
@@ -212,11 +213,10 @@ class _NotebookScreenState extends State<NotebookScreen>
               ),
               ElevatedButton(
                 key: const Key('review-notebook'),
-                onPressed: () => context.go(
-                  Uri(
-                    path: AppRoutes.review,
-                    queryParameters: {'group_id': detail.id},
-                  ).toString(),
+                onPressed: () => openNotebookReviewSetup(
+                  context,
+                  scope: detail.id,
+                  words: detail.members,
                 ),
                 child: Text(s.t('Review this notebook')),
               ),

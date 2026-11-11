@@ -54,8 +54,19 @@ class ApiQuickReviewRepository {
   const ApiQuickReviewRepository(this.api, {required this.pending});
   final ApiClient api;
   final PendingAttemptStore pending;
-  static String scope(String? groupId, String questionType) =>
-      'quick-review:${groupId ?? 'all'}:$questionType';
+  static const maxConceptIds = 50;
+
+  static String scope(
+    String? groupId,
+    String questionType, {
+    List<String> conceptIds = const [],
+  }) {
+    final base = 'quick-review:${groupId ?? 'all'}:$questionType';
+    if (conceptIds.isEmpty) return base;
+    final ids = conceptIds.take(maxConceptIds).toSet().toList()..sort();
+    return '$base:${ids.join(',')}';
+  }
+
   Map<String, String> _query(String? groupId, String questionType) => {
     'group_id': ?groupId,
     'question_type': questionType,
@@ -83,15 +94,20 @@ class ApiQuickReviewRepository {
 
   Future<LearningSessionSummary> start(
     String? groupId,
-    String questionType,
-  ) async {
+    String questionType, {
+    List<String> conceptIds = const [],
+  }) async {
+    final ids = conceptIds.take(maxConceptIds).map(_identity).toList();
     // ApiClient.post has no query parameter; selectors stay in the URL.
     final result = LearningSessionSummary.fromJson(
       _object(
         await api.request(
           'POST',
           '/learner/me/quick-review/sessions',
-          query: _query(groupId, questionType),
+          query: {
+            ..._query(groupId, questionType),
+            if (ids.isNotEmpty) 'concept_ids': ids,
+          },
           body: const <String, Object?>{},
         ),
       ),

@@ -46,7 +46,7 @@ class ApiClient {
   /// its server-side effect is unknown to the client (read caches go stale).
   final VoidCallback? onWrite;
 
-  Future<Object?> get(String path, {Map<String, String>? query}) =>
+  Future<Object?> get(String path, {Map<String, Object>? query}) =>
       request('GET', path, query: query);
   Future<Object?> post(String path, {Object? body}) =>
       request('POST', path, body: body);
@@ -56,7 +56,7 @@ class ApiClient {
   Future<Object?> request(
     String method,
     String path, {
-    Map<String, String>? query,
+    Map<String, Object>? query,
     Object? body,
   }) => _send(method, path, query: query, build: (uri, token) {
     final request = http.Request(method, uri);
@@ -102,7 +102,7 @@ class ApiClient {
   Future<Object?> _send(
     String method,
     String path, {
-    Map<String, String>? query,
+    Map<String, Object>? query,
     Duration? timeoutOverride,
     required http.BaseRequest Function(Uri uri, String token) build,
   }) async {
@@ -122,7 +122,7 @@ class ApiClient {
   Future<Object?> _sendOnce(
     String method,
     String path, {
-    Map<String, String>? query,
+    Map<String, Object>? query,
     Duration? timeoutOverride,
     required http.BaseRequest Function(Uri uri, String token) build,
     bool retriedAfterRefresh = false,
@@ -144,7 +144,7 @@ class ApiClient {
       queryParameters: query,
     );
     try {
-      if (kDebugMode) debugPrint('API $method $uri');
+      if (kDebugMode) debugPrint('API $method ${uri.path}');
       final streamed = await _http.send(build(uri, token)).timeout(limit);
       final response = await http.Response.fromStream(streamed).timeout(limit);
       if (session.principalId != principal ||
