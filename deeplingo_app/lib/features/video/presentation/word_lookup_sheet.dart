@@ -1,15 +1,23 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:just_audio/just_audio.dart';
 
+import '../../../core/auth/session_manager.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_buttons.dart';
+import '../../../design_system/components/app_card.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_loading.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
 import '../../../design_system/tokens/app_spacing.dart';
 import '../../../design_system/tokens/app_typography.dart';
+import '../../words/data/api_notebooks_repository.dart';
 import '../../words/domain/words.dart';
 import '../../words/presentation/word_actions.dart';
 import '../domain/word_lookup.dart';
@@ -41,15 +49,52 @@ class WordLookupSheet extends StatefulWidget {
 
 class _WordLookupSheetState extends State<WordLookupSheet> {
   late Future<WordLookup> _future = widget.load();
+  AudioPlayer? _player;
+  bool _loadingAudio = false;
+  bool _audioFailed = false;
+
+  Future<void> _playAudio(
+    ApiNotebooksRepository repository,
+    String text,
+  ) async {
+    if (_loadingAudio) return;
+    final session = context.read<SessionManager?>();
+    final principal = session?.principalId;
+    setState(() {
+      _loadingAudio = true;
+      _audioFailed = false;
+    });
+    try {
+      final player = _player ??= AudioPlayer();
+      await player.stop();
+      final bytes = await repository.wordAudio(widget.notebookLanguage!, text);
+      if (!mounted || principal != session?.principalId) return;
+      await player.setAudioSource(_WordAudio(bytes));
+      if (!mounted || principal != session?.principalId) return;
+      await player.play();
+    } catch (_) {
+      if (mounted) setState(() => _audioFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingAudio = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_player?.dispose());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
+    final repository = context.read<ApiNotebooksRepository?>();
     return SafeArea(
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: math.max(240, MediaQuery.sizeOf(context).height * .7),
+          maxHeight: math.max(240, MediaQuery.sizeOf(context).height * .82),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -62,21 +107,60 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
             future: _future,
             builder: (context, snapshot) {
               final data = snapshot.data;
+              final headword = data?.headword;
               return SingleChildScrollView(
                 child: Column(
                   key: const Key('word-lookup-sheet'),
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      data?.unitText ?? widget.selected,
-                      style: AppTypography.titleLarge.copyWith(
-                        color: theme.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                data?.unitText ?? widget.selected,
+                                style: AppTypography.headlineLarge.copyWith(
+                                  color: theme.textPrimary,
+                                ),
+                              ),
+                              if (data?.reading case final reading?)
+                                Text(
+                                  reading,
+                                  style: AppTypography.bodyMedium.copyWith(
+                                    color: theme.primary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (repository != null &&
+                            widget.notebookLanguage != null &&
+                            headword != null &&
+                            headword.runes.length <= 60)
+                          IconButton(
+                            tooltip: s.t('Listen'),
+                            onPressed: _loadingAudio
+                                ? null
+                                : () => _playAudio(repository, headword),
+                            icon: const AppIcon.named(WebIconName.sound),
+                          ),
+                      ],
                     ),
+                    if (_audioFailed)
+                      Text(
+                        s.t('Audio is not available for this word.'),
+                        style: TextStyle(color: theme.error),
+                      ),
                     const SizedBox(height: AppSpacing.md),
                     if (snapshot.connectionState != ConnectionState.done)
-                      const AppLoading(message: 'Looking up…')
+                      AppLoading(
+                        message: s.t('Looking up “{selected}”…', {
+                          'selected': widget.selected,
+                        }),
+                      )
                     else if (snapshot.hasError)
                       _ErrorBody(
                         message: _message(snapshot.error),
@@ -198,10 +282,43 @@ class _LookupBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
         ],
         if (data.pattern.isNotEmpty) ...[
-          Text(s.t('Structure'), style: label),
-          Text(data.pattern.join(' + '), style: body),
-          if (data.patternExplanation case final explanation?)
-            Text(explanation),
+          AppCard(
+            key: const Key('lookup-grammar-pattern'),
+            variant: AppCardVariant.elevated,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.t('Grammar pattern in this sentence'), style: label),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final part in data.pattern)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: theme.primaryContainer,
+                          borderRadius: AppRadius.borderSm,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Text(part, style: body),
+                        ),
+                      ),
+                  ],
+                ),
+                if (data.patternExplanation case final explanation?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(explanation),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
         ],
         if (data.note case final note?) ...[
@@ -270,6 +387,7 @@ class _LookupBody extends StatelessWidget {
           WordActions(
             request: saveRequest!(data),
             notebookLanguage: notebookLanguage,
+            notebookPicker: true,
           ),
         ],
       ],
@@ -294,4 +412,25 @@ class _ErrorBody extends StatelessWidget {
       AppSecondaryButton(label: 'Retry', onPressed: onRetry),
     ],
   );
+}
+
+// ignore: experimental_member_use
+class _WordAudio extends StreamAudioSource {
+  _WordAudio(this.bytes);
+  final Uint8List bytes;
+
+  @override
+  // ignore: experimental_member_use
+  Future<StreamAudioResponse> request([int? start, int? end]) async {
+    final from = start ?? 0;
+    final to = end ?? bytes.length;
+    // ignore: experimental_member_use
+    return StreamAudioResponse(
+      sourceLength: bytes.length,
+      contentLength: to - from,
+      offset: from,
+      stream: Stream.value(bytes.sublist(from, to)),
+      contentType: 'audio/mpeg',
+    );
+  }
 }

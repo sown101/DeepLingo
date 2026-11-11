@@ -20,12 +20,14 @@ class WordActions extends StatefulWidget {
     required this.request,
     this.onKnownCheck,
     this.notebookLanguage,
+    this.notebookPicker = false,
     super.key,
   });
 
   final SaveWordRequest request;
   final VoidCallback? onKnownCheck;
   final String? notebookLanguage;
+  final bool notebookPicker;
 
   @override
   State<WordActions> createState() => _WordActionsState();
@@ -33,6 +35,7 @@ class WordActions extends StatefulWidget {
 
 class _WordActionsState extends State<WordActions> {
   bool _saving = false;
+  bool _picking = false;
   MyWord? _saved;
   String? _error;
   Future<List<NotebookSummary>>? _notebooks;
@@ -42,7 +45,7 @@ class _WordActionsState extends State<WordActions> {
   @override
   void initState() {
     super.initState();
-    _loadNotebooks();
+    if (!widget.notebookPicker) _loadNotebooks();
   }
 
   void _loadNotebooks() {
@@ -103,12 +106,18 @@ class _WordActionsState extends State<WordActions> {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final saved = _saved;
+    final canPickNotebook =
+        widget.notebookPicker &&
+        (widget.notebookLanguage?.isNotEmpty ?? false) &&
+        context.read<ApiNotebooksRepository?>() != null;
     final s = ReviewStrings.of(context);
     return Column(
       key: const Key('word-actions'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_notebooks != null && saved == null)
+        if (_notebooks != null &&
+            saved == null &&
+            (!widget.notebookPicker || _picking))
           FutureBuilder<List<NotebookSummary>>(
             future: _notebooks,
             builder: (context, snapshot) => Column(
@@ -148,40 +157,56 @@ class _WordActionsState extends State<WordActions> {
               ],
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: AppSecondaryButton(
-                key: const Key('save-word'),
-                label: saved == null
-                    ? (_chosen.isEmpty
-                          ? s.t('Add to my words')
-                          : s.t('Save to {n} places', {
-                              'n': _chosen.length + 1,
-                            }))
-                    : saved.list == WordList.known
-                    ? s.t('Already known')
-                    : s.t('Saved to my words'),
-                icon: saved == null
-                    ? Icons.bookmark_add_outlined
-                    : Icons.bookmark_added_rounded,
-                isLoading: _saving,
-                onPressed: saved == null && !_saving ? _save : null,
-              ),
-            ),
-            if (widget.onKnownCheck != null) ...[
-              const SizedBox(width: AppSpacing.md),
+        if (canPickNotebook && saved == null)
+          AppPrimaryButton(
+            key: const Key('lookup-notebook-picker'),
+            label: s.t(_picking ? 'Done' : 'Save word to notebook'),
+            icon: _picking ? Icons.check : Icons.keyboard_arrow_down,
+            isLoading: _saving,
+            onPressed: _saving
+                ? null
+                : _picking
+                ? _save
+                : () => setState(() {
+                    _loadNotebooks();
+                    _picking = true;
+                  }),
+          )
+        else
+          Row(
+            children: [
               Expanded(
                 child: AppSecondaryButton(
-                  key: const Key('known-check'),
-                  label: 'I know this',
-                  icon: Icons.task_alt_rounded,
-                  onPressed: widget.onKnownCheck,
+                  key: const Key('save-word'),
+                  label: saved == null
+                      ? (_chosen.isEmpty
+                            ? s.t('Add to my words')
+                            : s.t('Save to {n} places', {
+                                'n': _chosen.length + 1,
+                              }))
+                      : saved.list == WordList.known
+                      ? s.t('Already known')
+                      : s.t('Saved to my words'),
+                  icon: saved == null
+                      ? Icons.bookmark_add_outlined
+                      : Icons.bookmark_added_rounded,
+                  isLoading: _saving,
+                  onPressed: saved == null && !_saving ? _save : null,
                 ),
               ),
+              if (widget.onKnownCheck != null) ...[
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: AppSecondaryButton(
+                    key: const Key('known-check'),
+                    label: 'I know this',
+                    icon: Icons.task_alt_rounded,
+                    onPressed: widget.onKnownCheck,
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
         if (widget.onKnownCheck != null) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(

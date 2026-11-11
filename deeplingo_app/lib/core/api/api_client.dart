@@ -58,16 +58,37 @@ class ApiClient {
     String path, {
     Map<String, Object>? query,
     Object? body,
-  }) => _send(method, path, query: query, build: (uri, token) {
-    final request = http.Request(method, uri);
-    request.headers.addAll({
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    });
-    if (body != null) request.body = jsonEncode(body);
-    return request;
-  });
+  }) => _send(
+    method,
+    path,
+    query: query,
+    build: (uri, token) {
+      final request = http.Request(method, uri);
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      });
+      if (body != null) request.body = jsonEncode(body);
+      return request;
+    },
+  );
+
+  Future<Uint8List> getBytes(
+    String path, {
+    required String contentType,
+    Map<String, Object>? query,
+  }) async => (await _send(
+    'GET',
+    path,
+    query: query,
+    acceptBytes: contentType,
+    build: (uri, token) => http.Request('GET', uri)
+      ..headers.addAll({
+        'Accept': contentType,
+        'Authorization': 'Bearer $token',
+      }),
+  )) as Uint8List;
 
   /// Multipart POST; the JSON response contract and failures match [request].
   Future<Object?> postMultipart(
@@ -104,6 +125,7 @@ class ApiClient {
     String path, {
     Map<String, Object>? query,
     Duration? timeoutOverride,
+    String? acceptBytes,
     required http.BaseRequest Function(Uri uri, String token) build,
   }) async {
     try {
@@ -112,6 +134,7 @@ class ApiClient {
         path,
         query: query,
         timeoutOverride: timeoutOverride,
+        acceptBytes: acceptBytes,
         build: build,
       );
     } finally {
@@ -124,6 +147,7 @@ class ApiClient {
     String path, {
     Map<String, Object>? query,
     Duration? timeoutOverride,
+    String? acceptBytes,
     required http.BaseRequest Function(Uri uri, String token) build,
     bool retriedAfterRefresh = false,
   }) async {
@@ -153,6 +177,15 @@ class ApiClient {
       }
       if (kDebugMode) debugPrint('API $method $path -> ${response.statusCode}');
       onRequest?.call(method, path, response.statusCode); // No JWTs or bodies.
+      if (acceptBytes != null &&
+          response.statusCode >= 200 &&
+          response.statusCode < 300) {
+        final type = response.headers['content-type']?.split(';').first.trim();
+        if (type != acceptBytes || response.bodyBytes.isEmpty) {
+          throw const UnknownFailure(detail: 'Unexpected binary API response');
+        }
+        return response.bodyBytes;
+      }
       Object? decoded;
       if (response.body.isNotEmpty) {
         try {
@@ -170,6 +203,7 @@ class ApiClient {
             path,
             query: query,
             timeoutOverride: timeoutOverride,
+            acceptBytes: acceptBytes,
             build: build,
             retriedAfterRefresh: true,
           );
