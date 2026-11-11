@@ -24,6 +24,11 @@ class WordLookup {
     this.level,
     this.source,
     this.senseId,
+    this.pattern = const [],
+    this.patternExplanation,
+    this.examples = const [],
+    this.contextBefore,
+    this.contextAfter,
   });
 
   final int selectionStart;
@@ -45,6 +50,11 @@ class WordLookup {
 
   /// The dictionary sense the server chose; sent back as-is to save the word.
   final String? senseId;
+  final List<String> pattern;
+  final String? patternExplanation;
+  final List<({String text, String translation})> examples;
+  final String? contextBefore;
+  final String? contextAfter;
 
   bool get fromDictionary => provenance == 'translated_from_sense';
 
@@ -120,6 +130,26 @@ class WordLookup {
       level: _optional(json, 'level'),
       source: source,
       senseId: _optional(json, 'sense_id'),
+      pattern: List.unmodifiable(
+        (json['pattern'] as List? ?? const []).map((item) {
+          if (item is! String || item.trim().isEmpty) {
+            throw const FormatException('Invalid lookup pattern');
+          }
+          return item;
+        }),
+      ),
+      patternExplanation: _optional(json, 'pattern_explanation'),
+      examples: List.unmodifiable(
+        (json['examples'] as List? ?? const []).map((item) {
+          final row = videoObject(item);
+          return (
+            text: requiredText(row, 'text'),
+            translation: requiredText(row, 'translation'),
+          );
+        }),
+      ),
+      contextBefore: _optional(json, 'context_before'),
+      contextAfter: _optional(json, 'context_after'),
     );
   }
 }

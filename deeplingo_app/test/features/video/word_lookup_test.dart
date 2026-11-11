@@ -35,6 +35,43 @@ Map<String, Object?> _giveUp() => {
 };
 
 void main() {
+  testWidgets(
+    'phrase shows the server structure, example and adjacent context',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WordLookupSheet(
+              selected: 'up',
+              load: () async => WordLookup.fromJson({
+                ..._giveUp(),
+                'pattern': ['give up', 'verb-ing'],
+                'pattern_explanation': 'Use a gerund.',
+                'examples': [
+                  {'text': 'Give up worrying.', 'translation': 'Đừng lo nữa.'},
+                ],
+                'context_before': 'She made a decision.',
+                'context_after': 'She felt better.',
+              }, _segment),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('give up + verb-ing'), findsOneWidget);
+      expect(find.text('Use a gerund.'), findsOneWidget);
+      expect(find.text('Give up worrying.'), findsOneWidget);
+      expect(
+        find.textContaining('She made a decision.', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('She felt better.', findRichText: true),
+        findsOneWidget,
+      );
+    },
+  );
+
   test('the decoder accepts a phrase containing the selection', () {
     final lookup = WordLookup.fromJson(_giveUp(), _segment);
     expect(lookup.isPhrase, isTrue);

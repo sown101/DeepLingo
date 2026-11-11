@@ -110,8 +110,8 @@ void main() {
       expect(find.byKey(const Key('region-picking-hint')), findsNothing);
       expect(find.textContaining('Study part'), findsOneWidget);
       expect(find.textContaining('00:00–00:06 · 3 sentences'), findsOneWidget);
-      // Choosing never seeked the video or looked a word up.
-      expect(media.sought, isNull);
+      expect(media.sought, Duration.zero);
+      expect(media.plays, 1);
       expect(repository.lookups, isEmpty);
     },
   );
@@ -159,15 +159,22 @@ void main() {
     );
   });
 
-  regionTest('play part plays from the part start', (tester) async {
-    await workspace.saveRegion('1', '3');
-    await tester.pump();
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('region-play')));
-    await tester.pump();
-    expect(media.sought, const Duration(milliseconds: 2000));
-    expect(media.plays, 1);
-  });
+  regionTest(
+    'manual selection plays from the part start without a separate button',
+    (tester) async {
+      await tester.tap(find.byKey(const Key('region-choose')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('segment-1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('segment-1')));
+      await tester.pump();
+      await tester.pump();
+      expect(repository.savedRegions, [('1', '1')]);
+      expect(find.byKey(const Key('region-play')), findsNothing);
+      expect(media.sought, const Duration(milliseconds: 2000));
+      expect(media.plays, 1);
+    },
+  );
 
   regionTest('shows how far the words of the part are prepared', (
     tester,

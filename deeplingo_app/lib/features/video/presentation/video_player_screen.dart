@@ -346,6 +346,16 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   /// Any tapped word: the server finds the dictionary word or phrase containing it.
+  Future<void> _pickPart(
+    TranscriptSegmentView segment,
+    List<TranscriptSegmentView> segments,
+  ) async {
+    final workspace = context.read<WatchWorkspaceCubit>();
+    final video = context.read<VideoCubit>();
+    final selected = await workspace.pickSegment(segment, segments);
+    if (selected != null && mounted) await video.playFrom(selected.startMs);
+  }
+
   Future<void> _lookupWord(
     TranscriptSegmentView segment,
     int start,
@@ -379,6 +389,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         showDragHandle: true,
         builder: (_) => WordLookupSheet(
           selected: String.fromCharCodes(runes.sublist(start, end)),
+          segmentText: segment.text,
+          notebookLanguage: video.state.transcript?.languageCode,
           load: () => repository.lookupWord(
             video.libraryItemId,
             segment,
@@ -612,9 +624,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                             const _ResumeNotes(),
                             if (state.transcript != null)
                               WatchRegionBar(
-                                onPlayPart: (region) => unawaited(
-                                  cubit.playClip(region.startMs, region.endMs),
-                                ),
+                                onStartPart: (region) =>
+                                    unawaited(cubit.playFrom(region.startMs)),
                                 onFinish: () {
                                   unawaited(cubit.pause());
                                   unawaited(
@@ -922,12 +933,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                 child: InkWell(
                   borderRadius: AppRadius.borderMd,
                   onTap: picking
-                      ? () => unawaited(
-                          context.read<WatchWorkspaceCubit>().pickSegment(
-                            segment,
-                            segments,
-                          ),
-                        )
+                      ? () => unawaited(_pickPart(segment, segments))
                       : () => cubit.seekSegment(index),
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpacing.md),
@@ -946,18 +952,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                           occurrences: segment.learningObjects,
                           // Choosing the part: a tap is a choice, not a lookup.
                           onOccurrenceTap: (covering) => picking
-                              ? unawaited(
-                                  context
-                                      .read<WatchWorkspaceCubit>()
-                                      .pickSegment(segment, segments),
-                                )
+                              ? unawaited(_pickPart(segment, segments))
                               : _inspectOccurrence(segment, covering),
                           onWordTap: (start, end) => picking
-                              ? unawaited(
-                                  context
-                                      .read<WatchWorkspaceCubit>()
-                                      .pickSegment(segment, segments),
-                                )
+                              ? unawaited(_pickPart(segment, segments))
                               : _lookupWord(segment, start, end),
                           unspaced: state.transcript?.isUnspaced ?? false,
                           accent: theme.primary,

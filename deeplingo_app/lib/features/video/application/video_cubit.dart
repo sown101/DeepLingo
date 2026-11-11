@@ -209,6 +209,14 @@ class VideoCubit extends Cubit<VideoState> {
     if (!_background) await _command((player) => player.play());
   }
 
+  Future<void> playFrom(int startMs) async {
+    _clip = null;
+    await _command((player) async {
+      await player.seek(Duration(milliseconds: startMs));
+      if (!_background) await player.play();
+    });
+  }
+
   Future<void> pause() => _command((player) => player.pause());
 
   _Clip? _clip;
