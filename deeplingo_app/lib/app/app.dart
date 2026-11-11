@@ -10,6 +10,7 @@ import '../core/auth/session_manager.dart';
 import '../core/cache/read_cache.dart';
 import '../core/l10n/review_strings.dart';
 import '../design_system/theme/app_theme.dart';
+import '../design_system/theme/theme_preference.dart';
 import '../features/auth/application/auth_bloc.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/concept/data/api_concept_repository.dart';
@@ -67,6 +68,7 @@ class DeepLingoV2App extends StatelessWidget {
   Widget build(BuildContext context) => MultiProvider(
     providers: [
       ChangeNotifierProvider<SessionManager>.value(value: session),
+      ChangeNotifierProvider(create: (_) => ThemePreference()..load()),
       ChangeNotifierProvider<ReadCache>.value(value: readCache),
       RepositoryProvider<ApiClient>.value(value: api),
       RepositoryProvider<AuthRepository>.value(value: authRepository),
@@ -123,6 +125,9 @@ class DeepLingoV2App extends StatelessWidget {
       RepositoryProvider<LearnerStatsRepository>(
         create: (context) => context.read<ApiLearnerStatsRepository>(),
       ),
+      RepositoryProvider<PronunciationProgressRepository>(
+        create: (context) => context.read<ApiLearnerStatsRepository>(),
+      ),
       RepositoryProvider<ReviewForecastRepository>(
         create: (context) => context.read<ApiLearnerStatsRepository>(),
       ),
@@ -156,8 +161,8 @@ class DeepLingoV2App extends StatelessWidget {
           title: 'DeepLingo V2',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          // Locked to light until a dark design exists (owner decision 2026-10-14).
-          themeMode: ThemeMode.light,
+          themeMode: context.watch<ThemePreference>().mode,
+          themeAnimationDuration: Duration.zero,
           routerConfig: router,
         ),
       ),

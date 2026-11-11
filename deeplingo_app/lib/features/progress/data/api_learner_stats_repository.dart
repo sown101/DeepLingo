@@ -7,7 +7,10 @@ String _utcOffsetMinutes() =>
     DateTime.now().timeZoneOffset.inMinutes.toString();
 
 class ApiLearnerStatsRepository
-    implements LearnerStatsRepository, ReviewForecastRepository {
+    implements
+        LearnerStatsRepository,
+        ReviewForecastRepository,
+        PronunciationProgressRepository {
   const ApiLearnerStatsRepository(this._api);
 
   final ApiClient _api;
@@ -18,6 +21,15 @@ class ApiLearnerStatsRepository
         await _api.get(
           '/learner/me/activity-calendar',
           query: {'days': '$days', 'utc_offset_minutes': _utcOffsetMinutes()},
+        ),
+      );
+
+  @override
+  Future<List<PronunciationDay>> loadPronunciation(String language) async =>
+      decodePronunciationProgress(
+        await _api.get(
+          '/learner/me/progress/pronunciation',
+          query: {'language': language},
         ),
       );
 
