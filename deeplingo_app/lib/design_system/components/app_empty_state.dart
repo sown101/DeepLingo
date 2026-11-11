@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
@@ -39,7 +40,7 @@ class AppEmptyState extends StatelessWidget {
                 color: theme.surfaceSubtle,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 32, color: theme.textSecondary),
+              child: AppIcon(icon, size: 32, color: theme.textSecondary),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(

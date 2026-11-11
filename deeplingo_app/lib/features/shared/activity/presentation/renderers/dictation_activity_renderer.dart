@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../design_system/components/app_icon.dart';
 import '../../../../../design_system/components/app_buttons.dart';
 import '../../../../../design_system/components/app_card.dart';
 import '../../../../../design_system/components/app_text_field.dart';
@@ -158,7 +159,7 @@ class DictationActivityWidget extends StatelessWidget {
                           onTap: controlsEnabled ? onPlayPause : null,
                           child: Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Icon(
+                            child: AppIcon(
                               isPlaying
                                   ? Icons.pause_rounded
                                   : Icons.play_arrow_rounded,

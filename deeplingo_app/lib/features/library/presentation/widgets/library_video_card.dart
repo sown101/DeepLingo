@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
 import '../../../../core/l10n/review_strings.dart';
@@ -246,7 +247,7 @@ class _FallbackThumbnail extends StatelessWidget {
     return ColoredBox(
       color: theme.surfaceSubtle,
       child: Center(
-        child: Icon(
+        child: AppIcon(
           Icons.ondemand_video_rounded,
           color: theme.textTertiary,
           size: 28,

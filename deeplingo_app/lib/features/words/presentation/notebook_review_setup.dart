@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../design_system/components/app_icon.dart';
 import '../../../app/router.dart';
 import '../../../core/auth/session_manager.dart';
 import '../../../core/l10n/review_strings.dart';
@@ -102,7 +103,7 @@ class _NotebookReviewSetupState extends State<NotebookReviewSetup> {
             trailing: IconButton(
               tooltip: s.t('Close'),
               onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close),
+              icon: const AppIcon(Icons.close),
             ),
           ),
           Flexible(

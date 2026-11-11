@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
@@ -100,14 +101,14 @@ class WatchRegionBar extends StatelessWidget {
                   if (parts.length > 1) ...[
                     IconButton(
                       tooltip: s.t('Previous part'),
-                      icon: const Icon(Icons.chevron_left),
+                      icon: const AppIcon(Icons.chevron_left),
                       onPressed: busy || selected <= 0
                           ? null
                           : () => choose(selected - 1),
                     ),
                     IconButton(
                       tooltip: s.t('Next part'),
-                      icon: const Icon(Icons.chevron_right),
+                      icon: const AppIcon(Icons.chevron_right),
                       onPressed:
                           busy || selected < 0 || selected == parts.length - 1
                           ? null

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_motion.dart';
 import '../tokens/app_typography.dart';
@@ -149,7 +150,7 @@ class _TabButton extends StatelessWidget {
                 scale: selected && duration != Duration.zero ? 1.08 : 1,
                 duration: duration,
                 curve: AppMotion.bounceSubtle,
-                child: Icon(
+                child: AppIcon(
                   selected ? item.selectedIcon : item.icon,
                   color: color,
                   size: 20,

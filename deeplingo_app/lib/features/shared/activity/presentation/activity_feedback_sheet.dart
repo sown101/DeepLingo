@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../../design_system/components/app_buttons.dart';
 import '../../../../../design_system/components/app_entrance.dart';
 import '../../../../../design_system/tokens/app_motion.dart';
@@ -68,8 +69,8 @@ class ActivityFeedbackSheet extends StatelessWidget {
     final Widget heading = Row(
       children: [
         resolvedOutcome == ActivityAssessmentOutcome.correct
-            ? AppPop(child: Icon(icon, color: fgColor, size: 28))
-            : Icon(icon, color: fgColor, size: 28),
+            ? AppPop(child: AppIcon(icon, color: fgColor, size: 28))
+            : AppIcon(icon, color: fgColor, size: 28),
         const SizedBox(width: AppSpacing.sm),
         Flexible(
           child: Text(

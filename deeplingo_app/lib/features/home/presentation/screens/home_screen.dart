@@ -9,6 +9,7 @@ import '../../../../app/router.dart';
 import '../../../../core/auth/session_manager.dart';
 import '../../../../core/cache/revalidate_when_visible.dart';
 import '../../../../core/l10n/review_strings.dart';
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_card.dart';
 import '../../../../design_system/components/app_mascot.dart';
@@ -271,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen> with RevalidateWhenVisible {
                       IconButton(
                         tooltip: s.t('Profile'),
                         onPressed: () => context.go(AppRoutes.profile),
-                        icon: const Icon(Icons.person_rounded),
+                        icon: const AppIcon(Icons.person_rounded),
                       ),
                     ],
                   ),
@@ -398,7 +399,7 @@ class _ResumeVideo extends StatelessWidget {
               IconButton(
                 tooltip: s.t('Not today'),
                 onPressed: busy ? null : onDismiss,
-                icon: const Icon(Icons.close_rounded),
+                icon: const AppIcon(Icons.close_rounded),
               ),
             ],
           ),

@@ -9,6 +9,7 @@ import '../data/account_settings_repository.dart';
 import '../data/data_export_saver.dart';
 import 'profile_settings.dart';
 import '../../../design_system/components/app_card.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_entrance.dart';
 import '../../../design_system/components/app_mascot.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -283,7 +284,7 @@ class _SettingsRow extends StatelessWidget {
                     color: color,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, size: 18, color: Colors.white),
+                  child: AppIcon(icon, size: 18, color: Colors.white),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -301,7 +302,7 @@ class _SettingsRow extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 else if (showChevron)
-                  Icon(Icons.chevron_right_rounded, color: theme.textTertiary),
+                  AppIcon(Icons.chevron_right_rounded, color: theme.textTertiary),
               ],
             ),
           ),

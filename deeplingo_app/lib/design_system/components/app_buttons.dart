@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_motion.dart';
 import '../tokens/app_spacing.dart';
@@ -68,7 +69,7 @@ class AppPrimaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 20),
+                    AppIcon(icon, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Flexible(
@@ -150,7 +151,7 @@ class AppSecondaryButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 20),
+                    AppIcon(icon, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                   ],
                   Flexible(
@@ -202,7 +203,7 @@ class AppTextButton extends StatelessWidget {
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 16),
+                AppIcon(icon, size: 16),
                 const SizedBox(width: AppSpacing.xs),
                 Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
               ],
@@ -212,7 +213,7 @@ class AppTextButton extends StatelessWidget {
   }
 }
 
-/// Accessible icon button adhering to minimum 44x44 touch targets.
+/// Accessible icon button adhering to minimum 48x48 touch targets.
 class AppIconButton extends StatelessWidget {
   const AppIconButton({
     required this.icon,
@@ -233,11 +234,11 @@ class AppIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     return IconButton(
-      icon: Icon(icon, size: size),
+      icon: AppIcon(icon, size: size),
       tooltip: tooltip,
       onPressed: onPressed,
       color: color ?? theme.textPrimary,
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       splashRadius: 24,
     );
   }

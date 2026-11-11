@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
@@ -93,7 +94,7 @@ class _GrammarSheetState extends State<GrammarSheet> {
                   IconButton(
                     key: const Key('grammar-close'),
                     tooltip: s.t('Close grammar explanation'),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const AppIcon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],

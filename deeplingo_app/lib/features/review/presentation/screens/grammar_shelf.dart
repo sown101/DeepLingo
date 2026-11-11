@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/l10n/review_strings.dart';
+import '../../../../design_system/components/app_icon.dart';
 import '../../../../design_system/components/app_card.dart';
 import '../../domain/grammar_review.dart';
 
@@ -124,7 +125,7 @@ class _GrammarShelfState extends State<GrammarShelf> {
                                         'wrong': point.incorrectCount,
                                       }),
                               ),
-                              trailing: const Icon(Icons.chevron_right),
+                              trailing: const AppIcon(Icons.chevron_right),
                               onTap: widget.busy
                                   ? null
                                   : () => setState(() => _point = point),

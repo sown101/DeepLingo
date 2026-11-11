@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_banner.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
@@ -106,14 +107,14 @@ class _ShadowingPanelState extends State<ShadowingPanel> {
               onPressed: idle && state.index > 0
                   ? () => cubit.select(state.index - 1)
                   : null,
-              icon: const Icon(Icons.chevron_left_rounded),
+              icon: const AppIcon(Icons.chevron_left_rounded),
             ),
             IconButton(
               tooltip: 'Next sentence',
               onPressed: idle && state.index < state.segments.length - 1
                   ? () => cubit.select(state.index + 1)
                   : null,
-              icon: const Icon(Icons.chevron_right_rounded),
+              icon: const AppIcon(Icons.chevron_right_rounded),
             ),
           ],
         ),

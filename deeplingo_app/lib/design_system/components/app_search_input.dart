@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
@@ -39,14 +40,14 @@ class AppSearchInput extends StatelessWidget {
         hintStyle: AppTypography.bodyMedium.copyWith(
           color: theme.textSecondary.withAlpha(150),
         ),
-        prefixIcon: Icon(
+        prefixIcon: AppIcon(
           Icons.search_rounded,
           size: 20,
           color: theme.textSecondary,
         ),
         suffixIcon: controller != null && controller!.text.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.clear_rounded, size: 18),
+                icon: const AppIcon(Icons.clear_rounded, size: 18),
                 tooltip: 'Clear search',
                 onPressed: () {
                   controller?.clear();

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/audio/speech_recorder.dart';
 import '../../../design_system/components/app_banner.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_loading.dart';
@@ -160,7 +161,7 @@ class JamView extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right_rounded, color: theme.textTertiary),
+                AppIcon(Icons.chevron_right_rounded, color: theme.textTertiary),
               ],
             ),
           ),

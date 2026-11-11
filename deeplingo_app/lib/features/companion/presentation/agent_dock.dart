@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
@@ -143,7 +144,7 @@ class _Panel extends StatelessWidget {
                       IconButton(
                         key: const Key('agent-close'),
                         tooltip: s.t('Close agent'),
-                        icon: const Icon(Icons.close_rounded),
+                        icon: const AppIcon(Icons.close_rounded),
                         onPressed: onClose,
                       ),
                     ],

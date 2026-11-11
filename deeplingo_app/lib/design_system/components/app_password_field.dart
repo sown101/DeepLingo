@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import 'app_text_field.dart';
 
@@ -74,7 +75,7 @@ class _AppPasswordFieldState extends State<AppPasswordField> {
         label: _obscured ? 'Show password' : 'Hide password',
         button: true,
         child: IconButton(
-          icon: Icon(
+          icon: AppIcon(
             _obscured
                 ? Icons.visibility_outlined
                 : Icons.visibility_off_outlined,

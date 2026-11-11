@@ -10,6 +10,7 @@ import '../../../core/errors/app_failure.dart';
 import '../../../core/l10n/review_strings.dart';
 import '../../../core/cache/revalidate_when_visible.dart';
 import '../../shared/learner_scope.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_chip.dart';
@@ -216,6 +217,7 @@ class _MyWordsScreenState extends State<MyWordsScreen>
         ),
         actions: [
           PopupMenuButton<int>(
+            icon: const AppIcon.named(WebIconName.dots),
             tooltip: s.t('Level'),
             initialValue: level ?? -1,
             onSelected: (index) => context.go(
@@ -242,14 +244,14 @@ class _MyWordsScreenState extends State<MyWordsScreen>
                         .map(NotebookMember.fromWord)
                         .toList(),
                   ),
-            icon: const Icon(Icons.play_circle_outline),
+            icon: const AppIcon(Icons.play_circle_outline),
           ),
           IconButton(
             key: const Key('familiarize-all-words'),
             tooltip: s.t('Familiarize'),
             onPressed: () =>
                 context.push('${AppRoutes.review}?mode=familiarize'),
-            icon: const Icon(Icons.style_outlined),
+            icon: const AppIcon(Icons.style_outlined),
           ),
         ],
       ),
@@ -480,7 +482,7 @@ class _WordCard extends StatelessWidget {
           IconButton(
             tooltip: s.t('Remove {word}', {'word': word.text}),
             onPressed: busy ? null : onRemove,
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: const AppIcon(Icons.delete_outline_rounded),
           ),
         ],
       ),

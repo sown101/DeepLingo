@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../design_system/components/app_icon.dart';
 import '../core/auth/session_manager.dart';
 import '../features/auth/presentation/screens/auth_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
@@ -235,7 +236,9 @@ GoRouter buildRouter(
       path: AppRoutes.profile,
       builder: (context, state) => Scaffold(
         appBar: AppBar(
-          leading: BackButton(
+          leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: const AppIcon.named(WebIconName.back),
             onPressed: () =>
                 context.canPop() ? context.pop() : context.go(AppRoutes.home),
           ),

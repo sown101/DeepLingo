@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/app_failure.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_dialog.dart';
@@ -192,7 +193,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
     appBar: AppBar(
       title: Text(_title),
       leading: IconButton(
-        icon: const Icon(Icons.close_rounded),
+        icon: const AppIcon(Icons.close_rounded),
         tooltip: 'Leave practice',
         onPressed: _requestLeave,
       ),
@@ -266,7 +267,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
       appBar: AppBar(
         title: Text(_title),
         leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
+          icon: const AppIcon(Icons.close_rounded),
           tooltip: 'Leave practice',
           onPressed: _requestLeave,
         ),
@@ -429,7 +430,7 @@ class _LearningSessionScreenState extends State<LearningSessionScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    AppIcon(
                       _knownCheck && !known
                           ? Icons.replay_rounded
                           : Icons.check_circle_outline_rounded,

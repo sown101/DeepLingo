@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/auth/session_manager.dart';
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_spacing.dart';
@@ -119,7 +120,7 @@ class _WordActionsState extends State<WordActions> {
                   children: [
                     Chip(
                       label: Text(s.t('All words')),
-                      avatar: const Icon(Icons.check, size: 16),
+                      avatar: const AppIcon(Icons.check, size: 16),
                     ),
                     for (final notebook
                         in snapshot.data ?? const <NotebookSummary>[])

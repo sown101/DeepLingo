@@ -8,6 +8,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../core/ids/uuid.dart';
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/components/app_chip.dart';
 import '../../../design_system/components/app_error_state.dart';
@@ -1075,7 +1076,7 @@ class _MediaPane extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
+                AppIcon(
                   Icons.ondemand_video_outlined,
                   size: 36,
                   color: context.appTheme.textSecondary,

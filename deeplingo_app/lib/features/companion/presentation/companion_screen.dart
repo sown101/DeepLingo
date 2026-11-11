@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 import '../../../app/router.dart';
 import '../../../core/audio/speech_recorder.dart';
 import '../../../core/l10n/review_strings.dart';
+import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
 import '../../../design_system/tokens/app_radius.dart';
@@ -444,7 +445,7 @@ class _TurnView extends StatelessWidget {
                   if (turn.audio != null)
                     TextButton.icon(
                       onPressed: onReplay,
-                      icon: const Icon(Icons.volume_up_rounded, size: 18),
+                      icon: const AppIcon(Icons.volume_up_rounded, size: 18),
                       label: Text(s.t('Play again')),
                     ),
                   TextButton(
