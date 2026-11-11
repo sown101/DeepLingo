@@ -19,7 +19,7 @@ const _video = '11111111-1111-1111-1111-111111111111';
 
 PlanItem _item(
   String id, {
-  PlanItemKind kind = PlanItemKind.review,
+  PlanItemKind kind = PlanItemKind.videoPractice,
   PlanItemStatus status = PlanItemStatus.open,
   PlanCompanionEntry? entry,
 }) => PlanItem(
@@ -32,12 +32,12 @@ PlanItem _item(
       kind == PlanItemKind.videoPractice || entry == PlanCompanionEntry.video
       ? _video
       : null,
-  videoTitle: kind == PlanItemKind.videoPractice ? 'A short video' : null,
+  videoTitle: kind == PlanItemKind.videoPractice ? 'Video $id' : null,
   companionEntry: entry,
 );
 
 class _Plan implements StudyPlanRepository {
-  List<PlanItem> items = [_item('review')];
+  List<PlanItem> items = [_item('video')];
   String intro = 'Chào bạn! Mình có vài gợi ý cho hôm nay.';
   final days = <String>[];
   final accepted = <String>[];
@@ -159,34 +159,26 @@ Future<GoRouter> _pump(
 
 void main() {
   testWidgets(
-    'Home needs only the plan and shows at most three open suggestions',
+    'Home shows only the first open video, without the old suggestion list',
     (tester) async {
       final plan = _Plan()
         ..items = [
           _item('accepted', status: PlanItemStatus.accepted),
+          _item('review', kind: PlanItemKind.review),
           _item('first'),
           _item('dismissed', status: PlanItemStatus.dismissed),
           _item('second'),
-          _item('third'),
-          _item('fourth'),
         ];
       final router = await _pump(tester, plan);
-
       expect(tester.takeException(), isNull);
       expect(plan.days, [localDay()]);
-      expect(
-        find.text('Chào bạn! Mình có vài gợi ý cho hôm nay.'),
-        findsOneWidget,
-      );
-      expect(find.text('Suggestion first'), findsOneWidget);
-      expect(find.text('Suggestion second'), findsOneWidget);
-      expect(find.text('Suggestion third'), findsOneWidget);
-      expect(find.text('Suggestion accepted'), findsNothing);
-      expect(find.text('Suggestion dismissed'), findsNothing);
-      expect(find.text('Suggestion fourth'), findsNothing);
-      expect(find.text('Start'), findsNWidgets(3));
-      expect(find.text('Continue watching'), findsNothing);
-      expect(find.text('Speak for one minute'), findsNothing);
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
+      expect(find.text('Video first'), findsOneWidget);
+      expect(find.text('Video second'), findsNothing);
+      expect(find.text('Video dismissed'), findsNothing);
+      expect(find.text('Video accepted'), findsNothing);
+      expect(find.text('Video video'), findsNothing);
+      expect(find.text('Resume this video'), findsOneWidget);
       expect(router.routeInformationProvider.value.uri.path, AppRoutes.home);
       expect(plan.accepted, isEmpty);
     },
@@ -197,12 +189,12 @@ void main() {
     (tester) async {
       final calendar = _Calendar()..pending = Completer<ActivityCalendar>();
       await _pump(tester, _Plan(), calendar: calendar);
-      expect(find.text('Suggestion review'), findsOneWidget);
+      expect(find.text('Video video'), findsOneWidget);
       expect(find.textContaining('day streak'), findsNothing);
       calendar.pending!.completeError(const NetworkFailure());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Resume this video'), findsOneWidget);
     },
   );
 
@@ -211,7 +203,7 @@ void main() {
     await _pump(tester, _Plan(), calendar: calendar);
     expect(find.text('4-day streak'), findsOneWidget);
     expect(calendar.calls, 1);
-    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Resume this video'), findsOneWidget);
   });
 
   testWidgets('plan failure can be retried without unrelated repositories', (
@@ -220,12 +212,12 @@ void main() {
     final plan = _Plan()..failLoad = true;
     await _pump(tester, plan);
     expect(find.text('Your suggestions could not be loaded.'), findsOneWidget);
-    expect(find.text('Start'), findsNothing);
+    expect(find.text('Resume this video'), findsNothing);
     plan.failLoad = false;
     await tester.tap(find.text('Retry suggestions'));
     await tester.pumpAndSettle();
     expect(plan.days.length, 2);
-    expect(find.text('Suggestion review'), findsOneWidget);
+    expect(find.text('Video video'), findsOneWidget);
     expect(find.text('Your suggestions could not be loaded.'), findsNothing);
   });
 
@@ -235,8 +227,8 @@ void main() {
     final plan = _Plan()
       ..items = [_item('done', status: PlanItemStatus.accepted)];
     await _pump(tester, plan);
-    expect(find.text('You are all set for today.'), findsOneWidget);
-    expect(find.text('Start'), findsNothing);
+    expect(find.byKey(const Key('home-resume-card')), findsNothing);
+    expect(find.text('Resume this video'), findsNothing);
   });
 
   testWidgets(
@@ -247,7 +239,7 @@ void main() {
         ..items = [video]
         ..pendingAccept = Completer<PlanItem>();
       await _pump(tester, plan);
-      await tester.tap(find.text('Start'));
+      await tester.tap(find.text('Resume this video'));
       await tester.pumpAndSettle();
       expect(plan.accepted, ['video']);
       expect(find.text('Opened /library/videos/$_video/watch'), findsOneWidget);
@@ -258,38 +250,30 @@ void main() {
     },
   );
 
-  for (final (item, destination) in [
-    (_item('review'), '/review'),
-    (_item('words', kind: PlanItemKind.myWords), '/words'),
-    (_item('add', kind: PlanItemKind.addVideo), '/library'),
-    (
-      _item(
-        'talk',
-        kind: PlanItemKind.conversation,
-        entry: PlanCompanionEntry.home,
-      ),
-      '/agent?mode=conversation&entry=home',
+  for (final item in [
+    _item('review', kind: PlanItemKind.review),
+    _item('words', kind: PlanItemKind.myWords),
+    _item('add', kind: PlanItemKind.addVideo),
+    _item(
+      'talk',
+      kind: PlanItemKind.conversation,
+      entry: PlanCompanionEntry.home,
     ),
-    (
-      _item(
-        'video-talk',
-        kind: PlanItemKind.conversation,
-        entry: PlanCompanionEntry.video,
-      ),
-      '/agent?mode=conversation&entry=video&item=$_video',
+    _item(
+      'video-talk',
+      kind: PlanItemKind.conversation,
+      entry: PlanCompanionEntry.video,
     ),
   ]) {
-    testWidgets('Start opens $destination when acceptance fails', (
+    testWidgets('Home leaves ${item.kind.name} suggestions to Tata', (
       tester,
     ) async {
-      final plan = _Plan()
-        ..items = [item]
-        ..failAccept = true;
-      await _pump(tester, plan);
-      await tester.tap(find.text('Start'));
-      await tester.pumpAndSettle();
-      expect(plan.accepted, [item.id]);
-      expect(find.text('Opened $destination'), findsOneWidget);
+      final plan = _Plan()..items = [item];
+      final router = await _pump(tester, plan);
+      expect(find.text(item.reason), findsNothing);
+      expect(find.text('Resume this video'), findsNothing);
+      expect(router.routeInformationProvider.value.uri.path, AppRoutes.home);
+      expect(plan.accepted, isEmpty);
       expect(tester.takeException(), isNull);
     });
   }
@@ -299,18 +283,18 @@ void main() {
     (tester) async {
       final plan = _Plan()..pendingDismiss = Completer<PlanItem>();
       await _pump(tester, plan);
-      await tester.tap(find.text('Not today'));
+      await tester.tap(find.byTooltip('Not today'));
       await tester.pump();
-      expect(find.text('Suggestion review'), findsOneWidget);
+      expect(find.text('Video video'), findsOneWidget);
       plan.pendingDismiss!.completeError(const NetworkFailure());
       await tester.pumpAndSettle();
-      expect(find.text('Suggestion review'), findsOneWidget);
+      expect(find.text('Video video'), findsOneWidget);
       plan.pendingDismiss = null;
-      await tester.tap(find.text('Not today'));
+      await tester.tap(find.byTooltip('Not today'));
       await tester.pumpAndSettle();
-      expect(plan.dismissed, ['review', 'review']);
-      expect(find.text('Suggestion review'), findsNothing);
-      expect(find.text('You are all set for today.'), findsOneWidget);
+      expect(plan.dismissed, ['video', 'video']);
+      expect(find.text('Video video'), findsNothing);
+      expect(find.byKey(const Key('home-resume-card')), findsNothing);
     },
   );
 
@@ -335,7 +319,7 @@ void main() {
       ..streak = 2;
     session.switchTo('learner-b');
     await tester.pumpAndSettle();
-    expect(find.text('Greeting for learner B'), findsOneWidget);
+    expect(find.byKey(const Key('home-heading')), findsOneWidget);
     expect(find.text('2-day streak'), findsOneWidget);
 
     oldPlan.complete(
@@ -352,9 +336,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Private greeting for learner A'), findsNothing);
-    expect(find.text('Suggestion learner-a'), findsNothing);
+    expect(find.text('Video learner-a'), findsNothing);
     expect(find.text('99-day streak'), findsNothing);
-    expect(find.text('Suggestion learner-b'), findsOneWidget);
+    expect(find.text('Video learner-b'), findsOneWidget);
     expect(find.text('2-day streak'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -367,17 +351,17 @@ void main() {
       final session = _Session();
       addTearDown(session.dispose);
       await _pump(tester, plan, session: session);
-      await tester.tap(find.text('Not today'));
+      await tester.tap(find.byTooltip('Not today'));
       await tester.pump();
       plan
         ..pendingDismiss = null
         ..intro = 'Greeting for learner B';
       session.switchTo('learner-b');
       await tester.pumpAndSettle();
-      oldDismissal.complete(_item('review', status: PlanItemStatus.dismissed));
+      oldDismissal.complete(_item('video', status: PlanItemStatus.dismissed));
       await tester.pumpAndSettle();
-      expect(find.text('Greeting for learner B'), findsOneWidget);
-      expect(find.text('Suggestion review'), findsOneWidget);
+      expect(find.byKey(const Key('home-heading')), findsOneWidget);
+      expect(find.text('Video video'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -391,7 +375,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await _pump(tester, _Plan(), calendar: _Calendar(), textScale: 2);
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.text('Not today'));
-    expect(find.text('Suggestion review'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Not today'));
+    expect(find.text('Video video'), findsOneWidget);
   });
 }

@@ -80,6 +80,7 @@ class LibraryVideoSummary {
     required this.source,
     required this.processingStatus,
     this.learningStatus = LearningPreparationStatus.notStarted,
+    this.learningObjectCount,
     required this.languageCode,
     required this.addedAt,
     this.thumbnailUrl,
@@ -95,28 +96,29 @@ class LibraryVideoSummary {
   final String source;
   final VideoProcessingStatus processingStatus;
   final LearningPreparationStatus learningStatus;
+  final int? learningObjectCount;
   final String languageCode;
   final DateTime addedAt;
   final LibraryVideoFailure? failure;
 
-  factory LibraryVideoSummary.fromJson(Map<String, Object?> json) =>
-      LibraryVideoSummary(
-        libraryItemId: _requiredString(json, 'library_item_id'),
-        videoId: _requiredString(json, 'video_id'),
-        title: _requiredString(json, 'title'),
-        thumbnailUrl: _optionalString(json, 'thumbnail_url'),
-        durationMs: _optionalNonNegativeInt(json, 'duration_ms'),
-        source: _requiredString(json, 'source'),
-        processingStatus: VideoProcessingStatus.fromJson(
-          json['processing_status'],
-        ),
-        learningStatus: LearningPreparationStatus.fromJson(
-          json['learning_status'] ?? 'not_started',
-        ),
-        languageCode: _requiredString(json, 'language_code'),
-        addedAt: _requiredDateTime(json, 'added_at'),
-        failure: _optionalFailure(json['failure']),
-      );
+  factory LibraryVideoSummary.fromJson(
+    Map<String, Object?> json,
+  ) => LibraryVideoSummary(
+    libraryItemId: _requiredString(json, 'library_item_id'),
+    videoId: _requiredString(json, 'video_id'),
+    title: _requiredString(json, 'title'),
+    thumbnailUrl: _optionalString(json, 'thumbnail_url'),
+    durationMs: _optionalNonNegativeInt(json, 'duration_ms'),
+    source: _requiredString(json, 'source'),
+    processingStatus: VideoProcessingStatus.fromJson(json['processing_status']),
+    learningStatus: LearningPreparationStatus.fromJson(
+      json['learning_status'] ?? 'not_started',
+    ),
+    learningObjectCount: _optionalNonNegativeInt(json, 'learning_object_count'),
+    languageCode: _requiredString(json, 'language_code'),
+    addedAt: _requiredDateTime(json, 'added_at'),
+    failure: _optionalFailure(json['failure']),
+  );
 }
 
 class LibraryVideoDetail extends LibraryVideoSummary {
@@ -127,6 +129,7 @@ class LibraryVideoDetail extends LibraryVideoSummary {
     required super.source,
     required super.processingStatus,
     super.learningStatus,
+    super.learningObjectCount,
     required super.languageCode,
     required super.addedAt,
     required this.transcriptAvailable,
@@ -139,26 +142,26 @@ class LibraryVideoDetail extends LibraryVideoSummary {
   final String? description;
   final bool transcriptAvailable;
 
-  factory LibraryVideoDetail.fromJson(Map<String, Object?> json) =>
-      LibraryVideoDetail(
-        libraryItemId: _requiredString(json, 'library_item_id'),
-        videoId: _requiredString(json, 'video_id'),
-        title: _requiredString(json, 'title'),
-        thumbnailUrl: _optionalString(json, 'thumbnail_url'),
-        durationMs: _optionalNonNegativeInt(json, 'duration_ms'),
-        source: _requiredString(json, 'source'),
-        processingStatus: VideoProcessingStatus.fromJson(
-          json['processing_status'],
-        ),
-        learningStatus: LearningPreparationStatus.fromJson(
-          json['learning_status'] ?? 'not_started',
-        ),
-        languageCode: _requiredString(json, 'language_code'),
-        addedAt: _requiredDateTime(json, 'added_at'),
-        failure: _optionalFailure(json['failure']),
-        description: _optionalString(json, 'description'),
-        transcriptAvailable: _requiredBool(json, 'transcript_available'),
-      );
+  factory LibraryVideoDetail.fromJson(
+    Map<String, Object?> json,
+  ) => LibraryVideoDetail(
+    libraryItemId: _requiredString(json, 'library_item_id'),
+    videoId: _requiredString(json, 'video_id'),
+    title: _requiredString(json, 'title'),
+    thumbnailUrl: _optionalString(json, 'thumbnail_url'),
+    durationMs: _optionalNonNegativeInt(json, 'duration_ms'),
+    source: _requiredString(json, 'source'),
+    processingStatus: VideoProcessingStatus.fromJson(json['processing_status']),
+    learningStatus: LearningPreparationStatus.fromJson(
+      json['learning_status'] ?? 'not_started',
+    ),
+    learningObjectCount: _optionalNonNegativeInt(json, 'learning_object_count'),
+    languageCode: _requiredString(json, 'language_code'),
+    addedAt: _requiredDateTime(json, 'added_at'),
+    failure: _optionalFailure(json['failure']),
+    description: _optionalString(json, 'description'),
+    transcriptAvailable: _requiredBool(json, 'transcript_available'),
+  );
 }
 
 enum LibraryImportCommandStatus { accepted, reused, retryAccepted }
@@ -238,4 +241,13 @@ T decodeLibraryResponse<T>(T Function() decode) {
   } catch (_) {
     throw const UnknownFailure(detail: 'Invalid Library response');
   }
+}
+
+enum VideoCoverageLabel { suitable, challenging, hard }
+
+class VideoCoverage {
+  const VideoCoverage(this.label, this.fraction);
+
+  final VideoCoverageLabel label;
+  final double fraction;
 }

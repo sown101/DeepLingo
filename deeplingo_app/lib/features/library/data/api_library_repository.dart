@@ -3,7 +3,8 @@ import '../../../core/cache/read_cache.dart';
 import '../domain/library_models.dart';
 import '../domain/library_repository.dart';
 
-class ApiLibraryRepository implements LibraryRepository {
+class ApiLibraryRepository
+    implements LibraryRepository, LibraryLearningRepository {
   const ApiLibraryRepository(this._api, {this._cache});
 
   static const _libraryKey = 'library.list';
@@ -69,6 +70,41 @@ class ApiLibraryRepository implements LibraryRepository {
     String libraryItemId,
   ) async => _importResult(
     await _api.post('/learner/me/library/videos/$libraryItemId/retry'),
+  );
+
+  @override
+  Future<Map<String, VideoCoverage>> loadCoverage() async {
+    final response = await _api.get('/learner/me/video-coverage');
+    return decodeLibraryResponse(() {
+      if (response is! List) {
+        throw const FormatException('Invalid video coverage');
+      }
+      final result = <String, VideoCoverage>{};
+      for (final item in response) {
+        final row = _object(item, 'Invalid coverage entry');
+        final id = row['library_item_id'];
+        final fraction = row['coverage'];
+        final label = VideoCoverageLabel.values
+            .where((value) => value.name == row['label'])
+            .firstOrNull;
+        if (id is String &&
+            fraction is num &&
+            fraction.isFinite &&
+            fraction >= 0 &&
+            fraction <= 1 &&
+            label != null) {
+          result[id] = VideoCoverage(label, fraction.toDouble());
+        }
+      }
+      return Map.unmodifiable(result);
+    });
+  }
+
+  @override
+  Future<LibraryVideoImportResult> retryLearningPreparation(
+    String libraryItemId,
+  ) async => _importResult(
+    await _api.post('/learner/me/library/videos/$libraryItemId/learning/retry'),
   );
 
   LibraryVideoImportResult _importResult(Object? response) =>
