@@ -38,9 +38,13 @@ class NotebookSummary {
       language = notebookText(r['language_code']),
       name = notebookText(r['name']),
       count = notebookCount(r['word_count']),
-      waiting = notebookCount(r['waiting_count']);
+      waiting = notebookCount(r['waiting_count']),
+      createdAt = r['created_at'] is String
+          ? DateTime.tryParse(r['created_at'] as String)
+          : null;
   final String id, language, name;
   final int count, waiting;
+  final DateTime? createdAt;
 }
 
 class NotebookMember {

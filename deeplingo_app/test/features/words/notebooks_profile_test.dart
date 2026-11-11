@@ -39,6 +39,8 @@ void main() {
     'notebooks create and import server batches without local word resolution',
     (tester) async {
       final f = await open(tester, '/words/lists');
+      expect(find.byKey(const Key('notebook-name')), findsNothing);
+      await press(tester, 'new-notebook-card');
       expect(find.byKey(const Key('notebook-name')), findsOneWidget);
       expect(f.requests('POST', '/lists'), isEmpty);
       await tester.enterText(
@@ -217,6 +219,8 @@ void main() {
       expect(find.byKey(Key('word-stage-${reviewId(20)}')), findsOneWidget);
       expect(find.textContaining('R3'), findsWidgets);
       expect(find.textContaining('Mastery'), findsNothing);
+      await tester.ensureVisible(find.byKey(Key('pause-${reviewId(20)}')));
+      await tester.pumpAndSettle();
       await press(tester, 'pause-${reviewId(20)}');
       expect(
         jsonDecode(
@@ -224,6 +228,8 @@ void main() {
         ),
         {'status': 'suspended'},
       );
+      await tester.ensureVisible(find.byKey(Key('resume-${reviewId(20)}')));
+      await tester.pumpAndSettle();
       await press(tester, 'resume-${reviewId(20)}');
       expect(
         jsonDecode(
@@ -458,6 +464,7 @@ void main() {
           '/words/lists',
           fixture: NotebooksProfileFixture()..createErrorCode = entry.key,
         );
+        await press(tester, 'new-notebook-card');
         await tester.enterText(
           find.byKey(const Key('notebook-name')),
           'Travel',
