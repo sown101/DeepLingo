@@ -242,10 +242,10 @@ void main() {
       await tester.tap(find.text('Back to video'));
       await _waitFor(tester, find.text('Video details'));
 
-      await tester.tap(find.text('Home'));
+      await tester.tap(find.byTooltip('Home'));
     }
     await _waitForHome(tester);
-    await tester.tap(find.text('Progress'));
+    await tester.tap(find.byTooltip('Progress'));
     await _waitForWordProgress(tester);
     expect(find.text('Progress starts with practice'), findsNothing);
     await tester.tap(find.text('Review').last);
@@ -306,7 +306,7 @@ void main() {
     expect(find.text('Review complete'), findsOneWidget);
     await tester.tap(find.text('Back to Home'));
     await _waitForHome(tester);
-    await tester.tap(find.text('Progress'));
+    await tester.tap(find.byTooltip('Progress'));
     await _waitForWordProgress(tester);
     await tester.tap(find.text('Library'));
     await _waitFor(tester, find.byType(LibraryVideoCard));

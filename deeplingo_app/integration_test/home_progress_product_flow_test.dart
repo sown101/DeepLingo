@@ -90,7 +90,7 @@ void main() {
       await tester.tap(find.text('Sign In'));
       await _waitForHome(tester);
 
-      await tester.tap(find.text('Progress'));
+      await tester.tap(find.byTooltip('Progress'));
       await _waitForWordProgress(tester);
       expect(find.text('No tracked words yet.'), findsOneWidget);
       await tester.tap(find.text('Library'));
@@ -123,9 +123,9 @@ void main() {
       await tester.tap(find.text('Back to video'));
       await _waitFor(tester, find.text('Video details'));
 
-      await tester.tap(find.text('Home'));
+      await tester.tap(find.byTooltip('Home'));
       await _waitForHome(tester);
-      await tester.tap(find.text('Progress'));
+      await tester.tap(find.byTooltip('Progress'));
       await _waitForWordProgress(tester);
       // Completing a legacy practice item is not evidence that a saved word was
       // used when speaking. Display only the stages returned by the server.

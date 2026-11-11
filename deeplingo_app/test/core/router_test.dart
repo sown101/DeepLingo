@@ -167,7 +167,7 @@ void main() {
     );
     await session.restore();
     await pumpNavigation(tester);
-    expect(find.text('Home'), findsWidgets);
+    expect(find.byTooltip('Home'), findsWidgets);
     await disposeRouterApp(tester, app);
   });
 
@@ -218,7 +218,7 @@ void main() {
     await pumpNavigation(tester);
     app.onboardingBloc.add(const OnboardingSaveRequested());
     await pumpNavigation(tester);
-    expect(find.text('Home'), findsWidgets);
+    expect(find.byTooltip('Home'), findsWidgets);
     await disposeRouterApp(tester, app);
   });
 
@@ -237,7 +237,7 @@ void main() {
       ),
     );
     await pumpNavigation(tester);
-    expect(find.text('Home'), findsWidgets);
+    expect(find.byTooltip('Home'), findsWidgets);
     app.router.go(AppRoutes.profile);
     await pumpNavigation(tester);
     await tester.tap(find.text('Sign out'));
@@ -298,7 +298,7 @@ void main() {
       ),
     );
     await pumpNavigation(tester);
-    await tester.tap(find.text('Progress'));
+    await tester.tap(find.byTooltip('Progress'));
     await pumpNavigation(tester);
     expect(
       app.router.routeInformationProvider.value.uri.path,

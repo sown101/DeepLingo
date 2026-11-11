@@ -174,7 +174,7 @@ void main() {
       await tester.pumpWidget(_buildTestApp(tester, plan: HomeTestPlan()));
       await tester.pumpAndSettle();
       for (final label in ['Home', 'Notebook', 'Tata', 'Progress']) {
-        expect(find.text(label), findsWidgets);
+        expect(find.byTooltip(label), findsOneWidget);
       }
       for (final (icon, label) in [
         (Icons.book_outlined, 'Notebook'),

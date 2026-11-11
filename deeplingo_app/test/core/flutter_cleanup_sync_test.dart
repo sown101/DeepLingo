@@ -49,9 +49,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Notebook'), findsOneWidget);
-      expect(find.text('Tata'), findsOneWidget);
-      expect(find.text('Progress'), findsOneWidget);
+      expect(find.byTooltip('Notebook'), findsOneWidget);
+      expect(find.byTooltip('Tata'), findsOneWidget);
+      expect(find.byTooltip('Progress'), findsOneWidget);
       expect(find.byIcon(Icons.local_library_outlined), findsNothing);
       expect(find.byIcon(Icons.auto_stories_outlined), findsNothing);
       expect(find.byKey(const Key('home-video-url')), findsOneWidget);

@@ -16,7 +16,7 @@ void main() {
       f.router.go('/home');
       await tester.pumpAndSettle();
       for (final key in ['Home', 'Notebook', 'Tata', 'Progress']) {
-        expect(find.text(s.t(key)), findsWidgets);
+        expect(find.byTooltip(s.t(key)), findsOneWidget);
       }
       expect(find.text(s.t('Resume this video')), findsOneWidget);
       expect(find.text(s.t('Words to review')), findsOneWidget);
@@ -77,14 +77,14 @@ void main() {
     addTearDown(() => f.dispose(tester));
     f.router.go('/home');
     await tester.pumpAndSettle();
-    expect(find.text('Trang chủ'), findsWidgets);
+    expect(find.byTooltip('Trang chủ'), findsWidgets);
     f.session.changePrincipal(null);
     await tester.pumpAndSettle();
     f.support = 'en';
     f.session.changePrincipal(reviewId(998));
     await tester.pumpAndSettle();
-    expect(find.text('Home'), findsWidgets);
+    expect(find.byTooltip('Home'), findsWidgets);
     expect(find.byTooltip('Profile'), findsOneWidget);
-    expect(find.text('Trang chủ'), findsNothing);
+    expect(find.byTooltip('Trang chủ'), findsNothing);
   });
 }

@@ -71,7 +71,7 @@ void main() {
       await tester.enterText(fields.at(1), _password);
       await tester.ensureVisible(find.text('Sign In'));
       await tester.tap(find.text('Sign In'));
-      await _waitFor(tester, find.text('Home'));
+      await _waitFor(tester, find.byTooltip('Home'));
 
       await tester.tap(find.text('Library'));
       final libraryVideo = find.byKey(
