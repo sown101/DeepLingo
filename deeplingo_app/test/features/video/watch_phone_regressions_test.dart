@@ -16,7 +16,7 @@ Future<void> _withWatch(
   required double width,
   required bool offer,
   required bool resume,
-  required void Function() check,
+  required Future<void> Function() check,
 }) async {
   tester.view.physicalSize = Size(width, 800);
   tester.view.devicePixelRatio = 1;
@@ -73,7 +73,7 @@ Future<void> _withWatch(
     }
     await workspace.load();
     await tester.pumpAndSettle();
-    check();
+    await check();
   } finally {
     await tester.pumpWidget(const SizedBox.shrink());
     await workspace.close();
@@ -90,9 +90,23 @@ void main() {
         width: 390,
         offer: false,
         resume: true,
-        check: () {
+        check: () async {
           expect(find.text('Tiếp tục từ 01:54'), findsOneWidget);
           expect(find.text('Làm lại từ đầu'), findsOneWidget);
+          await tester.tap(
+            find
+                .byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButton &&
+                      widget.tooltip ==
+                          MaterialLocalizations.of(
+                            tester.element(find.byType(VideoPlayerView)),
+                          ).moreButtonTooltip,
+                )
+                .hitTestable()
+                .first,
+          );
+          await tester.pumpAndSettle();
           expect(find.text('Bản dịch'), findsOneWidget);
           expect(find.text('Phiên âm La-tinh'), findsOneWidget);
         },
@@ -107,7 +121,7 @@ void main() {
       width: 390,
       offer: true,
       resume: true,
-      check: () {
+      check: () async {
         expect(find.text('Bạn đã dừng ở 01:54'), findsOneWidget);
         expect(find.text('Tiếp tục 01:54'), findsOneWidget);
         expect(find.text('Ở lại đây'), findsOneWidget);
@@ -123,9 +137,14 @@ void main() {
         width: width,
         offer: false,
         resume: false,
-        check: () {
+        check: () async {
+          final menu = find.byKey(const Key('segment-menu-0'));
+          expect(menu.hitTestable(), findsOneWidget);
+          expect(tester.getRect(menu).right, lessThanOrEqualTo(width));
+          expect(find.byKey(const Key('select-lookup')), findsNothing);
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
           for (final key in [
-            'select-lookup',
             'select-grammar',
             'analyse-sentence',
             'transcript-follow',

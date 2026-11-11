@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_icon.dart';
@@ -10,6 +11,9 @@ import '../../../design_system/tokens/app_typography.dart';
 import '../application/watch_workspace_cubit.dart';
 import '../domain/workspace.dart';
 import '../domain/video_parts.dart';
+
+// The approved phone strip uses a shorter part label than the web tooltip.
+const _partLabel = 'Part {n}';
 
 /// The study part of this video: choose it, see whether its words are ready, play it or change it.
 class WatchRegionBar extends StatelessWidget {
@@ -73,81 +77,97 @@ class WatchRegionBar extends StatelessWidget {
             ],
           );
         } else if (region != null) {
+          final finish = FilledButton(
+            key: const Key('region-finish'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            onPressed: state.finishing ? null : onFinish,
+            child: Text(state.finishing ? s.t('Summarizing…') : s.t('Done')),
+          );
+          final time =
+              '${formatClock(region.startMs)}–${formatClock(region.endMs)}';
+          final label = selected < 0
+              ? s.t('Study part')
+              : s.t(_partLabel, {'n': selected + 1});
+          final preparation = _preparation(context, region.preparation);
           content = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text.rich(
-                key: const Key('region-summary'),
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text:
-                          (selected < 0 ? null : parts[selected].title) ??
-                          s.t('Study part'),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    TextSpan(
-                      text:
-                          ' ${formatClock(region.startMs)}–${formatClock(region.endMs)} · '
-                          '${s.t(region.segmentCount == 1 ? '{n} sentence' : '{n} sentences', {'n': region.segmentCount})}',
-                    ),
-                    ..._preparation(context, region.preparation, state),
-                  ],
-                ),
-                style: AppTypography.bodySmall,
-              ),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 4,
+              Row(
                 children: [
                   if (parts.length > 1) ...[
-                    IconButton(
-                      tooltip: s.t('Previous part'),
-                      icon: const AppIcon(Icons.chevron_left),
-                      onPressed: busy || selected <= 0
-                          ? null
-                          : () => choose(selected - 1),
+                    Expanded(
+                      child: _partStrip(
+                        context,
+                        parts,
+                        selected,
+                        busy ? null : choose,
+                      ),
                     ),
-                    IconButton(
-                      tooltip: s.t('Next part'),
-                      icon: const AppIcon(Icons.chevron_right),
-                      onPressed:
-                          busy || selected < 0 || selected == parts.length - 1
-                          ? null
-                          : () => choose(selected + 1),
-                    ),
+                    const SizedBox(width: 8),
                   ],
-                  if (parts.isEmpty)
-                    AppTextButton(
-                      key: const Key('region-change'),
-                      label: s.t('Change part'),
-                      onPressed: cubit.startPicking,
-                    ),
-                  FilledButton(
-                    key: const Key('region-finish'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: state.finishing ? null : onFinish,
-                    child: Text(
-                      state.finishing ? s.t('Summarizing…') : s.t('Finish'),
+                  Expanded(
+                    flex: 2,
+                    child: Tooltip(
+                      message: selected < 0
+                          ? label
+                          : parts[selected].title ?? label,
+                      child: Text(
+                        '$label · $time',
+                        key: const Key('region-summary'),
+                        style: AppTypography.bodySmall,
+                      ),
                     ),
                   ),
-                  if (_canRetry(region.preparation))
-                    AppTextButton(
-                      key: const Key('region-retry'),
-                      label: s.t('Try again'),
-                      onPressed: state.regionSaving
-                          ? null
-                          : cubit.retryPreparation,
+                  if (parts.isEmpty)
+                    IconButton(
+                      key: const Key('region-change'),
+                      tooltip: s.t('Change part'),
+                      icon: const AppIcon.named(WebIconName.scissors),
+                      onPressed: cubit.startPicking,
                     ),
+                  finish,
                 ],
               ),
+              if (preparation.isNotEmpty || _canRetry(region.preparation))
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(children: preparation),
+                        style: AppTypography.caption.copyWith(
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (_canRetry(region.preparation))
+                      AppTextButton(
+                        key: const Key('region-retry'),
+                        label: s.t('Try again'),
+                        onPressed: state.regionSaving
+                            ? null
+                            : cubit.retryPreparation,
+                      ),
+                  ],
+                ),
             ],
           );
         } else {
           content = Row(
             children: [
+              if (parts.isNotEmpty) ...[
+                Expanded(
+                  child: _partStrip(
+                    context,
+                    parts,
+                    selected,
+                    busy ? null : choose,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: Text(
                   s.t('Choose a few sentences to study.'),
@@ -159,7 +179,7 @@ class WatchRegionBar extends StatelessWidget {
               AppTextButton(
                 key: const Key('region-choose'),
                 label: s.t('Choose part'),
-                onPressed: cubit.startPicking,
+                onPressed: busy ? null : cubit.startPicking,
               ),
             ],
           );
@@ -175,63 +195,6 @@ class WatchRegionBar extends StatelessWidget {
             key: const Key('region-bar'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (parts.length > 1) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 8,
-                    children: [
-                      Text(s.t('Study part'), style: AppTypography.bodySmall),
-                      if (selected >= 0)
-                        Text(
-                          s.t('Part {n} of {total}', {
-                            'n': selected + 1,
-                            'total': parts.length,
-                          }),
-                          style: AppTypography.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final (index, part) in parts.indexed)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: Semantics(
-                            selected: selected == index,
-                            child: OutlinedButton(
-                              key: ValueKey('watch-part-${index + 1}'),
-                              onPressed: busy || selected == index
-                                  ? null
-                                  : () => choose(index),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                disabledBackgroundColor: selected == index
-                                    ? theme.primaryContainer
-                                    : null,
-                              ),
-                              child: Tooltip(
-                                message: s.t('Part {n}: {title} ({time})', {
-                                  'n': index + 1,
-                                  'title': part.title ?? s.t('Study part'),
-                                  'time': formatClock(part.range.startMs),
-                                }),
-                                child: Text('${index + 1}'),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
               content,
               if (state.finishError case final error?)
                 Text(
@@ -252,6 +215,75 @@ class WatchRegionBar extends StatelessWidget {
     );
   }
 
+  Widget _partStrip(
+    BuildContext context,
+    List<VideoPart> parts,
+    int selected,
+    ValueChanged<int>? choose,
+  ) {
+    final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
+    Widget mark(int index) {
+      final part = parts[index];
+      final label = s.t('Part {n}: {title} ({time})', {
+        'n': index + 1,
+        'title': part.title ?? s.t('Study part'),
+        'time': formatClock(part.range.startMs),
+      });
+      final onTap = choose == null || selected == index
+          ? null
+          : () => choose(index);
+      return Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: label,
+          selected: selected == index,
+          button: true,
+          onTap: onTap,
+          excludeSemantics: true,
+          child: InkWell(
+            key: ValueKey('watch-part-${index + 1}'),
+            onTap: onTap,
+            child: Center(
+              child: Container(
+                height: 4,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  color: index == selected
+                      ? theme.primary
+                      : index < selected
+                      ? theme.primaryContainer
+                      : theme.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 48,
+      child: parts.length <= 5
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < parts.length; index++)
+                  Expanded(child: mark(index)),
+              ],
+            )
+          : ScrollablePositionedList.builder(
+              scrollDirection: Axis.horizontal,
+              initialScrollIndex: selected > 2 ? selected - 2 : 0,
+              itemCount: parts.length,
+              itemBuilder: (_, index) =>
+                  SizedBox(width: 26, child: mark(index)),
+            ),
+    );
+  }
+
   /// Asking again re-admits a retryable failure, and a part the server could not take just now.
   static bool _canRetry(RegionPreparation? preparation) =>
       preparation != null &&
@@ -264,7 +296,6 @@ class WatchRegionBar extends StatelessWidget {
   List<InlineSpan> _preparation(
     BuildContext context,
     RegionPreparation? preparation,
-    WatchWorkspaceState state,
   ) {
     if (preparation == null) return const [];
     final s = ReviewStrings.of(context);

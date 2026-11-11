@@ -10,7 +10,7 @@ import '../../../core/ids/uuid.dart';
 import '../../../core/l10n/review_strings.dart';
 import '../../../design_system/components/app_icon.dart';
 import '../../../design_system/components/app_buttons.dart';
-import '../../../design_system/components/app_chip.dart';
+import '../../../design_system/components/app_mascot.dart';
 import '../../../design_system/components/app_error_state.dart';
 import '../../../design_system/components/app_loading.dart';
 import '../../../design_system/theme/app_theme_extension.dart';
@@ -44,6 +44,8 @@ import 'word_lookup_sheet.dart';
 import '../../companion/presentation/context_conversation.dart';
 import '../../companion/domain/agent_context.dart';
 import '../../companion/domain/companion_models.dart';
+
+enum _TranscriptAction { grammar, analyse, translation, romanization, follow }
 
 /// What sits under the video: the transcript or one practice mode on the same player.
 enum WatchMode {
@@ -112,7 +114,6 @@ class VideoPlayerView extends StatefulWidget {
 class _VideoPlayerViewState extends State<VideoPlayerView>
     with WidgetsBindingObserver {
   final _items = ItemScrollController();
-  final _toolScroll = ScrollController();
   VideoCubit? _video;
   bool _openingConcept = false;
   late WatchMode _mode = widget.initialMode;
@@ -266,7 +267,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   /// What selecting words in the transcript does: look them up, or explain their grammar.
-  bool _grammarOnSelect = false;
+  String? _grammarSelectionSegment;
 
   /// Explains the grammar of the chosen words or of the whole sentence; closing the sheet never
   /// resumes the video.
@@ -306,46 +307,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     }
   }
 
-  /// Controls for selecting a word or analysing the current sentence.
-  List<Widget> _selectionChips(BuildContext context, VideoState state) {
-    final s = ReviewStrings.of(context);
-    final active = state.activeIndex;
-    final segments = state.transcript?.segments;
-    final current =
-        active == null || segments == null || active >= segments.length
-        ? null
-        : segments[active];
-    return [
-      AppChip(
-        key: const Key('select-lookup'),
-        label: s.t('Look up a word'),
-        isSelected: !_grammarOnSelect,
-        onTap: () => setState(() => _grammarOnSelect = false),
-      ),
-      AppChip(
-        key: const Key('select-grammar'),
-        label: s.t('Grammar explanation'),
-        isSelected: _grammarOnSelect,
-        onTap: () => setState(() => _grammarOnSelect = true),
-      ),
-      AppTextButton(
-        key: const Key('analyse-sentence'),
-        label: s.t('Analyse the whole sentence'),
-        onPressed: current == null
-            ? null
-            : () => unawaited(
-                _explainGrammar(
-                  current,
-                  0,
-                  current.text.runes.length,
-                  GrammarScope.sentence,
-                ),
-              ),
-      ),
-    ];
-  }
-
-  /// Any tapped word: the server finds the dictionary word or phrase containing it.
   Future<void> _pickPart(
     TranscriptSegmentView segment,
     List<TranscriptSegmentView> segments,
@@ -361,7 +322,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     int start,
     int end,
   ) async {
-    if (_grammarOnSelect) {
+    if (_grammarSelectionSegment == segment.id) {
+      setState(() => _grammarSelectionSegment = null);
       return _explainGrammar(segment, start, end, GrammarScope.selection);
     }
     if (_openingConcept) return;
@@ -420,7 +382,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     // A grammar pattern is explained, not looked up as a word.
     final grammar = covering.where((o) => o.grammarKey != null).firstOrNull;
     final vocabulary = covering.where((o) => o.grammarKey == null).toList();
-    if (_grammarOnSelect || (grammar != null && vocabulary.isEmpty)) {
+    if (_grammarSelectionSegment == segment.id ||
+        (grammar != null && vocabulary.isEmpty)) {
+      if (_grammarSelectionSegment != null) {
+        setState(() => _grammarSelectionSegment = null);
+      }
       final chosen = grammar ?? covering.first;
       return _explainGrammar(
         segment,
@@ -546,7 +512,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     // Pause immediately; the route's BlocProvider closes the media owner.
     _video?.setForeground(false);
     unawaited(_shadowing?.close());
-    _toolScroll.dispose();
     super.dispose();
   }
 
@@ -594,6 +559,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   ? IconButton(
                       tooltip: MaterialLocalizations.of(context)
                           .backButtonTooltip,
+                      style: IconButton.styleFrom(
+                        backgroundColor: theme.surfaceSubtle,
+                      ),
                       icon: const AppIcon.named(WebIconName.back),
                       onPressed: () => Navigator.canPop(context)
                           ? Navigator.pop(context)
@@ -605,7 +573,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   key: const Key('watch-agent'),
                   tooltip: ReviewStrings.of(context).t('Talk about this part'),
                   onPressed: state.transcript == null ? null : _talkAboutPart,
-                  icon: const Icon(Icons.record_voice_over),
+                  icon: const AppMascot(size: 36),
                 ),
               ],
               title: Text(
@@ -662,25 +630,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                       child: Column(
                         children: [
                           _modeTabs(context),
-                          if (_mode == WatchMode.transcript)
-                            BlocSelector<
-                              WatchWorkspaceCubit,
-                              WatchWorkspaceState,
-                              bool
-                            >(
-                              selector: (workspace) => workspace.picking,
-                              builder: (context, picking) => picking
-                                  ? const SizedBox.shrink()
-                                  : _transcriptTools(
-                                      context,
-                                      state,
-                                      compact:
-                                          constraints.maxHeight < 640 ||
-                                          MediaQuery.textScalerOf(context)
-                                                  .scale(10) >
-                                              16,
-                                    ),
-                            ),
                           Expanded(
                             child:
                                 BlocBuilder<
@@ -793,8 +742,14 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   Widget _modeTabs(BuildContext context) {
     final s = ReviewStrings.of(context);
     final theme = context.appTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: AppRadius.borderLg,
+        border: Border.all(color: theme.border),
+      ),
       child: Row(
         children: [
           for (final mode in WatchMode.values)
@@ -855,64 +810,78 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     );
   }
 
-  Widget _transcriptTools(
-    BuildContext context,
-    VideoState state, {
-    required bool compact,
-  }) {
+  Future<void> _showSentenceMenu(
+    BuildContext anchor,
+    VideoState state,
+    TranscriptSegmentView segment,
+  ) async {
     final s = ReviewStrings.of(context);
     final cubit = context.read<VideoCubit>();
-    final theme = context.appTheme;
-    final tools = [
-      if (state.transcript?.hasTranslation == true)
-        AppChip(
-          label: s.t('Translation'),
-          isSelected: state.showTranslation,
-          onTap: cubit.toggleTranslation,
+    final selecting = _grammarSelectionSegment == segment.id;
+    final overlay =
+        Navigator.of(anchor).overlay!.context.findRenderObject()! as RenderBox;
+    final box = anchor.findRenderObject()! as RenderBox;
+    final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    final action = await showMenu<_TranscriptAction>(
+      context: anchor,
+      position: RelativeRect.fromSize(rect, overlay.size),
+      items: [
+        PopupMenuItem(
+          key: const Key('select-grammar'),
+          value: _TranscriptAction.grammar,
+          child: Text(
+            s.t(selecting ? 'Look up a word' : 'Grammar explanation'),
+          ),
         ),
-      if (state.transcript?.hasRomanization == true)
-        AppChip(
-          label: s.t('Romanization'),
-          isSelected: state.showRomanization,
-          onTap: cubit.toggleRomanization,
+        PopupMenuItem(
+          key: const Key('analyse-sentence'),
+          value: _TranscriptAction.analyse,
+          child: Text(s.t('Analyse the whole sentence')),
         ),
-      ..._selectionChips(context, state),
-      IconButton(
-        key: const Key('transcript-follow'),
-        tooltip: state.follow
-            ? s.t('Following the video')
-            : s.t('Follow the video'),
-        isSelected: state.follow,
-        color: theme.textSecondary,
-        selectedIcon: Icon(Icons.my_location_rounded, color: theme.primary),
-        icon: const Icon(Icons.location_searching_rounded),
-        onPressed: () => cubit.setFollow(!state.follow),
-      ),
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-      child: compact
-          ? Scrollbar(
-              controller: _toolScroll,
-              thumbVisibility: true,
-              child: SingleChildScrollView(
-                controller: _toolScroll,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(children: tools),
-              ),
-            )
-          : Wrap(
-              spacing: 6,
-              children: [
-                for (final tool in tools)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: tool,
-                  ),
-              ],
-            ),
+        if (state.transcript?.hasTranslation == true)
+          CheckedPopupMenuItem(
+            key: const Key('transcript-translation'),
+            value: _TranscriptAction.translation,
+            checked: state.showTranslation,
+            child: Text(s.t('Translation')),
+          ),
+        if (state.transcript?.hasRomanization == true)
+          CheckedPopupMenuItem(
+            key: const Key('transcript-romanization'),
+            value: _TranscriptAction.romanization,
+            checked: state.showRomanization,
+            child: Text(s.t('Romanization')),
+          ),
+        CheckedPopupMenuItem(
+          key: const Key('transcript-follow'),
+          value: _TranscriptAction.follow,
+          checked: state.follow,
+          child: Text(s.t('Follow the video')),
+        ),
+      ],
     );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _TranscriptAction.grammar:
+        setState(
+          () => _grammarSelectionSegment = selecting ? null : segment.id,
+        );
+      case _TranscriptAction.analyse:
+        unawaited(
+          _explainGrammar(
+            segment,
+            0,
+            segment.text.runes.length,
+            GrammarScope.sentence,
+          ),
+        );
+      case _TranscriptAction.translation:
+        cubit.toggleTranslation();
+      case _TranscriptAction.romanization:
+        cubit.toggleRomanization();
+      case _TranscriptAction.follow:
+        cubit.setFollow(!cubit.state.follow);
+    }
   }
 
   Widget _transcript(
@@ -971,8 +940,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
           final active = state.activeIndex == index;
           final picked = workspace.pickedFirstId == segment.id;
           final partOfRegion = inRegion.contains(segment.id);
+          final selecting = _grammarSelectionSegment == segment.id;
           return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            padding: const EdgeInsets.only(bottom: 4),
             child: Semantics(
               selected: active || picked,
               button: true,
@@ -988,69 +958,114 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   side: BorderSide(
                     color: picked
                         ? theme.primary
-                        : partOfRegion
-                        ? theme.primary.withAlpha(90)
+                        : active
+                        ? theme.primary.withAlpha(120)
                         : Colors.transparent,
                     width: picked ? 2 : 1,
                   ),
                 ),
-                child: InkWell(
-                  borderRadius: AppRadius.borderMd,
-                  onTap: picking
-                      ? () => unawaited(_pickPart(segment, segments))
-                      : () => cubit.seekSegment(index),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _timestamp(segment.startMs),
-                          style: AppTypography.caption.copyWith(
-                            color: active ? theme.primary : theme.textTertiary,
+                child: Builder(
+                  builder: (anchor) => InkWell(
+                    borderRadius: AppRadius.borderMd,
+                    onTap: picking
+                        ? () => unawaited(_pickPart(segment, segments))
+                        : () => cubit.seekSegment(index),
+                    onLongPress: picking
+                        ? null
+                        : () => unawaited(
+                            _showSentenceMenu(anchor, state, segment),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        OccurrenceText(
-                          text: segment.text,
-                          occurrences: segment.learningObjects,
-                          // Choosing the part: a tap is a choice, not a lookup.
-                          onOccurrenceTap: (covering) => picking
-                              ? unawaited(_pickPart(segment, segments))
-                              : _inspectOccurrence(segment, covering),
-                          onWordTap: (start, end) => picking
-                              ? unawaited(_pickPart(segment, segments))
-                              : _lookupWord(segment, start, end),
-                          unspaced: state.transcript?.isUnspaced ?? false,
-                          accent: theme.primary,
-                          style: AppTypography.bodyLarge.copyWith(
-                            color: theme.textPrimary,
-                            fontWeight: active
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                        if (state.showRomanization &&
-                            segment.romanization != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            segment.romanization!,
-                            style: AppTypography.bodySmall.copyWith(
-                              color: theme.textSecondary,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4, right: 8),
+                            child: Text(
+                              _timestamp(segment.startMs),
+                              style: AppTypography.caption.copyWith(
+                                color: active
+                                    ? theme.primary
+                                    : theme.textTertiary,
+                              ),
                             ),
                           ),
-                        ],
-                        if (state.showTranslation &&
-                            segment.translation != null) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            segment.translation!,
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: theme.textSecondary,
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (selecting)
+                                    Text(
+                                      s.t('Tap a word to explain its grammar'),
+                                      style: AppTypography.caption.copyWith(
+                                        color: theme.primary,
+                                      ),
+                                    ),
+                                  OccurrenceText(
+                                    text: segment.text,
+                                    occurrences: segment.learningObjects,
+                                    // Choosing the part: a tap is a choice, not a lookup.
+                                    onOccurrenceTap: (covering) => picking
+                                        ? unawaited(
+                                            _pickPart(segment, segments),
+                                          )
+                                        : _inspectOccurrence(segment, covering),
+                                    onWordTap: (start, end) => picking
+                                        ? unawaited(
+                                            _pickPart(segment, segments),
+                                          )
+                                        : _lookupWord(segment, start, end),
+                                    unspaced:
+                                        state.transcript?.isUnspaced ?? false,
+                                    accent: theme.primary,
+                                    style: AppTypography.bodyLarge.copyWith(
+                                      color: theme.textPrimary,
+                                      fontWeight: active
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                  if (state.showRomanization &&
+                                      segment.romanization != null) ...[
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      segment.romanization!,
+                                      style: AppTypography.bodySmall.copyWith(
+                                        color: theme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                  if (state.showTranslation &&
+                                      segment.translation != null) ...[
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Text(
+                                      segment.translation!,
+                                      style: AppTypography.bodyMedium.copyWith(
+                                        color: theme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
+                          if (!picking)
+                            Builder(
+                              builder: (menuAnchor) => IconButton(
+                                key: ValueKey('segment-menu-$index'),
+                                tooltip: MaterialLocalizations.of(context)
+                                    .moreButtonTooltip,
+                                icon: const AppIcon.named(WebIconName.more),
+                                onPressed: () => unawaited(
+                                  _showSentenceMenu(menuAnchor, state, segment),
+                                ),
+                              ),
+                            ),
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

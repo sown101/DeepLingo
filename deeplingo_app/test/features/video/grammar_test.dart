@@ -1,4 +1,3 @@
-
 import 'package:deeplingo_app/design_system/theme/app_theme.dart';
 import 'package:deeplingo_app/features/video/application/video_cubit.dart';
 import 'package:deeplingo_app/features/video/application/watch_workspace_cubit.dart';
@@ -155,9 +154,11 @@ void main() {
       'selecting a word explains its grammar when that is the chosen action',
       (tester) async {
         await mount(tester);
+        await tester.tap(find.byKey(const Key('segment-menu-0')));
+        await tester.pumpAndSettle();
         await tester.ensureVisible(find.byKey(const Key('select-grammar')));
         await tester.tap(find.byKey(const Key('select-grammar')));
-        await tester.pump();
+        await tester.pumpAndSettle();
         await tapCharacter(tester, 3);
 
         final call = repository.grammarCalls.single;
@@ -190,7 +191,8 @@ void main() {
       await mount(tester);
       media.update(1000);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('analyse-sentence')));
+      await tester.longPress(find.text('0:00'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('analyse-sentence')));
       await tester.pumpAndSettle();
 
@@ -207,9 +209,11 @@ void main() {
       'the sheet can widen a selection to the whole sentence and retry a failure',
       (tester) async {
         await mount(tester);
+        await tester.tap(find.byKey(const Key('segment-menu-0')));
+        await tester.pumpAndSettle();
         await tester.ensureVisible(find.byKey(const Key('select-grammar')));
         await tester.tap(find.byKey(const Key('select-grammar')));
-        await tester.pump();
+        await tester.pumpAndSettle();
         repository.grammarError = Exception('offline');
         await tapCharacter(tester, 3);
         expect(find.byKey(const Key('grammar-failed')), findsOneWidget);

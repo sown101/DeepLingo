@@ -54,26 +54,21 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.text('Part 1 of ${repo.transcript.segments.length}'),
-        findsOneWidget,
-      );
+      expect(find.text('Part 1 · 00:00–00:02'), findsOneWidget);
       final summary = tester.widget<Text>(
         find.byKey(const Key('region-summary')),
       );
-      expect(summary.textSpan!.toPlainText(), startsWith('Part 1 '));
+      expect(summary.data, startsWith('Part 1 '));
+      expect(find.byTooltip('Part 1'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       await tester.tap(find.byKey(const Key('watch-part-2')));
       await tester.pumpAndSettle();
       expect(repo.savedRegions.last, ('1', '1'));
       expect(sought.last, 2000);
-      expect(
-        find.text('Part 2 of ${repo.transcript.segments.length}'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byTooltip('Previous part'));
+      expect(find.text('Part 2 · 00:02–00:04'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('watch-part-1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Next part'));
+      await tester.tap(find.byKey(const Key('watch-part-2')));
       await tester.pumpAndSettle();
       expect(repo.savedRegions.reversed.take(2).toList(), [
         ('1', '1'),
@@ -114,14 +109,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.text('Part 1 of ${repo.transcript.segments.length}'),
-        findsOneWidget,
-      );
+      expect(find.text('Part 1 · 00:00–00:02'), findsOneWidget);
       final summary = tester.widget<Text>(
         find.byKey(const Key('region-summary')),
       );
-      expect(summary.textSpan!.toPlainText(), startsWith('Part 1 '));
+      expect(summary.data, startsWith('Part 1 '));
+      expect(find.byTooltip('Part 1'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       await tester.tap(find.byKey(const Key('watch-part-2')));
       await tester.pumpAndSettle();
@@ -129,13 +122,10 @@ void main() {
       expect(sought, isEmpty);
       expect(played, [2000]);
       expect(find.byKey(const Key('region-play')), findsNothing);
-      expect(
-        find.text('Part 2 of ${repo.transcript.segments.length}'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byTooltip('Previous part'));
+      expect(find.text('Part 2 · 00:02–00:04'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('watch-part-1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Next part'));
+      await tester.tap(find.byKey(const Key('watch-part-2')));
       await tester.pumpAndSettle();
       expect(repo.savedRegions.reversed.take(2).toList(), [
         ('1', '1'),

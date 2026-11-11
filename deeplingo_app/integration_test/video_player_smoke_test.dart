@@ -1,5 +1,6 @@
 // Development-only real Auth/backend/YouTube smoke. Temporary defines contain
 // disposable learner credentials, never a service-role key.
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -105,7 +106,21 @@ void main() {
     );
     if (cubit.state.transcript!.hasTranslation) {
       final before = cubit.state.showTranslation;
-      await tester.tap(find.text('Translation'));
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton &&
+                  widget.tooltip ==
+                      MaterialLocalizations.of(
+                        tester.element(find.byType(VideoPlayerView)),
+                      ).moreButtonTooltip,
+            )
+            .hitTestable()
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('transcript-translation')));
       await tester.pump();
       expect(cubit.state.showTranslation, !before);
     }
