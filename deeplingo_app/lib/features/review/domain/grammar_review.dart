@@ -74,19 +74,53 @@ class GrammarTopic {
   }
 }
 
+class GrammarLesson {
+  const GrammarLesson(this.summary, this.rules, this.examples, this.mistakes);
+
+  final String summary;
+  final List<String> rules;
+  final List<({String text, String meaning})> examples;
+  final List<({String wrong, String right, String why})> mistakes;
+
+  factory GrammarLesson.parse(Object? value) {
+    final raw = _object(value);
+    return GrammarLesson(
+      _text(raw['summary']),
+      _list(raw['rules'], _text),
+      _list(raw['examples'], (value) {
+        final example = _object(value);
+        return (
+          text: _text(example['text']),
+          meaning: _text(example['meaning']),
+        );
+      }),
+      _list(raw['mistakes'] ?? [], (value) {
+        final mistake = _object(value);
+        return (
+          wrong: _text(mistake['wrong']),
+          right: _text(mistake['right']),
+          why: _text(mistake['why']),
+        );
+      }),
+    );
+  }
+}
+
 class GrammarPoint {
   const GrammarPoint(
     this.key,
     this.title,
     this.topicKey,
     this.correctCount,
-    this.incorrectCount,
-  );
+    this.incorrectCount, {
+    this.lesson,
+  });
   final String key;
   final String title;
   final String topicKey;
   final int correctCount;
   final int incorrectCount;
+  final GrammarLesson? lesson;
   factory GrammarPoint.parse(Object? value) {
     final raw = _object(value);
     return GrammarPoint(
@@ -95,6 +129,7 @@ class GrammarPoint {
       _text(raw['topic_key']),
       _count(raw['correct_count']),
       _count(raw['incorrect_count']),
+      lesson: raw['lesson'] == null ? null : GrammarLesson.parse(raw['lesson']),
     );
   }
 }

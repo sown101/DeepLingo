@@ -36,9 +36,19 @@ class ApiWordsRepository implements WordsRepository, WordStatusRepository {
   }
 
   @override
-  Future<List<ExampleSentence>> examples(String conceptId) async => _examples(
+  Future<List<ExampleSentence>> examples(String conceptId) =>
+      _readExamples(conceptId);
+
+  Future<List<ExampleSentence>> practiceExamples(String conceptId) =>
+      _readExamples(conceptId, readOnly: true);
+
+  Future<List<ExampleSentence>> _readExamples(
+    String conceptId, {
+    bool readOnly = false,
+  }) async => _examples(
     await api.get(
       '/learner/me/words/${Uri.encodeComponent(conceptId)}/examples',
+      query: readOnly ? const {'read_only': 'true'} : null,
     ),
   );
 

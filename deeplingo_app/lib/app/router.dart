@@ -22,6 +22,8 @@ import '../features/speaking/presentation/jam_screen.dart';
 import '../features/words/presentation/my_words_screen.dart';
 import '../features/words/presentation/notebooks_screen.dart';
 import '../features/words/presentation/notebook_screen.dart';
+import '../features/words/presentation/notebook_study_screen.dart';
+import '../features/words/presentation/word_sets_screen.dart';
 import '../features/video/presentation/video_player_screen.dart';
 import 'app_shell.dart';
 
@@ -39,11 +41,15 @@ abstract final class AppRoutes {
       '/library/videos/:libraryItemId/known-check/:learningObjectId';
   static const myWords = '/words';
   static const notebooks = '/words/lists';
+  static const wordSets = '/words/sets';
   static const examplePractice = '/words/:conceptId/practice';
   static const speakingJam = '/speaking/jam';
   static const agent = '/agent';
   static const privacy = '/privacy';
   static const profile = '/profile';
+
+  static String notebookStudyPath(String id, NotebookStudyMode mode) =>
+      '/notebook/${Uri.encodeComponent(id)}/${mode.name}';
 
   static String libraryVideoPath(String libraryItemId) =>
       '/library/videos/${Uri.encodeComponent(libraryItemId)}';
@@ -178,6 +184,39 @@ GoRouter buildRouter(
       path: '${AppRoutes.notebooks}/:notebookId',
       builder: (context, state) =>
           NotebookScreen(notebookId: state.pathParameters['notebookId']!),
+    ),
+    GoRoute(
+      path: AppRoutes.wordSets,
+      builder: (context, state) => WordSetsScreen(
+        key: ValueKey(context.watch<SessionManager?>()?.principalId),
+      ),
+    ),
+    GoRoute(
+      path: '${AppRoutes.wordSets}/:setKey',
+      builder: (context, state) => WordSetsScreen(
+        key: ValueKey((
+          state.uri,
+          context.watch<SessionManager?>()?.principalId,
+        )),
+        setKey: state.pathParameters['setKey'],
+      ),
+    ),
+    GoRoute(
+      path: '/notebook/:notebookId/:mode',
+      redirect: (_, state) =>
+          NotebookStudyMode.values.any(
+            (mode) => mode.name == state.pathParameters['mode'],
+          )
+          ? null
+          : AppRoutes.notebooks,
+      builder: (context, state) => NotebookStudyScreen(
+        key: ValueKey((
+          state.uri,
+          context.watch<SessionManager?>()?.principalId,
+        )),
+        id: state.pathParameters['notebookId']!,
+        mode: NotebookStudyMode.values.byName(state.pathParameters['mode']!),
+      ),
     ),
     GoRoute(
       path: AppRoutes.profile,

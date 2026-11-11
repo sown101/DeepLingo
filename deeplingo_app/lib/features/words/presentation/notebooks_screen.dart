@@ -9,6 +9,7 @@ import '../../../design_system/components/app_card.dart';
 import '../../../design_system/components/app_tab_bar.dart';
 import '../../onboarding/domain/onboarding_repository.dart';
 import '../../shared/learner_scope.dart';
+import '../../review/presentation/screens/grammar_review_screen.dart';
 import '../data/api_notebooks_repository.dart';
 import '../domain/notebooks.dart';
 
@@ -26,6 +27,7 @@ class _NotebooksScreenState extends State<NotebooksScreen>
   bool _failed = false, _busy = false;
   int _loadVersion = 0;
   String? _createError;
+  bool _grammar = false;
   ReviewStrings get s => ReviewStrings.of(context);
   ApiNotebooksRepository get _repo => context.read<ApiNotebooksRepository>();
   @override
@@ -121,74 +123,121 @@ class _NotebooksScreenState extends State<NotebooksScreen>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(s.t('Notebooks'))),
-    body: SingleChildScrollView(
-      padding: tabBarScrollPadding(context, const EdgeInsets.all(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            s.t(
-              'Group words by topic or exam, then paste many at once. A word can belong to more than one notebook. The app finds each word in the dictionary and asks you only when a word has more than one meaning.',
-            ),
-          ),
-          TextButton(
-            onPressed: () => context.go(AppRoutes.myWords),
-            child: Text(s.t('Back to my words')),
-          ),
-          TextField(
-            key: const Key('notebook-name'),
-            controller: _name,
-            maxLength: 60,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: s.t('Notebook name'),
-              hintText: s.t('New notebook, e.g. “Travel”'),
-            ),
-          ),
-          ElevatedButton(
-            key: const Key('create-notebook'),
-            onPressed: _busy || _language == null || _name.text.trim().isEmpty
-                ? null
-                : _create,
-            child: Text(_busy ? s.t('Creating…') : s.t('Create notebook')),
-          ),
-          if (_createError != null)
-            Text(s.t(_createError!), key: const Key('create-notebook-error')),
-          if (_failed) ...[
-            Text(s.t('Your notebooks could not be loaded.')),
-            TextButton(onPressed: _load, child: Text(s.t('Retry'))),
-          ] else if (_items == null)
-            Text(s.t('Loading your notebooks…')),
-          if (_items?.isEmpty == true)
-            Text(
-              s.t('No notebooks yet. Create one above to start adding words.'),
-            ),
-          for (final item in _items ?? <NotebookSummary>[])
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextButton(
-                    onPressed: () =>
-                        context.push('${AppRoutes.notebooks}/${item.id}'),
-                    child: Text(item.name),
-                  ),
-                  Text(
-                    item.count == 1
-                        ? s.t('{n} word', {'n': item.count})
-                        : s.t('{n} words', {'n': item.count}),
-                  ),
-                  if (item.waiting > 0)
-                    Text(
-                      s.t('Waiting for you · {length}', {
-                        'length': item.waiting,
-                      }),
-                    ),
-                ],
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(s.t('Notebook')),
+                selected: !_grammar,
+                onSelected: (_) => setState(() => _grammar = false),
               ),
-            ),
-        ],
-      ),
+              ChoiceChip(
+                label: Text(s.t('Grammar')),
+                selected: _grammar,
+                onSelected: (_) => setState(() => _grammar = true),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _grammar
+              ? GrammarReviewScreen(
+                  vocabularyLocation: AppRoutes.notebooks,
+                  onVocabulary: () => setState(() => _grammar = false),
+                )
+              : SingleChildScrollView(
+                  padding: tabBarScrollPadding(
+                    context,
+                    const EdgeInsets.all(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        s.t(
+                          'Group words by topic or exam, then paste many at once. A word can belong to more than one notebook. The app finds each word in the dictionary and asks you only when a word has more than one meaning.',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => context.go(AppRoutes.myWords),
+                        child: Text(s.t('Back to my words')),
+                      ),
+                      TextButton(
+                        onPressed: () => context.push(AppRoutes.wordSets),
+                        child: Text(s.t('Ready-made sets')),
+                      ),
+                      TextField(
+                        key: const Key('notebook-name'),
+                        controller: _name,
+                        maxLength: 60,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          labelText: s.t('Notebook name'),
+                          hintText: s.t('New notebook, e.g. “Travel”'),
+                        ),
+                      ),
+                      ElevatedButton(
+                        key: const Key('create-notebook'),
+                        onPressed:
+                            _busy ||
+                                _language == null ||
+                                _name.text.trim().isEmpty
+                            ? null
+                            : _create,
+                        child: Text(
+                          _busy ? s.t('Saving…') : s.t('Create notebook'),
+                        ),
+                      ),
+                      if (_createError != null)
+                        Text(
+                          s.t(_createError!),
+                          key: const Key('create-notebook-error'),
+                        ),
+                      if (_failed) ...[
+                        Text(s.t('Your notebooks could not be loaded.')),
+                        TextButton(onPressed: _load, child: Text(s.t('Retry'))),
+                      ] else if (_items == null)
+                        Text(s.t('Loading your notebooks…')),
+                      if (_items?.isEmpty == true)
+                        Text(
+                          s.t(
+                            'No notebooks yet. Create one above to start adding words.',
+                          ),
+                        ),
+                      for (final item in _items ?? <NotebookSummary>[])
+                        AppCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextButton(
+                                onPressed: () => context.push(
+                                  '${AppRoutes.notebooks}/${item.id}',
+                                ),
+                                child: Text(item.name),
+                              ),
+                              Text(
+                                item.count == 1
+                                    ? s.t('{n} word', {'n': item.count})
+                                    : s.t('{n} words', {'n': item.count}),
+                              ),
+                              if (item.waiting > 0)
+                                Text(
+                                  s.t('Waiting for you · {length}', {
+                                    'length': item.waiting,
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
     ),
   );
 }

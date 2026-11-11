@@ -11,10 +11,16 @@ import '../../../onboarding/domain/language_selection.dart';
 import '../../../onboarding/domain/onboarding_repository.dart';
 import '../../data/api_grammar_review_repository.dart';
 import '../../domain/grammar_review.dart';
+import 'grammar_shelf.dart';
 
 class GrammarReviewScreen extends StatefulWidget {
-  const GrammarReviewScreen({required this.vocabularyLocation, super.key});
+  const GrammarReviewScreen({
+    required this.vocabularyLocation,
+    this.onVocabulary,
+    super.key,
+  });
   final String vocabularyLocation;
+  final VoidCallback? onVocabulary;
   @override
   State<GrammarReviewScreen> createState() => _GrammarReviewScreenState();
 }
@@ -126,7 +132,9 @@ class _GrammarReviewScreenState extends State<GrammarReviewScreen> {
         throw const FormatException('Incomplete grammar profile');
       }
       setState(() => _profile = profile);
-      final catalog = await _repository.catalog();
+      final catalog = await _repository.catalog(
+        level: widget.onVocabulary == null ? null : _level,
+      );
       if (!_current(generation)) return;
       _checkProfile(catalog);
       setState(() {
@@ -218,7 +226,9 @@ class _GrammarReviewScreenState extends State<GrammarReviewScreen> {
 
   Future<void> _refreshSummary(int generation) async {
     try {
-      final catalog = await _repository.catalog();
+      final catalog = await _repository.catalog(
+        level: widget.onVocabulary == null ? null : _level,
+      );
       if (!_current(generation)) return;
       _checkProfile(catalog);
       setState(() {
@@ -272,20 +282,27 @@ class _GrammarReviewScreenState extends State<GrammarReviewScreen> {
         (!_catalog!.available || _profile?.supportLanguageCode != 'vi');
     return Scaffold(
       backgroundColor: context.appTheme.bg,
-      appBar: AppBar(title: Text(s.t('Grammar review'))),
+      appBar: widget.onVocabulary == null
+          ? AppBar(title: Text(s.t('Grammar review')))
+          : null,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
+              constraints: BoxConstraints(
+                maxWidth: widget.onVocabulary == null ? 600 : 960,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _button(
                     'grammar-vocabulary',
                     s.t('Vocabulary review'),
-                    _busy ? null : () => context.go(widget.vocabularyLocation),
+                    _busy
+                        ? null
+                        : widget.onVocabulary ??
+                              () => context.go(widget.vocabularyLocation),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -301,6 +318,30 @@ class _GrammarReviewScreenState extends State<GrammarReviewScreen> {
                     _button('grammar-retry', s.t('Retry'), _load),
                   ] else if (unavailable)
                     Text(s.t('Content for your language is being prepared.'))
+                  else if (_batch == null &&
+                      _catalog != null &&
+                      widget.onVocabulary != null)
+                    GrammarShelf(
+                      catalog: _catalog!,
+                      level: _level,
+                      busy: _starting,
+                      failed: _startFailed,
+                      onLevel: (level) {
+                        setState(() {
+                          _level = level;
+                          _point = null;
+                          _topic = null;
+                        });
+                        _load();
+                      },
+                      onPractise: (point) {
+                        setState(() {
+                          _point = point?.key;
+                          _topic = null;
+                        });
+                        _start();
+                      },
+                    )
                   else if (_batch == null && _catalog != null) ...[
                     DropdownButtonFormField<String>(
                       key: const Key('grammar-level'),
