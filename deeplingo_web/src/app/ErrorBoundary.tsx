@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
         <div className="page-center">
           <h1><T>Something went wrong</T></h1>
           <p><T>An unexpected error occurred. Please reload the page.</T></p>
-          <button type="button" className="btn primary" onClick={() => window.location.reload()}>
+          <button type="button" className="dl-btn dl-btn--primary" onClick={() => window.location.reload()}>
             <T>Reload</T>
           </button>
         </div>

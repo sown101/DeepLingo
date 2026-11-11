@@ -196,7 +196,7 @@ export function JamScreen() {
       {session && phase !== "pick" && phase !== "starting" ? <div className="agent-jam-context">
         <h2>{session.topic.title}</h2>
         {phase !== "live" && phase !== "countdown" && phase !== "finishing" ? (
-          <button type="button" className="btn ghost" onClick={() => reset(true)}><T>Choose another topic</T></button>
+          <button type="button" className="dl-btn dl-btn--plain" onClick={() => reset(true)}><T>Choose another topic</T></button>
         ) : null}
       </div> : null}
       {error ? <p className="banner error" role="alert">{error}</p> : null}
@@ -212,7 +212,7 @@ export function JamScreen() {
           {topicsQuery.isError ? (
             <div className="card error-card" role="alert">
               <p><T>Topics could not be loaded.</T></p>
-              <button type="button" className="btn secondary" onClick={() => void topicsQuery.refetch()}><T>Retry</T></button>
+              <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void topicsQuery.refetch()}><T>Retry</T></button>
             </div>
           ) : null}
           <div className="jam-topics">
@@ -251,7 +251,7 @@ export function JamScreen() {
           {phase === "countdown" ? (
             <div className="countdown" aria-live="assertive">{countdown > 0 ? countdown : <T>Go!</T>}</div>
           ) : (
-            <button type="button" className="btn primary jam-start" onClick={() => void begin()}>
+            <button type="button" className="dl-btn dl-btn--primary jam-start" onClick={() => void begin()}>
               <T duration_seconds={session.duration_seconds}>{"Start speaking ({duration_seconds}s)"}</T>
             </button>
           )}
@@ -274,7 +274,7 @@ export function JamScreen() {
                 aria-valuenow={Math.round(level * 100)}>
                 <span style={{ width: `${Math.round(level * 100)}%` }} />
               </div>
-              <button type="button" className="btn secondary" onClick={() => void finish()}><T>Finish</T></button>
+              <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void finish()}><T>Finish</T></button>
             </div>
             <p className="jam-prompt small-prompt" lang={session.language_code}>{session.topic.prompt}</p>
             {needsHint ? <p role="status"><T>Need a hint?</T></p> : null}
@@ -381,8 +381,8 @@ function JamReportView({ report, session, onRetry, onNewTopic }: {
       </details>
       <p className="small muted"><T>Speaking practice is feedback only — it doesn't change your mastery or review schedule.</T></p>
       <div className="row">
-        <button type="button" className="btn primary" onClick={onRetry}><T>Try this topic again</T></button>
-        <button type="button" className="btn secondary" onClick={onNewTopic}><T>New topic</T></button>
+        <button type="button" className="dl-btn dl-btn--primary" onClick={onRetry}><T>Try this topic again</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary" onClick={onNewTopic}><T>New topic</T></button>
       </div>
     </div>
   );

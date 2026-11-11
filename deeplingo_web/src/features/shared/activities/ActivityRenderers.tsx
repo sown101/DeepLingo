@@ -45,7 +45,7 @@ export function McqRenderer({ activity, busy, onSubmit, feedback }: ActivityRend
       </div>
       {!feedback ? <button
         type="button"
-        className="btn primary"
+        className="dl-btn dl-btn--primary"
         disabled={busy || selected === null}
         onClick={() => selected !== null && onSubmit({ selected_option: selected })}
       >
@@ -80,7 +80,7 @@ export function ClozeRenderer({ activity, busy, onSubmit, feedback }: ActivityRe
       />
       {!feedback ? <button
         type="button"
-        className="btn primary"
+        className="dl-btn dl-btn--primary"
         disabled={busy || !text.trim()}
         onClick={() => onSubmit({ text: text.trim() })}
       >
@@ -192,7 +192,7 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
           onLoad={() => postPlayerListening(iframeRef.current)}
         />
         <div className="row">
-          <button type="button" className="btn secondary" onClick={play} disabled={playing}>
+          <button type="button" className="dl-btn dl-btn--secondary" onClick={play} disabled={playing}>
             {playing ? <T>Playing…</T> : played ? <T>Play again</T> : <T>Play</T>}
           </button>
         </div>
@@ -208,7 +208,7 @@ export function DictationRenderer({ activity, busy, onSubmit }: ActivityRenderer
       />
       <button
         type="button"
-        className="btn primary"
+        className="dl-btn dl-btn--primary"
         disabled={busy || !text.trim()}
         onClick={() => onSubmit({ text: text.trim() })}
       >

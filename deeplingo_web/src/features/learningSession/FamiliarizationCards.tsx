@@ -20,11 +20,11 @@ export function FamiliarizationCards({ language, groupId }: { language?: string;
 
   if (notebook.isError || (groupId && notebook.data && notebook.data.languageCode !== language)) {
     return <div role="alert" className="card stack"><p><T>Notebook could not be loaded for this language.</T></p>
-      <button className="btn secondary" onClick={() => void notebook.refetch()}><T>Retry notebook</T></button></div>;
+      <button className="dl-btn dl-btn--secondary" onClick={() => void notebook.refetch()}><T>Retry notebook</T></button></div>;
   }
   if (wordQuery.isError || skips.isError) {
     return <div role="alert" className="card stack"><p><T>Your review words could not be loaded.</T></p>
-      <button className="btn secondary" onClick={() => { void wordQuery.refetch(); void skips.refetch(); }}><T>Retry</T></button></div>;
+      <button className="dl-btn dl-btn--secondary" onClick={() => { void wordQuery.refetch(); void skips.refetch(); }}><T>Retry</T></button></div>;
   }
   if (!language || wordQuery.isPending || skips.isPending || (groupId && notebook.isPending)) {
     return <p role="status"><T>Loading your cards…</T></p>;
@@ -39,17 +39,17 @@ export function FamiliarizationCards({ language, groupId }: { language?: string;
   return <div className="stack familiarization-cards">
     <div className="row between">
       <span className="small"><T>Card</T> {position + 1} <T>of</T> {cards.length}</span>
-      <button type="button" className="btn ghost small" onClick={() => setMeaningFirst(!meaningFirst)}>
+      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => setMeaningFirst(!meaningFirst)}>
         {meaningFirst ? <T>Word first</T> : <T>Meaning first</T>}
       </button>
     </div>
     <progress className="review-progress" aria-label={t("Cards viewed")} max={cards.length} value={position + 1} />
     <Flashcard key={`${word.conceptId}:${meaningFirst}:${index}`} word={word} meaningFirst={meaningFirst} />
     <div className="row between familiarization-navigation">
-      <button type="button" className="btn secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+      <button type="button" className="dl-btn dl-btn--secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>
         <T>Previous card</T>
       </button>
-      <button type="button" className="btn primary" onClick={() => setIndex(index + 1)}><T>Next card</T></button>
+      <button type="button" className="dl-btn dl-btn--primary" onClick={() => setIndex(index + 1)}><T>Next card</T></button>
     </div>
   </div>;
 }
@@ -96,7 +96,7 @@ function Flashcard({ word, meaningFirst }: { word: MyWord; meaningFirst: boolean
     </button>
     {!showWord && examples.isError ? <div role="alert" className="row">
       <span><T>Example could not be loaded.</T></span>
-      <button className="btn ghost small" onClick={() => void examples.refetch()}><T>Retry example</T></button>
+      <button className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => void examples.refetch()}><T>Retry example</T></button>
     </div> : null}
     {!showWord && example ? <p className="small muted dictionary-credit">
       {example.aiGenerated ? <T>Example written by AI</T> : <><T>Source:</T> {example.sourceUrl ?

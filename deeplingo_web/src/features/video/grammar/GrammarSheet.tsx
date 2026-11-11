@@ -24,12 +24,12 @@ export function GrammarSheet({ libraryItemId, segmentId, span, initialScope, sup
       aria-labelledby="grammar-sheet-title" tabIndex={-1}>
       <div className="row between">
         <h2 id="grammar-sheet-title">{t("Grammar explanation")}</h2>
-        <button type="button" className="btn ghost" onClick={onClose} aria-label={t("Close grammar explanation")}>{t("Close")}</button>
+        <button type="button" className="dl-btn dl-btn--plain" onClick={onClose} aria-label={t("Close grammar explanation")}>{t("Close")}</button>
       </div>
       {query.isLoading ? <p role="status">{t("Analysing the selected part…")}</p> : null}
       {query.isError ? <div>
         <p role="alert">{t("This part could not be explained. Choose a shorter part or try again.")}</p>
-        <button type="button" className="btn secondary" onClick={() => void query.refetch()}>{t("Retry")}</button>
+        <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void query.refetch()}>{t("Retry")}</button>
       </div> : null}
       {data ? <>
         <blockquote>{data.source_text}</blockquote>
@@ -40,7 +40,7 @@ export function GrammarSheet({ libraryItemId, segmentId, span, initialScope, sup
           <p style={{ whiteSpace: "pre-line" }}>{data.explanation[key].text}</p>
         </section>)}
       </> : null}
-      {scope === "selection" ? <button type="button" className="btn secondary" disabled={query.isLoading}
+      {scope === "selection" ? <button type="button" className="dl-btn dl-btn--secondary" disabled={query.isLoading}
         onClick={() => setScope("sentence")}>{t("Analyse the whole sentence")}</button> : null}
     </div>
   </div>;

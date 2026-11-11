@@ -71,10 +71,10 @@ export function ResetPasswordScreen() {
           <p className="error" role="alert">
             <T>This password-reset link is invalid or has expired. Please request a new one.</T>
           </p>
-          <Link to="/forgot-password" className="btn secondary">
+          <Link to="/forgot-password" className="dl-btn dl-btn--secondary">
             <T>Request new link</T>
           </Link>
-          <Link to="/signin" className="btn link">
+          <Link to="/signin" className="dl-btn dl-btn--plain">
             <T>Back to Sign in</T>
           </Link>
         </form>
@@ -119,7 +119,7 @@ export function ResetPasswordScreen() {
             {error}
           </p>
         ) : null}
-        <button className="btn primary" type="submit" disabled={busy || !password || !confirm}>
+        <button className="dl-btn dl-btn--primary" type="submit" disabled={busy || !password || !confirm}>
           {busy ? <T>Updating…</T> : <T>Update password</T>}
         </button>
       </form>

@@ -143,7 +143,7 @@ export function AuthProvider({ gateway, children }: { gateway: AuthGateway; chil
   return <AuthContext.Provider value={value}>
     {state.error ? <div className="page-center">
       <p role="alert">{state.error}</p>
-      <button className="btn primary" onClick={() => { void signOut().catch(() => {}); }}><T>Retry sign out</T></button>
+      <button className="dl-btn dl-btn--primary" onClick={() => { void signOut().catch(() => {}); }}><T>Retry sign out</T></button>
     </div> : state.status === "loading" ? <div className="page-center" role="status"><T>Restoring session…</T></div> :
       <QueryClientProvider key={state.revision} client={state.scope?.client ?? publicQueryClient}>
         {children}

@@ -304,7 +304,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
         <div className={embedded ? "ag-choices" : "workspace-card"}>
           {!embedded ? <p className="muted"><T>Talk about your study part: what happens in it and your own experience.</T></p> : null}
           {readyActions}
-          <button type="button" disabled={!granted} className={embedded ? "dl-chip dl-chip--neutral" : "btn primary"} onClick={() => void begin()}>
+          <button type="button" disabled={!granted} className={embedded ? "dl-chip dl-chip--neutral" : "dl-btn dl-btn--primary"} onClick={() => void begin()}>
             {embedded ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" /></svg> : null}
             <T>Start talking</T>
           </button>
@@ -356,11 +356,11 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                   {showSupport[index] ? <span className="support small" lang={turn.support_language_code}>{turn.reply_support}</span> : null}
                   <span className="row bubble-actions">
                     {turn.audio ? (
-                      <button type="button" className="btn ghost small" onClick={() => playAudio(turn, playerRef.current)}>
+                      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => playAudio(turn, playerRef.current)}>
                         <T>Play again</T>
                       </button>
                     ) : null}
-                    <button type="button" className="btn ghost small"
+                    <button type="button" className="dl-btn dl-btn--plain dl-btn--sm"
                       aria-pressed={!!showSupport[index]}
                       onClick={() => setShowSupport((previous) => ({ ...previous, [index]: !previous[index] }))}>
                       <T>Vietnamese</T>
@@ -370,7 +370,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                 {turn.practice_suggestion && onPractice ? (
                   <div className="bubble suggestion" aria-label={t("Practice suggestion")}>
                     <span className="small" lang={turn.support_language_code}>{turn.practice_suggestion.reason}</span>
-                    <button type="button" className="btn secondary small"
+                    <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm"
                       onClick={() => onPractice(turn.practice_suggestion!)}>
                       <T v1={t(TOOL_LABEL[turn.practice_suggestion.tool])}>{"Open {v1}"}</T>
                     </button>
@@ -407,7 +407,7 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
                     <span className="small muted"><T>Now say it in your own words.</T></span></p>
                 ) : null}
                 {hintLevel < 4 ? (
-                  <button type="button" className="btn secondary small" onClick={() => setHintLevel((level) => level + 1)}>
+                  <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => setHintLevel((level) => level + 1)}>
                     {hintLevel === 0 ? <T>Need a hint?</T> : <T>Another hint</T>}
                   </button>
                 ) : null}
@@ -416,23 +416,23 @@ export function CompanionConversation({ entry, item, embedded = false, onPractic
 
             <div className="row companion-controls">
               {phase === "idle" ? (
-                <button type="button" className="btn primary" onClick={() => void startRecording()}>
+                <button type="button" className="dl-btn dl-btn--primary" onClick={() => void startRecording()}>
                   <T>Tap to speak</T>
                 </button>
               ) : null}
               {phase === "recording" ? (
-                <button type="button" className="btn primary recording" onClick={() => void stopRecording()}>
+                <button type="button" className="dl-btn dl-btn--primary recording" onClick={() => void stopRecording()}>
                   <T v1={Math.ceil((MAX_UTTERANCE_MS - elapsedMs) / 1000)}>{"Tap to send ({v1}s)"}</T>
                 </button>
               ) : null}
               {/* M1 Q1: study-plan follow-ups are not offered on web. */}
               {phase === "finished" || phase === "failed" ? (
-                <button type="button" className="btn primary" onClick={() => void begin()}>
+                <button type="button" className="dl-btn dl-btn--primary" onClick={() => void begin()}>
                   <T>Start a new conversation</T>
                 </button>
               ) : null}
               {!embedded && latest?.session_ticket && phase === "idle" ? <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void endConversation()}><T>End conversation</T></button> : null}
-              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="btn ghost" onClick={embedded ? () => void endConversation() : leave}>
+              <button type="button" disabled={embedded && (phase === "thinking" || phase === "finished")} className="dl-btn dl-btn--plain" onClick={embedded ? () => void endConversation() : leave}>
                 {embedded ? <T>End conversation</T> : <T>Leave</T>}
               </button>
             </div>

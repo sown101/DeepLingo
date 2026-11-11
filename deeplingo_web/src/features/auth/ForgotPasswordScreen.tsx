@@ -41,10 +41,10 @@ export function ForgotPasswordScreen() {
           <p className="notice" role="status">
             <T>If an account exists for this email, a reset link has been sent.</T>
           </p>
-          <button type="button" className="btn link" onClick={() => setSubmitted(false)}>
+          <button type="button" className="dl-btn dl-btn--plain" onClick={() => setSubmitted(false)}>
             <T>Use a different email</T>
           </button>
-          <Link className="btn secondary" to="/signin">
+          <Link className="dl-btn dl-btn--secondary" to="/signin">
             <T>Back to Sign in</T>
           </Link>
         </form>
@@ -71,10 +71,10 @@ export function ForgotPasswordScreen() {
             {error}
           </p>
         ) : null}
-        <button className="btn primary" type="submit" disabled={busy}>
+        <button className="dl-btn dl-btn--primary" type="submit" disabled={busy}>
           {busy ? <T>Sending…</T> : <T>Send reset link</T>}
         </button>
-        <Link className="btn link" to="/signin">
+        <Link className="dl-btn dl-btn--plain" to="/signin">
           <T>Back to Sign in</T>
         </Link>
       </form>

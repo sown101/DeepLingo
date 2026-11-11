@@ -73,18 +73,18 @@ export function GrammarQuestion({ practice, leaveButton = true }: { practice: Gr
   const { batch, index, question, choice, setChoice, grade, answer, next, leave } = practice;
   if (!batch) return null;
   if (!question) return <div role="status"><p>{t("Practice round complete.")}</p>
-    <button className="btn secondary" onClick={leave}>{t("Choose another set")}</button></div>;
+    <button className="dl-btn dl-btn--secondary" onClick={leave}>{t("Choose another set")}</button></div>;
   return <div className="card stack grammar-question">
     <p className="small muted">{t("Question {n}/{total}", { n: index + 1, total: batch.questions.length })}</p><p>{question.prompt}</p>
     <fieldset className="grammar-options" disabled={answer.isPending || answer.isError || !!grade}><legend>{t("Choose an answer")}</legend>
       {question.options.map(o => <label key={o.id} className="grammar-option" data-result={grade ? o.id === grade.correct_option_id ? "correct" : o.id === choice ? "incorrect" : undefined : undefined}><input type="radio" name="grammar-choice"
         value={o.id} checked={choice === o.id} onChange={() => setChoice(o.id)} />{o.text}</label>)}
     </fieldset>
-    {!grade ? <button className="btn primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>{t("Check")}</button> : null}
+    {!grade ? <button className="dl-btn dl-btn--primary" disabled={!choice || answer.isPending} onClick={() => answer.mutate()}>{t("Check")}</button> : null}
     {answer.isError ? <p role="alert">{t("The result was not received. Press Check to send it again.")}</p> : null}
     {grade ? <div role="status" className="stack grammar-feedback"><strong>{grade.is_correct ? t("Correct") : t("Not quite")}</strong>
       <p>{t("Answer: {answer}", { answer: question.options.find(o => o.id === grade.correct_option_id)?.text ?? "" })}</p><p>{grade.explanation}</p>
-      <button className="btn primary" onClick={next}>{t("Next question")}</button></div> : null}
-    {leaveButton ? <button className="btn ghost" disabled={answer.isPending} onClick={leave}>{t("Choose another set")}</button> : null}
+      <button className="dl-btn dl-btn--primary" onClick={next}>{t("Next question")}</button></div> : null}
+    {leaveButton ? <button className="dl-btn dl-btn--plain" disabled={answer.isPending} onClick={leave}>{t("Choose another set")}</button> : null}
   </div>;
 }

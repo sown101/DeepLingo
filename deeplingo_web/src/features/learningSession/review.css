@@ -3,7 +3,7 @@
 .review-screen { width:100%; max-width:calc(var(--content-max) * 1.4); margin-inline:auto; }
 .review-workspace { position:relative; width:100%; max-width:var(--content-max); margin-inline:auto; }
 .review-screen .familiarization-navigation { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-1); padding:0; }
-.review-screen .familiarization-navigation .btn { min-height:var(--button-lg); padding:0 var(--space-2); }
+.review-screen .familiarization-navigation .dl-btn { min-height:var(--button-lg); padding:0 var(--space-2); }
 .review-screen .familiarization-cards .dictionary-credit { padding:0; font:400 13px/18px var(--font-sans); }
 .review-screen .review-card-label { font:400 13px/18px var(--font-sans); color:var(--label-3); }
 .review-screen .review-card-word { font:600 48px/1.3 var(--font-display); }
@@ -25,8 +25,8 @@
 .review-feedback-wrap { scroll-margin-bottom:calc(var(--space-3) + var(--agentbar-h) + var(--space-2)); }
 .review-screen .feedback-card > h2, .review-screen .feedback-card > p { flex:none; order:0; }
 .review-screen .feedback-card h2 { margin:0; font:600 17px/22px var(--font-sans); }
-.review-screen .feedback-card > .btn { width:100%; }
-.review-screen .feedback-card[data-outcome] > .btn.primary { min-height:var(--button-lg); background:var(--blue-strong); color:var(--on-blue); }
+.review-screen .feedback-card > .dl-btn { width:100%; }
+.review-screen .feedback-card[data-outcome] > .dl-btn.dl-btn--primary { min-height:var(--button-lg); background:var(--blue-strong); color:var(--on-blue); }
 .review-screen .feedback-card[data-outcome="correct"] h2 { color:var(--success-text); background:transparent; }
 .review-screen .feedback-card[data-outcome="incorrect"] h2, .review-screen .feedback-card[data-outcome="partial"] h2 { color:var(--danger-text); background:transparent; }
 .review-screen .activity-card .option[data-result="correct"] { animation:dl-answer-right var(--dur-nav) var(--spring-tap); }

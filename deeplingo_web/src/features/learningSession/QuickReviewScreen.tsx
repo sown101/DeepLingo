@@ -44,7 +44,7 @@ export function QuickReviewScreen() {
     </div>
     {profile.isError ? <div role="alert" className="row">
       <p><T>Notebooks could not be loaded.</T></p>
-      <button className="btn secondary small" onClick={() => void profile.refetch()}><T>Retry notebooks</T></button>
+      <button className="dl-btn dl-btn--secondary dl-btn--sm" onClick={() => void profile.refetch()}><T>Retry notebooks</T></button>
     </div> : null}
     <div>
       {!flashcards && questionType === "cloze" && language?.split("-")[0] === "zh"
@@ -126,7 +126,7 @@ function QuickReviewSession({ groupId, questionType, conceptIds, clozeNext = nul
       {exhausted ? (
         <div className="card complete-card" aria-live="polite">
           <h2><T>Quick review done</T></h2>
-          {clozeNext ? <Link className="btn primary" to={clozeNext}><T>Continue with Fill in the blank</T></Link> : null}
+          {clozeNext ? <Link className="dl-btn dl-btn--primary" to={clozeNext}><T>Continue with Fill in the blank</T></Link> : null}
         </div>
       ) : null}
 
@@ -134,7 +134,7 @@ function QuickReviewSession({ groupId, questionType, conceptIds, clozeNext = nul
         <div className="card empty-state" role="alert">
           <Mascot state="listen" />
           <p>{questionType === "cloze" ? <T>Your words have no sentence to fill in yet.</T> : <T>Nothing to review right now.</T>}</p>
-          {clozeNext ? <Link className="btn primary" to={clozeNext}><T>Continue with Fill in the blank</T></Link> : null}
+          {clozeNext ? <Link className="dl-btn dl-btn--primary" to={clozeNext}><T>Continue with Fill in the blank</T></Link> : null}
         </div>
       ) : null}
 
@@ -160,7 +160,7 @@ function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivi
   return (
     <div className="row between quick-review-actions">
       {context?.kind === "video" ? (
-        <Link className="btn ghost small" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
+        <Link className="dl-btn dl-btn--plain dl-btn--sm" to={`/library/videos/${context.library_item_id}/watch?at=${context.start_ms}`}>
           <T>See context</T>
         </Link>
       ) : context?.kind === "example" ? (
@@ -168,7 +168,7 @@ function QuickReviewActions({ activity, busy, onSkip }: { activity: ParsedActivi
       ) : (
         <span />
       )}
-      <button type="button" className="btn ghost small" onClick={onSkip} disabled={busy}>
+      <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={onSkip} disabled={busy}>
         <T>Remove this word from Quick review</T>
       </button>
     </div>

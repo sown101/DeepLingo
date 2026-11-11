@@ -54,7 +54,7 @@ export function UnknownActivityCard({ activity, onContinue }: { activity: Parsed
   return (
     <div className="card">
       <UnknownActivityRenderer activity={activity} />
-      <button type="button" className="btn primary" onClick={onContinue}>
+      <button type="button" className="dl-btn dl-btn--primary" onClick={onContinue}>
         <T>Continue</T>
       </button>
     </div>
@@ -78,7 +78,7 @@ export function FeedbackCard({
     <div className="card feedback-card" data-outcome={feedback.outcome}>
       <h2 className={feedbackClass(feedback.outcome)}><T>{headline}</T></h2>
       {feedback.feedbackText ? <p className="muted">{feedback.feedbackText}</p> : null}
-      <button type="button" className="btn primary" onClick={onContinue} disabled={busy}>
+      <button type="button" className="dl-btn dl-btn--primary" onClick={onContinue} disabled={busy}>
         {busy ? <T>Loading…</T> : <T>Continue</T>}
       </button>
     </div>
@@ -105,21 +105,21 @@ export function SessionErrorCard({
       <p>{state.error.message}</p>
       <div className="row">
         {state.error.scope === "start" ? (
-          <button type="button" className="btn primary" onClick={onRestart}>
+          <button type="button" className="dl-btn dl-btn--primary" onClick={onRestart}>
             <T>Retry</T>
           </button>
         ) : null}
         {state.error.scope === "next" || state.error.scope === "materialization" ? (
-          <button type="button" className="btn primary" onClick={onContinue}>
+          <button type="button" className="dl-btn dl-btn--primary" onClick={onContinue}>
             <T>Retry</T>
           </button>
         ) : null}
         {state.error.scope === "answer" ? (
-          <button type="button" className="btn secondary" disabled={!state.error.retryable} onClick={onRetrySubmission}>
+          <button type="button" className="dl-btn dl-btn--secondary" disabled={!state.error.retryable} onClick={onRetrySubmission}>
             <T>Retry submission</T>
           </button>
         ) : null}
-        {exit ? <Link className="btn ghost" to={exit.to}>
+        {exit ? <Link className="dl-btn dl-btn--plain" to={exit.to}>
           <T>{exit.label}</T>
         </Link> : null}
       </div>

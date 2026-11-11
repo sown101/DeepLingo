@@ -40,7 +40,7 @@ export function AccountScreen() {
       <h1><T>Profile</T></h1>
       {profileQuery.isPending || languagesQuery.isPending ? <p role="status"><T>Loading profile settings…</T></p> : null}
       {profileQuery.isError || languagesQuery.isError ? <div role="alert" className="pf-card"><p><T>Your profile settings could not be loaded.</T></p>
-        <button type="button" className="btn secondary" onClick={() => { void profileQuery.refetch(); void languagesQuery.refetch(); }}><T>Retry profile settings</T></button>
+        <button type="button" className="dl-btn dl-btn--secondary" onClick={() => { void profileQuery.refetch(); void languagesQuery.refetch(); }}><T>Retry profile settings</T></button>
       </div> : null}
       <div className="pf-grid">
         <div className="pf-col">
