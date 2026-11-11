@@ -19,7 +19,7 @@ export function WordListScreen() {
     return (
       <section className="stack" role="alert">
         <p className="error">{missing ? <T>This notebook was not found.</T> : <T>The notebook could not be loaded.</T>}</p>
-        <Link className="btn secondary" to="/words/lists"><T>Back to notebooks</T></Link>
+        <Link className="dl-btn dl-btn--secondary" to="/words/lists"><T>Back to notebooks</T></Link>
       </section>
     );
   }

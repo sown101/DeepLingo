@@ -12,8 +12,8 @@
 .dl-app .topnav { position:relative; isolation:isolate; }
 .dl-app .topnav-pill { position:absolute; z-index:-1; left:0; top:var(--pill-y,0); width:var(--pill-w,0); height:var(--pill-h,0); border-radius:var(--radius-pill); background:var(--blue-tint); transform:translateX(var(--pill-x,0)); transition:transform var(--dur-collapse) var(--spring-nav), width var(--dur-collapse) var(--spring-nav); }
 .dl-app .topnav a svg { width:18px; height:18px; }
-.dl-app .topbar > .btn { position:absolute; left:auto; right:60px; top:var(--space-half); display:grid; place-items:center; width:var(--touch-min); height:var(--touch-min); min-width:0; min-height:0; padding:0; font-size:0; border:0; box-shadow:none; background:transparent; color:var(--label-3); }
-.dl-app .topbar > .btn::before { content:""; width:20px; height:20px; background:currentColor; mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / contain no-repeat; }
+.dl-app .topbar > .dl-btn { position:absolute; left:auto; right:60px; top:var(--space-half); display:grid; place-items:center; width:var(--touch-min); height:var(--touch-min); min-width:0; min-height:0; padding:0; font-size:0; border:0; box-shadow:none; background:transparent; color:var(--label-3); }
+.dl-app .topbar > .dl-btn::before { content:""; width:20px; height:20px; background:currentColor; mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / contain no-repeat; }
 
 .dl-app .content { max-width:1760px; margin:0 auto; padding:108px clamp(var(--space-3), 6vw, 128px) 136px; }
 .dl-app .topnav a::after { content:""; position:absolute; inset:-2px 0; }
@@ -57,7 +57,7 @@
  .dl-app .topnav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%; height:var(--tabbar-h); padding:6px; gap:var(--space-half); border-radius:var(--radius-xl); }
  .dl-app .topnav a { flex-direction:column; gap:2px; height:100%; min-height:var(--touch-min); padding:0; border-radius:26px; font:600 11px/13px var(--font-sans); }
  .dl-app .topnav a::after { display:none; }
- .home-design .topbar > .btn { right:var(--space-2); top:var(--space-1); }
+ .home-design .topbar > .dl-btn { right:var(--space-2); top:var(--space-1); }
  .dl-app .topnav-pill { border-radius:26px; }
  /* Scrolling down shrinks the bar to Tata's face so it stops covering the page; scrolling up brings it back. */
  .dl-app .agent-launcher { left:auto; right:var(--space-2); bottom:calc(var(--space-4) + var(--tabbar-h) + var(--space-1)); width:calc(100vw - var(--space-4)); max-width:none; overflow:hidden; transition:width var(--dur-collapse) var(--spring-nav); }

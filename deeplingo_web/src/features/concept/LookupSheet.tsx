@@ -59,7 +59,7 @@ export function LookupSheet({
         {lookupQuery.isError ? (
           <div>
             <p className="error" role="alert">{lookupError(lookupQuery.error)}</p>
-            <button type="button" className="btn secondary" onClick={() => lookupQuery.refetch()}>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => lookupQuery.refetch()}>
               <T>Retry</T>
             </button>
           </div>

@@ -415,7 +415,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
         {playableQuery.isError ? (
           <div className="card error-card" role="alert">
             <p><T>We could not load this video.</T></p>
-            <button type="button" className="btn secondary" onClick={() => playableQuery.refetch()}>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => playableQuery.refetch()}>
               <T>Retry video</T>
             </button>
           </div>
@@ -438,10 +438,10 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
           <div className="resume-note row between" role="status">
             <span><T v1={formatClock(resume.offeredAt)}>{"You were at {v1}"}</T></span>
             <span className="row">
-              <button type="button" className="btn secondary small" onClick={resume.acceptOffer}>
+              <button type="button" className="dl-btn dl-btn--secondary dl-btn--sm" onClick={resume.acceptOffer}>
                 <T v1={formatClock(resume.offeredAt)}>{"Continue {v1}"}</T>
               </button>
-              <button type="button" className="btn ghost small" onClick={resume.declineOffer}>
+              <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={resume.declineOffer}>
                 <T>Stay here</T>
               </button>
             </span>
@@ -453,7 +453,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
             <span><T v1={formatClock(resumedAt)}>{"Continuing from {v1}"}</T></span>
             <button
               type="button"
-              className="btn ghost small"
+              className="dl-btn dl-btn--plain dl-btn--sm"
               onClick={() => {
                 clearResumed();
                 seek(0);
@@ -482,7 +482,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
               ) : partsQuery.isError ? (
                 <>
                   <span role="status"><T>We could not split this video into parts.</T></span>
-                  <button type="button" className="btn ghost small" onClick={() => void partsQuery.refetch()}>
+                  <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => void partsQuery.refetch()}>
                     <T>Try again</T>
                   </button>
                 </>
@@ -500,7 +500,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
             ) : null}
         </> : null}
 
-        {agentHold && !player.playing ? <button type="button" className="btn secondary" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button> : null}
+        {agentHold && !player.playing ? <button type="button" className="dl-btn dl-btn--secondary" onClick={() => { player.play(); setAgentHold(false); }}><T>Resume video</T></button> : null}
       </div>
       <div className="watch-right stack">
         <SegmentedControl label={t("Workspace tools")} value={tab} onChange={selectTab} idPrefix="mode"
@@ -544,7 +544,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
         {transcriptQuery.isError ? (
           <div className="card error-card" role="alert">
             <p><T>The transcript could not be loaded.</T></p>
-            <button type="button" className="btn secondary" onClick={() => transcriptQuery.refetch()}>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => transcriptQuery.refetch()}>
               <T>Retry transcript</T>
             </button>
           </div>
@@ -613,7 +613,7 @@ function VideoWorkspace({ libraryItemId }: { libraryItemId: string }) {
                 ) : null}
               </span>
               {!following ? (
-                <button type="button" className="btn ghost small" onClick={restoreFollow}>
+                <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={restoreFollow}>
                   <T>Follow playback</T>
                 </button>
               ) : null}
@@ -701,7 +701,7 @@ function PartsBar({ parts, current, region, busy, finishing, onChange, onFinish,
       </span>
       {parts.length > 1 ? <button type="button" className="parts-bar__nav" aria-label={t("Next part")} disabled={busy || index < 0 || index >= parts.length - 1} onClick={() => step(1)}>›</button> : null}
       <span className="parts-bar__actions">
-        <button type="button" className="btn primary small" onClick={onFinish} disabled={finishing}>
+        <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" onClick={onFinish} disabled={finishing}>
           {finishing ? <T>Summarizing…</T> : <T>Finish</T>}
         </button>
       </span>
@@ -720,7 +720,7 @@ function PreparationNote({
 }) {
   if (!preparation) return null;
   const retry = (
-    <button type="button" className="btn ghost small" onClick={onRetry} disabled={busy}>
+    <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={onRetry} disabled={busy}>
       <T>Try again</T>
     </button>
   );

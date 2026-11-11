@@ -56,10 +56,10 @@ export function FollowUpList({ items }: { items: PlanItem[] }) {
               <span className="plan-reason" lang="vi">{item.reason}</span>
             </div>
             <div className="plan-item-actions">
-              <button type="button" className="btn small" disabled={busy} onClick={() => void start(item)}>
+              <button type="button" className="dl-btn dl-btn--primary dl-btn--sm" disabled={busy} onClick={() => void start(item)}>
                 <T>Start</T>
               </button>
-              <button type="button" className="btn ghost small" disabled={busy}
+              <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" disabled={busy}
                 aria-label={`${t("Not today")}: ${t(KIND_LABEL[item.kind])}`} onClick={() => void later(item)}>
                 <T>Not today</T>
               </button>

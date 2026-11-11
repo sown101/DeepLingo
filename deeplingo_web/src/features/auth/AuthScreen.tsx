@@ -95,17 +95,17 @@ export function AuthScreen() {
             {notice}
           </p>
         ) : null}
-        <button className="btn primary" type="submit" disabled={busy}>
+        <button className="dl-btn dl-btn--primary" type="submit" disabled={busy}>
           {busy ? <T>Please wait…</T> : mode === "signin" ? <T>Sign in</T> : <T>Sign up</T>}
         </button>
         {mode === "signin" ? (
-          <Link className="btn link" to="/forgot-password">
+          <Link className="dl-btn dl-btn--plain" to="/forgot-password">
             <T>Forgot password?</T>
           </Link>
         ) : null}
         <button
           type="button"
-          className="btn link"
+          className="dl-btn dl-btn--plain"
           onClick={() => {
             setMode(mode === "signin" ? "signup" : "signin");
             setError(null);
@@ -114,7 +114,7 @@ export function AuthScreen() {
         >
           {mode === "signin" ? <T>Need an account? Sign up</T> : <T>Already have an account? Sign in</T>}
         </button>
-        <Link className="btn link" to="/privacy">
+        <Link className="dl-btn dl-btn--plain" to="/privacy">
           <T>Privacy</T>
         </Link>
       </form>

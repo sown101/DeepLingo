@@ -42,7 +42,7 @@ export function MyWordsScreen() {
   if (wordsQuery.isError || profileQuery.isError || !wordsQuery.data) {
     return <div role="alert">
       <p className="error"><T>Your words could not be loaded.</T></p>
-      <button type="button" className="btn secondary" onClick={() => void (profileQuery.isError ? profileQuery.refetch() : wordsQuery.refetch())}><T>Retry</T></button>
+      <button type="button" className="dl-btn dl-btn--secondary" onClick={() => void (profileQuery.isError ? profileQuery.refetch() : wordsQuery.refetch())}><T>Retry</T></button>
     </div>;
   }
 

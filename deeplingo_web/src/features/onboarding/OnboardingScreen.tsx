@@ -69,7 +69,7 @@ export function OnboardingScreen() {
     return (
       <div className="page-center">
         <p><T>We could not load your learner profile.</T></p>
-        <button className="btn primary" onClick={() => { profileQuery.refetch(); languagesQuery.refetch(); }}>
+        <button className="dl-btn dl-btn--primary" onClick={() => { profileQuery.refetch(); languagesQuery.refetch(); }}>
           <T>Retry</T>
         </button>
       </div>
@@ -109,7 +109,7 @@ export function OnboardingScreen() {
             {error}
           </p>
         ) : null}
-        <button className="btn primary" type="submit" disabled={busy || learning === support}>
+        <button className="dl-btn dl-btn--primary" type="submit" disabled={busy || learning === support}>
           {busy ? <T>Saving…</T> : <T>Start learning</T>}
         </button>
       </form>

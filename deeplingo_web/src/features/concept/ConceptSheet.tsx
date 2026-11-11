@@ -52,7 +52,7 @@ export function ConceptSheet({
             <p className="error" role="alert">
               <T>This concept could not be loaded. Please try again.</T>
             </p>
-            <button type="button" className="btn secondary" onClick={() => conceptQuery.refetch()}>
+            <button type="button" className="dl-btn dl-btn--secondary" onClick={() => conceptQuery.refetch()}>
               <T>Retry</T>
             </button>
           </div>

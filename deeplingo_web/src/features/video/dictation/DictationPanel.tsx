@@ -173,7 +173,7 @@ export function DictationPanel({
           ))}
         </fieldset>
         <p className="muted small"><T>Starting from sentence</T> {index + 1} <T>of</T> {segments.length}.</p>
-        <button type="button" className="btn primary" onClick={start}><T>Start dictation</T></button>
+        <button type="button" className="dl-btn dl-btn--primary" onClick={start}><T>Start dictation</T></button>
       </div>
     );
   }
@@ -190,7 +190,7 @@ export function DictationPanel({
           <T perfect={perfect} total={done.length} share={total ? Math.round((100 * words) / total) : 0}>{"{perfect} of {total} sentences perfect · {share}% of words right"}</T>
         </p>
         <div className="row">
-          <button type="button" className="btn primary" onClick={() => { setIndex(0); setPhase("setup"); }}>
+          <button type="button" className="dl-btn dl-btn--primary" onClick={() => { setIndex(0); setPhase("setup"); }}>
             <T>Practise again</T>
           </button>
         </div>
@@ -203,17 +203,17 @@ export function DictationPanel({
       <div className="row between">
         <span className="muted small"><T>Sentence</T> {index + 1} <T>of</T> {segments.length}</span>
         <div className="row">
-          <button type="button" className="btn ghost small" onClick={() => goTo(index - 1, true)} disabled={index === 0}><T>Previous</T></button>
-          <button type="button" className="btn ghost small" onClick={() => goTo(index + 1, true)} disabled={index >= segments.length - 1}><T>Skip</T></button>
+          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => goTo(index - 1, true)} disabled={index === 0}><T>Previous</T></button>
+          <button type="button" className="dl-btn dl-btn--plain dl-btn--sm" onClick={() => goTo(index + 1, true)} disabled={index >= segments.length - 1}><T>Skip</T></button>
         </div>
       </div>
 
       <div className="row">
-        <button type="button" className="btn secondary" onClick={listen} disabled={phase === "listening"}>
+        <button type="button" className="dl-btn dl-btn--secondary" onClick={listen} disabled={phase === "listening"}>
           {phase === "listening" ? <T>Listening…</T> : <T>Listen again</T>}
         </button>
         {level === "hard" && phase !== "checked" ? (
-          <button type="button" className="btn ghost" onClick={() => setHint((value) => !value)} aria-pressed={hint}>
+          <button type="button" className="dl-btn dl-btn--plain" onClick={() => setHint((value) => !value)} aria-pressed={hint}>
             {hint ? <T>Hide hint</T> : <T>Show hint</T>}
           </button>
         ) : null}
@@ -282,7 +282,7 @@ export function DictationPanel({
       {phase !== "checked" ? (
         <button
           type="button"
-          className="btn primary"
+          className="dl-btn dl-btn--primary"
           onClick={check}
           disabled={level === "easy" ? picked.length === 0 : !typed.trim()}
         >
@@ -306,7 +306,7 @@ export function DictationPanel({
           {segment.translation ? (
             <p className="translation" lang={segment.translation.language_code}>{segment.translation.text}</p>
           ) : null}
-          <button type="button" className="btn primary" onClick={next}>
+          <button type="button" className="dl-btn dl-btn--primary" onClick={next}>
             {index + 1 >= segments.length ? <T>Finish</T> : <T>Next sentence</T>}
           </button>
         </div>

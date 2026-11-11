@@ -26,7 +26,7 @@ export function RequireOnboarding() {
     return (
       <div className="page-center">
         <p><T>We could not load your learner profile.</T></p>
-        <button type="button" className="btn primary" onClick={() => profileQuery.refetch()}>
+        <button type="button" className="dl-btn dl-btn--primary" onClick={() => profileQuery.refetch()}>
           <T>Retry</T>
         </button>
       </div>
