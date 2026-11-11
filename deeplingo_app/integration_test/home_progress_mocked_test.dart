@@ -135,6 +135,17 @@ class _ApiFixture {
           'active_days': 3,
           'current_streak_days': 3,
         };
+      case '/learner/me/progress/pronunciation':
+        value = {
+          'days': [
+            {
+              'date': localDay(DateTime.now()),
+              'sessions': 2,
+              'accuracy': 82,
+              'fluency': 74,
+            },
+          ],
+        };
       case '/learner/me/library/videos':
         value = <Object?>[];
       case '/learner/me/words':
@@ -146,6 +157,8 @@ class _ApiFixture {
               'language_code': language,
               'text': language == 'zh' ? '茶' : 'tea',
               'gloss': 'trà',
+              'kind': 'word',
+              'list': 'saved',
               'saved': true,
               'status': 'active',
               'rung': language == 'zh' ? 4 : 3,
@@ -241,26 +254,26 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.bar_chart_outlined));
       await tester.pumpAndSettle();
-      await _waitFor(tester, find.byKey(const Key('word-stage-3')));
+      await _waitFor(tester, find.text('Hoạt động'));
       expect(
         router.routeInformationProvider.value.uri.path,
-        '/learning-progress',
+        AppRoutes.progress,
       );
-      expect(find.text('Giai đoạn các từ của bạn'), findsOneWidget);
-      expect(find.text('R3 · Dùng khi có gợi ý'), findsWidgets);
+      // The Progress list builds its cards lazily: drag until each one is built.
+      for (final title in ['Từ cần ôn', 'Phát âm']) {
+        for (var i = 0; i < 20 && find.text(title).evaluate().isEmpty; i++) {
+          await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text(title), findsWidgets);
+      }
       expect(find.text('Skills from your practice'), findsNothing);
       expect(tester.takeException(), isNull);
       await binding.takeScreenshot('flutter-progress-android');
 
-      final older = find.text('Tải các buổi cũ hơn');
-      await tester.ensureVisible(older);
-      await tester.tap(older);
-      await tester.pumpAndSettle();
-      expect(find.text('Tải các buổi cũ hơn'), findsNothing);
-      expect(find.text('tea · Dùng có hỗ trợ'), findsNWidgets(2));
       expect(
-        fixture.calls.where((call) => call.endsWith('/speaking-sessions')),
-        hasLength(2),
+        fixture.calls.any((call) => call.endsWith('/progress/pronunciation')),
+        isTrue,
       );
       expect(
         fixture.calls.any(
