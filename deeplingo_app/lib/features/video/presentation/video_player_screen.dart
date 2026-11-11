@@ -112,6 +112,7 @@ class VideoPlayerView extends StatefulWidget {
 class _VideoPlayerViewState extends State<VideoPlayerView>
     with WidgetsBindingObserver {
   final _items = ItemScrollController();
+  final _toolScroll = ScrollController();
   VideoCubit? _video;
   bool _openingConcept = false;
   late WatchMode _mode = widget.initialMode;
@@ -305,7 +306,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     }
   }
 
-  /// What a selection does, and the whole sentence: chips that share the Translation row.
+  /// Controls for selecting a word or analysing the current sentence.
   List<Widget> _selectionChips(BuildContext context, VideoState state) {
     final s = ReviewStrings.of(context);
     final active = state.activeIndex;
@@ -315,14 +316,12 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         ? null
         : segments[active];
     return [
-      const SizedBox(width: AppSpacing.sm),
       AppChip(
         key: const Key('select-lookup'),
         label: s.t('Look up a word'),
         isSelected: !_grammarOnSelect,
         onTap: () => setState(() => _grammarOnSelect = false),
       ),
-      const SizedBox(width: AppSpacing.sm),
       AppChip(
         key: const Key('select-grammar'),
         label: s.t('Grammar explanation'),
@@ -547,6 +546,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     // Pause immediately; the route's BlocProvider closes the media owner.
     _video?.setForeground(false);
     unawaited(_shadowing?.close());
+    _toolScroll.dispose();
     super.dispose();
   }
 
@@ -588,6 +588,18 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
           return Scaffold(
             backgroundColor: theme.bg,
             appBar: AppBar(
+              toolbarHeight: 52,
+              leading:
+                  Navigator.canPop(context) || GoRouter.maybeOf(context) != null
+                  ? IconButton(
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      icon: const AppIcon.named(WebIconName.back),
+                      onPressed: () => Navigator.canPop(context)
+                          ? Navigator.pop(context)
+                          : context.go(AppRoutes.home),
+                    )
+                  : null,
               actions: [
                 IconButton(
                   key: const Key('watch-agent'),
@@ -621,7 +633,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         ),
                       ),
                     ),
-                    Flexible(
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: math.min(200, constraints.maxHeight * .27),
+                      ),
                       child: SingleChildScrollView(
                         child: Column(
                           children: [
@@ -644,108 +659,27 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                       ),
                     ),
                     Expanded(
-                      flex: constraints.maxWidth > constraints.maxHeight
-                          ? 3
-                          : 2,
                       child: Column(
                         children: [
-                          SizedBox(
-                            height: 48,
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.lg,
-                              ),
-                              child: Row(
-                                children: [
-                                  for (final mode in WatchMode.values) ...[
-                                    AppChip(
-                                      key: Key('watch-mode-${mode.name}'),
-                                      label: switch (mode) {
-                                        WatchMode.transcript =>
-                                          ReviewStrings.of(context)
-                                              .t('Transcript'),
-                                        WatchMode.dictation => ReviewStrings.of(
-                                          context,
-                                        ).t('Dictation'),
-                                        WatchMode.shadowing => ReviewStrings.of(
-                                          context,
-                                        ).t('Shadowing'),
-                                        WatchMode.questions => ReviewStrings.of(
-                                          context,
-                                        ).t('Questions'),
-                                      },
-                                      isSelected: _mode == mode,
-                                      onTap: () => _setMode(mode),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
+                          _modeTabs(context),
                           if (_mode == WatchMode.transcript)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                right: AppSpacing.sm,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.lg,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          if (state
-                                                  .transcript
-                                                  ?.hasTranslation ==
-                                              true)
-                                            AppChip(
-                                              label: s.t('Translation'),
-                                              isSelected: state.showTranslation,
-                                              onTap: cubit.toggleTranslation,
-                                            ),
-                                          if (state
-                                                  .transcript
-                                                  ?.hasRomanization ==
-                                              true) ...[
-                                            const SizedBox(
-                                              width: AppSpacing.sm,
-                                            ),
-                                            AppChip(
-                                              label: s.t('Romanization'),
-                                              isSelected:
-                                                  state.showRomanization,
-                                              onTap: cubit.toggleRomanization,
-                                            ),
-                                          ],
-                                          ..._selectionChips(context, state),
-                                        ],
-                                      ),
+                            BlocSelector<
+                              WatchWorkspaceCubit,
+                              WatchWorkspaceState,
+                              bool
+                            >(
+                              selector: (workspace) => workspace.picking,
+                              builder: (context, picking) => picking
+                                  ? const SizedBox.shrink()
+                                  : _transcriptTools(
+                                      context,
+                                      state,
+                                      compact:
+                                          constraints.maxHeight < 640 ||
+                                          MediaQuery.textScalerOf(context)
+                                                  .scale(10) >
+                                              16,
                                     ),
-                                  ),
-                                  IconButton(
-                                    key: const Key('transcript-follow'),
-                                    tooltip: state.follow
-                                        ? s.t('Following the video')
-                                        : s.t('Follow the video'),
-                                    isSelected: state.follow,
-                                    color: theme.textSecondary,
-                                    selectedIcon: Icon(
-                                      Icons.my_location_rounded,
-                                      color: theme.primary,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.location_searching_rounded,
-                                    ),
-                                    onPressed: () =>
-                                        cubit.setFollow(!state.follow),
-                                  ),
-                                ],
-                              ),
                             ),
                           Expanded(
                             child:
@@ -853,6 +787,131 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         ),
         Expanded(child: panel),
       ],
+    );
+  }
+
+  Widget _modeTabs(BuildContext context) {
+    final s = ReviewStrings.of(context);
+    final theme = context.appTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      child: Row(
+        children: [
+          for (final mode in WatchMode.values)
+            Expanded(
+              child: Semantics(
+                selected: _mode == mode,
+                button: true,
+                child: Material(
+                  color: _mode == mode ? theme.primaryContainer : theme.surface,
+                  borderRadius: AppRadius.borderSm,
+                  child: InkWell(
+                    key: Key('watch-mode-${mode.name}'),
+                    borderRadius: AppRadius.borderSm,
+                    onTap: () => _setMode(mode),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 4,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AppIcon.named(
+                              switch (mode) {
+                                WatchMode.transcript => WebIconName.subtitles,
+                                WatchMode.dictation => WebIconName.dictation,
+                                WatchMode.shadowing => WebIconName.mic,
+                                WatchMode.questions => WebIconName.questions,
+                              },
+                              size: 18,
+                              color: _mode == mode
+                                  ? theme.primary
+                                  : theme.textSecondary,
+                            ),
+                            Text(
+                              switch (mode) {
+                                WatchMode.transcript => s.t('Transcript'),
+                                WatchMode.dictation => s.t('Dictation'),
+                                WatchMode.shadowing => s.t('Shadowing'),
+                                WatchMode.questions => s.t('Questions'),
+                              },
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _transcriptTools(
+    BuildContext context,
+    VideoState state, {
+    required bool compact,
+  }) {
+    final s = ReviewStrings.of(context);
+    final cubit = context.read<VideoCubit>();
+    final theme = context.appTheme;
+    final tools = [
+      if (state.transcript?.hasTranslation == true)
+        AppChip(
+          label: s.t('Translation'),
+          isSelected: state.showTranslation,
+          onTap: cubit.toggleTranslation,
+        ),
+      if (state.transcript?.hasRomanization == true)
+        AppChip(
+          label: s.t('Romanization'),
+          isSelected: state.showRomanization,
+          onTap: cubit.toggleRomanization,
+        ),
+      ..._selectionChips(context, state),
+      IconButton(
+        key: const Key('transcript-follow'),
+        tooltip: state.follow
+            ? s.t('Following the video')
+            : s.t('Follow the video'),
+        isSelected: state.follow,
+        color: theme.textSecondary,
+        selectedIcon: Icon(Icons.my_location_rounded, color: theme.primary),
+        icon: const Icon(Icons.location_searching_rounded),
+        onPressed: () => cubit.setFollow(!state.follow),
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      child: compact
+          ? Scrollbar(
+              controller: _toolScroll,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _toolScroll,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(children: tools),
+              ),
+            )
+          : Wrap(
+              spacing: 6,
+              children: [
+                for (final tool in tools)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: tool,
+                  ),
+              ],
+            ),
     );
   }
 
@@ -1025,18 +1084,18 @@ class _ResumeNotes extends StatelessWidget {
             AppSpacing.sm,
             0,
           ),
-          child: Row(
+          child: Wrap(
             key: const Key('resume-note'),
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  s.t(
-                    offered != null ? 'You were at {v1}' : 'Continuing from {v1}',
-                    {'v1': formatClock((offered ?? resumed)!)},
-                  ),
-                  style: AppTypography.bodySmall.copyWith(
-                    color: theme.textSecondary,
-                  ),
+              Text(
+                s.t(
+                  offered != null ? 'You were at {v1}' : 'Continuing from {v1}',
+                  {'v1': formatClock((offered ?? resumed)!)},
+                ),
+                style: AppTypography.bodySmall.copyWith(
+                  color: theme.textSecondary,
                 ),
               ),
               if (offered != null) ...[

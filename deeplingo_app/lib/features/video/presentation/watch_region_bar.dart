@@ -97,6 +97,8 @@ class WatchRegionBar extends StatelessWidget {
                 style: AppTypography.bodySmall,
               ),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
                 children: [
                   if (parts.length > 1) ...[
                     IconButton(
@@ -121,12 +123,15 @@ class WatchRegionBar extends StatelessWidget {
                       label: s.t('Change part'),
                       onPressed: cubit.startPicking,
                     ),
-                  AppTextButton(
+                  FilledButton(
                     key: const Key('region-finish'),
-                    label: state.finishing
-                        ? s.t('Summarizing…')
-                        : s.t('Finish'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     onPressed: state.finishing ? null : onFinish,
+                    child: Text(
+                      state.finishing ? s.t('Summarizing…') : s.t('Finish'),
+                    ),
                   ),
                   if (_canRetry(region.preparation))
                     AppTextButton(
@@ -161,9 +166,9 @@ class WatchRegionBar extends StatelessWidget {
         }
         return Padding(
           padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
+            AppSpacing.md,
             AppSpacing.xs,
-            AppSpacing.lg,
+            AppSpacing.md,
             0,
           ),
           child: Column(
@@ -171,13 +176,23 @@ class WatchRegionBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (parts.length > 1) ...[
-                Text(
-                  selected < 0
-                      ? s.t('Study part')
-                      : s.t('Part {n} of {total}', {
-                          'n': selected + 1,
-                          'total': parts.length,
-                        }),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    children: [
+                      Text(s.t('Study part'), style: AppTypography.bodySmall),
+                      if (selected >= 0)
+                        Text(
+                          s.t('Part {n} of {total}', {
+                            'n': selected + 1,
+                            'total': parts.length,
+                          }),
+                          style: AppTypography.bodySmall,
+                        ),
+                    ],
+                  ),
                 ),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
