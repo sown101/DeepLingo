@@ -376,13 +376,13 @@ class _ResumeVideo extends StatelessWidget {
     return AppCard(
       key: const Key('home-resume-card'),
       variant: AppCardVariant.elevated,
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const AppMascot(size: 56),
+              const AppMascot(size: 48),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
@@ -391,6 +391,8 @@ class _ResumeVideo extends StatelessWidget {
                     Text(s.t('Resume watching'), style: AppTypography.caption),
                     Text(
                       item.videoTitle ?? s.t('Watch a video'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTypography.titleMedium,
                     ),
                   ],

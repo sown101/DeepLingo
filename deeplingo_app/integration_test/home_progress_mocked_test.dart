@@ -246,7 +246,7 @@ void main() {
       );
       expect(find.byKey(const Key('home-heading')), findsOneWidget);
       expect(find.text('Xem tiếp'), findsOneWidget);
-      expect(find.text('Chuỗi 3 ngày'), findsOneWidget);
+      expect(find.textContaining('Chuỗi hiện tại 3 ngày'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await binding.convertFlutterSurfaceToImage();
       await tester.pumpAndSettle();

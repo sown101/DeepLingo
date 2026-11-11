@@ -39,7 +39,12 @@ void main() {
               isFalse,
             );
           }
-          expect(find.text(s.t('{n}-day streak', {'n': 3})), findsOneWidget);
+          expect(
+            find.textContaining(
+              "${s.t('Current streak')} ${s.t('{n} days', {'n': 3})}",
+            ),
+            findsOneWidget,
+          );
           expect(find.text('A cup of tea'), findsOneWidget);
           expect(tester.takeException(), isNull);
           if (!converted) {

@@ -32,6 +32,32 @@ List<List<int?>> activityWeeks(
   );
 }
 
+({int longest, int share, int average}) activityFacts(
+  ActivityCalendar calendar,
+  DateTime today,
+  int days,
+) {
+  final attempts = {
+    for (final day in calendar.days) activityDate(day.date): day.attempts,
+  };
+  var longest = 0, run = 0, total = 0, active = 0;
+  for (var offset = 1 - days; offset <= 0; offset++) {
+    final count = attempts[activityDate(today, offset)] ?? 0;
+    if (count > 0) {
+      total += count;
+      active++;
+      longest = math.max(longest, ++run);
+    } else {
+      run = 0;
+    }
+  }
+  return (
+    longest: longest,
+    share: (active * 100 / days).round(),
+    average: active == 0 ? 0 : (total / active).round(),
+  );
+}
+
 List<int> dueWordCounts(List<MyWord> words, DateTime today) {
   final first = activityDate(today);
   final counts = List.filled(7, 0);
@@ -67,17 +93,42 @@ class ActivityHeatmap extends StatelessWidget {
     final today = DateTime.now();
     return LayoutBuilder(
       builder: (context, constraints) {
-        const extent = 10.0;
-        final weeks = ((constraints.maxWidth - 28) / extent).floor().clamp(
-          4,
-          maxWeeks,
-        );
+        const dayLabelWidth = 24.0;
+        final available = math.max(0.0, constraints.maxWidth - dayLabelWidth);
+        final weeks = (available / 10).floor().clamp(1, maxWeeks);
+        final extent = math.min(24.0, available / weeks);
+        final labelHeight = MediaQuery.textScalerOf(context).scale(13) + 5;
         final grid = activityWeeks(calendar, today, weeks);
         final counts = grid.expand((week) => week).whereType<int>();
         final peak = counts.fold(1, math.max);
         final total = counts.fold(0, (sum, n) => sum + n);
         final material = MaterialLocalizations.of(context);
+        const shortMonths = [
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'May',
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+          'Dec',
+        ];
+        String monthLabel(DateTime date) => s.locale.languageCode == 'vi'
+            ? 'Th${date.month}'
+            : shortMonths[date.month - 1];
         final startOffset = -(today.weekday - 1) - (weeks - 1) * 7;
+        final months = <int, DateTime>{};
+        for (var index = 0; index < weeks * 7; index++) {
+          final date = activityDate(today, startOffset + index);
+          if (!date.isAfter(today) && date.day == 1) months[index ~/ 7] = date;
+        }
+        if (!months.keys.any((week) => week < 4)) {
+          months[0] = activityDate(today, startOffset);
+        }
         Color color(int level) =>
             Color.lerp(theme.surfaceSubtle, theme.primary, level / 4)!;
         return Column(
@@ -93,7 +144,10 @@ class ActivityHeatmap extends StatelessWidget {
                 onTap: onTap,
                 borderRadius: AppRadius.borderSm,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 18, left: 28),
+                  padding: EdgeInsets.only(
+                    top: labelHeight,
+                    left: dayLabelWidth,
+                  ),
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -112,8 +166,8 @@ class ActivityHeatmap extends StatelessWidget {
                                       ),
                                     ),
                                     margin: const EdgeInsets.all(1),
-                                    width: extent - 2,
-                                    height: extent - 2,
+                                    width: math.max(0, extent - 2),
+                                    height: math.max(0, extent - 2),
                                     decoration: BoxDecoration(
                                       color: attempts == null
                                           ? null
@@ -127,37 +181,26 @@ class ActivityHeatmap extends StatelessWidget {
                       ),
                       for (final day in [0, 2, 4])
                         Positioned(
-                          left: -27,
+                          left: -dayLabelWidth,
                           top: day * extent - 2,
                           child: Text(
                             material.narrowWeekdays[(day + 1) % 7],
                             style: Theme.of(context).textTheme.labelSmall,
                           ),
                         ),
-                      for (var week = 0; week < weeks; week++)
-                        if (activityDate(today, startOffset + week * 7).month !=
-                                activityDate(
-                                  today,
-                                  startOffset + week * 7 + 6,
-                                ).month ||
-                            activityDate(today, startOffset + week * 7).day ==
-                                1)
-                          Positioned(
-                            left: week * extent,
-                            top: -18,
-                            child: Text(
-                              material
-                                  .formatMonthYear(
-                                    activityDate(
-                                      today,
-                                      startOffset + week * 7 + 6,
-                                    ),
-                                  )
-                                  .split(' ')
-                                  .first,
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
+                      for (final month in months.entries)
+                        Positioned(
+                          left: math.min(
+                            month.key * extent,
+                            math.max(0, weeks * extent - 36),
                           ),
+                          top: -labelHeight,
+                          child: Text(
+                            monthLabel(month.value),
+                            maxLines: 1,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -240,11 +283,16 @@ class DueWordsChart extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        i == 0
-                            ? s.t('Today')
-                            : material.narrowWeekdays[(today.weekday + i) % 7],
-                        style: Theme.of(context).textTheme.labelSmall,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          i == 0
+                              ? s.t('Today')
+                              : material.narrowWeekdays[(today.weekday + i) %
+                                    7],
+                          maxLines: 1,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                       ),
                     ],
                   ),

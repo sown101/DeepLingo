@@ -252,12 +252,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('home-heading')), findsOneWidget);
       expect(find.text('Resume this video'), findsOneWidget);
-      expect(find.text('4-day streak'), findsNothing);
+      expect(find.textContaining('Current streak 4 days'), findsNothing);
       calendar.pending!.complete(
         const ActivityCalendar(days: [], activeDays: 4, currentStreakDays: 4),
       );
       await tester.pumpAndSettle();
-      expect(find.text('4-day streak'), findsOneWidget);
+      expect(find.textContaining('Current streak 4 days'), findsOneWidget);
       expect(find.text('Resume this video'), findsOneWidget);
     },
   );

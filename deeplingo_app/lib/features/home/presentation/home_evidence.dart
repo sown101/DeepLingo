@@ -50,8 +50,13 @@ class HomeEvidence extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ActivityHeatmap(calendar: loaded, onTap: openProgress),
-                  Text(s.t('{n}-day streak', {'n': loaded.currentStreakDays})),
+                  ActivityHeatmap(
+                    calendar: loaded,
+                    onTap: openProgress,
+                    maxWeeks: 13,
+                  ),
+                  const SizedBox(height: 8),
+                  _ActivityFacts(calendar: loaded),
                 ],
               )
             else
@@ -95,6 +100,27 @@ class HomeEvidence extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _ActivityFacts extends StatelessWidget {
+  const _ActivityFacts({required this.calendar});
+
+  final ActivityCalendar calendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ReviewStrings.of(context);
+    final facts = activityFacts(calendar, DateTime.now(), 365);
+    return Text(
+      [
+        "${s.t('Current streak')} ${s.t('{n} days', {'n': calendar.currentStreakDays})}",
+        "${s.t('Longest')} ${s.t('{n} days', {'n': facts.longest})}",
+        "${s.t('Practised on')} ${facts.share}% ${s.t('of days')}",
+        "${s.t('Average')} ${facts.average}${s.t('/day')}",
+      ].join(' · '),
+      style: Theme.of(context).textTheme.labelSmall,
     );
   }
 }
