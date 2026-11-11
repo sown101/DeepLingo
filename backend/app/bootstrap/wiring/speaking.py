@@ -29,7 +29,6 @@ from app.modules.content.infrastructure.repositories.learner_video_workspaces im
 from app.modules.learning.application.companion import CompanionService
 from app.modules.learning.application.study_plan import ConversationFollowUpService
 from app.modules.learning.infrastructure.study_plans import StudyPlanRepository
-from app.modules.learning.application.jam import JamPracticeService
 from app.modules.learning.application.learned_items import LearnedItemCatalog
 from app.modules.learning.application.shadowing import ShadowingPracticeService
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
@@ -55,16 +54,12 @@ from app.modules.learning.infrastructure.speech.azure_pronunciation import (
 )
 from app.modules.learning.infrastructure.speech.azure_tts import AzureSpeechSynthesizer
 from app.modules.learning.infrastructure.speech.companion_tickets import SignedCompanionTicketCodec
-from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
 from app.modules.review.infrastructure.review_states import ReviewStateRepository
 
 logger = logging.getLogger(__name__)
 
 SPEAKING_LIMITS = {
     "shadowing": (30, 300.0),
-    "jam_start": (12, 3600.0),
-    "jam_live": (150, 600.0),
-    "jam_report": (12, 3600.0),
     "companion_start": (30, 3600.0),
     "companion_turn": (200, 3600.0),
 }
@@ -96,20 +91,15 @@ def _language_model(model_name: str) -> OpenAICompatibleLLMProvider | None:
         return None
 
 
-def jam_ticket_secret() -> bytes | None:
+def speaking_ticket_secret() -> bytes | None:
     if settings.SPEAKING_TICKET_SECRET:
         return settings.SPEAKING_TICKET_SECRET.encode("utf-8")
     if settings.SUPABASE_SERVICE_ROLE_KEY:
         # Domain-separated derivation; the service key itself never signs tickets.
+        # The label keeps its historical name: changing it would change the companion ticket key.
         return hmac.new(settings.SUPABASE_SERVICE_ROLE_KEY.encode("utf-8"),
                         b"deeplingo/speaking-jam-ticket/v1", hashlib.sha256).digest()
     return None
-
-
-@lru_cache(maxsize=1)
-def _ticket_codec() -> SignedJamTicketCodec | None:
-    secret = jam_ticket_secret()
-    return SignedJamTicketCodec(secret) if secret else None
 
 
 @lru_cache(maxsize=1)
@@ -227,35 +217,12 @@ def _word_speech_service():
                              activity=SpeakingActivityRepository(client), scores=PronunciationScoreRepository(client))
 
 
-def get_jam_practice_service() -> JamPracticeService:
-    from app.bootstrap.wiring.learner import get_agent_signals_service
-    client = _require_database()
-    audio_model = _language_model(settings.SPEAKING_TRANSCRIPTION_MODEL)
-    return JamPracticeService(
-        preferences=UserLanguagePreferenceRepository(client),
-        catalog=LearnedItemCatalog(
-            library=LearnerVideoRepository(client),
-            videos=VideoRepository(client),
-            learning_objects=LearningObjectRepository(client),
-            concepts=ConceptRepository(client),
-        ),
-        coach=_language_model(settings.SPEAKING_COACH_MODEL),
-        transcriber=SpeechTranscriber(audio_model) if audio_model is not None else None,
-        assessor=_pronunciation_assessor(),
-        tickets=_ticket_codec(),
-        activity=SpeakingActivityRepository(client),
-        scores=PronunciationScoreRepository(client),
-        consent=get_agent_signals_service(),
-    )
-
-
-
 def companion_ticket_secret() -> bytes | None:
-    jam_secret = jam_ticket_secret()
-    if jam_secret is None:
+    base_secret = speaking_ticket_secret()
+    if base_secret is None:
         return None
-    # Domain-separated from JAM tickets so one kind can never be read as the other.
-    return hmac.new(jam_secret, b"deeplingo/speaking-companion-ticket/v1", hashlib.sha256).digest()
+    # Domain-separated from the base speaking secret so the two can never be confused.
+    return hmac.new(base_secret, b"deeplingo/speaking-companion-ticket/v1", hashlib.sha256).digest()
 
 
 _BRIEF_SECONDS = 300

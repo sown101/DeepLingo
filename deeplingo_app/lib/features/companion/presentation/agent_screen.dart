@@ -97,11 +97,6 @@ class AgentScreen extends StatelessWidget {
                         context.push('${AppRoutes.agent}?practice=roleplay'),
                   ),
                   AppTextButton(
-                    key: const Key('agent-jam'),
-                    label: s.t('Speak for one minute'),
-                    onPressed: () => context.push(AppRoutes.speakingJam),
-                  ),
-                  AppTextButton(
                     key: const Key('agent-knows'),
                     label: s.t('What Tata knows about you'),
                     onPressed: () => context.go(AppRoutes.profile),

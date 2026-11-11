@@ -10,22 +10,19 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 
 from app.modules.learning.application.speaking_ports import (
-    InvalidJamTicket,
-    JamTicket,
     NoSpeechDetected,
     SpeechProviderFailure,
 )
 from app.modules.learning.application.speech_transcription import SpeechTranscriber
 from app.modules.learning.domain.speaking import (
     FeedbackBand,
-    JamHintMatcher,
+    HintMatcher,
     PronunciationErrorType,
     contains_form,
     feedback_band,
     filler_count,
     is_grounded_quote,
     spoken_unit_count,
-    suggested_hint_ids,
     units_per_minute,
     used_hint_ids,
 )
@@ -36,7 +33,6 @@ from app.platform.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.modules.learning.infrastructure.speech.azure_pronunciation import (
     AzurePronunciationAssessor,
 )
-from app.modules.learning.infrastructure.speech.jam_tickets import SignedJamTicketCodec
 from tests.learning.speaking_fixtures import pcm_silence, pcm_tone, speech_like_wav, wav_bytes
 
 SECRET = b"s" * 32
@@ -103,12 +99,10 @@ def test_whole_word_matching_for_spaced_languages_and_substring_for_unspaced():
     assert contains_form("私は秋が好きです", "秋", "ja")
 
 
-def test_hint_usage_and_suggestions_are_deterministic():
-    hints = [JamHintMatcher("h1", forms=("prefer",), triggers=("season", "better")),
-             JamHintMatcher("h2", forms=("usually",), triggers=("weekend",))]
+def test_hint_usage_is_deterministic():
+    hints = [HintMatcher("h1", forms=("prefer",)), HintMatcher("h2", forms=("usually",))]
     text = "My favourite season is autumn and I usually walk"
     assert used_hint_ids(text, hints, "en") == ["h2"]
-    assert suggested_hint_ids(text, hints, "en") == ["h1"]
 
 
 def test_metrics_helpers():
@@ -214,49 +208,6 @@ def test_azure_transport_errors_and_language_support():
     assert raised.value.category == "transport"
     assert assessor_with(fail).supports("ja") and not assessor_with(fail).supports("xx")
     assert not assessor_with(fail, key="").supports("en")
-
-
-# --- Signed JAM tickets ----------------------------------------------------------
-
-def ticket(user_id=None):
-    return JamTicket(user_id=user_id or uuid4(), language_code="en", support_language_code="vi",
-                     topic_id="nature-season",
-                     hints=(JamHintMatcher("h1", forms=("prefer",), triggers=("season",)),))
-
-
-def test_ticket_round_trip_and_expiry_information():
-    codec = SignedJamTicketCodec(SECRET)
-    original = ticket()
-    token, expires_at = codec.issue(original)
-    assert codec.read(token) == original
-    assert expires_at > datetime.now(UTC)
-
-
-def test_tampered_foreign_and_expired_tickets_are_rejected():
-    codec = SignedJamTicketCodec(SECRET)
-    token, _ = codec.issue(ticket())
-    header, payload, signature = token.split(".")
-    forged_claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    forged_claims["topic"] = "tech-ai"
-    forged = base64.urlsafe_b64encode(json.dumps(forged_claims).encode()).decode().rstrip("=")
-    with pytest.raises(InvalidJamTicket):
-        codec.read(f"{header}.{forged}.{signature}")
-    with pytest.raises(InvalidJamTicket):
-        SignedJamTicketCodec(b"o" * 32).read(token)
-    expired, _ = SignedJamTicketCodec(SECRET, clock=lambda: datetime.now(UTC) - timedelta(hours=2)).issue(ticket())
-    with pytest.raises(InvalidJamTicket):
-        codec.read(expired)
-    other_audience = jwt.encode({"aud": "other", "iss": "deeplingo-api", "sub": str(uuid4()),
-                                 "iat": 0, "exp": 9_999_999_999}, SECRET, algorithm="HS256")
-    with pytest.raises(InvalidJamTicket):
-        codec.read(other_audience)
-    with pytest.raises(InvalidJamTicket):
-        codec.read("x" * 9000)
-
-
-def test_ticket_secret_must_be_long_enough():
-    with pytest.raises(ValueError):
-        SignedJamTicketCodec(b"short")
 
 
 # --- Transcription and audio provider contract -----------------------------------

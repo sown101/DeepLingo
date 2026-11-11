@@ -9,7 +9,7 @@ import pytest
 from app.modules.identity.contracts import CurrentUser
 from app.modules.learning.application.speaking_ports import SpeakingPracticeError
 
-from tests.learning.test_speaking_services_and_api import OWNER, jam_service, shadowing, speech  # noqa: F401
+from tests.learning.test_speaking_services_and_api import OWNER, shadowing, speech  # noqa: F401
 
 
 class Consent:
@@ -38,13 +38,3 @@ def test_shadowing_with_voice_consent_is_assessed(shadowing):  # noqa: F811
     shadowing.service.consent = Consent(True)
     shadowing.service.assess(CurrentUser(id=OWNER), shadowing.item, shadowing.segment_id, speech())
     assert shadowing.assessor.calls
-
-
-def test_jam_without_voice_consent_cannot_start_or_report():
-    service = jam_service()
-    session = service.start(CurrentUser(id=OWNER), "nature-season")
-    service.consent = Consent(False)
-    assert refused(lambda: service.start(CurrentUser(id=OWNER), "nature-season")) == ("conflict", "voice_consent_required")
-    assert refused(lambda: service.report(CurrentUser(id=OWNER), session.ticket, speech(3000))) == (
-        "conflict", "voice_consent_required")
-    assert service.transcriber.calls == 0

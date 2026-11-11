@@ -63,10 +63,6 @@ LEARNER_ROUTE_ALLOWLIST = {
     ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
-    ("GET", "/learner/me/speaking/jam/topics"),
-    ("POST", "/learner/me/speaking/jam/sessions"),
-    ("POST", "/learner/me/speaking/jam/live"),
-    ("POST", "/learner/me/speaking/jam/report"),
     # Non-evidential voice companion (raw audio + signed session ticket only).
     ("GET", "/learner/me/speaking-sessions/{session_id}"),
     ("GET", "/learner/me/speaking-sessions"),
@@ -177,10 +173,6 @@ CLIENT_CONTRACT = {
     ("POST", "/learner/me/session-activities/{session_activity_id}/answer"),
     # Non-evidential speaking practice (raw audio + selectors only).
     ("POST", "/learner/me/library/videos/{library_item_id}/shadowing/assessments"),
-    ("GET", "/learner/me/speaking/jam/topics"),
-    ("POST", "/learner/me/speaking/jam/sessions"),
-    ("POST", "/learner/me/speaking/jam/live"),
-    ("POST", "/learner/me/speaking/jam/report"),
     ("POST", "/learner/me/companion/sessions"),
     ("POST", "/learner/me/companion/turns"),
     ("POST", "/learner/me/companion/finish"),

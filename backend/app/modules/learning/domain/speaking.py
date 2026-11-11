@@ -109,27 +109,18 @@ def contains_form(text: str, form: str, language_code: str) -> bool:
 
 
 @dataclass(frozen=True)
-class JamHintMatcher:
-    """Deterministic usage/trigger detection for one JAM hint."""
+class HintMatcher:
+    """Deterministic detection of whether the learner used one offered item."""
 
     hint_id: str
     forms: tuple[str, ...]
-    triggers: tuple[str, ...] = ()
 
     def used_in(self, text: str, language_code: str) -> bool:
         return any(contains_form(text, form, language_code) for form in self.forms)
 
-    def triggered_by(self, text: str, language_code: str) -> bool:
-        return any(contains_form(text, trigger, language_code) for trigger in self.triggers)
 
-
-def used_hint_ids(text: str, hints: list[JamHintMatcher], language_code: str) -> list[str]:
+def used_hint_ids(text: str, hints: list[HintMatcher], language_code: str) -> list[str]:
     return [hint.hint_id for hint in hints if hint.used_in(text, language_code)]
-
-
-def suggested_hint_ids(text: str, hints: list[JamHintMatcher], language_code: str) -> list[str]:
-    return [hint.hint_id for hint in hints
-            if hint.triggered_by(text, language_code) and not hint.used_in(text, language_code)]
 
 
 _FILLERS = {

@@ -1,7 +1,7 @@
 """Pronunciation feedback inside a conversation (PRD FR-3.8).
 
 The learner's audio of one turn is held in memory only, scored once against the words the learner said
-(the two-pass method JAM uses for free speech) and dropped. What leaves is a short list of weak words
+(the two-pass method for free speech) and dropped. What leaves is a short list of weak words
 for the end-of-session summary: practice feedback, never a score, never the usage ladder.
 """
 from __future__ import annotations

@@ -106,7 +106,7 @@ TOOLS = [{"functionDeclarations": [
          "required": ["scenario"]}},
     {"name": "offer_activity", "description": "Show a button to another screen, when the learner asks for that activity.",
      "parameters": {"type": "OBJECT", "properties": {
-         "kind": {"type": "STRING", "enum": ["grammar", "jam", "notebook", "review"]}}, "required": ["kind"]}},
+         "kind": {"type": "STRING", "enum": ["grammar", "notebook", "review"]}}, "required": ["kind"]}},
     {"name": "lookup_word", "description": "Look up the dictionary meaning of a word the learner asked about.",
      "parameters": {"type": "OBJECT", "properties": {
          "word": _string("The word exactly as the learner said it.")}, "required": ["word"]}},
