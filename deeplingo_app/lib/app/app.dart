@@ -145,12 +145,9 @@ class DeepLingoV2App extends StatelessWidget {
       ],
       child: BlocBuilder<OnboardingBloc, OnboardingState>(
         builder: (context, state) => MaterialApp.router(
-          locale: Locale(
-            session.status == SessionStatus.authenticated &&
-                    state.profile.supportLanguageCode == 'vi'
-                ? 'vi'
-                : 'en',
-          ),
+          locale: session.status == SessionStatus.authenticated
+              ? Locale(state.profile.supportLanguageCode == 'vi' ? 'vi' : 'en')
+              : null,
           supportedLocales: const [Locale('en'), Locale('vi')],
           localizationsDelegates: const [
             ReviewStrings.delegate,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/review_strings.dart';
 import 'app_icon.dart';
 import '../theme/app_theme_extension.dart';
 import 'app_text_field.dart';
@@ -49,6 +50,8 @@ class _AppPasswordFieldState extends State<AppPasswordField> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final tooltip = ReviewStrings.of(context)
+        .t(_obscured ? 'Show password' : 'Hide password');
 
     return AppTextField(
       controller: widget.controller,
@@ -72,7 +75,7 @@ class _AppPasswordFieldState extends State<AppPasswordField> {
         color: widget.errorText != null ? theme.error : theme.textSecondary,
       ),
       suffixIcon: Semantics(
-        label: _obscured ? 'Show password' : 'Hide password',
+        label: tooltip,
         button: true,
         child: IconButton(
           icon: AppIcon(
@@ -82,7 +85,7 @@ class _AppPasswordFieldState extends State<AppPasswordField> {
             size: 20,
             color: theme.textSecondary,
           ),
-          tooltip: _obscured ? 'Show password' : 'Hide password',
+          tooltip: tooltip,
           onPressed: widget.enabled ? _toggleVisibility : null,
         ),
       ),

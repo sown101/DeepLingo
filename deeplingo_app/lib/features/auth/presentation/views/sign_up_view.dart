@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/review_strings.dart';
+
 import '../../../../design_system/components/app_banner.dart';
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_password_field.dart';
@@ -65,6 +67,7 @@ class _SignUpViewState extends State<SignUpView> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final isSubmitting = widget.state.stage == AuthUiStage.submitting;
     final requiresConfirmation =
         widget.state.stage == AuthUiStage.success &&
@@ -76,14 +79,16 @@ class _SignUpViewState extends State<SignUpView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AppBanner(
-            title: 'Check your inbox',
-            message:
-                'Confirm the email sent to ${widget.state.email ?? _emailController.text} before signing in.',
+            title: s.t('Check your inbox'),
+            message: s.t(
+              'Confirm the email sent to {email} before signing in.',
+              {'email': widget.state.email ?? _emailController.text},
+            ),
             severity: AppBannerSeverity.success,
           ),
           const SizedBox(height: AppSpacing.xl),
           AppPrimaryButton(
-            label: 'Back to Sign In',
+            label: s.t('Back to Sign In'),
             onPressed: () {
               widget.bloc.add(const AuthResetRequested());
               widget.onNavigateToSignIn();
@@ -108,7 +113,7 @@ class _SignUpViewState extends State<SignUpView> {
           ],
           AppTextField(
             controller: _emailController,
-            label: 'Email',
+            label: s.t('Email'),
             hintText: 'name@example.com',
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
@@ -121,9 +126,9 @@ class _SignUpViewState extends State<SignUpView> {
             ),
             validator: (value) {
               final trimmed = value?.trim() ?? '';
-              if (trimmed.isEmpty) return 'Please enter your email';
+              if (trimmed.isEmpty) return s.t('Please enter your email');
               if (!trimmed.contains('@') || !trimmed.contains('.')) {
-                return 'Please enter a valid email address';
+                return s.t('Please enter a valid email address');
               }
               return null;
             },
@@ -133,17 +138,17 @@ class _SignUpViewState extends State<SignUpView> {
           AppPasswordField(
             controller: _passwordController,
             focusNode: _passwordFocusNode,
-            label: 'Password',
-            hintText: 'Create a password (min 6 characters)',
+            label: s.t('Password'),
+            hintText: s.t('Create a password (min 6 characters)'),
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.newPassword],
             enabled: !isSubmitting,
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return 'Please enter a password';
+                return s.t('Please enter a password');
               }
               if (value.length < 6) {
-                return 'Password must be at least 6 characters';
+                return s.t('Password must be at least 6 characters');
               }
               return null;
             },
@@ -153,17 +158,17 @@ class _SignUpViewState extends State<SignUpView> {
           AppPasswordField(
             controller: _confirmPasswordController,
             focusNode: _confirmPasswordFocusNode,
-            label: 'Confirm Password',
-            hintText: 'Re-enter your password',
+            label: s.t('Confirm Password'),
+            hintText: s.t('Re-enter your password'),
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.newPassword],
             enabled: !isSubmitting,
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return 'Please confirm your password';
+                return s.t('Please confirm your password');
               }
               if (value != _passwordController.text) {
-                return 'Passwords do not match';
+                return s.t('Passwords do not match');
               }
               return null;
             },
@@ -171,13 +176,15 @@ class _SignUpViewState extends State<SignUpView> {
           ),
           const SizedBox(height: AppSpacing.lg),
           Text(
-            'By creating an account, you agree to DeepLingo\'s terms of service and privacy policy.',
+            s.t(
+              'By creating an account, you agree to DeepLingo\'s terms of service and privacy policy.',
+            ),
             style: AppTypography.caption.copyWith(color: theme.textTertiary),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.lg),
           AppPrimaryButton(
-            label: 'Create Account',
+            label: s.t('Create Account'),
             isLoading: isSubmitting,
             onPressed: _submit,
           ),
@@ -187,13 +194,13 @@ class _SignUpViewState extends State<SignUpView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                'Already have an account?',
+                s.t('Already have an account?'),
                 style: AppTypography.bodySmall.copyWith(
                   color: theme.textSecondary,
                 ),
               ),
               AppTextButton(
-                label: 'Sign in',
+                label: s.t('Sign in'),
                 onPressed: isSubmitting ? null : widget.onNavigateToSignIn,
               ),
             ],

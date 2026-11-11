@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/l10n/review_strings.dart';
 import '../../../../design_system/components/app_banner.dart';
 
 /// Renders a typed AppFailure as an accessible error banner.
@@ -12,11 +13,12 @@ class AuthErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = ReviewStrings.of(context);
     final (title, message) = _resolveMessage(failure);
 
     return AppBanner(
-      title: title,
-      message: message,
+      title: s.t(title),
+      message: s.t(message),
       severity: AppBannerSeverity.error,
       onDismiss: onDismiss,
     );

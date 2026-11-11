@@ -7,7 +7,7 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 ## Direction
 
-Bố cục điện thoại Flutter (2026-11-11, feat/app-phone-layout từ 0ba2ffb). **code written** cho biểu đồ Tiến bộ, heatmap và thẻ video Home, bản dịch và bố cục Watch, cùng kệ Sổ tay. **tested locally** với `flutter analyze` sạch, `flutter test --reporter expanded` đạt 533/533, `python -m pytest -q tests/architecture` đạt 103/103 và 11/11 ca smoke Android dùng API giả với Impeller tắt. Chưa **verified in a real environment** trên Samsung SM-S916B.
+Giao diện điện thoại Flutter theo bản vẽ đã duyệt (2026-11-12, feat/app-phone-redesign trên PR #106). **code written** cho điều hướng, Watch, Tra từ, Sổ tay, Home, heatmap và bản dịch xác thực/Tiến bộ. **tested locally** với Flutter analyze sạch, 539/539 test Flutter, 103/103 ca kiến trúc, 17/17 ca Android 16 dùng API giả và đối chiếu Home, Watch, Sổ tay web 360 × 780 tối. Lưu mẫu ngữ pháp chờ API. Chưa **verified in a real environment**.
 
 Flutter đồng bộ web từ 09c60b9 (2026-11-11, PR #102, nhánh feat/app-web-parity). **code written** cho nền thiết kế và bộ icon SVG của web, Home, Watch, Sổ tay và Cài đặt ôn, Tiến bộ và Hồ sơ. **tested locally** với `flutter analyze` sạch, `flutter test --reporter expanded` đạt 526/526, `python -m pytest -q tests/architecture` đạt 103/103 và smoke test Android đạt 4/4 với API giả và Impeller tắt. Chưa **verified in a real environment**.
 

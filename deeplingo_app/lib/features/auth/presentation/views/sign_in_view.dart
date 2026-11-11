@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/review_strings.dart';
+
 import '../../../../design_system/components/app_buttons.dart';
 import '../../../../design_system/components/app_password_field.dart';
 import '../../../../design_system/components/app_text_field.dart';
@@ -58,6 +60,7 @@ class _SignInViewState extends State<SignInView> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final isSubmitting = widget.state.stage == AuthUiStage.submitting;
 
     return Form(
@@ -75,7 +78,7 @@ class _SignInViewState extends State<SignInView> {
           ],
           AppTextField(
             controller: _emailController,
-            label: 'Email',
+            label: s.t('Email'),
             hintText: 'name@example.com',
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
@@ -88,9 +91,9 @@ class _SignInViewState extends State<SignInView> {
             ),
             validator: (value) {
               final trimmed = value?.trim() ?? '';
-              if (trimmed.isEmpty) return 'Please enter your email';
+              if (trimmed.isEmpty) return s.t('Please enter your email');
               if (!trimmed.contains('@') || !trimmed.contains('.')) {
-                return 'Please enter a valid email address';
+                return s.t('Please enter a valid email address');
               }
               return null;
             },
@@ -100,13 +103,13 @@ class _SignInViewState extends State<SignInView> {
           AppPasswordField(
             controller: _passwordController,
             focusNode: _passwordFocusNode,
-            label: 'Password',
-            hintText: 'Enter your password',
+            label: s.t('Password'),
+            hintText: s.t('Enter your password'),
             textInputAction: TextInputAction.done,
             enabled: !isSubmitting,
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return 'Please enter your password';
+                return s.t('Please enter your password');
               }
               return null;
             },
@@ -116,7 +119,7 @@ class _SignInViewState extends State<SignInView> {
           Align(
             alignment: Alignment.centerRight,
             child: AppTextButton(
-              label: 'Forgot password?',
+              label: s.t('Forgot password?'),
               onPressed: isSubmitting
                   ? null
                   : widget.onNavigateToForgotPassword,
@@ -124,7 +127,7 @@ class _SignInViewState extends State<SignInView> {
           ),
           const SizedBox(height: AppSpacing.lg),
           AppPrimaryButton(
-            label: 'Sign In',
+            label: s.t('Sign In'),
             isLoading: isSubmitting,
             onPressed: _submit,
           ),
@@ -134,13 +137,13 @@ class _SignInViewState extends State<SignInView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                "Don't have an account?",
+                s.t("Don't have an account?"),
                 style: AppTypography.bodySmall.copyWith(
                   color: theme.textSecondary,
                 ),
               ),
               AppTextButton(
-                label: 'Create one',
+                label: s.t('Create one'),
                 onPressed: isSubmitting ? null : widget.onNavigateToSignUp,
               ),
             ],
