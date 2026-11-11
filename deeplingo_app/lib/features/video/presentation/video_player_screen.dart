@@ -455,7 +455,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   Padding(
                     padding: const EdgeInsets.all(AppSpacing.base),
                     child: Text(
-                      'Which expression?',
+                      ReviewStrings.of(context).t('Which expression?'),
                       style: AppTypography.titleMedium.copyWith(
                         color: context.appTheme.textPrimary,
                       ),
@@ -472,7 +472,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         ),
                       ),
                       subtitle: Text(
-                        'Starts at character ${item.startCodepoint + 1}',
+                        ReviewStrings.of(context).t('Starts at character {n}', {
+                          'n': item.startCodepoint + 1,
+                        }),
                       ),
                       onTap: () => Navigator.of(context).pop(item),
                     ),
@@ -582,6 +584,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         builder: (context, state) {
           final theme = context.appTheme;
           final cubit = context.read<VideoCubit>();
+          final s = ReviewStrings.of(context);
           return Scaffold(
             backgroundColor: theme.bg,
             appBar: AppBar(
@@ -594,7 +597,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                 ),
               ],
               title: Text(
-                state.video?.title ?? 'Watch',
+                state.video?.title ?? s.t('Watch'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -701,7 +704,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                                   ?.hasTranslation ==
                                               true)
                                             AppChip(
-                                              label: 'Translation',
+                                              label: s.t('Translation'),
                                               isSelected: state.showTranslation,
                                               onTap: cubit.toggleTranslation,
                                             ),
@@ -713,7 +716,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                               width: AppSpacing.sm,
                                             ),
                                             AppChip(
-                                              label: 'Romanization',
+                                              label: s.t('Romanization'),
                                               isSelected:
                                                   state.showRomanization,
                                               onTap: cubit.toggleRomanization,
@@ -727,8 +730,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                   IconButton(
                                     key: const Key('transcript-follow'),
                                     tooltip: state.follow
-                                        ? 'Following the video'
-                                        : 'Follow the video',
+                                        ? s.t('Following the video')
+                                        : s.t('Follow the video'),
                                     isSelected: state.follow,
                                     color: theme.textSecondary,
                                     selectedIcon: Icon(
@@ -860,8 +863,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   ) {
     final cubit = context.read<VideoCubit>();
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     if (state.loadingTranscript) {
-      return const AppLoading(message: 'Loading transcript…');
+      return AppLoading(message: s.t('Loading transcript…'));
     }
     if (state.transcriptFailure != null) {
       return SingleChildScrollView(
@@ -869,7 +873,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         child: Column(
           children: [
             Text(
-              'Transcript unavailable',
+              s.t('Transcript unavailable'),
               style: AppTypography.titleMedium.copyWith(
                 color: theme.textPrimary,
               ),
@@ -1007,6 +1011,7 @@ class _ResumeNotes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final s = ReviewStrings.of(context);
     final cubit = context.read<WatchWorkspaceCubit>();
     return BlocBuilder<WatchWorkspaceCubit, WatchWorkspaceState>(
       builder: (context, state) {
@@ -1025,9 +1030,10 @@ class _ResumeNotes extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  offered != null
-                      ? 'You were at ${formatClock(offered)}'
-                      : 'Continuing from ${formatClock(resumed!)}',
+                  s.t(
+                    offered != null ? 'You were at {v1}' : 'Continuing from {v1}',
+                    {'v1': formatClock((offered ?? resumed)!)},
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: theme.textSecondary,
                   ),
@@ -1036,18 +1042,18 @@ class _ResumeNotes extends StatelessWidget {
               if (offered != null) ...[
                 AppTextButton(
                   key: const Key('resume-accept'),
-                  label: 'Continue ${formatClock(offered)}',
+                  label: s.t('Continue {v1}', {'v1': formatClock(offered)}),
                   onPressed: cubit.acceptOffer,
                 ),
                 AppTextButton(
                   key: const Key('resume-decline'),
-                  label: 'Stay here',
+                  label: s.t('Stay here'),
                   onPressed: cubit.declineOffer,
                 ),
               ] else
                 AppTextButton(
                   key: const Key('resume-start-over'),
-                  label: 'Start over',
+                  label: s.t('Start over'),
                   onPressed: cubit.startOver,
                 ),
             ],
@@ -1065,7 +1071,8 @@ class _MediaPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<VideoCubit>();
-    if (state.loadingVideo) return const AppLoading(message: 'Loading video…');
+    final s = ReviewStrings.of(context);
+    if (state.loadingVideo) return AppLoading(message: s.t('Loading video…'));
     if (state.videoFailure != null ||
         state.media.status == VideoMediaStatus.error) {
       return ColoredBox(
@@ -1083,7 +1090,7 @@ class _MediaPane extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Video is temporarily unavailable.',
+                  s.t('Video is temporarily unavailable.'),
                   style: AppTypography.bodyMedium.copyWith(
                     color: context.appTheme.textSecondary,
                   ),
@@ -1091,7 +1098,7 @@ class _MediaPane extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 AppTextButton(
-                  label: 'Retry video',
+                  label: s.t('Retry video'),
                   icon: Icons.refresh_rounded,
                   onPressed: cubit.load,
                 ),
@@ -1106,7 +1113,7 @@ class _MediaPane extends StatelessWidget {
       children: [
         cubit.player!.buildHost(),
         if (state.media.status == VideoMediaStatus.loading)
-          const IgnorePointer(child: AppLoading(message: 'Preparing player…')),
+          IgnorePointer(child: AppLoading(message: s.t('Preparing player…'))),
       ],
     );
   }
