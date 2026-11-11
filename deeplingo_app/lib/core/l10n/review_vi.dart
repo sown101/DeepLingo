@@ -869,4 +869,9 @@ const reviewVietnamese = <String, String>{
   "Transcript unavailable": "Không tải được bản ghi.",
   "Video is temporarily unavailable.": "Video tạm thời không xem được.",
   "Preparing player…": "Đang chuẩn bị trình phát…",
+  "Memory": "Ghi nhớ",
+  "by level": "theo mức",
+  "See {n} words at level {level}": "Xem {n} từ mức {level}",
+  "Practise with Tata": "Luyện cùng Tata",
+  "Start speaking": "Bắt đầu nói",
 };

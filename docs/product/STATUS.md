@@ -7,6 +7,8 @@ in git history: `git show 2208706:docs/product/STATUS.md`. The pre-redesign ADRs
 
 ## Direction
 
+Bố cục điện thoại Flutter (2026-11-11, feat/app-phone-layout từ 0ba2ffb). **code written** cho biểu đồ Tiến bộ, heatmap và thẻ video Home, bản dịch và bố cục Watch, cùng kệ Sổ tay. **tested locally** với `flutter analyze` sạch, `flutter test --reporter expanded` đạt 533/533, `python -m pytest -q tests/architecture` đạt 103/103 và 11/11 ca smoke Android dùng API giả với Impeller tắt. Chưa **verified in a real environment** trên Samsung SM-S916B.
+
 Flutter đồng bộ web từ 09c60b9 (2026-11-11, PR #102, nhánh feat/app-web-parity). **code written** cho nền thiết kế và bộ icon SVG của web, Home, Watch, Sổ tay và Cài đặt ôn, Tiến bộ và Hồ sơ. **tested locally** với `flutter analyze` sạch, `flutter test --reporter expanded` đạt 526/526, `python -m pytest -q tests/architecture` đạt 103/103 và smoke test Android đạt 4/4 với API giả và Impeller tắt. Chưa **verified in a real environment**.
 
 Flutter ngày 2026-11-09, nhánh `codex/flutter-release-prep` từ `99728ee`. **code written** cho bốn tab Trang chủ, Sổ tay, Tata, Tiến bộ theo duyệt của chủ dự án. Tiến bộ dùng lịch hoạt động server. Home nhập/mở video, Watch giữ ngữ cảnh câu cho Tata, chọn phần học AI và Đóng vai dùng danh mục server. Android release đọc cấu hình ký riêng. **tested locally** với `flutter analyze --no-pub` sạch, `flutter test --no-pub --concurrency=3` 501 đạt, kiểm tra route HTTP Flutter/backend đạt và hai ca Android giả lập điều hướng/Home → Watch đạt với fixture. Chưa **verified in a real environment** trên điện thoại hoặc iOS cho bản này. Kiểm thử hội thoại thật và chữ ký upload phát hành cần bằng chứng riêng. Tiến bộ phát âm và các công cụ hội thoại mới của web chưa thuộc lượt đồng bộ này.
