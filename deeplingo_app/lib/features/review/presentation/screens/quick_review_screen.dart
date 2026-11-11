@@ -503,7 +503,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                       items: [
                         DropdownMenuItem(
                           value: '',
-                          child: Text(s.t('All saved words')),
+                          child: Text(s.t('All words')),
                         ),
                         for (final n in _notebooks)
                           DropdownMenuItem(value: n.id, child: Text(n.name)),
@@ -511,7 +511,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
                             !_notebooks.any((n) => n.id == _group))
                           DropdownMenuItem(
                             value: _group,
-                            child: Text(s.t('Current notebook')),
+                            child: Text(s.t('Notebook')),
                           ),
                       ],
                       onChanged: _busy
@@ -890,7 +890,7 @@ class _QuickReviewScreenState extends State<QuickReviewScreen> {
               FilledButton(
                 key: const Key('answer-submit'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: context.appTheme.primary,
+                  backgroundColor: context.appTheme.primaryHover,
                   foregroundColor: context.appTheme.onPrimary,
                 ),
                 onPressed:

@@ -1,10 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:deeplingo_app/core/l10n/review_strings.dart';
 import 'package:deeplingo_app/core/l10n/review_vi.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/web_vietnamese_catalog.dart';
 
 void main() {
   final source = File(
@@ -15,13 +16,7 @@ void main() {
       .map((m) => m[1]!)
       .toSet();
   test('every migrated UI string has the exact Vietnamese web translation', () {
-    final web = File('../deeplingo_web/src/i18n/vi.ts').readAsStringSync();
-    final pairs = RegExp(r'("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")')
-        .allMatches(web);
-    final catalog = {
-      for (final pair in pairs)
-        jsonDecode(pair[1]!) as String: jsonDecode(pair[2]!) as String,
-    };
+    final catalog = loadWebVietnameseCatalog();
     final used = keys;
     expect(used, isNotEmpty);
     expect(

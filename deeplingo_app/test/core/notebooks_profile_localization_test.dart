@@ -1,18 +1,13 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:deeplingo_app/core/l10n/review_vi.dart';
 import 'package:deeplingo_app/features/privacy/data/account_settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/web_vietnamese_catalog.dart';
+
 void main() {
-  final web = File('../deeplingo_web/src/i18n/vi.ts').readAsStringSync();
-  final catalog = {
-    for (final m in RegExp(
-      r'("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")',
-    ).allMatches(web))
-      jsonDecode(m[1]!) as String: jsonDecode(m[2]!) as String,
-  };
+  final catalog = loadWebVietnameseCatalog();
   for (final file in [
     'lib/features/words/presentation/my_words_screen.dart',
     'lib/features/words/presentation/notebooks_screen.dart',

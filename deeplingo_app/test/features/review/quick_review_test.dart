@@ -25,6 +25,18 @@ void main() {
     'Familiarize flips, switches direction and orders only eligible saved words without writes',
     (tester) async {
       final f = await mount(tester, QuickReviewFixture()..mode = 'familiarize');
+      final reviewReads = f.calls
+          .where(
+            (r) =>
+                r.method == 'GET' &&
+                r.url.path.endsWith('/words') &&
+                r.url.queryParameters['recognition_only'] == 'true',
+          )
+          .toList();
+      expect(reviewReads, hasLength(1));
+      final reviewRead = reviewReads.single;
+      final reviewReadIndex = f.calls.indexOf(reviewRead);
+      expect(reviewRead.url.queryParameters['language_code'], f.language);
       expect(find.text('tea'), findsOneWidget);
       expect(find.text('1 / 3'), findsOneWidget);
       await tapReview(tester, 'flip-card');
@@ -40,13 +52,11 @@ void main() {
       expect(find.text('meaning-2'), findsOneWidget);
       expect(f.calls.every((r) => r.method == 'GET'), isTrue);
       expect(f.calls.any((r) => r.url.path.contains('/sessions')), isFalse);
-      expect(
-        f.calls
-            .firstWhere((r) => r.url.path.endsWith('/words'))
-            .url
-            .queryParameters['recognition_only'],
-        'true',
+      final exampleReads = f.calls.where(
+        (r) => r.url.path.endsWith('/examples'),
       );
+      expect(exampleReads, isNotEmpty);
+      expect(f.calls.indexOf(exampleReads.first), greaterThan(reviewReadIndex));
     },
   );
   testWidgets('notebook filters Familiarize and both graded question types', (

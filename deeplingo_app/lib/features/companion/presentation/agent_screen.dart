@@ -103,7 +103,7 @@ class AgentScreen extends StatelessWidget {
                   ),
                   AppTextButton(
                     key: const Key('agent-knows'),
-                    label: s.t('What the agent knows about you'),
+                    label: s.t('What Tata knows about you'),
                     onPressed: () => context.go(AppRoutes.profile),
                   ),
                 ],

@@ -1,10 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:deeplingo_app/core/l10n/review_strings.dart';
 import 'package:deeplingo_app/core/l10n/review_vi.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/web_vietnamese_catalog.dart';
 
 void main() {
   test('grammar labels follow the existing support-language delegate', () {
@@ -30,13 +31,7 @@ void main() {
         .allMatches(source)
         .map((m) => m[1]!)
         .toSet();
-    final web = File('../deeplingo_web/src/i18n/vi.ts').readAsStringSync();
-    final pairs = RegExp(r'("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")')
-        .allMatches(web);
-    final catalog = {
-      for (final pair in pairs)
-        jsonDecode(pair[1]!) as String: jsonDecode(pair[2]!) as String,
-    };
+    final catalog = loadWebVietnameseCatalog();
     expect(keys, isNotEmpty);
     expect(keys.where((k) => !reviewVietnamese.containsKey(k)), isEmpty);
     for (final key in keys) {
